@@ -88,6 +88,28 @@ final class Place {
         s.setCell(r, ac, p.has() ? p.coords() : (isCoords(old) ? "" : old));
         if (!note.equals(cell(s, r, dc))) s.setCell(r, dc, note);
         try { Data.saveEdits(c); } catch (Exception ignored) { }
+        CallLogger.prefs(c).edit().putLong("place_changed", System.currentTimeMillis()).apply();
+    }
+
+    /** The client sent his location by link (or a technician saved it): store + tell the user where. */
+    static void savedFromOutside(Context c, P p, String by) {
+        save(c, p);
+        int r = row(c, p.client);
+        android.app.NotificationManager nm = c.getSystemService(android.app.NotificationManager.class);
+        nm.createNotificationChannel(new android.app.NotificationChannel("places", "\u05DE\u05D9\u05E7\u05D5\u05DE\u05D9 \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA", android.app.NotificationManager.IMPORTANCE_DEFAULT));
+        Intent open = r >= 0 ? new Intent(c, DetailActivity.class).putExtra(DetailActivity.EXTRA_ROW, r) : new Intent(c, MainActivity.class);
+        open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        int nid = 740000 + Math.abs(p.client.hashCode() % 50000);
+        nm.notify(nid, new android.app.Notification.Builder(c, "places")
+                .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+                .setContentTitle("\uD83D\uDCCD \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05E9\u05DC " + p.client + " \u05E0\u05E9\u05DE\u05E8")
+                .setContentText((r >= 0 ? "\u05D1\u05E9\u05D3\u05D4 \"\u05DB\u05EA\u05D5\u05D1\u05EA\"" : "\u05DC\u05E7\u05D5\u05D7 \u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0 \u05D1\u05E8\u05E9\u05D9\u05DE\u05D4 \u2013 \u05E0\u05E9\u05DE\u05E8 \u05D1\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4") + (p.note.isEmpty() ? "" : " \u2022 " + p.note))
+                .setStyle(new android.app.Notification.BigTextStyle().bigText(by + "\n" + (r >= 0 ? "\u05DB\u05EA\u05D5\u05D1\u05EA: " + p.coords() : "")
+                        + (p.note.isEmpty() ? "" : "\n\u05EA\u05D9\u05D0\u05D5\u05E8: " + p.note)))
+                .setContentIntent(android.app.PendingIntent.getActivity(c, nid, open,
+                        android.app.PendingIntent.FLAG_IMMUTABLE | android.app.PendingIntent.FLAG_UPDATE_CURRENT))
+                .setAutoCancel(true)
+                .build());
     }
 
     static P get(Context c, String client) {
@@ -277,7 +299,7 @@ final class Place {
             } else if (w == 2) paste(a, box, client);
             else if (w == 3) note(a, box, client);
             else if (w == 4) ask(a, client);
-            else { clear(a, client); show(a, box, client); }
+            else { clear(a, client); if (a instanceof DetailActivity) a.recreate(); else show(a, box, client); }
         }).show();
     }
 
@@ -364,8 +386,9 @@ final class Place {
                             p.lat = r[0];
                             p.lng = r[1];
                             save(a, p);
-                            Toast.makeText(a, "\uD83D\uDCCC \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05E0\u05E9\u05DE\u05E8", Toast.LENGTH_SHORT).show();
+                            Toast.makeText(a, "\uD83D\uDCCC \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05E0\u05E9\u05DE\u05E8 \u05D1\u05E9\u05D3\u05D4 \"\u05DB\u05EA\u05D5\u05D1\u05EA\"", Toast.LENGTH_SHORT).show();
                             show(a, box, client);
+                            note(a, box, client);
                         });
                     }).start();
                 })
@@ -389,8 +412,14 @@ final class Place {
                     P q = get(a, client);
                     q.note = e.getText().toString().trim();
                     save(a, q);
-                    if (box != null) show(a, box, client);
+                    Toast.makeText(a, "\u2714 \u05E0\u05E9\u05DE\u05E8 \u05D1\u05E9\u05D3\u05D4 \"\u05EA\u05D9\u05D0\u05D5\u05E8\"", Toast.LENGTH_SHORT).show();
                 })
-                .setNegativeButton("\u05D3\u05DC\u05D2", null).show();
+                .setNegativeButton("\u05D3\u05DC\u05D2", null)
+                .setOnDismissListener(d -> {
+                    // show the new "\u05DB\u05EA\u05D5\u05D1\u05EA" / "\u05EA\u05D9\u05D0\u05D5\u05E8" values in the client card
+                    if (a instanceof DetailActivity) a.recreate();
+                    else if (box != null) show(a, box, client);
+                })
+                .show();
     }
 }

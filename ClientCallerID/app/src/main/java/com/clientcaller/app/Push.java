@@ -70,6 +70,8 @@ public class Push extends FirebaseMessagingService {
         String kind = String.valueOf(d.get("kind")), doc = String.valueOf(d.get("doc"));
         // Pull the change into the phone right away.
         try { Sync.start(c); } catch (Throwable ignored) { }
+        // A client's location: the sync saves it and shows its own notification (with the client card).
+        if ("place".equals(kind)) return;
         Intent open = Sync.openIntent(c, kind, doc).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel("cloud", "\u05E2\u05D3\u05DB\u05D5\u05E0\u05D9 \u05E6\u05D5\u05D5\u05EA (\u05E2\u05E0\u05DF)", NotificationManager.IMPORTANCE_HIGH));

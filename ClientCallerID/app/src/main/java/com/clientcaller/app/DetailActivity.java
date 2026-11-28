@@ -280,6 +280,7 @@ public class DetailActivity extends Activity {
     private LinearLayout ticketBox, calBox, sentBox;
     private int row = -1;
     private LinearLayout equipBox, loanBox, placeBox;
+    private long shownAt;
 
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
@@ -295,6 +296,9 @@ public class DetailActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        long changed = CallLogger.prefs(this).getLong("place_changed", 0);
+        if (shownAt > 0 && changed > shownAt) { shownAt = System.currentTimeMillis(); recreate(); return; }
+        shownAt = System.currentTimeMillis();
         refreshTickets();
         refreshSent();
         refreshCalendar();

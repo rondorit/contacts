@@ -445,7 +445,7 @@ final class Sync {
                             pl.lng = d.getDouble("lng");
                             String note = str(d, "note");
                             if (!note.isEmpty()) pl.note = note;
-                            if (pl.has()) Place.save(app, pl);
+                            if (pl.has()) Place.savedFromOutside(app, pl, "\u05D4\u05DC\u05E7\u05D5\u05D7 \u05E9\u05DC\u05D7 \u05D0\u05EA \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D1\u05E7\u05D9\u05E9\u05D5\u05E8");
                         } catch (Exception ignored) { }
                     }
                 }));
@@ -526,7 +526,7 @@ final class Sync {
                     p.lat = pin[0];
                     p.lng = pin[1];
                     if (!str(d, "placeNote").isEmpty()) p.note = str(d, "placeNote");
-                    Place.save(app, p);
+                    Place.savedFromOutside(app, p, "\u05E0\u05E9\u05DE\u05E8 \u05DE\u05D4\u05E9\u05D8\u05D7 \u05E2\"\u05D9 " + str(d, "assigneeName"));
                 }
             }
         } catch (Exception ignored) { }
