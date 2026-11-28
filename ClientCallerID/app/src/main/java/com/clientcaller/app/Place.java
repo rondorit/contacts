@@ -237,9 +237,10 @@ final class Place {
             nav.addView(btn(a, "\uD83D\uDCE4 \u05E9\u05EA\u05E3", v -> share(a, p)), new LinearLayout.LayoutParams(0, -2, 1f));
             card.addView(nav);
         } else {
-            card.addView(Ui.text(a, "\u05D0\u05D9\u05DF \u05DB\u05EA\u05D5\u05D1\u05EA \u05DE\u05D3\u05D5\u05D9\u05E7\u05EA? \u05E9\u05D5\u05DE\u05E8\u05D9\u05DD \u05E0\u05E7\u05D5\u05D3\u05EA GPS \u05D5\u05D4\u05D5\u05E8\u05D0\u05D5\u05EA \u05D4\u05D2\u05E2\u05D4 \u2013 \u05D4\u05D8\u05DB\u05E0\u05D0\u05D9 \u05D9\u05E0\u05D5\u05D5\u05D8 \u05D9\u05E9\u05E8 \u05DC\u05D1\u05D9\u05EA.", 14, Ui.MUTED, false));
+            card.addView(Ui.text(a, "\u05D0\u05D9\u05DF \u05DB\u05EA\u05D5\u05D1\u05EA \u05DE\u05D3\u05D5\u05D9\u05E7\u05EA? \u05E9\u05D5\u05DE\u05E8\u05D9\u05DD \u05E0\u05E7\u05D5\u05D3\u05EA GPS \u05D5\u05EA\u05D9\u05D0\u05D5\u05E8 \u2013 \u05D4\u05D8\u05DB\u05E0\u05D0\u05D9 \u05D9\u05E0\u05D5\u05D5\u05D8 \u05D9\u05E9\u05E8 \u05DC\u05D1\u05D9\u05EA.", 14, Ui.MUTED, false));
         }
-        TextView set = Ui.text(a, p.has() ? "\u270F\uFE0F \u05E9\u05D9\u05E0\u05D5\u05D9 \u05DE\u05D9\u05E7\u05D5\u05DD / \u05D4\u05D5\u05E8\u05D0\u05D5\u05EA \u05D4\u05D2\u05E2\u05D4" : "\u2795 \u05D4\u05D5\u05E1\u05E3 \u05DE\u05D9\u05E7\u05D5\u05DD", 15, Ui.PRIMARY, true);
+        card.addView(btn(a, p.has() ? "\uD83D\uDCAC \u05D1\u05E7\u05E9 \u05DE\u05D4\u05DC\u05E7\u05D5\u05D7 \u05DE\u05D9\u05E7\u05D5\u05DD \u05DE\u05E2\u05D5\u05D3\u05DB\u05DF \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4" : "\uD83D\uDCAC \u05D1\u05E7\u05E9 \u05DE\u05D4\u05DC\u05E7\u05D5\u05D7 \u05DC\u05E9\u05DC\u05D5\u05D7 \u05DE\u05D9\u05E7\u05D5\u05DD \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4", v -> ask(a, client)));
+        TextView set = Ui.text(a, p.has() ? "\u270F\uFE0F \u05E9\u05D9\u05E0\u05D5\u05D9 \u05DE\u05D9\u05E7\u05D5\u05DD / \u05EA\u05D9\u05D0\u05D5\u05E8" : "\u2795 \u05D4\u05D5\u05E1\u05E3 \u05DE\u05D9\u05E7\u05D5\u05DD", 15, Ui.PRIMARY, true);
         set.setPadding(0, Ui.dp(a, 10), 0, Ui.dp(a, 6));
         set.setOnClickListener(v -> menu(a, box, client));
         card.addView(set);
@@ -263,8 +264,8 @@ final class Place {
     static void menu(final Activity a, final LinearLayout box, final String client) {
         final P p = get(a, client);
         String[] o = p.has()
-                ? new String[]{"\uD83D\uDCCD \u05D0\u05E0\u05D9 \u05E0\u05DE\u05E6\u05D0 \u05DB\u05D0\u05DF \u05E2\u05DB\u05E9\u05D9\u05D5", "\uD83D\uDDFA\uFE0F \u05D1\u05D7\u05D9\u05E8\u05D4 \u05E2\u05DC \u05DE\u05E4\u05D4 / \u05EA\u05E6\u05DC\u05D5\u05DD \u05D0\u05D5\u05D5\u05D9\u05E8", "\uD83D\uDD17 \u05D4\u05D3\u05D1\u05E7\u05EA \u05E7\u05D9\u05E9\u05D5\u05E8 (Google Maps / Waze)", "\uD83D\uDCDD \u05D4\u05D5\u05E8\u05D0\u05D5\u05EA \u05D4\u05D2\u05E2\u05D4", "\uD83D\uDDD1 \u05DE\u05D7\u05D9\u05E7\u05EA \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD"}
-                : new String[]{"\uD83D\uDCCD \u05D0\u05E0\u05D9 \u05E0\u05DE\u05E6\u05D0 \u05DB\u05D0\u05DF \u05E2\u05DB\u05E9\u05D9\u05D5", "\uD83D\uDDFA\uFE0F \u05D1\u05D7\u05D9\u05E8\u05D4 \u05E2\u05DC \u05DE\u05E4\u05D4 / \u05EA\u05E6\u05DC\u05D5\u05DD \u05D0\u05D5\u05D5\u05D9\u05E8", "\uD83D\uDD17 \u05D4\u05D3\u05D1\u05E7\u05EA \u05E7\u05D9\u05E9\u05D5\u05E8 (Google Maps / Waze)", "\uD83D\uDCDD \u05D4\u05D5\u05E8\u05D0\u05D5\u05EA \u05D4\u05D2\u05E2\u05D4"};
+                ? new String[]{"\uD83D\uDCCD \u05D0\u05E0\u05D9 \u05E0\u05DE\u05E6\u05D0 \u05DB\u05D0\u05DF \u05E2\u05DB\u05E9\u05D9\u05D5", "\uD83D\uDDFA\uFE0F \u05D1\u05D7\u05D9\u05E8\u05D4 \u05E2\u05DC \u05DE\u05E4\u05D4 / \u05EA\u05E6\u05DC\u05D5\u05DD \u05D0\u05D5\u05D5\u05D9\u05E8", "\uD83D\uDD17 \u05D4\u05D3\u05D1\u05E7\u05EA \u05E7\u05D9\u05E9\u05D5\u05E8 (Google Maps / Waze)", "\uD83D\uDCDD \u05EA\u05D9\u05D0\u05D5\u05E8 \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD", "\uD83D\uDCAC \u05D1\u05E7\u05E9 \u05DE\u05D4\u05DC\u05E7\u05D5\u05D7 \u05DC\u05E9\u05DC\u05D5\u05D7 \u05DE\u05D9\u05E7\u05D5\u05DD \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4", "\uD83D\uDDD1 \u05DE\u05D7\u05D9\u05E7\u05EA \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD"}
+                : new String[]{"\uD83D\uDCCD \u05D0\u05E0\u05D9 \u05E0\u05DE\u05E6\u05D0 \u05DB\u05D0\u05DF \u05E2\u05DB\u05E9\u05D9\u05D5", "\uD83D\uDDFA\uFE0F \u05D1\u05D7\u05D9\u05E8\u05D4 \u05E2\u05DC \u05DE\u05E4\u05D4 / \u05EA\u05E6\u05DC\u05D5\u05DD \u05D0\u05D5\u05D5\u05D9\u05E8", "\uD83D\uDD17 \u05D4\u05D3\u05D1\u05E7\u05EA \u05E7\u05D9\u05E9\u05D5\u05E8 (Google Maps / Waze)", "\uD83D\uDCDD \u05EA\u05D9\u05D0\u05D5\u05E8 \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD", "\uD83D\uDCAC \u05D1\u05E7\u05E9 \u05DE\u05D4\u05DC\u05E7\u05D5\u05D7 \u05DC\u05E9\u05DC\u05D5\u05D7 \u05DE\u05D9\u05E7\u05D5\u05DD \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"};
         new AlertDialog.Builder(a).setTitle("\u05DE\u05D9\u05E7\u05D5\u05DD: " + client).setItems(o, (d, w) -> {
             if (w == 0) here(a, box, client);
             else if (w == 1) {
@@ -275,8 +276,24 @@ final class Place {
                 a.startActivityForResult(i, REQ_PICK);
             } else if (w == 2) paste(a, box, client);
             else if (w == 3) note(a, box, client);
+            else if (w == 4) ask(a, client);
             else { clear(a, client); show(a, box, client); }
         }).show();
+    }
+
+    /** WhatsApp the client a link; he taps "send my location" (+ optional description) and it is saved automatically. */
+    static void ask(final Activity a, final String client) {
+        String phone = "";
+        int r = row(a, client);
+        if (r < 0) r = CallPopup.findClientRow(a, client);
+        if (r >= 0) phone = Data.get(a).firstPhone(r);
+        String url = Sync.locationRequestLink(client, phone);
+        if (url == null) { Toast.makeText(a, "\u05D3\u05D5\u05E8\u05E9 \u05D7\u05D9\u05D1\u05D5\u05E8 \u05DC\u05E2\u05E0\u05DF (\u2601\uFE0F \u05E2\u05E0\u05DF \u2013 \u05E6\u05D5\u05D5\u05EA)", Toast.LENGTH_LONG).show(); return; }
+        String msg = "\u05E9\u05DC\u05D5\u05DD " + client + ", \u05DB\u05D3\u05D9 \u05E9\u05D4\u05D8\u05DB\u05E0\u05D0\u05D9 \u05D9\u05D2\u05D9\u05E2 \u05D0\u05DC\u05D9\u05DA \u05D1\u05D3\u05D9\u05D5\u05E7 \u2013 \u05D0\u05E4\u05E9\u05E8 \u05DC\u05E9\u05DC\u05D5\u05D7 \u05DC\u05E0\u05D5 \u05D0\u05EA \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D1\u05DC\u05D7\u05D9\u05E6\u05D4 \u05D0\u05D7\u05EA (\u05DB\u05D3\u05D0\u05D9 \u05DB\u05E9\u05D0\u05EA\u05D4 \u05D1\u05D1\u05D9\u05EA).\n\u05D0\u05E4\u05E9\u05E8 \u05D2\u05DD \u05DC\u05D4\u05D5\u05E1\u05D9\u05E3 \u05EA\u05D9\u05D0\u05D5\u05E8 \u05E7\u05E6\u05E8: \u05E9\u05DB\u05D5\u05E0\u05D4, \u05DE\u05E1\u05E4\u05E8 \u05D1\u05D9\u05EA, \u05D0\u05D9\u05DA \u05E0\u05DB\u05E0\u05E1\u05D9\u05DD.\n" + url;
+        if (phone != null && !phone.isEmpty())
+            a.startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(phone) + "?text=" + android.net.Uri.encode(msg))));
+        else a.startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, msg), "\u05E9\u05DC\u05D9\u05D7\u05D4"));
+        Toast.makeText(a, "\u05DB\u05E9\u05D4\u05DC\u05E7\u05D5\u05D7 \u05D9\u05E9\u05DC\u05D7 \u2013 \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D9\u05D9\u05E9\u05DE\u05E8 \u05D1\u05E9\u05D3\u05D4 \"\u05DB\u05EA\u05D5\u05D1\u05EA\" \u05D5\u05D4\u05EA\u05D9\u05D0\u05D5\u05E8 \u05D1\u05E9\u05D3\u05D4 \"\u05EA\u05D9\u05D0\u05D5\u05E8\"", Toast.LENGTH_LONG).show();
     }
 
     private static LinearLayout pendingBox;
@@ -366,7 +383,7 @@ final class Place {
         int pd = Ui.dp(a, 20);
         lay.setPadding(pd, Ui.dp(a, 8), pd, 0);
         lay.addView(e, new LinearLayout.LayoutParams(-1, -2));
-        new AlertDialog.Builder(a).setTitle("\uD83D\uDCDD \u05D4\u05D5\u05E8\u05D0\u05D5\u05EA \u05D4\u05D2\u05E2\u05D4")
+        new AlertDialog.Builder(a).setTitle("\uD83D\uDCDD \u05EA\u05D9\u05D0\u05D5\u05E8 \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD")
                 .setView(lay)
                 .setPositiveButton("\u05E9\u05DE\u05D5\u05E8", (d, w) -> {
                     P q = get(a, client);
