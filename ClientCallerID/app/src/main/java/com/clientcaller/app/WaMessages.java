@@ -99,6 +99,8 @@ final class WaMessages {
                 .setStyle(new Notification.BigTextStyle().bigText(desc))
                 .setContentIntent(pi)
                 .addAction(new Notification.Action.Builder(null, "\uD83D\uDCDD \u05E4\u05EA\u05D7 \u05E7\u05E8\u05D9\u05D0\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA", pi).build())
+                .addAction(new Notification.Action.Builder(null, "\u2705 \u05DE\u05E9\u05D9\u05DE\u05D4", PendingIntent.getActivity(c, id + 20000,
+                        WaTask.newTaskIntent(c, name, desc), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)).build())
                 .setAutoCancel(true)
                 .setOnlyAlertOnce(true)
                 .build();

@@ -452,6 +452,11 @@ public class MainActivity extends Activity {
                         })
                         .setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", null)
                         .show()));
+        final boolean waTask = WaTask.enabled(this);
+        calls.add(Ui.tile(this, "\u2705", "\u05DE\u05E9\u05D9\u05DE\u05D4 \u05DE\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4", waTask ? "\u05E4\u05D5\u05E2\u05DC \u2013 \u05D4\u05D5\u05D3\u05E2\u05D4 \u05E9\u05DE\u05EA\u05D7\u05D9\u05DC\u05D4 \u05D1\"\u05DE\u05E9\u05D9\u05DE\u05D4\"" : "\u05DB\u05D1\u05D5\u05D9", waTask ? ok : info, v -> {
+            sp.edit().putBoolean(WaTask.KEY_ENABLED, !waTask).apply();
+            refresh();
+        }));
         calls.add(Ui.tile(this, "\uD83D\uDCAC", "\u05D6\u05D9\u05D4\u05D5\u05D9 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4", waOn ? "\u2713 \u05E4\u05E2\u05D9\u05DC" : "\u05DC\u05D0 \u05DE\u05D5\u05E4\u05E2\u05DC", waOn ? ok : info, v -> whatsAppSetup(waOn)));
         Ui.grid(this, p, calls, 3);
 

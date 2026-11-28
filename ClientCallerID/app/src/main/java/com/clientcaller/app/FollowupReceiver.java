@@ -45,6 +45,10 @@ public class FollowupReceiver extends BroadcastReceiver {
             Outsource.setStatus(context, intent.getLongExtra(TicketActivity.EXTRA_TICKET, 0), intent.getStringExtra("status"));
             return;
         }
+        if (WaTask.ACTION_UNDO.equals(action)) {
+            WaTask.onUndo(context, intent);
+            return;
+        }
         if (Team.ACTION_STATUS.equals(action)) {
             Team.setStatus(context, intent.getLongExtra(TicketActivity.EXTRA_TICKET, 0), intent.getStringExtra("status"));
             return;
