@@ -122,6 +122,7 @@ final class Loans {
 
     static void delete(Context c, long id) {
         cancel(c, id);
+        for (java.io.File f : Media.photos(c, "l" + id)) f.delete();
         db(c).delete("loans", "_id=?", new String[]{String.valueOf(id)});
     }
 
@@ -322,7 +323,13 @@ final class Loans {
                     l.notes = notes.getText().toString().trim();
                     l.dueAt = due[0];
                     l.outAt = outAt[0];
+                    boolean isNew = l.id == 0;
                     save(a, l);
+                    if (isNew) new AlertDialog.Builder(a).setTitle("\uD83D\uDCF7 \u05EA\u05DE\u05D5\u05E0\u05D4 \u05E9\u05DC \u05D4\u05E6\u05D9\u05D5\u05D3?")
+                            .setMessage("\u05DE\u05D5\u05DE\u05DC\u05E5 \u05DC\u05E6\u05DC\u05DD \u05D0\u05EA \u05D4\u05E6\u05D9\u05D5\u05D3 \u05D1\u05DE\u05E1\u05D9\u05E8\u05D4 \u2013 \u05DE\u05EA\u05E2\u05D3 \u05D0\u05EA \u05D4\u05DE\u05E6\u05D1 \u05E9\u05DC\u05D5 \u05D5\u05D0\u05EA \u05D4\u05D0\u05D1\u05D9\u05D6\u05E8\u05D9\u05DD.")
+                            .setPositiveButton("\uD83D\uDCF7 \u05E6\u05DC\u05DD", (d2, w2) -> Media.takePhoto(a, prefix(l)))
+                            .setNeutralButton("\uD83D\uDDBC\uFE0F \u05DE\u05D4\u05D2\u05DC\u05E8\u05D9\u05D4", (d2, w2) -> Media.pickPhotos(a, prefix(l)))
+                            .setNegativeButton("\u05DC\u05D0 \u05E2\u05DB\u05E9\u05D9\u05D5", null).show();
                     Toast.makeText(a, l.dueAt > 0 ? "\u05E0\u05E9\u05DE\u05E8 \u2022 \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D1-" + date(l.dueAt) + " 09:00" : "\u05E0\u05E9\u05DE\u05E8", Toast.LENGTH_SHORT).show();
                     if (after != null) after.run();
                 })
@@ -347,16 +354,43 @@ final class Loans {
         } else {
             o.add("\u21A9 \u05E1\u05DE\u05DF \u05DB\u05E2\u05D3\u05D9\u05D9\u05DF \u05DE\u05D5\u05E9\u05D0\u05DC"); r.add(() -> { l.returnedAt = 0; save(a, l); if (after != null) after.run(); });
         }
+        o.add("\uD83D\uDCF7 \u05E6\u05DC\u05DD \u05EA\u05DE\u05D5\u05E0\u05D4"); r.add(() -> Media.takePhoto(a, prefix(l)));
+        o.add("\uD83D\uDDBC\uFE0F \u05EA\u05DE\u05D5\u05E0\u05D4 \u05DE\u05D4\u05D2\u05DC\u05E8\u05D9\u05D4"); r.add(() -> Media.pickPhotos(a, prefix(l)));
         o.add("\u270F\uFE0F \u05E2\u05E8\u05D9\u05DB\u05D4"); r.add(() -> edit(a, l, after));
         String info = l.item + (l.serial.isEmpty() ? "" : " \u2022 " + l.serial) + "\n" + l.borrower + (l.phone.isEmpty() ? "" : " \u2022 " + l.phone)
                 + "\n\u05D4\u05D5\u05E9\u05D0\u05DC " + date(l.outAt) + " \u2022 " + l.when()
                 + (l.deposit.isEmpty() ? "" : "\n\u05E4\u05D9\u05E7\u05D3\u05D5\u05DF: " + l.deposit) + (l.notes.isEmpty() ? "" : "\n" + l.notes)
                 + (l.returnNote.isEmpty() ? "" : "\n\u05D1\u05D4\u05D7\u05D6\u05E8\u05D4: " + l.returnNote);
-        TextView tv = Ui.text(a, info, 14, Ui.MUTED, false);
-        tv.setPadding(Ui.dp(a, 20), Ui.dp(a, 10), Ui.dp(a, 20), 0);
-        new AlertDialog.Builder(a).setTitle("\uD83D\uDCE6 " + l.item)
+        LinearLayout v = new LinearLayout(a);
+        v.setOrientation(LinearLayout.VERTICAL);
+        v.setPadding(Ui.dp(a, 20), Ui.dp(a, 10), Ui.dp(a, 20), 0);
+        v.addView(Ui.text(a, info, 14, Ui.MUTED, false));
+        final AlertDialog[] dlg = new AlertDialog[1];
+        List<java.io.File> pics = Media.photos(a, prefix(l));
+        if (!pics.isEmpty()) {
+            android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(a);
+            LinearLayout strip = new LinearLayout(a);
+            for (final java.io.File f : pics) {
+                android.widget.ImageView iv = new android.widget.ImageView(a);
+                iv.setImageBitmap(Media.thumb(f, 200));
+                iv.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+                iv.setOnClickListener(x -> Media.view(a, f));
+                iv.setOnLongClickListener(x -> {
+                    new AlertDialog.Builder(a).setMessage("\u05DC\u05DE\u05D7\u05D5\u05E7 \u05D0\u05EA \u05D4\u05EA\u05DE\u05D5\u05E0\u05D4?")
+                            .setPositiveButton("\u05DE\u05D7\u05E7", (d2, w2) -> { f.delete(); if (dlg[0] != null) dlg[0].dismiss(); options(a, l, after); })
+                            .setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", null).show();
+                    return true;
+                });
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(a, 90), Ui.dp(a, 90));
+                lp.setMargins(0, Ui.dp(a, 8), Ui.dp(a, 6), 0);
+                strip.addView(iv, lp);
+            }
+            hs.addView(strip);
+            v.addView(hs);
+        }
+        dlg[0] = new AlertDialog.Builder(a).setTitle("\uD83D\uDCE6 " + l.item)
                 .setItems(o.toArray(new String[0]), (d, w) -> r.get(w).run())
-                .setView(tv)
+                .setView(v)
                 .show();
     }
 
@@ -372,8 +406,18 @@ final class Loans {
                 .setMessage(l.deposit.isEmpty() ? null : "\u05DC\u05D4\u05D7\u05D6\u05D9\u05E8 \u05E4\u05D9\u05E7\u05D3\u05D5\u05DF: " + l.deposit)
                 .setView(box)
                 .setPositiveButton("\u05D0\u05D9\u05E9\u05D5\u05E8", (d, w) -> { markReturned(a, l, e.getText().toString().trim()); if (after != null) after.run(); })
+                .setNeutralButton("\uD83D\uDCF7 \u05D0\u05D9\u05E9\u05D5\u05E8 + \u05E6\u05D9\u05DC\u05D5\u05DD \u05DE\u05E6\u05D1", (d, w) -> {
+                    markReturned(a, l, e.getText().toString().trim());
+                    if (after != null) after.run();
+                    Media.takePhoto(a, prefix(l));
+                })
                 .setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", null).show();
     }
+
+    /** Photo files of a loan: l<id>_... in the app's photo folder (included in the backup). */
+    static String prefix(Loan l) { return "l" + l.id; }
+
+    static int photoCount(Context c, Loan l) { return l.id == 0 ? 0 : Media.photos(c, prefix(l)).size(); }
 
     /** Section on the client card: what this client has on loan. */
     static void show(final Activity a, final LinearLayout box, final String client, final String phone) {
@@ -385,7 +429,8 @@ final class Loans {
         LinearLayout card = Ui.card(a);
         for (final Loan l : mine) {
             if (!l.isOut() && l.returnedAt < System.currentTimeMillis() - 90 * DAY) continue;
-            TextView tv = Ui.text(a, (l.isOut() ? "\uD83D\uDCE6 " : "\u2714 ") + l.item + " \u2022 " + l.when(), 15,
+            int ph = photoCount(a, l);
+            TextView tv = Ui.text(a, (l.isOut() ? "\uD83D\uDCE6 " : "\u2714 ") + l.item + " \u2022 " + l.when() + (ph > 0 ? " \u2022 \uD83D\uDCF7" + ph : ""), 15,
                     l.isOverdue() ? Ui.RED : l.isOut() ? Ui.TEXT : Ui.MUTED, false);
             tv.setPadding(0, Ui.dp(a, 8), 0, Ui.dp(a, 8));
             tv.setOnClickListener(v -> options(a, l, () -> show(a, box, client, phone)));

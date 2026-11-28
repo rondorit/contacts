@@ -75,6 +75,12 @@ public class LoansActivity extends Activity {
     }
 
     @Override
+    protected void onActivityResult(int req, int res, android.content.Intent data) {
+        super.onActivityResult(req, res, data);
+        if (Media.onResult(this, req, res, data)) refresh();
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         refresh();
@@ -97,7 +103,8 @@ public class LoansActivity extends Activity {
             if (filter == 1 && !l.isOverdue()) continue;
             if (filter == 2 && l.isOut()) continue;
             if (!q.isEmpty() && !(l.item + " " + l.borrower + " " + l.serial + " " + l.phone).toLowerCase(Locale.ROOT).contains(q)) continue;
-            String sub = l.borrower + " \u2022 " + l.when() + (l.serial.isEmpty() ? "" : " \u2022 " + l.serial);
+            int ph = Loans.photoCount(this, l);
+            String sub = l.borrower + " \u2022 " + l.when() + (l.serial.isEmpty() ? "" : " \u2022 " + l.serial) + (ph > 0 ? " \u2022 \uD83D\uDCF7" + ph : "");
             String badge = l.isOverdue() ? "\u05D1\u05D0\u05D9\u05D7\u05D5\u05E8" : l.isDueToday() ? "\u05D4\u05D9\u05D5\u05DD" : l.isOut() ? "\u05DE\u05D5\u05E9\u05D0\u05DC" : "\u05D4\u05D5\u05D7\u05D6\u05E8";
             int color = l.isOverdue() ? Ui.RED : l.isDueToday() ? Ui.ORANGE : l.isOut() ? Ui.PRIMARY : Ui.GREEN;
             list.addView(Ui.rowCard(this, "\uD83D\uDCE6 " + l.item, sub, badge, color, v -> Loans.options(this, l, this::refresh)), Ui.cardParams(this));
