@@ -40,10 +40,15 @@ final class Loans {
     private static final String CHANNEL = "loans";
     private static final int REMIND_HOUR = 9;
     static final long DAY = 86400000L;
+    static final String KIND_WORK = "work", KIND_PERSONAL = "personal";
+    static final int REQ_CONTACT = 4720;
 
     static final class Loan {
         long id, outAt, dueAt, returnedAt, created;
         String item = "", serial = "", borrower = "", phone = "", notes = "", deposit = "", returnNote = "";
+        String kind = KIND_WORK;
+        boolean personal() { return KIND_PERSONAL.equals(kind); }
+        String icon() { return personal() ? "\uD83C\uDFE0" : "\uD83D\uDCBC"; }
 
         boolean isOut() { return returnedAt == 0; }
         boolean isOverdue() { return isOut() && dueAt > 0 && dueAt < startOfToday(); }
@@ -65,7 +70,12 @@ final class Loans {
     static void create(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE IF NOT EXISTS loans (_id INTEGER PRIMARY KEY AUTOINCREMENT, item TEXT, serial TEXT,"
                 + " borrower TEXT, phone TEXT, out_at INTEGER, due_at INTEGER, returned_at INTEGER, notes TEXT,"
-                + " deposit TEXT, return_note TEXT, created INTEGER)");
+                + " deposit TEXT, return_note TEXT, created INTEGER, kind TEXT DEFAULT 'work')");
+    }
+
+    /** v15: work / personal. */
+    static void addKind(SQLiteDatabase db) {
+        try { db.execSQL("ALTER TABLE loans ADD COLUMN kind TEXT DEFAULT 'work'"); } catch (Exception ignored) { }
     }
 
     private static SQLiteDatabase db(Context c) { return TicketDb.get(c).getWritableDatabase(); }
@@ -82,6 +92,8 @@ final class Loans {
                 l.dueAt = k.getLong(k.getColumnIndexOrThrow("due_at"));
                 l.returnedAt = k.getLong(k.getColumnIndexOrThrow("returned_at"));
                 l.created = k.getLong(k.getColumnIndexOrThrow("created"));
+                String kd = s(k, "kind");
+                l.kind = kd.isEmpty() ? KIND_WORK : kd;
                 out.add(l);
             }
         }
@@ -113,6 +125,7 @@ final class Loans {
         v.put("item", l.item); v.put("serial", l.serial); v.put("borrower", l.borrower); v.put("phone", l.phone);
         v.put("out_at", l.outAt); v.put("due_at", l.dueAt); v.put("returned_at", l.returnedAt);
         v.put("notes", l.notes); v.put("deposit", l.deposit); v.put("return_note", l.returnNote);
+        v.put("kind", l.kind);
         if (l.created == 0) l.created = System.currentTimeMillis();
         v.put("created", l.created);
         if (l.id == 0) l.id = db(c).insert("loans", null, v);
@@ -190,7 +203,7 @@ final class Loans {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), fl);
         Notification.Builder b = new Notification.Builder(c, CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_menu_revert)
-                .setContentTitle((l.isOverdue() ? "\u23F0 \u05E6\u05D9\u05D5\u05D3 \u05D1\u05D0\u05D9\u05D7\u05D5\u05E8: " : "\uD83D\uDCE6 \u05DC\u05D4\u05D7\u05D6\u05E8\u05D4 \u05D4\u05D9\u05D5\u05DD: ") + l.item)
+                .setContentTitle(l.icon() + " " + (l.isOverdue() ? "\u23F0 \u05D1\u05D0\u05D9\u05D7\u05D5\u05E8: " : "\u05DC\u05D4\u05D7\u05D6\u05E8\u05D4 \u05D4\u05D9\u05D5\u05DD: ") + l.item)
                 .setContentText(l.borrower + (l.isOverdue() ? " \u2022 " + l.daysLate() + " \u05D9\u05DE\u05D9 \u05D0\u05D9\u05D7\u05D5\u05E8" : ""))
                 .setContentIntent(open)
                 .setAutoCancel(true)
@@ -206,10 +219,13 @@ final class Loans {
 
     /** WhatsApp to the borrower with a polite return reminder. */
     static Intent waIntent(Loan l) {
-        String msg = "\u05E9\u05DC\u05D5\u05DD " + l.borrower + ", \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05DC\u05D2\u05D1\u05D9 \u05D4\u05E6\u05D9\u05D5\u05D3 \u05E9\u05D4\u05D5\u05E9\u05D0\u05DC \u05DC\u05DA: " + l.item
-                + (l.serial.isEmpty() ? "" : " (" + l.serial + ")")
-                + (l.dueAt > 0 ? (l.isOverdue() ? ". \u05DE\u05D5\u05E2\u05D3 \u05D4\u05D4\u05D7\u05D6\u05E8\u05D4 \u05D4\u05D9\u05D4 " : ". \u05DE\u05D5\u05E2\u05D3 \u05D4\u05D4\u05D7\u05D6\u05E8\u05D4: ") + date(l.dueAt) : "")
-                + ". \u05E0\u05E9\u05DE\u05D7 \u05DC\u05EA\u05D0\u05DD \u05D4\u05D7\u05D6\u05E8\u05D4. \u05EA\u05D5\u05D3\u05D4!";
+        String msg = l.personal()
+                ? "\u05D4\u05D9\u05D9 " + l.borrower + ", \u05E8\u05E7 \u05DE\u05D6\u05DB\u05D9\u05E8 \u05DC\u05D2\u05D1\u05D9 \u05D4" + l.item + " \u05E9\u05D4\u05E9\u05D0\u05DC\u05EA\u05D9 \u05DC\u05DA"
+                    + (l.dueAt > 0 ? (l.isOverdue() ? " (\u05E1\u05D9\u05DB\u05DE\u05E0\u05D5 \u05E2\u05D3 " : " (\u05E2\u05D3 ") + date(l.dueAt) + ")" : "") + ". \u05DE\u05EA\u05D9 \u05E0\u05D5\u05D7 \u05DC\u05D4\u05D7\u05D6\u05D9\u05E8? \u05EA\u05D5\u05D3\u05D4 \uD83D\uDE42"
+                : "\u05E9\u05DC\u05D5\u05DD " + l.borrower + ", \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05DC\u05D2\u05D1\u05D9 \u05D4\u05E6\u05D9\u05D5\u05D3 \u05E9\u05D4\u05D5\u05E9\u05D0\u05DC \u05DC\u05DA: " + l.item
+                    + (l.serial.isEmpty() ? "" : " (" + l.serial + ")")
+                    + (l.dueAt > 0 ? (l.isOverdue() ? ". \u05DE\u05D5\u05E2\u05D3 \u05D4\u05D4\u05D7\u05D6\u05E8\u05D4 \u05D4\u05D9\u05D4 " : ". \u05DE\u05D5\u05E2\u05D3 \u05D4\u05D4\u05D7\u05D6\u05E8\u05D4: ") + date(l.dueAt) : "")
+                    + ". \u05E0\u05E9\u05DE\u05D7 \u05DC\u05EA\u05D0\u05DD \u05D4\u05D7\u05D6\u05E8\u05D4. \u05EA\u05D5\u05D3\u05D4!";
         return new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(l.phone) + "?text=" + Uri.encode(msg)));
     }
 
@@ -243,7 +259,26 @@ final class Loans {
         lay.setOrientation(LinearLayout.VERTICAL);
         int p = Ui.dp(a, 18);
         lay.setPadding(p, Ui.dp(a, 8), p, 0);
+        lay.setLayoutDirection(android.view.View.LAYOUT_DIRECTION_RTL);
         sv.addView(lay);
+
+        // work / personal
+        if (l.id == 0 && l.borrower.isEmpty()) l.kind = CallLogger.prefs(a).getString("loan_kind", KIND_WORK);
+        final String[] kind = {l.kind};
+        LinearLayout kr = new LinearLayout(a);
+        final Button bw = new Button(a), bp = new Button(a);
+        bw.setText("\uD83D\uDCBC \u05E2\u05D1\u05D5\u05D3\u05D4");
+        bp.setText("\uD83C\uDFE0 \u05D0\u05D9\u05E9\u05D9");
+        final Runnable paintKind = () -> {
+            bw.setAlpha(KIND_WORK.equals(kind[0]) ? 1f : 0.45f);
+            bp.setAlpha(KIND_PERSONAL.equals(kind[0]) ? 1f : 0.45f);
+        };
+        bw.setOnClickListener(v -> { kind[0] = KIND_WORK; paintKind.run(); });
+        bp.setOnClickListener(v -> { kind[0] = KIND_PERSONAL; paintKind.run(); });
+        paintKind.run();
+        kr.addView(bw, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        kr.addView(bp, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        lay.addView(kr);
 
         final EditText item = field(a, lay, "\u05E4\u05E8\u05D9\u05D8 (\u05DC\u05DE\u05E9\u05DC: \u05E0\u05EA\u05D1 \u05D2\u05D9\u05D1\u05D5\u05D9, \u05DE\u05D7\u05E9\u05D1 \u05E0\u05D9\u05D9\u05D3)", l.item, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         LinearLayout sr = new LinearLayout(a);
@@ -258,20 +293,38 @@ final class Loans {
         sr.addView(scan);
         lay.addView(sr);
 
+        LinearLayout wr = new LinearLayout(a);
         final AutoCompleteTextView who = new AutoCompleteTextView(a);
-        who.setHint("\u05DE\u05D5\u05E9\u05D0\u05DC \u05DC (\u05DC\u05E7\u05D5\u05D7 / \u05E9\u05DD)");
+        who.setHint("\u05DE\u05D5\u05E9\u05D0\u05DC \u05DC (\u05DC\u05E7\u05D5\u05D7 / \u05D0\u05D9\u05E9 \u05E7\u05E9\u05E8 / \u05E9\u05DD)");
         who.setText(l.borrower);
         who.setThreshold(1);
         Ui.styleField(who);
+        wr.addView(who, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        Button pick = new Button(a);
+        pick.setText("\uD83D\uDC64");
+        wr.addView(pick);
+        lay.addView(wr);
         final ClientStore st = Data.get(a);
+        final java.util.Map<String, String> contactPhones = new java.util.HashMap<>();
         List<String> names = new ArrayList<>();
         for (int r = 0; r < st.rows.size(); r++) { String n = st.name(r); if (n != null && !n.trim().isEmpty()) names.add(n.trim()); }
+        for (String[] cp : phoneContacts(a)) if (!names.contains(cp[0])) { names.add(cp[0]); contactPhones.put(cp[0], cp[1]); }
         who.setAdapter(new ArrayAdapter<>(a, android.R.layout.simple_dropdown_item_1line, names));
-        lay.addView(who);
         final EditText phone = field(a, lay, "\u05D8\u05DC\u05E4\u05D5\u05DF", l.phone, InputType.TYPE_CLASS_PHONE);
         who.setOnItemClickListener((parent, view, pos, id) -> {
-            int r = CallPopup.findClientRow(a, String.valueOf(parent.getItemAtPosition(pos)));
-            if (r >= 0 && phone.getText().length() == 0) phone.setText(st.firstPhone(r));
+            String n = String.valueOf(parent.getItemAtPosition(pos));
+            int r = CallPopup.findClientRow(a, n);
+            if (r >= 0) phone.setText(st.firstPhone(r));
+            else if (contactPhones.containsKey(n)) phone.setText(contactPhones.get(n));
+        });
+        pick.setOnClickListener(v -> {
+            pendingWho = who;
+            pendingPhone = phone;
+            try {
+                a.startActivityForResult(new Intent(Intent.ACTION_PICK, android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI), REQ_CONTACT);
+            } catch (Exception e) {
+                Toast.makeText(a, "\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4 \u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D9\u05EA \u05D0\u05E0\u05E9\u05D9 \u05E7\u05E9\u05E8", Toast.LENGTH_SHORT).show();
+            }
         });
 
         final long[] due = {l.dueAt == 0 && l.id == 0 ? startOfToday() + 7 * DAY : l.dueAt};
@@ -309,7 +362,7 @@ final class Loans {
         final EditText notes = field(a, lay, "\u05D4\u05E2\u05E8\u05D5\u05EA / \u05DE\u05E6\u05D1 \u05D4\u05E6\u05D9\u05D5\u05D3 \u05D1\u05DE\u05E1\u05D9\u05E8\u05D4", l.notes, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
 
         AlertDialog.Builder b = new AlertDialog.Builder(a)
-                .setTitle(l.id == 0 ? "\uD83D\uDCE6 \u05D4\u05E9\u05D0\u05DC\u05EA \u05E6\u05D9\u05D5\u05D3" : "\uD83D\uDCE6 \u05E2\u05E8\u05D9\u05DB\u05EA \u05D4\u05E9\u05D0\u05DC\u05D4")
+                .setTitle(l.id == 0 ? "\uD83D\uDCE6 \u05D4\u05E9\u05D0\u05DC\u05D4 \u05D7\u05D3\u05E9\u05D4" : "\uD83D\uDCE6 \u05E2\u05E8\u05D9\u05DB\u05EA \u05D4\u05E9\u05D0\u05DC\u05D4")
                 .setView(sv)
                 .setPositiveButton("\u05E9\u05DE\u05D5\u05E8", (d, w) -> {
                     String it = item.getText().toString().trim();
@@ -323,6 +376,8 @@ final class Loans {
                     l.notes = notes.getText().toString().trim();
                     l.dueAt = due[0];
                     l.outAt = outAt[0];
+                    l.kind = kind[0];
+                    CallLogger.prefs(a).edit().putString("loan_kind", l.kind).apply();
                     boolean isNew = l.id == 0;
                     save(a, l);
                     if (isNew) new AlertDialog.Builder(a).setTitle("\uD83D\uDCF7 \u05EA\u05DE\u05D5\u05E0\u05D4 \u05E9\u05DC \u05D4\u05E6\u05D9\u05D5\u05D3?")
@@ -337,7 +392,48 @@ final class Loans {
         if (l.id != 0) b.setNeutralButton("\uD83D\uDDD1 \u05DE\u05D7\u05E7", (d, w) -> new AlertDialog.Builder(a).setMessage("\u05DC\u05DE\u05D7\u05D5\u05E7 \u05D0\u05EA \u05D4\u05D4\u05E9\u05D0\u05DC\u05D4?")
                 .setPositiveButton("\u05DE\u05D7\u05E7", (d2, w2) -> { delete(a, l.id); if (after != null) after.run(); })
                 .setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", null).show());
-        b.show();
+        rtl(b.show());
+    }
+
+    /** Right-to-left for a whole dialog (title, list, buttons, fields). */
+    static void rtl(AlertDialog d) {
+        try { d.getWindow().getDecorView().setLayoutDirection(android.view.View.LAYOUT_DIRECTION_RTL); } catch (Exception ignored) { }
+    }
+
+    // ------------------------------------------------------------------ borrower from the phone's contacts
+    private static EditText pendingWho, pendingPhone;
+
+    /** All phone contacts with a number (only if the contacts permission was given). */
+    static List<String[]> phoneContacts(Context c) {
+        List<String[]> out = new ArrayList<>();
+        if (c.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return out;
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        try (Cursor k = c.getContentResolver().query(android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                new String[]{android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER},
+                null, null, android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)) {
+            while (k != null && k.moveToNext()) {
+                String n = k.getString(0), num = k.getString(1);
+                if (n == null || num == null || !seen.add(n.trim())) continue;
+                out.add(new String[]{n.trim(), num});
+            }
+        } catch (Exception ignored) { }
+        return out;
+    }
+
+    /** From the activity's onActivityResult (contact picker). */
+    static boolean onResult(Activity a, int req, int res, Intent data) {
+        if (req != REQ_CONTACT) return false;
+        if (res == Activity.RESULT_OK && data != null && data.getData() != null && pendingWho != null) {
+            try (Cursor k = a.getContentResolver().query(data.getData(), new String[]{
+                    android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER}, null, null, null)) {
+                if (k != null && k.moveToFirst()) {
+                    pendingWho.setText(k.getString(0));
+                    pendingWho.dismissDropDown();
+                    if (pendingPhone != null) pendingPhone.setText(k.getString(1));
+                }
+            } catch (Exception ignored) { }
+        }
+        return true;
     }
 
     /** Actions on one loan (list / client card). */
@@ -357,12 +453,13 @@ final class Loans {
         o.add("\uD83D\uDCF7 \u05E6\u05DC\u05DD \u05EA\u05DE\u05D5\u05E0\u05D4"); r.add(() -> Media.takePhoto(a, prefix(l)));
         o.add("\uD83D\uDDBC\uFE0F \u05EA\u05DE\u05D5\u05E0\u05D4 \u05DE\u05D4\u05D2\u05DC\u05E8\u05D9\u05D4"); r.add(() -> Media.pickPhotos(a, prefix(l)));
         o.add("\u270F\uFE0F \u05E2\u05E8\u05D9\u05DB\u05D4"); r.add(() -> edit(a, l, after));
-        String info = l.item + (l.serial.isEmpty() ? "" : " \u2022 " + l.serial) + "\n" + l.borrower + (l.phone.isEmpty() ? "" : " \u2022 " + l.phone)
+        String info = (l.personal() ? "\uD83C\uDFE0 \u05D0\u05D9\u05E9\u05D9" : "\uD83D\uDCBC \u05E2\u05D1\u05D5\u05D3\u05D4") + "\n" + l.item + (l.serial.isEmpty() ? "" : " \u2022 " + l.serial) + "\n" + l.borrower + (l.phone.isEmpty() ? "" : " \u2022 " + l.phone)
                 + "\n\u05D4\u05D5\u05E9\u05D0\u05DC " + date(l.outAt) + " \u2022 " + l.when()
                 + (l.deposit.isEmpty() ? "" : "\n\u05E4\u05D9\u05E7\u05D3\u05D5\u05DF: " + l.deposit) + (l.notes.isEmpty() ? "" : "\n" + l.notes)
                 + (l.returnNote.isEmpty() ? "" : "\n\u05D1\u05D4\u05D7\u05D6\u05E8\u05D4: " + l.returnNote);
         LinearLayout v = new LinearLayout(a);
         v.setOrientation(LinearLayout.VERTICAL);
+        v.setLayoutDirection(android.view.View.LAYOUT_DIRECTION_RTL);
         v.setPadding(Ui.dp(a, 20), Ui.dp(a, 10), Ui.dp(a, 20), 0);
         v.addView(Ui.text(a, info, 14, Ui.MUTED, false));
         final AlertDialog[] dlg = new AlertDialog[1];
@@ -388,10 +485,11 @@ final class Loans {
             hs.addView(strip);
             v.addView(hs);
         }
-        dlg[0] = new AlertDialog.Builder(a).setTitle("\uD83D\uDCE6 " + l.item)
+        dlg[0] = new AlertDialog.Builder(a).setTitle(l.icon() + " " + l.item)
                 .setItems(o.toArray(new String[0]), (d, w) -> r.get(w).run())
                 .setView(v)
                 .show();
+        rtl(dlg[0]);
     }
 
     private static void returnDialog(final Activity a, final Loan l, final Runnable after) {
@@ -402,7 +500,8 @@ final class Loans {
         int p = Ui.dp(a, 20);
         box.setPadding(p, Ui.dp(a, 8), p, 0);
         box.addView(e, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        new AlertDialog.Builder(a).setTitle("\u2714 " + l.item + " \u05D4\u05D5\u05D7\u05D6\u05E8")
+        box.setLayoutDirection(android.view.View.LAYOUT_DIRECTION_RTL);
+        AlertDialog.Builder rb = new AlertDialog.Builder(a).setTitle("\u2714 " + l.item + " \u05D4\u05D5\u05D7\u05D6\u05E8")
                 .setMessage(l.deposit.isEmpty() ? null : "\u05DC\u05D4\u05D7\u05D6\u05D9\u05E8 \u05E4\u05D9\u05E7\u05D3\u05D5\u05DF: " + l.deposit)
                 .setView(box)
                 .setPositiveButton("\u05D0\u05D9\u05E9\u05D5\u05E8", (d, w) -> { markReturned(a, l, e.getText().toString().trim()); if (after != null) after.run(); })
@@ -411,7 +510,8 @@ final class Loans {
                     if (after != null) after.run();
                     Media.takePhoto(a, prefix(l));
                 })
-                .setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", null).show();
+                .setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", null);
+        rtl(rb.show());
     }
 
     /** Photo files of a loan: l<id>_... in the app's photo folder (included in the backup). */
@@ -430,7 +530,7 @@ final class Loans {
         for (final Loan l : mine) {
             if (!l.isOut() && l.returnedAt < System.currentTimeMillis() - 90 * DAY) continue;
             int ph = photoCount(a, l);
-            TextView tv = Ui.text(a, (l.isOut() ? "\uD83D\uDCE6 " : "\u2714 ") + l.item + " \u2022 " + l.when() + (ph > 0 ? " \u2022 \uD83D\uDCF7" + ph : ""), 15,
+            TextView tv = Ui.text(a, (l.isOut() ? l.icon() + " " : "\u2714 ") + l.item + " \u2022 " + l.when() + (ph > 0 ? " \u2022 \uD83D\uDCF7" + ph : ""), 15,
                     l.isOverdue() ? Ui.RED : l.isOut() ? Ui.TEXT : Ui.MUTED, false);
             tv.setPadding(0, Ui.dp(a, 8), 0, Ui.dp(a, 8));
             tv.setOnClickListener(v -> options(a, l, () -> show(a, box, client, phone)));

@@ -17,6 +17,9 @@ import java.util.Locale;
 public class LoansActivity extends Activity {
     private static final String[] FILTERS = {"\u05DE\u05D5\u05E9\u05D0\u05DC\u05D9\u05DD", "\u05D1\u05D0\u05D9\u05D7\u05D5\u05E8", "\u05D4\u05D5\u05D7\u05D6\u05E8\u05D5", "\u05D4\u05DB\u05DC"};
     private int filter = 0;
+    private int kindFilter = 0;   // 0 all, 1 work, 2 personal
+    private static final String[] KINDS = {"\u05D4\u05DB\u05DC", "\uD83D\uDCBC \u05E2\u05D1\u05D5\u05D3\u05D4", "\uD83C\uDFE0 \u05D0\u05D9\u05E9\u05D9"};
+    private final Button[] kindTabs = new Button[KINDS.length];
     private LinearLayout list;
     private EditText search;
     private final Button[] tabs = new Button[FILTERS.length];
@@ -59,6 +62,18 @@ public class LoansActivity extends Activity {
         }
         root.addView(tabRow);
 
+        LinearLayout kindRow = new LinearLayout(this);
+        for (int i = 0; i < KINDS.length; i++) {
+            final int f = i;
+            Button t = new Button(this);
+            t.setAllCaps(false);
+            t.setOnClickListener(v -> { kindFilter = f; CallLogger.prefs(this).edit().putInt("loan_kind_filter", f).apply(); refresh(); });
+            kindRow.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            kindTabs[i] = t;
+        }
+        root.addView(kindRow);
+        kindFilter = CallLogger.prefs(this).getInt("loan_kind_filter", 0);
+
         ScrollView sv = new ScrollView(this);
         list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
@@ -66,6 +81,7 @@ public class LoansActivity extends Activity {
         sv.addView(list);
         root.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         setContentView(root);
+        He.rtl(this);
 
         long id = getIntent().getLongExtra(Loans.EXTRA_ID, 0);
         if (id > 0) {
@@ -77,6 +93,7 @@ public class LoansActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, android.content.Intent data) {
         super.onActivityResult(req, res, data);
+        if (Loans.onResult(this, req, res, data)) return;
         if (Media.onResult(this, req, res, data)) refresh();
     }
 
@@ -87,7 +104,19 @@ public class LoansActivity extends Activity {
     }
 
     private void refresh() {
-        List<Loans.Loan> all = Loans.all(this);
+        List<Loans.Loan> every = Loans.all(this);
+        int[] kc = {0, 0, 0};
+        List<Loans.Loan> all = new java.util.ArrayList<>();
+        for (Loans.Loan l : every) {
+            if (l.isOut()) { kc[0]++; kc[l.personal() ? 2 : 1]++; }
+            if (kindFilter == 1 && l.personal()) continue;
+            if (kindFilter == 2 && !l.personal()) continue;
+            all.add(l);
+        }
+        for (int i = 0; i < kindTabs.length; i++) {
+            kindTabs[i].setText(KINDS[i] + " (" + kc[i] + ")");
+            kindTabs[i].setAlpha(i == kindFilter ? 1f : 0.55f);
+        }
         int out = 0, late = 0, back = 0;
         for (Loans.Loan l : all) { if (l.isOut()) out++; if (l.isOverdue()) late++; if (!l.isOut()) back++; }
         int[] cnt = {out, late, back, all.size()};
@@ -107,7 +136,7 @@ public class LoansActivity extends Activity {
             String sub = l.borrower + " \u2022 " + l.when() + (l.serial.isEmpty() ? "" : " \u2022 " + l.serial) + (ph > 0 ? " \u2022 \uD83D\uDCF7" + ph : "");
             String badge = l.isOverdue() ? "\u05D1\u05D0\u05D9\u05D7\u05D5\u05E8" : l.isDueToday() ? "\u05D4\u05D9\u05D5\u05DD" : l.isOut() ? "\u05DE\u05D5\u05E9\u05D0\u05DC" : "\u05D4\u05D5\u05D7\u05D6\u05E8";
             int color = l.isOverdue() ? Ui.RED : l.isDueToday() ? Ui.ORANGE : l.isOut() ? Ui.PRIMARY : Ui.GREEN;
-            list.addView(Ui.rowCard(this, "\uD83D\uDCE6 " + l.item, sub, badge, color, v -> Loans.options(this, l, this::refresh)), Ui.cardParams(this));
+            list.addView(Ui.rowCard(this, l.icon() + " " + l.item, sub, badge, color, v -> Loans.options(this, l, this::refresh)), Ui.cardParams(this));
             shown++;
         }
         if (shown == 0) list.addView(Ui.text(this, filter == 1 ? "\u05D0\u05D9\u05DF \u05E6\u05D9\u05D5\u05D3 \u05D1\u05D0\u05D9\u05D7\u05D5\u05E8 \uD83D\uDC4D" : "\u05D0\u05D9\u05DF \u05E4\u05E8\u05D9\u05D8\u05D9\u05DD", 15, Ui.MUTED, false));

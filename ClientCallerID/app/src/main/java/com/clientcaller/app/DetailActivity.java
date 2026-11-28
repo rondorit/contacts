@@ -283,6 +283,7 @@ public class DetailActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (Loans.onResult(this, req, res, data)) return;
         Place.onResult(this, req, res, data);
         if (Media.onResult(this, req, res, data) && loanBox != null && row >= 0) {
             ClientStore st = Data.get(this);
