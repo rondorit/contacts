@@ -162,7 +162,7 @@ function sendLoc(p) {
       $("get").style.display = "none";
       $("res").innerHTML = `<div class="card"><div class="sub">${acc > 80 ? "⚠️ הדיוק נמוך (כ-" + acc + " מ'). אפשר לגרור את הסיכה לבית המדויק, או לצאת החוצה ולנסות שוב." : "דיוק כ-" + acc + " מ'. אם הסיכה לא על הבית – גרור אותה."}</div>
         <div id="mp" style="height:260px;border-radius:10px;margin:8px 0"></div>
-        <textarea id="nt" placeholder="הוראות הגעה (לא חובה): שכונה, מספר בית, איך נכנסים, צבע הדלת"></textarea>
+        <textarea id="nt" placeholder="תיאור המיקום (לא חובה): שכונה, מספר בית, איך נכנסים, צבע הדלת"></textarea>
         <button class="btn yes" id="ok">✅ אישור ושליחה</button><button class="btn no" style="color:var(--blue);border-color:var(--blue)" id="again">נסה שוב</button></div>`;
       $("again").onclick = () => sendLoc(p);
       try {
