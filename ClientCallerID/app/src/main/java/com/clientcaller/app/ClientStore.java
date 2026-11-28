@@ -192,7 +192,22 @@ public class ClientStore {
         return p.isEmpty() ? "\u05DC\u05E7\u05D5\u05D7" : p;
     }
 
-    /** Uses the given columns as phone columns (chosen by the user). */
+    /** Index of the column with this title; adds it (empty in all rows) if missing. */
+    public int ensureColumn(String title) {
+        for (int c = 0; c < headers.size(); c++) if (headers.get(c).trim().equals(title)) return c;
+        headers.add(title);
+        for (List<String> row : rows) while (row.size() < headers.size()) row.add("");
+        return headers.size() - 1;
+    }
+
+    /** Sets one cell (tabs/new lines become spaces). */
+    public void setCell(int r, int c, String v) {
+        if (r < 0 || r >= rows.size() || c < 0) return;
+        List<String> row = rows.get(r);
+        while (row.size() <= c) row.add("");
+        row.set(c, v == null ? "" : v.replace("\t", " ").replace("\r", "").replace("\n", " / ").trim());
+    }
+
     /** Adds a new client (r < 0) or replaces row r. */
     public int setRow(int r, List<String> values) {
         List<String> row = new ArrayList<>();

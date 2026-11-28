@@ -33,8 +33,9 @@ final class Nav {
         }
         int col = column(c, s);
         if (col < 0 || row < 0 || row >= s.rows.size()) return "";
-        String a = s.rows.get(row).get(col).trim();
+        String a = col < s.rows.get(row).size() ? s.rows.get(row).get(col).trim() : "";
         if (a.isEmpty()) return "";
+        if (Place.isCoords(a)) return a.replace(" ", "");
         String suffix = CallLogger.prefs(c).getString(KEY_SUFFIX, "").trim();
         return suffix.isEmpty() || a.contains(suffix) ? a : a + ", " + suffix;
     }
