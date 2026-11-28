@@ -23,7 +23,7 @@ final class WaTask {
     static final String ACTION_UNDO = "com.clientcaller.app.WA_TASK_UNDO";
     private static final String CHANNEL = "wa_tasks";
     // T.t("\u05DE\u05E9\u05D9\u05DE\u05D4") / T.t("#\u05DE\u05E9\u05D9\u05DE\u05D4") / "task" at the start, but not a team reply like T.t("\u05DE\u05E9\u05D9\u05DE\u05D4 #12 \u05D1\u05D5\u05E6\u05E2").
-    private static final Pattern KEYWORD = Pattern.compile("^\\s*#?(\u05DE\u05E9\u05D9\u05DE\u05D4|task|todo)(?!\\s*#\\d)(?=[\\s:\\-\u2013])\\s*[:\\-\u2013]?\\s*(.+)$",
+    private static final Pattern KEYWORD = Pattern.compile("^\\s*#?(\u05DE\u05E9\u05D9\u05DE\u05D4|task|todo|\u0437\u0430\u0434\u0430\u0447\u0430)(?!\\s*#\\d)(?=[\\s:\\-\u2013])\\s*[:\\-\u2013]?\\s*(.+)$",
             Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 
     private WaTask() { }

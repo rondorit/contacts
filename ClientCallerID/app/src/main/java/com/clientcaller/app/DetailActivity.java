@@ -98,7 +98,7 @@ public class DetailActivity extends Activity {
         acts.add(Ui.tile(this, "\uD83D\uDCCD", T.t("\u05D1\u05E7\u05E9 \u05DE\u05D9\u05E7\u05D5\u05DD"), T.t("\u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), Ui.MUTED, v -> Place.ask(this, qrName)));
         final String cLang = T.ofRow(this, r);
         acts.add(Ui.tile(this, "\uD83C\uDF10", T.t("\u05E9\u05E4\u05EA \u05D4\u05DC\u05E7\u05D5\u05D7"),
-                cLang == null ? T.t("\u05DB\u05DE\u05D5 \u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4") : "en".equals(cLang) ? "English" : "\u05E2\u05D1\u05E8\u05D9\u05EA",
+                cLang == null ? T.t("\u05DB\u05DE\u05D5 \u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4") : T.NAMES[java.util.Arrays.asList(T.CODES).indexOf(cLang)],
                 Ui.MUTED, v -> T.chooseForClient(this, clientRow, this::recreate)));
         Ui.grid(this, box, acts, 3);
 

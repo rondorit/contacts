@@ -26,9 +26,9 @@ final class Scanner {
                         String v = b.getRawValue();
                         if (v != null) cb.on(v.trim());
                     })
-                    .addOnFailureListener(e -> Toast.makeText(a, "הסריקה נכשלה: " + e.getMessage(), Toast.LENGTH_LONG).show());
+                    .addOnFailureListener(e -> Toast.makeText(a, T.t("\u05D4\u05E1\u05E8\u05D9\u05E7\u05D4 \u05E0\u05DB\u05E9\u05DC\u05D4: ") + e.getMessage(), Toast.LENGTH_LONG).show());
         } catch (Throwable e) {
-            Toast.makeText(a, "סריקה לא זמינה: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            Toast.makeText(a, T.t("\u05E1\u05E8\u05D9\u05E7\u05D4 \u05DC\u05D0 \u05D6\u05DE\u05D9\u05E0\u05D4: ") + e.getMessage(), Toast.LENGTH_LONG).show();
         }
     }
 }

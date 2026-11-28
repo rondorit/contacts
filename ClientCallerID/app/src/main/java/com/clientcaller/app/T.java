@@ -23,8 +23,8 @@ import java.util.Map;
  */
 final class T {
     static final String KEY = "app_lang";
-    static final String[] CODES = {"he", "en"};
-    static final String[] NAMES = {"עברית", "English"};
+    static final String[] CODES = {"he", "en", "ru"};
+    static final String[] NAMES = {"\u05E2\u05D1\u05E8\u05D9\u05EA", "English", "\u0420\u0443\u0441\u0441\u043A\u0438\u0439"};
 
     private static String lang = "he";
     private static Map<String, String> map;
@@ -98,13 +98,14 @@ final class T {
         return m0 != null ? m0 : lang;
     }
 
-    /** "he" / "en" from a cell value ("English", "אנגלית", "en"...); null when not set. */
+    /** "he" / "en" from a cell value ("English", "\u05D0\u05E0\u05D2\u05DC\u05D9\u05EA", "en"...); null when not set. */
     static String parse(String v) {
         if (v == null) return null;
         String x = v.trim().toLowerCase(java.util.Locale.ROOT);
         if (x.isEmpty()) return null;
         if (x.startsWith("en") || x.contains("\u05D0\u05E0\u05D2\u05DC")) return "en";
         if (x.startsWith("he") || x.startsWith("iw") || x.contains("\u05E2\u05D1\u05E8")) return "he";
+        if (x.startsWith("ru") || x.contains("\u0440\u0443\u0441") || x.contains("\u05E8\u05D5\u05E1")) return "ru";
         return null;
     }
 
@@ -144,7 +145,7 @@ final class T {
         return l != null ? l : lang;
     }
 
-    /** Sets client row r's language ("he", "en" or null = app language) in the "שפה" column. */
+    /** Sets client row r's language ("he", "en" or null = app language) in the "\u05E9\u05E4\u05D4" column. */
     static void setRow(Context c, int r, String code) {
         ClientStore s = Data.get(c);
         int col = langCol(s);
@@ -152,20 +153,23 @@ final class T {
             if (code == null) return;
             col = s.ensureColumn(COL);
         }
-        s.setCell(r, col, code == null ? "" : "en".equals(code) ? "English" : "\u05E2\u05D1\u05E8\u05D9\u05EA");
+        int i = code == null ? -1 : java.util.Arrays.asList(CODES).indexOf(code);
+        s.setCell(r, col, i < 0 ? "" : NAMES[i]);
         try { Data.saveEdits(c); } catch (Exception ignored) { }
     }
 
     /** Picker on the client card. */
     static void chooseForClient(final Activity a, final int r, final Runnable after) {
         String cur = ofRow(a, r);
-        String[] items = {t("\u05DB\u05DE\u05D5 \u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4"), NAMES[0], NAMES[1]};
-        int sel = cur == null ? 0 : "he".equals(cur) ? 1 : 2;
+        String[] items = new String[CODES.length + 1];
+        items[0] = t("\u05DB\u05DE\u05D5 \u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4");
+        System.arraycopy(NAMES, 0, items, 1, NAMES.length);
+        int sel = cur == null ? 0 : java.util.Arrays.asList(CODES).indexOf(cur) + 1;
         new AlertDialog.Builder(a)
                 .setTitle(t("\uD83C\uDF10 \u05E9\u05E4\u05EA \u05D4\u05DC\u05E7\u05D5\u05D7"))
                 .setSingleChoiceItems(items, sel, (d, w) -> {
                     d.dismiss();
-                    setRow(a, r, w == 0 ? null : w == 1 ? "he" : "en");
+                    setRow(a, r, w == 0 ? null : CODES[w - 1]);
                     if (after != null) after.run();
                 })
                 .setNegativeButton(t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null)
@@ -184,14 +188,14 @@ final class T {
         int cur = 0;
         for (int i = 0; i < CODES.length; i++) if (CODES[i].equals(lang)) cur = i;
         new AlertDialog.Builder(a)
-                .setTitle("🌐 שפה / Language")
+                .setTitle("\uD83C\uDF10 \u05E9\u05E4\u05D4 / Language")
                 .setSingleChoiceItems(NAMES, cur, (d, w) -> {
                     d.dismiss();
                     if (CODES[w].equals(lang)) return;
                     CallLogger.prefs(a).edit().putString(KEY, CODES[w]).commit();
                     restart(a);
                 })
-                .setNegativeButton("Cancel / ביטול", null)
+                .setNegativeButton("Cancel / \u05D1\u05D9\u05D8\u05D5\u05DC", null)
                 .show();
     }
 
