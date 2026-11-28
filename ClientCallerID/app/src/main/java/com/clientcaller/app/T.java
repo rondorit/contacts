@@ -133,10 +133,65 @@ final class T {
             int r = phone == null || phone.trim().isEmpty() ? -1 : s.find(phone);
             if (r < 0 && name != null && !name.trim().isEmpty())
                 for (int i = 0; i < s.rows.size(); i++) if (name.trim().equalsIgnoreCase(s.name(i).trim())) { r = i; break; }
-            return r < 0 ? null : ofRow(c, r);
+            String l = r < 0 ? null : ofRow(c, r);
+            if (l != null) return l;
+            // a phone contact / free name (not in the client list): remembered in the settings
+            android.content.SharedPreferences p = CallLogger.prefs(c);
+            if (phone != null && !phone.trim().isEmpty()) {
+                l = p.getString("clang_p_" + ClientStore.key(phone), null);
+                if (l != null) return l;
+            }
+            return name == null || name.trim().isEmpty() ? null : p.getString("clang_n_" + name.trim().toLowerCase(java.util.Locale.ROOT), null);
         } catch (Exception e) {
             return null;
         }
+    }
+
+    /** Sets a client's language: in the client list when the client is there, else remembered by phone / name. */
+    static void setClient(Context c, String name, String phone, String code) {
+        ClientStore s = Data.get(c);
+        int r = phone == null || phone.trim().isEmpty() ? -1 : s.find(phone);
+        if (r < 0 && name != null && !name.trim().isEmpty())
+            for (int i = 0; i < s.rows.size(); i++) if (name.trim().equalsIgnoreCase(s.name(i).trim())) { r = i; break; }
+        if (r >= 0) setRow(c, r, code);
+        android.content.SharedPreferences.Editor e = CallLogger.prefs(c).edit();
+        if (phone != null && !phone.trim().isEmpty()) {
+            String k = "clang_p_" + ClientStore.key(phone);
+            if (code == null || r >= 0) e.remove(k); else e.putString(k, code);
+        }
+        if (name != null && !name.trim().isEmpty()) {
+            String k = "clang_n_" + name.trim().toLowerCase(java.util.Locale.ROOT);
+            if (code == null || r >= 0) e.remove(k); else e.putString(k, code);
+        }
+        e.apply();
+    }
+
+    /** Label for a client's language ("Same as the app" when not set). */
+    static String label(String code) {
+        int i = code == null ? -1 : java.util.Arrays.asList(CODES).indexOf(code);
+        return i < 0 ? t("\u05DB\u05DE\u05D5 \u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4") : NAMES[i];
+    }
+
+    /** Picker on a quote / ticket: the client's language for documents and messages. */
+    static void chooseForClient(final Activity a, final String name, final String phone, final Runnable after) {
+        if ((name == null || name.trim().isEmpty()) && (phone == null || phone.trim().isEmpty())) {
+            android.widget.Toast.makeText(a, t("\u05D7\u05E1\u05E8 \u05E9\u05DD \u05DC\u05E7\u05D5\u05D7"), android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String cur = ofClient(a, name, phone);
+        String[] items = new String[CODES.length + 1];
+        items[0] = t("\u05DB\u05DE\u05D5 \u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4");
+        System.arraycopy(NAMES, 0, items, 1, NAMES.length);
+        int sel = cur == null ? 0 : java.util.Arrays.asList(CODES).indexOf(cur) + 1;
+        new AlertDialog.Builder(a)
+                .setTitle(t("\uD83C\uDF10 \u05E9\u05E4\u05EA \u05D4\u05DC\u05E7\u05D5\u05D7"))
+                .setSingleChoiceItems(items, sel, (d, w) -> {
+                    d.dismiss();
+                    setClient(a, name, phone, w == 0 ? null : CODES[w - 1]);
+                    if (after != null) after.run();
+                })
+                .setNegativeButton(t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null)
+                .show();
     }
 
     /** Language code for a public page (never null). */

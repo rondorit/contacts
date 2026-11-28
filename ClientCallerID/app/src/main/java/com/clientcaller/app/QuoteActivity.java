@@ -104,6 +104,13 @@ public class QuoteActivity extends Activity {
         }));
         box.addView(issRow);
         showIssuer();
+        LinearLayout langRow = new LinearLayout(this);
+        tLang = Ui.text(this, "", 16, Ui.TEXT, false);
+        langRow.addView(tLang, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 2f));
+        rowButton(langRow, T.t("\u05E9\u05E4\u05EA \u05D4\u05DC\u05E7\u05D5\u05D7"), v -> T.chooseForClient(this, eName.getText().toString().trim(),
+                ePhone.getText().toString().trim(), this::showLang));
+        box.addView(langRow);
+        showLang();
 
         box.addView(Ui.sectionTitle(this, T.t("\u05E4\u05E8\u05D9\u05D8\u05D9\u05DD")));
         linesBox = new LinearLayout(this);
@@ -335,7 +342,13 @@ public class QuoteActivity extends Activity {
         finish();
     }
 
-    private TextView tIssuer;
+    private TextView tIssuer, tLang;
+
+    /** Language of the PDF and messages for this client. */
+    private void showLang() {
+        String l = T.ofClient(this, eName.getText().toString().trim(), ePhone.getText().toString().trim());
+        tLang.setText("\uD83C\uDF10 " + T.label(l));
+    }
 
     private void showIssuer() {
         Issuer.Profile p = Issuer.forQuote(this, q);
@@ -385,6 +398,7 @@ public class QuoteActivity extends Activity {
         lv.setOnItemClickListener((parent, view, pos, id) -> {
             fillFromRow(s, shown.get(pos));
             eName.setText(q.clientName);
+            if (tLang != null) showLang();
             ePhone.setText(q.clientPhone);
             eEmail.setText(q.clientEmail);
             dlg.dismiss();

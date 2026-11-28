@@ -201,6 +201,8 @@ public class TicketActivity extends Activity {
         LinearLayout ptRow = row(box);
         rowButton(ptRow, T.t("\uD83D\uDD17 \u05E7\u05D9\u05E9\u05D5\u05E8 \u05DE\u05E2\u05E7\u05D1 \u05DC\u05DC\u05E7\u05D5\u05D7"), v -> portal(false));
         rowButton(ptRow, "\uD83D\uDD33 QR", v -> portal(true));
+        rowButton(ptRow, "\uD83C\uDF10", v -> { readForm(); T.chooseForClient(this, t.clientName, t.clientPhone,
+                () -> toast(T.t("\u05E9\u05E4\u05EA \u05D4\u05DC\u05E7\u05D5\u05D7") + ": " + T.label(T.ofClient(this, t.clientName, t.clientPhone)))); });
 
         // ---- work time & materials
         label(box, T.t("\u23F1\uFE0F \u05E9\u05E2\u05D5\u05EA \u05E2\u05D1\u05D5\u05D3\u05D4 \u05D5\u05D7\u05D5\u05DE\u05E8\u05D9\u05DD"));
