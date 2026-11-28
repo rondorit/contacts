@@ -445,6 +445,8 @@ final class Sync {
                             pl.lng = d.getDouble("lng");
                             String note = str(d, "note");
                             if (!note.isEmpty()) pl.note = note;
+                            String img = d.getString("img");
+                            if (img != null && !img.isEmpty()) Place.savePhoto(app, pl.client, img, at);
                             if (pl.has()) Place.savedFromOutside(app, pl, "\u05D4\u05DC\u05E7\u05D5\u05D7 \u05E9\u05DC\u05D7 \u05D0\u05EA \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D1\u05E7\u05D9\u05E9\u05D5\u05E8");
                         } catch (Exception ignored) { }
                     }

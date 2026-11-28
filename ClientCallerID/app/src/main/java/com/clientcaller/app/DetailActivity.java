@@ -287,9 +287,10 @@ public class DetailActivity extends Activity {
         super.onActivityResult(req, res, data);
         if (Loans.onResult(this, req, res, data)) return;
         Place.onResult(this, req, res, data);
-        if (Media.onResult(this, req, res, data) && loanBox != null && row >= 0) {
+        if (Media.onResult(this, req, res, data) && row >= 0) {
             ClientStore st = Data.get(this);
-            Loans.show(this, loanBox, st.name(row), st.firstPhone(row));
+            if (loanBox != null) Loans.show(this, loanBox, st.name(row), st.firstPhone(row));
+            if (placeBox != null) Place.show(this, placeBox, st.name(row));
         }
     }
 

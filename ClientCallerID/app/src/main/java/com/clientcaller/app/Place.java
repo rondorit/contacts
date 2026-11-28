@@ -50,6 +50,9 @@ final class Place {
 
     private static String key(String client) { return client == null ? "" : client.trim().toLowerCase(Locale.ROOT); }
 
+    /** Photos of the place (entrance, house) in the app's photo folder: p<hash>_... (included in the backup). */
+    static String photoPrefix(String client) { return "p" + Integer.toHexString(key(client).hashCode()); }
+
     // ------------------------------------------------------------------ the client's own fields: "\u05DB\u05EA\u05D5\u05D1\u05EA" + "\u05EA\u05D9\u05D0\u05D5\u05E8"
     static final String COL_ADDRESS = "\u05DB\u05EA\u05D5\u05D1\u05EA", COL_DESC = "\u05EA\u05D9\u05D0\u05D5\u05E8";
 
@@ -262,6 +265,32 @@ final class Place {
             card.addView(Ui.text(a, "\u05D0\u05D9\u05DF \u05DB\u05EA\u05D5\u05D1\u05EA \u05DE\u05D3\u05D5\u05D9\u05E7\u05EA? \u05E9\u05D5\u05DE\u05E8\u05D9\u05DD \u05E0\u05E7\u05D5\u05D3\u05EA GPS \u05D5\u05EA\u05D9\u05D0\u05D5\u05E8 \u2013 \u05D4\u05D8\u05DB\u05E0\u05D0\u05D9 \u05D9\u05E0\u05D5\u05D5\u05D8 \u05D9\u05E9\u05E8 \u05DC\u05D1\u05D9\u05EA.", 14, Ui.MUTED, false));
         }
         card.addView(btn(a, p.has() ? "\uD83D\uDCAC \u05D1\u05E7\u05E9 \u05DE\u05D4\u05DC\u05E7\u05D5\u05D7 \u05DE\u05D9\u05E7\u05D5\u05DD \u05DE\u05E2\u05D5\u05D3\u05DB\u05DF \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4" : "\uD83D\uDCAC \u05D1\u05E7\u05E9 \u05DE\u05D4\u05DC\u05E7\u05D5\u05D7 \u05DC\u05E9\u05DC\u05D5\u05D7 \u05DE\u05D9\u05E7\u05D5\u05DD \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4", v -> ask(a, client)));
+        java.util.List<java.io.File> pics = Media.photos(a, photoPrefix(client));
+        if (!pics.isEmpty()) {
+            android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(a);
+            LinearLayout strip = new LinearLayout(a);
+            for (final java.io.File f : pics) {
+                android.widget.ImageView iv = new android.widget.ImageView(a);
+                iv.setImageBitmap(Media.thumb(f, 220));
+                iv.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+                iv.setOnClickListener(x -> Media.view(a, f));
+                iv.setOnLongClickListener(x -> {
+                    new AlertDialog.Builder(a).setMessage("\u05DC\u05DE\u05D7\u05D5\u05E7 \u05D0\u05EA \u05D4\u05EA\u05DE\u05D5\u05E0\u05D4?")
+                            .setPositiveButton("\u05DE\u05D7\u05E7", (d2, w2) -> { f.delete(); show(a, box, client); })
+                            .setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", null).show();
+                    return true;
+                });
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(a, 96), Ui.dp(a, 96));
+                lp.setMargins(0, Ui.dp(a, 8), Ui.dp(a, 6), 0);
+                strip.addView(iv, lp);
+            }
+            hs.addView(strip);
+            card.addView(hs);
+        }
+        LinearLayout ph = new LinearLayout(a);
+        ph.addView(btn(a, "\uD83D\uDCF7 \u05E6\u05DC\u05DD \u05D0\u05EA \u05D4\u05DE\u05E7\u05D5\u05DD", v -> Media.takePhoto(a, photoPrefix(client))), new LinearLayout.LayoutParams(0, -2, 1f));
+        ph.addView(btn(a, "\uD83D\uDDBC\uFE0F \u05DE\u05D4\u05D2\u05DC\u05E8\u05D9\u05D4", v -> Media.pickPhotos(a, photoPrefix(client))), new LinearLayout.LayoutParams(0, -2, 1f));
+        card.addView(ph);
         TextView set = Ui.text(a, p.has() ? "\u270F\uFE0F \u05E9\u05D9\u05E0\u05D5\u05D9 \u05DE\u05D9\u05E7\u05D5\u05DD / \u05EA\u05D9\u05D0\u05D5\u05E8" : "\u2795 \u05D4\u05D5\u05E1\u05E3 \u05DE\u05D9\u05E7\u05D5\u05DD", 15, Ui.PRIMARY, true);
         set.setPadding(0, Ui.dp(a, 10), 0, Ui.dp(a, 6));
         set.setOnClickListener(v -> menu(a, box, client));
@@ -275,6 +304,15 @@ final class Place {
         b.setText(t);
         b.setOnClickListener(l);
         return b;
+    }
+
+    /** Saves a photo the client sent with his location (base64 JPEG). */
+    static void savePhoto(Context c, String client, String b64, long at) {
+        try {
+            byte[] bytes = android.util.Base64.decode(b64, android.util.Base64.DEFAULT);
+            java.io.File f = new java.io.File(Media.dir(c), photoPrefix(client) + "_" + at + "_c.jpg");
+            try (java.io.FileOutputStream os = new java.io.FileOutputStream(f)) { os.write(bytes); }
+        } catch (Exception ignored) { }
     }
 
     private static void share(Activity a, P p) {
@@ -311,7 +349,7 @@ final class Place {
         if (r >= 0) phone = Data.get(a).firstPhone(r);
         String url = Sync.locationRequestLink(client, phone);
         if (url == null) { Toast.makeText(a, "\u05D3\u05D5\u05E8\u05E9 \u05D7\u05D9\u05D1\u05D5\u05E8 \u05DC\u05E2\u05E0\u05DF (\u2601\uFE0F \u05E2\u05E0\u05DF \u2013 \u05E6\u05D5\u05D5\u05EA)", Toast.LENGTH_LONG).show(); return; }
-        String msg = "\u05E9\u05DC\u05D5\u05DD " + client + ", \u05DB\u05D3\u05D9 \u05E9\u05D4\u05D8\u05DB\u05E0\u05D0\u05D9 \u05D9\u05D2\u05D9\u05E2 \u05D0\u05DC\u05D9\u05DA \u05D1\u05D3\u05D9\u05D5\u05E7 \u2013 \u05D0\u05E4\u05E9\u05E8 \u05DC\u05E9\u05DC\u05D5\u05D7 \u05DC\u05E0\u05D5 \u05D0\u05EA \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D1\u05DC\u05D7\u05D9\u05E6\u05D4 \u05D0\u05D7\u05EA (\u05DB\u05D3\u05D0\u05D9 \u05DB\u05E9\u05D0\u05EA\u05D4 \u05D1\u05D1\u05D9\u05EA).\n\u05D0\u05E4\u05E9\u05E8 \u05D2\u05DD \u05DC\u05D4\u05D5\u05E1\u05D9\u05E3 \u05EA\u05D9\u05D0\u05D5\u05E8 \u05E7\u05E6\u05E8: \u05E9\u05DB\u05D5\u05E0\u05D4, \u05DE\u05E1\u05E4\u05E8 \u05D1\u05D9\u05EA, \u05D0\u05D9\u05DA \u05E0\u05DB\u05E0\u05E1\u05D9\u05DD.\n" + url;
+        String msg = "\u05E9\u05DC\u05D5\u05DD " + client + ", \u05DB\u05D3\u05D9 \u05E9\u05D4\u05D8\u05DB\u05E0\u05D0\u05D9 \u05D9\u05D2\u05D9\u05E2 \u05D0\u05DC\u05D9\u05DA \u05D1\u05D3\u05D9\u05D5\u05E7 \u2013 \u05D0\u05E4\u05E9\u05E8 \u05DC\u05E9\u05DC\u05D5\u05D7 \u05DC\u05E0\u05D5 \u05D0\u05EA \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D1\u05DC\u05D7\u05D9\u05E6\u05D4 \u05D0\u05D7\u05EA (\u05DB\u05D3\u05D0\u05D9 \u05DB\u05E9\u05D0\u05EA\u05D4 \u05D1\u05D1\u05D9\u05EA).\n\u05D0\u05E4\u05E9\u05E8 \u05D2\u05DD \u05DC\u05D4\u05D5\u05E1\u05D9\u05E3 \u05EA\u05D9\u05D0\u05D5\u05E8 \u05E7\u05E6\u05E8 (\u05E9\u05DB\u05D5\u05E0\u05D4, \u05DE\u05E1\u05E4\u05E8 \u05D1\u05D9\u05EA, \u05D0\u05D9\u05DA \u05E0\u05DB\u05E0\u05E1\u05D9\u05DD) \u05D5\u05EA\u05DE\u05D5\u05E0\u05D4 \u05E9\u05DC \u05D4\u05DB\u05E0\u05D9\u05E1\u05D4.\n" + url;
         if (phone != null && !phone.isEmpty())
             a.startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(phone) + "?text=" + android.net.Uri.encode(msg))));
         else a.startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, msg), "\u05E9\u05DC\u05D9\u05D7\u05D4"));

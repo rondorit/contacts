@@ -86,7 +86,8 @@ service cloud.firestore {
             && request.resource.data.reply is string && request.resource.data.reply.size() < 500
             && request.resource.data.answeredAt is number)
         || (resource.data.type == 'locreq'
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lat', 'lng', 'acc', 'note', 'at'])
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lat', 'lng', 'acc', 'note', 'at', 'img'])
+            && request.resource.data.get('img', '') is string && request.resource.data.get('img', '').size() < 800000
             && request.resource.data.lat is number && request.resource.data.lng is number
             && request.resource.data.lat >= -90 && request.resource.data.lat <= 90
             && request.resource.data.lng >= -180 && request.resource.data.lng <= 180
