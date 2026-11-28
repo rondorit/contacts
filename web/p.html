@@ -68,6 +68,7 @@ async function load() {
   if (p.type === "ticket") ticket(p);
   else if (p.type === "quote") quote(p);
   else if (p.type === "client") report(p);
+  else if (p.type === "locreq") sendLoc(p);
   else fail("");
 }
 
@@ -136,6 +137,54 @@ function quote(p) {
     $("ok").onclick = () => confirm("לאשר את הצעת המחיר?") && answer("Approved");
     $("no").onclick = () => confirm("לדחות את הצעת המחיר?") && answer("Rejected");
   }
+}
+
+// ---- client sends his location (saved as his address)
+function loadLeaflet() {
+  return new Promise(ok => {
+    if (window.L) return ok();
+    const c = document.createElement("link"); c.rel = "stylesheet"; c.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"; document.head.appendChild(c);
+    const j = document.createElement("script"); j.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"; j.onload = ok; document.head.appendChild(j);
+  });
+}
+function sendLoc(p) {
+  const done = p.at ? `<div class="card"><span class="status ok">✅ המיקום התקבל ${date(p.at)}</span><div class="sub" style="margin-top:6px">אפשר לשלוח שוב אם צריך לתקן.</div></div>` : "";
+  $("main").innerHTML = `<div class="brand">${esc(p.orgName || "On IT")}</div>
+    <h1>📍 שליחת מיקום</h1><div class="sub">${esc(p.client || "")} – כדי שהטכנאי יגיע בדיוק אליך. כדאי לשלוח כשאתה בבית, ליד הכניסה.</div>${done}
+    <button class="btn yes" id="get">📍 שלח את המיקום שלי</button>
+    <div id="res"></div>`;
+  $("get").onclick = () => {
+    if (!navigator.geolocation) return alert("המכשיר לא תומך באיתור מיקום");
+    $("get").disabled = true; $("get").textContent = "מאתר מיקום…";
+    navigator.geolocation.getCurrentPosition(async pos => {
+      let lat = pos.coords.latitude, lng = pos.coords.longitude;
+      const acc = Math.round(pos.coords.accuracy);
+      $("get").style.display = "none";
+      $("res").innerHTML = `<div class="card"><div class="sub">${acc > 80 ? "⚠️ הדיוק נמוך (כ-" + acc + " מ'). אפשר לגרור את הסיכה לבית המדויק, או לצאת החוצה ולנסות שוב." : "דיוק כ-" + acc + " מ'. אם הסיכה לא על הבית – גרור אותה."}</div>
+        <div id="mp" style="height:260px;border-radius:10px;margin:8px 0"></div>
+        <textarea id="nt" placeholder="הוראות הגעה (לא חובה): שכונה, מספר בית, איך נכנסים, צבע הדלת"></textarea>
+        <button class="btn yes" id="ok">✅ אישור ושליחה</button><button class="btn no" style="color:var(--blue);border-color:var(--blue)" id="again">נסה שוב</button></div>`;
+      $("again").onclick = () => sendLoc(p);
+      try {
+        await loadLeaflet();
+        const map = L.map("mp").setView([lat, lng], 18);
+        L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, attribution: "Esri" }).addTo(map);
+        const mk = L.marker([lat, lng], { draggable: true }).addTo(map);
+        mk.on("dragend", () => { const q = mk.getLatLng(); lat = q.lat; lng = q.lng; });
+        map.on("click", e => { mk.setLatLng(e.latlng); lat = e.latlng.lat; lng = e.latlng.lng; });
+      } catch (e) { $("mp").style.display = "none"; }
+      $("ok").onclick = async () => {
+        $("ok").disabled = true;
+        try {
+          await updateDoc(doc(db, "public", K), { lat: +lat.toFixed(6), lng: +lng.toFixed(6), acc, note: $("nt").value.trim().slice(0, 290), at: Date.now() });
+          $("main").innerHTML = `<div class="card"><h1>✅ תודה!</h1><div class="sub">המיקום נשמר. הטכנאי ינווט ישירות אליך.</div></div>`;
+        } catch (e) { alert("השליחה נכשלה, נסה שוב."); $("ok").disabled = false; }
+      };
+    }, err => {
+      $("get").disabled = false; $("get").textContent = "📍 שלח את המיקום שלי";
+      alert(err.code === 1 ? "צריך לאשר גישה למיקום. בהגדרות הטלפון ← דפדפן ← מיקום ← לאפשר, ולנסות שוב." : "לא הצלחנו לאתר מיקום. נסה שוב, רצוי בחוץ.");
+    }, { enableHighAccuracy: true, timeout: 25000, maximumAge: 0 });
+  };
 }
 
 // ---- client QR sticker: report a problem

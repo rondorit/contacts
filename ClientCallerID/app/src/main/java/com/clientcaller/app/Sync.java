@@ -269,6 +269,31 @@ final class Sync {
         return PORTAL + "?k=" + k;
     }
 
+    /** Link the client opens to send back his location (public/{token}, type "locreq"). */
+    static String locationRequestLink(String client, String phone) {
+        if (!on()) return null;
+        String key = "lpub_" + client.trim().toLowerCase(java.util.Locale.ROOT);
+        String k = p().getString(key, null);
+        if (k == null) {
+            k = token();
+            p().edit().putString(key, k).apply();
+            Map<String, Object> m = new HashMap<>();
+            m.put("type", "locreq");
+            m.put("org", Cloud.org());
+            m.put("by", uid());
+            m.put("client", client.trim());
+            m.put("orgName", p().getString("cloud_org_name", ""));
+            m.put("lat", 0d);
+            m.put("lng", 0d);
+            m.put("acc", 0d);
+            m.put("note", "");
+            m.put("at", 0L);
+            m.put("created", System.currentTimeMillis());
+            Cloud.db().collection("public").document(k).set(m);
+        }
+        return PORTAL + "?k=" + k;
+    }
+
     /** Public approval page for a quote (public/{token}); re-publishing updates the same link. */
     static String quoteLink(Context c, QuoteDb.Quote q) {
         String k = p().getString("qpub_" + q.id, null);
@@ -407,6 +432,23 @@ final class Sync {
             tq = tq.whereEqualTo("assigneeUid", uid());
             kq = kq.whereEqualTo("assigneeUid", uid());
         }
+        regs.add(Cloud.db().collection("public").whereEqualTo("by", uid()).whereEqualTo("type", "locreq")
+                .addSnapshotListener((snap, err) -> {
+                    if (snap == null) return;
+                    for (QueryDocumentSnapshot d : snap) {
+                        long at = num(d, "at");
+                        if (at == 0 || p().getLong("lans_" + d.getId(), 0) == at) continue;
+                        p().edit().putLong("lans_" + d.getId(), at).apply();
+                        try {
+                            Place.P pl = Place.get(app, str(d, "client"));
+                            pl.lat = d.getDouble("lat");
+                            pl.lng = d.getDouble("lng");
+                            String note = str(d, "note");
+                            if (!note.isEmpty()) pl.note = note;
+                            if (pl.has()) Place.save(app, pl);
+                        } catch (Exception ignored) { }
+                    }
+                }));
         regs.add(Cloud.db().collection("public").whereEqualTo("by", uid()).whereEqualTo("type", "quote")
                 .addSnapshotListener((snap, err) -> {
                     if (snap == null) return;

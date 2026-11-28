@@ -77,14 +77,21 @@ service cloud.firestore {
       allow get: if true;
       allow list: if signedIn() && resource.data.by == request.auth.uid;
       allow create: if signedIn() && request.resource.data.by == request.auth.uid
-        && request.resource.data.type in ['quote', 'client'] && mem(request.resource.data.org);
+        && request.resource.data.type in ['quote', 'client', 'locreq'] && mem(request.resource.data.org);
       allow delete: if signedIn() && resource.data.by == request.auth.uid;
       allow update: if (signedIn() && resource.data.by == request.auth.uid && request.resource.data.by == request.auth.uid)
         || (resource.data.type == 'quote' && resource.data.status == 'Sent'
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reply', 'answeredAt'])
             && request.resource.data.status in ['Approved', 'Rejected']
             && request.resource.data.reply is string && request.resource.data.reply.size() < 500
-            && request.resource.data.answeredAt is number);
+            && request.resource.data.answeredAt is number)
+        || (resource.data.type == 'locreq'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lat', 'lng', 'acc', 'note', 'at'])
+            && request.resource.data.lat is number && request.resource.data.lng is number
+            && request.resource.data.lat >= -90 && request.resource.data.lat <= 90
+            && request.resource.data.lng >= -180 && request.resource.data.lng <= 180
+            && request.resource.data.note is string && request.resource.data.note.size() < 300
+            && request.resource.data.at is number);
     }
     // A client's problem report from the QR page; the server turns it into a ticket.
     match /requests/{r} {

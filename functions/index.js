@@ -156,6 +156,11 @@ async function portalPage(org, t) {
 exports.quoteAnswer = onDocumentWritten("public/{k}", async (ev) => {
   const b = ev.data.before.exists ? ev.data.before.data() : null;
   const a = ev.data.after.exists ? ev.data.after.data() : null;
+  if (a && b && a.type === "locreq" && a.at && a.at !== b.at) {
+    await send([a.by], "\uD83D\uDCCD " + (a.client || "\u05DC\u05E7\u05D5\u05D7") + " \u05E9\u05DC\u05D7 \u05DE\u05D9\u05E7\u05D5\u05DD", (a.note || "\u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05E0\u05E9\u05DE\u05E8 \u05D1\u05DB\u05E8\u05D8\u05D9\u05E1 \u05D4\u05DC\u05E7\u05D5\u05D7") + ` (\u05D3\u05D9\u05D5\u05E7 \u05DB-${Math.round(a.acc || 0)} \u05DE')`,
+      { kind: "place", org: a.org || "", doc: "" });
+    return;
+  }
   if (!a || a.type !== "quote" || !b || b.status === a.status) return;
   if (a.status !== "Approved" && a.status !== "Rejected") return;
   const ok = a.status === "Approved";
