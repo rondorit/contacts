@@ -266,17 +266,17 @@ final class Loans {
         if (l.id == 0 && l.borrower.isEmpty()) l.kind = CallLogger.prefs(a).getString("loan_kind", KIND_WORK);
         final String[] kind = {l.kind};
         LinearLayout kr = new LinearLayout(a);
-        final Button bw = new Button(a), bp = new Button(a);
-        bw.setText("\uD83D\uDCBC \u05E2\u05D1\u05D5\u05D3\u05D4");
+        final Button bWork = new Button(a), bp = new Button(a);
+        bWork.setText("\uD83D\uDCBC \u05E2\u05D1\u05D5\u05D3\u05D4");
         bp.setText("\uD83C\uDFE0 \u05D0\u05D9\u05E9\u05D9");
         final Runnable paintKind = () -> {
-            bw.setAlpha(KIND_WORK.equals(kind[0]) ? 1f : 0.45f);
+            bWork.setAlpha(KIND_WORK.equals(kind[0]) ? 1f : 0.45f);
             bp.setAlpha(KIND_PERSONAL.equals(kind[0]) ? 1f : 0.45f);
         };
-        bw.setOnClickListener(v -> { kind[0] = KIND_WORK; paintKind.run(); });
+        bWork.setOnClickListener(v -> { kind[0] = KIND_WORK; paintKind.run(); });
         bp.setOnClickListener(v -> { kind[0] = KIND_PERSONAL; paintKind.run(); });
         paintKind.run();
-        kr.addView(bw, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        kr.addView(bWork, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         kr.addView(bp, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         lay.addView(kr);
 
@@ -401,7 +401,8 @@ final class Loans {
     }
 
     // ------------------------------------------------------------------ borrower from the phone's contacts
-    private static EditText pendingWho, pendingPhone;
+    private static AutoCompleteTextView pendingWho;
+    private static EditText pendingPhone;
 
     /** All phone contacts with a number (only if the contacts permission was given). */
     static List<String[]> phoneContacts(Context c) {
