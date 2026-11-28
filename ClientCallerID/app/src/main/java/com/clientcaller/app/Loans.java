@@ -1,0 +1,417 @@
+package com.clientcaller.app;
+
+import android.app.Activity;
+import android.app.AlarmManager;
+import android.app.AlertDialog;
+import android.app.DatePickerDialog;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.ContentValues;
+import android.content.Context;
+import android.content.Intent;
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+import android.net.Uri;
+import android.text.InputType;
+import android.widget.ArrayAdapter;
+import android.widget.AutoCompleteTextView;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+
+/** Equipment on loan: who has what, until when; reminders until it comes back. */
+final class Loans {
+    static final String ACTION_REMIND = "com.clientcaller.app.LOAN_REMIND";
+    static final String ACTION_RETURNED = "com.clientcaller.app.LOAN_RETURNED";
+    static final String ACTION_EXTEND = "com.clientcaller.app.LOAN_EXTEND";
+    static final String EXTRA_ID = "loan_id";
+    private static final String CHANNEL = "loans";
+    private static final int REMIND_HOUR = 9;
+    static final long DAY = 86400000L;
+
+    static final class Loan {
+        long id, outAt, dueAt, returnedAt, created;
+        String item = "", serial = "", borrower = "", phone = "", notes = "", deposit = "", returnNote = "";
+
+        boolean isOut() { return returnedAt == 0; }
+        boolean isOverdue() { return isOut() && dueAt > 0 && dueAt < startOfToday(); }
+        boolean isDueToday() { return isOut() && dueAt >= startOfToday() && dueAt < startOfToday() + DAY; }
+        long daysLate() { return isOverdue() ? (startOfToday() - dueAt) / DAY + 1 : 0; }
+
+        String when() {
+            if (!isOut()) return "\u05D4\u05D5\u05D7\u05D6\u05E8 " + date(returnedAt);
+            if (dueAt == 0) return "\u05DC\u05DC\u05D0 \u05EA\u05D0\u05E8\u05D9\u05DA \u05D4\u05D7\u05D6\u05E8\u05D4";
+            if (isOverdue()) return "\u23F0 \u05D1\u05D0\u05D9\u05D7\u05D5\u05E8 " + daysLate() + " \u05D9\u05DE\u05D9\u05DD (" + date(dueAt) + ")";
+            if (isDueToday()) return "\uD83D\uDCC5 \u05DC\u05D4\u05D7\u05D6\u05E8\u05D4 \u05D4\u05D9\u05D5\u05DD";
+            return "\u05DC\u05D4\u05D7\u05D6\u05E8\u05D4 \u05E2\u05D3 " + date(dueAt);
+        }
+    }
+
+    private Loans() { }
+
+    // ------------------------------------------------------------------ storage (tickets.db v13)
+    static void create(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS loans (_id INTEGER PRIMARY KEY AUTOINCREMENT, item TEXT, serial TEXT,"
+                + " borrower TEXT, phone TEXT, out_at INTEGER, due_at INTEGER, returned_at INTEGER, notes TEXT,"
+                + " deposit TEXT, return_note TEXT, created INTEGER)");
+    }
+
+    private static SQLiteDatabase db(Context c) { return TicketDb.get(c).getWritableDatabase(); }
+
+    static List<Loan> query(Context c, String where, String[] args) {
+        List<Loan> out = new ArrayList<>();
+        try (Cursor k = db(c).query("loans", null, where, args, null, null, "returned_at>0, due_at=0, due_at, _id DESC")) {
+            while (k.moveToNext()) {
+                Loan l = new Loan();
+                l.id = k.getLong(k.getColumnIndexOrThrow("_id"));
+                l.item = s(k, "item"); l.serial = s(k, "serial"); l.borrower = s(k, "borrower"); l.phone = s(k, "phone");
+                l.notes = s(k, "notes"); l.deposit = s(k, "deposit"); l.returnNote = s(k, "return_note");
+                l.outAt = k.getLong(k.getColumnIndexOrThrow("out_at"));
+                l.dueAt = k.getLong(k.getColumnIndexOrThrow("due_at"));
+                l.returnedAt = k.getLong(k.getColumnIndexOrThrow("returned_at"));
+                l.created = k.getLong(k.getColumnIndexOrThrow("created"));
+                out.add(l);
+            }
+        }
+        return out;
+    }
+
+    private static String s(Cursor k, String col) {
+        String v = k.getString(k.getColumnIndexOrThrow(col));
+        return v == null ? "" : v;
+    }
+
+    static List<Loan> all(Context c) { return query(c, null, null); }
+    static List<Loan> out(Context c) { return query(c, "returned_at=0", null); }
+    static List<Loan> forBorrower(Context c, String name) { return query(c, "borrower=?", new String[]{name}); }
+
+    static Loan load(Context c, long id) {
+        List<Loan> r = query(c, "_id=?", new String[]{String.valueOf(id)});
+        return r.isEmpty() ? null : r.get(0);
+    }
+
+    static int overdueCount(Context c) {
+        int n = 0;
+        for (Loan l : out(c)) if (l.isOverdue()) n++;
+        return n;
+    }
+
+    static void save(Context c, Loan l) {
+        ContentValues v = new ContentValues();
+        v.put("item", l.item); v.put("serial", l.serial); v.put("borrower", l.borrower); v.put("phone", l.phone);
+        v.put("out_at", l.outAt); v.put("due_at", l.dueAt); v.put("returned_at", l.returnedAt);
+        v.put("notes", l.notes); v.put("deposit", l.deposit); v.put("return_note", l.returnNote);
+        if (l.created == 0) l.created = System.currentTimeMillis();
+        v.put("created", l.created);
+        if (l.id == 0) l.id = db(c).insert("loans", null, v);
+        else db(c).update("loans", v, "_id=?", new String[]{String.valueOf(l.id)});
+        schedule(c, l);
+    }
+
+    static void delete(Context c, long id) {
+        cancel(c, id);
+        db(c).delete("loans", "_id=?", new String[]{String.valueOf(id)});
+    }
+
+    static void markReturned(Context c, Loan l, String note) {
+        l.returnedAt = System.currentTimeMillis();
+        l.returnNote = note == null ? "" : note;
+        save(c, l);
+        c.getSystemService(NotificationManager.class).cancel(nid(l.id));
+    }
+
+    // ------------------------------------------------------------------ reminders
+    /** Reminder at 09:00 on the return day, then every morning until it is back. */
+    static void schedule(Context c, Loan l) {
+        cancel(c, l.id);
+        if (!l.isOut() || l.dueAt == 0) return;
+        long at = Math.max(at9(l.dueAt), System.currentTimeMillis() < at9(l.dueAt) ? 0 : nextMorning());
+        c.getSystemService(AlarmManager.class).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, remindIntent(c, l.id));
+    }
+
+    static void rescheduleAll(Context c) {
+        for (Loan l : out(c)) schedule(c, l);
+    }
+
+    private static void cancel(Context c, long id) {
+        try { c.getSystemService(AlarmManager.class).cancel(remindIntent(c, id)); } catch (Exception ignored) { }
+    }
+
+    private static PendingIntent remindIntent(Context c, long id) {
+        return PendingIntent.getBroadcast(c, 720000 + (int) (id % 100000),
+                new Intent(c, FollowupReceiver.class).setAction(ACTION_REMIND).putExtra(EXTRA_ID, id),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    private static int nid(long id) { return 730000 + (int) (id % 100000); }
+
+    static void onReceive(Context c, Intent i) {
+        long id = i.getLongExtra(EXTRA_ID, 0);
+        Loan l = load(c, id);
+        if (l == null) return;
+        String a = i.getAction();
+        if (ACTION_RETURNED.equals(a)) {
+            markReturned(c, l, "");
+            Toast.makeText(c, "\u2714 \u05E1\u05D5\u05DE\u05DF \u05DB\u05D4\u05D5\u05D7\u05D6\u05E8: " + l.item, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (ACTION_EXTEND.equals(a)) {
+            l.dueAt = Math.max(l.dueAt, startOfToday()) + 7 * DAY;
+            save(c, l);
+            c.getSystemService(NotificationManager.class).cancel(nid(l.id));
+            Toast.makeText(c, "\uD83D\uDCC5 \u05D4\u05D5\u05D0\u05E8\u05DA \u05E2\u05D3 " + date(l.dueAt), Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (!l.isOut()) return;
+        notifyDue(c, l);
+        // keep reminding every morning until it is returned / extended
+        c.getSystemService(AlarmManager.class).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextMorning(), remindIntent(c, l.id));
+    }
+
+    private static void notifyDue(Context c, Loan l) {
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        nm.createNotificationChannel(new NotificationChannel(CHANNEL, "\u05D4\u05D7\u05D6\u05E8\u05EA \u05E6\u05D9\u05D5\u05D3 \u05D1\u05D4\u05E9\u05D0\u05DC\u05D4", NotificationManager.IMPORTANCE_HIGH));
+        int fl = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
+        int n = nid(l.id);
+        PendingIntent open = PendingIntent.getActivity(c, n, new Intent(c, LoansActivity.class).putExtra(EXTRA_ID, l.id)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), fl);
+        Notification.Builder b = new Notification.Builder(c, CHANNEL)
+                .setSmallIcon(android.R.drawable.ic_menu_revert)
+                .setContentTitle((l.isOverdue() ? "\u23F0 \u05E6\u05D9\u05D5\u05D3 \u05D1\u05D0\u05D9\u05D7\u05D5\u05E8: " : "\uD83D\uDCE6 \u05DC\u05D4\u05D7\u05D6\u05E8\u05D4 \u05D4\u05D9\u05D5\u05DD: ") + l.item)
+                .setContentText(l.borrower + (l.isOverdue() ? " \u2022 " + l.daysLate() + " \u05D9\u05DE\u05D9 \u05D0\u05D9\u05D7\u05D5\u05E8" : ""))
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .addAction(new Notification.Action.Builder(null, "\u2714 \u05D4\u05D5\u05D7\u05D6\u05E8", PendingIntent.getBroadcast(c, n + 1,
+                        new Intent(c, FollowupReceiver.class).setAction(ACTION_RETURNED).putExtra(EXTRA_ID, l.id), fl)).build())
+                .addAction(new Notification.Action.Builder(null, "\uD83D\uDCC5 \u05D4\u05D0\u05E8\u05DA \u05E9\u05D1\u05D5\u05E2", PendingIntent.getBroadcast(c, n + 2,
+                        new Intent(c, FollowupReceiver.class).setAction(ACTION_EXTEND).putExtra(EXTRA_ID, l.id), fl)).build());
+        if (!l.phone.isEmpty())
+            b.addAction(new Notification.Action.Builder(null, "\uD83D\uDCAC \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05DC\u05DC\u05E7\u05D5\u05D7", PendingIntent.getActivity(c, n + 3,
+                    waIntent(l).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), fl)).build());
+        nm.notify(n, b.build());
+    }
+
+    /** WhatsApp to the borrower with a polite return reminder. */
+    static Intent waIntent(Loan l) {
+        String msg = "\u05E9\u05DC\u05D5\u05DD " + l.borrower + ", \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05DC\u05D2\u05D1\u05D9 \u05D4\u05E6\u05D9\u05D5\u05D3 \u05E9\u05D4\u05D5\u05E9\u05D0\u05DC \u05DC\u05DA: " + l.item
+                + (l.serial.isEmpty() ? "" : " (" + l.serial + ")")
+                + (l.dueAt > 0 ? (l.isOverdue() ? ". \u05DE\u05D5\u05E2\u05D3 \u05D4\u05D4\u05D7\u05D6\u05E8\u05D4 \u05D4\u05D9\u05D4 " : ". \u05DE\u05D5\u05E2\u05D3 \u05D4\u05D4\u05D7\u05D6\u05E8\u05D4: ") + date(l.dueAt) : "")
+                + ". \u05E0\u05E9\u05DE\u05D7 \u05DC\u05EA\u05D0\u05DD \u05D4\u05D7\u05D6\u05E8\u05D4. \u05EA\u05D5\u05D3\u05D4!";
+        return new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(l.phone) + "?text=" + Uri.encode(msg)));
+    }
+
+    // ------------------------------------------------------------------ time helpers
+    static long startOfToday() {
+        Calendar k = Calendar.getInstance();
+        k.set(Calendar.HOUR_OF_DAY, 0); k.set(Calendar.MINUTE, 0); k.set(Calendar.SECOND, 0); k.set(Calendar.MILLISECOND, 0);
+        return k.getTimeInMillis();
+    }
+
+    private static long at9(long day) {
+        Calendar k = Calendar.getInstance();
+        k.setTimeInMillis(day);
+        k.set(Calendar.HOUR_OF_DAY, REMIND_HOUR); k.set(Calendar.MINUTE, 0); k.set(Calendar.SECOND, 0); k.set(Calendar.MILLISECOND, 0);
+        return k.getTimeInMillis();
+    }
+
+    private static long nextMorning() {
+        long t = at9(System.currentTimeMillis());
+        return t > System.currentTimeMillis() ? t : t + DAY;
+    }
+
+    static String date(long ms) {
+        return ms == 0 ? "" : new SimpleDateFormat("dd/MM/yy", Locale.US).format(new Date(ms));
+    }
+
+    // ------------------------------------------------------------------ editor
+    static void edit(final Activity a, final Loan l, final Runnable after) {
+        ScrollView sv = new ScrollView(a);
+        LinearLayout lay = new LinearLayout(a);
+        lay.setOrientation(LinearLayout.VERTICAL);
+        int p = Ui.dp(a, 18);
+        lay.setPadding(p, Ui.dp(a, 8), p, 0);
+        sv.addView(lay);
+
+        final EditText item = field(a, lay, "\u05E4\u05E8\u05D9\u05D8 (\u05DC\u05DE\u05E9\u05DC: \u05E0\u05EA\u05D1 \u05D2\u05D9\u05D1\u05D5\u05D9, \u05DE\u05D7\u05E9\u05D1 \u05E0\u05D9\u05D9\u05D3)", l.item, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        LinearLayout sr = new LinearLayout(a);
+        final EditText serial = new EditText(a);
+        serial.setHint("\u05DE\u05E1\u05E4\u05E8 \u05E1\u05D9\u05D3\u05D5\u05E8\u05D9 / \u05D1\u05E8\u05E7\u05D5\u05D3");
+        serial.setText(l.serial);
+        Ui.styleField(serial);
+        sr.addView(serial, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        Button scan = new Button(a);
+        scan.setText("\uD83D\uDCF7");
+        scan.setOnClickListener(v -> Scanner.scan(a, serial::setText));
+        sr.addView(scan);
+        lay.addView(sr);
+
+        final AutoCompleteTextView who = new AutoCompleteTextView(a);
+        who.setHint("\u05DE\u05D5\u05E9\u05D0\u05DC \u05DC (\u05DC\u05E7\u05D5\u05D7 / \u05E9\u05DD)");
+        who.setText(l.borrower);
+        who.setThreshold(1);
+        Ui.styleField(who);
+        final ClientStore st = Data.get(a);
+        List<String> names = new ArrayList<>();
+        for (int r = 0; r < st.rows.size(); r++) { String n = st.name(r); if (n != null && !n.trim().isEmpty()) names.add(n.trim()); }
+        who.setAdapter(new ArrayAdapter<>(a, android.R.layout.simple_dropdown_item_1line, names));
+        lay.addView(who);
+        final EditText phone = field(a, lay, "\u05D8\u05DC\u05E4\u05D5\u05DF", l.phone, InputType.TYPE_CLASS_PHONE);
+        who.setOnItemClickListener((parent, view, pos, id) -> {
+            int r = CallPopup.findClientRow(a, String.valueOf(parent.getItemAtPosition(pos)));
+            if (r >= 0 && phone.getText().length() == 0) phone.setText(st.firstPhone(r));
+        });
+
+        final long[] due = {l.dueAt == 0 && l.id == 0 ? startOfToday() + 7 * DAY : l.dueAt};
+        final long[] outAt = {l.outAt == 0 ? System.currentTimeMillis() : l.outAt};
+        final TextView dueTv = Ui.text(a, "", 15, Ui.TEXT, true);
+        dueTv.setPadding(0, Ui.dp(a, 12), 0, Ui.dp(a, 4));
+        final Runnable showDue = () -> dueTv.setText("\uD83D\uDCC5 \u05D4\u05D7\u05D6\u05E8\u05D4 \u05E2\u05D3: " + (due[0] == 0 ? "\u05DC\u05DC\u05D0 \u05EA\u05D0\u05E8\u05D9\u05DA" : date(due[0])) + "   (\u05D4\u05D5\u05E9\u05D0\u05DC " + date(outAt[0]) + ")");
+        showDue.run();
+        lay.addView(dueTv);
+        LinearLayout chips = new LinearLayout(a);
+        String[] lbl = {"3 \u05D9\u05DE\u05D9\u05DD", "\u05E9\u05D1\u05D5\u05E2", "\u05E9\u05D1\u05D5\u05E2\u05D9\u05D9\u05DD", "\u05D7\u05D5\u05D3\u05E9", "\u05EA\u05D0\u05E8\u05D9\u05DA\u2026"};
+        int[] days = {3, 7, 14, 30, -1};
+        for (int i = 0; i < lbl.length; i++) {
+            final int d = days[i];
+            Button b = new Button(a);
+            b.setAllCaps(false);
+            b.setTextSize(12);
+            b.setText(lbl[i]);
+            b.setOnClickListener(v -> {
+                if (d > 0) { due[0] = startOfToday() + d * DAY; showDue.run(); return; }
+                Calendar k = Calendar.getInstance();
+                if (due[0] > 0) k.setTimeInMillis(due[0]);
+                new DatePickerDialog(a, (dp, y, m, dd) -> {
+                    Calendar z = Calendar.getInstance();
+                    z.set(y, m, dd, 0, 0, 0);
+                    z.set(Calendar.MILLISECOND, 0);
+                    due[0] = z.getTimeInMillis();
+                    showDue.run();
+                }, k.get(Calendar.YEAR), k.get(Calendar.MONTH), k.get(Calendar.DAY_OF_MONTH)).show();
+            });
+            chips.addView(b, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        lay.addView(chips);
+        final EditText deposit = field(a, lay, "\u05E4\u05D9\u05E7\u05D3\u05D5\u05DF / \u05E2\u05E8\u05D5\u05D1\u05D4 (\u05DC\u05D0 \u05D7\u05D5\u05D1\u05D4)", l.deposit, InputType.TYPE_CLASS_TEXT);
+        final EditText notes = field(a, lay, "\u05D4\u05E2\u05E8\u05D5\u05EA / \u05DE\u05E6\u05D1 \u05D4\u05E6\u05D9\u05D5\u05D3 \u05D1\u05DE\u05E1\u05D9\u05E8\u05D4", l.notes, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+
+        AlertDialog.Builder b = new AlertDialog.Builder(a)
+                .setTitle(l.id == 0 ? "\uD83D\uDCE6 \u05D4\u05E9\u05D0\u05DC\u05EA \u05E6\u05D9\u05D5\u05D3" : "\uD83D\uDCE6 \u05E2\u05E8\u05D9\u05DB\u05EA \u05D4\u05E9\u05D0\u05DC\u05D4")
+                .setView(sv)
+                .setPositiveButton("\u05E9\u05DE\u05D5\u05E8", (d, w) -> {
+                    String it = item.getText().toString().trim();
+                    String bw = who.getText().toString().trim();
+                    if (it.isEmpty() || bw.isEmpty()) { Toast.makeText(a, "\u05E6\u05E8\u05D9\u05DA \u05E4\u05E8\u05D9\u05D8 \u05D5\u05DC\u05DE\u05D9 \u05D4\u05D5\u05E9\u05D0\u05DC", Toast.LENGTH_SHORT).show(); return; }
+                    l.item = it;
+                    l.serial = serial.getText().toString().trim();
+                    l.borrower = bw;
+                    l.phone = phone.getText().toString().trim();
+                    l.deposit = deposit.getText().toString().trim();
+                    l.notes = notes.getText().toString().trim();
+                    l.dueAt = due[0];
+                    l.outAt = outAt[0];
+                    save(a, l);
+                    Toast.makeText(a, l.dueAt > 0 ? "\u05E0\u05E9\u05DE\u05E8 \u2022 \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D1-" + date(l.dueAt) + " 09:00" : "\u05E0\u05E9\u05DE\u05E8", Toast.LENGTH_SHORT).show();
+                    if (after != null) after.run();
+                })
+                .setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", null);
+        if (l.id != 0) b.setNeutralButton("\uD83D\uDDD1 \u05DE\u05D7\u05E7", (d, w) -> new AlertDialog.Builder(a).setMessage("\u05DC\u05DE\u05D7\u05D5\u05E7 \u05D0\u05EA \u05D4\u05D4\u05E9\u05D0\u05DC\u05D4?")
+                .setPositiveButton("\u05DE\u05D7\u05E7", (d2, w2) -> { delete(a, l.id); if (after != null) after.run(); })
+                .setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", null).show());
+        b.show();
+    }
+
+    /** Actions on one loan (list / client card). */
+    static void options(final Activity a, final Loan l, final Runnable after) {
+        List<String> o = new ArrayList<>();
+        List<Runnable> r = new ArrayList<>();
+        if (l.isOut()) {
+            o.add("\u2714 \u05D4\u05D5\u05D7\u05D6\u05E8"); r.add(() -> returnDialog(a, l, after));
+            o.add("\uD83D\uDCC5 \u05D4\u05D0\u05E8\u05DA \u05E9\u05D1\u05D5\u05E2"); r.add(() -> { l.dueAt = Math.max(l.dueAt, startOfToday()) + 7 * DAY; save(a, l); if (after != null) after.run(); });
+            if (!l.phone.isEmpty()) {
+                o.add("\uD83D\uDCAC \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05DC\u05DC\u05E7\u05D5\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"); r.add(() -> a.startActivity(waIntent(l)));
+                o.add("\uD83D\uDCDE \u05D4\u05EA\u05E7\u05E9\u05E8"); r.add(() -> a.startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + l.phone))));
+            }
+        } else {
+            o.add("\u21A9 \u05E1\u05DE\u05DF \u05DB\u05E2\u05D3\u05D9\u05D9\u05DF \u05DE\u05D5\u05E9\u05D0\u05DC"); r.add(() -> { l.returnedAt = 0; save(a, l); if (after != null) after.run(); });
+        }
+        o.add("\u270F\uFE0F \u05E2\u05E8\u05D9\u05DB\u05D4"); r.add(() -> edit(a, l, after));
+        String info = l.item + (l.serial.isEmpty() ? "" : " \u2022 " + l.serial) + "\n" + l.borrower + (l.phone.isEmpty() ? "" : " \u2022 " + l.phone)
+                + "\n\u05D4\u05D5\u05E9\u05D0\u05DC " + date(l.outAt) + " \u2022 " + l.when()
+                + (l.deposit.isEmpty() ? "" : "\n\u05E4\u05D9\u05E7\u05D3\u05D5\u05DF: " + l.deposit) + (l.notes.isEmpty() ? "" : "\n" + l.notes)
+                + (l.returnNote.isEmpty() ? "" : "\n\u05D1\u05D4\u05D7\u05D6\u05E8\u05D4: " + l.returnNote);
+        TextView tv = Ui.text(a, info, 14, Ui.MUTED, false);
+        tv.setPadding(Ui.dp(a, 20), Ui.dp(a, 10), Ui.dp(a, 20), 0);
+        new AlertDialog.Builder(a).setTitle("\uD83D\uDCE6 " + l.item)
+                .setItems(o.toArray(new String[0]), (d, w) -> r.get(w).run())
+                .setView(tv)
+                .show();
+    }
+
+    private static void returnDialog(final Activity a, final Loan l, final Runnable after) {
+        final EditText e = new EditText(a);
+        e.setHint("\u05DE\u05E6\u05D1 \u05D4\u05E6\u05D9\u05D5\u05D3 \u05D1\u05D4\u05D7\u05D6\u05E8\u05D4 (\u05DC\u05D0 \u05D7\u05D5\u05D1\u05D4)");
+        Ui.styleField(e);
+        LinearLayout box = new LinearLayout(a);
+        int p = Ui.dp(a, 20);
+        box.setPadding(p, Ui.dp(a, 8), p, 0);
+        box.addView(e, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        new AlertDialog.Builder(a).setTitle("\u2714 " + l.item + " \u05D4\u05D5\u05D7\u05D6\u05E8")
+                .setMessage(l.deposit.isEmpty() ? null : "\u05DC\u05D4\u05D7\u05D6\u05D9\u05E8 \u05E4\u05D9\u05E7\u05D3\u05D5\u05DF: " + l.deposit)
+                .setView(box)
+                .setPositiveButton("\u05D0\u05D9\u05E9\u05D5\u05E8", (d, w) -> { markReturned(a, l, e.getText().toString().trim()); if (after != null) after.run(); })
+                .setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", null).show();
+    }
+
+    /** Section on the client card: what this client has on loan. */
+    static void show(final Activity a, final LinearLayout box, final String client, final String phone) {
+        box.removeAllViews();
+        List<Loan> mine = forBorrower(a, client);
+        int out = 0;
+        for (Loan l : mine) if (l.isOut()) out++;
+        box.addView(Ui.sectionTitle(a, "\uD83D\uDCE6 \u05E6\u05D9\u05D5\u05D3 \u05D1\u05D4\u05E9\u05D0\u05DC\u05D4" + (out == 0 ? "" : " (" + out + ")")));
+        LinearLayout card = Ui.card(a);
+        for (final Loan l : mine) {
+            if (!l.isOut() && l.returnedAt < System.currentTimeMillis() - 90 * DAY) continue;
+            TextView tv = Ui.text(a, (l.isOut() ? "\uD83D\uDCE6 " : "\u2714 ") + l.item + " \u2022 " + l.when(), 15,
+                    l.isOverdue() ? Ui.RED : l.isOut() ? Ui.TEXT : Ui.MUTED, false);
+            tv.setPadding(0, Ui.dp(a, 8), 0, Ui.dp(a, 8));
+            tv.setOnClickListener(v -> options(a, l, () -> show(a, box, client, phone)));
+            card.addView(tv);
+        }
+        TextView add = Ui.text(a, "\u2795 \u05D4\u05E9\u05D0\u05DC \u05E6\u05D9\u05D5\u05D3 \u05DC\u05DC\u05E7\u05D5\u05D7", 15, Ui.PRIMARY, true);
+        add.setPadding(0, Ui.dp(a, 10), 0, Ui.dp(a, 6));
+        add.setOnClickListener(v -> {
+            Loan l = new Loan();
+            l.borrower = client;
+            l.phone = phone == null ? "" : phone;
+            edit(a, l, () -> show(a, box, client, phone));
+        });
+        card.addView(add);
+        box.addView(card);
+    }
+
+    private static EditText field(Activity a, LinearLayout lay, String hint, String val, int type) {
+        EditText e = new EditText(a);
+        e.setHint(hint);
+        e.setText(val);
+        e.setInputType(type);
+        Ui.styleField(e);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = Ui.dp(a, 6);
+        lay.addView(e, lp);
+        return e;
+    }
+}

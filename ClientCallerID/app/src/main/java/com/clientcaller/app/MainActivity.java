@@ -394,6 +394,9 @@ public class MainActivity extends Activity {
         svc.add(Ui.tile(this, "\u2709\uFE0F", "\u05EA\u05D1\u05E0\u05D9\u05D5\u05EA \u05D4\u05D5\u05D3\u05E2\u05D4", "", 0, v -> startActivity(new Intent(this, TemplatesActivity.class))));
         svc.add(Ui.tile(this, "\uD83C\uDFE2", "\u05E0\u05D5\u05EA\u05E0\u05D9 \u05E9\u05D9\u05E8\u05D5\u05EA", "", 0, v -> startActivity(new Intent(this, ProvidersActivity.class))));
         svc.add(Ui.tile(this, "\u2705", "\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA", "", 0, v -> startActivity(new Intent(this, TasksActivity.class))));
+        int loansOut = Loans.out(this).size(), loansLate = Loans.overdueCount(this);
+        svc.add(Ui.tile(this, "\uD83D\uDCE6", "\u05E6\u05D9\u05D5\u05D3 \u05D1\u05D4\u05E9\u05D0\u05DC\u05D4", loansLate > 0 ? loansLate + " \u05D1\u05D0\u05D9\u05D7\u05D5\u05E8" : loansOut == 0 ? "" : loansOut + " \u05DE\u05D5\u05E9\u05D0\u05DC\u05D9\u05DD",
+                loansLate > 0 ? Ui.RED : 0, v -> startActivity(new Intent(this, LoansActivity.class))));
         int recCount = Recurring.all(this).size();
         svc.add(Ui.tile(this, "\uD83D\uDD01", "\u05EA\u05D7\u05D6\u05D5\u05E7\u05D4 \u05DE\u05D7\u05D6\u05D5\u05E8\u05D9\u05EA", recCount == 0 ? "" : recCount + " \u05DE\u05E9\u05D9\u05DE\u05D5\u05EA", 0, v -> Recurring.manage(this)));
         int teamSize = Team.list(this).size();

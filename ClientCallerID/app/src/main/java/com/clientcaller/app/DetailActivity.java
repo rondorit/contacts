@@ -105,6 +105,9 @@ public class DetailActivity extends Activity {
         equipBox = new LinearLayout(this);
         equipBox.setOrientation(LinearLayout.VERTICAL);
         box.addView(equipBox);
+        loanBox = new LinearLayout(this);
+        loanBox.setOrientation(LinearLayout.VERTICAL);
+        box.addView(loanBox);
 
         // Details
         box.addView(Ui.sectionTitle(this, "\u05E4\u05E8\u05D8\u05D9 \u05D4\u05DC\u05E7\u05D5\u05D7"));
@@ -270,7 +273,7 @@ public class DetailActivity extends Activity {
 
     private LinearLayout ticketBox, calBox, sentBox;
     private int row = -1;
-    private LinearLayout equipBox;
+    private LinearLayout equipBox, loanBox;
 
     @Override
     protected void onResume() {
@@ -287,6 +290,7 @@ public class DetailActivity extends Activity {
                 if (v != null && !v.trim().isEmpty()) { ph = v.trim(); break; }
             }
             Equipment.show(this, equipBox, st.name(row), ph);
+            Loans.show(this, loanBox, st.name(row), ph);
         }
     }
 

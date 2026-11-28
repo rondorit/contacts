@@ -23,6 +23,7 @@ public class FollowupReceiver extends BroadcastReceiver {
             Backup.scheduleReminder(context);
             Daily.schedule(context);
             try { Tasks.rescheduleAll(context); } catch (Exception ignored) { }
+            try { Loans.rescheduleAll(context); } catch (Exception ignored) { }
             return;
         }
         if (Tasks.ACTION_REMIND.equals(action) || Tasks.ACTION_DONE.equals(action) || Tasks.ACTION_SNOOZE.equals(action)) {
@@ -43,6 +44,10 @@ public class FollowupReceiver extends BroadcastReceiver {
         }
         if (Outsource.ACTION_STATUS.equals(action)) {
             Outsource.setStatus(context, intent.getLongExtra(TicketActivity.EXTRA_TICKET, 0), intent.getStringExtra("status"));
+            return;
+        }
+        if (Loans.ACTION_REMIND.equals(action) || Loans.ACTION_RETURNED.equals(action) || Loans.ACTION_EXTEND.equals(action)) {
+            Loans.onReceive(context, intent);
             return;
         }
         if (WaTask.ACTION_UNDO.equals(action)) {

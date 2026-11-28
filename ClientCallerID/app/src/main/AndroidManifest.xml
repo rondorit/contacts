@@ -92,6 +92,7 @@
             android:foregroundServiceType="location" />
 
         <activity android:name=".TeamMapActivity" android:exported="false" />
+        <activity android:name=".LoansActivity" android:exported="false" />
 
         <service
             android:name=".Push"

@@ -93,6 +93,13 @@ final class Daily {
                 if (tasksDue <= 4) more.append(tk.isOverdue() ? "\u23F0 " : "\u2705 ").append(tk.title).append('\n');
             }
         }
+        try {
+            int lateLoans = 0;
+            for (Loans.Loan ln : Loans.out(c)) {
+                if (!ln.isOverdue() && !ln.isDueToday()) continue;
+                if (++lateLoans <= 3) more.append(ln.isOverdue() ? "\uD83D\uDCE6\u23F0 " : "\uD83D\uDCE6 ").append(ln.item).append(" \u2013 ").append(ln.borrower).append('\n');
+            }
+        } catch (Throwable ignored) { }
         if (quotes > 0) more.append("\uD83E\uDDFE ").append(quotes).append(" \u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8 \u05DE\u05DE\u05EA\u05D9\u05E0\u05D5\u05EA \u05DC\u05EA\u05E9\u05D5\u05D1\u05D4\n");
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel("daily", "\u05E1\u05D9\u05DB\u05D5\u05DD \u05D1\u05D5\u05E7\u05E8", NotificationManager.IMPORTANCE_DEFAULT));
