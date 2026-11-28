@@ -18,7 +18,7 @@ import java.util.regex.Pattern;
 
 /** "Rate us 1-5" after a ticket is closed; the client's WhatsApp reply is recorded. */
 final class Survey {
-    static final String LINE = "\n\n\u05E0\u05E9\u05DE\u05D7 \u05DC\u05D3\u05E2\u05EA \u05D0\u05D9\u05DA \u05D4\u05D9\u05D4 \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA: \u05D4\u05E9\u05D1 \u05D1\u05DE\u05E1\u05E4\u05E8 1 \u05E2\u05D3 5 \u2B50 (5 = \u05DE\u05E6\u05D5\u05D9\u05DF).";
+    static final String LINE = T.t("\n\n\u05E0\u05E9\u05DE\u05D7 \u05DC\u05D3\u05E2\u05EA \u05D0\u05D9\u05DA \u05D4\u05D9\u05D4 \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA: \u05D4\u05E9\u05D1 \u05D1\u05DE\u05E1\u05E4\u05E8 1 \u05E2\u05D3 5 \u2B50 (5 = \u05DE\u05E6\u05D5\u05D9\u05DF).");
     private static final String PENDING = "survey_";
     private static final String RATING = "rating_t";
     private static final long WINDOW = 7L * 24 * 60 * 60 * 1000;
@@ -99,9 +99,9 @@ final class Survey {
                 continue;
             }
             p.edit().remove(PENDING + k).putInt(RATING + id, r).apply();
-            TicketDb.get(c).addNote(id, "\u2B50 \u05D3\u05D9\u05E8\u05D5\u05D2 \u05D4\u05DC\u05E7\u05D5\u05D7: " + r + "/5");
+            TicketDb.get(c).addNote(id, T.t("\u2B50 \u05D3\u05D9\u05E8\u05D5\u05D2 \u05D4\u05DC\u05E7\u05D5\u05D7: ") + r + "/5");
             notify(c, id, name, r);
-            return "\u05D3\u05D9\u05E8\u05D5\u05D2 " + r + "/5 \u05DC\u05E7\u05E8\u05D9\u05D0\u05D4 #" + id + " \u05DE-" + name;
+            return T.t("\u05D3\u05D9\u05E8\u05D5\u05D2 ") + r + T.t("/5 \u05DC\u05E7\u05E8\u05D9\u05D0\u05D4 #") + id + T.t(" \u05DE-") + name;
         }
         return null;
     }
@@ -109,15 +109,15 @@ final class Survey {
     private static void notify(Context c, long id, String who, int r) {
         try {
             NotificationManager nm = c.getSystemService(NotificationManager.class);
-            nm.createNotificationChannel(new NotificationChannel("survey", "\u05D3\u05D9\u05E8\u05D5\u05D2\u05D9 \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA", NotificationManager.IMPORTANCE_DEFAULT));
+            nm.createNotificationChannel(new NotificationChannel("survey", T.t("\u05D3\u05D9\u05E8\u05D5\u05D2\u05D9 \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA"), NotificationManager.IMPORTANCE_DEFAULT));
             Intent open = new Intent(c, TicketActivity.class).putExtra(TicketActivity.EXTRA_TICKET, id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             PendingIntent pi = PendingIntent.getActivity(c, 700000 + (int) id, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             StringBuilder stars = new StringBuilder();
             for (int k = 0; k < r; k++) stars.append("\u2B50");
             nm.notify(700000 + (int) id, new Notification.Builder(c, "survey")
                     .setSmallIcon(android.R.drawable.btn_star_big_on)
-                    .setContentTitle(stars + " " + who + " \u05D3\u05D9\u05E8\u05D2/\u05D4 \u05D0\u05EA \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA " + r + "/5")
-                    .setContentText("\u05E7\u05E8\u05D9\u05D0\u05D4 #" + id)
+                    .setContentTitle(stars + " " + who + T.t(" \u05D3\u05D9\u05E8\u05D2/\u05D4 \u05D0\u05EA \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA ") + r + "/5")
+                    .setContentText(T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 #") + id)
                     .setContentIntent(pi)
                     .setAutoCancel(true)
                     .build());

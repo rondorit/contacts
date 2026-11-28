@@ -53,7 +53,7 @@ final class Place {
     /** Photos of the place (entrance, house) in the app's photo folder: p<hash>_... (included in the backup). */
     static String photoPrefix(String client) { return "p" + Integer.toHexString(key(client).hashCode()); }
 
-    // ------------------------------------------------------------------ the client's own fields: "\u05DB\u05EA\u05D5\u05D1\u05EA" + "\u05EA\u05D9\u05D0\u05D5\u05E8"
+    // ------------------------------------------------------------------ the client's own fields: T.t("\u05DB\u05EA\u05D5\u05D1\u05EA") + T.t("\u05EA\u05D9\u05D0\u05D5\u05E8")
     static final String COL_ADDRESS = "\u05DB\u05EA\u05D5\u05D1\u05EA", COL_DESC = "\u05EA\u05D9\u05D0\u05D5\u05E8";
 
     /** Row of this client in the client list (by name), or -1. */
@@ -75,7 +75,7 @@ final class Place {
         return col < row.size() && row.get(col) != null ? row.get(col).trim() : "";
     }
 
-    /** Writes the pin into the client's "\u05DB\u05EA\u05D5\u05D1\u05EA" field and the arrival note into "\u05EA\u05D9\u05D0\u05D5\u05E8". */
+    /** Writes the pin into the client's T.t("\u05DB\u05EA\u05D5\u05D1\u05EA") field and the arrival note into T.t("\u05EA\u05D9\u05D0\u05D5\u05E8"). */
     private static void writeRow(Context c, P p) {
         int r = row(c, p.client);
         if (r < 0) return;
@@ -99,16 +99,16 @@ final class Place {
         save(c, p);
         int r = row(c, p.client);
         android.app.NotificationManager nm = c.getSystemService(android.app.NotificationManager.class);
-        nm.createNotificationChannel(new android.app.NotificationChannel("places", "\u05DE\u05D9\u05E7\u05D5\u05DE\u05D9 \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA", android.app.NotificationManager.IMPORTANCE_DEFAULT));
+        nm.createNotificationChannel(new android.app.NotificationChannel("places", T.t("\u05DE\u05D9\u05E7\u05D5\u05DE\u05D9 \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA"), android.app.NotificationManager.IMPORTANCE_DEFAULT));
         Intent open = r >= 0 ? new Intent(c, DetailActivity.class).putExtra(DetailActivity.EXTRA_ROW, r) : new Intent(c, MainActivity.class);
         open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         int nid = 740000 + Math.abs(p.client.hashCode() % 50000);
         nm.notify(nid, new android.app.Notification.Builder(c, "places")
                 .setSmallIcon(android.R.drawable.ic_menu_mylocation)
-                .setContentTitle("\uD83D\uDCCD \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05E9\u05DC " + p.client + " \u05E0\u05E9\u05DE\u05E8")
-                .setContentText((r >= 0 ? "\u05D1\u05E9\u05D3\u05D4 \"\u05DB\u05EA\u05D5\u05D1\u05EA\"" : "\u05DC\u05E7\u05D5\u05D7 \u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0 \u05D1\u05E8\u05E9\u05D9\u05DE\u05D4 \u2013 \u05E0\u05E9\u05DE\u05E8 \u05D1\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4") + (p.note.isEmpty() ? "" : " \u2022 " + p.note))
-                .setStyle(new android.app.Notification.BigTextStyle().bigText(by + "\n" + (r >= 0 ? "\u05DB\u05EA\u05D5\u05D1\u05EA: " + p.coords() : "")
-                        + (p.note.isEmpty() ? "" : "\n\u05EA\u05D9\u05D0\u05D5\u05E8: " + p.note)))
+                .setContentTitle(T.t("\uD83D\uDCCD \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05E9\u05DC ") + p.client + T.t(" \u05E0\u05E9\u05DE\u05E8"))
+                .setContentText((r >= 0 ? T.t("\u05D1\u05E9\u05D3\u05D4 \"\u05DB\u05EA\u05D5\u05D1\u05EA\"") : T.t("\u05DC\u05E7\u05D5\u05D7 \u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0 \u05D1\u05E8\u05E9\u05D9\u05DE\u05D4 \u2013 \u05E0\u05E9\u05DE\u05E8 \u05D1\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4")) + (p.note.isEmpty() ? "" : " \u2022 " + p.note))
+                .setStyle(new android.app.Notification.BigTextStyle().bigText(by + "\n" + (r >= 0 ? T.t("\u05DB\u05EA\u05D5\u05D1\u05EA: ") + p.coords() : "")
+                        + (p.note.isEmpty() ? "" : T.t("\n\u05EA\u05D9\u05D0\u05D5\u05E8: ") + p.note)))
                 .setContentIntent(android.app.PendingIntent.getActivity(c, nid, open,
                         android.app.PendingIntent.FLAG_IMMUTABLE | android.app.PendingIntent.FLAG_UPDATE_CURRENT))
                 .setAutoCancel(true)
@@ -252,19 +252,19 @@ final class Place {
             ClientStore s0 = Data.get(a);
             if (!isCoords(cell(s0, row(a, client), Nav.column(a, s0)))) writeRow(a, p);
         }
-        box.addView(Ui.sectionTitle(a, "\uD83D\uDCCD \u05DE\u05D9\u05E7\u05D5\u05DD \u05D4\u05DC\u05E7\u05D5\u05D7"));
+        box.addView(Ui.sectionTitle(a, T.t("\uD83D\uDCCD \u05DE\u05D9\u05E7\u05D5\u05DD \u05D4\u05DC\u05E7\u05D5\u05D7")));
         LinearLayout card = Ui.card(a);
         if (p.has()) {
-            card.addView(Ui.text(a, "\uD83D\uDCCC \u05E0\u05E9\u05DE\u05E8 \u05D1\u05E9\u05D3\u05D4 \"\u05DB\u05EA\u05D5\u05D1\u05EA\"" + (p.note.isEmpty() ? "" : "\n\uD83D\uDCDD " + p.note), 15, Ui.TEXT, false));
+            card.addView(Ui.text(a, T.t("\uD83D\uDCCC \u05E0\u05E9\u05DE\u05E8 \u05D1\u05E9\u05D3\u05D4 \"\u05DB\u05EA\u05D5\u05D1\u05EA\"") + (p.note.isEmpty() ? "" : "\n\uD83D\uDCDD " + p.note), 15, Ui.TEXT, false));
             LinearLayout nav = new LinearLayout(a);
             nav.addView(btn(a, "\uD83D\uDE97 Waze", v -> Nav.waze(a, p.coords())), new LinearLayout.LayoutParams(0, -2, 1f));
-            nav.addView(btn(a, "\uD83D\uDDFA\uFE0F \u05DE\u05E4\u05D5\u05EA", v -> Nav.maps(a, p.coords())), new LinearLayout.LayoutParams(0, -2, 1f));
-            nav.addView(btn(a, "\uD83D\uDCE4 \u05E9\u05EA\u05E3", v -> share(a, p)), new LinearLayout.LayoutParams(0, -2, 1f));
+            nav.addView(btn(a, T.t("\uD83D\uDDFA\uFE0F \u05DE\u05E4\u05D5\u05EA"), v -> Nav.maps(a, p.coords())), new LinearLayout.LayoutParams(0, -2, 1f));
+            nav.addView(btn(a, T.t("\uD83D\uDCE4 \u05E9\u05EA\u05E3"), v -> share(a, p)), new LinearLayout.LayoutParams(0, -2, 1f));
             card.addView(nav);
         } else {
-            card.addView(Ui.text(a, "\u05D0\u05D9\u05DF \u05DB\u05EA\u05D5\u05D1\u05EA \u05DE\u05D3\u05D5\u05D9\u05E7\u05EA? \u05E9\u05D5\u05DE\u05E8\u05D9\u05DD \u05E0\u05E7\u05D5\u05D3\u05EA GPS \u05D5\u05EA\u05D9\u05D0\u05D5\u05E8 \u2013 \u05D4\u05D8\u05DB\u05E0\u05D0\u05D9 \u05D9\u05E0\u05D5\u05D5\u05D8 \u05D9\u05E9\u05E8 \u05DC\u05D1\u05D9\u05EA.", 14, Ui.MUTED, false));
+            card.addView(Ui.text(a, T.t("\u05D0\u05D9\u05DF \u05DB\u05EA\u05D5\u05D1\u05EA \u05DE\u05D3\u05D5\u05D9\u05E7\u05EA? \u05E9\u05D5\u05DE\u05E8\u05D9\u05DD \u05E0\u05E7\u05D5\u05D3\u05EA GPS \u05D5\u05EA\u05D9\u05D0\u05D5\u05E8 \u2013 \u05D4\u05D8\u05DB\u05E0\u05D0\u05D9 \u05D9\u05E0\u05D5\u05D5\u05D8 \u05D9\u05E9\u05E8 \u05DC\u05D1\u05D9\u05EA."), 14, Ui.MUTED, false));
         }
-        card.addView(btn(a, p.has() ? "\uD83D\uDCAC \u05D1\u05E7\u05E9 \u05DE\u05D4\u05DC\u05E7\u05D5\u05D7 \u05DE\u05D9\u05E7\u05D5\u05DD \u05DE\u05E2\u05D5\u05D3\u05DB\u05DF \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4" : "\uD83D\uDCAC \u05D1\u05E7\u05E9 \u05DE\u05D4\u05DC\u05E7\u05D5\u05D7 \u05DC\u05E9\u05DC\u05D5\u05D7 \u05DE\u05D9\u05E7\u05D5\u05DD \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4", v -> ask(a, client)));
+        card.addView(btn(a, p.has() ? T.t("\uD83D\uDCAC \u05D1\u05E7\u05E9 \u05DE\u05D4\u05DC\u05E7\u05D5\u05D7 \u05DE\u05D9\u05E7\u05D5\u05DD \u05DE\u05E2\u05D5\u05D3\u05DB\u05DF \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4") : T.t("\uD83D\uDCAC \u05D1\u05E7\u05E9 \u05DE\u05D4\u05DC\u05E7\u05D5\u05D7 \u05DC\u05E9\u05DC\u05D5\u05D7 \u05DE\u05D9\u05E7\u05D5\u05DD \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), v -> ask(a, client)));
         java.util.List<java.io.File> pics = Media.photos(a, photoPrefix(client));
         if (!pics.isEmpty()) {
             android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(a);
@@ -275,9 +275,9 @@ final class Place {
                 iv.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
                 iv.setOnClickListener(x -> Media.view(a, f));
                 iv.setOnLongClickListener(x -> {
-                    new AlertDialog.Builder(a).setMessage("\u05DC\u05DE\u05D7\u05D5\u05E7 \u05D0\u05EA \u05D4\u05EA\u05DE\u05D5\u05E0\u05D4?")
-                            .setPositiveButton("\u05DE\u05D7\u05E7", (d2, w2) -> { f.delete(); show(a, box, client); })
-                            .setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", null).show();
+                    new AlertDialog.Builder(a).setMessage(T.t("\u05DC\u05DE\u05D7\u05D5\u05E7 \u05D0\u05EA \u05D4\u05EA\u05DE\u05D5\u05E0\u05D4?"))
+                            .setPositiveButton(T.t("\u05DE\u05D7\u05E7"), (d2, w2) -> { f.delete(); show(a, box, client); })
+                            .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
                     return true;
                 });
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(a, 96), Ui.dp(a, 96));
@@ -288,10 +288,10 @@ final class Place {
             card.addView(hs);
         }
         LinearLayout ph = new LinearLayout(a);
-        ph.addView(btn(a, "\uD83D\uDCF7 \u05E6\u05DC\u05DD \u05D0\u05EA \u05D4\u05DE\u05E7\u05D5\u05DD", v -> Media.takePhoto(a, photoPrefix(client))), new LinearLayout.LayoutParams(0, -2, 1f));
-        ph.addView(btn(a, "\uD83D\uDDBC\uFE0F \u05DE\u05D4\u05D2\u05DC\u05E8\u05D9\u05D4", v -> Media.pickPhotos(a, photoPrefix(client))), new LinearLayout.LayoutParams(0, -2, 1f));
+        ph.addView(btn(a, T.t("\uD83D\uDCF7 \u05E6\u05DC\u05DD \u05D0\u05EA \u05D4\u05DE\u05E7\u05D5\u05DD"), v -> Media.takePhoto(a, photoPrefix(client))), new LinearLayout.LayoutParams(0, -2, 1f));
+        ph.addView(btn(a, T.t("\uD83D\uDDBC\uFE0F \u05DE\u05D4\u05D2\u05DC\u05E8\u05D9\u05D4"), v -> Media.pickPhotos(a, photoPrefix(client))), new LinearLayout.LayoutParams(0, -2, 1f));
         card.addView(ph);
-        TextView set = Ui.text(a, p.has() ? "\u270F\uFE0F \u05E9\u05D9\u05E0\u05D5\u05D9 \u05DE\u05D9\u05E7\u05D5\u05DD / \u05EA\u05D9\u05D0\u05D5\u05E8" : "\u2795 \u05D4\u05D5\u05E1\u05E3 \u05DE\u05D9\u05E7\u05D5\u05DD", 15, Ui.PRIMARY, true);
+        TextView set = Ui.text(a, p.has() ? T.t("\u270F\uFE0F \u05E9\u05D9\u05E0\u05D5\u05D9 \u05DE\u05D9\u05E7\u05D5\u05DD / \u05EA\u05D9\u05D0\u05D5\u05E8") : T.t("\u2795 \u05D4\u05D5\u05E1\u05E3 \u05DE\u05D9\u05E7\u05D5\u05DD"), 15, Ui.PRIMARY, true);
         set.setPadding(0, Ui.dp(a, 10), 0, Ui.dp(a, 6));
         set.setOnClickListener(v -> menu(a, box, client));
         card.addView(set);
@@ -316,17 +316,17 @@ final class Place {
     }
 
     private static void share(Activity a, P p) {
-        String msg = p.client + "\n" + (p.note.isEmpty() ? "" : p.note + "\n") + "\u05E0\u05D9\u05D5\u05D5\u05D8: " + wazeLink(p.coords())
+        String msg = p.client + "\n" + (p.note.isEmpty() ? "" : p.note + "\n") + T.t("\u05E0\u05D9\u05D5\u05D5\u05D8: ") + wazeLink(p.coords())
                 + "\nGoogle Maps: https://maps.google.com/?q=" + p.coords();
-        a.startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, msg), "\u05E9\u05D9\u05EA\u05D5\u05E3 \u05DE\u05D9\u05E7\u05D5\u05DD"));
+        a.startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, msg), T.t("\u05E9\u05D9\u05EA\u05D5\u05E3 \u05DE\u05D9\u05E7\u05D5\u05DD")));
     }
 
     static void menu(final Activity a, final LinearLayout box, final String client) {
         final P p = get(a, client);
         String[] o = p.has()
-                ? new String[]{"\uD83D\uDCCD \u05D0\u05E0\u05D9 \u05E0\u05DE\u05E6\u05D0 \u05DB\u05D0\u05DF \u05E2\u05DB\u05E9\u05D9\u05D5", "\uD83D\uDDFA\uFE0F \u05D1\u05D7\u05D9\u05E8\u05D4 \u05E2\u05DC \u05DE\u05E4\u05D4 / \u05EA\u05E6\u05DC\u05D5\u05DD \u05D0\u05D5\u05D5\u05D9\u05E8", "\uD83D\uDD17 \u05D4\u05D3\u05D1\u05E7\u05EA \u05E7\u05D9\u05E9\u05D5\u05E8 (Google Maps / Waze)", "\uD83D\uDCDD \u05EA\u05D9\u05D0\u05D5\u05E8 \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD", "\uD83D\uDCAC \u05D1\u05E7\u05E9 \u05DE\u05D4\u05DC\u05E7\u05D5\u05D7 \u05DC\u05E9\u05DC\u05D5\u05D7 \u05DE\u05D9\u05E7\u05D5\u05DD \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4", "\uD83D\uDDD1 \u05DE\u05D7\u05D9\u05E7\u05EA \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD"}
-                : new String[]{"\uD83D\uDCCD \u05D0\u05E0\u05D9 \u05E0\u05DE\u05E6\u05D0 \u05DB\u05D0\u05DF \u05E2\u05DB\u05E9\u05D9\u05D5", "\uD83D\uDDFA\uFE0F \u05D1\u05D7\u05D9\u05E8\u05D4 \u05E2\u05DC \u05DE\u05E4\u05D4 / \u05EA\u05E6\u05DC\u05D5\u05DD \u05D0\u05D5\u05D5\u05D9\u05E8", "\uD83D\uDD17 \u05D4\u05D3\u05D1\u05E7\u05EA \u05E7\u05D9\u05E9\u05D5\u05E8 (Google Maps / Waze)", "\uD83D\uDCDD \u05EA\u05D9\u05D0\u05D5\u05E8 \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD", "\uD83D\uDCAC \u05D1\u05E7\u05E9 \u05DE\u05D4\u05DC\u05E7\u05D5\u05D7 \u05DC\u05E9\u05DC\u05D5\u05D7 \u05DE\u05D9\u05E7\u05D5\u05DD \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"};
-        new AlertDialog.Builder(a).setTitle("\u05DE\u05D9\u05E7\u05D5\u05DD: " + client).setItems(o, (d, w) -> {
+                ? new String[]{T.t("\uD83D\uDCCD \u05D0\u05E0\u05D9 \u05E0\u05DE\u05E6\u05D0 \u05DB\u05D0\u05DF \u05E2\u05DB\u05E9\u05D9\u05D5"), T.t("\uD83D\uDDFA\uFE0F \u05D1\u05D7\u05D9\u05E8\u05D4 \u05E2\u05DC \u05DE\u05E4\u05D4 / \u05EA\u05E6\u05DC\u05D5\u05DD \u05D0\u05D5\u05D5\u05D9\u05E8"), T.t("\uD83D\uDD17 \u05D4\u05D3\u05D1\u05E7\u05EA \u05E7\u05D9\u05E9\u05D5\u05E8 (Google Maps / Waze)"), T.t("\uD83D\uDCDD \u05EA\u05D9\u05D0\u05D5\u05E8 \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD"), T.t("\uD83D\uDCAC \u05D1\u05E7\u05E9 \u05DE\u05D4\u05DC\u05E7\u05D5\u05D7 \u05DC\u05E9\u05DC\u05D5\u05D7 \u05DE\u05D9\u05E7\u05D5\u05DD \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), T.t("\uD83D\uDDD1 \u05DE\u05D7\u05D9\u05E7\u05EA \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD")}
+                : new String[]{T.t("\uD83D\uDCCD \u05D0\u05E0\u05D9 \u05E0\u05DE\u05E6\u05D0 \u05DB\u05D0\u05DF \u05E2\u05DB\u05E9\u05D9\u05D5"), T.t("\uD83D\uDDFA\uFE0F \u05D1\u05D7\u05D9\u05E8\u05D4 \u05E2\u05DC \u05DE\u05E4\u05D4 / \u05EA\u05E6\u05DC\u05D5\u05DD \u05D0\u05D5\u05D5\u05D9\u05E8"), T.t("\uD83D\uDD17 \u05D4\u05D3\u05D1\u05E7\u05EA \u05E7\u05D9\u05E9\u05D5\u05E8 (Google Maps / Waze)"), T.t("\uD83D\uDCDD \u05EA\u05D9\u05D0\u05D5\u05E8 \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD"), T.t("\uD83D\uDCAC \u05D1\u05E7\u05E9 \u05DE\u05D4\u05DC\u05E7\u05D5\u05D7 \u05DC\u05E9\u05DC\u05D5\u05D7 \u05DE\u05D9\u05E7\u05D5\u05DD \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4")};
+        new AlertDialog.Builder(a).setTitle(T.t("\u05DE\u05D9\u05E7\u05D5\u05DD: ") + client).setItems(o, (d, w) -> {
             if (w == 0) here(a, box, client);
             else if (w == 1) {
                 pendingBox = box;
@@ -348,12 +348,12 @@ final class Place {
         if (r < 0) r = CallPopup.findClientRow(a, client);
         if (r >= 0) phone = Data.get(a).firstPhone(r);
         String url = Sync.locationRequestLink(client, phone);
-        if (url == null) { Toast.makeText(a, "\u05D3\u05D5\u05E8\u05E9 \u05D7\u05D9\u05D1\u05D5\u05E8 \u05DC\u05E2\u05E0\u05DF (\u2601\uFE0F \u05E2\u05E0\u05DF \u2013 \u05E6\u05D5\u05D5\u05EA)", Toast.LENGTH_LONG).show(); return; }
-        String msg = "\u05E9\u05DC\u05D5\u05DD " + client + ", \u05DB\u05D3\u05D9 \u05E9\u05D4\u05D8\u05DB\u05E0\u05D0\u05D9 \u05D9\u05D2\u05D9\u05E2 \u05D0\u05DC\u05D9\u05DA \u05D1\u05D3\u05D9\u05D5\u05E7 \u2013 \u05D0\u05E4\u05E9\u05E8 \u05DC\u05E9\u05DC\u05D5\u05D7 \u05DC\u05E0\u05D5 \u05D0\u05EA \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D1\u05DC\u05D7\u05D9\u05E6\u05D4 \u05D0\u05D7\u05EA (\u05DB\u05D3\u05D0\u05D9 \u05DB\u05E9\u05D0\u05EA\u05D4 \u05D1\u05D1\u05D9\u05EA).\n\u05D0\u05E4\u05E9\u05E8 \u05D2\u05DD \u05DC\u05D4\u05D5\u05E1\u05D9\u05E3 \u05EA\u05D9\u05D0\u05D5\u05E8 \u05E7\u05E6\u05E8 (\u05E9\u05DB\u05D5\u05E0\u05D4, \u05DE\u05E1\u05E4\u05E8 \u05D1\u05D9\u05EA, \u05D0\u05D9\u05DA \u05E0\u05DB\u05E0\u05E1\u05D9\u05DD) \u05D5\u05EA\u05DE\u05D5\u05E0\u05D4 \u05E9\u05DC \u05D4\u05DB\u05E0\u05D9\u05E1\u05D4.\n" + url;
+        if (url == null) { Toast.makeText(a, T.t("\u05D3\u05D5\u05E8\u05E9 \u05D7\u05D9\u05D1\u05D5\u05E8 \u05DC\u05E2\u05E0\u05DF (\u2601\uFE0F \u05E2\u05E0\u05DF \u2013 \u05E6\u05D5\u05D5\u05EA)"), Toast.LENGTH_LONG).show(); return; }
+        String msg = T.t("\u05E9\u05DC\u05D5\u05DD ") + client + T.t(", \u05DB\u05D3\u05D9 \u05E9\u05D4\u05D8\u05DB\u05E0\u05D0\u05D9 \u05D9\u05D2\u05D9\u05E2 \u05D0\u05DC\u05D9\u05DA \u05D1\u05D3\u05D9\u05D5\u05E7 \u2013 \u05D0\u05E4\u05E9\u05E8 \u05DC\u05E9\u05DC\u05D5\u05D7 \u05DC\u05E0\u05D5 \u05D0\u05EA \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D1\u05DC\u05D7\u05D9\u05E6\u05D4 \u05D0\u05D7\u05EA (\u05DB\u05D3\u05D0\u05D9 \u05DB\u05E9\u05D0\u05EA\u05D4 \u05D1\u05D1\u05D9\u05EA).\n\u05D0\u05E4\u05E9\u05E8 \u05D2\u05DD \u05DC\u05D4\u05D5\u05E1\u05D9\u05E3 \u05EA\u05D9\u05D0\u05D5\u05E8 \u05E7\u05E6\u05E8 (\u05E9\u05DB\u05D5\u05E0\u05D4, \u05DE\u05E1\u05E4\u05E8 \u05D1\u05D9\u05EA, \u05D0\u05D9\u05DA \u05E0\u05DB\u05E0\u05E1\u05D9\u05DD) \u05D5\u05EA\u05DE\u05D5\u05E0\u05D4 \u05E9\u05DC \u05D4\u05DB\u05E0\u05D9\u05E1\u05D4.\n") + url;
         if (phone != null && !phone.isEmpty())
             a.startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(phone) + "?text=" + android.net.Uri.encode(msg))));
-        else a.startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, msg), "\u05E9\u05DC\u05D9\u05D7\u05D4"));
-        Toast.makeText(a, "\u05DB\u05E9\u05D4\u05DC\u05E7\u05D5\u05D7 \u05D9\u05E9\u05DC\u05D7 \u2013 \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D9\u05D9\u05E9\u05DE\u05E8 \u05D1\u05E9\u05D3\u05D4 \"\u05DB\u05EA\u05D5\u05D1\u05EA\" \u05D5\u05D4\u05EA\u05D9\u05D0\u05D5\u05E8 \u05D1\u05E9\u05D3\u05D4 \"\u05EA\u05D9\u05D0\u05D5\u05E8\"", Toast.LENGTH_LONG).show();
+        else a.startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, msg), T.t("\u05E9\u05DC\u05D9\u05D7\u05D4")));
+        Toast.makeText(a, T.t("\u05DB\u05E9\u05D4\u05DC\u05E7\u05D5\u05D7 \u05D9\u05E9\u05DC\u05D7 \u2013 \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D9\u05D9\u05E9\u05DE\u05E8 \u05D1\u05E9\u05D3\u05D4 \"\u05DB\u05EA\u05D5\u05D1\u05EA\" \u05D5\u05D4\u05EA\u05D9\u05D0\u05D5\u05E8 \u05D1\u05E9\u05D3\u05D4 \"\u05EA\u05D9\u05D0\u05D5\u05E8\""), Toast.LENGTH_LONG).show();
     }
 
     private static LinearLayout pendingBox;
@@ -366,7 +366,7 @@ final class Place {
         p.lat = data.getDoubleExtra("lat", 0);
         p.lng = data.getDoubleExtra("lng", 0);
         save(a, p);
-        Toast.makeText(a, "\uD83D\uDCCC \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05E0\u05E9\u05DE\u05E8", Toast.LENGTH_SHORT).show();
+        Toast.makeText(a, T.t("\uD83D\uDCCC \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05E0\u05E9\u05DE\u05E8"), Toast.LENGTH_SHORT).show();
         if (pendingBox != null) show(a, pendingBox, pendingClient);
         note(a, pendingBox, pendingClient);
     }
@@ -374,31 +374,31 @@ final class Place {
     private static void here(final Activity a, final LinearLayout box, final String client) {
         if (a.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             a.requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION}, REQ_PERM);
-            Toast.makeText(a, "\u05D0\u05E9\u05E8 \u05D4\u05E8\u05E9\u05D0\u05EA \u05DE\u05D9\u05E7\u05D5\u05DD \u05D5\u05E0\u05E1\u05D4 \u05E9\u05D5\u05D1", Toast.LENGTH_LONG).show();
+            Toast.makeText(a, T.t("\u05D0\u05E9\u05E8 \u05D4\u05E8\u05E9\u05D0\u05EA \u05DE\u05D9\u05E7\u05D5\u05DD \u05D5\u05E0\u05E1\u05D4 \u05E9\u05D5\u05D1"), Toast.LENGTH_LONG).show();
             return;
         }
-        Toast.makeText(a, "\u05DE\u05D0\u05EA\u05E8 \u05DE\u05D9\u05E7\u05D5\u05DD\u2026", Toast.LENGTH_SHORT).show();
+        Toast.makeText(a, T.t("\u05DE\u05D0\u05EA\u05E8 \u05DE\u05D9\u05E7\u05D5\u05DD\u2026"), Toast.LENGTH_SHORT).show();
         try {
             LocationServices.getFusedLocationProviderClient(a).getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null)
                     .addOnSuccessListener(l -> {
-                        if (l == null) { Toast.makeText(a, "\u05DC\u05D0 \u05D4\u05EA\u05E7\u05D1\u05DC \u05DE\u05D9\u05E7\u05D5\u05DD \u2013 \u05E0\u05E1\u05D4 \u05D1\u05D7\u05D5\u05E5", Toast.LENGTH_LONG).show(); return; }
+                        if (l == null) { Toast.makeText(a, T.t("\u05DC\u05D0 \u05D4\u05EA\u05E7\u05D1\u05DC \u05DE\u05D9\u05E7\u05D5\u05DD \u2013 \u05E0\u05E1\u05D4 \u05D1\u05D7\u05D5\u05E5"), Toast.LENGTH_LONG).show(); return; }
                         P p = get(a, client);
                         p.lat = l.getLatitude();
                         p.lng = l.getLongitude();
                         save(a, p);
-                        Toast.makeText(a, "\uD83D\uDCCC \u05E0\u05E9\u05DE\u05E8 (\u05D3\u05D9\u05D5\u05E7 \u05DB-" + Math.round(l.getAccuracy()) + " \u05DE')", Toast.LENGTH_LONG).show();
+                        Toast.makeText(a, T.t("\uD83D\uDCCC \u05E0\u05E9\u05DE\u05E8 (\u05D3\u05D9\u05D5\u05E7 \u05DB-") + Math.round(l.getAccuracy()) + T.t(" \u05DE')"), Toast.LENGTH_LONG).show();
                         show(a, box, client);
                         note(a, box, client);
                     })
-                    .addOnFailureListener(e -> Toast.makeText(a, "\u05E9\u05D2\u05D9\u05D0\u05EA \u05DE\u05D9\u05E7\u05D5\u05DD: " + e.getMessage(), Toast.LENGTH_LONG).show());
+                    .addOnFailureListener(e -> Toast.makeText(a, T.t("\u05E9\u05D2\u05D9\u05D0\u05EA \u05DE\u05D9\u05E7\u05D5\u05DD: ") + e.getMessage(), Toast.LENGTH_LONG).show());
         } catch (SecurityException e) {
-            Toast.makeText(a, "\u05D0\u05D9\u05DF \u05D4\u05E8\u05E9\u05D0\u05EA \u05DE\u05D9\u05E7\u05D5\u05DD", Toast.LENGTH_SHORT).show();
+            Toast.makeText(a, T.t("\u05D0\u05D9\u05DF \u05D4\u05E8\u05E9\u05D0\u05EA \u05DE\u05D9\u05E7\u05D5\u05DD"), Toast.LENGTH_SHORT).show();
         }
     }
 
     private static void paste(final Activity a, final LinearLayout box, final String client) {
         final EditText e = new EditText(a);
-        e.setHint("\u05E7\u05D9\u05E9\u05D5\u05E8 \u05DE-Google Maps / Waze, \u05D0\u05D5 32.4381,34.9512");
+        e.setHint(T.t("\u05E7\u05D9\u05E9\u05D5\u05E8 \u05DE-Google Maps / Waze, \u05D0\u05D5 32.4381,34.9512"));
         try {
             ClipboardManager cm = (ClipboardManager) a.getSystemService(Context.CLIPBOARD_SERVICE);
             if (cm.hasPrimaryClip() && cm.getPrimaryClip().getItemCount() > 0) {
@@ -411,32 +411,32 @@ final class Place {
         int pd = Ui.dp(a, 20);
         lay.setPadding(pd, Ui.dp(a, 8), pd, 0);
         lay.addView(e, new LinearLayout.LayoutParams(-1, -2));
-        new AlertDialog.Builder(a).setTitle("\uD83D\uDD17 \u05E7\u05D9\u05E9\u05D5\u05E8 \u05DC\u05DE\u05D9\u05E7\u05D5\u05DD")
-                .setMessage("\u05D1-Google Maps: \u05DC\u05D7\u05D9\u05E6\u05D4 \u05D0\u05E8\u05D5\u05DB\u05D4 \u05E2\u05DC \u05D4\u05D1\u05D9\u05EA \u2190 \u05E9\u05D9\u05EA\u05D5\u05E3 \u2190 \u05D4\u05E2\u05EA\u05E7\u05D4. \u05D2\u05DD \u05DC\u05E7\u05D5\u05D7 \u05D9\u05DB\u05D5\u05DC \u05DC\u05E9\u05DC\u05D5\u05D7 \u05DC\u05DA \u05E7\u05D9\u05E9\u05D5\u05E8 \u05DB\u05D6\u05D4.")
+        new AlertDialog.Builder(a).setTitle(T.t("\uD83D\uDD17 \u05E7\u05D9\u05E9\u05D5\u05E8 \u05DC\u05DE\u05D9\u05E7\u05D5\u05DD"))
+                .setMessage(T.t("\u05D1-Google Maps: \u05DC\u05D7\u05D9\u05E6\u05D4 \u05D0\u05E8\u05D5\u05DB\u05D4 \u05E2\u05DC \u05D4\u05D1\u05D9\u05EA \u2190 \u05E9\u05D9\u05EA\u05D5\u05E3 \u2190 \u05D4\u05E2\u05EA\u05E7\u05D4. \u05D2\u05DD \u05DC\u05E7\u05D5\u05D7 \u05D9\u05DB\u05D5\u05DC \u05DC\u05E9\u05DC\u05D5\u05D7 \u05DC\u05DA \u05E7\u05D9\u05E9\u05D5\u05E8 \u05DB\u05D6\u05D4."))
                 .setView(lay)
-                .setPositiveButton("\u05E9\u05DE\u05D5\u05E8", (d, w) -> {
+                .setPositiveButton(T.t("\u05E9\u05DE\u05D5\u05E8"), (d, w) -> {
                     final String txt = e.getText().toString();
                     new Thread(() -> {
                         final double[] r = parse(txt);
                         a.runOnUiThread(() -> {
-                            if (r == null) { Toast.makeText(a, "\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0 \u05DE\u05D9\u05E7\u05D5\u05DD \u05D1\u05E7\u05D9\u05E9\u05D5\u05E8", Toast.LENGTH_LONG).show(); return; }
+                            if (r == null) { Toast.makeText(a, T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0 \u05DE\u05D9\u05E7\u05D5\u05DD \u05D1\u05E7\u05D9\u05E9\u05D5\u05E8"), Toast.LENGTH_LONG).show(); return; }
                             P p = get(a, client);
                             p.lat = r[0];
                             p.lng = r[1];
                             save(a, p);
-                            Toast.makeText(a, "\uD83D\uDCCC \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05E0\u05E9\u05DE\u05E8 \u05D1\u05E9\u05D3\u05D4 \"\u05DB\u05EA\u05D5\u05D1\u05EA\"", Toast.LENGTH_SHORT).show();
+                            Toast.makeText(a, T.t("\uD83D\uDCCC \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05E0\u05E9\u05DE\u05E8 \u05D1\u05E9\u05D3\u05D4 \"\u05DB\u05EA\u05D5\u05D1\u05EA\""), Toast.LENGTH_SHORT).show();
                             show(a, box, client);
                             note(a, box, client);
                         });
                     }).start();
                 })
-                .setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", null).show();
+                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
     }
 
     static void note(final Activity a, final LinearLayout box, final String client) {
         final P p = get(a, client);
         final EditText e = new EditText(a);
-        e.setHint("\u05DC\u05DE\u05E9\u05DC: \u05E9\u05DB\u05D5\u05E0\u05EA \u05D4\u05D2\u05E4\u05DF, \u05D1\u05D9\u05EA 42, \u05DB\u05E0\u05D9\u05E1\u05D4 \u05DE\u05D4\u05E9\u05D1\u05D9\u05DC \u05DC\u05D9\u05D3 \u05D4\u05DE\u05DB\u05D1\u05E1\u05D4, \u05D3\u05DC\u05EA \u05D9\u05E8\u05D5\u05E7\u05D4");
+        e.setHint(T.t("\u05DC\u05DE\u05E9\u05DC: \u05E9\u05DB\u05D5\u05E0\u05EA \u05D4\u05D2\u05E4\u05DF, \u05D1\u05D9\u05EA 42, \u05DB\u05E0\u05D9\u05E1\u05D4 \u05DE\u05D4\u05E9\u05D1\u05D9\u05DC \u05DC\u05D9\u05D3 \u05D4\u05DE\u05DB\u05D1\u05E1\u05D4, \u05D3\u05DC\u05EA \u05D9\u05E8\u05D5\u05E7\u05D4"));
         e.setText(p.note);
         e.setMinLines(2);
         Ui.styleField(e);
@@ -444,17 +444,17 @@ final class Place {
         int pd = Ui.dp(a, 20);
         lay.setPadding(pd, Ui.dp(a, 8), pd, 0);
         lay.addView(e, new LinearLayout.LayoutParams(-1, -2));
-        new AlertDialog.Builder(a).setTitle("\uD83D\uDCDD \u05EA\u05D9\u05D0\u05D5\u05E8 \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD")
+        new AlertDialog.Builder(a).setTitle(T.t("\uD83D\uDCDD \u05EA\u05D9\u05D0\u05D5\u05E8 \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD"))
                 .setView(lay)
-                .setPositiveButton("\u05E9\u05DE\u05D5\u05E8", (d, w) -> {
+                .setPositiveButton(T.t("\u05E9\u05DE\u05D5\u05E8"), (d, w) -> {
                     P q = get(a, client);
                     q.note = e.getText().toString().trim();
                     save(a, q);
-                    Toast.makeText(a, "\u2714 \u05E0\u05E9\u05DE\u05E8 \u05D1\u05E9\u05D3\u05D4 \"\u05EA\u05D9\u05D0\u05D5\u05E8\"", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(a, T.t("\u2714 \u05E0\u05E9\u05DE\u05E8 \u05D1\u05E9\u05D3\u05D4 \"\u05EA\u05D9\u05D0\u05D5\u05E8\""), Toast.LENGTH_SHORT).show();
                 })
-                .setNegativeButton("\u05D3\u05DC\u05D2", null)
+                .setNegativeButton(T.t("\u05D3\u05DC\u05D2"), null)
                 .setOnDismissListener(d -> {
-                    // show the new "\u05DB\u05EA\u05D5\u05D1\u05EA" / "\u05EA\u05D9\u05D0\u05D5\u05E8" values in the client card
+                    // show the new T.t("\u05DB\u05EA\u05D5\u05D1\u05EA") / T.t("\u05EA\u05D9\u05D0\u05D5\u05E8") values in the client card
                     if (a instanceof DetailActivity) a.recreate();
                     else if (box != null) show(a, box, client);
                 })

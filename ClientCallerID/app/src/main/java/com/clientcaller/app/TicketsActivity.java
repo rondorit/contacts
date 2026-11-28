@@ -23,7 +23,7 @@ import java.util.Locale;
 public class TicketsActivity extends Activity {
     static final String EXTRA_FILTER = "filter";
     static final int OPEN = 0, OVERDUE = 1, CLOSED = 2, ALL = 3;
-    private static final String[] NAMES = {"\u05E4\u05EA\u05D5\u05D7\u05D5\u05EA", "\u05D1\u05D0\u05D9\u05D7\u05D5\u05E8", "\u05E1\u05D2\u05D5\u05E8\u05D5\u05EA", "\u05D4\u05DB\u05DC"};
+    private static final String[] NAMES = {T.t("\u05E4\u05EA\u05D5\u05D7\u05D5\u05EA"), T.t("\u05D1\u05D0\u05D9\u05D7\u05D5\u05E8"), T.t("\u05E1\u05D2\u05D5\u05E8\u05D5\u05EA"), T.t("\u05D4\u05DB\u05DC")};
 
     private int filter = OPEN;
     private final Button[] tabs = new Button[4];
@@ -36,13 +36,13 @@ public class TicketsActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         filter = getIntent().getIntExtra(EXTRA_FILTER, OPEN);
-        setTitle("\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA");
+        setTitle(T.t("\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA"));
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         int p = dp(12);
         root.setPadding(p, p, p, p);
-        root.addView(Theme.header(this, "\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA"));
+        root.addView(Theme.header(this, T.t("\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA")));
 
         LinearLayout tabRow = new LinearLayout(this);
         for (int i = 0; i < 4; i++) {
@@ -60,24 +60,24 @@ public class TicketsActivity extends Activity {
 
         Button add = new Button(this);
         add.setAllCaps(false);
-        add.setText("+ \u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4");
+        add.setText(T.t("+ \u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4"));
         add.setOnClickListener(v -> startActivity(new Intent(this, TicketActivity.class)));
         LinearLayout addRow = new LinearLayout(this);
         addRow.addView(add, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         Button prov = new Button(this);
         prov.setAllCaps(false);
-        prov.setText("\u05E0\u05D5\u05EA\u05E0\u05D9 \u05E9\u05D9\u05E8\u05D5\u05EA");
+        prov.setText(T.t("\u05E0\u05D5\u05EA\u05E0\u05D9 \u05E9\u05D9\u05E8\u05D5\u05EA"));
         prov.setOnClickListener(v -> startActivity(new Intent(this, ProvidersActivity.class)));
         addRow.addView(prov, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         Button tpls = new Button(this);
         tpls.setAllCaps(false);
-        tpls.setText("\u05EA\u05D1\u05E0\u05D9\u05D5\u05EA");
+        tpls.setText(T.t("\u05EA\u05D1\u05E0\u05D9\u05D5\u05EA"));
         tpls.setOnClickListener(v -> startActivity(new Intent(this, TemplatesActivity.class)));
         addRow.addView(tpls, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         root.addView(addRow);
 
         search = new EditText(this);
-        search.setHint("\u05D7\u05D9\u05E4\u05D5\u05E9 \u05DC\u05E7\u05D5\u05D7, \u05E0\u05D5\u05E9\u05D0, \u05E6\u05D9\u05D5\u05D3\u2026");
+        search.setHint(T.t("\u05D7\u05D9\u05E4\u05D5\u05E9 \u05DC\u05E7\u05D5\u05D7, \u05E0\u05D5\u05E9\u05D0, \u05E6\u05D9\u05D5\u05D3\u2026"));
         search.setSingleLine(true);
         search.setCompoundDrawablePadding(dp(8));
         search.addTextChangedListener(new TextWatcher() {
@@ -146,7 +146,7 @@ public class TicketsActivity extends Activity {
         tv.setPadding(dp(8), dp(12), dp(12), dp(12));
         tv.setLetterSpacing(0f);
         card.addView(tv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        card.setLayoutDirection(android.view.View.LAYOUT_DIRECTION_RTL);
+        card.setLayoutDirection(T.dir());
         return card;
     }
 
@@ -204,20 +204,20 @@ public class TicketsActivity extends Activity {
             shown.add(t.id);
             shownColors.add(Ui.statusColor(t.status, t.isOverdue()));
             StringBuilder sb = new StringBuilder();
-            if (t.isOverdue()) sb.append("\u26A0 \u05D1\u05D0\u05D9\u05D7\u05D5\u05E8  ");
-            if ("Urgent".equals(t.priority)) sb.append("\uD83D\uDD34 \u05D3\u05D7\u05D5\u05E3  ");
+            if (t.isOverdue()) sb.append(T.t("\u26A0 \u05D1\u05D0\u05D9\u05D7\u05D5\u05E8  "));
+            if ("Urgent".equals(t.priority)) sb.append(T.t("\uD83D\uDD34 \u05D3\u05D7\u05D5\u05E3  "));
             sb.append('#').append(t.id).append("  ").append(He.status(t.status)).append('\n');
-            sb.append(t.clientName.isEmpty() ? "(\u05DC\u05DC\u05D0 \u05DC\u05E7\u05D5\u05D7)" : t.clientName).append(" \u2014 ").append(t.title);
-            if (t.followupAt > 0 && t.isOpen()) sb.append("\n\u05DE\u05E2\u05E7\u05D1: ").append(TicketDb.fmt(t.followupAt));
+            sb.append(t.clientName.isEmpty() ? T.t("(\u05DC\u05DC\u05D0 \u05DC\u05E7\u05D5\u05D7)") : t.clientName).append(" \u2014 ").append(t.title);
+            if (t.followupAt > 0 && t.isOpen()) sb.append(T.t("\n\u05DE\u05E2\u05E7\u05D1: ")).append(TicketDb.fmt(t.followupAt));
             if (!t.provider.isEmpty() || !t.outsource.isEmpty())
-                sb.append("\n\u05DE\u05D9\u05E7\u05D5\u05E8 \u05D7\u05D5\u05E5: ").append(t.provider).append(t.provider.isEmpty() || t.outsource.isEmpty() ? "" : " - ").append(t.outsource);
+                sb.append(T.t("\n\u05DE\u05D9\u05E7\u05D5\u05E8 \u05D7\u05D5\u05E5: ")).append(t.provider).append(t.provider.isEmpty() || t.outsource.isEmpty() ? "" : " - ").append(t.outsource);
             if (!t.outStatus.isEmpty()) sb.append("  [").append(Outsource.label(t.outStatus)).append("]");
             if (!t.assignee.isEmpty()) sb.append("\n\uD83D\uDC77 ").append(t.assignee);
             items.add(sb.toString());
         }
         adapter.clear();
         adapter.addAll(items);
-        empty.setText(items.isEmpty() ? "\u05D0\u05D9\u05DF \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05DB\u05D0\u05DF." : "");
+        empty.setText(items.isEmpty() ? T.t("\u05D0\u05D9\u05DF \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05DB\u05D0\u05DF.") : "");
     }
 
     private int dp(int v) {

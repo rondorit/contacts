@@ -41,22 +41,22 @@ final class QuotePdf {
         Paint band = new Paint();
         band.setColor(BLUE);
         cv.drawRect(0, 0, W, 92, band);
-        text("\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8", M, 22, W - 2 * M, 26, true, Color.WHITE, Layout.Alignment.ALIGN_NORMAL);
-        text("\u05DE\u05E1' " + q.id + (q.title.isEmpty() ? "" : "  \u2022  " + q.title), M, 58, W - 2 * M, 13, false, 0xDDFFFFFF,
+        text(T.t("\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8"), M, 22, W - 2 * M, 26, true, Color.WHITE, Layout.Alignment.ALIGN_NORMAL);
+        text(T.t("\u05DE\u05E1' ") + q.id + (q.title.isEmpty() ? "" : "  \u2022  " + q.title), M, 58, W - 2 * M, 13, false, 0xDDFFFFFF,
                 Layout.Alignment.ALIGN_NORMAL);
         y = 108;
 
         // Issuer (right) and recipient (left) blocks
         String iss = Issuer.block(Issuer.forQuote(c, q));
         float colW = (W - 2 * M - 20) / 2f;
-        float h1 = text("\u05DE\u05D0\u05EA:\n" + iss, W - M - colW, y, colW, 11, false, TEXT, Layout.Alignment.ALIGN_NORMAL);
-        StringBuilder to = new StringBuilder("\u05DC\u05DB\u05D1\u05D5\u05D3:\n").append(q.clientName.isEmpty() ? "-" : q.clientName);
-        if (!q.clientPhone.isEmpty()) to.append("\n\u05D8\u05DC': ").append(q.clientPhone);
+        float h1 = text(T.t("\u05DE\u05D0\u05EA:\n") + iss, W - M - colW, y, colW, 11, false, TEXT, Layout.Alignment.ALIGN_NORMAL);
+        StringBuilder to = new StringBuilder(T.t("\u05DC\u05DB\u05D1\u05D5\u05D3:\n")).append(q.clientName.isEmpty() ? "-" : q.clientName);
+        if (!q.clientPhone.isEmpty()) to.append(T.t("\n\u05D8\u05DC': ")).append(q.clientPhone);
         if (!q.clientEmail.isEmpty()) to.append("\n").append(q.clientEmail);
         float h2 = text(to.toString(), M, y, colW, 11, false, TEXT, Layout.Alignment.ALIGN_NORMAL);
         y += Math.max(h1, h2) + 8;
         long until = q.created + q.validDays * 24L * 3600 * 1000;
-        text("\u05EA\u05D0\u05E8\u05D9\u05DA: " + TicketDb.fmt(q.created).substring(0, 10) + "     \u05D1\u05EA\u05D5\u05E7\u05E3 \u05E2\u05D3: " + TicketDb.fmt(until).substring(0, 10),
+        text(T.t("\u05EA\u05D0\u05E8\u05D9\u05DA: ") + TicketDb.fmt(q.created).substring(0, 10) + T.t("     \u05D1\u05EA\u05D5\u05E7\u05E3 \u05E2\u05D3: ") + TicketDb.fmt(until).substring(0, 10),
                 M, y, W - 2 * M, 11, false, GRAY, Layout.Alignment.ALIGN_NORMAL);
         y += 24;
 
@@ -64,7 +64,7 @@ final class QuotePdf {
         float[] cw = {28, 255, 50, 95, 95};   // widths, right to left
         float tableW = 0;
         for (float w : cw) tableW += w;
-        String[] head = {"#", "\u05EA\u05D9\u05D0\u05D5\u05E8", "\u05DB\u05DE\u05D5\u05EA", "\u05DE\u05D7\u05D9\u05E8 \u05DC\u05D9\u05D7'", "\u05E1\u05D4\"\u05DB"};
+        String[] head = {"#", T.t("\u05EA\u05D9\u05D0\u05D5\u05E8"), T.t("\u05DB\u05DE\u05D5\u05EA"), T.t("\u05DE\u05D7\u05D9\u05E8 \u05DC\u05D9\u05D7'"), T.t("\u05E1\u05D4\"\u05DB")};
         rowBox(cw, head, true, tableW);
         int n = 1;
         for (QuoteDb.Line l : q.lines) {
@@ -77,18 +77,18 @@ final class QuotePdf {
         float tw = 230;
         float tx = M;
         ensure(110);
-        totalLine("\u05E1\u05DB\u05D5\u05DD \u05DC\u05E4\u05E0\u05D9 \u05DE\u05E2\"\u05DE", QuoteDb.money(q.subtotal()), tx, tw, false);
-        if (q.discountPct > 0) totalLine("\u05D4\u05E0\u05D7\u05D4 " + QuoteDb.qty(q.discountPct) + "%", "-" + QuoteDb.money(q.discount()), tx, tw, false);
-        totalLine("\u05DE\u05E2\"\u05DE 18%", QuoteDb.money(q.vat()), tx, tw, false);
-        totalLine("\u05E1\u05D4\"\u05DB \u05DC\u05EA\u05E9\u05DC\u05D5\u05DD", QuoteDb.money(q.total()), tx, tw, true);
+        totalLine(T.t("\u05E1\u05DB\u05D5\u05DD \u05DC\u05E4\u05E0\u05D9 \u05DE\u05E2\"\u05DE"), QuoteDb.money(q.subtotal()), tx, tw, false);
+        if (q.discountPct > 0) totalLine(T.t("\u05D4\u05E0\u05D7\u05D4 ") + QuoteDb.qty(q.discountPct) + "%", "-" + QuoteDb.money(q.discount()), tx, tw, false);
+        totalLine(T.t("\u05DE\u05E2\"\u05DE 18%"), QuoteDb.money(q.vat()), tx, tw, false);
+        totalLine(T.t("\u05E1\u05D4\"\u05DB \u05DC\u05EA\u05E9\u05DC\u05D5\u05DD"), QuoteDb.money(q.total()), tx, tw, true);
         y += 16;
 
         if (!q.notes.isEmpty()) {
             ensure(60);
-            y += text("\u05D4\u05E2\u05E8\u05D5\u05EA:\n" + q.notes, M, y, W - 2 * M, 11, false, TEXT, Layout.Alignment.ALIGN_NORMAL) + 12;
+            y += text(T.t("\u05D4\u05E2\u05E8\u05D5\u05EA:\n") + q.notes, M, y, W - 2 * M, 11, false, TEXT, Layout.Alignment.ALIGN_NORMAL) + 12;
         }
         ensure(40);
-        text("\u05D4\u05D4\u05E6\u05E2\u05D4 \u05D1\u05EA\u05D5\u05E7\u05E3 \u05DC-" + q.validDays + " \u05D9\u05D5\u05DD. \u05D4\u05DE\u05D7\u05D9\u05E8\u05D9\u05DD \u05D1\u05E9\u05E7\u05DC\u05D9\u05DD. \u05DC\u05D0\u05D9\u05E9\u05D5\u05E8 \u05D4\u05D4\u05E6\u05E2\u05D4 \u05D0\u05E4\u05E9\u05E8 \u05DC\u05D4\u05E9\u05D9\u05D1 \"\u05DE\u05D0\u05E9\u05E8/\u05EA\" \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05D0\u05D5 \u05D1\u05DE\u05D9\u05D9\u05DC.", M, y, W - 2 * M, 10, false, GRAY,
+        text(T.t("\u05D4\u05D4\u05E6\u05E2\u05D4 \u05D1\u05EA\u05D5\u05E7\u05E3 \u05DC-") + q.validDays + T.t(" \u05D9\u05D5\u05DD. \u05D4\u05DE\u05D7\u05D9\u05E8\u05D9\u05DD \u05D1\u05E9\u05E7\u05DC\u05D9\u05DD. \u05DC\u05D0\u05D9\u05E9\u05D5\u05E8 \u05D4\u05D4\u05E6\u05E2\u05D4 \u05D0\u05E4\u05E9\u05E8 \u05DC\u05D4\u05E9\u05D9\u05D1 \"\u05DE\u05D0\u05E9\u05E8/\u05EA\" \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05D0\u05D5 \u05D1\u05DE\u05D9\u05D9\u05DC."), M, y, W - 2 * M, 10, false, GRAY,
                 Layout.Alignment.ALIGN_NORMAL);
 
         doc.finishPage(page);

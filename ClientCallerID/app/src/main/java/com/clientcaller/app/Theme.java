@@ -284,6 +284,6 @@ final class Theme {
     }
 
     static void applyRtl(View v) {
-        v.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        v.setLayoutDirection(T.dir());
     }
 }

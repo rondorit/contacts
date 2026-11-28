@@ -84,15 +84,15 @@ public class LocationShare extends Service {
             return START_NOT_STICKY;
         }
         NotificationManager nm = getSystemService(NotificationManager.class);
-        nm.createNotificationChannel(new NotificationChannel("loc", "\u05E9\u05D9\u05EA\u05D5\u05E3 \u05DE\u05D9\u05E7\u05D5\u05DD \u05E2\u05DD \u05D4\u05E6\u05D5\u05D5\u05EA", NotificationManager.IMPORTANCE_LOW));
+        nm.createNotificationChannel(new NotificationChannel("loc", T.t("\u05E9\u05D9\u05EA\u05D5\u05E3 \u05DE\u05D9\u05E7\u05D5\u05DD \u05E2\u05DD \u05D4\u05E6\u05D5\u05D5\u05EA"), NotificationManager.IMPORTANCE_LOW));
         int fl = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
         Notification n = new Notification.Builder(this, "loc")
                 .setSmallIcon(android.R.drawable.ic_menu_mylocation)
-                .setContentTitle("\uD83D\uDCCD \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05E9\u05DC\u05DA \u05DE\u05E9\u05D5\u05EA\u05E3 \u05E2\u05DD \u05D4\u05DE\u05E0\u05D4\u05DC")
-                .setContentText("\u05E8\u05E7 \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D4\u05D0\u05D7\u05E8\u05D5\u05DF \u05E0\u05E9\u05DE\u05E8. \u05E0\u05DB\u05D1\u05D4 \u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9\u05EA \u05D1\u05BE20:00.")
+                .setContentTitle(T.t("\uD83D\uDCCD \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05E9\u05DC\u05DA \u05DE\u05E9\u05D5\u05EA\u05E3 \u05E2\u05DD \u05D4\u05DE\u05E0\u05D4\u05DC"))
+                .setContentText(T.t("\u05E8\u05E7 \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D4\u05D0\u05D7\u05E8\u05D5\u05DF \u05E0\u05E9\u05DE\u05E8. \u05E0\u05DB\u05D1\u05D4 \u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9\u05EA \u05D1\u05BE20:00."))
                 .setOngoing(true)
                 .setContentIntent(PendingIntent.getActivity(this, NID, new Intent(this, CloudActivity.class), fl))
-                .addAction(new Notification.Action.Builder(null, "\u23F9 \u05D4\u05E4\u05E1\u05E7 \u05E9\u05D9\u05EA\u05D5\u05E3",
+                .addAction(new Notification.Action.Builder(null, T.t("\u23F9 \u05D4\u05E4\u05E1\u05E7 \u05E9\u05D9\u05EA\u05D5\u05E3"),
                         PendingIntent.getService(this, NID + 1, new Intent(this, LocationShare.class).setAction(ACTION_STOP), fl)).build())
                 .build();
         startForeground(NID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
@@ -154,7 +154,7 @@ public class LocationShare extends Service {
                 if (d[0] > ARRIVE_M) continue;
                 CallLogger.prefs(this).edit().putBoolean(key, true).apply();
                 String hm = new SimpleDateFormat("HH:mm", Locale.US).format(new Date());
-                TicketDb.get(this).addNote(t.id, "\uD83D\uDCCD \u05D4\u05D2\u05E2\u05D4 \u05DC\u05DC\u05E7\u05D5\u05D7 " + hm);
+                TicketDb.get(this).addNote(t.id, T.t("\uD83D\uDCCD \u05D4\u05D2\u05E2\u05D4 \u05DC\u05DC\u05E7\u05D5\u05D7 ") + hm);
                 Sync.arrived(t.id);
             }
         } catch (Throwable ignored) { }

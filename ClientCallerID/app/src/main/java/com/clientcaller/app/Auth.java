@@ -25,7 +25,7 @@ final class Auth {
         }
         try {
             BiometricPrompt.Builder b = new BiometricPrompt.Builder(a)
-                    .setTitle("\u05D0\u05D9\u05E9\u05D5\u05E8 \u05DE\u05D7\u05D9\u05E7\u05D4")
+                    .setTitle(T.t("\u05D0\u05D9\u05E9\u05D5\u05E8 \u05DE\u05D7\u05D9\u05E7\u05D4"))
                     .setSubtitle(what);
             if (Build.VERSION.SDK_INT >= 30) {
                 b.setAllowedAuthenticators(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG
@@ -34,7 +34,7 @@ final class Auth {
             } else if (Build.VERSION.SDK_INT >= 29) {
                 b.setDeviceCredentialAllowed(true);
             } else {
-                b.setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", a.getMainExecutor(), (d, w) -> { });
+                b.setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), a.getMainExecutor(), (d, w) -> { });
             }
             b.build().authenticate(new CancellationSignal(), a.getMainExecutor(),
                     new BiometricPrompt.AuthenticationCallback() {
@@ -53,7 +53,7 @@ final class Auth {
                                 action.run();
                             } else if (code != BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED
                                     && code != BiometricPrompt.BIOMETRIC_ERROR_CANCELED) {
-                                Toast.makeText(a, "\u05D4\u05D0\u05D9\u05DE\u05D5\u05EA \u05E0\u05DB\u05E9\u05DC - \u05DC\u05D0 \u05E0\u05DE\u05D7\u05E7", Toast.LENGTH_SHORT).show();
+                                Toast.makeText(a, T.t("\u05D4\u05D0\u05D9\u05DE\u05D5\u05EA \u05E0\u05DB\u05E9\u05DC - \u05DC\u05D0 \u05E0\u05DE\u05D7\u05E7"), Toast.LENGTH_SHORT).show();
                             }
                         }
                     });

@@ -27,6 +27,9 @@ public class TicketsWidget extends AppWidgetProvider {
                 if (t.isOverdue()) overdue++;
             }
             RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_tickets);
+            v.setTextViewText(R.id.w_title, T.t("\uD83C\uDFAB \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA"));
+            v.setTextViewText(R.id.w_open_lbl, T.t("\u05E4\u05EA\u05D5\u05D7\u05D5\u05EA"));
+            v.setTextViewText(R.id.w_overdue_lbl, T.t("\u05D1\u05D0\u05D9\u05D7\u05D5\u05E8"));
             v.setTextViewText(R.id.w_open, String.valueOf(open));
             v.setTextViewText(R.id.w_overdue, String.valueOf(overdue));
             v.setTextColor(R.id.w_overdue, overdue > 0 ? 0xFFFF6B6B : 0xFF8B949E);

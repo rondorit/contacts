@@ -29,9 +29,9 @@ import java.util.Map;
 /** Ticket report by opening date, provider, category and status; export to Excel or share. */
 public class ReportActivity extends Activity {
     private static final int REQ_EXPORT = 1;
-    private static final String ALL = "\u05D4\u05DB\u05DC";
-    private static final String NO_PROVIDER = "\u05DC\u05DC\u05D0 \u05E0\u05D5\u05EA\u05DF \u05E9\u05D9\u05E8\u05D5\u05EA";
-    private static final String OPEN_ALL = "\u05DB\u05DC \u05D4\u05E4\u05EA\u05D5\u05D7\u05D5\u05EA (\u05DC\u05D0 \u05E1\u05D2\u05D5\u05E8\u05D5\u05EA)";
+    private static final String ALL = T.t("\u05D4\u05DB\u05DC");
+    private static final String NO_PROVIDER = T.t("\u05DC\u05DC\u05D0 \u05E0\u05D5\u05EA\u05DF \u05E9\u05D9\u05E8\u05D5\u05EA");
+    private static final String OPEN_ALL = T.t("\u05DB\u05DC \u05D4\u05E4\u05EA\u05D5\u05D7\u05D5\u05EA (\u05DC\u05D0 \u05E1\u05D2\u05D5\u05E8\u05D5\u05EA)");
 
     private long from, to;
     private Button bFrom, bTo;
@@ -43,28 +43,28 @@ public class ReportActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setTitle("\u05D3\u05D5\u05D7 \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA");
+        setTitle(T.t("\u05D3\u05D5\u05D7 \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA"));
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         int p = dp(16);
         box.setPadding(p, p, p, p);
 
         TextView head = new TextView(this);
-        head.setText("\u05D3\u05D5\u05D7 \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA");
+        head.setText(T.t("\u05D3\u05D5\u05D7 \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA"));
         head.setTextSize(22);
         head.setTypeface(null, Typeface.BOLD);
         box.addView(head);
 
-        label(box, "\u05EA\u05D0\u05E8\u05D9\u05DA \u05E4\u05EA\u05D9\u05D7\u05D4");
+        label(box, T.t("\u05EA\u05D0\u05E8\u05D9\u05DA \u05E4\u05EA\u05D9\u05D7\u05D4"));
         LinearLayout dRow = new LinearLayout(this);
         bFrom = btn(dRow, "", v -> pickDate(true));
         bTo = btn(dRow, "", v -> pickDate(false));
         box.addView(dRow);
         LinearLayout qRow = new LinearLayout(this);
-        btn(qRow, "\u05D4\u05D7\u05D5\u05D3\u05E9", v -> range(0));
-        btn(qRow, "\u05D7\u05D5\u05D3\u05E9 \u05E7\u05D5\u05D3\u05DD", v -> range(1));
-        btn(qRow, "\u05D4\u05E9\u05E0\u05D4", v -> range(2));
-        btn(qRow, "\u05D4\u05DB\u05DC", v -> range(3));
+        btn(qRow, T.t("\u05D4\u05D7\u05D5\u05D3\u05E9"), v -> range(0));
+        btn(qRow, T.t("\u05D7\u05D5\u05D3\u05E9 \u05E7\u05D5\u05D3\u05DD"), v -> range(1));
+        btn(qRow, T.t("\u05D4\u05E9\u05E0\u05D4"), v -> range(2));
+        btn(qRow, T.t("\u05D4\u05DB\u05DC"), v -> range(3));
         box.addView(qRow);
         range(0);
 
@@ -85,17 +85,17 @@ public class ReportActivity extends Activity {
             String c = He.category(t.category);
             if (!c.isEmpty() && !cats.contains(c)) cats.add(c);
         }
-        label(box, "\u05E0\u05D5\u05EA\u05DF \u05E9\u05D9\u05E8\u05D5\u05EA");
+        label(box, T.t("\u05E0\u05D5\u05EA\u05DF \u05E9\u05D9\u05E8\u05D5\u05EA"));
         sProvider = spinner(box, providers);
-        label(box, "\u05E7\u05D8\u05D2\u05D5\u05E8\u05D9\u05D4");
+        label(box, T.t("\u05E7\u05D8\u05D2\u05D5\u05E8\u05D9\u05D4"));
         sCategory = spinner(box, cats);
-        label(box, "\u05E1\u05D8\u05D8\u05D5\u05E1");
+        label(box, T.t("\u05E1\u05D8\u05D8\u05D5\u05E1"));
         sStatus = spinner(box, statuses);
 
         Button run = new Button(this);
         run.setAllCaps(false);
         run.setTextSize(18);
-        run.setText("\u05D4\u05E4\u05E7 \u05D3\u05D5\u05D7");
+        run.setText(T.t("\u05D4\u05E4\u05E7 \u05D3\u05D5\u05D7"));
         run.setOnClickListener(v -> runReport());
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -103,8 +103,8 @@ public class ReportActivity extends Activity {
         box.addView(run, lp);
 
         LinearLayout eRow = new LinearLayout(this);
-        btn(eRow, "\u05D9\u05D9\u05E6\u05D5\u05D0 \u05DC\u05D0\u05E7\u05E1\u05DC", v -> export());
-        btn(eRow, "\u05E9\u05D9\u05EA\u05D5\u05E3 (\u05DE\u05D9\u05D9\u05DC / \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4)", v -> share());
+        btn(eRow, T.t("\u05D9\u05D9\u05E6\u05D5\u05D0 \u05DC\u05D0\u05E7\u05E1\u05DC"), v -> export());
+        btn(eRow, T.t("\u05E9\u05D9\u05EA\u05D5\u05E3 (\u05DE\u05D9\u05D9\u05DC / \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4)"), v -> share());
         box.addView(eRow);
 
         summary = new TextView(this);
@@ -158,8 +158,8 @@ public class ReportActivity extends Activity {
     }
 
     private void showDates() {
-        bFrom.setText("\u05DE\u05EA\u05D0\u05E8\u05D9\u05DA: " + (from == 0 ? "\u05D4\u05EA\u05D7\u05DC\u05D4" : day(from)));
-        bTo.setText("\u05E2\u05D3 \u05EA\u05D0\u05E8\u05D9\u05DA: " + (to == 0 ? "\u05D4\u05D9\u05D5\u05DD" : day(to)));
+        bFrom.setText(T.t("\u05DE\u05EA\u05D0\u05E8\u05D9\u05DA: ") + (from == 0 ? T.t("\u05D4\u05EA\u05D7\u05DC\u05D4") : day(from)));
+        bTo.setText(T.t("\u05E2\u05D3 \u05EA\u05D0\u05E8\u05D9\u05DA: ") + (to == 0 ? T.t("\u05D4\u05D9\u05D5\u05DD") : day(to)));
     }
 
     private static String day(long t) {
@@ -209,17 +209,17 @@ public class ReportActivity extends Activity {
         }
         StringBuilder sb = new StringBuilder();
         sb.append(header()).append('\n');
-        sb.append("\u05E1\u05D4\"\u05DB \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA: ").append(found.size());
-        if (overdue > 0) sb.append("   |   \u05D1\u05D0\u05D9\u05D7\u05D5\u05E8: ").append(overdue);
-        sb.append("\n\n\u05DC\u05E4\u05D9 \u05E1\u05D8\u05D8\u05D5\u05E1:").append(lines(byStatus));
-        sb.append("\n\n\u05DC\u05E4\u05D9 \u05E7\u05D8\u05D2\u05D5\u05E8\u05D9\u05D4:").append(lines(byCat));
-        sb.append("\n\n\u05DC\u05E4\u05D9 \u05E0\u05D5\u05EA\u05DF \u05E9\u05D9\u05E8\u05D5\u05EA:").append(lines(byProv));
+        sb.append(T.t("\u05E1\u05D4\"\u05DB \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA: ")).append(found.size());
+        if (overdue > 0) sb.append(T.t("   |   \u05D1\u05D0\u05D9\u05D7\u05D5\u05E8: ")).append(overdue);
+        sb.append(T.t("\n\n\u05DC\u05E4\u05D9 \u05E1\u05D8\u05D8\u05D5\u05E1:")).append(lines(byStatus));
+        sb.append(T.t("\n\n\u05DC\u05E4\u05D9 \u05E7\u05D8\u05D2\u05D5\u05E8\u05D9\u05D4:")).append(lines(byCat));
+        sb.append(T.t("\n\n\u05DC\u05E4\u05D9 \u05E0\u05D5\u05EA\u05DF \u05E9\u05D9\u05E8\u05D5\u05EA:")).append(lines(byProv));
         summary.setText(sb.toString());
 
         results.removeAllViews();
         for (final TicketDb.Ticket t : found) {
             TextView tv = Theme.body(this, "#" + t.id + "  " + day(t.created) + "  " + He.status(t.status)
-                    + "\n" + (t.clientName.isEmpty() ? "(\u05DC\u05DC\u05D0 \u05DC\u05E7\u05D5\u05D7)" : t.clientName) + " \u2014 " + t.title
+                    + "\n" + (t.clientName.isEmpty() ? T.t("(\u05DC\u05DC\u05D0 \u05DC\u05E7\u05D5\u05D7)") : t.clientName) + " \u2014 " + t.title
                     + "\n" + He.category(t.category) + (t.provider.isEmpty() ? "" : "  |  " + t.provider), Theme.TEXT_PRIMARY);
             tv.setPadding(dp(12), dp(8), dp(12), dp(8));
             tv.setBackground(Theme.raisedBg(this));
@@ -232,9 +232,9 @@ public class ReportActivity extends Activity {
     }
 
     private String header() {
-        return "\u05D3\u05D5\u05D7 \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA " + (from == 0 ? "\u05DE\u05D4\u05D4\u05EA\u05D7\u05DC\u05D4" : day(from)) + " - " + (to == 0 ? "\u05D4\u05D9\u05D5\u05DD" : day(to))
-                + "\n\u05E0\u05D5\u05EA\u05DF \u05E9\u05D9\u05E8\u05D5\u05EA: " + sProvider.getSelectedItem() + " | \u05E7\u05D8\u05D2\u05D5\u05E8\u05D9\u05D4: " + sCategory.getSelectedItem()
-                + " | \u05E1\u05D8\u05D8\u05D5\u05E1: " + sStatus.getSelectedItem();
+        return T.t("\u05D3\u05D5\u05D7 \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA ") + (from == 0 ? T.t("\u05DE\u05D4\u05D4\u05EA\u05D7\u05DC\u05D4") : day(from)) + " - " + (to == 0 ? T.t("\u05D4\u05D9\u05D5\u05DD") : day(to))
+                + T.t("\n\u05E0\u05D5\u05EA\u05DF \u05E9\u05D9\u05E8\u05D5\u05EA: ") + sProvider.getSelectedItem() + T.t(" | \u05E7\u05D8\u05D2\u05D5\u05E8\u05D9\u05D4: ") + sCategory.getSelectedItem()
+                + T.t(" | \u05E1\u05D8\u05D8\u05D5\u05E1: ") + sStatus.getSelectedItem();
     }
 
     private static void inc(Map<String, Integer> m, String k) {
@@ -257,7 +257,7 @@ public class ReportActivity extends Activity {
 
     private void export() {
         if (found.isEmpty()) {
-            Toast.makeText(this, "\u05D0\u05D9\u05DF \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05D1\u05D3\u05D5\u05D7", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, T.t("\u05D0\u05D9\u05DF \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05D1\u05D3\u05D5\u05D7"), Toast.LENGTH_SHORT).show();
             return;
         }
         String date = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
@@ -274,8 +274,8 @@ public class ReportActivity extends Activity {
         if (requestCode != REQ_EXPORT || resultCode != RESULT_OK || data == null || data.getData() == null) return;
         final Uri uri = data.getData();
         final ClientStore table = new ClientStore();
-        String[] cols = {"\u05DE\u05E1\u05E4\u05E8 \u05E7\u05E8\u05D9\u05D0\u05D4", "\u05EA\u05D0\u05E8\u05D9\u05DA \u05E4\u05EA\u05D9\u05D7\u05D4", "\u05DC\u05E7\u05D5\u05D7", "\u05D8\u05DC\u05E4\u05D5\u05DF", "\u05E0\u05D5\u05E9\u05D0", "\u05EA\u05D9\u05D0\u05D5\u05E8", "\u05E7\u05D8\u05D2\u05D5\u05E8\u05D9\u05D4", "\u05D3\u05D7\u05D9\u05E4\u05D5\u05EA",
-                "\u05E1\u05D8\u05D8\u05D5\u05E1", "\u05E0\u05D5\u05EA\u05DF \u05E9\u05D9\u05E8\u05D5\u05EA", "\u05E4\u05E8\u05D8\u05D9 \u05DE\u05D9\u05E7\u05D5\u05E8 \u05D7\u05D5\u05E5", "\u05E6\u05D9\u05D5\u05D3", "MAC", "\u05DE\u05E2\u05E7\u05D1", "\u05E2\u05D3\u05DB\u05D5\u05DF \u05D0\u05D7\u05E8\u05D5\u05DF"};
+        String[] cols = {T.t("\u05DE\u05E1\u05E4\u05E8 \u05E7\u05E8\u05D9\u05D0\u05D4"), T.t("\u05EA\u05D0\u05E8\u05D9\u05DA \u05E4\u05EA\u05D9\u05D7\u05D4"), T.t("\u05DC\u05E7\u05D5\u05D7"), T.t("\u05D8\u05DC\u05E4\u05D5\u05DF"), T.t("\u05E0\u05D5\u05E9\u05D0"), T.t("\u05EA\u05D9\u05D0\u05D5\u05E8"), T.t("\u05E7\u05D8\u05D2\u05D5\u05E8\u05D9\u05D4"), T.t("\u05D3\u05D7\u05D9\u05E4\u05D5\u05EA"),
+                T.t("\u05E1\u05D8\u05D8\u05D5\u05E1"), T.t("\u05E0\u05D5\u05EA\u05DF \u05E9\u05D9\u05E8\u05D5\u05EA"), T.t("\u05E4\u05E8\u05D8\u05D9 \u05DE\u05D9\u05E7\u05D5\u05E8 \u05D7\u05D5\u05E5"), T.t("\u05E6\u05D9\u05D5\u05D3"), "MAC", T.t("\u05DE\u05E2\u05E7\u05D1"), T.t("\u05E2\u05D3\u05DB\u05D5\u05DF \u05D0\u05D7\u05E8\u05D5\u05DF")};
         for (String c : cols) table.headers.add(c);
         for (TicketDb.Ticket t : found) {
             List<String> r = new ArrayList<>();
@@ -298,12 +298,12 @@ public class ReportActivity extends Activity {
         }
         new Thread(() -> {
             try (OutputStream out = getContentResolver().openOutputStream(uri)) {
-                if (out == null) throw new java.io.IOException("\u05DC\u05D0 \u05E0\u05D9\u05EA\u05DF \u05DC\u05DB\u05EA\u05D5\u05D1 \u05D0\u05EA \u05D4\u05E7\u05D5\u05D1\u05E5");
-                table.writeXlsx(out, "\u05D3\u05D5\u05D7 \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA");
-                runOnUiThread(() -> Toast.makeText(this, "\u05D4\u05D3\u05D5\u05D7 \u05E0\u05E9\u05DE\u05E8", Toast.LENGTH_LONG).show());
+                if (out == null) throw new java.io.IOException(T.t("\u05DC\u05D0 \u05E0\u05D9\u05EA\u05DF \u05DC\u05DB\u05EA\u05D5\u05D1 \u05D0\u05EA \u05D4\u05E7\u05D5\u05D1\u05E5"));
+                table.writeXlsx(out, T.t("\u05D3\u05D5\u05D7 \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA"));
+                runOnUiThread(() -> Toast.makeText(this, T.t("\u05D4\u05D3\u05D5\u05D7 \u05E0\u05E9\u05DE\u05E8"), Toast.LENGTH_LONG).show());
             } catch (Exception e) {
                 final String msg = e.getMessage() == null ? e.toString() : e.getMessage();
-                runOnUiThread(() -> Toast.makeText(this, "\u05D4\u05D9\u05D9\u05E6\u05D5\u05D0 \u05E0\u05DB\u05E9\u05DC: " + msg, Toast.LENGTH_LONG).show());
+                runOnUiThread(() -> Toast.makeText(this, T.t("\u05D4\u05D9\u05D9\u05E6\u05D5\u05D0 \u05E0\u05DB\u05E9\u05DC: ") + msg, Toast.LENGTH_LONG).show());
             }
         }).start();
     }
@@ -311,7 +311,7 @@ public class ReportActivity extends Activity {
     private void share() {
         StringBuilder sb = new StringBuilder(summary.getText());
         if (!found.isEmpty()) {
-            sb.append("\n\n\u05E4\u05D9\u05E8\u05D5\u05D8:");
+            sb.append(T.t("\n\n\u05E4\u05D9\u05E8\u05D5\u05D8:"));
             for (TicketDb.Ticket t : found) {
                 sb.append("\n#").append(t.id).append(" ").append(day(t.created)).append(" | ")
                         .append(t.clientName).append(" | ").append(t.title).append(" | ")
@@ -320,10 +320,10 @@ public class ReportActivity extends Activity {
             }
         }
         Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain")
-                .putExtra(Intent.EXTRA_SUBJECT, "\u05D3\u05D5\u05D7 \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA")
+                .putExtra(Intent.EXTRA_SUBJECT, T.t("\u05D3\u05D5\u05D7 \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA"))
                 .putExtra(Intent.EXTRA_TEXT, sb.toString());
         try {
-            startActivity(Intent.createChooser(i, "\u05E9\u05D9\u05EA\u05D5\u05E3 \u05D4\u05D3\u05D5\u05D7"));
+            startActivity(Intent.createChooser(i, T.t("\u05E9\u05D9\u05EA\u05D5\u05E3 \u05D4\u05D3\u05D5\u05D7")));
         } catch (Exception ignored) { }
     }
 

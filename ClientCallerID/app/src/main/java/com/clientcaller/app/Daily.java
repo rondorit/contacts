@@ -80,11 +80,11 @@ final class Daily {
         for (QuoteDb.Quote q : QuoteDb.get(c).all()) if ("Sent".equals(q.status)) quotes++;
         if (open == 0 && quotes == 0 && Tasks.openCount(c) == 0) return;
         StringBuilder head = new StringBuilder();
-        head.append(open).append(" \u05E4\u05EA\u05D5\u05D7\u05D5\u05EA");
-        if (overdue > 0) head.append(" \u2022 ").append(overdue).append(" \u05D1\u05D0\u05D9\u05D7\u05D5\u05E8");
-        if (today > 0) head.append(" \u2022 ").append(today).append(" \u05DC\u05D4\u05D9\u05D5\u05DD");
+        head.append(open).append(T.t(" \u05E4\u05EA\u05D5\u05D7\u05D5\u05EA"));
+        if (overdue > 0) head.append(" \u2022 ").append(overdue).append(T.t(" \u05D1\u05D0\u05D9\u05D7\u05D5\u05E8"));
+        if (today > 0) head.append(" \u2022 ").append(today).append(T.t(" \u05DC\u05D4\u05D9\u05D5\u05DD"));
         StringBuilder more = new StringBuilder(lines);
-        if (stuck > 0) more.append("\uD83C\uDFE2 ").append(stuck).append(" \u05D0\u05E6\u05DC \u05DE\u05D9\u05E7\u05D5\u05E8 \u05D7\u05D5\u05E5 \u05DE\u05E2\u05DC 3 \u05D9\u05DE\u05D9\u05DD \u05D1\u05DC\u05D9 \u05E2\u05D3\u05DB\u05D5\u05DF\n");
+        if (stuck > 0) more.append("\uD83C\uDFE2 ").append(stuck).append(T.t(" \u05D0\u05E6\u05DC \u05DE\u05D9\u05E7\u05D5\u05E8 \u05D7\u05D5\u05E5 \u05DE\u05E2\u05DC 3 \u05D9\u05DE\u05D9\u05DD \u05D1\u05DC\u05D9 \u05E2\u05D3\u05DB\u05D5\u05DF\n"));
         int tasksDue = 0;
         for (Tasks.Task tk : Tasks.all(c)) {
             if (tk.isDone()) continue;
@@ -100,18 +100,18 @@ final class Daily {
                 if (++lateLoans <= 3) more.append(ln.isOverdue() ? "\uD83D\uDCE6\u23F0 " : "\uD83D\uDCE6 ").append(ln.item).append(" \u2013 ").append(ln.borrower).append('\n');
             }
         } catch (Throwable ignored) { }
-        if (quotes > 0) more.append("\uD83E\uDDFE ").append(quotes).append(" \u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8 \u05DE\u05DE\u05EA\u05D9\u05E0\u05D5\u05EA \u05DC\u05EA\u05E9\u05D5\u05D1\u05D4\n");
+        if (quotes > 0) more.append("\uD83E\uDDFE ").append(quotes).append(T.t(" \u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8 \u05DE\u05DE\u05EA\u05D9\u05E0\u05D5\u05EA \u05DC\u05EA\u05E9\u05D5\u05D1\u05D4\n"));
         NotificationManager nm = c.getSystemService(NotificationManager.class);
-        nm.createNotificationChannel(new NotificationChannel("daily", "\u05E1\u05D9\u05DB\u05D5\u05DD \u05D1\u05D5\u05E7\u05E8", NotificationManager.IMPORTANCE_DEFAULT));
+        nm.createNotificationChannel(new NotificationChannel("daily", T.t("\u05E1\u05D9\u05DB\u05D5\u05DD \u05D1\u05D5\u05E7\u05E8"), NotificationManager.IMPORTANCE_DEFAULT));
         Intent open1 = new Intent(c, TicketsActivity.class)
                 .putExtra(TicketsActivity.EXTRA_FILTER, overdue > 0 ? TicketsActivity.OVERDUE : TicketsActivity.OPEN)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         PendingIntent pi = PendingIntent.getActivity(c, 9989, open1, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         Notification n = new Notification.Builder(c, "daily")
                 .setSmallIcon(android.R.drawable.ic_menu_agenda)
-                .setContentTitle("\u2600\uFE0F \u05D1\u05D5\u05E7\u05E8 \u05D8\u05D5\u05D1 \u2013 " + head)
-                .setContentText(more.length() == 0 ? "\u05D0\u05D9\u05DF \u05DE\u05E9\u05D9\u05DE\u05D5\u05EA \u05D3\u05D7\u05D5\u05E4\u05D5\u05EA \u05DC\u05D4\u05D9\u05D5\u05DD" : more.toString().split("\n")[0])
-                .setStyle(new Notification.BigTextStyle().bigText(more.length() == 0 ? "\u05D0\u05D9\u05DF \u05DE\u05E9\u05D9\u05DE\u05D5\u05EA \u05D3\u05D7\u05D5\u05E4\u05D5\u05EA \u05DC\u05D4\u05D9\u05D5\u05DD" : more.toString().trim()))
+                .setContentTitle(T.t("\u2600\uFE0F \u05D1\u05D5\u05E7\u05E8 \u05D8\u05D5\u05D1 \u2013 ") + head)
+                .setContentText(more.length() == 0 ? T.t("\u05D0\u05D9\u05DF \u05DE\u05E9\u05D9\u05DE\u05D5\u05EA \u05D3\u05D7\u05D5\u05E4\u05D5\u05EA \u05DC\u05D4\u05D9\u05D5\u05DD") : more.toString().split("\n")[0])
+                .setStyle(new Notification.BigTextStyle().bigText(more.length() == 0 ? T.t("\u05D0\u05D9\u05DF \u05DE\u05E9\u05D9\u05DE\u05D5\u05EA \u05D3\u05D7\u05D5\u05E4\u05D5\u05EA \u05DC\u05D4\u05D9\u05D5\u05DD") : more.toString().trim()))
                 .setContentIntent(pi)
                 .setAutoCancel(true)
                 .build();
@@ -134,7 +134,7 @@ final class Daily {
     static String backupNow(Context c) {
         SharedPreferences p = CallLogger.prefs(c);
         String uri = p.getString(KEY_AUTO_URI, "");
-        if (uri.isEmpty()) return "\u05DC\u05D0 \u05E0\u05D1\u05D7\u05E8 \u05E7\u05D5\u05D1\u05E5 \u05D2\u05D9\u05D1\u05D5\u05D9";
+        if (uri.isEmpty()) return T.t("\u05DC\u05D0 \u05E0\u05D1\u05D7\u05E8 \u05E7\u05D5\u05D1\u05E5 \u05D2\u05D9\u05D1\u05D5\u05D9");
         Exception last = null;
         for (String mode : new String[]{"wt", "w", "rwt"}) {
             try (OutputStream out = c.getContentResolver().openOutputStream(Uri.parse(uri), mode)) {
@@ -146,14 +146,14 @@ final class Daily {
                 last = e;
             }
         }
-        String msg = last == null ? "\u05DC\u05D0 \u05E0\u05D9\u05EA\u05DF \u05DC\u05DB\u05EA\u05D5\u05D1 \u05DC\u05E7\u05D5\u05D1\u05E5" : String.valueOf(last.getMessage());
+        String msg = last == null ? T.t("\u05DC\u05D0 \u05E0\u05D9\u05EA\u05DF \u05DC\u05DB\u05EA\u05D5\u05D1 \u05DC\u05E7\u05D5\u05D1\u05E5") : String.valueOf(last.getMessage());
         p.edit().putString(KEY_AUTO_ERR, msg).apply();
         try {
             NotificationManager nm = c.getSystemService(NotificationManager.class);
-            nm.createNotificationChannel(new NotificationChannel("backup", "\u05D2\u05D9\u05D1\u05D5\u05D9", NotificationManager.IMPORTANCE_DEFAULT));
+            nm.createNotificationChannel(new NotificationChannel("backup", T.t("\u05D2\u05D9\u05D1\u05D5\u05D9"), NotificationManager.IMPORTANCE_DEFAULT));
             nm.notify(9987, new Notification.Builder(c, "backup")
                     .setSmallIcon(android.R.drawable.stat_notify_error)
-                    .setContentTitle("\u05D4\u05D2\u05D9\u05D1\u05D5\u05D9 \u05D4\u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9 \u05E0\u05DB\u05E9\u05DC")
+                    .setContentTitle(T.t("\u05D4\u05D2\u05D9\u05D1\u05D5\u05D9 \u05D4\u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9 \u05E0\u05DB\u05E9\u05DC"))
                     .setContentText(msg)
                     .setAutoCancel(true)
                     .build());
@@ -167,9 +167,9 @@ final class Daily {
         final SharedPreferences p = CallLogger.prefs(a);
         boolean on = p.getBoolean(KEY_SUMMARY, true);
         int hour = p.getInt(KEY_HOUR, 7);
-        String[] items = {on ? "\uD83D\uDD15 \u05DB\u05D1\u05D4 \u05D0\u05EA \u05E1\u05D9\u05DB\u05D5\u05DD \u05D4\u05D1\u05D5\u05E7\u05E8" : "\uD83D\uDD14 \u05D4\u05E4\u05E2\u05DC \u05D0\u05EA \u05E1\u05D9\u05DB\u05D5\u05DD \u05D4\u05D1\u05D5\u05E7\u05E8", "\uD83D\uDD56 \u05E9\u05E2\u05D4: " + hour + ":30", "\uD83D\uDC40 \u05D4\u05E6\u05D2 \u05E1\u05D9\u05DB\u05D5\u05DD \u05E2\u05DB\u05E9\u05D9\u05D5"};
+        String[] items = {on ? T.t("\uD83D\uDD15 \u05DB\u05D1\u05D4 \u05D0\u05EA \u05E1\u05D9\u05DB\u05D5\u05DD \u05D4\u05D1\u05D5\u05E7\u05E8") : T.t("\uD83D\uDD14 \u05D4\u05E4\u05E2\u05DC \u05D0\u05EA \u05E1\u05D9\u05DB\u05D5\u05DD \u05D4\u05D1\u05D5\u05E7\u05E8"), T.t("\uD83D\uDD56 \u05E9\u05E2\u05D4: ") + hour + ":30", T.t("\uD83D\uDC40 \u05D4\u05E6\u05D2 \u05E1\u05D9\u05DB\u05D5\u05DD \u05E2\u05DB\u05E9\u05D9\u05D5")};
         new AlertDialog.Builder(a)
-                .setTitle("\u2600\uFE0F \u05E1\u05D9\u05DB\u05D5\u05DD \u05D1\u05D5\u05E7\u05E8")
+                .setTitle(T.t("\u2600\uFE0F \u05E1\u05D9\u05DB\u05D5\u05DD \u05D1\u05D5\u05E7\u05E8"))
                 .setItems(items, (d, w) -> {
                     if (w == 0) {
                         p.edit().putBoolean(KEY_SUMMARY, !on).apply();
@@ -194,13 +194,13 @@ final class Daily {
         int days = p.getInt(KEY_AUTO_DAYS, 0);
         boolean hasFile = !p.getString(KEY_AUTO_URI, "").isEmpty();
         String[] items = {
-                (days == 1 ? "\u2713 " : "") + "\u05D9\u05D5\u05DE\u05D9",
-                (days == 7 ? "\u2713 " : "") + "\u05E9\u05D1\u05D5\u05E2\u05D9",
-                (days == 0 ? "\u2713 " : "") + "\u05DB\u05D1\u05D5\u05D9",
-                hasFile ? "\uD83D\uDCC1 \u05D4\u05D7\u05DC\u05E3 \u05E7\u05D5\u05D1\u05E5 \u05D9\u05E2\u05D3" : "\uD83D\uDCC1 \u05D1\u05D7\u05E8 \u05E7\u05D5\u05D1\u05E5 \u05D9\u05E2\u05D3 (\u05DC\u05DE\u05E9\u05DC \u05D1-Google Drive)",
-                "\u25B6\uFE0F \u05D2\u05D1\u05D4 \u05E2\u05DB\u05E9\u05D9\u05D5"};
+                (days == 1 ? "\u2713 " : "") + T.t("\u05D9\u05D5\u05DE\u05D9"),
+                (days == 7 ? "\u2713 " : "") + T.t("\u05E9\u05D1\u05D5\u05E2\u05D9"),
+                (days == 0 ? "\u2713 " : "") + T.t("\u05DB\u05D1\u05D5\u05D9"),
+                hasFile ? T.t("\uD83D\uDCC1 \u05D4\u05D7\u05DC\u05E3 \u05E7\u05D5\u05D1\u05E5 \u05D9\u05E2\u05D3") : T.t("\uD83D\uDCC1 \u05D1\u05D7\u05E8 \u05E7\u05D5\u05D1\u05E5 \u05D9\u05E2\u05D3 (\u05DC\u05DE\u05E9\u05DC \u05D1-Google Drive)"),
+                T.t("\u25B6\uFE0F \u05D2\u05D1\u05D4 \u05E2\u05DB\u05E9\u05D9\u05D5")};
         new AlertDialog.Builder(a)
-                .setTitle("\u2601\uFE0F \u05D2\u05D9\u05D1\u05D5\u05D9 \u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9")
+                .setTitle(T.t("\u2601\uFE0F \u05D2\u05D9\u05D1\u05D5\u05D9 \u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9"))
                 .setItems(items, (d, w) -> {
                     if (w <= 2) {
                         int nd = w == 0 ? 1 : w == 1 ? 7 : 0;
@@ -212,7 +212,7 @@ final class Daily {
                         new Thread(() -> {
                             String err = backupNow(a);
                             a.runOnUiThread(() -> {
-                                android.widget.Toast.makeText(a, err == null ? "\u05D4\u05D2\u05D9\u05D1\u05D5\u05D9 \u05E0\u05E9\u05DE\u05E8 \u2713" : "\u05E0\u05DB\u05E9\u05DC: " + err, android.widget.Toast.LENGTH_LONG).show();
+                                android.widget.Toast.makeText(a, err == null ? T.t("\u05D4\u05D2\u05D9\u05D1\u05D5\u05D9 \u05E0\u05E9\u05DE\u05E8 \u2713") : T.t("\u05E0\u05DB\u05E9\u05DC: ") + err, android.widget.Toast.LENGTH_LONG).show();
                                 if (after != null) after.run();
                             });
                         }).start();
@@ -246,7 +246,7 @@ final class Daily {
         new Thread(() -> {
             String err = backupNow(a);
             a.runOnUiThread(() -> android.widget.Toast.makeText(a,
-                    err == null ? "\u05D4\u05D2\u05D9\u05D1\u05D5\u05D9 \u05D4\u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9 \u05D4\u05D5\u05D2\u05D3\u05E8 \u05D5\u05E0\u05E9\u05DE\u05E8 \u05D2\u05D9\u05D1\u05D5\u05D9 \u05E8\u05D0\u05E9\u05D5\u05DF \u2713" : "\u05D4\u05E7\u05D5\u05D1\u05E5 \u05E0\u05D1\u05D7\u05E8, \u05D0\u05D1\u05DC \u05D4\u05DB\u05EA\u05D9\u05D1\u05D4 \u05E0\u05DB\u05E9\u05DC\u05D4: " + err,
+                    err == null ? T.t("\u05D4\u05D2\u05D9\u05D1\u05D5\u05D9 \u05D4\u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9 \u05D4\u05D5\u05D2\u05D3\u05E8 \u05D5\u05E0\u05E9\u05DE\u05E8 \u05D2\u05D9\u05D1\u05D5\u05D9 \u05E8\u05D0\u05E9\u05D5\u05DF \u2713") : T.t("\u05D4\u05E7\u05D5\u05D1\u05E5 \u05E0\u05D1\u05D7\u05E8, \u05D0\u05D1\u05DC \u05D4\u05DB\u05EA\u05D9\u05D1\u05D4 \u05E0\u05DB\u05E9\u05DC\u05D4: ") + err,
                     android.widget.Toast.LENGTH_LONG).show());
         }).start();
         return true;

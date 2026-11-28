@@ -73,7 +73,7 @@ public class FollowupReceiver extends BroadcastReceiver {
         try {
             NotificationManager nm = context.getSystemService(NotificationManager.class);
             nm.createNotificationChannel(new NotificationChannel(
-                    CHANNEL, "\u05DE\u05E2\u05E7\u05D1 \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA", NotificationManager.IMPORTANCE_HIGH));
+                    CHANNEL, T.t("\u05DE\u05E2\u05E7\u05D1 \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA"), NotificationManager.IMPORTANCE_HIGH));
             Intent open = new Intent(context, TicketActivity.class)
                     .putExtra(TicketActivity.EXTRA_TICKET, t.id)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -82,7 +82,7 @@ public class FollowupReceiver extends BroadcastReceiver {
             String who = t.clientName.isEmpty() ? "" : t.clientName + ": ";
             Notification n = new Notification.Builder(context, CHANNEL)
                     .setSmallIcon(android.R.drawable.ic_popup_reminder)
-                    .setContentTitle("\u05DE\u05E2\u05E7\u05D1 \u05E7\u05E8\u05D9\u05D0\u05D4 #" + t.id + " - " + who + t.title)
+                    .setContentTitle(T.t("\u05DE\u05E2\u05E7\u05D1 \u05E7\u05E8\u05D9\u05D0\u05D4 #") + t.id + " - " + who + t.title)
                     .setContentText(He.status(t.status) + " | " + He.priority(t.priority))
                     .setStyle(new Notification.BigTextStyle().bigText(
                             He.status(t.status) + " | " + He.priority(t.priority) + (t.description.isEmpty() ? "" : "\n" + t.description)))
@@ -98,14 +98,14 @@ public class FollowupReceiver extends BroadcastReceiver {
         if (q == null || !q.isOpen()) return;
         try {
             NotificationManager nm = c.getSystemService(NotificationManager.class);
-            nm.createNotificationChannel(new NotificationChannel("quotes", "\u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8", NotificationManager.IMPORTANCE_HIGH));
+            nm.createNotificationChannel(new NotificationChannel("quotes", T.t("\u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8"), NotificationManager.IMPORTANCE_HIGH));
             Intent open = new Intent(c, QuoteActivity.class).putExtra(QuoteActivity.EXTRA_QUOTE, id)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             PendingIntent pi = PendingIntent.getActivity(c, 300000 + (int) id, open,
                     PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             Notification n = new Notification.Builder(c, "quotes")
                     .setSmallIcon(android.R.drawable.ic_popup_reminder)
-                    .setContentTitle("\u05DC\u05D1\u05D3\u05D5\u05E7 \u05D0\u05D9\u05E9\u05D5\u05E8 \u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 " + id)
+                    .setContentTitle(T.t("\u05DC\u05D1\u05D3\u05D5\u05E7 \u05D0\u05D9\u05E9\u05D5\u05E8 \u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 ") + id)
                     .setContentText(q.clientName + " \u2022 " + QuoteDb.money(q.total()))
                     .setContentIntent(pi)
                     .setAutoCancel(true)

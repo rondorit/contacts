@@ -37,10 +37,10 @@ public class ShareActivity extends Activity {
             String fileText = uri == null ? null : readFileText(uri, in.getType());
             if (fileText == null || fileText.trim().isEmpty()) {
                 new AlertDialog.Builder(this)
-                        .setTitle("\u05DC\u05D0 \u05E0\u05D9\u05EA\u05DF \u05DC\u05E7\u05E8\u05D5\u05D0 \u05D0\u05EA \u05DE\u05D4 \u05E9\u05E9\u05D5\u05EA\u05E3")
-                        .setMessage("\u05D4\u05EA\u05E7\u05D1\u05DC: " + in.getType() + (uri == null ? "" : "\n" + uri.getLastPathSegment())
-                                + "\n\n\u05D0\u05E4\u05E9\u05E8 \u05DC\u05D4\u05E2\u05EA\u05D9\u05E7 \u05D0\u05EA \u05D4\u05D8\u05E7\u05E1\u05D8 \u05D1\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05D4\u05E9\u05E0\u05D9\u05D9\u05D4, \u05D5\u05DC\u05D4\u05D3\u05D1\u05D9\u05E7 \u05D0\u05D5\u05EA\u05D5 \u05D1\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D1\u05DB\u05E4\u05EA\u05D5\u05E8 \"\uD83D\uDCCB \u05D4\u05D3\u05D1\u05E7\".")
-                        .setPositiveButton("\u05D0\u05D9\u05E9\u05D5\u05E8", (d, w) -> finish())
+                        .setTitle(T.t("\u05DC\u05D0 \u05E0\u05D9\u05EA\u05DF \u05DC\u05E7\u05E8\u05D5\u05D0 \u05D0\u05EA \u05DE\u05D4 \u05E9\u05E9\u05D5\u05EA\u05E3"))
+                        .setMessage(T.t("\u05D4\u05EA\u05E7\u05D1\u05DC: ") + in.getType() + (uri == null ? "" : "\n" + uri.getLastPathSegment())
+                                + T.t("\n\n\u05D0\u05E4\u05E9\u05E8 \u05DC\u05D4\u05E2\u05EA\u05D9\u05E7 \u05D0\u05EA \u05D4\u05D8\u05E7\u05E1\u05D8 \u05D1\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05D4\u05E9\u05E0\u05D9\u05D9\u05D4, \u05D5\u05DC\u05D4\u05D3\u05D1\u05D9\u05E7 \u05D0\u05D5\u05EA\u05D5 \u05D1\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D1\u05DB\u05E4\u05EA\u05D5\u05E8 \"\uD83D\uDCCB \u05D4\u05D3\u05D1\u05E7\"."))
+                        .setPositiveButton(T.t("\u05D0\u05D9\u05E9\u05D5\u05E8"), (d, w) -> finish())
                         .setOnCancelListener(d -> finish())
                         .show();
                 return;
@@ -48,25 +48,25 @@ public class ShareActivity extends Activity {
             body = fileText;
         }
         text = (subject == null || subject.trim().isEmpty() ? "" : subject.trim() + "\n") + body.toString().trim();
-        setTitle("\u05E6\u05D9\u05E8\u05D5\u05E3 \u05DC\u05E7\u05E8\u05D9\u05D0\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA");
+        setTitle(T.t("\u05E6\u05D9\u05E8\u05D5\u05E3 \u05DC\u05E7\u05E8\u05D9\u05D0\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA"));
 
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 40));
-        box.addView(Theme.header(this, "\u05E6\u05D9\u05E8\u05D5\u05E3 \u05DC\u05E7\u05E8\u05D9\u05D0\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA"));
+        box.addView(Theme.header(this, T.t("\u05E6\u05D9\u05E8\u05D5\u05E3 \u05DC\u05E7\u05E8\u05D9\u05D0\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA")));
 
-        box.addView(Ui.sectionTitle(this, "\u05D4\u05D8\u05E7\u05E1\u05D8 \u05E9\u05D4\u05EA\u05E7\u05D1\u05DC"));
+        box.addView(Ui.sectionTitle(this, T.t("\u05D4\u05D8\u05E7\u05E1\u05D8 \u05E9\u05D4\u05EA\u05E7\u05D1\u05DC")));
         LinearLayout preview = Ui.card(this);
         TextView pv = Ui.text(this, text.length() > 600 ? text.substring(0, 600) + "\u2026" : text, 14, Ui.TEXT, false);
         preview.addView(pv);
         box.addView(preview, Ui.cardParams(this));
 
-        box.addView(Ui.rowCard(this, "\uD83D\uDCDD  \u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05E2\u05DD \u05D4\u05D8\u05E7\u05E1\u05D8", "\u05D4\u05D8\u05E7\u05E1\u05D8 \u05D9\u05D9\u05DB\u05E0\u05E1 \u05DC\u05EA\u05D9\u05D0\u05D5\u05E8 \u05D4\u05EA\u05E7\u05DC\u05D4", "", 0, v -> {
+        box.addView(Ui.rowCard(this, T.t("\uD83D\uDCDD  \u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05E2\u05DD \u05D4\u05D8\u05E7\u05E1\u05D8"), T.t("\u05D4\u05D8\u05E7\u05E1\u05D8 \u05D9\u05D9\u05DB\u05E0\u05E1 \u05DC\u05EA\u05D9\u05D0\u05D5\u05E8 \u05D4\u05EA\u05E7\u05DC\u05D4"), "", 0, v -> {
             startActivity(new Intent(this, TicketActivity.class).putExtra(TicketActivity.EXTRA_DESC, text));
             finish();
         }), Ui.cardParams(this));
 
-        box.addView(Ui.rowCard(this, "\u2705  \u05DE\u05E9\u05D9\u05DE\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05DE\u05D4\u05D8\u05E7\u05E1\u05D8", "\u05D4\u05E9\u05D5\u05E8\u05D4 \u05D4\u05E8\u05D0\u05E9\u05D5\u05E0\u05D4 \u05EA\u05D4\u05D9\u05D4 \u05DB\u05D5\u05EA\u05E8\u05EA \u05D4\u05DE\u05E9\u05D9\u05DE\u05D4", "", 0, v -> {
+        box.addView(Ui.rowCard(this, T.t("\u2705  \u05DE\u05E9\u05D9\u05DE\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05DE\u05D4\u05D8\u05E7\u05E1\u05D8"), T.t("\u05D4\u05E9\u05D5\u05E8\u05D4 \u05D4\u05E8\u05D0\u05E9\u05D5\u05E0\u05D4 \u05EA\u05D4\u05D9\u05D4 \u05DB\u05D5\u05EA\u05E8\u05EA \u05D4\u05DE\u05E9\u05D9\u05DE\u05D4"), "", 0, v -> {
             String first = text.split("\n")[0].trim();
             if (first.length() > 80) first = first.substring(0, 80) + "\u2026";
             HebrewWhen.Parsed p = HebrewWhen.parse(first);
@@ -76,9 +76,9 @@ public class ShareActivity extends Activity {
             finish();
         }), Ui.cardParams(this));
 
-        box.addView(Ui.sectionTitle(this, "\u05D0\u05D5 \u05E6\u05D9\u05E8\u05D5\u05E3 \u05DC\u05E7\u05E8\u05D9\u05D0\u05D4 \u05E7\u05D9\u05D9\u05DE\u05EA"));
+        box.addView(Ui.sectionTitle(this, T.t("\u05D0\u05D5 \u05E6\u05D9\u05E8\u05D5\u05E3 \u05DC\u05E7\u05E8\u05D9\u05D0\u05D4 \u05E7\u05D9\u05D9\u05DE\u05EA")));
         search = new EditText(this);
-        search.setHint("\uD83D\uDD0D  \u05D7\u05D9\u05E4\u05D5\u05E9 \u05DC\u05E7\u05D5\u05D7 \u05D0\u05D5 \u05E0\u05D5\u05E9\u05D0\u2026");
+        search.setHint(T.t("\uD83D\uDD0D  \u05D7\u05D9\u05E4\u05D5\u05E9 \u05DC\u05E7\u05D5\u05D7 \u05D0\u05D5 \u05E0\u05D5\u05E9\u05D0\u2026"));
         search.setSingleLine(true);
         search.setBackground(Theme.fieldBg(this));
         search.setTextColor(Theme.TEXT_PRIMARY);
@@ -145,24 +145,24 @@ public class ShareActivity extends Activity {
         int n = 0;
         for (final TicketDb.Ticket t : all) {
             if (n++ >= 50) break;
-            String sub = "#" + t.id + "  \u2022  " + (t.clientName.isEmpty() ? "\u05DC\u05DC\u05D0 \u05DC\u05E7\u05D5\u05D7" : t.clientName)
+            String sub = "#" + t.id + "  \u2022  " + (t.clientName.isEmpty() ? T.t("\u05DC\u05DC\u05D0 \u05DC\u05E7\u05D5\u05D7") : t.clientName)
                     + "  \u2022  " + TicketDb.fmt(t.updated).substring(0, 10);
-            list.addView(Ui.rowCard(this, t.title, sub, t.isOpen() ? He.status(t.status) : "\u05E1\u05D2\u05D5\u05E8\u05D4",
+            list.addView(Ui.rowCard(this, t.title, sub, t.isOpen() ? He.status(t.status) : T.t("\u05E1\u05D2\u05D5\u05E8\u05D4"),
                     t.isOpen() ? Ui.PRIMARY : Ui.MUTED, v -> attach(t)), Ui.cardParams(this));
         }
-        if (all.isEmpty()) list.addView(Ui.text(this, "   \u05D0\u05D9\u05DF \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05DE\u05EA\u05D0\u05D9\u05DE\u05D5\u05EA", 14, Ui.MUTED, false));
+        if (all.isEmpty()) list.addView(Ui.text(this, T.t("   \u05D0\u05D9\u05DF \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05DE\u05EA\u05D0\u05D9\u05DE\u05D5\u05EA"), 14, Ui.MUTED, false));
     }
 
     private void attach(final TicketDb.Ticket t) {
         new AlertDialog.Builder(this)
-                .setMessage("\u05DC\u05E6\u05E8\u05E3 \u05D0\u05EA \u05D4\u05D8\u05E7\u05E1\u05D8 \u05DC\u05E7\u05E8\u05D9\u05D0\u05D4 #" + t.id + " - " + t.title + "?")
-                .setPositiveButton("\u05E6\u05E8\u05E3", (d, w) -> {
-                    TicketDb.get(this).addNote(t.id, "\uD83D\uDCC4 \u05D8\u05E7\u05E1\u05D8 \u05DE\u05E9\u05D5\u05EA\u05E3:\n" + text);
-                    Toast.makeText(this, "\u05E6\u05D5\u05E8\u05E3 \u05DC\u05E7\u05E8\u05D9\u05D0\u05D4 #" + t.id, Toast.LENGTH_SHORT).show();
+                .setMessage(T.t("\u05DC\u05E6\u05E8\u05E3 \u05D0\u05EA \u05D4\u05D8\u05E7\u05E1\u05D8 \u05DC\u05E7\u05E8\u05D9\u05D0\u05D4 #") + t.id + " - " + t.title + "?")
+                .setPositiveButton(T.t("\u05E6\u05E8\u05E3"), (d, w) -> {
+                    TicketDb.get(this).addNote(t.id, T.t("\uD83D\uDCC4 \u05D8\u05E7\u05E1\u05D8 \u05DE\u05E9\u05D5\u05EA\u05E3:\n") + text);
+                    Toast.makeText(this, T.t("\u05E6\u05D5\u05E8\u05E3 \u05DC\u05E7\u05E8\u05D9\u05D0\u05D4 #") + t.id, Toast.LENGTH_SHORT).show();
                     startActivity(new Intent(this, TicketActivity.class).putExtra(TicketActivity.EXTRA_TICKET, t.id));
                     finish();
                 })
-                .setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", null)
+                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null)
                 .show();
     }
 }

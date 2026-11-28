@@ -26,22 +26,22 @@ public class TemplatesActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setTitle("\u05EA\u05D1\u05E0\u05D9\u05D5\u05EA \u05D4\u05D5\u05D3\u05E2\u05D4 \u05DC\u05E0\u05D5\u05EA\u05E0\u05D9 \u05E9\u05D9\u05E8\u05D5\u05EA");
+        setTitle(T.t("\u05EA\u05D1\u05E0\u05D9\u05D5\u05EA \u05D4\u05D5\u05D3\u05E2\u05D4 \u05DC\u05E0\u05D5\u05EA\u05E0\u05D9 \u05E9\u05D9\u05E8\u05D5\u05EA"));
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         int p = dp(12);
         root.setPadding(p, p, p, p);
-        root.addView(Theme.header(this, "\u05EA\u05D1\u05E0\u05D9\u05D5\u05EA \u05D4\u05D5\u05D3\u05E2\u05D4 \u05DC\u05E0\u05D5\u05EA\u05E0\u05D9 \u05E9\u05D9\u05E8\u05D5\u05EA"));
+        root.addView(Theme.header(this, T.t("\u05EA\u05D1\u05E0\u05D9\u05D5\u05EA \u05D4\u05D5\u05D3\u05E2\u05D4 \u05DC\u05E0\u05D5\u05EA\u05E0\u05D9 \u05E9\u05D9\u05E8\u05D5\u05EA")));
 
         TextView hint = Theme.body(this, "", Theme.TEXT_SECONDARY);
-        hint.setText("\u05D1\u05EA\u05D1\u05E0\u05D9\u05EA \u05D0\u05E4\u05E9\u05E8 \u05DC\u05E9\u05D9\u05DD \u05E9\u05D3\u05D5\u05EA \u05DB\u05DE\u05D5 {\u05DC\u05E7\u05D5\u05D7} \u05D0\u05D5 {MAC}, \u05D5\u05D2\u05DD \u05DB\u05DC \u05E2\u05DE\u05D5\u05D3\u05D4 \u05DE\u05D4\u05D0\u05E7\u05E1\u05DC, \u05DC\u05DE\u05E9\u05DC {\u05DB\u05EA\u05D5\u05D1\u05EA}. "
-                + "\u05D1\u05E9\u05DC\u05D9\u05D7\u05D4 \u05D4\u05DD \u05D9\u05D5\u05D7\u05DC\u05E4\u05D5 \u05D1\u05E0\u05EA\u05D5\u05E0\u05D9 \u05D4\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D5\u05D4\u05DC\u05E7\u05D5\u05D7.");
+        hint.setText(T.t("\u05D1\u05EA\u05D1\u05E0\u05D9\u05EA \u05D0\u05E4\u05E9\u05E8 \u05DC\u05E9\u05D9\u05DD \u05E9\u05D3\u05D5\u05EA \u05DB\u05DE\u05D5 {\u05DC\u05E7\u05D5\u05D7} \u05D0\u05D5 {MAC}, \u05D5\u05D2\u05DD \u05DB\u05DC \u05E2\u05DE\u05D5\u05D3\u05D4 \u05DE\u05D4\u05D0\u05E7\u05E1\u05DC, \u05DC\u05DE\u05E9\u05DC {\u05DB\u05EA\u05D5\u05D1\u05EA}. ")
+                + T.t("\u05D1\u05E9\u05DC\u05D9\u05D7\u05D4 \u05D4\u05DD \u05D9\u05D5\u05D7\u05DC\u05E4\u05D5 \u05D1\u05E0\u05EA\u05D5\u05E0\u05D9 \u05D4\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D5\u05D4\u05DC\u05E7\u05D5\u05D7."));
         root.addView(hint);
 
         Button add = new Button(this);
         add.setAllCaps(false);
         add.setTextSize(18);
-        add.setText("+ \u05EA\u05D1\u05E0\u05D9\u05EA \u05D7\u05D3\u05E9\u05D4");
+        add.setText(T.t("+ \u05EA\u05D1\u05E0\u05D9\u05EA \u05D7\u05D3\u05E9\u05D4"));
         add.setOnClickListener(v -> edit(-1));
         root.addView(add);
 
@@ -88,21 +88,21 @@ public class TemplatesActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         int p = dp(16);
         box.setPadding(p, p, p, 0);
-        box.setLayoutDirection(android.view.View.LAYOUT_DIRECTION_RTL);
-        final EditText name = field(box, "\u05E9\u05DD \u05D4\u05EA\u05D1\u05E0\u05D9\u05EA (\u05DC\u05DE\u05E9\u05DC: \u05E4\u05EA\u05D9\u05D7\u05EA \u05EA\u05E7\u05DC\u05D4 \u05D1\u05D4\u05D5\u05D8)", t.name, false);
-        final EditText subject = field(box, "\u05E0\u05D5\u05E9\u05D0 \u05D4\u05DE\u05D9\u05D9\u05DC", t.subject, false);
-        final EditText body = field(box, "\u05EA\u05D5\u05DB\u05DF \u05D4\u05D4\u05D5\u05D3\u05E2\u05D4", t.body, true);
+        box.setLayoutDirection(T.dir());
+        final EditText name = field(box, T.t("\u05E9\u05DD \u05D4\u05EA\u05D1\u05E0\u05D9\u05EA (\u05DC\u05DE\u05E9\u05DC: \u05E4\u05EA\u05D9\u05D7\u05EA \u05EA\u05E7\u05DC\u05D4 \u05D1\u05D4\u05D5\u05D8)"), t.name, false);
+        final EditText subject = field(box, T.t("\u05E0\u05D5\u05E9\u05D0 \u05D4\u05DE\u05D9\u05D9\u05DC"), t.subject, false);
+        final EditText body = field(box, T.t("\u05EA\u05D5\u05DB\u05DF \u05D4\u05D4\u05D5\u05D3\u05E2\u05D4"), t.body, true);
         lastFocused = body;
         subject.setOnFocusChangeListener((v, has) -> { if (has) lastFocused = subject; });
         body.setOnFocusChangeListener((v, has) -> { if (has) lastFocused = body; });
 
         Button insert = new Button(this);
         insert.setAllCaps(false);
-        insert.setText("\u05D4\u05D5\u05E1\u05E3 \u05E9\u05D3\u05D4 \u05DE\u05D4\u05E7\u05E8\u05D9\u05D0\u05D4 / \u05DE\u05D4\u05D0\u05E7\u05E1\u05DC");
+        insert.setText(T.t("\u05D4\u05D5\u05E1\u05E3 \u05E9\u05D3\u05D4 \u05DE\u05D4\u05E7\u05E8\u05D9\u05D0\u05D4 / \u05DE\u05D4\u05D0\u05E7\u05E1\u05DC"));
         insert.setOnClickListener(v -> {
             final List<String> fields = Templates.allFields(this);
             new AlertDialog.Builder(this)
-                    .setTitle("\u05D1\u05D7\u05E8 \u05E9\u05D3\u05D4")
+                    .setTitle(T.t("\u05D1\u05D7\u05E8 \u05E9\u05D3\u05D4"))
                     .setItems(fields.toArray(new String[0]), (d, w) -> {
                         EditText e = lastFocused == null ? body : lastFocused;
                         int at = Math.max(e.getSelectionStart(), 0);
@@ -116,12 +116,12 @@ public class TemplatesActivity extends Activity {
         sv.addView(box);
 
         AlertDialog.Builder b = new AlertDialog.Builder(this)
-                .setTitle(pos < 0 ? "\u05EA\u05D1\u05E0\u05D9\u05EA \u05D7\u05D3\u05E9\u05D4" : "\u05E2\u05E8\u05D9\u05DB\u05EA \u05EA\u05D1\u05E0\u05D9\u05EA")
+                .setTitle(pos < 0 ? T.t("\u05EA\u05D1\u05E0\u05D9\u05EA \u05D7\u05D3\u05E9\u05D4") : T.t("\u05E2\u05E8\u05D9\u05DB\u05EA \u05EA\u05D1\u05E0\u05D9\u05EA"))
                 .setView(sv)
-                .setPositiveButton("\u05E9\u05DE\u05D5\u05E8", (d, w) -> {
+                .setPositiveButton(T.t("\u05E9\u05DE\u05D5\u05E8"), (d, w) -> {
                     String n = name.getText().toString().trim();
                     if (n.isEmpty()) {
-                        Toast.makeText(this, "\u05D7\u05E1\u05E8 \u05E9\u05DD \u05DC\u05EA\u05D1\u05E0\u05D9\u05EA", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(this, T.t("\u05D7\u05E1\u05E8 \u05E9\u05DD \u05DC\u05EA\u05D1\u05E0\u05D9\u05EA"), Toast.LENGTH_SHORT).show();
                         return;
                     }
                     t.name = n;
@@ -131,16 +131,16 @@ public class TemplatesActivity extends Activity {
                     Templates.save(this, items);
                     refresh();
                 })
-                .setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", null);
+                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null);
         if (pos >= 0) {
-            b.setNeutralButton("\u05DE\u05D7\u05E7", (d, w) -> new AlertDialog.Builder(this)
-                    .setMessage("\u05DC\u05DE\u05D7\u05D5\u05E7 \u05D0\u05EA \u05D4\u05EA\u05D1\u05E0\u05D9\u05EA " + t.name + "?")
-                    .setPositiveButton("\u05DE\u05D7\u05E7", (d2, w2) -> Auth.confirm(this, "\u05DE\u05D7\u05D9\u05E7\u05EA \u05D4\u05EA\u05D1\u05E0\u05D9\u05EA " + t.name, () -> {
+            b.setNeutralButton(T.t("\u05DE\u05D7\u05E7"), (d, w) -> new AlertDialog.Builder(this)
+                    .setMessage(T.t("\u05DC\u05DE\u05D7\u05D5\u05E7 \u05D0\u05EA \u05D4\u05EA\u05D1\u05E0\u05D9\u05EA ") + t.name + "?")
+                    .setPositiveButton(T.t("\u05DE\u05D7\u05E7"), (d2, w2) -> Auth.confirm(this, T.t("\u05DE\u05D7\u05D9\u05E7\u05EA \u05D4\u05EA\u05D1\u05E0\u05D9\u05EA ") + t.name, () -> {
                         items.remove(pos);
                         Templates.save(this, items);
                         refresh();
                     }))
-                    .setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", null)
+                    .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null)
                     .show());
         }
         b.show();

@@ -56,11 +56,11 @@ final class Loans {
         long daysLate() { return isOverdue() ? (startOfToday() - dueAt) / DAY + 1 : 0; }
 
         String when() {
-            if (!isOut()) return "\u05D4\u05D5\u05D7\u05D6\u05E8 " + date(returnedAt);
-            if (dueAt == 0) return "\u05DC\u05DC\u05D0 \u05EA\u05D0\u05E8\u05D9\u05DA \u05D4\u05D7\u05D6\u05E8\u05D4";
-            if (isOverdue()) return "\u23F0 \u05D1\u05D0\u05D9\u05D7\u05D5\u05E8 " + daysLate() + " \u05D9\u05DE\u05D9\u05DD (" + date(dueAt) + ")";
-            if (isDueToday()) return "\uD83D\uDCC5 \u05DC\u05D4\u05D7\u05D6\u05E8\u05D4 \u05D4\u05D9\u05D5\u05DD";
-            return "\u05DC\u05D4\u05D7\u05D6\u05E8\u05D4 \u05E2\u05D3 " + date(dueAt);
+            if (!isOut()) return T.t("\u05D4\u05D5\u05D7\u05D6\u05E8 ") + date(returnedAt);
+            if (dueAt == 0) return T.t("\u05DC\u05DC\u05D0 \u05EA\u05D0\u05E8\u05D9\u05DA \u05D4\u05D7\u05D6\u05E8\u05D4");
+            if (isOverdue()) return T.t("\u23F0 \u05D1\u05D0\u05D9\u05D7\u05D5\u05E8 ") + daysLate() + T.t(" \u05D9\u05DE\u05D9\u05DD (") + date(dueAt) + ")";
+            if (isDueToday()) return T.t("\uD83D\uDCC5 \u05DC\u05D4\u05D7\u05D6\u05E8\u05D4 \u05D4\u05D9\u05D5\u05DD");
+            return T.t("\u05DC\u05D4\u05D7\u05D6\u05E8\u05D4 \u05E2\u05D3 ") + date(dueAt);
         }
     }
 
@@ -178,14 +178,14 @@ final class Loans {
         String a = i.getAction();
         if (ACTION_RETURNED.equals(a)) {
             markReturned(c, l, "");
-            Toast.makeText(c, "\u2714 \u05E1\u05D5\u05DE\u05DF \u05DB\u05D4\u05D5\u05D7\u05D6\u05E8: " + l.item, Toast.LENGTH_SHORT).show();
+            Toast.makeText(c, T.t("\u2714 \u05E1\u05D5\u05DE\u05DF \u05DB\u05D4\u05D5\u05D7\u05D6\u05E8: ") + l.item, Toast.LENGTH_SHORT).show();
             return;
         }
         if (ACTION_EXTEND.equals(a)) {
             l.dueAt = Math.max(l.dueAt, startOfToday()) + 7 * DAY;
             save(c, l);
             c.getSystemService(NotificationManager.class).cancel(nid(l.id));
-            Toast.makeText(c, "\uD83D\uDCC5 \u05D4\u05D5\u05D0\u05E8\u05DA \u05E2\u05D3 " + date(l.dueAt), Toast.LENGTH_SHORT).show();
+            Toast.makeText(c, T.t("\uD83D\uDCC5 \u05D4\u05D5\u05D0\u05E8\u05DA \u05E2\u05D3 ") + date(l.dueAt), Toast.LENGTH_SHORT).show();
             return;
         }
         if (!l.isOut()) return;
@@ -196,23 +196,23 @@ final class Loans {
 
     private static void notifyDue(Context c, Loan l) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
-        nm.createNotificationChannel(new NotificationChannel(CHANNEL, "\u05D4\u05D7\u05D6\u05E8\u05EA \u05E6\u05D9\u05D5\u05D3 \u05D1\u05D4\u05E9\u05D0\u05DC\u05D4", NotificationManager.IMPORTANCE_HIGH));
+        nm.createNotificationChannel(new NotificationChannel(CHANNEL, T.t("\u05D4\u05D7\u05D6\u05E8\u05EA \u05E6\u05D9\u05D5\u05D3 \u05D1\u05D4\u05E9\u05D0\u05DC\u05D4"), NotificationManager.IMPORTANCE_HIGH));
         int fl = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
         int n = nid(l.id);
         PendingIntent open = PendingIntent.getActivity(c, n, new Intent(c, LoansActivity.class).putExtra(EXTRA_ID, l.id)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), fl);
         Notification.Builder b = new Notification.Builder(c, CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_menu_revert)
-                .setContentTitle(l.icon() + " " + (l.isOverdue() ? "\u23F0 \u05D1\u05D0\u05D9\u05D7\u05D5\u05E8: " : "\u05DC\u05D4\u05D7\u05D6\u05E8\u05D4 \u05D4\u05D9\u05D5\u05DD: ") + l.item)
-                .setContentText(l.borrower + (l.isOverdue() ? " \u2022 " + l.daysLate() + " \u05D9\u05DE\u05D9 \u05D0\u05D9\u05D7\u05D5\u05E8" : ""))
+                .setContentTitle(l.icon() + " " + (l.isOverdue() ? T.t("\u23F0 \u05D1\u05D0\u05D9\u05D7\u05D5\u05E8: ") : T.t("\u05DC\u05D4\u05D7\u05D6\u05E8\u05D4 \u05D4\u05D9\u05D5\u05DD: ")) + l.item)
+                .setContentText(l.borrower + (l.isOverdue() ? " \u2022 " + l.daysLate() + T.t(" \u05D9\u05DE\u05D9 \u05D0\u05D9\u05D7\u05D5\u05E8") : ""))
                 .setContentIntent(open)
                 .setAutoCancel(true)
-                .addAction(new Notification.Action.Builder(null, "\u2714 \u05D4\u05D5\u05D7\u05D6\u05E8", PendingIntent.getBroadcast(c, n + 1,
+                .addAction(new Notification.Action.Builder(null, T.t("\u2714 \u05D4\u05D5\u05D7\u05D6\u05E8"), PendingIntent.getBroadcast(c, n + 1,
                         new Intent(c, FollowupReceiver.class).setAction(ACTION_RETURNED).putExtra(EXTRA_ID, l.id), fl)).build())
-                .addAction(new Notification.Action.Builder(null, "\uD83D\uDCC5 \u05D4\u05D0\u05E8\u05DA \u05E9\u05D1\u05D5\u05E2", PendingIntent.getBroadcast(c, n + 2,
+                .addAction(new Notification.Action.Builder(null, T.t("\uD83D\uDCC5 \u05D4\u05D0\u05E8\u05DA \u05E9\u05D1\u05D5\u05E2"), PendingIntent.getBroadcast(c, n + 2,
                         new Intent(c, FollowupReceiver.class).setAction(ACTION_EXTEND).putExtra(EXTRA_ID, l.id), fl)).build());
         if (!l.phone.isEmpty())
-            b.addAction(new Notification.Action.Builder(null, "\uD83D\uDCAC \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05DC\u05DC\u05E7\u05D5\u05D7", PendingIntent.getActivity(c, n + 3,
+            b.addAction(new Notification.Action.Builder(null, T.t("\uD83D\uDCAC \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05DC\u05DC\u05E7\u05D5\u05D7"), PendingIntent.getActivity(c, n + 3,
                     waIntent(l).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), fl)).build());
         nm.notify(n, b.build());
     }
@@ -220,12 +220,12 @@ final class Loans {
     /** WhatsApp to the borrower with a polite return reminder. */
     static Intent waIntent(Loan l) {
         String msg = l.personal()
-                ? "\u05D4\u05D9\u05D9 " + l.borrower + ", \u05E8\u05E7 \u05DE\u05D6\u05DB\u05D9\u05E8 \u05DC\u05D2\u05D1\u05D9 \u05D4" + l.item + " \u05E9\u05D4\u05E9\u05D0\u05DC\u05EA\u05D9 \u05DC\u05DA"
-                    + (l.dueAt > 0 ? (l.isOverdue() ? " (\u05E1\u05D9\u05DB\u05DE\u05E0\u05D5 \u05E2\u05D3 " : " (\u05E2\u05D3 ") + date(l.dueAt) + ")" : "") + ". \u05DE\u05EA\u05D9 \u05E0\u05D5\u05D7 \u05DC\u05D4\u05D7\u05D6\u05D9\u05E8? \u05EA\u05D5\u05D3\u05D4 \uD83D\uDE42"
-                : "\u05E9\u05DC\u05D5\u05DD " + l.borrower + ", \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05DC\u05D2\u05D1\u05D9 \u05D4\u05E6\u05D9\u05D5\u05D3 \u05E9\u05D4\u05D5\u05E9\u05D0\u05DC \u05DC\u05DA: " + l.item
+                ? T.t("\u05D4\u05D9\u05D9 ") + l.borrower + T.t(", \u05E8\u05E7 \u05DE\u05D6\u05DB\u05D9\u05E8 \u05DC\u05D2\u05D1\u05D9 \u05D4") + l.item + T.t(" \u05E9\u05D4\u05E9\u05D0\u05DC\u05EA\u05D9 \u05DC\u05DA")
+                    + (l.dueAt > 0 ? (l.isOverdue() ? T.t(" (\u05E1\u05D9\u05DB\u05DE\u05E0\u05D5 \u05E2\u05D3 ") : T.t(" (\u05E2\u05D3 ")) + date(l.dueAt) + ")" : "") + T.t(". \u05DE\u05EA\u05D9 \u05E0\u05D5\u05D7 \u05DC\u05D4\u05D7\u05D6\u05D9\u05E8? \u05EA\u05D5\u05D3\u05D4 \uD83D\uDE42")
+                : T.t("\u05E9\u05DC\u05D5\u05DD ") + l.borrower + T.t(", \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05DC\u05D2\u05D1\u05D9 \u05D4\u05E6\u05D9\u05D5\u05D3 \u05E9\u05D4\u05D5\u05E9\u05D0\u05DC \u05DC\u05DA: ") + l.item
                     + (l.serial.isEmpty() ? "" : " (" + l.serial + ")")
-                    + (l.dueAt > 0 ? (l.isOverdue() ? ". \u05DE\u05D5\u05E2\u05D3 \u05D4\u05D4\u05D7\u05D6\u05E8\u05D4 \u05D4\u05D9\u05D4 " : ". \u05DE\u05D5\u05E2\u05D3 \u05D4\u05D4\u05D7\u05D6\u05E8\u05D4: ") + date(l.dueAt) : "")
-                    + ". \u05E0\u05E9\u05DE\u05D7 \u05DC\u05EA\u05D0\u05DD \u05D4\u05D7\u05D6\u05E8\u05D4. \u05EA\u05D5\u05D3\u05D4!";
+                    + (l.dueAt > 0 ? (l.isOverdue() ? T.t(". \u05DE\u05D5\u05E2\u05D3 \u05D4\u05D4\u05D7\u05D6\u05E8\u05D4 \u05D4\u05D9\u05D4 ") : T.t(". \u05DE\u05D5\u05E2\u05D3 \u05D4\u05D4\u05D7\u05D6\u05E8\u05D4: ")) + date(l.dueAt) : "")
+                    + T.t(". \u05E0\u05E9\u05DE\u05D7 \u05DC\u05EA\u05D0\u05DD \u05D4\u05D7\u05D6\u05E8\u05D4. \u05EA\u05D5\u05D3\u05D4!");
         return new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(l.phone) + "?text=" + Uri.encode(msg)));
     }
 
@@ -259,7 +259,7 @@ final class Loans {
         lay.setOrientation(LinearLayout.VERTICAL);
         int p = Ui.dp(a, 18);
         lay.setPadding(p, Ui.dp(a, 8), p, 0);
-        lay.setLayoutDirection(android.view.View.LAYOUT_DIRECTION_RTL);
+        lay.setLayoutDirection(T.dir());
         sv.addView(lay);
 
         // work / personal
@@ -267,8 +267,8 @@ final class Loans {
         final String[] kind = {l.kind};
         LinearLayout kr = new LinearLayout(a);
         final Button bWork = new Button(a), bp = new Button(a);
-        bWork.setText("\uD83D\uDCBC \u05E2\u05D1\u05D5\u05D3\u05D4");
-        bp.setText("\uD83C\uDFE0 \u05D0\u05D9\u05E9\u05D9");
+        bWork.setText(T.t("\uD83D\uDCBC \u05E2\u05D1\u05D5\u05D3\u05D4"));
+        bp.setText(T.t("\uD83C\uDFE0 \u05D0\u05D9\u05E9\u05D9"));
         final Runnable paintKind = () -> {
             bWork.setAlpha(KIND_WORK.equals(kind[0]) ? 1f : 0.45f);
             bp.setAlpha(KIND_PERSONAL.equals(kind[0]) ? 1f : 0.45f);
@@ -280,10 +280,10 @@ final class Loans {
         kr.addView(bp, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         lay.addView(kr);
 
-        final EditText item = field(a, lay, "\u05E4\u05E8\u05D9\u05D8 (\u05DC\u05DE\u05E9\u05DC: \u05E0\u05EA\u05D1 \u05D2\u05D9\u05D1\u05D5\u05D9, \u05DE\u05D7\u05E9\u05D1 \u05E0\u05D9\u05D9\u05D3)", l.item, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        final EditText item = field(a, lay, T.t("\u05E4\u05E8\u05D9\u05D8 (\u05DC\u05DE\u05E9\u05DC: \u05E0\u05EA\u05D1 \u05D2\u05D9\u05D1\u05D5\u05D9, \u05DE\u05D7\u05E9\u05D1 \u05E0\u05D9\u05D9\u05D3)"), l.item, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         LinearLayout sr = new LinearLayout(a);
         final EditText serial = new EditText(a);
-        serial.setHint("\u05DE\u05E1\u05E4\u05E8 \u05E1\u05D9\u05D3\u05D5\u05E8\u05D9 / \u05D1\u05E8\u05E7\u05D5\u05D3");
+        serial.setHint(T.t("\u05DE\u05E1\u05E4\u05E8 \u05E1\u05D9\u05D3\u05D5\u05E8\u05D9 / \u05D1\u05E8\u05E7\u05D5\u05D3"));
         serial.setText(l.serial);
         Ui.styleField(serial);
         sr.addView(serial, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
@@ -295,7 +295,7 @@ final class Loans {
 
         LinearLayout wr = new LinearLayout(a);
         final AutoCompleteTextView who = new AutoCompleteTextView(a);
-        who.setHint("\u05DE\u05D5\u05E9\u05D0\u05DC \u05DC (\u05DC\u05E7\u05D5\u05D7 / \u05D0\u05D9\u05E9 \u05E7\u05E9\u05E8 / \u05E9\u05DD)");
+        who.setHint(T.t("\u05DE\u05D5\u05E9\u05D0\u05DC \u05DC (\u05DC\u05E7\u05D5\u05D7 / \u05D0\u05D9\u05E9 \u05E7\u05E9\u05E8 / \u05E9\u05DD)"));
         who.setText(l.borrower);
         who.setThreshold(1);
         Ui.styleField(who);
@@ -310,7 +310,7 @@ final class Loans {
         for (int r = 0; r < st.rows.size(); r++) { String n = st.name(r); if (n != null && !n.trim().isEmpty()) names.add(n.trim()); }
         for (String[] cp : phoneContacts(a)) if (!names.contains(cp[0])) { names.add(cp[0]); contactPhones.put(cp[0], cp[1]); }
         who.setAdapter(new ArrayAdapter<>(a, android.R.layout.simple_dropdown_item_1line, names));
-        final EditText phone = field(a, lay, "\u05D8\u05DC\u05E4\u05D5\u05DF", l.phone, InputType.TYPE_CLASS_PHONE);
+        final EditText phone = field(a, lay, T.t("\u05D8\u05DC\u05E4\u05D5\u05DF"), l.phone, InputType.TYPE_CLASS_PHONE);
         who.setOnItemClickListener((parent, view, pos, id) -> {
             String n = String.valueOf(parent.getItemAtPosition(pos));
             int r = CallPopup.findClientRow(a, n);
@@ -323,7 +323,7 @@ final class Loans {
             try {
                 a.startActivityForResult(new Intent(Intent.ACTION_PICK, android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI), REQ_CONTACT);
             } catch (Exception e) {
-                Toast.makeText(a, "\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4 \u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D9\u05EA \u05D0\u05E0\u05E9\u05D9 \u05E7\u05E9\u05E8", Toast.LENGTH_SHORT).show();
+                Toast.makeText(a, T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4 \u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D9\u05EA \u05D0\u05E0\u05E9\u05D9 \u05E7\u05E9\u05E8"), Toast.LENGTH_SHORT).show();
             }
         });
 
@@ -331,11 +331,11 @@ final class Loans {
         final long[] outAt = {l.outAt == 0 ? System.currentTimeMillis() : l.outAt};
         final TextView dueTv = Ui.text(a, "", 15, Ui.TEXT, true);
         dueTv.setPadding(0, Ui.dp(a, 12), 0, Ui.dp(a, 4));
-        final Runnable showDue = () -> dueTv.setText("\uD83D\uDCC5 \u05D4\u05D7\u05D6\u05E8\u05D4 \u05E2\u05D3: " + (due[0] == 0 ? "\u05DC\u05DC\u05D0 \u05EA\u05D0\u05E8\u05D9\u05DA" : date(due[0])) + "   (\u05D4\u05D5\u05E9\u05D0\u05DC " + date(outAt[0]) + ")");
+        final Runnable showDue = () -> dueTv.setText(T.t("\uD83D\uDCC5 \u05D4\u05D7\u05D6\u05E8\u05D4 \u05E2\u05D3: ") + (due[0] == 0 ? T.t("\u05DC\u05DC\u05D0 \u05EA\u05D0\u05E8\u05D9\u05DA") : date(due[0])) + T.t("   (\u05D4\u05D5\u05E9\u05D0\u05DC ") + date(outAt[0]) + ")");
         showDue.run();
         lay.addView(dueTv);
         LinearLayout chips = new LinearLayout(a);
-        String[] lbl = {"3 \u05D9\u05DE\u05D9\u05DD", "\u05E9\u05D1\u05D5\u05E2", "\u05E9\u05D1\u05D5\u05E2\u05D9\u05D9\u05DD", "\u05D7\u05D5\u05D3\u05E9", "\u05EA\u05D0\u05E8\u05D9\u05DA\u2026"};
+        String[] lbl = {T.t("3 \u05D9\u05DE\u05D9\u05DD"), T.t("\u05E9\u05D1\u05D5\u05E2"), T.t("\u05E9\u05D1\u05D5\u05E2\u05D9\u05D9\u05DD"), T.t("\u05D7\u05D5\u05D3\u05E9"), T.t("\u05EA\u05D0\u05E8\u05D9\u05DA\u2026")};
         int[] days = {3, 7, 14, 30, -1};
         for (int i = 0; i < lbl.length; i++) {
             final int d = days[i];
@@ -358,16 +358,16 @@ final class Loans {
             chips.addView(b, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         }
         lay.addView(chips);
-        final EditText deposit = field(a, lay, "\u05E4\u05D9\u05E7\u05D3\u05D5\u05DF / \u05E2\u05E8\u05D5\u05D1\u05D4 (\u05DC\u05D0 \u05D7\u05D5\u05D1\u05D4)", l.deposit, InputType.TYPE_CLASS_TEXT);
-        final EditText notes = field(a, lay, "\u05D4\u05E2\u05E8\u05D5\u05EA / \u05DE\u05E6\u05D1 \u05D4\u05E6\u05D9\u05D5\u05D3 \u05D1\u05DE\u05E1\u05D9\u05E8\u05D4", l.notes, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        final EditText deposit = field(a, lay, T.t("\u05E4\u05D9\u05E7\u05D3\u05D5\u05DF / \u05E2\u05E8\u05D5\u05D1\u05D4 (\u05DC\u05D0 \u05D7\u05D5\u05D1\u05D4)"), l.deposit, InputType.TYPE_CLASS_TEXT);
+        final EditText notes = field(a, lay, T.t("\u05D4\u05E2\u05E8\u05D5\u05EA / \u05DE\u05E6\u05D1 \u05D4\u05E6\u05D9\u05D5\u05D3 \u05D1\u05DE\u05E1\u05D9\u05E8\u05D4"), l.notes, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
 
         AlertDialog.Builder b = new AlertDialog.Builder(a)
-                .setTitle(l.id == 0 ? "\uD83D\uDCE6 \u05D4\u05E9\u05D0\u05DC\u05D4 \u05D7\u05D3\u05E9\u05D4" : "\uD83D\uDCE6 \u05E2\u05E8\u05D9\u05DB\u05EA \u05D4\u05E9\u05D0\u05DC\u05D4")
+                .setTitle(l.id == 0 ? T.t("\uD83D\uDCE6 \u05D4\u05E9\u05D0\u05DC\u05D4 \u05D7\u05D3\u05E9\u05D4") : T.t("\uD83D\uDCE6 \u05E2\u05E8\u05D9\u05DB\u05EA \u05D4\u05E9\u05D0\u05DC\u05D4"))
                 .setView(sv)
-                .setPositiveButton("\u05E9\u05DE\u05D5\u05E8", (d, w) -> {
+                .setPositiveButton(T.t("\u05E9\u05DE\u05D5\u05E8"), (d, w) -> {
                     String it = item.getText().toString().trim();
                     String bw = who.getText().toString().trim();
-                    if (it.isEmpty() || bw.isEmpty()) { Toast.makeText(a, "\u05E6\u05E8\u05D9\u05DA \u05E4\u05E8\u05D9\u05D8 \u05D5\u05DC\u05DE\u05D9 \u05D4\u05D5\u05E9\u05D0\u05DC", Toast.LENGTH_SHORT).show(); return; }
+                    if (it.isEmpty() || bw.isEmpty()) { Toast.makeText(a, T.t("\u05E6\u05E8\u05D9\u05DA \u05E4\u05E8\u05D9\u05D8 \u05D5\u05DC\u05DE\u05D9 \u05D4\u05D5\u05E9\u05D0\u05DC"), Toast.LENGTH_SHORT).show(); return; }
                     l.item = it;
                     l.serial = serial.getText().toString().trim();
                     l.borrower = bw;
@@ -380,24 +380,24 @@ final class Loans {
                     CallLogger.prefs(a).edit().putString("loan_kind", l.kind).apply();
                     boolean isNew = l.id == 0;
                     save(a, l);
-                    if (isNew) new AlertDialog.Builder(a).setTitle("\uD83D\uDCF7 \u05EA\u05DE\u05D5\u05E0\u05D4 \u05E9\u05DC \u05D4\u05E6\u05D9\u05D5\u05D3?")
-                            .setMessage("\u05DE\u05D5\u05DE\u05DC\u05E5 \u05DC\u05E6\u05DC\u05DD \u05D0\u05EA \u05D4\u05E6\u05D9\u05D5\u05D3 \u05D1\u05DE\u05E1\u05D9\u05E8\u05D4 \u2013 \u05DE\u05EA\u05E2\u05D3 \u05D0\u05EA \u05D4\u05DE\u05E6\u05D1 \u05E9\u05DC\u05D5 \u05D5\u05D0\u05EA \u05D4\u05D0\u05D1\u05D9\u05D6\u05E8\u05D9\u05DD.")
-                            .setPositiveButton("\uD83D\uDCF7 \u05E6\u05DC\u05DD", (d2, w2) -> Media.takePhoto(a, prefix(l)))
-                            .setNeutralButton("\uD83D\uDDBC\uFE0F \u05DE\u05D4\u05D2\u05DC\u05E8\u05D9\u05D4", (d2, w2) -> Media.pickPhotos(a, prefix(l)))
-                            .setNegativeButton("\u05DC\u05D0 \u05E2\u05DB\u05E9\u05D9\u05D5", null).show();
-                    Toast.makeText(a, l.dueAt > 0 ? "\u05E0\u05E9\u05DE\u05E8 \u2022 \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D1-" + date(l.dueAt) + " 09:00" : "\u05E0\u05E9\u05DE\u05E8", Toast.LENGTH_SHORT).show();
+                    if (isNew) new AlertDialog.Builder(a).setTitle(T.t("\uD83D\uDCF7 \u05EA\u05DE\u05D5\u05E0\u05D4 \u05E9\u05DC \u05D4\u05E6\u05D9\u05D5\u05D3?"))
+                            .setMessage(T.t("\u05DE\u05D5\u05DE\u05DC\u05E5 \u05DC\u05E6\u05DC\u05DD \u05D0\u05EA \u05D4\u05E6\u05D9\u05D5\u05D3 \u05D1\u05DE\u05E1\u05D9\u05E8\u05D4 \u2013 \u05DE\u05EA\u05E2\u05D3 \u05D0\u05EA \u05D4\u05DE\u05E6\u05D1 \u05E9\u05DC\u05D5 \u05D5\u05D0\u05EA \u05D4\u05D0\u05D1\u05D9\u05D6\u05E8\u05D9\u05DD."))
+                            .setPositiveButton(T.t("\uD83D\uDCF7 \u05E6\u05DC\u05DD"), (d2, w2) -> Media.takePhoto(a, prefix(l)))
+                            .setNeutralButton(T.t("\uD83D\uDDBC\uFE0F \u05DE\u05D4\u05D2\u05DC\u05E8\u05D9\u05D4"), (d2, w2) -> Media.pickPhotos(a, prefix(l)))
+                            .setNegativeButton(T.t("\u05DC\u05D0 \u05E2\u05DB\u05E9\u05D9\u05D5"), null).show();
+                    Toast.makeText(a, l.dueAt > 0 ? T.t("\u05E0\u05E9\u05DE\u05E8 \u2022 \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D1-") + date(l.dueAt) + " 09:00" : T.t("\u05E0\u05E9\u05DE\u05E8"), Toast.LENGTH_SHORT).show();
                     if (after != null) after.run();
                 })
-                .setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", null);
-        if (l.id != 0) b.setNeutralButton("\uD83D\uDDD1 \u05DE\u05D7\u05E7", (d, w) -> new AlertDialog.Builder(a).setMessage("\u05DC\u05DE\u05D7\u05D5\u05E7 \u05D0\u05EA \u05D4\u05D4\u05E9\u05D0\u05DC\u05D4?")
-                .setPositiveButton("\u05DE\u05D7\u05E7", (d2, w2) -> { delete(a, l.id); if (after != null) after.run(); })
-                .setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", null).show());
+                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null);
+        if (l.id != 0) b.setNeutralButton(T.t("\uD83D\uDDD1 \u05DE\u05D7\u05E7"), (d, w) -> new AlertDialog.Builder(a).setMessage(T.t("\u05DC\u05DE\u05D7\u05D5\u05E7 \u05D0\u05EA \u05D4\u05D4\u05E9\u05D0\u05DC\u05D4?"))
+                .setPositiveButton(T.t("\u05DE\u05D7\u05E7"), (d2, w2) -> { delete(a, l.id); if (after != null) after.run(); })
+                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show());
         rtl(b.show());
     }
 
     /** Right-to-left for a whole dialog (title, list, buttons, fields). */
     static void rtl(AlertDialog d) {
-        try { d.getWindow().getDecorView().setLayoutDirection(android.view.View.LAYOUT_DIRECTION_RTL); } catch (Exception ignored) { }
+        try { d.getWindow().getDecorView().setLayoutDirection(T.dir()); } catch (Exception ignored) { }
     }
 
     // ------------------------------------------------------------------ borrower from the phone's contacts
@@ -442,25 +442,25 @@ final class Loans {
         List<String> o = new ArrayList<>();
         List<Runnable> r = new ArrayList<>();
         if (l.isOut()) {
-            o.add("\u2714 \u05D4\u05D5\u05D7\u05D6\u05E8"); r.add(() -> returnDialog(a, l, after));
-            o.add("\uD83D\uDCC5 \u05D4\u05D0\u05E8\u05DA \u05E9\u05D1\u05D5\u05E2"); r.add(() -> { l.dueAt = Math.max(l.dueAt, startOfToday()) + 7 * DAY; save(a, l); if (after != null) after.run(); });
+            o.add(T.t("\u2714 \u05D4\u05D5\u05D7\u05D6\u05E8")); r.add(() -> returnDialog(a, l, after));
+            o.add(T.t("\uD83D\uDCC5 \u05D4\u05D0\u05E8\u05DA \u05E9\u05D1\u05D5\u05E2")); r.add(() -> { l.dueAt = Math.max(l.dueAt, startOfToday()) + 7 * DAY; save(a, l); if (after != null) after.run(); });
             if (!l.phone.isEmpty()) {
-                o.add("\uD83D\uDCAC \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05DC\u05DC\u05E7\u05D5\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"); r.add(() -> a.startActivity(waIntent(l)));
-                o.add("\uD83D\uDCDE \u05D4\u05EA\u05E7\u05E9\u05E8"); r.add(() -> a.startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + l.phone))));
+                o.add(T.t("\uD83D\uDCAC \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05DC\u05DC\u05E7\u05D5\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4")); r.add(() -> a.startActivity(waIntent(l)));
+                o.add(T.t("\uD83D\uDCDE \u05D4\u05EA\u05E7\u05E9\u05E8")); r.add(() -> a.startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + l.phone))));
             }
         } else {
-            o.add("\u21A9 \u05E1\u05DE\u05DF \u05DB\u05E2\u05D3\u05D9\u05D9\u05DF \u05DE\u05D5\u05E9\u05D0\u05DC"); r.add(() -> { l.returnedAt = 0; save(a, l); if (after != null) after.run(); });
+            o.add(T.t("\u21A9 \u05E1\u05DE\u05DF \u05DB\u05E2\u05D3\u05D9\u05D9\u05DF \u05DE\u05D5\u05E9\u05D0\u05DC")); r.add(() -> { l.returnedAt = 0; save(a, l); if (after != null) after.run(); });
         }
-        o.add("\uD83D\uDCF7 \u05E6\u05DC\u05DD \u05EA\u05DE\u05D5\u05E0\u05D4"); r.add(() -> Media.takePhoto(a, prefix(l)));
-        o.add("\uD83D\uDDBC\uFE0F \u05EA\u05DE\u05D5\u05E0\u05D4 \u05DE\u05D4\u05D2\u05DC\u05E8\u05D9\u05D4"); r.add(() -> Media.pickPhotos(a, prefix(l)));
-        o.add("\u270F\uFE0F \u05E2\u05E8\u05D9\u05DB\u05D4"); r.add(() -> edit(a, l, after));
-        String info = (l.personal() ? "\uD83C\uDFE0 \u05D0\u05D9\u05E9\u05D9" : "\uD83D\uDCBC \u05E2\u05D1\u05D5\u05D3\u05D4") + "\n" + l.item + (l.serial.isEmpty() ? "" : " \u2022 " + l.serial) + "\n" + l.borrower + (l.phone.isEmpty() ? "" : " \u2022 " + l.phone)
-                + "\n\u05D4\u05D5\u05E9\u05D0\u05DC " + date(l.outAt) + " \u2022 " + l.when()
-                + (l.deposit.isEmpty() ? "" : "\n\u05E4\u05D9\u05E7\u05D3\u05D5\u05DF: " + l.deposit) + (l.notes.isEmpty() ? "" : "\n" + l.notes)
-                + (l.returnNote.isEmpty() ? "" : "\n\u05D1\u05D4\u05D7\u05D6\u05E8\u05D4: " + l.returnNote);
+        o.add(T.t("\uD83D\uDCF7 \u05E6\u05DC\u05DD \u05EA\u05DE\u05D5\u05E0\u05D4")); r.add(() -> Media.takePhoto(a, prefix(l)));
+        o.add(T.t("\uD83D\uDDBC\uFE0F \u05EA\u05DE\u05D5\u05E0\u05D4 \u05DE\u05D4\u05D2\u05DC\u05E8\u05D9\u05D4")); r.add(() -> Media.pickPhotos(a, prefix(l)));
+        o.add(T.t("\u270F\uFE0F \u05E2\u05E8\u05D9\u05DB\u05D4")); r.add(() -> edit(a, l, after));
+        String info = (l.personal() ? T.t("\uD83C\uDFE0 \u05D0\u05D9\u05E9\u05D9") : T.t("\uD83D\uDCBC \u05E2\u05D1\u05D5\u05D3\u05D4")) + "\n" + l.item + (l.serial.isEmpty() ? "" : " \u2022 " + l.serial) + "\n" + l.borrower + (l.phone.isEmpty() ? "" : " \u2022 " + l.phone)
+                + T.t("\n\u05D4\u05D5\u05E9\u05D0\u05DC ") + date(l.outAt) + " \u2022 " + l.when()
+                + (l.deposit.isEmpty() ? "" : T.t("\n\u05E4\u05D9\u05E7\u05D3\u05D5\u05DF: ") + l.deposit) + (l.notes.isEmpty() ? "" : "\n" + l.notes)
+                + (l.returnNote.isEmpty() ? "" : T.t("\n\u05D1\u05D4\u05D7\u05D6\u05E8\u05D4: ") + l.returnNote);
         LinearLayout v = new LinearLayout(a);
         v.setOrientation(LinearLayout.VERTICAL);
-        v.setLayoutDirection(android.view.View.LAYOUT_DIRECTION_RTL);
+        v.setLayoutDirection(T.dir());
         v.setPadding(Ui.dp(a, 20), Ui.dp(a, 10), Ui.dp(a, 20), 0);
         v.addView(Ui.text(a, info, 14, Ui.MUTED, false));
         final AlertDialog[] dlg = new AlertDialog[1];
@@ -474,9 +474,9 @@ final class Loans {
                 iv.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
                 iv.setOnClickListener(x -> Media.view(a, f));
                 iv.setOnLongClickListener(x -> {
-                    new AlertDialog.Builder(a).setMessage("\u05DC\u05DE\u05D7\u05D5\u05E7 \u05D0\u05EA \u05D4\u05EA\u05DE\u05D5\u05E0\u05D4?")
-                            .setPositiveButton("\u05DE\u05D7\u05E7", (d2, w2) -> { f.delete(); if (dlg[0] != null) dlg[0].dismiss(); options(a, l, after); })
-                            .setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", null).show();
+                    new AlertDialog.Builder(a).setMessage(T.t("\u05DC\u05DE\u05D7\u05D5\u05E7 \u05D0\u05EA \u05D4\u05EA\u05DE\u05D5\u05E0\u05D4?"))
+                            .setPositiveButton(T.t("\u05DE\u05D7\u05E7"), (d2, w2) -> { f.delete(); if (dlg[0] != null) dlg[0].dismiss(); options(a, l, after); })
+                            .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
                     return true;
                 });
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(a, 90), Ui.dp(a, 90));
@@ -495,23 +495,23 @@ final class Loans {
 
     private static void returnDialog(final Activity a, final Loan l, final Runnable after) {
         final EditText e = new EditText(a);
-        e.setHint("\u05DE\u05E6\u05D1 \u05D4\u05E6\u05D9\u05D5\u05D3 \u05D1\u05D4\u05D7\u05D6\u05E8\u05D4 (\u05DC\u05D0 \u05D7\u05D5\u05D1\u05D4)");
+        e.setHint(T.t("\u05DE\u05E6\u05D1 \u05D4\u05E6\u05D9\u05D5\u05D3 \u05D1\u05D4\u05D7\u05D6\u05E8\u05D4 (\u05DC\u05D0 \u05D7\u05D5\u05D1\u05D4)"));
         Ui.styleField(e);
         LinearLayout box = new LinearLayout(a);
         int p = Ui.dp(a, 20);
         box.setPadding(p, Ui.dp(a, 8), p, 0);
         box.addView(e, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        box.setLayoutDirection(android.view.View.LAYOUT_DIRECTION_RTL);
-        AlertDialog.Builder rb = new AlertDialog.Builder(a).setTitle("\u2714 " + l.item + " \u05D4\u05D5\u05D7\u05D6\u05E8")
-                .setMessage(l.deposit.isEmpty() ? null : "\u05DC\u05D4\u05D7\u05D6\u05D9\u05E8 \u05E4\u05D9\u05E7\u05D3\u05D5\u05DF: " + l.deposit)
+        box.setLayoutDirection(T.dir());
+        AlertDialog.Builder rb = new AlertDialog.Builder(a).setTitle("\u2714 " + l.item + T.t(" \u05D4\u05D5\u05D7\u05D6\u05E8"))
+                .setMessage(l.deposit.isEmpty() ? null : T.t("\u05DC\u05D4\u05D7\u05D6\u05D9\u05E8 \u05E4\u05D9\u05E7\u05D3\u05D5\u05DF: ") + l.deposit)
                 .setView(box)
-                .setPositiveButton("\u05D0\u05D9\u05E9\u05D5\u05E8", (d, w) -> { markReturned(a, l, e.getText().toString().trim()); if (after != null) after.run(); })
-                .setNeutralButton("\uD83D\uDCF7 \u05D0\u05D9\u05E9\u05D5\u05E8 + \u05E6\u05D9\u05DC\u05D5\u05DD \u05DE\u05E6\u05D1", (d, w) -> {
+                .setPositiveButton(T.t("\u05D0\u05D9\u05E9\u05D5\u05E8"), (d, w) -> { markReturned(a, l, e.getText().toString().trim()); if (after != null) after.run(); })
+                .setNeutralButton(T.t("\uD83D\uDCF7 \u05D0\u05D9\u05E9\u05D5\u05E8 + \u05E6\u05D9\u05DC\u05D5\u05DD \u05DE\u05E6\u05D1"), (d, w) -> {
                     markReturned(a, l, e.getText().toString().trim());
                     if (after != null) after.run();
                     Media.takePhoto(a, prefix(l));
                 })
-                .setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", null);
+                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null);
         rtl(rb.show());
     }
 
@@ -526,7 +526,7 @@ final class Loans {
         List<Loan> mine = forBorrower(a, client);
         int out = 0;
         for (Loan l : mine) if (l.isOut()) out++;
-        box.addView(Ui.sectionTitle(a, "\uD83D\uDCE6 \u05E6\u05D9\u05D5\u05D3 \u05D1\u05D4\u05E9\u05D0\u05DC\u05D4" + (out == 0 ? "" : " (" + out + ")")));
+        box.addView(Ui.sectionTitle(a, T.t("\uD83D\uDCE6 \u05E6\u05D9\u05D5\u05D3 \u05D1\u05D4\u05E9\u05D0\u05DC\u05D4") + (out == 0 ? "" : " (" + out + ")")));
         LinearLayout card = Ui.card(a);
         for (final Loan l : mine) {
             if (!l.isOut() && l.returnedAt < System.currentTimeMillis() - 90 * DAY) continue;
@@ -537,7 +537,7 @@ final class Loans {
             tv.setOnClickListener(v -> options(a, l, () -> show(a, box, client, phone)));
             card.addView(tv);
         }
-        TextView add = Ui.text(a, "\u2795 \u05D4\u05E9\u05D0\u05DC \u05E6\u05D9\u05D5\u05D3 \u05DC\u05DC\u05E7\u05D5\u05D7", 15, Ui.PRIMARY, true);
+        TextView add = Ui.text(a, T.t("\u2795 \u05D4\u05E9\u05D0\u05DC \u05E6\u05D9\u05D5\u05D3 \u05DC\u05DC\u05E7\u05D5\u05D7"), 15, Ui.PRIMARY, true);
         add.setPadding(0, Ui.dp(a, 10), 0, Ui.dp(a, 6));
         add.setOnClickListener(v -> {
             Loan l = new Loan();

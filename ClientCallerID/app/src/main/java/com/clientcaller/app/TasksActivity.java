@@ -22,7 +22,7 @@ import java.util.List;
 
 /** Task list with filters; tap to edit, tick to complete. */
 public class TasksActivity extends Activity {
-    private static final String[] FILTERS = {"\u05E4\u05EA\u05D5\u05D7\u05D5\u05EA", "\u05D4\u05D9\u05D5\u05DD", "\u05D1\u05D0\u05D9\u05D7\u05D5\u05E8", "\u05D1\u05D5\u05E6\u05E2\u05D5", "\u05D4\u05DB\u05DC"};
+    private static final String[] FILTERS = {T.t("\u05E4\u05EA\u05D5\u05D7\u05D5\u05EA"), T.t("\u05D4\u05D9\u05D5\u05DD"), T.t("\u05D1\u05D0\u05D9\u05D7\u05D5\u05E8"), T.t("\u05D1\u05D5\u05E6\u05E2\u05D5"), T.t("\u05D4\u05DB\u05DC")};
     private int filter = 0;
     private String listFilter = "";
     private LinearLayout listRow;
@@ -32,24 +32,24 @@ public class TasksActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setTitle("\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA");
+        setTitle(T.t("\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA"));
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         int p = Ui.dp(this, 12);
         root.setPadding(p, p, p, 0);
-        root.addView(Theme.header(this, "\u2705 \u05DE\u05E9\u05D9\u05DE\u05D5\u05EA"));
+        root.addView(Theme.header(this, T.t("\u2705 \u05DE\u05E9\u05D9\u05DE\u05D5\u05EA")));
 
         Button add = new Button(this);
         add.setAllCaps(false);
         add.setTextSize(18);
-        add.setText("+ \u05DE\u05E9\u05D9\u05DE\u05D4 \u05D7\u05D3\u05E9\u05D4");
+        add.setText(T.t("+ \u05DE\u05E9\u05D9\u05DE\u05D4 \u05D7\u05D3\u05E9\u05D4"));
         add.setOnClickListener(v -> { Tasks.Task nt = new Tasks.Task(); nt.list = listFilter; edit(nt); });
         root.addView(add);
 
         LinearLayout tools = new LinearLayout(this);
-        tools.addView(toolBtn("\uD83C\uDFA4 \u05D1\u05E7\u05D5\u05DC", v -> voice()));
-        tools.addView(toolBtn("\uD83D\uDDC2\uFE0F \u05DC\u05D5\u05D7", v -> startActivity(new Intent(this, TasksBoardActivity.class))));
-        tools.addView(toolBtn("\uD83D\uDCC5 \u05D4\u05D9\u05D5\u05DD \u05E9\u05DC\u05D9", v -> startActivity(new Intent(this, TodayActivity.class))));
+        tools.addView(toolBtn(T.t("\uD83C\uDFA4 \u05D1\u05E7\u05D5\u05DC"), v -> voice()));
+        tools.addView(toolBtn(T.t("\uD83D\uDDC2\uFE0F \u05DC\u05D5\u05D7"), v -> startActivity(new Intent(this, TasksBoardActivity.class))));
+        tools.addView(toolBtn(T.t("\uD83D\uDCC5 \u05D4\u05D9\u05D5\u05DD \u05E9\u05DC\u05D9"), v -> startActivity(new Intent(this, TodayActivity.class))));
         root.addView(tools);
 
         android.widget.HorizontalScrollView ls = new android.widget.HorizontalScrollView(this);
@@ -160,7 +160,7 @@ public class TasksActivity extends Activity {
         if (names.isEmpty()) return;
         names.add(0, "");
         for (final String n : names) {
-            TextView chip = Ui.text(this, n.isEmpty() ? "\uD83D\uDCC2 \u05DB\u05DC \u05D4\u05E8\u05E9\u05D9\u05DE\u05D5\u05EA" : "\u25CF " + n, 14,
+            TextView chip = Ui.text(this, n.isEmpty() ? T.t("\uD83D\uDCC2 \u05DB\u05DC \u05D4\u05E8\u05E9\u05D9\u05DE\u05D5\u05EA") : "\u25CF " + n, 14,
                     n.equals(listFilter) ? 0xFF0D1117 : (n.isEmpty() ? Ui.TEXT : listColor(n)), true);
             chip.setPadding(Ui.dp(this, 12), Ui.dp(this, 6), Ui.dp(this, 12), Ui.dp(this, 6));
             chip.setBackground(Ui.rounded(n.equals(listFilter) ? (n.isEmpty() ? Ui.PRIMARY : listColor(n)) : 0x22FFFFFF, 16, this));
@@ -190,7 +190,7 @@ public class TasksActivity extends Activity {
             list.addView(row(t));
         }
         if (shown == 0) {
-            TextView e = Ui.text(this, filter == 3 ? "\u05E2\u05D5\u05D3 \u05DC\u05D0 \u05D4\u05D5\u05E9\u05DC\u05DE\u05D5 \u05DE\u05E9\u05D9\u05DE\u05D5\u05EA" : "\u05D0\u05D9\u05DF \u05DE\u05E9\u05D9\u05DE\u05D5\u05EA \u05DB\u05D0\u05DF \uD83C\uDF89", 16, Ui.MUTED, false);
+            TextView e = Ui.text(this, filter == 3 ? T.t("\u05E2\u05D5\u05D3 \u05DC\u05D0 \u05D4\u05D5\u05E9\u05DC\u05DE\u05D5 \u05DE\u05E9\u05D9\u05DE\u05D5\u05EA") : T.t("\u05D0\u05D9\u05DF \u05DE\u05E9\u05D9\u05DE\u05D5\u05EA \u05DB\u05D0\u05DF \uD83C\uDF89"), 16, Ui.MUTED, false);
             e.setPadding(0, Ui.dp(this, 24), 0, 0);
             e.setGravity(android.view.Gravity.CENTER);
             list.addView(e);
@@ -226,14 +226,14 @@ public class TasksActivity extends Activity {
         txt.addView(title);
         if (!t.list.isEmpty()) txt.addView(Ui.text(this, "\u25CF " + t.list, 12, listColor(t.list), true));
         StringBuilder sub = new StringBuilder();
-        if (t.dueAt > 0) sub.append(t.isOverdue() ? "\u23F0 \u05D1\u05D0\u05D9\u05D7\u05D5\u05E8 \u2022 " : "\uD83D\uDCC5 ").append(TicketDb.fmt(t.dueAt));
+        if (t.dueAt > 0) sub.append(t.isOverdue() ? T.t("\u23F0 \u05D1\u05D0\u05D9\u05D7\u05D5\u05E8 \u2022 ") : "\uD83D\uDCC5 ").append(TicketDb.fmt(t.dueAt));
         if (!t.client.isEmpty()) sub.append(sub.length() > 0 ? "  \u2022  " : "").append("\uD83D\uDC64 ").append(t.client);
         if (!t.assignee.isEmpty()) sub.append(sub.length() > 0 ? "  \u2022  " : "").append("\uD83D\uDC77 ").append(t.assignee);
         if (t.hasPlace()) sub.append(sub.length() > 0 ? "  \u2022  " : "").append("\uD83D\uDCCD ").append(t.place);
         if (!t.repeat.isEmpty()) sub.append(sub.length() > 0 ? "  \u2022  " : "").append("\uD83D\uDD01 ").append(Tasks.repeatHe(t.repeat));
         int nph = t.id > 0 ? Media.photos(this, "k" + t.id).size() : 0;
         if (nph > 0) sub.append(sub.length() > 0 ? "  \u2022  " : "").append("\uD83D\uDCF7 ").append(nph);
-        if (t.stage == 1 && !t.isDone()) sub.append(sub.length() > 0 ? "  \u2022  " : "").append("\uD83D\uDD27 \u05D1\u05D8\u05D9\u05E4\u05D5\u05DC");
+        if (t.stage == 1 && !t.isDone()) sub.append(sub.length() > 0 ? "  \u2022  " : "").append(T.t("\uD83D\uDD27 \u05D1\u05D8\u05D9\u05E4\u05D5\u05DC"));
         if (t.ticketId > 0) sub.append(sub.length() > 0 ? "  \u2022  " : "").append("\uD83C\uDFAB #").append(t.ticketId);
         if (sub.length() > 0) txt.addView(Ui.text(this, sub.toString(), 13, t.isOverdue() ? Ui.RED : Ui.MUTED, false));
         if (!t.notes.isEmpty()) txt.addView(Ui.text(this, t.notes, 13, Ui.MUTED, false));
@@ -250,9 +250,9 @@ public class TasksActivity extends Activity {
                     Tasks.save(this, t);
                     if (!t.isDone() && t.checkedCount() == t.items.size()) {
                         new AlertDialog.Builder(this)
-                                .setMessage("\u05DB\u05DC \u05D4\u05E4\u05E8\u05D9\u05D8\u05D9\u05DD \u05E1\u05D5\u05DE\u05E0\u05D5. \u05DC\u05E1\u05DE\u05DF \u05D0\u05EA \u05D4\u05DE\u05E9\u05D9\u05DE\u05D4 \u05DB\u05D1\u05D5\u05E6\u05E2\u05D4?")
-                                .setPositiveButton("\u2714 \u05DB\u05DF", (d, w) -> { Tasks.setDone(this, t.id, true); refresh(); })
-                                .setNegativeButton("\u05DC\u05D0", (d, w) -> refresh())
+                                .setMessage(T.t("\u05DB\u05DC \u05D4\u05E4\u05E8\u05D9\u05D8\u05D9\u05DD \u05E1\u05D5\u05DE\u05E0\u05D5. \u05DC\u05E1\u05DE\u05DF \u05D0\u05EA \u05D4\u05DE\u05E9\u05D9\u05DE\u05D4 \u05DB\u05D1\u05D5\u05E6\u05E2\u05D4?"))
+                                .setPositiveButton(T.t("\u2714 \u05DB\u05DF"), (d, w) -> { Tasks.setDone(this, t.id, true); refresh(); })
+                                .setNegativeButton(T.t("\u05DC\u05D0"), (d, w) -> refresh())
                                 .show();
                     } else {
                         refresh();
@@ -272,14 +272,14 @@ public class TasksActivity extends Activity {
         LinearLayout lay = new LinearLayout(this);
         lay.setOrientation(LinearLayout.VERTICAL);
         lay.setPadding(Ui.dp(this, 16), Ui.dp(this, 8), Ui.dp(this, 16), 0);
-        lay.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        lay.setLayoutDirection(T.dir());
         final EditText title = new EditText(this);
-        title.setHint("\u05DE\u05D4 \u05E6\u05E8\u05D9\u05DA \u05DC\u05E2\u05E9\u05D5\u05EA?");
+        title.setHint(T.t("\u05DE\u05D4 \u05E6\u05E8\u05D9\u05DA \u05DC\u05E2\u05E9\u05D5\u05EA?"));
         title.setText(t.title);
         title.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         lay.addView(title);
         final EditText notes = new EditText(this);
-        notes.setHint("\u05E4\u05E8\u05D8\u05D9\u05DD (\u05DC\u05D0 \u05D7\u05D5\u05D1\u05D4)");
+        notes.setHint(T.t("\u05E4\u05E8\u05D8\u05D9\u05DD (\u05DC\u05D0 \u05D7\u05D5\u05D1\u05D4)"));
         notes.setText(t.notes);
         notes.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         lay.addView(notes);
@@ -287,14 +287,14 @@ public class TasksActivity extends Activity {
         // ---- to-do list
         final List<Tasks.Check> work = new java.util.ArrayList<>();
         for (Tasks.Check k : t.items) work.add(new Tasks.Check(k.text, k.done));
-        lay.addView(Ui.text(this, "\u2611\uFE0F \u05E8\u05E9\u05D9\u05DE\u05EA \u05E4\u05E8\u05D9\u05D8\u05D9\u05DD (Todo)", 13, Ui.MUTED, true));
+        lay.addView(Ui.text(this, T.t("\u2611\uFE0F \u05E8\u05E9\u05D9\u05DE\u05EA \u05E4\u05E8\u05D9\u05D8\u05D9\u05DD (Todo)"), 13, Ui.MUTED, true));
         final LinearLayout checks = new LinearLayout(this);
         checks.setOrientation(LinearLayout.VERTICAL);
         lay.addView(checks);
         LinearLayout addRow = new LinearLayout(this);
         addRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
         final EditText newItem = new EditText(this);
-        newItem.setHint("\u05E4\u05E8\u05D9\u05D8 \u05D7\u05D3\u05E9\u2026");
+        newItem.setHint(T.t("\u05E4\u05E8\u05D9\u05D8 \u05D7\u05D3\u05E9\u2026"));
         newItem.setSingleLine(true);
         newItem.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
         addRow.addView(newItem, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -333,48 +333,48 @@ public class TasksActivity extends Activity {
         newItem.setOnEditorActionListener((v, id, ev) -> { addIt.run(); return true; });
 
         final long[] due = {t.dueAt};
-        final TextView dueTv = link(lay, due[0] > 0 ? "\uD83D\uDCC5 " + TicketDb.fmt(due[0]) + " \u25BE" : "\uD83D\uDCC5 \u05EA\u05D0\u05E8\u05D9\u05DA \u05D5\u05E9\u05E2\u05D4 \u25BE");
+        final TextView dueTv = link(lay, due[0] > 0 ? "\uD83D\uDCC5 " + TicketDb.fmt(due[0]) + " \u25BE" : T.t("\uD83D\uDCC5 \u05EA\u05D0\u05E8\u05D9\u05DA \u05D5\u05E9\u05E2\u05D4 \u25BE"));
         dueTv.setOnClickListener(v -> pickDue(due, dueTv));
         final CheckBox remind = new CheckBox(this);
-        remind.setText("\uD83D\uDD14 \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D1\u05D6\u05DE\u05DF");
+        remind.setText(T.t("\uD83D\uDD14 \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D1\u05D6\u05DE\u05DF"));
         remind.setChecked(t.remind);
         lay.addView(remind);
 
         final String[] place = {t.place};
         final double[] ll = {t.lat, t.lng};
         final int[] rad = {t.radius};
-        final TextView plTv = link(lay, t.hasPlace() ? "\uD83D\uDCCD \u05D1\u05D4\u05D2\u05E2\u05D4 \u05DC" + t.place + " \u25BE" : "\uD83D\uDCCD \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D1\u05D4\u05D2\u05E2\u05D4 \u05DC\u05DE\u05E7\u05D5\u05DD \u25BE");
+        final TextView plTv = link(lay, t.hasPlace() ? T.t("\uD83D\uDCCD \u05D1\u05D4\u05D2\u05E2\u05D4 \u05DC") + t.place + " \u25BE" : T.t("\uD83D\uDCCD \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D1\u05D4\u05D2\u05E2\u05D4 \u05DC\u05DE\u05E7\u05D5\u05DD \u25BE"));
         plTv.setOnClickListener(v -> Geo.pick(this, client(lay), (name, lat, lng, r) -> {
             place[0] = name;
             ll[0] = lat;
             ll[1] = lng;
             rad[0] = r;
-            plTv.setText(name.isEmpty() ? "\uD83D\uDCCD \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D1\u05D4\u05D2\u05E2\u05D4 \u05DC\u05DE\u05E7\u05D5\u05DD \u25BE" : "\uD83D\uDCCD \u05D1\u05D4\u05D2\u05E2\u05D4 \u05DC" + name + " \u25BE");
+            plTv.setText(name.isEmpty() ? T.t("\uD83D\uDCCD \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D1\u05D4\u05D2\u05E2\u05D4 \u05DC\u05DE\u05E7\u05D5\u05DD \u25BE") : T.t("\uD83D\uDCCD \u05D1\u05D4\u05D2\u05E2\u05D4 \u05DC") + name + " \u25BE");
         }));
         final String[] lst = {t.list};
-        final TextView lsTv = link(lay, "\uD83D\uDCC2 \u05E8\u05E9\u05D9\u05DE\u05D4: " + (lst[0].isEmpty() ? "\u05DC\u05DC\u05D0" : lst[0]) + " \u25BE");
+        final TextView lsTv = link(lay, T.t("\uD83D\uDCC2 \u05E8\u05E9\u05D9\u05DE\u05D4: ") + (lst[0].isEmpty() ? T.t("\u05DC\u05DC\u05D0") : lst[0]) + " \u25BE");
         lsTv.setOnClickListener(v -> {
             final List<String> names = listNames(Tasks.all(this));
             String[] items = new String[names.size() + 2];
             for (int i = 0; i < names.size(); i++) items[i] = "\u25CF " + names.get(i);
-            items[names.size()] = "\u2795 \u05E8\u05E9\u05D9\u05DE\u05D4 \u05D7\u05D3\u05E9\u05D4";
-            items[names.size() + 1] = "\u2716 \u05DC\u05DC\u05D0 \u05E8\u05E9\u05D9\u05DE\u05D4";
+            items[names.size()] = T.t("\u2795 \u05E8\u05E9\u05D9\u05DE\u05D4 \u05D7\u05D3\u05E9\u05D4");
+            items[names.size() + 1] = T.t("\u2716 \u05DC\u05DC\u05D0 \u05E8\u05E9\u05D9\u05DE\u05D4");
             new AlertDialog.Builder(this).setItems(items, (d, w) -> {
                 if (w < names.size()) {
                     lst[0] = names.get(w);
-                    lsTv.setText("\uD83D\uDCC2 \u05E8\u05E9\u05D9\u05DE\u05D4: " + lst[0] + " \u25BE");
+                    lsTv.setText(T.t("\uD83D\uDCC2 \u05E8\u05E9\u05D9\u05DE\u05D4: ") + lst[0] + " \u25BE");
                 } else if (w == names.size()) {
                     final EditText e = new EditText(this);
-                    e.setHint("\u05DC\u05DE\u05E9\u05DC: \u05E2\u05D1\u05D5\u05D3\u05D4, \u05E7\u05D9\u05D1\u05D5\u05E5, \u05D0\u05D9\u05E9\u05D9");
-                    new AlertDialog.Builder(this).setTitle("\u05E8\u05E9\u05D9\u05DE\u05D4 \u05D7\u05D3\u05E9\u05D4").setView(e).setPositiveButton("\u05E9\u05DE\u05D5\u05E8", (d2, w2) -> {
+                    e.setHint(T.t("\u05DC\u05DE\u05E9\u05DC: \u05E2\u05D1\u05D5\u05D3\u05D4, \u05E7\u05D9\u05D1\u05D5\u05E5, \u05D0\u05D9\u05E9\u05D9"));
+                    new AlertDialog.Builder(this).setTitle(T.t("\u05E8\u05E9\u05D9\u05DE\u05D4 \u05D7\u05D3\u05E9\u05D4")).setView(e).setPositiveButton(T.t("\u05E9\u05DE\u05D5\u05E8"), (d2, w2) -> {
                         String nn = e.getText().toString().trim();
                         if (nn.isEmpty()) return;
                         lst[0] = nn;
-                        lsTv.setText("\uD83D\uDCC2 \u05E8\u05E9\u05D9\u05DE\u05D4: " + nn + " \u25BE");
-                    }).setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", null).show();
+                        lsTv.setText(T.t("\uD83D\uDCC2 \u05E8\u05E9\u05D9\u05DE\u05D4: ") + nn + " \u25BE");
+                    }).setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
                 } else {
                     lst[0] = "";
-                    lsTv.setText("\uD83D\uDCC2 \u05E8\u05E9\u05D9\u05DE\u05D4: \u05DC\u05DC\u05D0 \u25BE");
+                    lsTv.setText(T.t("\uD83D\uDCC2 \u05E8\u05E9\u05D9\u05DE\u05D4: \u05DC\u05DC\u05D0 \u25BE"));
                 }
             }).show();
         });
@@ -387,35 +387,35 @@ public class TasksActivity extends Activity {
         }).show());
 
         final CheckBox nag = new CheckBox(this);
-        nag.setText("\uD83D\uDCE3 \u05DC\u05D4\u05D6\u05DB\u05D9\u05E8 \u05DB\u05DC \u05E9\u05E2\u05D4 \u05E2\u05D3 \u05E9\u05D1\u05D5\u05E6\u05E2");
+        nag.setText(T.t("\uD83D\uDCE3 \u05DC\u05D4\u05D6\u05DB\u05D9\u05E8 \u05DB\u05DC \u05E9\u05E2\u05D4 \u05E2\u05D3 \u05E9\u05D1\u05D5\u05E6\u05E2"));
         nag.setChecked(t.nag);
         lay.addView(nag);
 
         final String[] pr = {t.priority};
-        final TextView prTv = link(lay, "\u05E2\u05D3\u05D9\u05E4\u05D5\u05EA: " + Tasks.priorityHe(pr[0]) + " \u25BE");
+        final TextView prTv = link(lay, T.t("\u05E2\u05D3\u05D9\u05E4\u05D5\u05EA: ") + Tasks.priorityHe(pr[0]) + " \u25BE");
         prTv.setOnClickListener(v -> new AlertDialog.Builder(this).setItems(Tasks.PRIORITY_HE, (d, w) -> {
             pr[0] = Tasks.PRIORITIES[w];
-            prTv.setText("\u05E2\u05D3\u05D9\u05E4\u05D5\u05EA: " + Tasks.PRIORITY_HE[w] + " \u25BE");
+            prTv.setText(T.t("\u05E2\u05D3\u05D9\u05E4\u05D5\u05EA: ") + Tasks.PRIORITY_HE[w] + " \u25BE");
         }).show());
 
         final EditText client = new EditText(this);
-        client.setHint("\u05DC\u05E7\u05D5\u05D7 (\u05DC\u05D0 \u05D7\u05D5\u05D1\u05D4)");
+        client.setHint(T.t("\u05DC\u05E7\u05D5\u05D7 (\u05DC\u05D0 \u05D7\u05D5\u05D1\u05D4)"));
         client.setText(t.client);
         lay.addView(client);
 
         final String[] who = {t.assignee};
-        final TextView whoTv = link(lay, who[0].isEmpty() ? "\uD83D\uDC77 \u05E9\u05D9\u05D5\u05DA \u05DC\u05D0\u05D9\u05E9 \u05E6\u05D5\u05D5\u05EA \u25BE" : "\uD83D\uDC77 " + who[0] + " \u25BE");
+        final TextView whoTv = link(lay, who[0].isEmpty() ? T.t("\uD83D\uDC77 \u05E9\u05D9\u05D5\u05DA \u05DC\u05D0\u05D9\u05E9 \u05E6\u05D5\u05D5\u05EA \u25BE") : "\uD83D\uDC77 " + who[0] + " \u25BE");
         whoTv.setOnClickListener(v -> Team.choose(this, who[0], name -> {
             who[0] = name;
-            whoTv.setText(name.isEmpty() ? "\uD83D\uDC77 \u05E9\u05D9\u05D5\u05DA \u05DC\u05D0\u05D9\u05E9 \u05E6\u05D5\u05D5\u05EA \u25BE" : "\uD83D\uDC77 " + name + " \u25BE");
+            whoTv.setText(name.isEmpty() ? T.t("\uD83D\uDC77 \u05E9\u05D9\u05D5\u05DA \u05DC\u05D0\u05D9\u05E9 \u05E6\u05D5\u05D5\u05EA \u25BE") : "\uD83D\uDC77 " + name + " \u25BE");
         }));
 
         ScrollView sv = new ScrollView(this);
         sv.addView(lay);
         AlertDialog.Builder b = new AlertDialog.Builder(this)
-                .setTitle(t.id == 0 ? "\u05DE\u05E9\u05D9\u05DE\u05D4 \u05D7\u05D3\u05E9\u05D4" : "\u05E2\u05E8\u05D9\u05DB\u05EA \u05DE\u05E9\u05D9\u05DE\u05D4")
+                .setTitle(t.id == 0 ? T.t("\u05DE\u05E9\u05D9\u05DE\u05D4 \u05D7\u05D3\u05E9\u05D4") : T.t("\u05E2\u05E8\u05D9\u05DB\u05EA \u05DE\u05E9\u05D9\u05DE\u05D4"))
                 .setView(sv)
-                .setPositiveButton("\u05E9\u05DE\u05D5\u05E8", (d, w) -> {
+                .setPositiveButton(T.t("\u05E9\u05DE\u05D5\u05E8"), (d, w) -> {
                     t.title = title.getText().toString().trim();
                     if (t.title.isEmpty() && !work.isEmpty()) t.title = work.get(0).text;
                     if (t.title.isEmpty()) return;
@@ -442,8 +442,8 @@ public class TasksActivity extends Activity {
                     refresh();
                     if (newAssignee) askSend(t);
                 })
-                .setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", null);
-        if (t.id > 0) b.setNeutralButton("\u05E2\u05D5\u05D3\u2026", (d, w) -> more(t));
+                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null);
+        if (t.id > 0) b.setNeutralButton(T.t("\u05E2\u05D5\u05D3\u2026"), (d, w) -> more(t));
         b.show();
     }
 
@@ -451,7 +451,7 @@ public class TasksActivity extends Activity {
     private String client(LinearLayout lay) {
         for (int i = 0; i < lay.getChildCount(); i++) {
             View v = lay.getChildAt(i);
-            if (v instanceof EditText && "\u05DC\u05E7\u05D5\u05D7 (\u05DC\u05D0 \u05D7\u05D5\u05D1\u05D4)".contentEquals(((EditText) v).getHint())) return ((EditText) v).getText().toString().trim();
+            if (v instanceof EditText && T.t("\u05DC\u05E7\u05D5\u05D7 (\u05DC\u05D0 \u05D7\u05D5\u05D1\u05D4)").contentEquals(((EditText) v).getHint())) return ((EditText) v).getText().toString().trim();
         }
         return "";
     }
@@ -459,7 +459,7 @@ public class TasksActivity extends Activity {
     private void showPhotos(final Tasks.Task t) {
         final List<java.io.File> ph = Media.photos(this, "k" + t.id);
         if (ph.isEmpty()) {
-            android.widget.Toast.makeText(this, "\u05D0\u05D9\u05DF \u05EA\u05DE\u05D5\u05E0\u05D5\u05EA \u05D1\u05DE\u05E9\u05D9\u05DE\u05D4", android.widget.Toast.LENGTH_SHORT).show();
+            android.widget.Toast.makeText(this, T.t("\u05D0\u05D9\u05DF \u05EA\u05DE\u05D5\u05E0\u05D5\u05EA \u05D1\u05DE\u05E9\u05D9\u05DE\u05D4"), android.widget.Toast.LENGTH_SHORT).show();
             return;
         }
         LinearLayout strip = new LinearLayout(this);
@@ -471,7 +471,7 @@ public class TasksActivity extends Activity {
             iv.setImageBitmap(Media.thumb(f, 300));
             iv.setOnClickListener(v -> Media.view(this, f));
             iv.setOnLongClickListener(v -> {
-                Auth.confirm(this, "\u05DE\u05D7\u05D9\u05E7\u05EA \u05D4\u05EA\u05DE\u05D5\u05E0\u05D4", () -> { f.delete(); if (dlg[0] != null) dlg[0].dismiss(); refresh(); });
+                Auth.confirm(this, T.t("\u05DE\u05D7\u05D9\u05E7\u05EA \u05D4\u05EA\u05DE\u05D5\u05E0\u05D4"), () -> { f.delete(); if (dlg[0] != null) dlg[0].dismiss(); refresh(); });
                 return true;
             });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(this, 120), Ui.dp(this, 120));
@@ -480,13 +480,13 @@ public class TasksActivity extends Activity {
         }
         android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
         hs.addView(strip);
-        dlg[0] = new AlertDialog.Builder(this).setTitle("\uD83D\uDCF7 " + t.title).setView(hs).setPositiveButton("\u05E1\u05D2\u05D5\u05E8", null).show();
+        dlg[0] = new AlertDialog.Builder(this).setTitle("\uD83D\uDCF7 " + t.title).setView(hs).setPositiveButton(T.t("\u05E1\u05D2\u05D5\u05E8"), null).show();
     }
 
     /** Snooze choices (from the reminder notification). */
     private void snooze(final Tasks.Task t) {
-        String[] opts = {"\u23F0 \u05E2\u05D5\u05D3 \u05E9\u05E2\u05D4", "\u23F0 \u05E2\u05D5\u05D3 3 \u05E9\u05E2\u05D5\u05EA", "\uD83C\uDF05 \u05DE\u05D7\u05E8 \u05D1-09:00", "\uD83D\uDCC5 \u05D1\u05D9\u05D5\u05DD \u05E8\u05D0\u05E9\u05D5\u05DF \u05D1-09:00", "\uD83D\uDCC6 \u05D1\u05D7\u05E8 \u05EA\u05D0\u05E8\u05D9\u05DA \u05D5\u05E9\u05E2\u05D4\u2026"};
-        new AlertDialog.Builder(this).setTitle("\u05DC\u05D3\u05D7\u05D5\u05EA \u05D0\u05EA: " + t.title).setItems(opts, (d, w) -> {
+        String[] opts = {T.t("\u23F0 \u05E2\u05D5\u05D3 \u05E9\u05E2\u05D4"), T.t("\u23F0 \u05E2\u05D5\u05D3 3 \u05E9\u05E2\u05D5\u05EA"), T.t("\uD83C\uDF05 \u05DE\u05D7\u05E8 \u05D1-09:00"), T.t("\uD83D\uDCC5 \u05D1\u05D9\u05D5\u05DD \u05E8\u05D0\u05E9\u05D5\u05DF \u05D1-09:00"), T.t("\uD83D\uDCC6 \u05D1\u05D7\u05E8 \u05EA\u05D0\u05E8\u05D9\u05DA \u05D5\u05E9\u05E2\u05D4\u2026")};
+        new AlertDialog.Builder(this).setTitle(T.t("\u05DC\u05D3\u05D7\u05D5\u05EA \u05D0\u05EA: ") + t.title).setItems(opts, (d, w) -> {
             Calendar c = Calendar.getInstance();
             c.set(Calendar.SECOND, 0);
             if (w == 0) c.add(Calendar.HOUR_OF_DAY, 1);
@@ -514,7 +514,7 @@ public class TasksActivity extends Activity {
             t.dueAt = c.getTimeInMillis();
             Tasks.save(this, t);
             try { getSystemService(android.app.NotificationManager.class).cancel(800000 + (int) t.id); } catch (Exception ignored) { }
-            android.widget.Toast.makeText(this, "\u05E0\u05D3\u05D7\u05D4 \u05DC-" + TicketDb.fmt(t.dueAt), android.widget.Toast.LENGTH_SHORT).show();
+            android.widget.Toast.makeText(this, T.t("\u05E0\u05D3\u05D7\u05D4 \u05DC-") + TicketDb.fmt(t.dueAt), android.widget.Toast.LENGTH_SHORT).show();
             refresh();
         }).show();
     }
@@ -527,11 +527,11 @@ public class TasksActivity extends Activity {
         Intent i = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "he-IL")
-                .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "\u05DC\u05DE\u05E9\u05DC: \u05DC\u05D4\u05EA\u05E7\u05E9\u05E8 \u05DC\u05E1\u05E4\u05E7 \u05DE\u05D7\u05E8 \u05D1\u05E2\u05E9\u05E8");
+                .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, T.t("\u05DC\u05DE\u05E9\u05DC: \u05DC\u05D4\u05EA\u05E7\u05E9\u05E8 \u05DC\u05E1\u05E4\u05E7 \u05DE\u05D7\u05E8 \u05D1\u05E2\u05E9\u05E8"));
         try {
             startActivityForResult(i, REQ_VOICE);
         } catch (Exception e) {
-            android.widget.Toast.makeText(this, "\u05D6\u05D9\u05D4\u05D5\u05D9 \u05D3\u05D9\u05D1\u05D5\u05E8 \u05DC\u05D0 \u05D6\u05DE\u05D9\u05DF \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF", android.widget.Toast.LENGTH_LONG).show();
+            android.widget.Toast.makeText(this, T.t("\u05D6\u05D9\u05D4\u05D5\u05D9 \u05D3\u05D9\u05D1\u05D5\u05E8 \u05DC\u05D0 \u05D6\u05DE\u05D9\u05DF \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF"), android.widget.Toast.LENGTH_LONG).show();
         }
     }
 
@@ -556,7 +556,7 @@ public class TasksActivity extends Activity {
     public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
         super.onRequestPermissionsResult(req, perms, res);
         if (req == Geo.REQ_FINE) {
-            android.widget.Toast.makeText(this, Geo.fineGranted(this) ? "\u05D4\u05D4\u05E8\u05E9\u05D0\u05D4 \u05D0\u05D5\u05E9\u05E8\u05D4 \u2013 \u05D1\u05D7\u05E8 \u05E9\u05D5\u05D1 \u05DE\u05E7\u05D5\u05DD" : "\u05D1\u05DC\u05D9 \u05D4\u05E8\u05E9\u05D0\u05EA \u05DE\u05D9\u05E7\u05D5\u05DD \u05D0\u05D9\u05DF \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05DC\u05E4\u05D9 \u05DE\u05E7\u05D5\u05DD",
+            android.widget.Toast.makeText(this, Geo.fineGranted(this) ? T.t("\u05D4\u05D4\u05E8\u05E9\u05D0\u05D4 \u05D0\u05D5\u05E9\u05E8\u05D4 \u2013 \u05D1\u05D7\u05E8 \u05E9\u05D5\u05D1 \u05DE\u05E7\u05D5\u05DD") : T.t("\u05D1\u05DC\u05D9 \u05D4\u05E8\u05E9\u05D0\u05EA \u05DE\u05D9\u05E7\u05D5\u05DD \u05D0\u05D9\u05DF \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05DC\u05E4\u05D9 \u05DE\u05E7\u05D5\u05DD"),
                     android.widget.Toast.LENGTH_LONG).show();
         } else if (req == Geo.REQ_BACKGROUND) {
             for (Tasks.Task t : Tasks.all(this)) Geo.sync(this, t);
@@ -574,14 +574,14 @@ public class TasksActivity extends Activity {
         final Calendar c = Calendar.getInstance();
         if (due[0] > 0) c.setTimeInMillis(due[0]);
         else { c.add(Calendar.DAY_OF_MONTH, 1); c.set(Calendar.HOUR_OF_DAY, 9); c.set(Calendar.MINUTE, 0); }
-        String[] quick = {"\u05D4\u05D9\u05D5\u05DD 17:00", "\u05DE\u05D7\u05E8 09:00", "\u05D1\u05E2\u05D5\u05D3 \u05E9\u05D1\u05D5\u05E2", "\uD83D\uDCC5 \u05D1\u05D7\u05E8 \u05EA\u05D0\u05E8\u05D9\u05DA \u05D5\u05E9\u05E2\u05D4\u2026", "\u2716 \u05DC\u05DC\u05D0 \u05EA\u05D0\u05E8\u05D9\u05DA"};
+        String[] quick = {T.t("\u05D4\u05D9\u05D5\u05DD 17:00"), T.t("\u05DE\u05D7\u05E8 09:00"), T.t("\u05D1\u05E2\u05D5\u05D3 \u05E9\u05D1\u05D5\u05E2"), T.t("\uD83D\uDCC5 \u05D1\u05D7\u05E8 \u05EA\u05D0\u05E8\u05D9\u05DA \u05D5\u05E9\u05E2\u05D4\u2026"), T.t("\u2716 \u05DC\u05DC\u05D0 \u05EA\u05D0\u05E8\u05D9\u05DA")};
         new AlertDialog.Builder(this).setItems(quick, (d, w) -> {
             Calendar q = Calendar.getInstance();
             q.set(Calendar.SECOND, 0);
             if (w == 0) { q.set(Calendar.HOUR_OF_DAY, 17); q.set(Calendar.MINUTE, 0); }
             else if (w == 1) { q.add(Calendar.DAY_OF_MONTH, 1); q.set(Calendar.HOUR_OF_DAY, 9); q.set(Calendar.MINUTE, 0); }
             else if (w == 2) { q.add(Calendar.DAY_OF_MONTH, 7); q.set(Calendar.HOUR_OF_DAY, 9); q.set(Calendar.MINUTE, 0); }
-            else if (w == 4) { due[0] = 0; tv.setText("\uD83D\uDCC5 \u05EA\u05D0\u05E8\u05D9\u05DA \u05D5\u05E9\u05E2\u05D4 \u25BE"); return; }
+            else if (w == 4) { due[0] = 0; tv.setText(T.t("\uD83D\uDCC5 \u05EA\u05D0\u05E8\u05D9\u05DA \u05D5\u05E9\u05E2\u05D4 \u25BE")); return; }
             else {
                 new DatePickerDialog(this, (dp, y, m, day) -> new TimePickerDialog(this, (tp, h, min) -> {
                     Calendar x = Calendar.getInstance();
@@ -598,11 +598,11 @@ public class TasksActivity extends Activity {
     }
 
     private void more(final Tasks.Task t) {
-        String[] opts = {t.isDone() ? "\u21A9 \u05D4\u05D7\u05D6\u05E8 \u05DC\u05E4\u05EA\u05D5\u05D7\u05D4" : "\u2714 \u05E1\u05DE\u05DF \u05DB\u05D1\u05D5\u05E6\u05E2\u05D4", "\uD83C\uDFAB \u05E4\u05EA\u05D7 \u05E7\u05E8\u05D9\u05D0\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA \u05DE\u05D4\u05DE\u05E9\u05D9\u05DE\u05D4",
-                t.assignee.isEmpty() ? "\uD83D\uDCAC \u05E9\u05DC\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4" : "\uD83D\uDCAC \u05E9\u05DC\u05D7 \u05DC" + t.assignee, "\uD83D\uDDD1\uFE0F \u05DE\u05D7\u05E7",
-                t.phone.isEmpty() ? "\uD83D\uDCDE \u05D0\u05D9\u05DF \u05D8\u05DC\u05E4\u05D5\u05DF" : "\uD83D\uDCDE \u05D4\u05EA\u05E7\u05E9\u05E8 " + t.phone,
-                "\uD83D\uDCF7 \u05E6\u05DC\u05DD \u05EA\u05DE\u05D5\u05E0\u05D4", "\uD83D\uDDBC\uFE0F \u05D4\u05D5\u05E1\u05E3 \u05DE\u05D4\u05D2\u05DC\u05E8\u05D9\u05D4", "\uD83D\uDDBC\uFE0F \u05EA\u05DE\u05D5\u05E0\u05D5\u05EA (" + Media.photos(this, "k" + t.id).size() + ")",
-                t.stage == 1 ? "\uD83D\uDCCB \u05D4\u05D7\u05D6\u05E8 \u05DC'\u05DC\u05D1\u05D9\u05E6\u05D5\u05E2'" : "\uD83D\uDD27 \u05E1\u05DE\u05DF '\u05D1\u05D8\u05D9\u05E4\u05D5\u05DC'"};
+        String[] opts = {t.isDone() ? T.t("\u21A9 \u05D4\u05D7\u05D6\u05E8 \u05DC\u05E4\u05EA\u05D5\u05D7\u05D4") : T.t("\u2714 \u05E1\u05DE\u05DF \u05DB\u05D1\u05D5\u05E6\u05E2\u05D4"), T.t("\uD83C\uDFAB \u05E4\u05EA\u05D7 \u05E7\u05E8\u05D9\u05D0\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA \u05DE\u05D4\u05DE\u05E9\u05D9\u05DE\u05D4"),
+                t.assignee.isEmpty() ? T.t("\uD83D\uDCAC \u05E9\u05DC\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4") : T.t("\uD83D\uDCAC \u05E9\u05DC\u05D7 \u05DC") + t.assignee, T.t("\uD83D\uDDD1\uFE0F \u05DE\u05D7\u05E7"),
+                t.phone.isEmpty() ? T.t("\uD83D\uDCDE \u05D0\u05D9\u05DF \u05D8\u05DC\u05E4\u05D5\u05DF") : T.t("\uD83D\uDCDE \u05D4\u05EA\u05E7\u05E9\u05E8 ") + t.phone,
+                T.t("\uD83D\uDCF7 \u05E6\u05DC\u05DD \u05EA\u05DE\u05D5\u05E0\u05D4"), T.t("\uD83D\uDDBC\uFE0F \u05D4\u05D5\u05E1\u05E3 \u05DE\u05D4\u05D2\u05DC\u05E8\u05D9\u05D4"), T.t("\uD83D\uDDBC\uFE0F \u05EA\u05DE\u05D5\u05E0\u05D5\u05EA (") + Media.photos(this, "k" + t.id).size() + ")",
+                t.stage == 1 ? T.t("\uD83D\uDCCB \u05D4\u05D7\u05D6\u05E8 \u05DC'\u05DC\u05D1\u05D9\u05E6\u05D5\u05E2'") : T.t("\uD83D\uDD27 \u05E1\u05DE\u05DF '\u05D1\u05D8\u05D9\u05E4\u05D5\u05DC'")};
         new AlertDialog.Builder(this).setItems(opts, (d, w) -> {
             if (w == 0) {
                 Tasks.setDone(this, t.id, !t.isDone());
@@ -620,7 +620,7 @@ public class TasksActivity extends Activity {
                 k.assignee = t.assignee;
                 k.followupAt = t.dueAt;
                 TicketDb.get(this).save(k);
-                TicketDb.get(this).addNote(k.id, "\u05E0\u05E4\u05EA\u05D7\u05D4 \u05DE\u05DE\u05E9\u05D9\u05DE\u05D4");
+                TicketDb.get(this).addNote(k.id, T.t("\u05E0\u05E4\u05EA\u05D7\u05D4 \u05DE\u05DE\u05E9\u05D9\u05DE\u05D4"));
                 t.ticketId = k.id;
                 Tasks.save(this, t);
                 startActivity(new Intent(this, TicketActivity.class).putExtra(TicketActivity.EXTRA_TICKET, k.id));
@@ -639,37 +639,37 @@ public class TasksActivity extends Activity {
             } else if (w == 4) {
                 if (!t.phone.isEmpty()) startActivity(new Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:" + t.phone)));
             } else {
-                Auth.confirm(this, "\u05DE\u05D7\u05D9\u05E7\u05EA \u05D4\u05DE\u05E9\u05D9\u05DE\u05D4", () -> { Tasks.delete(this, t.id); refresh(); });
+                Auth.confirm(this, T.t("\u05DE\u05D7\u05D9\u05E7\u05EA \u05D4\u05DE\u05E9\u05D9\u05DE\u05D4"), () -> { Tasks.delete(this, t.id); refresh(); });
             }
         }).show();
     }
 
     private void askSend(final Tasks.Task t) {
         new AlertDialog.Builder(this)
-                .setMessage("\u05DC\u05E9\u05DC\u05D5\u05D7 \u05D0\u05EA \u05D4\u05DE\u05E9\u05D9\u05DE\u05D4 \u05DC" + t.assignee + " \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4?")
-                .setPositiveButton("\uD83D\uDCAC \u05E9\u05DC\u05D7", (d, w) -> send(t))
-                .setNegativeButton("\u05DC\u05D0 \u05E2\u05DB\u05E9\u05D9\u05D5", null)
+                .setMessage(T.t("\u05DC\u05E9\u05DC\u05D5\u05D7 \u05D0\u05EA \u05D4\u05DE\u05E9\u05D9\u05DE\u05D4 \u05DC") + t.assignee + T.t(" \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4?"))
+                .setPositiveButton(T.t("\uD83D\uDCAC \u05E9\u05DC\u05D7"), (d, w) -> send(t))
+                .setNegativeButton(T.t("\u05DC\u05D0 \u05E2\u05DB\u05E9\u05D9\u05D5"), null)
                 .show();
     }
 
     private void send(Tasks.Task t) {
-        StringBuilder sb = new StringBuilder("\u2705 \u05DE\u05E9\u05D9\u05DE\u05D4 #").append(t.id).append(": ").append(t.title);
+        StringBuilder sb = new StringBuilder(T.t("\u2705 \u05DE\u05E9\u05D9\u05DE\u05D4 #")).append(t.id).append(": ").append(t.title);
         if (!t.notes.isEmpty()) sb.append('\n').append(t.notes);
         for (Tasks.Check k : t.items) sb.append('\n').append(k.done ? "\u2611 " : "\u2610 ").append(k.text);
-        if (!t.client.isEmpty()) sb.append("\n\u05DC\u05E7\u05D5\u05D7: ").append(t.client);
-        if (t.dueAt > 0) sb.append("\n\u05E2\u05D3: ").append(TicketDb.fmt(t.dueAt));
+        if (!t.client.isEmpty()) sb.append(T.t("\n\u05DC\u05E7\u05D5\u05D7: ")).append(t.client);
+        if (t.dueAt > 0) sb.append(T.t("\n\u05E2\u05D3: ")).append(TicketDb.fmt(t.dueAt));
         String num = "";
         Team.Member m = t.assignee.isEmpty() ? null : Team.byName(this, t.assignee);
         if (m != null) {
             num = DetailActivity.whatsAppNumber(m.phone);
-            sb.append("\n\n\u05DB\u05E9\u05DE\u05E1\u05D9\u05D9\u05DE\u05D9\u05DD \u05D4\u05E9\u05D1 \"\u05D1\u05D5\u05E6\u05E2\" (\u05D0\u05D5 \"\u05DE\u05E9\u05D9\u05DE\u05D4 #").append(t.id).append(" \u05D1\u05D5\u05E6\u05E2\").");
+            sb.append(T.t("\n\n\u05DB\u05E9\u05DE\u05E1\u05D9\u05D9\u05DE\u05D9\u05DD \u05D4\u05E9\u05D1 \"\u05D1\u05D5\u05E6\u05E2\" (\u05D0\u05D5 \"\u05DE\u05E9\u05D9\u05DE\u05D4 #")).append(t.id).append(T.t(" \u05D1\u05D5\u05E6\u05E2\")."));
             CallLogger.prefs(this).edit().putString("team_last_" + m.name, "k:" + t.id).apply();
         }
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://wa.me/" + num + "?text="
                     + android.net.Uri.encode(sb.toString()))));
         } catch (Exception e) {
-            android.widget.Toast.makeText(this, "\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC\u05D0 \u05E0\u05E4\u05EA\u05D7", android.widget.Toast.LENGTH_SHORT).show();
+            android.widget.Toast.makeText(this, T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC\u05D0 \u05E0\u05E4\u05EA\u05D7"), android.widget.Toast.LENGTH_SHORT).show();
         }
     }
 }

@@ -15,10 +15,10 @@ import java.util.Locale;
 
 /** All equipment on loan: out / overdue / returned. */
 public class LoansActivity extends Activity {
-    private static final String[] FILTERS = {"\u05DE\u05D5\u05E9\u05D0\u05DC\u05D9\u05DD", "\u05D1\u05D0\u05D9\u05D7\u05D5\u05E8", "\u05D4\u05D5\u05D7\u05D6\u05E8\u05D5", "\u05D4\u05DB\u05DC"};
+    private static final String[] FILTERS = {T.t("\u05DE\u05D5\u05E9\u05D0\u05DC\u05D9\u05DD"), T.t("\u05D1\u05D0\u05D9\u05D7\u05D5\u05E8"), T.t("\u05D4\u05D5\u05D7\u05D6\u05E8\u05D5"), T.t("\u05D4\u05DB\u05DC")};
     private int filter = 0;
     private int kindFilter = 0;   // 0 all, 1 work, 2 personal
-    private static final String[] KINDS = {"\u05D4\u05DB\u05DC", "\uD83D\uDCBC \u05E2\u05D1\u05D5\u05D3\u05D4", "\uD83C\uDFE0 \u05D0\u05D9\u05E9\u05D9"};
+    private static final String[] KINDS = {T.t("\u05D4\u05DB\u05DC"), T.t("\uD83D\uDCBC \u05E2\u05D1\u05D5\u05D3\u05D4"), T.t("\uD83C\uDFE0 \u05D0\u05D9\u05E9\u05D9")};
     private final Button[] kindTabs = new Button[KINDS.length];
     private LinearLayout list;
     private EditText search;
@@ -27,22 +27,22 @@ public class LoansActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        setTitle("\u05E6\u05D9\u05D5\u05D3 \u05D1\u05D4\u05E9\u05D0\u05DC\u05D4");
+        setTitle(T.t("\u05E6\u05D9\u05D5\u05D3 \u05D1\u05D4\u05E9\u05D0\u05DC\u05D4"));
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         int p = Ui.dp(this, 12);
         root.setPadding(p, p, p, 0);
-        root.addView(Theme.header(this, "\uD83D\uDCE6 \u05E6\u05D9\u05D5\u05D3 \u05D1\u05D4\u05E9\u05D0\u05DC\u05D4"));
+        root.addView(Theme.header(this, T.t("\uD83D\uDCE6 \u05E6\u05D9\u05D5\u05D3 \u05D1\u05D4\u05E9\u05D0\u05DC\u05D4")));
 
         Button add = new Button(this);
         add.setAllCaps(false);
         add.setTextSize(18);
-        add.setText("+ \u05D4\u05E9\u05D0\u05DC\u05D4 \u05D7\u05D3\u05E9\u05D4");
+        add.setText(T.t("+ \u05D4\u05E9\u05D0\u05DC\u05D4 \u05D7\u05D3\u05E9\u05D4"));
         add.setOnClickListener(v -> Loans.edit(this, new Loans.Loan(), this::refresh));
         root.addView(add);
 
         search = new EditText(this);
-        search.setHint("\uD83D\uDD0D \u05D7\u05D9\u05E4\u05D5\u05E9 \u05E4\u05E8\u05D9\u05D8 / \u05DC\u05E7\u05D5\u05D7 / \u05DE\u05E1\u05E4\u05E8 \u05E1\u05D9\u05D3\u05D5\u05E8\u05D9");
+        search.setHint(T.t("\uD83D\uDD0D \u05D7\u05D9\u05E4\u05D5\u05E9 \u05E4\u05E8\u05D9\u05D8 / \u05DC\u05E7\u05D5\u05D7 / \u05DE\u05E1\u05E4\u05E8 \u05E1\u05D9\u05D3\u05D5\u05E8\u05D9"));
         Ui.styleField(search);
         search.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int c, int d) { }
@@ -134,11 +134,11 @@ public class LoansActivity extends Activity {
             if (!q.isEmpty() && !(l.item + " " + l.borrower + " " + l.serial + " " + l.phone).toLowerCase(Locale.ROOT).contains(q)) continue;
             int ph = Loans.photoCount(this, l);
             String sub = l.borrower + " \u2022 " + l.when() + (l.serial.isEmpty() ? "" : " \u2022 " + l.serial) + (ph > 0 ? " \u2022 \uD83D\uDCF7" + ph : "");
-            String badge = l.isOverdue() ? "\u05D1\u05D0\u05D9\u05D7\u05D5\u05E8" : l.isDueToday() ? "\u05D4\u05D9\u05D5\u05DD" : l.isOut() ? "\u05DE\u05D5\u05E9\u05D0\u05DC" : "\u05D4\u05D5\u05D7\u05D6\u05E8";
+            String badge = l.isOverdue() ? T.t("\u05D1\u05D0\u05D9\u05D7\u05D5\u05E8") : l.isDueToday() ? T.t("\u05D4\u05D9\u05D5\u05DD") : l.isOut() ? T.t("\u05DE\u05D5\u05E9\u05D0\u05DC") : T.t("\u05D4\u05D5\u05D7\u05D6\u05E8");
             int color = l.isOverdue() ? Ui.RED : l.isDueToday() ? Ui.ORANGE : l.isOut() ? Ui.PRIMARY : Ui.GREEN;
             list.addView(Ui.rowCard(this, l.icon() + " " + l.item, sub, badge, color, v -> Loans.options(this, l, this::refresh)), Ui.cardParams(this));
             shown++;
         }
-        if (shown == 0) list.addView(Ui.text(this, filter == 1 ? "\u05D0\u05D9\u05DF \u05E6\u05D9\u05D5\u05D3 \u05D1\u05D0\u05D9\u05D7\u05D5\u05E8 \uD83D\uDC4D" : "\u05D0\u05D9\u05DF \u05E4\u05E8\u05D9\u05D8\u05D9\u05DD", 15, Ui.MUTED, false));
+        if (shown == 0) list.addView(Ui.text(this, filter == 1 ? T.t("\u05D0\u05D9\u05DF \u05E6\u05D9\u05D5\u05D3 \u05D1\u05D0\u05D9\u05D7\u05D5\u05E8 \uD83D\uDC4D") : T.t("\u05D0\u05D9\u05DF \u05E4\u05E8\u05D9\u05D8\u05D9\u05DD"), 15, Ui.MUTED, false));
     }
 }

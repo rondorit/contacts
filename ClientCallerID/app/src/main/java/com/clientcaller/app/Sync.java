@@ -206,7 +206,7 @@ final class Sync {
                 }
                 b.recycle();
                 Map<String, Object> n = new HashMap<>();
-                n.put("text", "\uD83D\uDCF7 \u05EA\u05DE\u05D5\u05E0\u05D4");
+                n.put("text", T.t("\uD83D\uDCF7 \u05EA\u05DE\u05D5\u05E0\u05D4"));
                 n.put("img", android.util.Base64.encodeToString(out, android.util.Base64.NO_WRAP));
                 n.put("time", System.currentTimeMillis());
                 n.put("by", uid());
@@ -215,7 +215,7 @@ final class Sync {
                 Map<String, Object> bump = new HashMap<>();
                 bump.put("updated", System.currentTimeMillis());
                 bump.put("updatedBy", uid());
-                bump.put("lastNote", "\uD83D\uDCF7 \u05EA\u05DE\u05D5\u05E0\u05D4");
+                bump.put("lastNote", T.t("\uD83D\uDCF7 \u05EA\u05DE\u05D5\u05E0\u05D4"));
                 Cloud.col("tickets").document(doc).set(bump, SetOptions.merge());
             } catch (Throwable ignored) { }
         }).start();
@@ -447,7 +447,7 @@ final class Sync {
                             if (!note.isEmpty()) pl.note = note;
                             String img = d.getString("img");
                             if (img != null && !img.isEmpty()) Place.savePhoto(app, pl.client, img, at);
-                            if (pl.has()) Place.savedFromOutside(app, pl, "\u05D4\u05DC\u05E7\u05D5\u05D7 \u05E9\u05DC\u05D7 \u05D0\u05EA \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D1\u05E7\u05D9\u05E9\u05D5\u05E8");
+                            if (pl.has()) Place.savedFromOutside(app, pl, T.t("\u05D4\u05DC\u05E7\u05D5\u05D7 \u05E9\u05DC\u05D7 \u05D0\u05EA \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D1\u05E7\u05D9\u05E9\u05D5\u05E8"));
                         } catch (Exception ignored) { }
                     }
                 }));
@@ -528,7 +528,7 @@ final class Sync {
                     p.lat = pin[0];
                     p.lng = pin[1];
                     if (!str(d, "placeNote").isEmpty()) p.note = str(d, "placeNote");
-                    Place.savedFromOutside(app, p, "\u05E0\u05E9\u05DE\u05E8 \u05DE\u05D4\u05E9\u05D8\u05D7 \u05E2\"\u05D9 " + str(d, "assigneeName"));
+                    Place.savedFromOutside(app, p, T.t("\u05E0\u05E9\u05DE\u05E8 \u05DE\u05D4\u05E9\u05D8\u05D7 \u05E2\"\u05D9 ") + str(d, "assigneeName"));
                 }
             }
         } catch (Exception ignored) { }
@@ -543,9 +543,9 @@ final class Sync {
             db.save(t);
             if (isNew) {
                 map("t", t.id, doc);
-                db.addNote(t.id, "\u2601\uFE0F \u05D4\u05EA\u05E7\u05D1\u05DC\u05D4 \u05DE\u05D4\u05E2\u05E0\u05DF");
+                db.addNote(t.id, T.t("\u2601\uFE0F \u05D4\u05EA\u05E7\u05D1\u05DC\u05D4 \u05DE\u05D4\u05E2\u05E0\u05DF"));
             } else if (!prevStatus.equals(t.status)) {
-                db.addNote(t.id, "\u2601\uFE0F \u05E1\u05D8\u05D8\u05D5\u05E1: " + He.status(prevStatus) + " \u2190 " + He.status(t.status));
+                db.addNote(t.id, T.t("\u2601\uFE0F \u05E1\u05D8\u05D8\u05D5\u05E1: ") + He.status(prevStatus) + " \u2190 " + He.status(t.status));
             }
             try { Followups.schedule(app, t); } catch (Exception ignored) { }
         } finally {

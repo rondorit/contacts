@@ -20,17 +20,17 @@ import java.util.regex.Pattern;
 final class Outsource {
     static final String ACTION_STATUS = "com.clientcaller.app.OUT_STATUS";
     static final String[] KEYS = {"", "Sent", "In progress", "Done", "Pickup", "Approval"};
-    static final String[] LABELS = {"\u2014", "\u05E0\u05E9\u05DC\u05D7", "\u05D1\u05D8\u05D9\u05E4\u05D5\u05DC", "\u05D8\u05D5\u05E4\u05DC", "\u05DE\u05DE\u05EA\u05D9\u05DF \u05DC\u05D0\u05D9\u05E1\u05D5\u05E3", "\u05DE\u05DE\u05EA\u05D9\u05DF \u05DC\u05D0\u05D9\u05E9\u05D5\u05E8"};
+    static final String[] LABELS = {"\u2014", T.t("\u05E0\u05E9\u05DC\u05D7"), T.t("\u05D1\u05D8\u05D9\u05E4\u05D5\u05DC"), T.t("\u05D8\u05D5\u05E4\u05DC"), T.t("\u05DE\u05DE\u05EA\u05D9\u05DF \u05DC\u05D0\u05D9\u05E1\u05D5\u05E3"), T.t("\u05DE\u05DE\u05EA\u05D9\u05DF \u05DC\u05D0\u05D9\u05E9\u05D5\u05E8")};
     private static final Pattern TICKET_NO = Pattern.compile("(?:#|\u05E7\u05E8\u05D9\u05D0\u05D4\\s*(?:\u05DE\u05E1['\u05F3]?\\s*)?#?)\\s*(\\d{1,6})");
     private static final String[] PICKUP = {"\u05DE\u05DE\u05EA\u05D9\u05DF \u05DC\u05D0\u05D9\u05E1\u05D5\u05E3", "\u05DE\u05DE\u05EA\u05D9\u05E0\u05D4 \u05DC\u05D0\u05D9\u05E1\u05D5\u05E3", "\u05DE\u05D5\u05DB\u05DF \u05DC\u05D0\u05D9\u05E1\u05D5\u05E3", "\u05DE\u05D5\u05DB\u05E0\u05D4 \u05DC\u05D0\u05D9\u05E1\u05D5\u05E3", "\u05DE\u05D5\u05DB\u05E0\u05D9\u05DD \u05DC\u05D0\u05D9\u05E1\u05D5\u05E3", "\u05D0\u05E4\u05E9\u05E8 \u05DC\u05D0\u05E1\u05D5\u05E3",
-            "\u05E0\u05D9\u05EA\u05DF \u05DC\u05D0\u05E1\u05D5\u05E3", "\u05DC\u05D0\u05D9\u05E1\u05D5\u05E3", "\u05DC\u05D1\u05D5\u05D0 \u05DC\u05D0\u05E1\u05D5\u05E3", "\u05D0\u05E4\u05E9\u05E8 \u05DC\u05D1\u05D5\u05D0 \u05DC\u05E7\u05D7\u05EA"};
+            "\u05E0\u05D9\u05EA\u05DF \u05DC\u05D0\u05E1\u05D5\u05E3", "\u05DC\u05D0\u05D9\u05E1\u05D5\u05E3", "\u05DC\u05D1\u05D5\u05D0 \u05DC\u05D0\u05E1\u05D5\u05E3", "\u05D0\u05E4\u05E9\u05E8 \u05DC\u05D1\u05D5\u05D0 \u05DC\u05E7\u05D7\u05EA", "ready for pickup", "ready to pick up"};
     private static final String[] APPROVAL = {"\u05DE\u05DE\u05EA\u05D9\u05DF \u05DC\u05D0\u05D9\u05E9\u05D5\u05E8", "\u05DE\u05DE\u05EA\u05D9\u05E0\u05D4 \u05DC\u05D0\u05D9\u05E9\u05D5\u05E8", "\u05DE\u05D7\u05DB\u05D4 \u05DC\u05D0\u05D9\u05E9\u05D5\u05E8", "\u05DE\u05D7\u05DB\u05D9\u05DD \u05DC\u05D0\u05D9\u05E9\u05D5\u05E8", "\u05E6\u05E8\u05D9\u05DA \u05D0\u05D9\u05E9\u05D5\u05E8", "\u05E0\u05D3\u05E8\u05E9 \u05D0\u05D9\u05E9\u05D5\u05E8",
-            "\u05D3\u05E8\u05D5\u05E9 \u05D0\u05D9\u05E9\u05D5\u05E8", "\u05DC\u05D0\u05D9\u05E9\u05D5\u05E8\u05DB\u05DD", "\u05DC\u05D0\u05D9\u05E9\u05D5\u05E8\u05DA", "\u05DE\u05D0\u05E9\u05E8\u05D9\u05DD?", "\u05DE\u05D0\u05E9\u05E8?", "\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8"};
-    private static final String[] NOT_DONE = {"\u05DC\u05D0 \u05D8\u05D5\u05E4\u05DC", "\u05DC\u05D0 \u05D1\u05D5\u05E6\u05E2", "\u05DC\u05D0 \u05EA\u05D5\u05E7\u05DF", "\u05E2\u05D5\u05D3 \u05DC\u05D0", "\u05E2\u05D3\u05D9\u05D9\u05DF \u05DC\u05D0", "\u05DC\u05D0 \u05D4\u05E6\u05DC\u05D7\u05E0\u05D5", "\u05DC\u05D0 \u05D4\u05E6\u05DC\u05D7\u05EA\u05D9", "\u05DC\u05D0 \u05E0\u05E4\u05EA\u05E8"};
+            "\u05D3\u05E8\u05D5\u05E9 \u05D0\u05D9\u05E9\u05D5\u05E8", "\u05DC\u05D0\u05D9\u05E9\u05D5\u05E8\u05DB\u05DD", "\u05DC\u05D0\u05D9\u05E9\u05D5\u05E8\u05DA", "\u05DE\u05D0\u05E9\u05E8\u05D9\u05DD?", "\u05DE\u05D0\u05E9\u05E8?", "\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8", "awaiting approval", "waiting for approval"};
+    private static final String[] NOT_DONE = {"\u05DC\u05D0 \u05D8\u05D5\u05E4\u05DC", "\u05DC\u05D0 \u05D1\u05D5\u05E6\u05E2", "\u05DC\u05D0 \u05EA\u05D5\u05E7\u05DF", "\u05E2\u05D5\u05D3 \u05DC\u05D0", "\u05E2\u05D3\u05D9\u05D9\u05DF \u05DC\u05D0", "\u05DC\u05D0 \u05D4\u05E6\u05DC\u05D7\u05E0\u05D5", "\u05DC\u05D0 \u05D4\u05E6\u05DC\u05D7\u05EA\u05D9", "\u05DC\u05D0 \u05E0\u05E4\u05EA\u05E8", "not done", "not fixed"};
     private static final String[] DONE = {"\u05D8\u05D5\u05E4\u05DC", "\u05D8\u05D5\u05E4\u05DC\u05D4", "\u05D1\u05D5\u05E6\u05E2", "\u05D1\u05D5\u05E6\u05E2\u05D4", "\u05EA\u05D5\u05E7\u05DF", "\u05EA\u05D5\u05E7\u05E0\u05D4", "\u05EA\u05D9\u05E7\u05E0\u05D5", "\u05EA\u05D9\u05E7\u05E0\u05EA\u05D9", "\u05D4\u05E1\u05EA\u05D9\u05D9\u05DD", "\u05D4\u05E1\u05EA\u05D9\u05D9\u05DE\u05D4", "\u05E1\u05D9\u05D9\u05DE\u05E0\u05D5",
-            "\u05E1\u05D9\u05D9\u05DE\u05EA\u05D9", "\u05E0\u05E4\u05EA\u05E8", "\u05E0\u05E4\u05EA\u05E8\u05D4", "\u05D4\u05D5\u05E9\u05DC\u05DD", "\u05E2\u05D5\u05D1\u05D3 \u05E2\u05DB\u05E9\u05D9\u05D5", "\u05D7\u05D6\u05E8 \u05DC\u05E2\u05D1\u05D5\u05D3", "done", "fixed", "\u2705", "\u2714"};
+            "\u05E1\u05D9\u05D9\u05DE\u05EA\u05D9", "\u05E0\u05E4\u05EA\u05E8", "\u05E0\u05E4\u05EA\u05E8\u05D4", "\u05D4\u05D5\u05E9\u05DC\u05DD", "\u05E2\u05D5\u05D1\u05D3 \u05E2\u05DB\u05E9\u05D9\u05D5", "\u05D7\u05D6\u05E8 \u05DC\u05E2\u05D1\u05D5\u05D3", "done", "fixed", "\u2705", "\u2714", "completed"};
     private static final String[] WORKING = {"\u05D1\u05D8\u05D9\u05E4\u05D5\u05DC", "\u05DE\u05D8\u05E4\u05DC\u05D9\u05DD", "\u05DE\u05D8\u05E4\u05DC", "\u05DE\u05D8\u05E4\u05DC\u05EA", "\u05E0\u05D8\u05E4\u05DC", "\u05E7\u05D9\u05D1\u05DC\u05E0\u05D5", "\u05E7\u05D9\u05D1\u05DC\u05EA\u05D9", "\u05D4\u05EA\u05E7\u05D1\u05DC", "\u05D4\u05EA\u05E7\u05D1\u05DC\u05D4", "\u05E4\u05EA\u05D7\u05E0\u05D5 \u05E7\u05E8\u05D9\u05D0\u05D4",
-            "\u05E0\u05E4\u05EA\u05D7\u05D4 \u05E7\u05E8\u05D9\u05D0\u05D4", "\u05D8\u05DB\u05E0\u05D0\u05D9", "\u05D1\u05D3\u05E8\u05DA", "\u05E0\u05D1\u05D3\u05D5\u05E7", "\u05D1\u05D1\u05D3\u05D9\u05E7\u05D4", "\uD83D\uDC4D", "\uD83D\uDC4C"};
+            "\u05E0\u05E4\u05EA\u05D7\u05D4 \u05E7\u05E8\u05D9\u05D0\u05D4", "\u05D8\u05DB\u05E0\u05D0\u05D9", "\u05D1\u05D3\u05E8\u05DA", "\u05E0\u05D1\u05D3\u05D5\u05E7", "\u05D1\u05D1\u05D3\u05D9\u05E7\u05D4", "\uD83D\uDC4D", "\uD83D\uDC4C", "in progress", "working on it"};
 
     private Outsource() { }
 
@@ -42,9 +42,9 @@ final class Outsource {
     /** The relevant ticket details for the provider, without internal notes. */
     static String details(Context c, TicketDb.Ticket t) {
         StringBuilder sb = new StringBuilder();
-        sb.append("\u05E7\u05E8\u05D9\u05D0\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA #").append(t.id).append('\n');
-        if (!t.clientName.isEmpty()) sb.append("\u05DC\u05E7\u05D5\u05D7: ").append(t.clientName).append('\n');
-        if (!t.clientPhone.isEmpty()) sb.append("\u05D8\u05DC\u05E4\u05D5\u05DF: ").append(t.clientPhone).append('\n');
+        sb.append(T.t("\u05E7\u05E8\u05D9\u05D0\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA #")).append(t.id).append('\n');
+        if (!t.clientName.isEmpty()) sb.append(T.t("\u05DC\u05E7\u05D5\u05D7: ")).append(t.clientName).append('\n');
+        if (!t.clientPhone.isEmpty()) sb.append(T.t("\u05D8\u05DC\u05E4\u05D5\u05DF: ")).append(t.clientPhone).append('\n');
         String addr = "";
         try {
             ClientStore s = Data.get(c);
@@ -56,22 +56,22 @@ final class Outsource {
         } catch (Exception ignored) { }
         if (!addr.isEmpty()) {
             Place.P pin = Place.get(c, t.clientName);
-            sb.append(Place.isCoords(addr) ? "\uD83D\uDCCD \u05DE\u05D9\u05E7\u05D5\u05DD: \u05E0\u05E7\u05D5\u05D3\u05EA GPS" : "\u05DB\u05EA\u05D5\u05D1\u05EA: " + addr).append("\n");
-            if (!pin.note.isEmpty()) sb.append("\u05D4\u05D5\u05E8\u05D0\u05D5\u05EA \u05D4\u05D2\u05E2\u05D4: ").append(pin.note).append("\n");
-            sb.append("\u05E0\u05D9\u05D5\u05D5\u05D8: ").append(Place.wazeLink(addr)).append("\n");
+            sb.append(Place.isCoords(addr) ? T.t("\uD83D\uDCCD \u05DE\u05D9\u05E7\u05D5\u05DD: \u05E0\u05E7\u05D5\u05D3\u05EA GPS") : T.t("\u05DB\u05EA\u05D5\u05D1\u05EA: ") + addr).append("\n");
+            if (!pin.note.isEmpty()) sb.append(T.t("\u05D4\u05D5\u05E8\u05D0\u05D5\u05EA \u05D4\u05D2\u05E2\u05D4: ")).append(pin.note).append("\n");
+            sb.append(T.t("\u05E0\u05D9\u05D5\u05D5\u05D8: ")).append(Place.wazeLink(addr)).append("\n");
         }
-        sb.append("\u05E0\u05D5\u05E9\u05D0: ").append(t.title).append('\n');
-        if (!t.description.isEmpty()) sb.append("\u05EA\u05D9\u05D0\u05D5\u05E8: ").append(t.description).append('\n');
-        if (!t.equipment.isEmpty()) sb.append("\u05E6\u05D9\u05D5\u05D3: ").append(t.equipment).append('\n');
+        sb.append(T.t("\u05E0\u05D5\u05E9\u05D0: ")).append(t.title).append('\n');
+        if (!t.description.isEmpty()) sb.append(T.t("\u05EA\u05D9\u05D0\u05D5\u05E8: ")).append(t.description).append('\n');
+        if (!t.equipment.isEmpty()) sb.append(T.t("\u05E6\u05D9\u05D5\u05D3: ")).append(t.equipment).append('\n');
         if (!t.mac.isEmpty()) sb.append("MAC: ").append(t.mac).append('\n');
-        if (!t.outsource.isEmpty()) sb.append("\u05E4\u05E8\u05D8\u05D9\u05DD: ").append(t.outsource).append('\n');
-        if ("Urgent".equals(t.priority)) sb.append("\uD83D\uDD34 \u05D3\u05D7\u05D5\u05E3\n");
+        if (!t.outsource.isEmpty()) sb.append(T.t("\u05E4\u05E8\u05D8\u05D9\u05DD: ")).append(t.outsource).append('\n');
+        if ("Urgent".equals(t.priority)) sb.append(T.t("\uD83D\uDD34 \u05D3\u05D7\u05D5\u05E3\n"));
         return sb.toString().trim();
     }
 
     /** Footer telling the provider how to update the status by replying. */
     static String footer(TicketDb.Ticket t) {
-        return "\n\n\u2014 \u05DC\u05E2\u05D3\u05DB\u05D5\u05DF \u05E1\u05D8\u05D8\u05D5\u05E1 \u05E7\u05E8\u05D9\u05D0\u05D4 #" + t.id + " \u05D4\u05E9\u05D1: \"\u05D1\u05D8\u05D9\u05E4\u05D5\u05DC\" / \"\u05D8\u05D5\u05E4\u05DC\" / \"\u05DE\u05DE\u05EA\u05D9\u05DF \u05DC\u05D0\u05D9\u05E1\u05D5\u05E3\" / \"\u05DE\u05DE\u05EA\u05D9\u05DF \u05DC\u05D0\u05D9\u05E9\u05D5\u05E8\" (\u05D0\u05E4\u05E9\u05E8 \u05DC\u05D4\u05D5\u05E1\u05D9\u05E3 \u05D4\u05E2\u05E8\u05D4).";
+        return T.t("\n\n\u2014 \u05DC\u05E2\u05D3\u05DB\u05D5\u05DF \u05E1\u05D8\u05D8\u05D5\u05E1 \u05E7\u05E8\u05D9\u05D0\u05D4 #") + t.id + T.t(" \u05D4\u05E9\u05D1: \"\u05D1\u05D8\u05D9\u05E4\u05D5\u05DC\" / \"\u05D8\u05D5\u05E4\u05DC\" / \"\u05DE\u05DE\u05EA\u05D9\u05DF \u05DC\u05D0\u05D9\u05E1\u05D5\u05E3\" / \"\u05DE\u05DE\u05EA\u05D9\u05DF \u05DC\u05D0\u05D9\u05E9\u05D5\u05E8\" (\u05D0\u05E4\u05E9\u05E8 \u05DC\u05D4\u05D5\u05E1\u05D9\u05E3 \u05D4\u05E2\u05E8\u05D4).");
     }
 
     // ------------------------------------------------------------------ replies
@@ -133,7 +133,7 @@ final class Outsource {
                 if (t == null || x.updated > t.updated) t = x;
             }
         }
-        if (t == null) return "\u05D4\u05D5\u05D3\u05E2\u05D4 \u05DE" + p.name + " \u2013 \u05D0\u05D9\u05DF \u05E7\u05E8\u05D9\u05D0\u05D4 \u05E4\u05EA\u05D5\u05D7\u05D4 \u05D0\u05E6\u05DC\u05D5";
+        if (t == null) return T.t("\u05D4\u05D5\u05D3\u05E2\u05D4 \u05DE") + p.name + T.t(" \u2013 \u05D0\u05D9\u05DF \u05E7\u05E8\u05D9\u05D0\u05D4 \u05E4\u05EA\u05D5\u05D7\u05D4 \u05D0\u05E6\u05DC\u05D5");
 
         String low = QuoteApprovals.norm(text).replaceAll("[\\uFE0F]", "");
         String to = null;
@@ -150,17 +150,17 @@ final class Outsource {
         if (to != null && !to.equals(prev)) {
             t.outStatus = to;
             db.save(t);
-            db.addNote(t.id, "\u05DE\u05D9\u05E7\u05D5\u05E8 \u05D7\u05D5\u05E5: " + label(prev) + " \u2190 " + label(to));
+            db.addNote(t.id, T.t("\u05DE\u05D9\u05E7\u05D5\u05E8 \u05D7\u05D5\u05E5: ") + label(prev) + " \u2190 " + label(to));
         } else {
             to = null;
         }
         notify(c, t, p.name, text, prev, to);
-        return p.name + " \u2192 \u05E7\u05E8\u05D9\u05D0\u05D4 #" + t.id + (to == null ? ": \u05E0\u05D5\u05E1\u05E4\u05D4 \u05D4\u05E2\u05E8\u05D4" : ": " + label(to));
+        return p.name + T.t(" \u2192 \u05E7\u05E8\u05D9\u05D0\u05D4 #") + t.id + (to == null ? T.t(": \u05E0\u05D5\u05E1\u05E4\u05D4 \u05D4\u05E2\u05E8\u05D4") : ": " + label(to));
     }
 
     private static void notify(Context c, TicketDb.Ticket t, String who, String text, String prev, String to) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
-        nm.createNotificationChannel(new NotificationChannel("out_replies", "\u05E2\u05D3\u05DB\u05D5\u05E0\u05D9\u05DD \u05DE\u05DE\u05D9\u05E7\u05D5\u05E8 \u05D7\u05D5\u05E5", NotificationManager.IMPORTANCE_HIGH));
+        nm.createNotificationChannel(new NotificationChannel("out_replies", T.t("\u05E2\u05D3\u05DB\u05D5\u05E0\u05D9\u05DD \u05DE\u05DE\u05D9\u05E7\u05D5\u05E8 \u05D7\u05D5\u05E5"), NotificationManager.IMPORTANCE_HIGH));
         int nid = 600000 + (int) t.id;
         int flags = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
         Intent open = new Intent(c, TicketActivity.class).putExtra(TicketActivity.EXTRA_TICKET, t.id)
@@ -169,21 +169,21 @@ final class Outsource {
         String icon = "Done".equals(to) ? "\u2705 " : "Pickup".equals(to) ? "\uD83D\uDCE6 " : "Approval".equals(to) ? "\u2753 " : "\uD83C\uDFE2 ";
         Notification.Builder b = new Notification.Builder(c, "out_replies")
                 .setSmallIcon(android.R.drawable.ic_menu_info_details)
-                .setContentTitle(icon + who + ": \u05E7\u05E8\u05D9\u05D0\u05D4 #" + t.id + (to == null ? "" : " \u2013 " + label(to)))
+                .setContentTitle(icon + who + T.t(": \u05E7\u05E8\u05D9\u05D0\u05D4 #") + t.id + (to == null ? "" : " \u2013 " + label(to)))
                 .setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(t.clientName + " \u2013 " + t.title + "\n\u201E" + text + "\u201C"))
                 .setContentIntent(pOpen)
                 .setAutoCancel(true)
-                .addAction(new Notification.Action.Builder(null, "\u05E4\u05EA\u05D7 \u05E7\u05E8\u05D9\u05D0\u05D4", pOpen).build());
+                .addAction(new Notification.Action.Builder(null, T.t("\u05E4\u05EA\u05D7 \u05E7\u05E8\u05D9\u05D0\u05D4"), pOpen).build());
         if (to != null) {
             Intent undo = new Intent(c, FollowupReceiver.class).setAction(ACTION_STATUS)
                     .putExtra(TicketActivity.EXTRA_TICKET, t.id).putExtra("status", prev);
-            b.addAction(new Notification.Action.Builder(null, "\u21A9 \u05D1\u05D8\u05DC", PendingIntent.getBroadcast(c, nid, undo, flags)).build());
+            b.addAction(new Notification.Action.Builder(null, T.t("\u21A9 \u05D1\u05D8\u05DC"), PendingIntent.getBroadcast(c, nid, undo, flags)).build());
         }
         if ("Done".equals(to)) {
             Intent close = new Intent(c, FollowupReceiver.class).setAction(Team.ACTION_STATUS)
                     .putExtra(TicketActivity.EXTRA_TICKET, t.id).putExtra("status", "Closed");
-            b.addAction(new Notification.Action.Builder(null, "\u2714 \u05E1\u05D2\u05D5\u05E8 \u05E7\u05E8\u05D9\u05D0\u05D4", PendingIntent.getBroadcast(c, nid + 1, close, flags)).build());
+            b.addAction(new Notification.Action.Builder(null, T.t("\u2714 \u05E1\u05D2\u05D5\u05E8 \u05E7\u05E8\u05D9\u05D0\u05D4"), PendingIntent.getBroadcast(c, nid + 1, close, flags)).build());
         }
         nm.notify(nid, b.build());
     }
@@ -196,8 +196,8 @@ final class Outsource {
         String prev = t.outStatus;
         t.outStatus = status == null ? "" : status;
         db.save(t);
-        db.addNote(id, "\u05DE\u05D9\u05E7\u05D5\u05E8 \u05D7\u05D5\u05E5: " + label(prev) + " \u2190 " + label(t.outStatus) + " (\u05D1\u05D5\u05D8\u05DC)");
+        db.addNote(id, T.t("\u05DE\u05D9\u05E7\u05D5\u05E8 \u05D7\u05D5\u05E5: ") + label(prev) + " \u2190 " + label(t.outStatus) + T.t(" (\u05D1\u05D5\u05D8\u05DC)"));
         try { c.getSystemService(NotificationManager.class).cancel(600000 + (int) id); } catch (Exception ignored) { }
-        Toast.makeText(c, "\u05E7\u05E8\u05D9\u05D0\u05D4 #" + id + ": " + label(t.outStatus), Toast.LENGTH_SHORT).show();
+        Toast.makeText(c, T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 #") + id + ": " + label(t.outStatus), Toast.LENGTH_SHORT).show();
     }
 }

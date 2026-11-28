@@ -39,7 +39,7 @@ final class Data {
     static final String KEY_HIDDEN = "hidden_cols";   // column titles not shown in the client card
 
     static java.util.List<String> hiddenColumns(Context ctx) {
-        String saved = CallLogger.prefs(ctx).getString(KEY_HIDDEN, "\u05DE\u05D6\u05D4\u05D4");
+        String saved = CallLogger.prefs(ctx).getString(KEY_HIDDEN, T.t("\u05DE\u05D6\u05D4\u05D4"));
         java.util.List<String> out = new java.util.ArrayList<>();
         for (String x : saved.split("\t")) if (!x.trim().isEmpty()) out.add(x.trim());
         return out;

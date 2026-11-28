@@ -16,20 +16,20 @@ import java.util.List;
 
 /** Kanban board: to do / in progress / done. Long-press a card and drag it to another column. */
 public class TasksBoardActivity extends Activity {
-    private static final String[] COLS = {"\uD83D\uDCCB \u05DC\u05D1\u05D9\u05E6\u05D5\u05E2", "\uD83D\uDD27 \u05D1\u05D8\u05D9\u05E4\u05D5\u05DC", "\u2705 \u05D1\u05D5\u05E6\u05E2"};
+    private static final String[] COLS = {T.t("\uD83D\uDCCB \u05DC\u05D1\u05D9\u05E6\u05D5\u05E2"), T.t("\uD83D\uDD27 \u05D1\u05D8\u05D9\u05E4\u05D5\u05DC"), T.t("\u2705 \u05D1\u05D5\u05E6\u05E2")};
     private final LinearLayout[] cols = new LinearLayout[3];
     private final TextView[] heads = new TextView[3];
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setTitle("\u05DC\u05D5\u05D7 \u05DE\u05E9\u05D9\u05DE\u05D5\u05EA");
+        setTitle(T.t("\u05DC\u05D5\u05D7 \u05DE\u05E9\u05D9\u05DE\u05D5\u05EA"));
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         int p = Ui.dp(this, 10);
         root.setPadding(p, p, p, 0);
-        root.addView(Theme.header(this, "\uD83D\uDDC2\uFE0F \u05DC\u05D5\u05D7 \u05DE\u05E9\u05D9\u05DE\u05D5\u05EA"));
-        root.addView(Ui.text(this, "\u05DC\u05D7\u05D9\u05E6\u05D4 \u05D0\u05E8\u05D5\u05DB\u05D4 \u05E2\u05DC \u05DB\u05E8\u05D8\u05D9\u05E1 \u05D5\u05D2\u05E8\u05D9\u05E8\u05D4 \u05DC\u05E2\u05DE\u05D5\u05D3\u05D4 \u05D0\u05D7\u05E8\u05EA", 13, Ui.MUTED, false));
+        root.addView(Theme.header(this, T.t("\uD83D\uDDC2\uFE0F \u05DC\u05D5\u05D7 \u05DE\u05E9\u05D9\u05DE\u05D5\u05EA")));
+        root.addView(Ui.text(this, T.t("\u05DC\u05D7\u05D9\u05E6\u05D4 \u05D0\u05E8\u05D5\u05DB\u05D4 \u05E2\u05DC \u05DB\u05E8\u05D8\u05D9\u05E1 \u05D5\u05D2\u05E8\u05D9\u05E8\u05D4 \u05DC\u05E2\u05DE\u05D5\u05D3\u05D4 \u05D0\u05D7\u05E8\u05EA"), 13, Ui.MUTED, false));
 
         HorizontalScrollView hs = new HorizontalScrollView(this);
         hs.setFillViewport(true);
@@ -77,7 +77,7 @@ public class TasksBoardActivity extends Activity {
             n[st]++;
             cols[st].addView(card(t));
         }
-        for (int i = 0; i < 3; i++) heads[i].setText(COLS[i] + " (" + n[i] + ")" + (i == 2 ? " \u2013 7 \u05D9\u05DE\u05D9\u05DD" : ""));
+        for (int i = 0; i < 3; i++) heads[i].setText(COLS[i] + " (" + n[i] + ")" + (i == 2 ? T.t(" \u2013 7 \u05D9\u05DE\u05D9\u05DD") : ""));
     }
 
     private View card(final Tasks.Task t) {

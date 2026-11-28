@@ -25,15 +25,15 @@ final class QuoteApprovals {
     private static final String[] YES = {"\u05DE\u05D0\u05E9\u05E8", "\u05DE\u05D0\u05E9\u05E8\u05EA", "\u05DE\u05D0\u05E9\u05E8\u05D9\u05DD", "\u05DE\u05D0\u05D5\u05E9\u05E8", "\u05DE\u05D0\u05D5\u05E9\u05E8\u05EA", "\u05D0\u05D9\u05E9\u05D5\u05E8", "\u05DE\u05E7\u05D5\u05D1\u05DC", "\u05DE\u05E7\u05D5\u05D1\u05DC\u05EA", "\u05E1\u05D2\u05E8\u05E0\u05D5", "\u05E1\u05D2\u05D5\u05E8",
             "\u05DE\u05E1\u05DB\u05D9\u05DD", "\u05DE\u05E1\u05DB\u05D9\u05DE\u05D4", "\u05DE\u05E1\u05DB\u05D9\u05DE\u05D9\u05DD", "\u05E0\u05E9\u05DE\u05E2 \u05D8\u05D5\u05D1", "\u05E0\u05E9\u05DE\u05E2 \u05DE\u05E6\u05D5\u05D9\u05DF", "\u05E0\u05E9\u05DE\u05E2 \u05DE\u05E6\u05D5\u05D9\u05D9\u05DF", "\u05D0\u05E4\u05E9\u05E8 \u05DC\u05D4\u05EA\u05E7\u05D3\u05DD", "\u05D1\u05D5\u05D0 \u05E0\u05EA\u05E7\u05D3\u05DD", "\u05D1\u05D5\u05D0\u05D5 \u05E0\u05EA\u05E7\u05D3\u05DD",
             "\u05EA\u05EA\u05E7\u05D3\u05DD", "\u05EA\u05EA\u05E7\u05D3\u05DE\u05D5", "\u05DE\u05EA\u05E7\u05D3\u05DE\u05D9\u05DD", "\u05D9\u05D0\u05DC\u05DC\u05D4", "\u05D0\u05D9\u05DF \u05D1\u05E2\u05D9\u05D4", "\u05D1\u05E1\u05D3\u05E8 \u05D2\u05DE\u05D5\u05E8", "\u05D4\u05D5\u05DC\u05DA \u05E2\u05DC \u05D6\u05D4", "\u05D4\u05D5\u05DC\u05DB\u05D9\u05DD \u05E2\u05DC \u05D6\u05D4", "approve", "accept", "agreed",
-            "\u05D0\u05D5\u05E7\u05D9\u05D9", "\u05D0\u05D5\u05E7\u05D9", "\u05E1\u05D1\u05D1\u05D4", "\uD83D\uDC4D", "\u2705", "\uD83D\uDC4C", "\uD83D\uDE4F", "\uD83D\uDCAF", "\u2714", "\u2764", "\u2665", "\uD83D\uDE0D", "\uD83E\uDD70", "\uD83D\uDC4F", "\uD83E\uDD1D", "\uD83D\uDCAA", "\uD83D\uDE4C", "\uD83D\uDE0A", "\uD83D\uDE00", "\uD83D\uDE03", "\uD83C\uDD97"};
+            "\u05D0\u05D5\u05E7\u05D9\u05D9", "\u05D0\u05D5\u05E7\u05D9", "\u05E1\u05D1\u05D1\u05D4", "\uD83D\uDC4D", "\u2705", "\uD83D\uDC4C", "\uD83D\uDE4F", "\uD83D\uDCAF", "\u2714", "\u2764", "\u2665", "\uD83D\uDE0D", "\uD83E\uDD70", "\uD83D\uDC4F", "\uD83E\uDD1D", "\uD83D\uDCAA", "\uD83D\uDE4C", "\uD83D\uDE0A", "\uD83D\uDE00", "\uD83D\uDE03", "\uD83C\uDD97", "approved", "i approve", "accepted"};
     private static final String[] NO = {"\u05DC\u05D0 \u05DE\u05D0\u05E9\u05E8", "\u05DC\u05D0 \u05DE\u05D0\u05E9\u05E8\u05EA", "\u05DC\u05D0 \u05DE\u05D0\u05E9\u05E8\u05D9\u05DD", "\u05DC\u05D0 \u05DE\u05E7\u05D5\u05D1\u05DC", "\u05DC\u05D0 \u05DE\u05E2\u05D5\u05E0\u05D9\u05D9\u05DF", "\u05DC\u05D0 \u05DE\u05E2\u05D5\u05E0\u05D9\u05D9\u05E0\u05EA", "\u05DC\u05D0 \u05DE\u05E2\u05D5\u05E0\u05D9\u05D9\u05E0\u05D9\u05DD",
             "\u05DC\u05D0 \u05DE\u05EA\u05D0\u05D9\u05DD", "\u05DC\u05D0 \u05DE\u05EA\u05D0\u05D9\u05DE\u05D4", "\u05DC\u05D0 \u05E8\u05DC\u05D5\u05D5\u05E0\u05D8\u05D9", "\u05DC\u05D0 \u05EA\u05D5\u05D3\u05D4", "\u05DC\u05D0, \u05EA\u05D5\u05D3\u05D4", "\u05DC\u05D0 \u05E6\u05E8\u05D9\u05DA", "\u05DC\u05D0 \u05E0\u05D7\u05D5\u05E5", "\u05D9\u05E7\u05E8 \u05DE\u05D3\u05D9", "\u05D9\u05E7\u05E8 \u05DC\u05D9", "\u05D9\u05E7\u05E8 \u05DE\u05D9\u05D3\u05D9",
             "\u05DC\u05D0 \u05D7\u05D5\u05E9\u05D1", "\u05DC\u05D0 \u05D7\u05D5\u05E9\u05D1\u05EA", "\u05DC\u05D0 \u05D7\u05D5\u05E9\u05D1\u05D9\u05DD", "\u05DC\u05D0 \u05E8\u05D5\u05E6\u05D4", "\u05DC\u05D0 \u05E8\u05D5\u05E6\u05D9\u05DD", "\u05D0\u05D9\u05DF \u05E6\u05D5\u05E8\u05DA", "\u05DC\u05D0 \u05DB\u05E8\u05D2\u05E2", "\u05DB\u05E8\u05D2\u05E2 \u05DC\u05D0", "\u05DC\u05D0 \u05E2\u05DB\u05E9\u05D9\u05D5", "\u05E2\u05DB\u05E9\u05D9\u05D5 \u05DC\u05D0", "\u05DC\u05D0 \u05D1\u05E9\u05DC\u05D1 \u05D6\u05D4", "\u05DC\u05D0 \u05D1\u05D9\u05E0\u05EA\u05D9\u05D9\u05DD", "\u05D1\u05D9\u05E0\u05EA\u05D9\u05D9\u05DD \u05DC\u05D0", "\u05E2\u05D3\u05D9\u05D9\u05DF \u05DC\u05D0", "\u05DC\u05D0 \u05E0\u05EA\u05E7\u05D3\u05DD", "\u05DC\u05D0 \u05DE\u05EA\u05E7\u05D3\u05DD", "\u05DC\u05D0 \u05DE\u05EA\u05E7\u05D3\u05DE\u05EA", "\u05DC\u05D0 \u05DE\u05EA\u05E7\u05D3\u05DE\u05D9\u05DD", "\u05DE\u05E9\u05D4\u05D4", "\u05DE\u05E9\u05D4\u05D9\u05DD", "\u05DC\u05D4\u05E9\u05D4\u05D5\u05EA", "\u05E0\u05E9\u05D4\u05D4", "\u05DE\u05E7\u05E4\u05D9\u05D0", "\u05DE\u05E7\u05E4\u05D9\u05D0\u05D4", "\u05DE\u05E7\u05E4\u05D9\u05D0\u05D9\u05DD", "\u05DC\u05D4\u05E7\u05E4\u05D9\u05D0", "\u05E0\u05E7\u05E4\u05D9\u05D0", "\u05E2\u05D5\u05E6\u05E8", "\u05E2\u05D5\u05E6\u05E8\u05EA", "\u05E2\u05D5\u05E6\u05E8\u05D9\u05DD", "\u05E0\u05E2\u05E6\u05D5\u05E8", "\u05E0\u05D3\u05D7\u05D4 \u05D0\u05EA", "\u05E0\u05D3\u05D7\u05D4 \u05DC\u05D1\u05D9\u05E0\u05EA\u05D9\u05D9\u05DD", "\u05E0\u05D7\u05DB\u05D4 \u05E2\u05DD", "\u05DE\u05D7\u05DB\u05D4 \u05E2\u05DD", "\u05DC\u05D0 \u05E0\u05D5\u05DB\u05DC", "\u05DC\u05D0 \u05D9\u05DB\u05D5\u05DC", "\u05DC\u05D0 \u05D9\u05DB\u05D5\u05DC\u05D4", "\u05DC\u05D0 \u05D9\u05DB\u05D5\u05DC\u05D9\u05DD", "\u05DC\u05D0 \u05D0\u05D5\u05DB\u05DC", "\u05E0\u05D5\u05D5\u05EA\u05E8", "\u05DE\u05D5\u05D5\u05EA\u05E8", "\u05DE\u05D5\u05D5\u05EA\u05E8\u05EA", "\u05DE\u05D5\u05D5\u05EA\u05E8\u05D9\u05DD", "\u05DE\u05D1\u05D8\u05DC", "\u05DE\u05D1\u05D8\u05DC\u05EA", "\u05DE\u05D1\u05D8\u05DC\u05D9\u05DD", "\u05D1\u05D9\u05D8\u05D5\u05DC", "\u05D3\u05D5\u05D7\u05D4", "decline", "reject",
-            "\uD83D\uDC4E", "\u274C", "\u2716", "\uD83D\uDEAB", "\u26D4", "\uD83D\uDE21", "\uD83D\uDE20", "\uD83D\uDE45"};
+            "\uD83D\uDC4E", "\u274C", "\u2716", "\uD83D\uDEAB", "\u26D4", "\uD83D\uDE21", "\uD83D\uDE20", "\uD83D\uDE45", "declined", "not approved", "rejected"};
     /** Whole-message short answers (after removing punctuation). */
     private static final String[] YES_WORDS = {"\u05DB\u05DF", "\u05DB\u05DF \u05EA\u05D5\u05D3\u05D4", "\u05DB\u05DF \u05D1\u05D1\u05E7\u05E9\u05D4", "\u05D1\u05E1\u05D3\u05E8", "\u05D8\u05D5\u05D1", "\u05D9\u05D5\u05E4\u05D9", "\u05DE\u05E2\u05D5\u05DC\u05D4", "\u05DE\u05E6\u05D5\u05D9\u05DF", "\u05DE\u05E6\u05D5\u05D9\u05D9\u05DF", "ok", "okay", "yes", "\u05E7\u05D3\u05D9\u05DE\u05D4", "\u05E1\u05D2\u05D5\u05E8", "\u05D1\u05D8\u05D7", "\u05D1\u05E8\u05D5\u05E8", "\u05D1\u05D4\u05D7\u05DC\u05D8", "\u05EA\u05D5\u05D3\u05D4 \u05DB\u05DF", "\u05DE\u05E2\u05D5\u05DC\u05D4 \u05EA\u05D5\u05D3\u05D4", "\u05D9\u05D5\u05E4\u05D9 \u05EA\u05D5\u05D3\u05D4", "\u05D1\u05E1\u05D3\u05E8 \u05EA\u05D5\u05D3\u05D4", "\u05D8\u05D5\u05D1 \u05EA\u05D5\u05D3\u05D4", "\u05DE\u05E6\u05D5\u05D9\u05DF \u05EA\u05D5\u05D3\u05D4", "\u05DE\u05E6\u05D5\u05D9\u05D9\u05DF \u05EA\u05D5\u05D3\u05D4", "\u05E1\u05D1\u05D1\u05D4 \u05EA\u05D5\u05D3\u05D4"};
     private static final String[] NO_WORDS = {"\u05DC\u05D0", "no", "\u05DC\u05D0 \u05DB\u05E8\u05D2\u05E2", "\u05DC\u05D0 \u05E2\u05DB\u05E9\u05D9\u05D5", "\u05E4\u05D7\u05D5\u05EA", "\u05E2\u05D3\u05D9\u05D9\u05DF \u05DC\u05D0"};
-    private static final Pattern QUOTE_NO = Pattern.compile("\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8\\s*(?:\u05DE\u05E1['\u05F3]?\\s*)?(\\d+)");
+    private static final Pattern QUOTE_NO = Pattern.compile("(?i)(?:\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8|quote)\\s*(?:\u05DE\u05E1['\u05F3]?\\s*|no\\.?\\s*)?#?\\s*(\\d+)");
 
     private QuoteApprovals() { }
 
@@ -41,7 +41,7 @@ final class QuoteApprovals {
     static int intent(String text) {
         String t = norm(text).replaceAll("[\uFE0F\u200D]", "").replaceAll("[\\x{1F3FB}-\\x{1F3FF}]", "");
         if (t.isEmpty()) return 0;
-        // WhatsApp reaction ("\u05D4\u05D2\u05D9\u05D1/\u05D4 \uD83D\uDC4D \u05DC..."): judge only the emoji, not the quoted message.
+        // WhatsApp reaction (T.t("\u05D4\u05D2\u05D9\u05D1/\u05D4 \uD83D\uDC4D \u05DC...")): judge only the emoji, not the quoted message.
         if (t.contains("\u05D4\u05D2\u05D9\u05D1") || t.contains("reacted")) {
             int q = indexOfAny(t, "\"", "\u201C", "\u201E", ":", "\u00AB");
             t = q > 0 ? t.substring(0, q) : t;
@@ -55,7 +55,7 @@ final class QuoteApprovals {
         if (t.contains("\u05D0\u05D9\u05DF \u05D1\u05E2\u05D9\u05D4") || t.contains("\u05DC\u05D0 \u05D1\u05E2\u05D9\u05D4")) return 1;
         for (String n : NO) if (t.contains(n)) return -1;
         for (String y : YES) if (t.contains(y)) return 1;
-        // Short reply opening with a clear yes/no ("\u05DB\u05DF, \u05EA\u05EA\u05D7\u05D9\u05DC", "\u05DC\u05D0, \u05EA\u05D5\u05D3\u05D4 \u05E8\u05D1\u05D4").
+        // Short reply opening with a clear yes/no (T.t("\u05DB\u05DF, \u05EA\u05EA\u05D7\u05D9\u05DC"), T.t("\u05DC\u05D0, \u05EA\u05D5\u05D3\u05D4 \u05E8\u05D1\u05D4")).
         if (plain.length() <= 40) {
             if (plain.startsWith("\u05DB\u05DF ") || plain.startsWith("yes ")) return 1;
             if (plain.startsWith("\u05DC\u05D0 ") || plain.startsWith("no ")) return -1;
@@ -122,12 +122,12 @@ final class QuoteApprovals {
         QuoteDb.Quote q = findQuote(c, name, phone, null, 0);
         if (q == null) {
             // Diagnostic for the log: an approval/decline word arrived but no open quote matched this sender.
-            return "\u05D6\u05D5\u05D4\u05EA\u05D4 " + (yes > 0 ? "\u05D0\u05D9\u05E9\u05D5\u05E8" : "\u05D3\u05D7\u05D9\u05D9\u05D4")
-                    + " \u05DE-" + name + (phone != null ? " (" + phone + ")" : "")
-                    + ", \u05D0\u05D1\u05DC \u05D0\u05D9\u05DF \u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 \u05E4\u05EA\u05D5\u05D7\u05D4 \u05E9\u05DE\u05EA\u05D0\u05D9\u05DE\u05D4 \u05DC\u05E9\u05D5\u05DC\u05D7";
+            return T.t("\u05D6\u05D5\u05D4\u05EA\u05D4 ") + (yes > 0 ? T.t("\u05D0\u05D9\u05E9\u05D5\u05E8") : T.t("\u05D3\u05D7\u05D9\u05D9\u05D4"))
+                    + T.t(" \u05DE-") + name + (phone != null ? " (" + phone + ")" : "")
+                    + T.t(", \u05D0\u05D1\u05DC \u05D0\u05D9\u05DF \u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 \u05E4\u05EA\u05D5\u05D7\u05D4 \u05E9\u05DE\u05EA\u05D0\u05D9\u05DE\u05D4 \u05DC\u05E9\u05D5\u05DC\u05D7");
         }
-        apply(c, q, yes, "\u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4: " + text.trim());
-        return "\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 " + q.id + " \u05E2\u05D5\u05D3\u05DB\u05E0\u05D4: " + (yes > 0 ? "\u05D0\u05D5\u05E9\u05E8\u05D4" : "\u05E0\u05D3\u05D7\u05EA\u05D4");
+        apply(c, q, yes, T.t("\u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4: ") + text.trim());
+        return T.t("\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 ") + q.id + T.t(" \u05E2\u05D5\u05D3\u05DB\u05E0\u05D4: ") + (yes > 0 ? T.t("\u05D0\u05D5\u05E9\u05E8\u05D4") : T.t("\u05E0\u05D3\u05D7\u05EA\u05D4"));
     }
 
     /** Email notification (Gmail / Samsung Email / Outlook) replying to a quote. Returns a log line, or null if unrelated. */
@@ -158,12 +158,12 @@ final class QuoteApprovals {
             said = head;
             break; // only the first line of the reply counts
         }
-        if (yes == 0) return "\u05DE\u05D9\u05D9\u05DC \u05E2\u05DC \u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8" + (id > 0 ? " " + id : "") + " \u05DE-" + sender + ": \u05DC\u05D0 \u05D6\u05D5\u05D4\u05D4 \u05D0\u05D9\u05E9\u05D5\u05E8/\u05D3\u05D7\u05D9\u05D9\u05D4 (" + cut(said) + ")";
+        if (yes == 0) return T.t("\u05DE\u05D9\u05D9\u05DC \u05E2\u05DC \u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8") + (id > 0 ? " " + id : "") + T.t(" \u05DE-") + sender + T.t(": \u05DC\u05D0 \u05D6\u05D5\u05D4\u05D4 \u05D0\u05D9\u05E9\u05D5\u05E8/\u05D3\u05D7\u05D9\u05D9\u05D4 (") + cut(said) + ")";
         QuoteDb.Quote q = findQuote(c, sender, null, sender, id);
-        if (q == null) return "\u05D6\u05D5\u05D4\u05D4 " + (yes > 0 ? "\u05D0\u05D9\u05E9\u05D5\u05E8" : "\u05D3\u05D7\u05D9\u05D9\u05D4") + " \u05D1\u05DE\u05D9\u05D9\u05DC \u05DE-" + sender
-                + (id > 0 ? " \u05DC\u05D4\u05E6\u05E2\u05D4 " + id + ", \u05D0\u05D1\u05DC \u05D4\u05D9\u05D0 \u05DC\u05D0 \u05D1\u05DE\u05E6\u05D1 \u05E0\u05E9\u05DC\u05D7\u05D4/\u05D8\u05D9\u05D5\u05D8\u05D4" : ", \u05D0\u05D1\u05DC \u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4 \u05D4\u05E6\u05E2\u05D4 \u05E4\u05EA\u05D5\u05D7\u05D4 (\u05D0\u05D9\u05DF \u05DE\u05E1\u05E4\u05E8 \u05D4\u05E6\u05E2\u05D4 \u05D1\u05E0\u05D5\u05E9\u05D0)");
-        apply(c, q, yes, "\u05D1\u05DE\u05D9\u05D9\u05DC: " + said);
-        return "\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 " + q.id + " \u05E2\u05D5\u05D3\u05DB\u05E0\u05D4 \u05DE\u05D4\u05DE\u05D9\u05D9\u05DC: " + (yes > 0 ? "\u05D0\u05D5\u05E9\u05E8\u05D4" : "\u05E0\u05D3\u05D7\u05EA\u05D4");
+        if (q == null) return T.t("\u05D6\u05D5\u05D4\u05D4 ") + (yes > 0 ? T.t("\u05D0\u05D9\u05E9\u05D5\u05E8") : T.t("\u05D3\u05D7\u05D9\u05D9\u05D4")) + T.t(" \u05D1\u05DE\u05D9\u05D9\u05DC \u05DE-") + sender
+                + (id > 0 ? T.t(" \u05DC\u05D4\u05E6\u05E2\u05D4 ") + id + T.t(", \u05D0\u05D1\u05DC \u05D4\u05D9\u05D0 \u05DC\u05D0 \u05D1\u05DE\u05E6\u05D1 \u05E0\u05E9\u05DC\u05D7\u05D4/\u05D8\u05D9\u05D5\u05D8\u05D4") : T.t(", \u05D0\u05D1\u05DC \u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4 \u05D4\u05E6\u05E2\u05D4 \u05E4\u05EA\u05D5\u05D7\u05D4 (\u05D0\u05D9\u05DF \u05DE\u05E1\u05E4\u05E8 \u05D4\u05E6\u05E2\u05D4 \u05D1\u05E0\u05D5\u05E9\u05D0)"));
+        apply(c, q, yes, T.t("\u05D1\u05DE\u05D9\u05D9\u05DC: ") + said);
+        return T.t("\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 ") + q.id + T.t(" \u05E2\u05D5\u05D3\u05DB\u05E0\u05D4 \u05DE\u05D4\u05DE\u05D9\u05D9\u05DC: ") + (yes > 0 ? T.t("\u05D0\u05D5\u05E9\u05E8\u05D4") : T.t("\u05E0\u05D3\u05D7\u05EA\u05D4"));
     }
 
     private static String str(CharSequence cs) {
@@ -198,7 +198,7 @@ final class QuoteApprovals {
         setStatus(c, q.id, status, false);
         recordReply(c, q.id, status, said);
         NotificationManager nm = c.getSystemService(NotificationManager.class);
-        nm.createNotificationChannel(new NotificationChannel("quote_replies", "\u05EA\u05E9\u05D5\u05D1\u05D5\u05EA \u05DC\u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8",
+        nm.createNotificationChannel(new NotificationChannel("quote_replies", T.t("\u05EA\u05E9\u05D5\u05D1\u05D5\u05EA \u05DC\u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8"),
                 NotificationManager.IMPORTANCE_HIGH));
         int nid = 400000 + (int) q.id;
         int flags = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
@@ -210,17 +210,17 @@ final class QuoteApprovals {
         PendingIntent pOpen = PendingIntent.getActivity(c, nid, open, flags);
         Notification.Builder nb = new Notification.Builder(c, "quote_replies")
                 .setSmallIcon(android.R.drawable.ic_menu_info_details)
-                .setContentTitle((yes > 0 ? "\u2705 " : "\u274C ") + "\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 " + q.id + " \u05E1\u05D5\u05DE\u05E0\u05D4 \u05DB"
+                .setContentTitle((yes > 0 ? "\u2705 " : "\u274C ") + T.t("\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 ") + q.id + T.t(" \u05E1\u05D5\u05DE\u05E0\u05D4 \u05DB")
                         + QuoteDb.statusHe(status) + " - " + q.clientName)
                 .setContentText(said)
-                .setStyle(new Notification.BigTextStyle().bigText(said + "\n\u05E1\u05D4\"\u05DB: " + QuoteDb.money(q.total())))
+                .setStyle(new Notification.BigTextStyle().bigText(said + T.t("\n\u05E1\u05D4\"\u05DB: ") + QuoteDb.money(q.total())))
                 .setContentIntent(pOpen)
-                .addAction(new Notification.Action.Builder(null, "\u21A9 \u05D1\u05D8\u05DC (\u05D4\u05D7\u05D6\u05E8 \u05DC" + QuoteDb.statusHe(prev) + ")", pUndo).build())
-                .addAction(new Notification.Action.Builder(null, "\u05E4\u05EA\u05D7 \u05D4\u05E6\u05E2\u05D4", pOpen).build());
+                .addAction(new Notification.Action.Builder(null, T.t("\u21A9 \u05D1\u05D8\u05DC (\u05D4\u05D7\u05D6\u05E8 \u05DC") + QuoteDb.statusHe(prev) + ")", pUndo).build())
+                .addAction(new Notification.Action.Builder(null, T.t("\u05E4\u05EA\u05D7 \u05D4\u05E6\u05E2\u05D4"), pOpen).build());
         if (yes > 0) {
             Intent mk = new Intent(c, QuoteActivity.class).putExtra(QuoteActivity.EXTRA_QUOTE, q.id)
                     .putExtra(QuoteActivity.EXTRA_MAKE_TICKET, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            nb.addAction(new Notification.Action.Builder(null, "\uD83D\uDEE0\uFE0F \u05E6\u05D5\u05E8 \u05DB\u05E8\u05D8\u05D9\u05E1 \u05E9\u05D9\u05E8\u05D5\u05EA", PendingIntent.getActivity(c, nid + 1, mk, flags)).build());
+            nb.addAction(new Notification.Action.Builder(null, T.t("\uD83D\uDEE0\uFE0F \u05E6\u05D5\u05E8 \u05DB\u05E8\u05D8\u05D9\u05E1 \u05E9\u05D9\u05E8\u05D5\u05EA"), PendingIntent.getActivity(c, nid + 1, mk, flags)).build());
         }
         nm.notify(nid, nb.setAutoCancel(true).build());
     }
@@ -230,7 +230,7 @@ final class QuoteApprovals {
         QuoteDb.Quote q = QuoteDb.get(c).load(id);
         if (q == null || status.equals(q.status)) return;
         setStatus(c, id, status, false);
-        recordReply(c, id, status, "\uD83D\uDD17 " + (said == null || said.isEmpty() ? (status.equals("Approved") ? "\u05D0\u05D5\u05E9\u05E8 \u05D1\u05E7\u05D9\u05E9\u05D5\u05E8" : "\u05E0\u05D3\u05D7\u05D4 \u05D1\u05E7\u05D9\u05E9\u05D5\u05E8") : said));
+        recordReply(c, id, status, "\uD83D\uDD17 " + (said == null || said.isEmpty() ? (status.equals("Approved") ? T.t("\u05D0\u05D5\u05E9\u05E8 \u05D1\u05E7\u05D9\u05E9\u05D5\u05E8") : T.t("\u05E0\u05D3\u05D7\u05D4 \u05D1\u05E7\u05D9\u05E9\u05D5\u05E8")) : said));
     }
 
     static final String PREFS_REPLIES = "quote_replies";
@@ -258,7 +258,7 @@ final class QuoteApprovals {
 
     private static void offer(Context c, QuoteDb.Quote q, int yes, String said) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
-        nm.createNotificationChannel(new NotificationChannel("quote_replies", "\u05EA\u05E9\u05D5\u05D1\u05D5\u05EA \u05DC\u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8",
+        nm.createNotificationChannel(new NotificationChannel("quote_replies", T.t("\u05EA\u05E9\u05D5\u05D1\u05D5\u05EA \u05DC\u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8"),
                 NotificationManager.IMPORTANCE_HIGH));
         int nid = 400000 + (int) q.id;
         int flags = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
@@ -270,13 +270,13 @@ final class QuoteApprovals {
         PendingIntent pOpen = PendingIntent.getActivity(c, nid, open, flags);
         Notification n = new Notification.Builder(c, "quote_replies")
                 .setSmallIcon(android.R.drawable.ic_menu_info_details)
-                .setContentTitle((yes > 0 ? "\u2705 " : "\u274C ") + q.clientName + (yes > 0 ? " \u05D0\u05D9\u05E9\u05E8/\u05D4" : " \u05D3\u05D7\u05D4/\u05EA\u05D4")
-                        + " \u05D0\u05EA \u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 " + q.id + "?")
+                .setContentTitle((yes > 0 ? "\u2705 " : "\u274C ") + q.clientName + (yes > 0 ? T.t(" \u05D0\u05D9\u05E9\u05E8/\u05D4") : T.t(" \u05D3\u05D7\u05D4/\u05EA\u05D4"))
+                        + T.t(" \u05D0\u05EA \u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 ") + q.id + "?")
                 .setContentText(said)
-                .setStyle(new Notification.BigTextStyle().bigText(said + "\n\u05E1\u05D4\"\u05DB: " + QuoteDb.money(q.total())))
+                .setStyle(new Notification.BigTextStyle().bigText(said + T.t("\n\u05E1\u05D4\"\u05DB: ") + QuoteDb.money(q.total())))
                 .setContentIntent(pOpen)
-                .addAction(new Notification.Action.Builder(null, yes > 0 ? "\u2705 \u05E1\u05DE\u05DF \u05DB\u05D0\u05D5\u05E9\u05E8\u05D4" : "\u274C \u05E1\u05DE\u05DF \u05DB\u05E0\u05D3\u05D7\u05EA\u05D4", pSet).build())
-                .addAction(new Notification.Action.Builder(null, "\u05E4\u05EA\u05D7 \u05D4\u05E6\u05E2\u05D4", pOpen).build())
+                .addAction(new Notification.Action.Builder(null, yes > 0 ? T.t("\u2705 \u05E1\u05DE\u05DF \u05DB\u05D0\u05D5\u05E9\u05E8\u05D4") : T.t("\u274C \u05E1\u05DE\u05DF \u05DB\u05E0\u05D3\u05D7\u05EA\u05D4"), pSet).build())
+                .addAction(new Notification.Action.Builder(null, T.t("\u05E4\u05EA\u05D7 \u05D4\u05E6\u05E2\u05D4"), pOpen).build())
                 .setAutoCancel(true)
                 .build();
         nm.notify(nid, n);
@@ -294,10 +294,10 @@ final class QuoteApprovals {
         q.status = status;
         db.save(q);
         QuoteActivity.cancelReminder(c, id);
-        if (q.ticketId > 0) TicketDb.get(c).addNote(q.ticketId, "\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 " + id + ": " + QuoteDb.statusHe(status)
-                + (manual ? "" : " (\u05DC\u05E4\u05D9 \u05EA\u05E9\u05D5\u05D1\u05EA \u05D4\u05DC\u05E7\u05D5\u05D7)"));
+        if (q.ticketId > 0) TicketDb.get(c).addNote(q.ticketId, T.t("\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 ") + id + ": " + QuoteDb.statusHe(status)
+                + (manual ? "" : T.t(" (\u05DC\u05E4\u05D9 \u05EA\u05E9\u05D5\u05D1\u05EA \u05D4\u05DC\u05E7\u05D5\u05D7)")));
         if (!manual) return;
         try { c.getSystemService(NotificationManager.class).cancel(400000 + (int) id); } catch (Exception ignored) { }
-        android.widget.Toast.makeText(c, "\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 " + id + ": " + QuoteDb.statusHe(status), android.widget.Toast.LENGTH_SHORT).show();
+        android.widget.Toast.makeText(c, T.t("\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 ") + id + ": " + QuoteDb.statusHe(status), android.widget.Toast.LENGTH_SHORT).show();
     }
 }

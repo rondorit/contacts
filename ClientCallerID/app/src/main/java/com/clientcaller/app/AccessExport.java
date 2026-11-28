@@ -40,7 +40,7 @@ public final class AccessExport {
     }
 
     /**
-     * @param keyCol  column that identifies a record (e.g. "\u05DE\u05D6\u05D4\u05D4"); if null/missing, nameCol is used
+     * @param keyCol  column that identifies a record (e.g. T.t("\u05DE\u05D6\u05D4\u05D4")); if null/missing, nameCol is used
      * @param changed rows (values in the order of headers) to update or add
      * @param deleted key values of records to delete
      */
@@ -51,9 +51,9 @@ public final class AccessExport {
             db.setDateTimeType(DateTimeType.DATE);
             db.setEvaluateExpressions(false);
             Table t = db.getTable(tableName);
-            if (t == null) throw new IOException("\u05D4\u05D8\u05D1\u05DC\u05D4 \u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4: " + tableName);
+            if (t == null) throw new IOException(T.t("\u05D4\u05D8\u05D1\u05DC\u05D4 \u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4: ") + tableName);
             String key = keyCol != null && hasColumn(t, keyCol) && headers.contains(keyCol) ? keyCol : nameCol;
-            if (key == null || !hasColumn(t, key)) throw new IOException("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4 \u05E2\u05DE\u05D5\u05D3\u05D4 \u05DC\u05D6\u05D9\u05D4\u05D5\u05D9 \u05E8\u05E9\u05D5\u05DE\u05D5\u05EA");
+            if (key == null || !hasColumn(t, key)) throw new IOException(T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4 \u05E2\u05DE\u05D5\u05D3\u05D4 \u05DC\u05D6\u05D9\u05D4\u05D5\u05D9 \u05E8\u05E9\u05D5\u05DE\u05D5\u05EA"));
             int keyIdx = headers.indexOf(key);
 
             // Index existing records by key.
@@ -78,7 +78,7 @@ public final class AccessExport {
                             existing.put(c.getName(), convert(c, nv));
                             diff = true;
                         } catch (Exception e) {
-                            res.warnings.add(c.getName() + ": \"" + nv + "\" \u05DC\u05D0 \u05E0\u05E9\u05DE\u05E8 (\u05E1\u05D5\u05D2 \u05E9\u05D3\u05D4 \u05DC\u05D0 \u05DE\u05EA\u05D0\u05D9\u05DD)");
+                            res.warnings.add(c.getName() + ": \"" + nv + T.t("\" \u05DC\u05D0 \u05E0\u05E9\u05DE\u05E8 (\u05E1\u05D5\u05D2 \u05E9\u05D3\u05D4 \u05DC\u05D0 \u05DE\u05EA\u05D0\u05D9\u05DD)"));
                         }
                     }
                     if (diff) {
@@ -96,7 +96,7 @@ public final class AccessExport {
                             Object o = convert(c, nv);
                             if (o != null) m.put(c.getName(), o);
                         } catch (Exception e) {
-                            res.warnings.add(c.getName() + ": \"" + nv + "\" \u05DC\u05D0 \u05E0\u05E9\u05DE\u05E8 (\u05E1\u05D5\u05D2 \u05E9\u05D3\u05D4 \u05DC\u05D0 \u05DE\u05EA\u05D0\u05D9\u05DD)");
+                            res.warnings.add(c.getName() + ": \"" + nv + T.t("\" \u05DC\u05D0 \u05E0\u05E9\u05DE\u05E8 (\u05E1\u05D5\u05D2 \u05E9\u05D3\u05D4 \u05DC\u05D0 \u05DE\u05EA\u05D0\u05D9\u05DD)"));
                         }
                     }
                     t.addRowFromMap(m);

@@ -49,7 +49,7 @@ public class DetailActivity extends Activity {
         head.addView(name);
         int pc = plotColumn(s);
         String plotVal = pc >= 0 ? row.get(pc).trim() : "";
-        String sub = (phone1.isEmpty() ? "" : "\uD83D\uDCDE " + phone1) + (plotVal.isEmpty() ? "" : "    \uD83C\uDFD8\uFE0F \u05D7\u05DC\u05E7\u05D4 " + plotVal);
+        String sub = (phone1.isEmpty() ? "" : "\uD83D\uDCDE " + phone1) + (plotVal.isEmpty() ? "" : T.t("    \uD83C\uDFD8\uFE0F \u05D7\u05DC\u05E7\u05D4 ") + plotVal);
         if (!sub.isEmpty()) head.addView(Theme.body(this, sub, Theme.TEXT_SECONDARY));
         box.addView(head, Ui.cardParams(this));
 
@@ -61,20 +61,20 @@ public class DetailActivity extends Activity {
         final String email1 = mail;
         int same = pc >= 0 ? samePlot(s, r, pc).size() : 0;
         List<View> acts = new java.util.ArrayList<>();
-        acts.add(dim(Ui.tile(this, "\uD83D\uDCDE", "\u05D4\u05EA\u05E7\u05E9\u05E8", "", 0,
+        acts.add(dim(Ui.tile(this, "\uD83D\uDCDE", T.t("\u05D4\u05EA\u05E7\u05E9\u05E8"), "", 0,
                 v -> open(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(phone1))))), phone1.isEmpty()));
-        acts.add(dim(Ui.tile(this, "\uD83D\uDCAC", "\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4", "", 0,
+        acts.add(dim(Ui.tile(this, "\uD83D\uDCAC", T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), "", 0,
                 v -> open(new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + whatsAppNumber(phone1))))), phone1.isEmpty()));
-        acts.add(dim(Ui.tile(this, "\u2709\uFE0F", "\u05DE\u05D9\u05D9\u05DC", email1.isEmpty() ? "\u05D0\u05D9\u05DF \u05DB\u05EA\u05D5\u05D1\u05EA" : "", Ui.MUTED,
+        acts.add(dim(Ui.tile(this, "\u2709\uFE0F", T.t("\u05DE\u05D9\u05D9\u05DC"), email1.isEmpty() ? T.t("\u05D0\u05D9\u05DF \u05DB\u05EA\u05D5\u05D1\u05EA") : "", Ui.MUTED,
                 v -> open(new Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:" + email1)))), email1.isEmpty()));
-        acts.add(Ui.tile(this, "\uD83D\uDCDD", "\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4", "", 0, v -> startActivity(new Intent(this, TicketActivity.class)
+        acts.add(Ui.tile(this, "\uD83D\uDCDD", T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4"), "", 0, v -> startActivity(new Intent(this, TicketActivity.class)
                 .putExtra(EXTRA_ROW, clientRow))));
-        acts.add(Ui.tile(this, "\uD83C\uDFD8\uFE0F", "\u05D1\u05D0\u05D5\u05EA\u05D4 \u05D7\u05DC\u05E7\u05D4", pc < 0 ? "" : plotVal.isEmpty() ? "\u05D0\u05D9\u05DF \u05D7\u05DC\u05E7\u05D4" : same + " \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA",
+        acts.add(Ui.tile(this, "\uD83C\uDFD8\uFE0F", T.t("\u05D1\u05D0\u05D5\u05EA\u05D4 \u05D7\u05DC\u05E7\u05D4"), pc < 0 ? "" : plotVal.isEmpty() ? T.t("\u05D0\u05D9\u05DF \u05D7\u05DC\u05E7\u05D4") : same + T.t(" \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA"),
                 Ui.MUTED, v -> showSamePlot(clientRow)));
         final String navAddr = Nav.address(this, s, r);
         final boolean navColSet = Nav.column(this, s) >= 0;
-        LinearLayout navTile = Ui.tile(this, "\uD83E\uDDED", "\u05E0\u05D9\u05D5\u05D5\u05D8",
-                !navColSet ? "\u05D1\u05D7\u05E8 \u05E2\u05DE\u05D5\u05D3\u05EA \u05DB\u05EA\u05D5\u05D1\u05EA" : navAddr.isEmpty() ? "\u05D0\u05D9\u05DF \u05DB\u05EA\u05D5\u05D1\u05EA" : "\u05DC\u05D7\u05D9\u05E6\u05D4 \u05D0\u05E8\u05D5\u05DB\u05D4: \u05E9\u05D9\u05E0\u05D5\u05D9", Ui.MUTED, v -> {
+        LinearLayout navTile = Ui.tile(this, "\uD83E\uDDED", T.t("\u05E0\u05D9\u05D5\u05D5\u05D8"),
+                !navColSet ? T.t("\u05D1\u05D7\u05E8 \u05E2\u05DE\u05D5\u05D3\u05EA \u05DB\u05EA\u05D5\u05D1\u05EA") : navAddr.isEmpty() ? T.t("\u05D0\u05D9\u05DF \u05DB\u05EA\u05D5\u05D1\u05EA") : T.t("\u05DC\u05D7\u05D9\u05E6\u05D4 \u05D0\u05E8\u05D5\u05DB\u05D4: \u05E9\u05D9\u05E0\u05D5\u05D9"), Ui.MUTED, v -> {
                     if (!navColSet) Nav.chooseColumn(this, this::recreate);
                     else Nav.choose(this, navAddr);
                 });
@@ -83,19 +83,19 @@ public class DetailActivity extends Activity {
             return true;
         });
         acts.add(navTile);
-        acts.add(Ui.tile(this, "\uD83D\uDCB0", "\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8", "", 0, v -> startActivity(new Intent(this, QuoteActivity.class)
+        acts.add(Ui.tile(this, "\uD83D\uDCB0", T.t("\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8"), "", 0, v -> startActivity(new Intent(this, QuoteActivity.class)
                 .putExtra(EXTRA_ROW, clientRow))));
-        acts.add(Ui.tile(this, "\u270F\uFE0F", "\u05E2\u05E8\u05D9\u05DB\u05D4", "", 0, v -> {
+        acts.add(Ui.tile(this, "\u270F\uFE0F", T.t("\u05E2\u05E8\u05D9\u05DB\u05D4"), "", 0, v -> {
             startActivity(new Intent(this, ClientEditActivity.class).putExtra(EXTRA_ROW, clientRow));
             finish();
         }));
         final String qrName = s.name(r), qrPhone = phone1;
-        acts.add(Ui.tile(this, "\uD83D\uDD33", "QR \u05DC\u05E7\u05E8\u05D9\u05D0\u05D4", "\u05DE\u05D3\u05D1\u05E7\u05D4 \u05DC\u05DC\u05E7\u05D5\u05D7", Ui.MUTED, v -> {
+        acts.add(Ui.tile(this, "\uD83D\uDD33", T.t("QR \u05DC\u05E7\u05E8\u05D9\u05D0\u05D4"), T.t("\u05DE\u05D3\u05D1\u05E7\u05D4 \u05DC\u05DC\u05E7\u05D5\u05D7"), Ui.MUTED, v -> {
             String url = Sync.clientLink(qrName, qrPhone);
-            if (url == null) { Toast.makeText(this, "\u05D3\u05D5\u05E8\u05E9 \u05D7\u05D9\u05D1\u05D5\u05E8 \u05DC\u05E2\u05E0\u05DF (\u2601\uFE0F \u05E2\u05E0\u05DF \u2013 \u05E6\u05D5\u05D5\u05EA)", Toast.LENGTH_LONG).show(); return; }
+            if (url == null) { Toast.makeText(this, T.t("\u05D3\u05D5\u05E8\u05E9 \u05D7\u05D9\u05D1\u05D5\u05E8 \u05DC\u05E2\u05E0\u05DF (\u2601\uFE0F \u05E2\u05E0\u05DF \u2013 \u05E6\u05D5\u05D5\u05EA)"), Toast.LENGTH_LONG).show(); return; }
             open(new Intent(Intent.ACTION_VIEW, Uri.parse(url + "&qr=1")));
         }));
-        acts.add(Ui.tile(this, "\uD83D\uDCCD", "\u05D1\u05E7\u05E9 \u05DE\u05D9\u05E7\u05D5\u05DD", "\u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4", Ui.MUTED, v -> Place.ask(this, qrName)));
+        acts.add(Ui.tile(this, "\uD83D\uDCCD", T.t("\u05D1\u05E7\u05E9 \u05DE\u05D9\u05E7\u05D5\u05DD"), T.t("\u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), Ui.MUTED, v -> Place.ask(this, qrName)));
         Ui.grid(this, box, acts, 3);
 
         placeBox = new LinearLayout(this);
@@ -116,7 +116,7 @@ public class DetailActivity extends Activity {
         box.addView(loanBox);
 
         // Details
-        box.addView(Ui.sectionTitle(this, "\u05E4\u05E8\u05D8\u05D9 \u05D4\u05DC\u05E7\u05D5\u05D7"));
+        box.addView(Ui.sectionTitle(this, T.t("\u05E4\u05E8\u05D8\u05D9 \u05D4\u05DC\u05E7\u05D5\u05D7")));
         LinearLayout details = Ui.card(this);
         boolean first = true;
         List<String> hidden = Data.hiddenColumns(this);
@@ -145,7 +145,7 @@ public class DetailActivity extends Activity {
                 wz.setOnClickListener(v -> Nav.waze(this, addr));
                 Button gm = new Button(this);
                 gm.setAllCaps(false);
-                gm.setText("\uD83D\uDDFA\uFE0F \u05DE\u05E4\u05D5\u05EA");
+                gm.setText(T.t("\uD83D\uDDFA\uFE0F \u05DE\u05E4\u05D5\u05EA"));
                 gm.setOnClickListener(v -> Nav.maps(this, addr));
                 navLine.addView(wz, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
                 navLine.addView(gm, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -160,7 +160,7 @@ public class DetailActivity extends Activity {
                     call.setOnClickListener(v -> open(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(number)))));
                     Button wa = new Button(this);
                     wa.setAllCaps(false);
-                    wa.setText("\uD83D\uDCAC \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4");
+                    wa.setText(T.t("\uD83D\uDCAC \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"));
                     wa.setOnClickListener(v -> open(new Intent(Intent.ACTION_VIEW,
                             Uri.parse("https://wa.me/" + whatsAppNumber(number)))));
                     line.addView(call, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 3f));
@@ -206,7 +206,7 @@ public class DetailActivity extends Activity {
 
     private static final String KEY_PLOT_COL = "plot_col";
 
-    /** The plot column: chosen by the user, or a column whose title contains "\u05D7\u05DC\u05E7\u05D4". */
+    /** The plot column: chosen by the user, or a column whose title contains T.t("\u05D7\u05DC\u05E7\u05D4"). */
     private int plotColumn(ClientStore s) {
         String saved = CallLogger.prefs(this).getString(KEY_PLOT_COL, "");
         if (!saved.isEmpty() && s.headers.indexOf(saved) >= 0) return s.headers.indexOf(saved);
@@ -235,12 +235,12 @@ public class DetailActivity extends Activity {
         }
         String val = s.rows.get(r).get(col).trim();
         if (val.isEmpty()) {
-            Toast.makeText(this, "\u05DC\u05DC\u05E7\u05D5\u05D7 \u05D6\u05D4 \u05D0\u05D9\u05DF \u05E2\u05E8\u05DA \u05D1\u05E2\u05DE\u05D5\u05D3\u05D4 " + s.headers.get(col), Toast.LENGTH_LONG).show();
+            Toast.makeText(this, T.t("\u05DC\u05DC\u05E7\u05D5\u05D7 \u05D6\u05D4 \u05D0\u05D9\u05DF \u05E2\u05E8\u05DA \u05D1\u05E2\u05DE\u05D5\u05D3\u05D4 ") + s.headers.get(col), Toast.LENGTH_LONG).show();
             return;
         }
         final List<Integer> list = samePlot(s, r, col);
         if (list.isEmpty()) {
-            Toast.makeText(this, "\u05D0\u05D9\u05DF \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u05E0\u05D5\u05E1\u05E4\u05D9\u05DD \u05D1\u05D7\u05DC\u05E7\u05D4 " + val, Toast.LENGTH_LONG).show();
+            Toast.makeText(this, T.t("\u05D0\u05D9\u05DF \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u05E0\u05D5\u05E1\u05E4\u05D9\u05DD \u05D1\u05D7\u05DC\u05E7\u05D4 ") + val, Toast.LENGTH_LONG).show();
             return;
         }
         String[] names = new String[list.size()];
@@ -249,31 +249,31 @@ public class DetailActivity extends Activity {
             names[i] = s.name(list.get(i)) + (ph.isEmpty() ? "" : "   " + ph);
         }
         new AlertDialog.Builder(this)
-                .setTitle("\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u05D1\u05D7\u05DC\u05E7\u05D4 " + val + " (" + list.size() + ")")
+                .setTitle(T.t("\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u05D1\u05D7\u05DC\u05E7\u05D4 ") + val + " (" + list.size() + ")")
                 .setItems(names, (d, w) -> startActivity(new Intent(this, DetailActivity.class)
                         .putExtra(EXTRA_ROW, list.get(w))))
-                .setNeutralButton("\u05E9\u05E0\u05D4 \u05E2\u05DE\u05D5\u05D3\u05EA \u05D7\u05DC\u05E7\u05D4", (d, w) -> choosePlotColumn(s, r))
-                .setPositiveButton("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC\u05DB\u05DC \u05D4\u05D7\u05DC\u05E7\u05D4", (d, w) -> {
+                .setNeutralButton(T.t("\u05E9\u05E0\u05D4 \u05E2\u05DE\u05D5\u05D3\u05EA \u05D7\u05DC\u05E7\u05D4"), (d, w) -> choosePlotColumn(s, r))
+                .setPositiveButton(T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC\u05DB\u05DC \u05D4\u05D7\u05DC\u05E7\u05D4"), (d, w) -> {
                     int[] arr = new int[list.size() + 1];
                     arr[0] = r;
                     for (int i = 0; i < list.size(); i++) arr[i + 1] = list.get(i);
                     startActivity(new Intent(this, GroupSendActivity.class)
                             .putExtra(GroupSendActivity.EXTRA_ROWS, arr)
-                            .putExtra(GroupSendActivity.EXTRA_TITLE, "\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC\u05D7\u05DC\u05E7\u05D4 " + val));
+                            .putExtra(GroupSendActivity.EXTRA_TITLE, T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC\u05D7\u05DC\u05E7\u05D4 ") + val));
                 })
-                .setNegativeButton("\u05E1\u05D2\u05D5\u05E8", null)
+                .setNegativeButton(T.t("\u05E1\u05D2\u05D5\u05E8"), null)
                 .show();
     }
 
     private void choosePlotColumn(final ClientStore s, final int r) {
         final String[] headers = s.headers.toArray(new String[0]);
         new AlertDialog.Builder(this)
-                .setTitle("\u05D1\u05D0\u05D9\u05D6\u05D5 \u05E2\u05DE\u05D5\u05D3\u05D4 \u05D1\u05D0\u05E7\u05E1\u05DC \u05E0\u05DE\u05E6\u05D0\u05EA \u05D4\u05D7\u05DC\u05E7\u05D4?")
+                .setTitle(T.t("\u05D1\u05D0\u05D9\u05D6\u05D5 \u05E2\u05DE\u05D5\u05D3\u05D4 \u05D1\u05D0\u05E7\u05E1\u05DC \u05E0\u05DE\u05E6\u05D0\u05EA \u05D4\u05D7\u05DC\u05E7\u05D4?"))
                 .setItems(headers, (d, w) -> {
                     CallLogger.prefs(this).edit().putString(KEY_PLOT_COL, headers[w]).apply();
                     showSamePlot(r);
                 })
-                .setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", null)
+                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null)
                 .show();
     }
 
@@ -324,18 +324,18 @@ public class DetailActivity extends Activity {
         if (row >= s.rows.size()) return;
         List<Followups.CalEvent> events = Followups.eventsFor(this, s.name(row));
         if (events.isEmpty()) return;
-        calBox.addView(Ui.sectionTitle(this, "\uD83D\uDCC5 \u05D0\u05D9\u05E8\u05D5\u05E2\u05D9\u05DD \u05D1\u05D9\u05D5\u05DE\u05DF (" + events.size() + ") - \u05DC\u05D7\u05E5 \u05DC\u05DE\u05D7\u05D9\u05E7\u05D4"));
+        calBox.addView(Ui.sectionTitle(this, T.t("\uD83D\uDCC5 \u05D0\u05D9\u05E8\u05D5\u05E2\u05D9\u05DD \u05D1\u05D9\u05D5\u05DE\u05DF (") + events.size() + T.t(") - \u05DC\u05D7\u05E5 \u05DC\u05DE\u05D7\u05D9\u05E7\u05D4")));
         for (final Followups.CalEvent e : events) {
             LinearLayout card = Ui.rowCard(this, e.title, TicketDb.fmt(e.start), "", 0, v -> new AlertDialog.Builder(this)
                     .setTitle(e.title)
                     .setMessage(TicketDb.fmt(e.start) + (e.description.isEmpty() ? "" : "\n\n" + e.description))
-                    .setPositiveButton("\u05DE\u05D7\u05E7 \u05DE\u05D4\u05D9\u05D5\u05DE\u05DF", (d, w) -> Auth.confirm(this, "\u05DE\u05D7\u05D9\u05E7\u05EA \u05D0\u05D9\u05E8\u05D5\u05E2 \u05DE\u05D4\u05D9\u05D5\u05DE\u05DF", () -> {
+                    .setPositiveButton(T.t("\u05DE\u05D7\u05E7 \u05DE\u05D4\u05D9\u05D5\u05DE\u05DF"), (d, w) -> Auth.confirm(this, T.t("\u05DE\u05D7\u05D9\u05E7\u05EA \u05D0\u05D9\u05E8\u05D5\u05E2 \u05DE\u05D4\u05D9\u05D5\u05DE\u05DF"), () -> {
                         if (Followups.deleteEvent(this, e.id)) {
-                            Toast.makeText(this, "\u05D4\u05D0\u05D9\u05E8\u05D5\u05E2 \u05E0\u05DE\u05D7\u05E7 \u05DE\u05D4\u05D9\u05D5\u05DE\u05DF", Toast.LENGTH_SHORT).show();
+                            Toast.makeText(this, T.t("\u05D4\u05D0\u05D9\u05E8\u05D5\u05E2 \u05E0\u05DE\u05D7\u05E7 \u05DE\u05D4\u05D9\u05D5\u05DE\u05DF"), Toast.LENGTH_SHORT).show();
                         }
                         refreshCalendar();
                     }))
-                    .setNegativeButton("\u05E1\u05D2\u05D5\u05E8", null)
+                    .setNegativeButton(T.t("\u05E1\u05D2\u05D5\u05E8"), null)
                     .show());
             calBox.addView(card, Ui.cardParams(this));
         }
@@ -349,10 +349,10 @@ public class DetailActivity extends Activity {
         if (row >= s.rows.size()) return;
         List<TicketDb.Sent> list = TicketDb.get(this).sentForClient(s.name(row), s.keysForRow(row));
         if (list.isEmpty()) return;
-        sentBox.addView(Ui.sectionTitle(this, "\uD83D\uDCE8 \u05DE\u05D9\u05D9\u05DC\u05D9\u05DD \u05E9\u05E0\u05E9\u05DC\u05D7\u05D5 (" + list.size() + ")"));
+        sentBox.addView(Ui.sectionTitle(this, T.t("\uD83D\uDCE8 \u05DE\u05D9\u05D9\u05DC\u05D9\u05DD \u05E9\u05E0\u05E9\u05DC\u05D7\u05D5 (") + list.size() + ")"));
         for (final TicketDb.Sent m : list) {
-            String sub = TicketDb.fmt(m.time) + "  \u2022  \u05D0\u05DC: " + m.to + (m.cc.isEmpty() ? "" : "\n\u05D4\u05E2\u05EA\u05E7 \u05DC\u05DC\u05E7\u05D5\u05D7: " + m.cc);
-            sentBox.addView(Ui.rowCard(this, m.subject, sub, m.cc.isEmpty() ? "" : "\u05D4\u05E2\u05EA\u05E7 \u05DC\u05DC\u05E7\u05D5\u05D7", Ui.GREEN,
+            String sub = TicketDb.fmt(m.time) + T.t("  \u2022  \u05D0\u05DC: ") + m.to + (m.cc.isEmpty() ? "" : T.t("\n\u05D4\u05E2\u05EA\u05E7 \u05DC\u05DC\u05E7\u05D5\u05D7: ") + m.cc);
+            sentBox.addView(Ui.rowCard(this, m.subject, sub, m.cc.isEmpty() ? "" : T.t("\u05D4\u05E2\u05EA\u05E7 \u05DC\u05DC\u05E7\u05D5\u05D7"), Ui.GREEN,
                     v -> showSent(m)), Ui.cardParams(this));
         }
     }
@@ -360,11 +360,11 @@ public class DetailActivity extends Activity {
     private void showSent(final TicketDb.Sent m) {
         new AlertDialog.Builder(this)
                 .setTitle(m.subject)
-                .setMessage("\u05E0\u05E9\u05DC\u05D7: " + TicketDb.fmt(m.time) + "\n\u05D0\u05DC: " + m.to
-                        + (m.cc.isEmpty() ? "" : "\n\u05D4\u05E2\u05EA\u05E7: " + m.cc)
-                        + (m.ticketId > 0 ? "\n\u05E7\u05E8\u05D9\u05D0\u05D4 #" + m.ticketId : "") + "\n\n" + m.body)
-                .setPositiveButton("\u05E9\u05DC\u05D7 \u05E9\u05D5\u05D1 / \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4\u2026", (d, w) -> sentActions(m))
-                .setNegativeButton("\u05E1\u05D2\u05D5\u05E8", null)
+                .setMessage(T.t("\u05E0\u05E9\u05DC\u05D7: ") + TicketDb.fmt(m.time) + T.t("\n\u05D0\u05DC: ") + m.to
+                        + (m.cc.isEmpty() ? "" : T.t("\n\u05D4\u05E2\u05EA\u05E7: ") + m.cc)
+                        + (m.ticketId > 0 ? T.t("\n\u05E7\u05E8\u05D9\u05D0\u05D4 #") + m.ticketId : "") + "\n\n" + m.body)
+                .setPositiveButton(T.t("\u05E9\u05DC\u05D7 \u05E9\u05D5\u05D1 / \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4\u2026"), (d, w) -> sentActions(m))
+                .setNegativeButton(T.t("\u05E1\u05D2\u05D5\u05E8"), null)
                 .show();
     }
 
@@ -377,12 +377,12 @@ public class DetailActivity extends Activity {
         final String clientPhone = m.clientPhone.trim();
         final String text = m.subject + "\n\n" + m.body;
         final String[] opts = {
-                "\uD83D\uDCE7 \u05E9\u05DC\u05D7 \u05E9\u05D5\u05D1 \u05D1\u05DE\u05D9\u05D9\u05DC",
-                "\uD83D\uDCAC \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC\u05E0\u05D5\u05EA\u05DF \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA" + (provName.isEmpty() ? "" : " (" + provName + ")"),
-                "\uD83D\uDCAC \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC\u05DC\u05E7\u05D5\u05D7" + (m.clientName.isEmpty() ? "" : " (" + m.clientName + ")"),
-                "\uD83D\uDDD1\uFE0F \u05DE\u05D7\u05E7 \u05DE\u05D4\u05E8\u05E9\u05D9\u05DE\u05D4"};
+                T.t("\uD83D\uDCE7 \u05E9\u05DC\u05D7 \u05E9\u05D5\u05D1 \u05D1\u05DE\u05D9\u05D9\u05DC"),
+                T.t("\uD83D\uDCAC \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC\u05E0\u05D5\u05EA\u05DF \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA") + (provName.isEmpty() ? "" : " (" + provName + ")"),
+                T.t("\uD83D\uDCAC \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC\u05DC\u05E7\u05D5\u05D7") + (m.clientName.isEmpty() ? "" : " (" + m.clientName + ")"),
+                T.t("\uD83D\uDDD1\uFE0F \u05DE\u05D7\u05E7 \u05DE\u05D4\u05E8\u05E9\u05D9\u05DE\u05D4")};
         new AlertDialog.Builder(this)
-                .setTitle("\u05DE\u05D4 \u05DC\u05E2\u05E9\u05D5\u05EA \u05E2\u05DD \u05D4\u05DE\u05D9\u05D9\u05DC?")
+                .setTitle(T.t("\u05DE\u05D4 \u05DC\u05E2\u05E9\u05D5\u05EA \u05E2\u05DD \u05D4\u05DE\u05D9\u05D9\u05DC?"))
                 .setItems(opts, (d, w) -> {
                     if (w == 0) {
                         TicketDb.Sent again = new TicketDb.Sent();
@@ -394,28 +394,28 @@ public class DetailActivity extends Activity {
                         again.subject = m.subject;
                         again.body = m.body;
                         db.addSent(again);
-                        if (m.ticketId > 0) db.addNote(m.ticketId, "\u05DE\u05D9\u05D9\u05DC \u05E0\u05E9\u05DC\u05D7 \u05E9\u05D5\u05D1 \u05D0\u05DC " + m.to
-                                + (m.cc.isEmpty() ? "" : " (\u05D4\u05E2\u05EA\u05E7: " + m.cc + ")"));
+                        if (m.ticketId > 0) db.addNote(m.ticketId, T.t("\u05DE\u05D9\u05D9\u05DC \u05E0\u05E9\u05DC\u05D7 \u05E9\u05D5\u05D1 \u05D0\u05DC ") + m.to
+                                + (m.cc.isEmpty() ? "" : T.t(" (\u05D4\u05E2\u05EA\u05E7: ") + m.cc + ")"));
                         TicketActivity.openEmail(this, m.to, m.cc, m.subject, m.body);
                     } else if (w == 1 || w == 2) {
                         String phone = w == 1 ? provPhone : clientPhone;
                         if (phone.isEmpty()) {
-                            Toast.makeText(this, w == 1 ? "\u05D0\u05D9\u05DF \u05D8\u05DC\u05E4\u05D5\u05DF \u05DC\u05E0\u05D5\u05EA\u05DF \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA - \u05D4\u05D5\u05E1\u05E3 \u05D0\u05D5\u05EA\u05D5 \u05D1'\u05E0\u05D5\u05EA\u05E0\u05D9 \u05E9\u05D9\u05E8\u05D5\u05EA'"
-                                    : "\u05D0\u05D9\u05DF \u05D8\u05DC\u05E4\u05D5\u05DF \u05DC\u05DC\u05E7\u05D5\u05D7", Toast.LENGTH_LONG).show();
+                            Toast.makeText(this, w == 1 ? T.t("\u05D0\u05D9\u05DF \u05D8\u05DC\u05E4\u05D5\u05DF \u05DC\u05E0\u05D5\u05EA\u05DF \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA - \u05D4\u05D5\u05E1\u05E3 \u05D0\u05D5\u05EA\u05D5 \u05D1'\u05E0\u05D5\u05EA\u05E0\u05D9 \u05E9\u05D9\u05E8\u05D5\u05EA'")
+                                    : T.t("\u05D0\u05D9\u05DF \u05D8\u05DC\u05E4\u05D5\u05DF \u05DC\u05DC\u05E7\u05D5\u05D7"), Toast.LENGTH_LONG).show();
                             return;
                         }
-                        if (m.ticketId > 0) db.addNote(m.ticketId, "\u05EA\u05D5\u05DB\u05DF \u05D4\u05DE\u05D9\u05D9\u05DC \u05E0\u05E9\u05DC\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC"
-                                + (w == 1 ? provName : (m.clientName.isEmpty() ? "\u05DC\u05E7\u05D5\u05D7" : m.clientName)));
+                        if (m.ticketId > 0) db.addNote(m.ticketId, T.t("\u05EA\u05D5\u05DB\u05DF \u05D4\u05DE\u05D9\u05D9\u05DC \u05E0\u05E9\u05DC\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC")
+                                + (w == 1 ? provName : (m.clientName.isEmpty() ? T.t("\u05DC\u05E7\u05D5\u05D7") : m.clientName)));
                         open(new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/"
                                 + whatsAppNumber(phone) + "?text=" + Uri.encode(text))));
                     } else {
-                        Auth.confirm(this, "\u05DE\u05D7\u05D9\u05E7\u05EA \u05DE\u05D9\u05D9\u05DC \u05DE\u05D4\u05E8\u05E9\u05D9\u05DE\u05D4", () -> {
+                        Auth.confirm(this, T.t("\u05DE\u05D7\u05D9\u05E7\u05EA \u05DE\u05D9\u05D9\u05DC \u05DE\u05D4\u05E8\u05E9\u05D9\u05DE\u05D4"), () -> {
                             db.deleteSent(m.id);
                             refreshSent();
                         });
                     }
                 })
-                .setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", null)
+                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null)
                 .show();
     }
 
@@ -426,15 +426,15 @@ public class DetailActivity extends Activity {
         if (row >= s.rows.size()) return;
         List<TicketDb.Ticket> list = TicketDb.get(this).forClient(s.name(row), s.keysForRow(row));
         if (list.isEmpty()) return;
-        ticketBox.addView(Ui.sectionTitle(this, "\uD83C\uDFAB \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA (" + list.size() + ")"));
+        ticketBox.addView(Ui.sectionTitle(this, T.t("\uD83C\uDFAB \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA (") + list.size() + ")"));
         for (final TicketDb.Ticket t : list) {
             String badge;
             int color;
-            if (t.isOverdue()) { badge = "\u05D1\u05D0\u05D9\u05D7\u05D5\u05E8"; color = Ui.RED; }
-            else if (!t.isOpen()) { badge = "\u05E1\u05D2\u05D5\u05E8\u05D4"; color = Ui.MUTED; }
+            if (t.isOverdue()) { badge = T.t("\u05D1\u05D0\u05D9\u05D7\u05D5\u05E8"); color = Ui.RED; }
+            else if (!t.isOpen()) { badge = T.t("\u05E1\u05D2\u05D5\u05E8\u05D4"); color = Ui.MUTED; }
             else { badge = He.status(t.status); color = Ui.PRIMARY; }
             String sub = "#" + t.id + "  \u2022  " + TicketDb.fmt(t.created)
-                    + (t.followupAt > 0 && t.isOpen() ? "\n\u05DE\u05E2\u05E7\u05D1: " + TicketDb.fmt(t.followupAt) : "");
+                    + (t.followupAt > 0 && t.isOpen() ? T.t("\n\u05DE\u05E2\u05E7\u05D1: ") + TicketDb.fmt(t.followupAt) : "");
             ticketBox.addView(Ui.rowCard(this, t.title, sub, badge, color, v -> startActivity(
                     new Intent(this, TicketActivity.class).putExtra(TicketActivity.EXTRA_TICKET, t.id))), Ui.cardParams(this));
         }
@@ -444,7 +444,7 @@ public class DetailActivity extends Activity {
         try {
             startActivity(i);
         } catch (Exception e) {
-            Toast.makeText(this, "\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4 \u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05DC\u05E4\u05E2\u05D5\u05DC\u05D4 \u05D6\u05D5", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4 \u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05DC\u05E4\u05E2\u05D5\u05DC\u05D4 \u05D6\u05D5"), Toast.LENGTH_SHORT).show();
         }
     }
 

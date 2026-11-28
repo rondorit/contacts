@@ -52,7 +52,7 @@ final class MissedCalls {
 
     /** WhatsApp "missed voice/video call" notification. */
     static String fromWhatsApp(Context c, List<String> names) {
-        if (mode(c) == 0) return "\u05E9\u05D9\u05D7\u05EA \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05E9\u05DC\u05D0 \u05E0\u05E2\u05E0\u05EA\u05D4 (\u05D9\u05E6\u05D9\u05E8\u05EA \u05DE\u05E9\u05D9\u05DE\u05D4 \u05DB\u05D1\u05D5\u05D9\u05D4)";
+        if (mode(c) == 0) return T.t("\u05E9\u05D9\u05D7\u05EA \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05E9\u05DC\u05D0 \u05E0\u05E2\u05E0\u05EA\u05D4 (\u05D9\u05E6\u05D9\u05E8\u05EA \u05DE\u05E9\u05D9\u05DE\u05D4 \u05DB\u05D1\u05D5\u05D9\u05D4)");
         String who = null, phone = "";
         for (String n : names) {
             int row = CallPopup.findClientRow(c, n);
@@ -72,10 +72,10 @@ final class MissedCalls {
                 } catch (Exception ignored) { }
             }
         }
-        if (who == null && mode(c) != 2) return "\u05E9\u05D9\u05D7\u05EA \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05E9\u05DC\u05D0 \u05E0\u05E2\u05E0\u05EA\u05D4 \u05DE\u05DE\u05E1\u05E4\u05E8 \u05DC\u05D0 \u05DE\u05D5\u05DB\u05E8 \u2013 \u05DC\u05D0 \u05E0\u05D5\u05E6\u05E8\u05D4 \u05DE\u05E9\u05D9\u05DE\u05D4";
+        if (who == null && mode(c) != 2) return T.t("\u05E9\u05D9\u05D7\u05EA \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05E9\u05DC\u05D0 \u05E0\u05E2\u05E0\u05EA\u05D4 \u05DE\u05DE\u05E1\u05E4\u05E8 \u05DC\u05D0 \u05DE\u05D5\u05DB\u05E8 \u2013 \u05DC\u05D0 \u05E0\u05D5\u05E6\u05E8\u05D4 \u05DE\u05E9\u05D9\u05DE\u05D4");
         if (who == null) who = names.isEmpty() ? "?" : names.get(0);
         add(c, who, phone, "\uD83D\uDCAC", System.currentTimeMillis());
-        return "\u05E9\u05D9\u05D7\u05EA \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05E9\u05DC\u05D0 \u05E0\u05E2\u05E0\u05EA\u05D4 \u05DE" + who + " \u2192 \u05DE\u05E9\u05D9\u05DE\u05D4";
+        return T.t("\u05E9\u05D9\u05D7\u05EA \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05E9\u05DC\u05D0 \u05E0\u05E2\u05E0\u05EA\u05D4 \u05DE") + who + T.t(" \u2192 \u05DE\u05E9\u05D9\u05DE\u05D4");
     }
 
     /** Creates the task, or adds to today's open one for the same caller. */
@@ -84,21 +84,21 @@ final class MissedCalls {
         String key = ClientStore.key(phone);
         Calendar today = Calendar.getInstance();
         for (Tasks.Task t : Tasks.all(c)) {
-            if (t.isDone() || !t.title.startsWith("\uD83D\uDCDE \u05DC\u05D7\u05D6\u05D5\u05E8")) continue;
+            if (t.isDone() || !(t.title.startsWith("\uD83D\uDCDE \u05DC\u05D7\u05D6\u05D5\u05E8") || t.title.startsWith(T.t("\uD83D\uDCDE \u05DC\u05D7\u05D6\u05D5\u05E8 \u05DC")))) continue;
             boolean same = (!key.isEmpty() && key.length() >= 7 && key.equals(ClientStore.key(t.phone))) || t.client.equalsIgnoreCase(who);
             Calendar cr = Calendar.getInstance();
             cr.setTimeInMillis(t.created);
             if (same && cr.get(Calendar.DAY_OF_YEAR) == today.get(Calendar.DAY_OF_YEAR) && cr.get(Calendar.YEAR) == today.get(Calendar.YEAR)) {
-                t.notes = t.notes + "\n" + icon + " \u05E9\u05D9\u05D7\u05D4 \u05E0\u05D5\u05E1\u05E4\u05EA \u05E9\u05DC\u05D0 \u05E0\u05E2\u05E0\u05EA\u05D4 \u05D1-" + hm;
+                t.notes = t.notes + "\n" + icon + T.t(" \u05E9\u05D9\u05D7\u05D4 \u05E0\u05D5\u05E1\u05E4\u05EA \u05E9\u05DC\u05D0 \u05E0\u05E2\u05E0\u05EA\u05D4 \u05D1-") + hm;
                 Tasks.save(c, t);
                 return;
             }
         }
         Tasks.Task t = new Tasks.Task();
-        t.title = "\uD83D\uDCDE \u05DC\u05D7\u05D6\u05D5\u05E8 \u05DC" + who;
+        t.title = T.t("\uD83D\uDCDE \u05DC\u05D7\u05D6\u05D5\u05E8 \u05DC") + who;
         t.client = who;
         t.phone = phone == null ? "" : phone;
-        t.notes = icon + " \u05E9\u05D9\u05D7\u05D4 \u05E9\u05DC\u05D0 \u05E0\u05E2\u05E0\u05EA\u05D4 \u05D1-" + hm + (t.phone.isEmpty() ? "" : " \u2022 " + t.phone);
+        t.notes = icon + T.t(" \u05E9\u05D9\u05D7\u05D4 \u05E9\u05DC\u05D0 \u05E0\u05E2\u05E0\u05EA\u05D4 \u05D1-") + hm + (t.phone.isEmpty() ? "" : " \u2022 " + t.phone);
         t.priority = "High";
         t.dueAt = dueTime(when);
         t.remind = true;
@@ -138,15 +138,15 @@ final class MissedCalls {
     }
 
     static void settings(final Activity a, final Runnable after) {
-        String[] opts = {"\u05DB\u05D1\u05D5\u05D9", "\u05E8\u05E7 \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u05D5\u05D0\u05E0\u05E9\u05D9 \u05E7\u05E9\u05E8", "\u05DB\u05DC \u05DE\u05E1\u05E4\u05E8"};
+        String[] opts = {T.t("\u05DB\u05D1\u05D5\u05D9"), T.t("\u05E8\u05E7 \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u05D5\u05D0\u05E0\u05E9\u05D9 \u05E7\u05E9\u05E8"), T.t("\u05DB\u05DC \u05DE\u05E1\u05E4\u05E8")};
         new AlertDialog.Builder(a)
-                .setTitle("\u05E9\u05D9\u05D7\u05D4 \u05E9\u05DC\u05D0 \u05E0\u05E2\u05E0\u05EA\u05D4 \u2190 \u05DE\u05E9\u05D9\u05DE\u05D4 \u05DC\u05D4\u05D9\u05D5\u05DD")
+                .setTitle(T.t("\u05E9\u05D9\u05D7\u05D4 \u05E9\u05DC\u05D0 \u05E0\u05E2\u05E0\u05EA\u05D4 \u2190 \u05DE\u05E9\u05D9\u05DE\u05D4 \u05DC\u05D4\u05D9\u05D5\u05DD"))
                 .setSingleChoiceItems(opts, mode(a), (d, w) -> {
                     CallLogger.prefs(a).edit().putInt(KEY_MODE, w).apply();
                     d.dismiss();
                     if (after != null) after.run();
                 })
-                .setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", null)
+                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null)
                 .show();
     }
 }

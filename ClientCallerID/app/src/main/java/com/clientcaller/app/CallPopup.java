@@ -102,23 +102,23 @@ final class CallPopup {
         }
         String key = "wa:" + who;
         long now = System.currentTimeMillis();
-        if (key.equals(lastKey) && now - lastTime < 120000) return "\u05DB\u05D1\u05E8 \u05D4\u05D5\u05E6\u05D2 (" + who + ")";
-        if (!Settings.canDrawOverlays(app)) return "\u05D0\u05D9\u05DF \u05D4\u05E8\u05E9\u05D0\u05EA \u05D4\u05E6\u05D2\u05D4 \u05DE\u05E2\u05DC \u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D5\u05EA";
+        if (key.equals(lastKey) && now - lastTime < 120000) return T.t("\u05DB\u05D1\u05E8 \u05D4\u05D5\u05E6\u05D2 (") + who + ")";
+        if (!Settings.canDrawOverlays(app)) return T.t("\u05D0\u05D9\u05DF \u05D4\u05E8\u05E9\u05D0\u05EA \u05D4\u05E6\u05D2\u05D4 \u05DE\u05E2\u05DC \u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D5\u05EA");
         if (row >= 0) {
             lastKey = key;
             lastTime = now;
-            tagOverride = "\uD83D\uDCAC \u05DC\u05E7\u05D5\u05D7 \u05DE\u05EA\u05E7\u05E9\u05E8 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4";
+            tagOverride = T.t("\uD83D\uDCAC \u05DC\u05E7\u05D5\u05D7 \u05DE\u05EA\u05E7\u05E9\u05E8 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4");
             show(app, row);
-            return "\u05D6\u05D5\u05D4\u05D4 \u05DB\u05DC\u05E7\u05D5\u05D7: " + s.name(row);
+            return T.t("\u05D6\u05D5\u05D4\u05D4 \u05DB\u05DC\u05E7\u05D5\u05D7: ") + s.name(row);
         }
         if (number != null) {
             lastKey = key;
             lastTime = now;
-            tagOverride = "\uD83D\uDCAC \u05DE\u05EA\u05E7\u05E9\u05E8 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4";
+            tagOverride = T.t("\uD83D\uDCAC \u05DE\u05EA\u05E7\u05E9\u05E8 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4");
             showContactOverlay(app, who, number);
-            return "\u05DC\u05D0 \u05D1\u05D0\u05E7\u05E1\u05DC, \u05D4\u05D5\u05E6\u05D2 \u05DB\u05D0\u05D9\u05E9 \u05E7\u05E9\u05E8: " + who;
+            return T.t("\u05DC\u05D0 \u05D1\u05D0\u05E7\u05E1\u05DC, \u05D4\u05D5\u05E6\u05D2 \u05DB\u05D0\u05D9\u05E9 \u05E7\u05E9\u05E8: ") + who;
         }
-        return "\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0 \u05D1\u05D0\u05E7\u05E1\u05DC \u05D5\u05DC\u05D0 \u05D1\u05D0\u05E0\u05E9\u05D9 \u05D4\u05E7\u05E9\u05E8: " + who;
+        return T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0 \u05D1\u05D0\u05E7\u05E1\u05DC \u05D5\u05DC\u05D0 \u05D1\u05D0\u05E0\u05E9\u05D9 \u05D4\u05E7\u05E9\u05E8: ") + who;
     }
 
     static void show(Context ctx, int row) {
@@ -146,7 +146,7 @@ final class CallPopup {
         float d = app.getResources().getDisplayMetrics().density;
         LinearLayout box = new LinearLayout(app);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        box.setLayoutDirection(T.dir());
         int p = (int) (16 * d);
         box.setPadding(p, p, p, p);
         int accent = tagOverride != null ? Theme.WA_FG : Theme.CALL_FG;
@@ -155,7 +155,7 @@ final class CallPopup {
         box.setBackground(bg);
         box.setElevation(0);
 
-        TextView tag = Theme.badge(app, tagOverride != null ? tagOverride : "\u05DE\u05EA\u05E7\u05E9\u05E8 \u05DE\u05D0\u05E0\u05E9\u05D9 \u05D4\u05E7\u05E9\u05E8 \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF", accent);
+        TextView tag = Theme.badge(app, tagOverride != null ? tagOverride : T.t("\u05DE\u05EA\u05E7\u05E9\u05E8 \u05DE\u05D0\u05E0\u05E9\u05D9 \u05D4\u05E7\u05E9\u05E8 \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF"), accent);
         tagOverride = null;
         LinearLayout.LayoutParams tagParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -181,7 +181,7 @@ final class CallPopup {
             }
             if (openCount > 0) {
                 TextView tk = new TextView(app);
-                tk.setText("\u1F3AB \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05E4\u05EA\u05D5\u05D7\u05D5\u05EA: " + openCount + "\n" + last);
+                tk.setText(T.t("\u1F3AB \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05E4\u05EA\u05D5\u05D7\u05D5\u05EA: ") + openCount + "\n" + last);
                 tk.setTextColor(Theme.DANGER);
                 tk.setTextSize(Theme.BODY);
                 tk.setPadding(0, 0, 0, (int) (8 * d));
@@ -191,7 +191,7 @@ final class CallPopup {
 
         LinearLayout buttons = new LinearLayout(app);
         Button ticket = new Button(app);
-        ticket.setText("\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4");
+        ticket.setText(T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4"));
         ticket.setAllCaps(false);
         ticket.setTextSize(18);
         ticket.setOnClickListener(v -> {
@@ -203,7 +203,7 @@ final class CallPopup {
             try { app.startActivity(i); } catch (Exception ignored) { }
         });
         Button close = new Button(app);
-        close.setText("\u05E1\u05D2\u05D5\u05E8");
+        close.setText(T.t("\u05E1\u05D2\u05D5\u05E8"));
         close.setAllCaps(false);
         close.setOnClickListener(v -> removeOverlay());
         buttons.addView(ticket, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -237,7 +237,7 @@ final class CallPopup {
 
         LinearLayout box = new LinearLayout(app);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        box.setLayoutDirection(T.dir());
         int p = (int) (16 * d);
         box.setPadding(p, p, p, p);
         int accent = tagOverride != null ? Theme.WA_FG : Theme.CALL_FG;
@@ -246,7 +246,7 @@ final class CallPopup {
         box.setBackground(bg);
         box.setElevation(0);
 
-        TextView tag = Theme.badge(app, tagOverride != null ? tagOverride : "\u05DC\u05E7\u05D5\u05D7 \u05DE\u05EA\u05E7\u05E9\u05E8", accent);
+        TextView tag = Theme.badge(app, tagOverride != null ? tagOverride : T.t("\u05DC\u05E7\u05D5\u05D7 \u05DE\u05EA\u05E7\u05E9\u05E8"), accent);
         tagOverride = null;
         LinearLayout.LayoutParams tagParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -273,7 +273,7 @@ final class CallPopup {
             }
             if (openCount > 0) {
                 TextView tk = new TextView(app);
-                tk.setText("\uD83C\uDFAB \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05E4\u05EA\u05D5\u05D7\u05D5\u05EA: " + openCount + "\n" + last);
+                tk.setText(T.t("\uD83C\uDFAB \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05E4\u05EA\u05D5\u05D7\u05D5\u05EA: ") + openCount + "\n" + last);
                 tk.setTextColor(Theme.DANGER);
                 tk.setTextSize(Theme.BODY);
                 tk.setPadding(0, 0, 0, (int) (8 * d));
@@ -284,7 +284,7 @@ final class CallPopup {
         LinearLayout buttons = new LinearLayout(app);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
         Button ticket = new Button(app);
-        ticket.setText("\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4");
+        ticket.setText(T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4"));
         ticket.setAllCaps(false);
         ticket.setTextSize(18);
         ticket.setOnClickListener(v -> {
@@ -296,7 +296,7 @@ final class CallPopup {
         });
         buttons.addView(ticket, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         Button open = new Button(app);
-        open.setText("\u05DB\u05E8\u05D8\u05D9\u05E1");
+        open.setText(T.t("\u05DB\u05E8\u05D8\u05D9\u05E1"));
         open.setAllCaps(false);
         open.setOnClickListener(v -> {
             removeOverlay();
@@ -306,7 +306,7 @@ final class CallPopup {
             try { app.startActivity(i); } catch (Exception ignored) { }
         });
         Button close = new Button(app);
-        close.setText("\u05E1\u05D2\u05D5\u05E8");
+        close.setText(T.t("\u05E1\u05D2\u05D5\u05E8"));
         close.setAllCaps(false);
         close.setOnClickListener(v -> removeOverlay());
         buttons.addView(open, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -341,7 +341,7 @@ final class CallPopup {
             ClientStore s = Data.get(app);
             NotificationManager nm = app.getSystemService(NotificationManager.class);
             nm.createNotificationChannel(new NotificationChannel(
-                    CHANNEL, "\u05E9\u05D9\u05D7\u05D5\u05EA \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA", NotificationManager.IMPORTANCE_HIGH));
+                    CHANNEL, T.t("\u05E9\u05D9\u05D7\u05D5\u05EA \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA"), NotificationManager.IMPORTANCE_HIGH));
             Intent i = new Intent(app, DetailActivity.class)
                     .putExtra(DetailActivity.EXTRA_ROW, row)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -351,7 +351,7 @@ final class CallPopup {
             int nl = details.indexOf('\n');
             Notification n = new Notification.Builder(app, CHANNEL)
                     .setSmallIcon(android.R.drawable.sym_call_incoming)
-                    .setContentTitle("\u05DC\u05E7\u05D5\u05D7 \u05DE\u05EA\u05E7\u05E9\u05E8: " + s.name(row))
+                    .setContentTitle(T.t("\u05DC\u05E7\u05D5\u05D7 \u05DE\u05EA\u05E7\u05E9\u05E8: ") + s.name(row))
                     .setContentText(nl < 0 ? details : details.substring(0, nl))
                     .setStyle(new Notification.BigTextStyle().bigText(details))
                     .setContentIntent(pi)

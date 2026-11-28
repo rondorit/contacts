@@ -28,13 +28,13 @@ final class Equipment {
         String client = "", type = "", model = "", serial = "", mac = "", notes = "";
 
         String line() {
-            StringBuilder sb = new StringBuilder(type.isEmpty() ? "\uD83D\uDD27 \u05E6\u05D9\u05D5\u05D3" : type);
+            StringBuilder sb = new StringBuilder(type.isEmpty() ? T.t("\uD83D\uDD27 \u05E6\u05D9\u05D5\u05D3") : type);
             if (!model.isEmpty()) sb.append(" \u2022 ").append(model);
             if (!serial.isEmpty()) sb.append("\nS/N: ").append(serial);
             if (!mac.isEmpty()) sb.append(serial.isEmpty() ? "\n" : "   ").append("MAC: ").append(mac);
             if (warranty > 0) {
-                sb.append("\n\u05D0\u05D7\u05E8\u05D9\u05D5\u05EA \u05E2\u05D3 ").append(TicketDb.fmt(warranty).substring(0, 10));
-                if (warranty < System.currentTimeMillis()) sb.append("  \u26A0\uFE0F \u05E4\u05D2\u05D4");
+                sb.append(T.t("\n\u05D0\u05D7\u05E8\u05D9\u05D5\u05EA \u05E2\u05D3 ")).append(TicketDb.fmt(warranty).substring(0, 10));
+                if (warranty < System.currentTimeMillis()) sb.append(T.t("  \u26A0\uFE0F \u05E4\u05D2\u05D4"));
             }
             if (!notes.isEmpty()) sb.append("\n").append(notes);
             return sb.toString();
@@ -110,7 +110,7 @@ final class Equipment {
     static void show(final Activity a, final LinearLayout box, final String client, final String phone) {
         box.removeAllViews();
         List<Item> items = forClient(a, client);
-        box.addView(Ui.sectionTitle(a, "\uD83E\uDDF0 \u05E6\u05D9\u05D5\u05D3 \u05D0\u05E6\u05DC \u05D4\u05DC\u05E7\u05D5\u05D7 (" + items.size() + ")"));
+        box.addView(Ui.sectionTitle(a, T.t("\uD83E\uDDF0 \u05E6\u05D9\u05D5\u05D3 \u05D0\u05E6\u05DC \u05D4\u05DC\u05E7\u05D5\u05D7 (") + items.size() + ")"));
         LinearLayout card = Ui.card(a);
         for (final Item it : items) {
             TextView tv = Ui.text(a, it.line(), 15, Ui.TEXT, false);
@@ -118,7 +118,7 @@ final class Equipment {
             tv.setOnClickListener(v -> options(a, box, client, phone, it));
             card.addView(tv);
         }
-        TextView add = Ui.text(a, "\u2795 \u05D4\u05D5\u05E1\u05E3 \u05E6\u05D9\u05D5\u05D3", 15, Ui.PRIMARY, true);
+        TextView add = Ui.text(a, T.t("\u2795 \u05D4\u05D5\u05E1\u05E3 \u05E6\u05D9\u05D5\u05D3"), 15, Ui.PRIMARY, true);
         add.setPadding(0, Ui.dp(a, 10), 0, Ui.dp(a, 6));
         add.setOnClickListener(v -> {
             Item it = new Item();
@@ -131,7 +131,7 @@ final class Equipment {
 
     private static void options(final Activity a, final LinearLayout box, final String client, final String phone, final Item it) {
         final List<TicketDb.Ticket> hist = history(a, it);
-        String[] opts = {"\u270F\uFE0F \u05E2\u05E8\u05D9\u05DB\u05D4", "\uD83D\uDCDD \u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05E2\u05DC \u05D4\u05E4\u05E8\u05D9\u05D8", "\uD83D\uDD58 \u05D4\u05D9\u05E1\u05D8\u05D5\u05E8\u05D9\u05D9\u05EA \u05EA\u05E7\u05DC\u05D5\u05EA (" + hist.size() + ")"};
+        String[] opts = {T.t("\u270F\uFE0F \u05E2\u05E8\u05D9\u05DB\u05D4"), T.t("\uD83D\uDCDD \u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05E2\u05DC \u05D4\u05E4\u05E8\u05D9\u05D8"), T.t("\uD83D\uDD58 \u05D4\u05D9\u05E1\u05D8\u05D5\u05E8\u05D9\u05D9\u05EA \u05EA\u05E7\u05DC\u05D5\u05EA (") + hist.size() + ")"};
         new AlertDialog.Builder(a)
                 .setTitle(it.type + (it.model.isEmpty() ? "" : " \u2022 " + it.model))
                 .setItems(opts, (d, w) -> {
@@ -146,7 +146,7 @@ final class Equipment {
                                 .putExtra(TicketActivity.EXTRA_MAC, it.mac));
                     } else {
                         if (hist.isEmpty()) {
-                            android.widget.Toast.makeText(a, "\u05D0\u05D9\u05DF \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05E7\u05D5\u05D3\u05DE\u05D5\u05EA \u05E2\u05DC \u05D4\u05E4\u05E8\u05D9\u05D8", android.widget.Toast.LENGTH_SHORT).show();
+                            android.widget.Toast.makeText(a, T.t("\u05D0\u05D9\u05DF \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05E7\u05D5\u05D3\u05DE\u05D5\u05EA \u05E2\u05DC \u05D4\u05E4\u05E8\u05D9\u05D8"), android.widget.Toast.LENGTH_SHORT).show();
                             return;
                         }
                         String[] rows = new String[hist.size()];
@@ -154,7 +154,7 @@ final class Equipment {
                             TicketDb.Ticket t = hist.get(k);
                             rows[k] = "#" + t.id + " \u2022 " + TicketDb.fmt(t.created).substring(0, 10) + " \u2022 " + He.status(t.status) + "\n" + t.title;
                         }
-                        new AlertDialog.Builder(a).setTitle("\u05D4\u05D9\u05E1\u05D8\u05D5\u05E8\u05D9\u05D9\u05EA \u05EA\u05E7\u05DC\u05D5\u05EA").setItems(rows, (d2, w2) ->
+                        new AlertDialog.Builder(a).setTitle(T.t("\u05D4\u05D9\u05E1\u05D8\u05D5\u05E8\u05D9\u05D9\u05EA \u05EA\u05E7\u05DC\u05D5\u05EA")).setItems(rows, (d2, w2) ->
                                 a.startActivity(new Intent(a, TicketActivity.class).putExtra(TicketActivity.EXTRA_TICKET, hist.get(w2).id))).show();
                     }
                 })
@@ -165,8 +165,8 @@ final class Equipment {
         LinearLayout lay = new LinearLayout(a);
         lay.setOrientation(LinearLayout.VERTICAL);
         lay.setPadding(Ui.dp(a, 16), Ui.dp(a, 8), Ui.dp(a, 16), 0);
-        lay.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        final TextView type = Ui.text(a, it.type.isEmpty() ? "\u05D1\u05D7\u05E8 \u05E1\u05D5\u05D2 \u05E6\u05D9\u05D5\u05D3 \u25BE" : it.type + " \u25BE", 16, Ui.PRIMARY, true);
+        lay.setLayoutDirection(T.dir());
+        final TextView type = Ui.text(a, it.type.isEmpty() ? T.t("\u05D1\u05D7\u05E8 \u05E1\u05D5\u05D2 \u05E6\u05D9\u05D5\u05D3 \u25BE") : it.type + " \u25BE", 16, Ui.PRIMARY, true);
         type.setPadding(0, Ui.dp(a, 6), 0, Ui.dp(a, 6));
         final String[] chosen = {it.type};
         type.setOnClickListener(v -> new AlertDialog.Builder(a).setItems(TYPES, (d, w) -> {
@@ -174,20 +174,20 @@ final class Equipment {
             type.setText(TYPES[w] + " \u25BE");
         }).show());
         lay.addView(type);
-        final EditText model = field(a, lay, "\u05D3\u05D2\u05DD / \u05D9\u05E6\u05E8\u05DF", it.model, InputType.TYPE_CLASS_TEXT);
-        final EditText serial = field(a, lay, "\u05DE\u05E1\u05E4\u05E8 \u05E1\u05D9\u05D3\u05D5\u05E8\u05D9", it.serial, InputType.TYPE_CLASS_TEXT);
+        final EditText model = field(a, lay, T.t("\u05D3\u05D2\u05DD / \u05D9\u05E6\u05E8\u05DF"), it.model, InputType.TYPE_CLASS_TEXT);
+        final EditText serial = field(a, lay, T.t("\u05DE\u05E1\u05E4\u05E8 \u05E1\u05D9\u05D3\u05D5\u05E8\u05D9"), it.serial, InputType.TYPE_CLASS_TEXT);
         LinearLayout scanRow = new LinearLayout(a);
         final EditText mac = field(a, lay, "MAC", it.mac, InputType.TYPE_CLASS_TEXT);
-        TextView scan = Ui.text(a, "\uD83D\uDCF7 \u05E1\u05E8\u05D5\u05E7 \u05D1\u05E8\u05E7\u05D5\u05D3 \u05DC\u05DE\u05E1\u05E4\u05E8 \u05D4\u05E1\u05D9\u05D3\u05D5\u05E8\u05D9", 14, Ui.PRIMARY, false);
+        TextView scan = Ui.text(a, T.t("\uD83D\uDCF7 \u05E1\u05E8\u05D5\u05E7 \u05D1\u05E8\u05E7\u05D5\u05D3 \u05DC\u05DE\u05E1\u05E4\u05E8 \u05D4\u05E1\u05D9\u05D3\u05D5\u05E8\u05D9"), 14, Ui.PRIMARY, false);
         scan.setPadding(0, Ui.dp(a, 6), 0, Ui.dp(a, 6));
         scan.setOnClickListener(v -> Scanner.scan(a, code -> serial.setText(code)));
         lay.addView(scan);
-        TextView scan2 = Ui.text(a, "\uD83D\uDCF7 \u05E1\u05E8\u05D5\u05E7 \u05D1\u05E8\u05E7\u05D5\u05D3 \u05DC-MAC", 14, Ui.PRIMARY, false);
+        TextView scan2 = Ui.text(a, T.t("\uD83D\uDCF7 \u05E1\u05E8\u05D5\u05E7 \u05D1\u05E8\u05E7\u05D5\u05D3 \u05DC-MAC"), 14, Ui.PRIMARY, false);
         scan2.setPadding(0, Ui.dp(a, 6), 0, Ui.dp(a, 6));
         scan2.setOnClickListener(v -> Scanner.scan(a, code -> mac.setText(TicketDb.formatMac(code))));
         lay.addView(scan2);
         final long[] warranty = {it.warranty};
-        final TextView w = Ui.text(a, warranty[0] > 0 ? "\u05D0\u05D7\u05E8\u05D9\u05D5\u05EA \u05E2\u05D3 " + TicketDb.fmt(warranty[0]).substring(0, 10) + " \u25BE" : "\u05EA\u05D0\u05E8\u05D9\u05DA \u05E1\u05D9\u05D5\u05DD \u05D0\u05D7\u05E8\u05D9\u05D5\u05EA \u25BE", 15, Ui.PRIMARY, false);
+        final TextView w = Ui.text(a, warranty[0] > 0 ? T.t("\u05D0\u05D7\u05E8\u05D9\u05D5\u05EA \u05E2\u05D3 ") + TicketDb.fmt(warranty[0]).substring(0, 10) + " \u25BE" : T.t("\u05EA\u05D0\u05E8\u05D9\u05DA \u05E1\u05D9\u05D5\u05DD \u05D0\u05D7\u05E8\u05D9\u05D5\u05EA \u25BE"), 15, Ui.PRIMARY, false);
         w.setPadding(0, Ui.dp(a, 8), 0, Ui.dp(a, 8));
         w.setOnClickListener(v -> {
             Calendar cal = Calendar.getInstance();
@@ -197,17 +197,17 @@ final class Equipment {
                 Calendar c2 = Calendar.getInstance();
                 c2.set(y, m, d, 12, 0, 0);
                 warranty[0] = c2.getTimeInMillis();
-                w.setText("\u05D0\u05D7\u05E8\u05D9\u05D5\u05EA \u05E2\u05D3 " + TicketDb.fmt(warranty[0]).substring(0, 10) + " \u25BE");
+                w.setText(T.t("\u05D0\u05D7\u05E8\u05D9\u05D5\u05EA \u05E2\u05D3 ") + TicketDb.fmt(warranty[0]).substring(0, 10) + " \u25BE");
             }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show();
         });
         lay.addView(w);
-        final EditText notes = field(a, lay, "\u05D4\u05E2\u05E8\u05D5\u05EA", it.notes, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        final EditText notes = field(a, lay, T.t("\u05D4\u05E2\u05E8\u05D5\u05EA"), it.notes, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         ScrollView sv = new ScrollView(a);
         sv.addView(lay);
         AlertDialog.Builder b = new AlertDialog.Builder(a)
-                .setTitle(it.id == 0 ? "\u05E6\u05D9\u05D5\u05D3 \u05D7\u05D3\u05E9" : "\u05E2\u05E8\u05D9\u05DB\u05EA \u05E6\u05D9\u05D5\u05D3")
+                .setTitle(it.id == 0 ? T.t("\u05E6\u05D9\u05D5\u05D3 \u05D7\u05D3\u05E9") : T.t("\u05E2\u05E8\u05D9\u05DB\u05EA \u05E6\u05D9\u05D5\u05D3"))
                 .setView(sv)
-                .setPositiveButton("\u05E9\u05DE\u05D5\u05E8", (d, x) -> {
+                .setPositiveButton(T.t("\u05E9\u05DE\u05D5\u05E8"), (d, x) -> {
                     it.type = chosen[0];
                     it.model = model.getText().toString().trim();
                     it.serial = serial.getText().toString().trim();
@@ -217,8 +217,8 @@ final class Equipment {
                     save(a, it);
                     if (after != null) after.run();
                 })
-                .setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", null);
-        if (it.id > 0) b.setNeutralButton("\u05DE\u05D7\u05E7", (d, x) -> Auth.confirm(a, "\u05DE\u05D7\u05D9\u05E7\u05EA \u05D4\u05E6\u05D9\u05D5\u05D3", () -> {
+                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null);
+        if (it.id > 0) b.setNeutralButton(T.t("\u05DE\u05D7\u05E7"), (d, x) -> Auth.confirm(a, T.t("\u05DE\u05D7\u05D9\u05E7\u05EA \u05D4\u05E6\u05D9\u05D5\u05D3"), () -> {
             delete(a, it.id);
             if (after != null) after.run();
         }));

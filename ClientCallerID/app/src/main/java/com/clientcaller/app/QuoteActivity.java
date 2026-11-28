@@ -70,51 +70,51 @@ public class QuoteActivity extends Activity {
             if (row >= 0 && row < s.rows.size()) fillFromRow(s, row);
         }
         oldStatus = q.status;
-        setTitle(q.id > 0 ? "\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 " + q.id : "\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 \u05D7\u05D3\u05E9\u05D4");
+        setTitle(q.id > 0 ? T.t("\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 ") + q.id : T.t("\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 \u05D7\u05D3\u05E9\u05D4"));
 
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         int p = dp(16);
         box.setPadding(p, p, p, p);
 
-        TextView head = Theme.text(this, q.id > 0 ? "\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 \u05DE\u05E1' " + q.id + "  \u2022  " + TicketDb.fmt(q.created).substring(0, 10)
-                : "\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 \u05D7\u05D3\u05E9\u05D4", Theme.TITLE, Theme.TEXT_PRIMARY, 2);
+        TextView head = Theme.text(this, q.id > 0 ? T.t("\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 \u05DE\u05E1' ") + q.id + "  \u2022  " + TicketDb.fmt(q.created).substring(0, 10)
+                : T.t("\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 \u05D7\u05D3\u05E9\u05D4"), Theme.TITLE, Theme.TEXT_PRIMARY, 2);
         box.addView(head);
-        if (q.ticketId > 0) box.addView(Ui.text(this, "\u05DE\u05E7\u05D5\u05E9\u05E8\u05EA \u05DC\u05E7\u05E8\u05D9\u05D0\u05D4 #" + q.ticketId, 13, Ui.MUTED, false));
+        if (q.ticketId > 0) box.addView(Ui.text(this, T.t("\u05DE\u05E7\u05D5\u05E9\u05E8\u05EA \u05DC\u05E7\u05E8\u05D9\u05D0\u05D4 #") + q.ticketId, 13, Ui.MUTED, false));
         addReplyCard(box);
 
-        eTitle = field(box, "\u05E0\u05D5\u05E9\u05D0 \u05D4\u05D4\u05E6\u05E2\u05D4", q.title, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        label(box, "\u05DC\u05DB\u05D1\u05D5\u05D3");
+        eTitle = field(box, T.t("\u05E0\u05D5\u05E9\u05D0 \u05D4\u05D4\u05E6\u05E2\u05D4"), q.title, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        label(box, T.t("\u05DC\u05DB\u05D1\u05D5\u05D3"));
         Button pick = new Button(this);
         pick.setAllCaps(false);
-        pick.setText("\uD83D\uDC65 \u05D1\u05D7\u05E8 \u05DC\u05E7\u05D5\u05D7 \u05DE\u05D4\u05E8\u05E9\u05D9\u05DE\u05D4");
+        pick.setText(T.t("\uD83D\uDC65 \u05D1\u05D7\u05E8 \u05DC\u05E7\u05D5\u05D7 \u05DE\u05D4\u05E8\u05E9\u05D9\u05DE\u05D4"));
         pick.setOnClickListener(v -> pickClient());
         box.addView(pick);
-        eName = field(box, "\u05E9\u05DD \u05D4\u05DC\u05E7\u05D5\u05D7 / \u05D4\u05D2\u05D5\u05E3", q.clientName, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
-        ePhone = field(box, "\u05D8\u05DC\u05E4\u05D5\u05DF", q.clientPhone, InputType.TYPE_CLASS_PHONE);
-        eEmail = field(box, "\u05DE\u05D9\u05D9\u05DC", q.clientEmail, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        eName = field(box, T.t("\u05E9\u05DD \u05D4\u05DC\u05E7\u05D5\u05D7 / \u05D4\u05D2\u05D5\u05E3"), q.clientName, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        ePhone = field(box, T.t("\u05D8\u05DC\u05E4\u05D5\u05DF"), q.clientPhone, InputType.TYPE_CLASS_PHONE);
+        eEmail = field(box, T.t("\u05DE\u05D9\u05D9\u05DC"), q.clientEmail, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
 
-        label(box, "\u05DE\u05D0\u05EA (\u05E4\u05E8\u05D8\u05D9 \u05D4\u05DE\u05E6\u05D9\u05E2)");
+        label(box, T.t("\u05DE\u05D0\u05EA (\u05E4\u05E8\u05D8\u05D9 \u05D4\u05DE\u05E6\u05D9\u05E2)"));
         LinearLayout issRow = new LinearLayout(this);
         tIssuer = Ui.text(this, "", 16, Ui.TEXT, false);
         issRow.addView(tIssuer, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 2f));
-        rowButton(issRow, "\u05D1\u05D7\u05E8 \u05DE\u05E6\u05D9\u05E2", v -> Issuer.choose(this, q.issuer.isEmpty() ? Issuer.defaultId(this) : q.issuer, pid -> {
+        rowButton(issRow, T.t("\u05D1\u05D7\u05E8 \u05DE\u05E6\u05D9\u05E2"), v -> Issuer.choose(this, q.issuer.isEmpty() ? Issuer.defaultId(this) : q.issuer, pid -> {
             q.issuer = pid;
             showIssuer();
         }));
         box.addView(issRow);
         showIssuer();
 
-        box.addView(Ui.sectionTitle(this, "\u05E4\u05E8\u05D9\u05D8\u05D9\u05DD"));
+        box.addView(Ui.sectionTitle(this, T.t("\u05E4\u05E8\u05D9\u05D8\u05D9\u05DD")));
         linesBox = new LinearLayout(this);
         linesBox.setOrientation(LinearLayout.VERTICAL);
         box.addView(linesBox);
         LinearLayout addRow = new LinearLayout(this);
-        rowButton(addRow, "+ \u05DE\u05D4\u05DE\u05D7\u05D9\u05E8\u05D5\u05DF", v -> pickFromCatalog());
-        rowButton(addRow, "+ \u05E4\u05E8\u05D9\u05D8 \u05D7\u05D5\u05E4\u05E9\u05D9", v -> editLine(-1));
+        rowButton(addRow, T.t("+ \u05DE\u05D4\u05DE\u05D7\u05D9\u05E8\u05D5\u05DF"), v -> pickFromCatalog());
+        rowButton(addRow, T.t("+ \u05E4\u05E8\u05D9\u05D8 \u05D7\u05D5\u05E4\u05E9\u05D9"), v -> editLine(-1));
         box.addView(addRow);
 
-        eDiscount = field(box, "\u05D4\u05E0\u05D7\u05D4 (%)", q.discountPct > 0 ? QuoteDb.qty(q.discountPct) : "",
+        eDiscount = field(box, T.t("\u05D4\u05E0\u05D7\u05D4 (%)"), q.discountPct > 0 ? QuoteDb.qty(q.discountPct) : "",
                 InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         eDiscount.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
@@ -132,12 +132,12 @@ public class QuoteActivity extends Activity {
         tlp.topMargin = dp(12);
         box.addView(totals, tlp);
 
-        eValid = field(box, "\u05EA\u05D5\u05E7\u05E3 \u05D4\u05D4\u05E6\u05E2\u05D4 (\u05D9\u05DE\u05D9\u05DD)", String.valueOf(q.validDays), InputType.TYPE_CLASS_NUMBER);
-        eNotes = field(box, "\u05D4\u05E2\u05E8\u05D5\u05EA / \u05EA\u05E0\u05D0\u05D9\u05DD", q.notes,
+        eValid = field(box, T.t("\u05EA\u05D5\u05E7\u05E3 \u05D4\u05D4\u05E6\u05E2\u05D4 (\u05D9\u05DE\u05D9\u05DD)"), String.valueOf(q.validDays), InputType.TYPE_CLASS_NUMBER);
+        eNotes = field(box, T.t("\u05D4\u05E2\u05E8\u05D5\u05EA / \u05EA\u05E0\u05D0\u05D9\u05DD"), q.notes,
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         eNotes.setMinLines(2);
 
-        label(box, "\u05E1\u05D8\u05D8\u05D5\u05E1");
+        label(box, T.t("\u05E1\u05D8\u05D8\u05D5\u05E1"));
         sStatus = new Spinner(this);
         ArrayAdapter<String> sa = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, QuoteDb.STATUS_HE);
         sa.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
@@ -145,14 +145,14 @@ public class QuoteActivity extends Activity {
         sStatus.setSelection(Math.max(0, java.util.Arrays.asList(QuoteDb.STATUSES).indexOf(q.status)));
         box.addView(sStatus);
 
-        label(box, "\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05DC\u05D1\u05D3\u05D5\u05E7 \u05D0\u05D9\u05E9\u05D5\u05E8");
+        label(box, T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05DC\u05D1\u05D3\u05D5\u05E7 \u05D0\u05D9\u05E9\u05D5\u05E8"));
         tFollow = new TextView(this);
         tFollow.setTextSize(16);
         box.addView(tFollow);
         LinearLayout fRow = new LinearLayout(this);
-        rowButton(fRow, "\u05D1\u05E2\u05D5\u05D3 3 \u05D9\u05DE\u05D9\u05DD", v -> followIn(3));
-        rowButton(fRow, "\u05D1\u05E2\u05D5\u05D3 \u05E9\u05D1\u05D5\u05E2", v -> followIn(7));
-        rowButton(fRow, "\u05DC\u05DC\u05D0", v -> {
+        rowButton(fRow, T.t("\u05D1\u05E2\u05D5\u05D3 3 \u05D9\u05DE\u05D9\u05DD"), v -> followIn(3));
+        rowButton(fRow, T.t("\u05D1\u05E2\u05D5\u05D3 \u05E9\u05D1\u05D5\u05E2"), v -> followIn(7));
+        rowButton(fRow, T.t("\u05DC\u05DC\u05D0"), v -> {
             q.followupAt = 0;
             showFollow();
         });
@@ -162,10 +162,10 @@ public class QuoteActivity extends Activity {
         Button save = new Button(this);
         save.setAllCaps(false);
         save.setTextSize(18);
-        save.setText("\u05E9\u05DE\u05D5\u05E8 \u05D4\u05E6\u05E2\u05D4");
+        save.setText(T.t("\u05E9\u05DE\u05D5\u05E8 \u05D4\u05E6\u05E2\u05D4"));
         save.setOnClickListener(v -> {
             if (persist()) {
-                toast("\u05D4\u05D4\u05E6\u05E2\u05D4 \u05E0\u05E9\u05DE\u05E8\u05D4");
+                toast(T.t("\u05D4\u05D4\u05E6\u05E2\u05D4 \u05E0\u05E9\u05DE\u05E8\u05D4"));
                 finish();
             }
         });
@@ -175,35 +175,35 @@ public class QuoteActivity extends Activity {
         box.addView(save, slp);
 
         if (q.id > 0) {
-            box.addView(Ui.sectionTitle(this, "\u05D1\u05D9\u05E6\u05D5\u05E2"));
+            box.addView(Ui.sectionTitle(this, T.t("\u05D1\u05D9\u05E6\u05D5\u05E2")));
             LinearLayout w = new LinearLayout(this);
-            rowButton(w, "\uD83D\uDEE0\uFE0F \u05E6\u05D5\u05E8 \u05DB\u05E8\u05D8\u05D9\u05E1 \u05E9\u05D9\u05E8\u05D5\u05EA \u05DE\u05D4\u05D4\u05E6\u05E2\u05D4", v -> makeTicket());
-            if (q.ticketId > 0) rowButton(w, "\uD83C\uDFAB \u05E4\u05EA\u05D7 \u05E7\u05E8\u05D9\u05D0\u05D4 #" + q.ticketId, v -> openTicket(q.ticketId));
+            rowButton(w, T.t("\uD83D\uDEE0\uFE0F \u05E6\u05D5\u05E8 \u05DB\u05E8\u05D8\u05D9\u05E1 \u05E9\u05D9\u05E8\u05D5\u05EA \u05DE\u05D4\u05D4\u05E6\u05E2\u05D4"), v -> makeTicket());
+            if (q.ticketId > 0) rowButton(w, T.t("\uD83C\uDFAB \u05E4\u05EA\u05D7 \u05E7\u05E8\u05D9\u05D0\u05D4 #") + q.ticketId, v -> openTicket(q.ticketId));
             box.addView(w);
         }
-        box.addView(Ui.sectionTitle(this, "\u05E9\u05DC\u05D9\u05D7\u05D4 \u05DC\u05DC\u05E7\u05D5\u05D7"));
+        box.addView(Ui.sectionTitle(this, T.t("\u05E9\u05DC\u05D9\u05D7\u05D4 \u05DC\u05DC\u05E7\u05D5\u05D7")));
         LinearLayout s1 = new LinearLayout(this);
-        rowButton(s1, "\uD83D\uDCC4 PDF \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4", v -> send(true, true));
-        rowButton(s1, "\uD83D\uDCC4 PDF \u05D1\u05DE\u05D9\u05D9\u05DC", v -> send(true, false));
+        rowButton(s1, T.t("\uD83D\uDCC4 PDF \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), v -> send(true, true));
+        rowButton(s1, T.t("\uD83D\uDCC4 PDF \u05D1\u05DE\u05D9\u05D9\u05DC"), v -> send(true, false));
         box.addView(s1);
         LinearLayout s2 = new LinearLayout(this);
-        rowButton(s2, "\uD83D\uDCAC \u05D8\u05E7\u05E1\u05D8 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4", v -> send(false, true));
-        rowButton(s2, "\u2709\uFE0F \u05D8\u05E7\u05E1\u05D8 \u05D1\u05DE\u05D9\u05D9\u05DC", v -> send(false, false));
+        rowButton(s2, T.t("\uD83D\uDCAC \u05D8\u05E7\u05E1\u05D8 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), v -> send(false, true));
+        rowButton(s2, T.t("\u2709\uFE0F \u05D8\u05E7\u05E1\u05D8 \u05D1\u05DE\u05D9\u05D9\u05DC"), v -> send(false, false));
         box.addView(s2);
         LinearLayout s4 = new LinearLayout(this);
-        rowButton(s4, "\uD83D\uDD17 \u05E7\u05D9\u05E9\u05D5\u05E8 \u05DC\u05D0\u05D9\u05E9\u05D5\u05E8 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4", v -> approvalLink(true));
-        rowButton(s4, "\uD83D\uDD17 \u05D4\u05E2\u05EA\u05E7 \u05E7\u05D9\u05E9\u05D5\u05E8", v -> approvalLink(false));
+        rowButton(s4, T.t("\uD83D\uDD17 \u05E7\u05D9\u05E9\u05D5\u05E8 \u05DC\u05D0\u05D9\u05E9\u05D5\u05E8 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), v -> approvalLink(true));
+        rowButton(s4, T.t("\uD83D\uDD17 \u05D4\u05E2\u05EA\u05E7 \u05E7\u05D9\u05E9\u05D5\u05E8"), v -> approvalLink(false));
         box.addView(s4);
         LinearLayout s3 = new LinearLayout(this);
-        rowButton(s3, "\uD83D\uDC41\uFE0F \u05EA\u05E6\u05D5\u05D2\u05EA PDF", v -> previewPdf());
-        if (q.id > 0) rowButton(s3, "\uD83D\uDDD1\uFE0F \u05DE\u05D7\u05E7 \u05D4\u05E6\u05E2\u05D4", v -> new AlertDialog.Builder(this)
-                .setMessage("\u05DC\u05DE\u05D7\u05D5\u05E7 \u05D0\u05EA \u05D4\u05E6\u05E2\u05EA \u05D4\u05DE\u05D7\u05D9\u05E8 " + q.id + "?")
-                .setPositiveButton("\u05DE\u05D7\u05E7", (d, w) -> Auth.confirm(this, "\u05DE\u05D7\u05D9\u05E7\u05EA \u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 " + q.id, () -> {
+        rowButton(s3, T.t("\uD83D\uDC41\uFE0F \u05EA\u05E6\u05D5\u05D2\u05EA PDF"), v -> previewPdf());
+        if (q.id > 0) rowButton(s3, T.t("\uD83D\uDDD1\uFE0F \u05DE\u05D7\u05E7 \u05D4\u05E6\u05E2\u05D4"), v -> new AlertDialog.Builder(this)
+                .setMessage(T.t("\u05DC\u05DE\u05D7\u05D5\u05E7 \u05D0\u05EA \u05D4\u05E6\u05E2\u05EA \u05D4\u05DE\u05D7\u05D9\u05E8 ") + q.id + "?")
+                .setPositiveButton(T.t("\u05DE\u05D7\u05E7"), (d, w) -> Auth.confirm(this, T.t("\u05DE\u05D7\u05D9\u05E7\u05EA \u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 ") + q.id, () -> {
                     cancelReminder(this, q.id);
                     db.delete(q.id);
                     finish();
                 }))
-                .setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", null)
+                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null)
                 .show());
         box.addView(s3);
 
@@ -228,20 +228,20 @@ public class QuoteActivity extends Activity {
         String status = r.optString("status");
         String said = r.optString("said");
         boolean ok = "Approved".equals(status);
-        boolean mail = said.startsWith("\u05D1\u05DE\u05D9\u05D9\u05DC");
+        boolean mail = (said.startsWith("\u05D1\u05DE\u05D9\u05D9\u05DC") || said.startsWith(T.t("\u05D1\u05DE\u05D9\u05D9\u05DC: ").trim()));
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(12), dp(8), dp(12), dp(8));
         card.setBackground(Theme.shape(ok ? Theme.MINT_CONTAINER : Theme.SURFACE_RAISED, Theme.R_FIELD, this));
         android.graphics.drawable.GradientDrawable replyBg = (android.graphics.drawable.GradientDrawable) card.getBackground();
         if (!ok) replyBg.setStroke(dp(1), Theme.DANGER);
-        card.addView(Theme.text(this, (ok ? "\u2705 \u05D4\u05DC\u05E7\u05D5\u05D7 \u05D0\u05D9\u05E9\u05E8" : "\u274C \u05D4\u05DC\u05E7\u05D5\u05D7 \u05D3\u05D7\u05D4") + (mail ? " \u05D1\u05DE\u05D9\u05D9\u05DC" : " \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4")
+        card.addView(Theme.text(this, (ok ? T.t("\u2705 \u05D4\u05DC\u05E7\u05D5\u05D7 \u05D0\u05D9\u05E9\u05E8") : T.t("\u274C \u05D4\u05DC\u05E7\u05D5\u05D7 \u05D3\u05D7\u05D4")) + (mail ? T.t(" \u05D1\u05DE\u05D9\u05D9\u05DC") : T.t(" \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"))
                 + "  \u2022  " + TicketDb.fmt(r.optLong("t")), Theme.BODY, Theme.TEXT_PRIMARY, 2));
-        String words = said.replaceFirst("^(\u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4|\u05D1\u05DE\u05D9\u05D9\u05DC):\\s*", "");
+        String words = said.replaceFirst("^(\u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4|\u05D1\u05DE\u05D9\u05D9\u05DC|On WhatsApp|By email):\\s*", "");
         card.addView(Theme.body(this, "\u201E" + words + "\u201C", Theme.TEXT_PRIMARY));
         Button open = new Button(this);
         open.setAllCaps(false);
-        open.setText(mail ? "\u2709\uFE0F \u05E4\u05EA\u05D7 \u05D0\u05EA \u05D4\u05DE\u05D9\u05D9\u05DC" : "\uD83D\uDCAC \u05E4\u05EA\u05D7 \u05D0\u05EA \u05D4\u05E9\u05D9\u05D7\u05D4 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4");
+        open.setText(mail ? T.t("\u2709\uFE0F \u05E4\u05EA\u05D7 \u05D0\u05EA \u05D4\u05DE\u05D9\u05D9\u05DC") : T.t("\uD83D\uDCAC \u05E4\u05EA\u05D7 \u05D0\u05EA \u05D4\u05E9\u05D9\u05D7\u05D4 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"));
         open.setOnClickListener(v -> openReply(mail));
         card.addView(open);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
@@ -253,7 +253,7 @@ public class QuoteActivity extends Activity {
     private void openReply(boolean mail) {
         try {
             if (mail) {
-                String subj = "\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 " + q.id;
+                String subj = T.t("\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 ") + q.id;
                 Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("https://mail.google.com/mail/u/0/#search/"
                         + Uri.encode("subject:\"" + subj + "\"")));
                 i.setPackage("com.google.android.gm");
@@ -263,15 +263,15 @@ public class QuoteActivity extends Activity {
                     Intent g = getPackageManager().getLaunchIntentForPackage("com.google.android.gm");
                     if (g == null) throw e;
                     startActivity(g);
-                    toast("\u05D7\u05E4\u05E9 \u05D1-Gmail: " + subj);
+                    toast(T.t("\u05D7\u05E4\u05E9 \u05D1-Gmail: ") + subj);
                 }
             } else {
                 String ph = ePhone.getText().toString().trim();
-                if (ph.isEmpty()) { toast("\u05D0\u05D9\u05DF \u05DE\u05E1\u05E4\u05E8 \u05D8\u05DC\u05E4\u05D5\u05DF \u05D1\u05D4\u05E6\u05E2\u05D4"); return; }
+                if (ph.isEmpty()) { toast(T.t("\u05D0\u05D9\u05DF \u05DE\u05E1\u05E4\u05E8 \u05D8\u05DC\u05E4\u05D5\u05DF \u05D1\u05D4\u05E6\u05E2\u05D4")); return; }
                 startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(ph))));
             }
         } catch (Exception e) {
-            toast("\u05DC\u05D0 \u05E0\u05D9\u05EA\u05DF \u05DC\u05E4\u05EA\u05D5\u05D7: " + e.getMessage());
+            toast(T.t("\u05DC\u05D0 \u05E0\u05D9\u05EA\u05DF \u05DC\u05E4\u05EA\u05D5\u05D7: ") + e.getMessage());
         }
     }
 
@@ -283,21 +283,21 @@ public class QuoteActivity extends Activity {
     private void makeTicket() {
         if (!"Approved".equals(QuoteDb.STATUSES[sStatus.getSelectedItemPosition()])) {
             new AlertDialog.Builder(this)
-                    .setMessage("\u05D4\u05D4\u05E6\u05E2\u05D4 \u05E2\u05D3\u05D9\u05D9\u05DF \u05DC\u05D0 \u05E1\u05D5\u05DE\u05E0\u05D4 \u05DB\u05DE\u05D0\u05D5\u05E9\u05E8\u05EA. \u05DC\u05E1\u05DE\u05DF \u05D0\u05D5\u05EA\u05D4 \u05DB\"\u05D0\u05D5\u05E9\u05E8\u05D4\" \u05D5\u05DC\u05D9\u05E6\u05D5\u05E8 \u05DB\u05E8\u05D8\u05D9\u05E1 \u05E9\u05D9\u05E8\u05D5\u05EA?")
-                    .setPositiveButton("\u05E1\u05DE\u05DF \u05D5\u05E6\u05D5\u05E8", (d, w) -> {
+                    .setMessage(T.t("\u05D4\u05D4\u05E6\u05E2\u05D4 \u05E2\u05D3\u05D9\u05D9\u05DF \u05DC\u05D0 \u05E1\u05D5\u05DE\u05E0\u05D4 \u05DB\u05DE\u05D0\u05D5\u05E9\u05E8\u05EA. \u05DC\u05E1\u05DE\u05DF \u05D0\u05D5\u05EA\u05D4 \u05DB\"\u05D0\u05D5\u05E9\u05E8\u05D4\" \u05D5\u05DC\u05D9\u05E6\u05D5\u05E8 \u05DB\u05E8\u05D8\u05D9\u05E1 \u05E9\u05D9\u05E8\u05D5\u05EA?"))
+                    .setPositiveButton(T.t("\u05E1\u05DE\u05DF \u05D5\u05E6\u05D5\u05E8"), (d, w) -> {
                         sStatus.setSelection(java.util.Arrays.asList(QuoteDb.STATUSES).indexOf("Approved"));
                         makeTicketNow();
                     })
-                    .setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", null)
+                    .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null)
                     .show();
             return;
         }
         if (q.ticketId > 0) {
             new AlertDialog.Builder(this)
-                    .setMessage("\u05D4\u05D4\u05E6\u05E2\u05D4 \u05DB\u05D1\u05E8 \u05DE\u05E7\u05D5\u05E9\u05E8\u05EA \u05DC\u05E7\u05E8\u05D9\u05D0\u05D4 #" + q.ticketId + ".")
-                    .setPositiveButton("\u05E4\u05EA\u05D7 \u05D0\u05EA \u05D4\u05E7\u05E8\u05D9\u05D0\u05D4", (d, w) -> openTicket(q.ticketId))
-                    .setNeutralButton("\u05E6\u05D5\u05E8 \u05DB\u05E8\u05D8\u05D9\u05E1 \u05D7\u05D3\u05E9", (d, w) -> makeTicketNow())
-                    .setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", null)
+                    .setMessage(T.t("\u05D4\u05D4\u05E6\u05E2\u05D4 \u05DB\u05D1\u05E8 \u05DE\u05E7\u05D5\u05E9\u05E8\u05EA \u05DC\u05E7\u05E8\u05D9\u05D0\u05D4 #") + q.ticketId + ".")
+                    .setPositiveButton(T.t("\u05E4\u05EA\u05D7 \u05D0\u05EA \u05D4\u05E7\u05E8\u05D9\u05D0\u05D4"), (d, w) -> openTicket(q.ticketId))
+                    .setNeutralButton(T.t("\u05E6\u05D5\u05E8 \u05DB\u05E8\u05D8\u05D9\u05E1 \u05D7\u05D3\u05E9"), (d, w) -> makeTicketNow())
+                    .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null)
                     .show();
             return;
         }
@@ -310,27 +310,27 @@ public class QuoteActivity extends Activity {
         TicketDb.Ticket t = new TicketDb.Ticket();
         t.clientName = q.clientName;
         t.clientPhone = q.clientPhone;
-        t.title = "\u05D1\u05D9\u05E6\u05D5\u05E2 \u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 " + q.id + (q.title.isEmpty() ? "" : " - " + q.title);
+        t.title = T.t("\u05D1\u05D9\u05E6\u05D5\u05E2 \u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 ") + q.id + (q.title.isEmpty() ? "" : " - " + q.title);
         StringBuilder d = new StringBuilder();
-        d.append("\u05DC\u05E4\u05D9 \u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 ").append(q.id).append(" \u05E9\u05D0\u05D5\u05E9\u05E8\u05D4");
+        d.append(T.t("\u05DC\u05E4\u05D9 \u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 ")).append(q.id).append(T.t(" \u05E9\u05D0\u05D5\u05E9\u05E8\u05D4"));
         org.json.JSONObject r = QuoteApprovals.reply(this, q.id);
         if (r != null && "Approved".equals(r.optString("status"))) d.append(" (").append(TicketDb.fmt(r.optLong("t"))).append(")");
-        d.append(".\n\n\u05E4\u05E8\u05D9\u05D8\u05D9\u05DD \u05DC\u05D1\u05D9\u05E6\u05D5\u05E2:\n");
+        d.append(T.t(".\n\n\u05E4\u05E8\u05D9\u05D8\u05D9\u05DD \u05DC\u05D1\u05D9\u05E6\u05D5\u05E2:\n"));
         for (QuoteDb.Line l : q.lines) {
             d.append("\u2022 ").append(l.name);
             if (l.qty != 1) d.append(" \u00D7 ").append(QuoteDb.qty(l.qty));
             d.append('\n');
         }
-        d.append("\n\u05E1\u05D4\"\u05DB \u05DB\u05D5\u05DC\u05DC \u05DE\u05E2\"\u05DE: ").append(QuoteDb.money(q.total()));
-        if (!q.notes.isEmpty()) d.append("\n\n\u05D4\u05E2\u05E8\u05D5\u05EA: ").append(q.notes);
+        d.append(T.t("\n\u05E1\u05D4\"\u05DB \u05DB\u05D5\u05DC\u05DC \u05DE\u05E2\"\u05DE: ")).append(QuoteDb.money(q.total()));
+        if (!q.notes.isEmpty()) d.append(T.t("\n\n\u05D4\u05E2\u05E8\u05D5\u05EA: ")).append(q.notes);
         t.description = d.toString();
         long oldTicket = q.ticketId;
         tdb.save(t);
-        tdb.addNote(t.id, "\u05E0\u05E4\u05EA\u05D7 \u05DE\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 " + q.id + " (" + QuoteDb.money(q.total()) + ")");
-        if (oldTicket > 0) tdb.addNote(oldTicket, "\u05E0\u05E4\u05EA\u05D7 \u05DB\u05E8\u05D8\u05D9\u05E1 \u05D1\u05D9\u05E6\u05D5\u05E2 #" + t.id + " \u05DC\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 " + q.id);
+        tdb.addNote(t.id, T.t("\u05E0\u05E4\u05EA\u05D7 \u05DE\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 ") + q.id + " (" + QuoteDb.money(q.total()) + ")");
+        if (oldTicket > 0) tdb.addNote(oldTicket, T.t("\u05E0\u05E4\u05EA\u05D7 \u05DB\u05E8\u05D8\u05D9\u05E1 \u05D1\u05D9\u05E6\u05D5\u05E2 #") + t.id + T.t(" \u05DC\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 ") + q.id);
         q.ticketId = t.id;
         db.save(q);
-        toast("\u05E0\u05E4\u05EA\u05D7 \u05DB\u05E8\u05D8\u05D9\u05E1 \u05E9\u05D9\u05E8\u05D5\u05EA #" + t.id);
+        toast(T.t("\u05E0\u05E4\u05EA\u05D7 \u05DB\u05E8\u05D8\u05D9\u05E1 \u05E9\u05D9\u05E8\u05D5\u05EA #") + t.id);
         openTicket(t.id);
         finish();
     }
@@ -358,7 +358,7 @@ public class QuoteActivity extends Activity {
         lay.setOrientation(LinearLayout.VERTICAL);
         lay.setPadding(dp(16), dp(8), dp(16), 0);
         final EditText search = new EditText(this);
-        search.setHint("\uD83D\uDD0D \u05D7\u05D9\u05E4\u05D5\u05E9");
+        search.setHint(T.t("\uD83D\uDD0D \u05D7\u05D9\u05E4\u05D5\u05E9"));
         lay.addView(search);
         final ListView lv = new ListView(this);
         final List<Integer> shown = new ArrayList<>();
@@ -380,8 +380,8 @@ public class QuoteActivity extends Activity {
             @Override public void afterTextChanged(Editable e) { filter.run(); }
         });
         filter.run();
-        final AlertDialog dlg = new AlertDialog.Builder(this).setTitle("\u05D1\u05D7\u05E8 \u05DC\u05E7\u05D5\u05D7").setView(lay)
-                .setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", null).create();
+        final AlertDialog dlg = new AlertDialog.Builder(this).setTitle(T.t("\u05D1\u05D7\u05E8 \u05DC\u05E7\u05D5\u05D7")).setView(lay)
+                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).create();
         lv.setOnItemClickListener((parent, view, pos, id) -> {
             fillFromRow(s, shown.get(pos));
             eName.setText(q.clientName);
@@ -406,7 +406,7 @@ public class QuoteActivity extends Activity {
             card.setElevation(0);
             linesBox.addView(card, Ui.cardParams(this));
         }
-        if (q.lines.isEmpty()) linesBox.addView(Ui.text(this, "  \u05E2\u05D3\u05D9\u05D9\u05DF \u05D0\u05D9\u05DF \u05E4\u05E8\u05D9\u05D8\u05D9\u05DD", 14, Ui.MUTED, false));
+        if (q.lines.isEmpty()) linesBox.addView(Ui.text(this, T.t("  \u05E2\u05D3\u05D9\u05D9\u05DF \u05D0\u05D9\u05DF \u05E4\u05E8\u05D9\u05D8\u05D9\u05DD"), 14, Ui.MUTED, false));
         showTotals();
     }
 
@@ -422,11 +422,11 @@ public class QuoteActivity extends Activity {
         if (totals == null) return;
         q.discountPct = discountValue();
         StringBuilder sb = new StringBuilder();
-        sb.append("\u05E1\u05DB\u05D5\u05DD \u05DC\u05E4\u05E0\u05D9 \u05DE\u05E2\"\u05DE: ").append(QuoteDb.money(q.subtotal()));
-        if (q.discountPct > 0) sb.append("\n\u05D4\u05E0\u05D7\u05D4 ").append(QuoteDb.qty(q.discountPct)).append("%: -").append(QuoteDb.money(q.discount()));
-        sb.append("\n\u05DE\u05E2\"\u05DE 18%: ").append(QuoteDb.money(q.vat()));
+        sb.append(T.t("\u05E1\u05DB\u05D5\u05DD \u05DC\u05E4\u05E0\u05D9 \u05DE\u05E2\"\u05DE: ")).append(QuoteDb.money(q.subtotal()));
+        if (q.discountPct > 0) sb.append(T.t("\n\u05D4\u05E0\u05D7\u05D4 ")).append(QuoteDb.qty(q.discountPct)).append("%: -").append(QuoteDb.money(q.discount()));
+        sb.append(T.t("\n\u05DE\u05E2\"\u05DE 18%: ")).append(QuoteDb.money(q.vat()));
         String breakdown = sb.toString();
-        String hero = "\u05E1\u05D4\"\u05DB \u05DC\u05EA\u05E9\u05DC\u05D5\u05DD: " + QuoteDb.money(q.total());
+        String hero = T.t("\u05E1\u05D4\"\u05DB \u05DC\u05EA\u05E9\u05DC\u05D5\u05DD: ") + QuoteDb.money(q.total());
         android.text.SpannableStringBuilder sp = new android.text.SpannableStringBuilder(breakdown + "\n\n" + hero);
         int start = breakdown.length() + 2;
         sp.setSpan(new android.text.style.RelativeSizeSpan(1.87f), start, sp.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -440,27 +440,27 @@ public class QuoteActivity extends Activity {
         LinearLayout lay = new LinearLayout(this);
         lay.setOrientation(LinearLayout.VERTICAL);
         lay.setPadding(dp(16), dp(8), dp(16), 0);
-        final EditText name = field(lay, "\u05EA\u05D9\u05D0\u05D5\u05E8 \u05D4\u05E4\u05E8\u05D9\u05D8 / \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA", l.name, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        final EditText qty = field(lay, "\u05DB\u05DE\u05D5\u05EA", QuoteDb.qty(l.qty), InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        final EditText price = field(lay, "\u05DE\u05D7\u05D9\u05E8 \u05DC\u05D9\u05D7\u05D9\u05D3\u05D4 \u05DC\u05E4\u05E0\u05D9 \u05DE\u05E2\"\u05DE (\u20AA)", l.price == 0 ? "" : QuoteDb.qty(l.price),
+        final EditText name = field(lay, T.t("\u05EA\u05D9\u05D0\u05D5\u05E8 \u05D4\u05E4\u05E8\u05D9\u05D8 / \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA"), l.name, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        final EditText qty = field(lay, T.t("\u05DB\u05DE\u05D5\u05EA"), QuoteDb.qty(l.qty), InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        final EditText price = field(lay, T.t("\u05DE\u05D7\u05D9\u05E8 \u05DC\u05D9\u05D7\u05D9\u05D3\u05D4 \u05DC\u05E4\u05E0\u05D9 \u05DE\u05E2\"\u05DE (\u20AA)"), l.price == 0 ? "" : QuoteDb.qty(l.price),
                 InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        lay.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        lay.setLayoutDirection(T.dir());
         AlertDialog.Builder b = new AlertDialog.Builder(this)
-                .setTitle(idx >= 0 ? "\u05E2\u05E8\u05D9\u05DB\u05EA \u05E4\u05E8\u05D9\u05D8" : "\u05E4\u05E8\u05D9\u05D8 \u05D7\u05D3\u05E9")
+                .setTitle(idx >= 0 ? T.t("\u05E2\u05E8\u05D9\u05DB\u05EA \u05E4\u05E8\u05D9\u05D8") : T.t("\u05E4\u05E8\u05D9\u05D8 \u05D7\u05D3\u05E9"))
                 .setView(lay)
-                .setPositiveButton("\u05E9\u05DE\u05D5\u05E8", (d, w) -> {
+                .setPositiveButton(T.t("\u05E9\u05DE\u05D5\u05E8"), (d, w) -> {
                     l.name = name.getText().toString().trim();
                     l.qty = parse(qty.getText().toString(), 1);
                     l.price = parse(price.getText().toString(), 0);
                     if (l.name.isEmpty()) {
-                        toast("\u05D7\u05E1\u05E8 \u05EA\u05D9\u05D0\u05D5\u05E8");
+                        toast(T.t("\u05D7\u05E1\u05E8 \u05EA\u05D9\u05D0\u05D5\u05E8"));
                         return;
                     }
                     if (idx < 0) q.lines.add(l);
                     showLines();
                 })
-                .setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", null);
-        if (idx >= 0) b.setNeutralButton("\u05D4\u05E1\u05E8", (d, w) -> {
+                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null);
+        if (idx >= 0) b.setNeutralButton(T.t("\u05D4\u05E1\u05E8"), (d, w) -> {
             q.lines.remove(idx);
             showLines();
         });
@@ -479,9 +479,9 @@ public class QuoteActivity extends Activity {
         final List<QuoteDb.Item> items = db.catalog();
         if (items.isEmpty()) {
             new AlertDialog.Builder(this)
-                    .setMessage("\u05D4\u05DE\u05D7\u05D9\u05E8\u05D5\u05DF \u05E8\u05D9\u05E7. \u05DC\u05D4\u05D5\u05E1\u05D9\u05E3 \u05E4\u05E8\u05D9\u05D8\u05D9\u05DD \u05DC\u05DE\u05D7\u05D9\u05E8\u05D5\u05DF?")
-                    .setPositiveButton("\u05E4\u05EA\u05D7 \u05DE\u05D7\u05D9\u05E8\u05D5\u05DF", (d, w) -> startActivity(new Intent(this, CatalogActivity.class)))
-                    .setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", null)
+                    .setMessage(T.t("\u05D4\u05DE\u05D7\u05D9\u05E8\u05D5\u05DF \u05E8\u05D9\u05E7. \u05DC\u05D4\u05D5\u05E1\u05D9\u05E3 \u05E4\u05E8\u05D9\u05D8\u05D9\u05DD \u05DC\u05DE\u05D7\u05D9\u05E8\u05D5\u05DF?"))
+                    .setPositiveButton(T.t("\u05E4\u05EA\u05D7 \u05DE\u05D7\u05D9\u05E8\u05D5\u05DF"), (d, w) -> startActivity(new Intent(this, CatalogActivity.class)))
+                    .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null)
                     .show();
             return;
         }
@@ -489,7 +489,7 @@ public class QuoteActivity extends Activity {
         lay.setOrientation(LinearLayout.VERTICAL);
         lay.setPadding(dp(16), dp(8), dp(16), 0);
         final EditText search = new EditText(this);
-        search.setHint("\uD83D\uDD0D \u05D7\u05D9\u05E4\u05D5\u05E9 \u05D1\u05DE\u05D7\u05D9\u05E8\u05D5\u05DF");
+        search.setHint(T.t("\uD83D\uDD0D \u05D7\u05D9\u05E4\u05D5\u05E9 \u05D1\u05DE\u05D7\u05D9\u05E8\u05D5\u05DF"));
         lay.addView(search);
         final ListView lv = new ListView(this);
         final List<QuoteDb.Item> shown = new ArrayList<>();
@@ -512,8 +512,8 @@ public class QuoteActivity extends Activity {
             @Override public void afterTextChanged(Editable e) { filter.run(); }
         });
         filter.run();
-        final AlertDialog dlg = new AlertDialog.Builder(this).setTitle("\u05D1\u05D7\u05E8 \u05DE\u05D4\u05DE\u05D7\u05D9\u05E8\u05D5\u05DF").setView(lay)
-                .setNegativeButton("\u05E1\u05D2\u05D5\u05E8", null).create();
+        final AlertDialog dlg = new AlertDialog.Builder(this).setTitle(T.t("\u05D1\u05D7\u05E8 \u05DE\u05D4\u05DE\u05D7\u05D9\u05E8\u05D5\u05DF")).setView(lay)
+                .setNegativeButton(T.t("\u05E1\u05D2\u05D5\u05E8"), null).create();
         lv.setOnItemClickListener((parent, view, pos, id) -> {
             QuoteDb.Item it = shown.get(pos);
             QuoteDb.Line l = new QuoteDb.Line();
@@ -522,7 +522,7 @@ public class QuoteActivity extends Activity {
             l.qty = 1;
             q.lines.add(l);
             showLines();
-            toast("\u05E0\u05D5\u05E1\u05E3: " + it.name);
+            toast(T.t("\u05E0\u05D5\u05E1\u05E3: ") + it.name);
         });
         dlg.show();
     }
@@ -539,7 +539,7 @@ public class QuoteActivity extends Activity {
     }
 
     private void showFollow() {
-        tFollow.setText(q.followupAt == 0 ? "\u05DC\u05DC\u05D0 \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA" : TicketDb.fmt(q.followupAt));
+        tFollow.setText(q.followupAt == 0 ? T.t("\u05DC\u05DC\u05D0 \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA") : TicketDb.fmt(q.followupAt));
     }
 
     static void scheduleReminder(Context c, QuoteDb.Quote q) {
@@ -577,13 +577,13 @@ public class QuoteActivity extends Activity {
         q.notes = eNotes.getText().toString().trim();
         q.status = QuoteDb.STATUSES[sStatus.getSelectedItemPosition()];
         if (q.clientName.isEmpty()) {
-            toast("\u05D7\u05E1\u05E8 \u05E9\u05DD \u05DC\u05E7\u05D5\u05D7");
+            toast(T.t("\u05D7\u05E1\u05E8 \u05E9\u05DD \u05DC\u05E7\u05D5\u05D7"));
             return false;
         }
         boolean isNew = q.id == 0;
         db.save(q);
         if (q.ticketId > 0 && (isNew || !q.status.equals(oldStatus))) {
-            TicketDb.get(this).addNote(q.ticketId, "\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 " + q.id + ": " + QuoteDb.statusHe(q.status)
+            TicketDb.get(this).addNote(q.ticketId, T.t("\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 ") + q.id + ": " + QuoteDb.statusHe(q.status)
                     + " (" + QuoteDb.money(q.total()) + ")");
         }
         oldStatus = q.status;
@@ -600,24 +600,24 @@ public class QuoteActivity extends Activity {
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             startActivity(i);
         } catch (Exception e) {
-            toast("\u05DC\u05D0 \u05E0\u05D9\u05EA\u05DF \u05DC\u05D4\u05E6\u05D9\u05D2: " + e.getMessage());
+            toast(T.t("\u05DC\u05D0 \u05E0\u05D9\u05EA\u05DF \u05DC\u05D4\u05E6\u05D9\u05D2: ") + e.getMessage());
         }
     }
 
     private void send(boolean pdf, boolean whatsapp) {
         if (!persist()) return;
         if (q.lines.isEmpty()) {
-            toast("\u05D0\u05D9\u05DF \u05E4\u05E8\u05D9\u05D8\u05D9\u05DD \u05D1\u05D4\u05E6\u05E2\u05D4");
+            toast(T.t("\u05D0\u05D9\u05DF \u05E4\u05E8\u05D9\u05D8\u05D9\u05DD \u05D1\u05D4\u05E6\u05E2\u05D4"));
             return;
         }
         String phone = q.clientPhone;
         String email = q.clientEmail;
         if (whatsapp && phone.isEmpty()) {
-            toast("\u05D0\u05D9\u05DF \u05D8\u05DC\u05E4\u05D5\u05DF \u05DC\u05DC\u05E7\u05D5\u05D7");
+            toast(T.t("\u05D0\u05D9\u05DF \u05D8\u05DC\u05E4\u05D5\u05DF \u05DC\u05DC\u05E7\u05D5\u05D7"));
             return;
         }
         if (!whatsapp && email.isEmpty()) {
-            toast("\u05D0\u05D9\u05DF \u05DE\u05D9\u05D9\u05DC \u05DC\u05DC\u05E7\u05D5\u05D7");
+            toast(T.t("\u05D0\u05D9\u05DF \u05DE\u05D9\u05D9\u05DC \u05DC\u05DC\u05E7\u05D5\u05D7"));
             return;
         }
         if ("Draft".equals(q.status)) {
@@ -628,15 +628,15 @@ public class QuoteActivity extends Activity {
             }
             persist();
         }
-        String subject = "\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 " + q.id + (q.title.isEmpty() ? "" : " - " + q.title);
+        String subject = T.t("\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 ") + q.id + (q.title.isEmpty() ? "" : " - " + q.title);
         String body = QuoteDb.text(this, q);
         try {
             if (pdf) {
                 File f = QuotePdf.build(this, q);
                 Uri u = FilesProvider.uriFor(f);
-                String caption = "\u05E9\u05DC\u05D5\u05DD " + q.clientName + ", \u05DE\u05E6\u05D5\u05E8\u05E4\u05EA \u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 " + q.id
-                        + ". \u05E1\u05D4\"\u05DB \u05DC\u05EA\u05E9\u05DC\u05D5\u05DD: " + QuoteDb.money(q.total())
-                        + ".\n\u05DC\u05D0\u05D9\u05E9\u05D5\u05E8 \u05D4\u05D4\u05E6\u05E2\u05D4 \u05D0\u05E4\u05E9\u05E8 \u05E4\u05E9\u05D5\u05D8 \u05DC\u05D4\u05E9\u05D9\u05D1: \"\u05DE\u05D0\u05E9\u05E8/\u05EA\".";
+                String caption = T.t("\u05E9\u05DC\u05D5\u05DD ") + q.clientName + T.t(", \u05DE\u05E6\u05D5\u05E8\u05E4\u05EA \u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 ") + q.id
+                        + T.t(". \u05E1\u05D4\"\u05DB \u05DC\u05EA\u05E9\u05DC\u05D5\u05DD: ") + QuoteDb.money(q.total())
+                        + T.t(".\n\u05DC\u05D0\u05D9\u05E9\u05D5\u05E8 \u05D4\u05D4\u05E6\u05E2\u05D4 \u05D0\u05E4\u05E9\u05E8 \u05E4\u05E9\u05D5\u05D8 \u05DC\u05D4\u05E9\u05D9\u05D1: \"\u05DE\u05D0\u05E9\u05E8/\u05EA\".");
                 Intent i = new Intent(Intent.ACTION_SEND).setType("application/pdf")
                         .putExtra(Intent.EXTRA_STREAM, u)
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -645,7 +645,7 @@ public class QuoteActivity extends Activity {
                     i.putExtra(Intent.EXTRA_TEXT, caption);
                     i.putExtra("jid", DetailActivity.whatsAppNumber(phone) + "@s.whatsapp.net");
                     if (!startWith(i, "com.whatsapp") && !startWith(i, "com.whatsapp.w4b")) {
-                        startActivity(Intent.createChooser(i, "\u05E9\u05DC\u05D9\u05D7\u05EA \u05D4\u05E6\u05E2\u05EA \u05D4\u05DE\u05D7\u05D9\u05E8"));
+                        startActivity(Intent.createChooser(i, T.t("\u05E9\u05DC\u05D9\u05D7\u05EA \u05D4\u05E6\u05E2\u05EA \u05D4\u05DE\u05D7\u05D9\u05E8")));
                     }
                 } else {
                     i.putExtra(Intent.EXTRA_EMAIL, new String[]{email})
@@ -655,7 +655,7 @@ public class QuoteActivity extends Activity {
                     // so open an email app directly, and fall back to the regular share sheet.
                     if (!startWith(i, "com.google.android.gm") && !startWith(i, "com.samsung.android.email.provider")
                             && !startWith(i, "com.microsoft.office.outlook")) {
-                        startActivity(Intent.createChooser(i, "\u05E9\u05DC\u05D9\u05D7\u05EA \u05D4\u05E6\u05E2\u05EA \u05D4\u05DE\u05D7\u05D9\u05E8"));
+                        startActivity(Intent.createChooser(i, T.t("\u05E9\u05DC\u05D9\u05D7\u05EA \u05D4\u05E6\u05E2\u05EA \u05D4\u05DE\u05D7\u05D9\u05E8")));
                     }
                 }
             } else if (whatsapp) {
@@ -664,10 +664,10 @@ public class QuoteActivity extends Activity {
             } else {
                 TicketActivity.openEmail(this, email, "", subject, body);
             }
-            if (q.ticketId > 0) TicketDb.get(this).addNote(q.ticketId, "\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 " + q.id + " \u05E0\u05E9\u05DC\u05D7\u05D4 \u05DC\u05DC\u05E7\u05D5\u05D7"
-                    + (whatsapp ? " \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4" : " \u05D1\u05DE\u05D9\u05D9\u05DC") + (pdf ? " (PDF)" : ""));
+            if (q.ticketId > 0) TicketDb.get(this).addNote(q.ticketId, T.t("\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 ") + q.id + T.t(" \u05E0\u05E9\u05DC\u05D7\u05D4 \u05DC\u05DC\u05E7\u05D5\u05D7")
+                    + (whatsapp ? T.t(" \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4") : T.t(" \u05D1\u05DE\u05D9\u05D9\u05DC")) + (pdf ? " (PDF)" : ""));
         } catch (Exception e) {
-            toast("\u05D4\u05E9\u05DC\u05D9\u05D7\u05D4 \u05E0\u05DB\u05E9\u05DC\u05D4: " + e.getMessage());
+            toast(T.t("\u05D4\u05E9\u05DC\u05D9\u05D7\u05D4 \u05E0\u05DB\u05E9\u05DC\u05D4: ") + e.getMessage());
         }
     }
 
@@ -701,8 +701,8 @@ public class QuoteActivity extends Activity {
     /** Online approval: the client opens the link and taps "approve" / "decline"; the status updates here. */
     private void approvalLink(boolean whatsapp) {
         if (!persist()) return;
-        if (q.lines.isEmpty()) { toast("\u05D0\u05D9\u05DF \u05E4\u05E8\u05D9\u05D8\u05D9\u05DD \u05D1\u05D4\u05E6\u05E2\u05D4"); return; }
-        if (!Sync.on()) { toast("\u05E7\u05D9\u05E9\u05D5\u05E8 \u05DC\u05D0\u05D9\u05E9\u05D5\u05E8 \u05D3\u05D5\u05E8\u05E9 \u05D7\u05D9\u05D1\u05D5\u05E8 \u05DC\u05E2\u05E0\u05DF (\u2601\uFE0F \u05E2\u05E0\u05DF \u2013 \u05E6\u05D5\u05D5\u05EA)"); return; }
+        if (q.lines.isEmpty()) { toast(T.t("\u05D0\u05D9\u05DF \u05E4\u05E8\u05D9\u05D8\u05D9\u05DD \u05D1\u05D4\u05E6\u05E2\u05D4")); return; }
+        if (!Sync.on()) { toast(T.t("\u05E7\u05D9\u05E9\u05D5\u05E8 \u05DC\u05D0\u05D9\u05E9\u05D5\u05E8 \u05D3\u05D5\u05E8\u05E9 \u05D7\u05D9\u05D1\u05D5\u05E8 \u05DC\u05E2\u05E0\u05DF (\u2601\uFE0F \u05E2\u05E0\u05DF \u2013 \u05E6\u05D5\u05D5\u05EA)")); return; }
         if ("Draft".equals(q.status)) {
             q.status = "Sent";
             sStatus.setSelection(1);
@@ -710,13 +710,13 @@ public class QuoteActivity extends Activity {
             persist();
         }
         String url = Sync.quoteLink(this, q);
-        String msg = "\u05E9\u05DC\u05D5\u05DD " + q.clientName + ",\n\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 #" + q.id + (q.title.isEmpty() ? "" : " \u2013 " + q.title)
-                + "\n\u05E1\u05D4\"\u05DB " + QuoteDb.money(q.total()) + "\n\u05DC\u05E6\u05E4\u05D9\u05D9\u05D4 \u05D5\u05DC\u05D0\u05D9\u05E9\u05D5\u05E8: " + url;
+        String msg = T.t("\u05E9\u05DC\u05D5\u05DD ") + q.clientName + T.t(",\n\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 #") + q.id + (q.title.isEmpty() ? "" : " \u2013 " + q.title)
+                + T.t("\n\u05E1\u05D4\"\u05DB ") + QuoteDb.money(q.total()) + T.t("\n\u05DC\u05E6\u05E4\u05D9\u05D9\u05D4 \u05D5\u05DC\u05D0\u05D9\u05E9\u05D5\u05E8: ") + url;
         if (whatsapp && !q.clientPhone.isEmpty()) {
             startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(q.clientPhone) + "?text=" + Uri.encode(msg))));
         } else {
             ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("quote", msg));
-            toast("\u05D4\u05E7\u05D9\u05E9\u05D5\u05E8 \u05D4\u05D5\u05E2\u05EA\u05E7");
+            toast(T.t("\u05D4\u05E7\u05D9\u05E9\u05D5\u05E8 \u05D4\u05D5\u05E2\u05EA\u05E7"));
         }
     }
 

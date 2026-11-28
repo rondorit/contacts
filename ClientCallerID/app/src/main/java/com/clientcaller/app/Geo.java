@@ -89,7 +89,7 @@ final class Geo {
                     Tasks.Task t = Tasks.load(c, id);
                     if (t == null || t.isDone()) continue;
                     Tasks.Task shown = t;
-                    shown.notes = "\uD83D\uDCCD \u05D4\u05D2\u05E2\u05EA \u05DC" + t.place + (t.notes.isEmpty() ? "" : "\n" + t.notes);
+                    shown.notes = T.t("\uD83D\uDCCD \u05D4\u05D2\u05E2\u05EA \u05DC") + t.place + (t.notes.isEmpty() ? "" : "\n" + t.notes);
                     Tasks.notify(c, shown);
                 } catch (Exception ignored) { }
             }
@@ -104,18 +104,18 @@ final class Geo {
     static void pick(final Activity a, final String client, final Picked cb) {
         if (!fineGranted(a)) {
             new AlertDialog.Builder(a)
-                    .setMessage("\u05DB\u05D3\u05D9 \u05DC\u05D4\u05D6\u05DB\u05D9\u05E8 \u05D1\u05D4\u05D2\u05E2\u05D4 \u05DC\u05DE\u05E7\u05D5\u05DD, \u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05E6\u05E8\u05D9\u05DB\u05D4 \u05D4\u05E8\u05E9\u05D0\u05EA \u05DE\u05D9\u05E7\u05D5\u05DD. \u05DC\u05D0\u05E9\u05E8 \u05E2\u05DB\u05E9\u05D9\u05D5?")
-                    .setPositiveButton("\u05D0\u05D9\u05E9\u05D5\u05E8", (d, w) -> a.requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,
+                    .setMessage(T.t("\u05DB\u05D3\u05D9 \u05DC\u05D4\u05D6\u05DB\u05D9\u05E8 \u05D1\u05D4\u05D2\u05E2\u05D4 \u05DC\u05DE\u05E7\u05D5\u05DD, \u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05E6\u05E8\u05D9\u05DB\u05D4 \u05D4\u05E8\u05E9\u05D0\u05EA \u05DE\u05D9\u05E7\u05D5\u05DD. \u05DC\u05D0\u05E9\u05E8 \u05E2\u05DB\u05E9\u05D9\u05D5?"))
+                    .setPositiveButton(T.t("\u05D0\u05D9\u05E9\u05D5\u05E8"), (d, w) -> a.requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,
                             Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_FINE))
-                    .setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", null)
+                    .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null)
                     .show();
             return;
         }
         final String addr = client == null || client.isEmpty() ? "" : clientAddress(a, client);
         String[] opts = addr.isEmpty()
-                ? new String[]{"\uD83D\uDCCD \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D4\u05E0\u05D5\u05DB\u05D7\u05D9 \u05E9\u05DC\u05D9", "\u2328\uFE0F \u05D4\u05E7\u05DC\u05D3 \u05DB\u05EA\u05D5\u05D1\u05EA", "\u2716 \u05DC\u05DC\u05D0 \u05DE\u05D9\u05E7\u05D5\u05DD"}
-                : new String[]{"\uD83D\uDCCD \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D4\u05E0\u05D5\u05DB\u05D7\u05D9 \u05E9\u05DC\u05D9", "\u2328\uFE0F \u05D4\u05E7\u05DC\u05D3 \u05DB\u05EA\u05D5\u05D1\u05EA", "\u2716 \u05DC\u05DC\u05D0 \u05DE\u05D9\u05E7\u05D5\u05DD", "\uD83C\uDFE0 \u05DB\u05EA\u05D5\u05D1\u05EA \u05D4\u05DC\u05E7\u05D5\u05D7: " + addr};
-        new AlertDialog.Builder(a).setTitle("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D1\u05D4\u05D2\u05E2\u05D4 \u05DC\u2026").setItems(opts, (d, w) -> {
+                ? new String[]{T.t("\uD83D\uDCCD \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D4\u05E0\u05D5\u05DB\u05D7\u05D9 \u05E9\u05DC\u05D9"), T.t("\u2328\uFE0F \u05D4\u05E7\u05DC\u05D3 \u05DB\u05EA\u05D5\u05D1\u05EA"), T.t("\u2716 \u05DC\u05DC\u05D0 \u05DE\u05D9\u05E7\u05D5\u05DD")}
+                : new String[]{T.t("\uD83D\uDCCD \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D4\u05E0\u05D5\u05DB\u05D7\u05D9 \u05E9\u05DC\u05D9"), T.t("\u2328\uFE0F \u05D4\u05E7\u05DC\u05D3 \u05DB\u05EA\u05D5\u05D1\u05EA"), T.t("\u2716 \u05DC\u05DC\u05D0 \u05DE\u05D9\u05E7\u05D5\u05DD"), T.t("\uD83C\uDFE0 \u05DB\u05EA\u05D5\u05D1\u05EA \u05D4\u05DC\u05E7\u05D5\u05D7: ") + addr};
+        new AlertDialog.Builder(a).setTitle(T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D1\u05D4\u05D2\u05E2\u05D4 \u05DC\u2026")).setItems(opts, (d, w) -> {
             if (w == 0) current(a, cb);
             else if (w == 1) typed(a, cb);
             else if (w == 2) cb.on("", 0, 0, 0);
@@ -124,36 +124,36 @@ final class Geo {
     }
 
     private static void current(final Activity a, final Picked cb) {
-        Toast.makeText(a, "\u05DE\u05D0\u05EA\u05E8 \u05DE\u05D9\u05E7\u05D5\u05DD\u2026", Toast.LENGTH_SHORT).show();
+        Toast.makeText(a, T.t("\u05DE\u05D0\u05EA\u05E8 \u05DE\u05D9\u05E7\u05D5\u05DD\u2026"), Toast.LENGTH_SHORT).show();
         try {
             LocationServices.getFusedLocationProviderClient(a).getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null)
                     .addOnSuccessListener(loc -> {
                         if (loc == null) {
-                            Toast.makeText(a, "\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0 \u05DE\u05D9\u05E7\u05D5\u05DD. \u05D5\u05D3\u05D0 \u05E9\u05D4-GPS \u05E4\u05D5\u05E2\u05DC", Toast.LENGTH_LONG).show();
+                            Toast.makeText(a, T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0 \u05DE\u05D9\u05E7\u05D5\u05DD. \u05D5\u05D3\u05D0 \u05E9\u05D4-GPS \u05E4\u05D5\u05E2\u05DC"), Toast.LENGTH_LONG).show();
                             return;
                         }
-                        nameAndRadius(a, "\u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05E9\u05E0\u05E9\u05DE\u05E8", loc.getLatitude(), loc.getLongitude(), cb);
+                        nameAndRadius(a, T.t("\u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05E9\u05E0\u05E9\u05DE\u05E8"), loc.getLatitude(), loc.getLongitude(), cb);
                     })
-                    .addOnFailureListener(e -> Toast.makeText(a, "\u05D0\u05D9\u05EA\u05D5\u05E8 \u05E0\u05DB\u05E9\u05DC: " + e.getMessage(), Toast.LENGTH_LONG).show());
+                    .addOnFailureListener(e -> Toast.makeText(a, T.t("\u05D0\u05D9\u05EA\u05D5\u05E8 \u05E0\u05DB\u05E9\u05DC: ") + e.getMessage(), Toast.LENGTH_LONG).show());
         } catch (SecurityException e) {
-            Toast.makeText(a, "\u05D0\u05D9\u05DF \u05D4\u05E8\u05E9\u05D0\u05EA \u05DE\u05D9\u05E7\u05D5\u05DD", Toast.LENGTH_SHORT).show();
+            Toast.makeText(a, T.t("\u05D0\u05D9\u05DF \u05D4\u05E8\u05E9\u05D0\u05EA \u05DE\u05D9\u05E7\u05D5\u05DD"), Toast.LENGTH_SHORT).show();
         }
     }
 
     private static void typed(final Activity a, final Picked cb) {
         final EditText e = new EditText(a);
-        e.setHint("\u05E8\u05D7\u05D5\u05D1, \u05DE\u05E1\u05E4\u05E8, \u05E2\u05D9\u05E8");
+        e.setHint(T.t("\u05E8\u05D7\u05D5\u05D1, \u05DE\u05E1\u05E4\u05E8, \u05E2\u05D9\u05E8"));
         e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_POSTAL_ADDRESS);
-        new AlertDialog.Builder(a).setTitle("\u05DB\u05EA\u05D5\u05D1\u05EA").setView(e)
-                .setPositiveButton("\u05D7\u05E4\u05E9", (d, w) -> {
+        new AlertDialog.Builder(a).setTitle(T.t("\u05DB\u05EA\u05D5\u05D1\u05EA")).setView(e)
+                .setPositiveButton(T.t("\u05D7\u05E4\u05E9"), (d, w) -> {
                     String s = e.getText().toString().trim();
                     if (!s.isEmpty()) geocode(a, s, cb);
                 })
-                .setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", null).show();
+                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
     }
 
     private static void geocode(final Activity a, final String address, final Picked cb) {
-        Toast.makeText(a, "\u05DE\u05D7\u05E4\u05E9 \u05D0\u05EA \u05D4\u05DB\u05EA\u05D5\u05D1\u05EA\u2026", Toast.LENGTH_SHORT).show();
+        Toast.makeText(a, T.t("\u05DE\u05D7\u05E4\u05E9 \u05D0\u05EA \u05D4\u05DB\u05EA\u05D5\u05D1\u05EA\u2026"), Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             Address found = null;
             String err = null;
@@ -167,7 +167,7 @@ final class Geo {
             final String er = err;
             a.runOnUiThread(() -> {
                 if (f == null) {
-                    Toast.makeText(a, "\u05D4\u05DB\u05EA\u05D5\u05D1\u05EA \u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4" + (er == null ? "" : ": " + er), Toast.LENGTH_LONG).show();
+                    Toast.makeText(a, T.t("\u05D4\u05DB\u05EA\u05D5\u05D1\u05EA \u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4") + (er == null ? "" : ": " + er), Toast.LENGTH_LONG).show();
                     return;
                 }
                 nameAndRadius(a, address, f.getLatitude(), f.getLongitude(), cb);
@@ -177,7 +177,7 @@ final class Geo {
 
     private static void nameAndRadius(final Activity a, final String name, final double lat, final double lng, final Picked cb) {
         String[] r = new String[RADII.length];
-        for (int i = 0; i < RADII.length; i++) r[i] = "\u05D1\u05E8\u05D3\u05D9\u05D5\u05E1 " + (RADII[i] >= 1000 ? RADII[i] / 1000 + " \u05E7\"\u05DE" : RADII[i] + " \u05DE\u05D8\u05E8");
+        for (int i = 0; i < RADII.length; i++) r[i] = T.t("\u05D1\u05E8\u05D3\u05D9\u05D5\u05E1 ") + (RADII[i] >= 1000 ? RADII[i] / 1000 + T.t(" \u05E7\"\u05DE") : RADII[i] + T.t(" \u05DE\u05D8\u05E8"));
         new AlertDialog.Builder(a).setTitle("\uD83D\uDCCD " + name).setItems(r, (d, w) -> {
             cb.on(name, lat, lng, RADII[w]);
             ensureBackground(a);
@@ -188,10 +188,10 @@ final class Geo {
     static void ensureBackground(final Activity a) {
         if (backgroundGranted(a)) return;
         new AlertDialog.Builder(a)
-                .setTitle("\u05D4\u05E8\u05E9\u05D0\u05EA \u05DE\u05D9\u05E7\u05D5\u05DD \u05D1\u05E8\u05E7\u05E2")
-                .setMessage("\u05DB\u05D3\u05D9 \u05E9\u05D4\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05EA\u05E2\u05D1\u05D5\u05D3 \u05D2\u05DD \u05DB\u05E9\u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05E1\u05D2\u05D5\u05E8\u05D4, \u05D1\u05D7\u05E8 \u05D1\u05DE\u05E1\u05DA \u05D4\u05D1\u05D0 \"\u05D0\u05E4\u05E9\u05E8 \u05DB\u05DC \u05D4\u05D6\u05DE\u05DF\" (Allow all the time).")
-                .setPositiveButton("\u05D4\u05DE\u05E9\u05DA", (d, w) -> a.requestPermissions(new String[]{Manifest.permission.ACCESS_BACKGROUND_LOCATION}, REQ_BACKGROUND))
-                .setNegativeButton("\u05DC\u05D0 \u05E2\u05DB\u05E9\u05D9\u05D5", null)
+                .setTitle(T.t("\u05D4\u05E8\u05E9\u05D0\u05EA \u05DE\u05D9\u05E7\u05D5\u05DD \u05D1\u05E8\u05E7\u05E2"))
+                .setMessage(T.t("\u05DB\u05D3\u05D9 \u05E9\u05D4\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05EA\u05E2\u05D1\u05D5\u05D3 \u05D2\u05DD \u05DB\u05E9\u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05E1\u05D2\u05D5\u05E8\u05D4, \u05D1\u05D7\u05E8 \u05D1\u05DE\u05E1\u05DA \u05D4\u05D1\u05D0 \"\u05D0\u05E4\u05E9\u05E8 \u05DB\u05DC \u05D4\u05D6\u05DE\u05DF\" (Allow all the time)."))
+                .setPositiveButton(T.t("\u05D4\u05DE\u05E9\u05DA"), (d, w) -> a.requestPermissions(new String[]{Manifest.permission.ACCESS_BACKGROUND_LOCATION}, REQ_BACKGROUND))
+                .setNegativeButton(T.t("\u05DC\u05D0 \u05E2\u05DB\u05E9\u05D9\u05D5"), null)
                 .show();
     }
 

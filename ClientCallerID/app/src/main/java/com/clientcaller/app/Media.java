@@ -82,7 +82,7 @@ final class Media {
         try {
             a.startActivityForResult(i, REQ_CAMERA);
         } catch (Exception e) {
-            Toast.makeText(a, "\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4 \u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D9\u05EA \u05DE\u05E6\u05DC\u05DE\u05D4", Toast.LENGTH_SHORT).show();
+            Toast.makeText(a, T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4 \u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D9\u05EA \u05DE\u05E6\u05DC\u05DE\u05D4"), Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -94,7 +94,7 @@ final class Media {
         CallLogger.prefs(a).edit().putString(KEY_PENDING, prefix + "|").apply();
         Intent i = new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE)
                 .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-        a.startActivityForResult(Intent.createChooser(i, "\u05D1\u05D7\u05E8 \u05EA\u05DE\u05D5\u05E0\u05D5\u05EA"), REQ_GALLERY);
+        a.startActivityForResult(Intent.createChooser(i, T.t("\u05D1\u05D7\u05E8 \u05EA\u05DE\u05D5\u05E0\u05D5\u05EA")), REQ_GALLERY);
     }
 
     /** Returns true if this result was a photo (the screen should refresh its photos). */
@@ -122,9 +122,9 @@ final class Media {
                 for (Uri u : uris) if (store(a, u, null, tid)) added++;
             }
         } catch (Exception e) {
-            Toast.makeText(a, "\u05E9\u05DE\u05D9\u05E8\u05EA \u05D4\u05EA\u05DE\u05D5\u05E0\u05D4 \u05E0\u05DB\u05E9\u05DC\u05D4: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            Toast.makeText(a, T.t("\u05E9\u05DE\u05D9\u05E8\u05EA \u05D4\u05EA\u05DE\u05D5\u05E0\u05D4 \u05E0\u05DB\u05E9\u05DC\u05D4: ") + e.getMessage(), Toast.LENGTH_LONG).show();
         }
-        if (added > 0 && tid.startsWith("t")) TicketDb.get(a).addNote(Long.parseLong(tid.substring(1)), "\uD83D\uDCF7 \u05E0\u05D5\u05E1\u05E4\u05D5 " + added + " \u05EA\u05DE\u05D5\u05E0\u05D5\u05EA");
+        if (added > 0 && tid.startsWith("t")) TicketDb.get(a).addNote(Long.parseLong(tid.substring(1)), T.t("\uD83D\uDCF7 \u05E0\u05D5\u05E1\u05E4\u05D5 ") + added + T.t(" \u05EA\u05DE\u05D5\u05E0\u05D5\u05EA"));
         return true;
     }
 
@@ -194,7 +194,7 @@ final class Media {
             a.startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(FilesProvider.uriFor(copy),
                     f.getName().endsWith(".png") ? "image/png" : "image/jpeg").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
         } catch (Exception e) {
-            Toast.makeText(a, "\u05DC\u05D0 \u05E0\u05D9\u05EA\u05DF \u05DC\u05E4\u05EA\u05D5\u05D7: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+            Toast.makeText(a, T.t("\u05DC\u05D0 \u05E0\u05D9\u05EA\u05DF \u05DC\u05E4\u05EA\u05D5\u05D7: ") + e.getMessage(), Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -265,41 +265,41 @@ final class Media {
         box.setOrientation(LinearLayout.VERTICAL);
         int p = Ui.dp(a, 12);
         box.setPadding(p, p, p, 0);
-        box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        box.setLayoutDirection(T.dir());
         final EditText name = new EditText(a);
-        name.setHint("\u05E9\u05DD \u05D4\u05D7\u05D5\u05EA\u05DD");
+        name.setHint(T.t("\u05E9\u05DD \u05D4\u05D7\u05D5\u05EA\u05DD"));
         name.setText(t.clientName);
         name.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         box.addView(name);
-        box.addView(Ui.text(a, "\u05D7\u05EA\u05D5\u05DD \u05DB\u05D0\u05DF \u05D1\u05D0\u05E6\u05D1\u05E2:", 13, Ui.MUTED, false));
+        box.addView(Ui.text(a, T.t("\u05D7\u05EA\u05D5\u05DD \u05DB\u05D0\u05DF \u05D1\u05D0\u05E6\u05D1\u05E2:"), 13, Ui.MUTED, false));
         final SignatureView pad = new SignatureView(a);
         box.addView(pad, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(a, 220)));
         Button clear = new Button(a);
-        clear.setText("\uD83E\uDDFD \u05E0\u05E7\u05D4");
+        clear.setText(T.t("\uD83E\uDDFD \u05E0\u05E7\u05D4"));
         clear.setAllCaps(false);
         clear.setOnClickListener(v -> pad.clear());
         box.addView(clear);
         final AlertDialog d = new AlertDialog.Builder(a)
-                .setTitle("\u270D\uFE0F \u05D7\u05EA\u05D9\u05DE\u05EA \u05DC\u05E7\u05D5\u05D7 \u2013 \u05E7\u05E8\u05D9\u05D0\u05D4 #" + t.id)
+                .setTitle(T.t("\u270D\uFE0F \u05D7\u05EA\u05D9\u05DE\u05EA \u05DC\u05E7\u05D5\u05D7 \u2013 \u05E7\u05E8\u05D9\u05D0\u05D4 #") + t.id)
                 .setView(box)
-                .setPositiveButton("\u05E9\u05DE\u05D5\u05E8 \u05D7\u05EA\u05D9\u05DE\u05D4", null)
-                .setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", null)
+                .setPositiveButton(T.t("\u05E9\u05DE\u05D5\u05E8 \u05D7\u05EA\u05D9\u05DE\u05D4"), null)
+                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null)
                 .create();
         d.setOnShowListener(x -> d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             if (pad.isEmpty()) {
-                Toast.makeText(a, "\u05D7\u05E1\u05E8\u05D4 \u05D7\u05EA\u05D9\u05DE\u05D4", Toast.LENGTH_SHORT).show();
+                Toast.makeText(a, T.t("\u05D7\u05E1\u05E8\u05D4 \u05D7\u05EA\u05D9\u05DE\u05D4"), Toast.LENGTH_SHORT).show();
                 return;
             }
             try (OutputStream os = new FileOutputStream(signature(a, t.id))) {
                 pad.bitmap().compress(Bitmap.CompressFormat.PNG, 100, os);
             } catch (Exception e) {
-                Toast.makeText(a, "\u05E9\u05DE\u05D9\u05E8\u05EA \u05D4\u05D7\u05EA\u05D9\u05DE\u05D4 \u05E0\u05DB\u05E9\u05DC\u05D4: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                Toast.makeText(a, T.t("\u05E9\u05DE\u05D9\u05E8\u05EA \u05D4\u05D7\u05EA\u05D9\u05DE\u05D4 \u05E0\u05DB\u05E9\u05DC\u05D4: ") + e.getMessage(), Toast.LENGTH_LONG).show();
                 return;
             }
             String signer = name.getText().toString().trim();
             CallLogger.prefs(a).edit().putString("signer_t" + t.id, signer)
                     .putLong("signed_t" + t.id, System.currentTimeMillis()).apply();
-            TicketDb.get(a).addNote(t.id, "\u270D\uFE0F \u05E0\u05D7\u05EA\u05DD \u05E2\"\u05D9 " + (signer.isEmpty() ? "\u05D4\u05DC\u05E7\u05D5\u05D7" : signer));
+            TicketDb.get(a).addNote(t.id, T.t("\u270D\uFE0F \u05E0\u05D7\u05EA\u05DD \u05E2\"\u05D9 ") + (signer.isEmpty() ? T.t("\u05D4\u05DC\u05E7\u05D5\u05D7") : signer));
             d.dismiss();
             cb.on(signer);
         }));

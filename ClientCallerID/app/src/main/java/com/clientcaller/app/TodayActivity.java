@@ -28,13 +28,13 @@ public class TodayActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setTitle("\u05D4\u05D9\u05D5\u05DD \u05E9\u05DC\u05D9");
+        setTitle(T.t("\u05D4\u05D9\u05D5\u05DD \u05E9\u05DC\u05D9"));
         ScrollView sv = new ScrollView(this);
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         int p = Ui.dp(this, 12);
         box.setPadding(p, p, p, p);
-        box.addView(Theme.header(this, "\uD83D\uDCC5 \u05D4\u05D9\u05D5\u05DD \u05E9\u05DC\u05D9"));
+        box.addView(Theme.header(this, T.t("\uD83D\uDCC5 \u05D4\u05D9\u05D5\u05DD \u05E9\u05DC\u05D9")));
         list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         box.addView(list);
@@ -64,7 +64,7 @@ public class TodayActivity extends Activity {
             it.late = t.dueAt < now;
             it.icon = t.title.startsWith("\uD83D\uDCDE") ? "" : "\u2705 ";
             it.title = t.title;
-            it.sub = "\u05DE\u05E9\u05D9\u05DE\u05D4" + (t.client.isEmpty() ? "" : " \u2022 " + t.client) + (t.items.isEmpty() ? "" : " \u2022 " + t.progress());
+            it.sub = T.t("\u05DE\u05E9\u05D9\u05DE\u05D4") + (t.client.isEmpty() ? "" : " \u2022 " + t.client) + (t.items.isEmpty() ? "" : " \u2022 " + t.progress());
             it.open = new Intent(this, TasksActivity.class).putExtra(Tasks.EXTRA_ID, t.id);
             it.done = () -> Tasks.setDone(this, t.id, true);
             items.add(it);
@@ -76,7 +76,7 @@ public class TodayActivity extends Activity {
             it.late = t.followupAt < now;
             it.icon = "\uD83C\uDFAB ";
             it.title = "#" + t.id + " " + t.title;
-            it.sub = "\u05DE\u05E2\u05E7\u05D1 \u05E7\u05E8\u05D9\u05D0\u05D4 \u2022 " + t.clientName + " \u2022 " + He.status(t.status);
+            it.sub = T.t("\u05DE\u05E2\u05E7\u05D1 \u05E7\u05E8\u05D9\u05D0\u05D4 \u2022 ") + t.clientName + " \u2022 " + He.status(t.status);
             it.open = new Intent(this, TicketActivity.class).putExtra(TicketActivity.EXTRA_TICKET, t.id);
             items.add(it);
         }
@@ -86,8 +86,8 @@ public class TodayActivity extends Activity {
             it.when = q.followupAt;
             it.late = q.followupAt < now;
             it.icon = "\uD83E\uDDFE ";
-            it.title = "\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 " + q.id + " \u2013 " + q.clientName;
-            it.sub = "\u05DE\u05E2\u05E7\u05D1 \u05D4\u05E6\u05E2\u05D4 \u2022 " + QuoteDb.money(q.total());
+            it.title = T.t("\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 ") + q.id + " \u2013 " + q.clientName;
+            it.sub = T.t("\u05DE\u05E2\u05E7\u05D1 \u05D4\u05E6\u05E2\u05D4 \u2022 ") + QuoteDb.money(q.total());
             it.open = new Intent(this, QuoteActivity.class).putExtra(QuoteActivity.EXTRA_QUOTE, q.id);
             items.add(it);
         }
@@ -97,22 +97,22 @@ public class TodayActivity extends Activity {
             it.when = r.nextAt;
             it.icon = "\uD83D\uDD01 ";
             it.title = r.title;
-            it.sub = "\u05EA\u05D7\u05D6\u05D5\u05E7\u05D4 \u05DE\u05D7\u05D6\u05D5\u05E8\u05D9\u05EA" + (r.client.isEmpty() ? "" : " \u2022 " + r.client);
+            it.sub = T.t("\u05EA\u05D7\u05D6\u05D5\u05E7\u05D4 \u05DE\u05D7\u05D6\u05D5\u05E8\u05D9\u05EA") + (r.client.isEmpty() ? "" : " \u2022 " + r.client);
             items.add(it);
         }
         Collections.sort(items, (a, b) -> Long.compare(a.when, b.when));
 
         int late = 0;
         for (Item it : items) if (it.late) late++;
-        TextView sum = Ui.text(this, items.isEmpty() ? "\u05D0\u05D9\u05DF \u05DE\u05E9\u05D4\u05D5 \u05E4\u05EA\u05D5\u05D7 \u05DC\u05D4\u05D9\u05D5\u05DD \uD83C\uDF89"
-                : items.size() + " \u05E4\u05E8\u05D9\u05D8\u05D9\u05DD \u05DC\u05D4\u05D9\u05D5\u05DD" + (late > 0 ? " \u2022 " + late + " \u05D1\u05D0\u05D9\u05D7\u05D5\u05E8" : ""), 15, late > 0 ? Ui.RED : Ui.MUTED, true);
+        TextView sum = Ui.text(this, items.isEmpty() ? T.t("\u05D0\u05D9\u05DF \u05DE\u05E9\u05D4\u05D5 \u05E4\u05EA\u05D5\u05D7 \u05DC\u05D4\u05D9\u05D5\u05DD \uD83C\uDF89")
+                : items.size() + T.t(" \u05E4\u05E8\u05D9\u05D8\u05D9\u05DD \u05DC\u05D4\u05D9\u05D5\u05DD") + (late > 0 ? " \u2022 " + late + T.t(" \u05D1\u05D0\u05D9\u05D7\u05D5\u05E8") : ""), 15, late > 0 ? Ui.RED : Ui.MUTED, true);
         sum.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 6));
         list.addView(sum);
 
         boolean lateHead = false, todayHead = false;
         for (final Item it : items) {
-            if (it.late && !lateHead) { list.addView(Ui.sectionTitle(this, "\u23F0 \u05D1\u05D0\u05D9\u05D7\u05D5\u05E8")); lateHead = true; }
-            if (!it.late && !todayHead) { list.addView(Ui.sectionTitle(this, "\u2600\uFE0F \u05D4\u05D9\u05D5\u05DD")); todayHead = true; }
+            if (it.late && !lateHead) { list.addView(Ui.sectionTitle(this, T.t("\u23F0 \u05D1\u05D0\u05D9\u05D7\u05D5\u05E8"))); lateHead = true; }
+            if (!it.late && !todayHead) { list.addView(Ui.sectionTitle(this, T.t("\u2600\uFE0F \u05D4\u05D9\u05D5\u05DD"))); todayHead = true; }
             LinearLayout card = new LinearLayout(this);
             card.setOrientation(LinearLayout.HORIZONTAL);
             card.setGravity(android.view.Gravity.CENTER_VERTICAL);

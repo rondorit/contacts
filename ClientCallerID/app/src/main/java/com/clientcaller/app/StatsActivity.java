@@ -19,14 +19,14 @@ public class StatsActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setTitle("\u05DC\u05D5\u05D7 \u05E0\u05EA\u05D5\u05E0\u05D9\u05DD");
+        setTitle(T.t("\u05DC\u05D5\u05D7 \u05E0\u05EA\u05D5\u05E0\u05D9\u05DD"));
         ScrollView sv = new ScrollView(this);
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         int p = Ui.dp(this, 12);
         box.setPadding(p, p, p, p);
         sv.addView(box);
-        box.addView(Theme.header(this, "\uD83D\uDCC8 \u05DC\u05D5\u05D7 \u05E0\u05EA\u05D5\u05E0\u05D9\u05DD"));
+        box.addView(Theme.header(this, T.t("\uD83D\uDCC8 \u05DC\u05D5\u05D7 \u05E0\u05EA\u05D5\u05E0\u05D9\u05DD")));
 
         List<TicketDb.Ticket> all = TicketDb.get(this).all();
         long now = System.currentTimeMillis();
@@ -69,15 +69,15 @@ public class StatsActivity extends Activity {
             }
         }
 
-        LinearLayout c1 = card(box, "\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA");
-        line(c1, "\u05E4\u05EA\u05D5\u05D7\u05D5\u05EA", String.valueOf(open));
-        line(c1, "\u05D1\u05D0\u05D9\u05D7\u05D5\u05E8", String.valueOf(overdue));
-        line(c1, "\u05E1\u05D2\u05D5\u05E8\u05D5\u05EA", String.valueOf(closed));
-        line(c1, "\u05E0\u05E4\u05EA\u05D7\u05D5 \u05D1-30 \u05D4\u05D9\u05DE\u05D9\u05DD \u05D4\u05D0\u05D7\u05E8\u05D5\u05E0\u05D9\u05DD", String.valueOf(last30));
-        line(c1, "\u05E0\u05E1\u05D2\u05E8\u05D5 \u05D1-30 \u05D4\u05D9\u05DE\u05D9\u05DD \u05D4\u05D0\u05D7\u05E8\u05D5\u05E0\u05D9\u05DD", String.valueOf(closed30));
-        line(c1, "\u05D6\u05DE\u05DF \u05D8\u05D9\u05E4\u05D5\u05DC \u05DE\u05DE\u05D5\u05E6\u05E2", nDays == 0 ? "-" : days(sumDays / nDays));
+        LinearLayout c1 = card(box, T.t("\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA"));
+        line(c1, T.t("\u05E4\u05EA\u05D5\u05D7\u05D5\u05EA"), String.valueOf(open));
+        line(c1, T.t("\u05D1\u05D0\u05D9\u05D7\u05D5\u05E8"), String.valueOf(overdue));
+        line(c1, T.t("\u05E1\u05D2\u05D5\u05E8\u05D5\u05EA"), String.valueOf(closed));
+        line(c1, T.t("\u05E0\u05E4\u05EA\u05D7\u05D5 \u05D1-30 \u05D4\u05D9\u05DE\u05D9\u05DD \u05D4\u05D0\u05D7\u05E8\u05D5\u05E0\u05D9\u05DD"), String.valueOf(last30));
+        line(c1, T.t("\u05E0\u05E1\u05D2\u05E8\u05D5 \u05D1-30 \u05D4\u05D9\u05DE\u05D9\u05DD \u05D4\u05D0\u05D7\u05E8\u05D5\u05E0\u05D9\u05DD"), String.valueOf(closed30));
+        line(c1, T.t("\u05D6\u05DE\u05DF \u05D8\u05D9\u05E4\u05D5\u05DC \u05DE\u05DE\u05D5\u05E6\u05E2"), nDays == 0 ? "-" : days(sumDays / nDays));
 
-        LinearLayout c2 = card(box, "\u05DC\u05E4\u05D9 \u05E7\u05D8\u05D2\u05D5\u05E8\u05D9\u05D4 (\u05E4\u05EA\u05D5\u05D7\u05D5\u05EA / \u05E1\u05D2\u05D5\u05E8\u05D5\u05EA)");
+        LinearLayout c2 = card(box, T.t("\u05DC\u05E4\u05D9 \u05E7\u05D8\u05D2\u05D5\u05E8\u05D9\u05D4 (\u05E4\u05EA\u05D5\u05D7\u05D5\u05EA / \u05E1\u05D2\u05D5\u05E8\u05D5\u05EA)"));
         List<Map.Entry<String, int[]>> cats = new ArrayList<>(byCat.entrySet());
         Collections.sort(cats, (a, b) -> (b.getValue()[0] + b.getValue()[1]) - (a.getValue()[0] + a.getValue()[1]));
         int max = 1;
@@ -85,27 +85,27 @@ public class StatsActivity extends Activity {
         for (Map.Entry<String, int[]> e : cats) bar(c2, e.getKey(), e.getValue()[0], e.getValue()[1], max);
 
         if (!byProvider.isEmpty()) {
-            LinearLayout c3 = card(box, "\u05DE\u05D9\u05E7\u05D5\u05E8 \u05D7\u05D5\u05E5");
+            LinearLayout c3 = card(box, T.t("\u05DE\u05D9\u05E7\u05D5\u05E8 \u05D7\u05D5\u05E5"));
             for (Map.Entry<String, double[]> e : byProvider.entrySet()) {
                 double[] v = e.getValue();
-                line(c3, e.getKey(), (int) v[0] + " \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA" + (v[2] > 0 ? " \u2022 \u05DE\u05DE\u05D5\u05E6\u05E2 " + days(v[1] / v[2]) : ""));
+                line(c3, e.getKey(), (int) v[0] + T.t(" \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA") + (v[2] > 0 ? T.t(" \u2022 \u05DE\u05DE\u05D5\u05E6\u05E2 ") + days(v[1] / v[2]) : ""));
             }
         }
         if (!byTeam.isEmpty()) {
-            LinearLayout c4 = card(box, "\u05D0\u05E0\u05E9\u05D9 \u05E6\u05D5\u05D5\u05EA (\u05E4\u05EA\u05D5\u05D7\u05D5\u05EA / \u05E1\u05D2\u05D5\u05E8\u05D5\u05EA)");
+            LinearLayout c4 = card(box, T.t("\u05D0\u05E0\u05E9\u05D9 \u05E6\u05D5\u05D5\u05EA (\u05E4\u05EA\u05D5\u05D7\u05D5\u05EA / \u05E1\u05D2\u05D5\u05E8\u05D5\u05EA)"));
             for (Map.Entry<String, int[]> e : byTeam.entrySet()) line(c4, "\uD83D\uDC77 " + e.getKey(), e.getValue()[0] + " / " + e.getValue()[1]);
         }
 
         List<Integer> ratings = Survey.ratings(this);
-        LinearLayout c5 = card(box, "\u05E9\u05D1\u05D9\u05E2\u05D5\u05EA \u05E8\u05E6\u05D5\u05DF");
+        LinearLayout c5 = card(box, T.t("\u05E9\u05D1\u05D9\u05E2\u05D5\u05EA \u05E8\u05E6\u05D5\u05DF"));
         if (ratings.isEmpty()) {
-            line(c5, "\u05E2\u05D5\u05D3 \u05D0\u05D9\u05DF \u05D3\u05D9\u05E8\u05D5\u05D2\u05D9\u05DD", "");
+            line(c5, T.t("\u05E2\u05D5\u05D3 \u05D0\u05D9\u05DF \u05D3\u05D9\u05E8\u05D5\u05D2\u05D9\u05DD"), "");
         } else {
             double s = 0;
             int[] dist = new int[6];
             for (int r : ratings) { s += r; dist[r]++; }
-            line(c5, "\u05DE\u05DE\u05D5\u05E6\u05E2", String.format(java.util.Locale.ROOT, "%.1f / 5 \u2B50", s / ratings.size()));
-            line(c5, "\u05DE\u05E1\u05E4\u05E8 \u05D3\u05D9\u05E8\u05D5\u05D2\u05D9\u05DD", String.valueOf(ratings.size()));
+            line(c5, T.t("\u05DE\u05DE\u05D5\u05E6\u05E2"), String.format(java.util.Locale.ROOT, "%.1f / 5 \u2B50", s / ratings.size()));
+            line(c5, T.t("\u05DE\u05E1\u05E4\u05E8 \u05D3\u05D9\u05E8\u05D5\u05D2\u05D9\u05DD"), String.valueOf(ratings.size()));
             for (int k = 5; k >= 1; k--) bar(c5, k + " \u2B50", dist[k], 0, ratings.size());
         }
 
@@ -125,14 +125,14 @@ public class StatsActivity extends Activity {
                 int w = (int) ((now - t.doneAt) / (7 * DAY));
                 if (w >= 0 && w < 4) weeks[w]++;
             }
-            LinearLayout ct = card(box, "\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA");
-            line(ct, "\u05E4\u05EA\u05D5\u05D7\u05D5\u05EA", String.valueOf(tOpen));
-            line(ct, "\u05D1\u05D0\u05D9\u05D7\u05D5\u05E8", String.valueOf(tLate));
-            line(ct, "\u05D4\u05D5\u05E9\u05DC\u05DE\u05D5 (\u05E1\u05D4\"\u05DB)", String.valueOf(doneTotal));
-            if (doneTotal > 0) line(ct, "\u05D4\u05D5\u05E9\u05DC\u05DE\u05D5 \u05D1\u05D0\u05D9\u05D7\u05D5\u05E8", Math.round(100.0 * doneLate / doneTotal) + "%");
+            LinearLayout ct = card(box, T.t("\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA"));
+            line(ct, T.t("\u05E4\u05EA\u05D5\u05D7\u05D5\u05EA"), String.valueOf(tOpen));
+            line(ct, T.t("\u05D1\u05D0\u05D9\u05D7\u05D5\u05E8"), String.valueOf(tLate));
+            line(ct, T.t("\u05D4\u05D5\u05E9\u05DC\u05DE\u05D5 (\u05E1\u05D4\"\u05DB)"), String.valueOf(doneTotal));
+            if (doneTotal > 0) line(ct, T.t("\u05D4\u05D5\u05E9\u05DC\u05DE\u05D5 \u05D1\u05D0\u05D9\u05D7\u05D5\u05E8"), Math.round(100.0 * doneLate / doneTotal) + "%");
             int wmax = 1;
             for (int w : weeks) wmax = Math.max(wmax, w);
-            String[] wl = {"\u05D4\u05E9\u05D1\u05D5\u05E2", "\u05DC\u05E4\u05E0\u05D9 \u05E9\u05D1\u05D5\u05E2", "\u05DC\u05E4\u05E0\u05D9 \u05E9\u05D1\u05D5\u05E2\u05D9\u05D9\u05DD", "\u05DC\u05E4\u05E0\u05D9 3 \u05E9\u05D1\u05D5\u05E2\u05D5\u05EA"};
+            String[] wl = {T.t("\u05D4\u05E9\u05D1\u05D5\u05E2"), T.t("\u05DC\u05E4\u05E0\u05D9 \u05E9\u05D1\u05D5\u05E2"), T.t("\u05DC\u05E4\u05E0\u05D9 \u05E9\u05D1\u05D5\u05E2\u05D9\u05D9\u05DD"), T.t("\u05DC\u05E4\u05E0\u05D9 3 \u05E9\u05D1\u05D5\u05E2\u05D5\u05EA")};
             for (int i = 0; i < 4; i++) bar(ct, wl[i], weeks[i], 0, wmax);
         }
 
@@ -143,19 +143,19 @@ public class StatsActivity extends Activity {
             else if ("Approved".equals(q.status)) { appr++; apprSum += q.total(); }
             else if ("Rejected".equals(q.status)) rej++;
         }
-        LinearLayout c6 = card(box, "\u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8");
-        line(c6, "\u05DE\u05DE\u05EA\u05D9\u05E0\u05D5\u05EA \u05DC\u05EA\u05E9\u05D5\u05D1\u05D4", String.valueOf(sent));
-        line(c6, "\u05D0\u05D5\u05E9\u05E8\u05D5", appr + (appr > 0 ? "  (" + QuoteDb.money(apprSum) + ")" : ""));
-        line(c6, "\u05E0\u05D3\u05D7\u05D5", String.valueOf(rej));
-        if (appr + rej > 0) line(c6, "\u05D0\u05D7\u05D5\u05D6 \u05D0\u05D9\u05E9\u05D5\u05E8", Math.round(100.0 * appr / (appr + rej)) + "%");
+        LinearLayout c6 = card(box, T.t("\u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8"));
+        line(c6, T.t("\u05DE\u05DE\u05EA\u05D9\u05E0\u05D5\u05EA \u05DC\u05EA\u05E9\u05D5\u05D1\u05D4"), String.valueOf(sent));
+        line(c6, T.t("\u05D0\u05D5\u05E9\u05E8\u05D5"), appr + (appr > 0 ? "  (" + QuoteDb.money(apprSum) + ")" : ""));
+        line(c6, T.t("\u05E0\u05D3\u05D7\u05D5"), String.valueOf(rej));
+        if (appr + rej > 0) line(c6, T.t("\u05D0\u05D7\u05D5\u05D6 \u05D0\u05D9\u05E9\u05D5\u05E8"), Math.round(100.0 * appr / (appr + rej)) + "%");
 
         setContentView(sv);
         He.rtl(this);
     }
 
     private static String days(double d) {
-        if (d < 1) return Math.max(1, Math.round(d * 24)) + " \u05E9\u05E2\u05D5\u05EA";
-        return String.format(java.util.Locale.ROOT, "%.1f \u05D9\u05DE\u05D9\u05DD", d);
+        if (d < 1) return Math.max(1, Math.round(d * 24)) + T.t(" \u05E9\u05E2\u05D5\u05EA");
+        return String.format(java.util.Locale.ROOT, T.t("%.1f \u05D9\u05DE\u05D9\u05DD"), d);
     }
 
     private LinearLayout card(LinearLayout box, String title) {

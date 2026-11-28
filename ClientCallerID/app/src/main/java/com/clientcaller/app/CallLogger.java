@@ -71,19 +71,19 @@ final class CallLogger {
             if (row < 0 && contact == null && !p.getBoolean(KEY_UNKNOWN, false)) return;
 
             String who = row >= 0 ? s.name(row) : contact != null ? contact
-                    : (number == null || number.isEmpty() ? "\u05DE\u05E1\u05E4\u05E8 \u05D7\u05E1\u05D5\u05D9" : number);
+                    : (number == null || number.isEmpty() ? T.t("\u05DE\u05E1\u05E4\u05E8 \u05D7\u05E1\u05D5\u05D9") : number);
             String kind;
-            if (type == CallLog.Calls.INCOMING_TYPE) kind = "\u05E9\u05D9\u05D7\u05D4 \u05E0\u05DB\u05E0\u05E1\u05EA";
-            else if (type == CallLog.Calls.OUTGOING_TYPE) kind = "\u05E9\u05D9\u05D7\u05D4 \u05D9\u05D5\u05E6\u05D0\u05EA";
-            else if (type == CallLog.Calls.MISSED_TYPE) kind = "\u05E9\u05D9\u05D7\u05D4 \u05E9\u05DC\u05D0 \u05E0\u05E2\u05E0\u05EA\u05D4";
-            else if (type == CallLog.Calls.REJECTED_TYPE) kind = "\u05E9\u05D9\u05D7\u05D4 \u05E9\u05E0\u05D3\u05D7\u05EA\u05D4";
-            else if (type == CallLog.Calls.BLOCKED_TYPE) kind = "\u05E9\u05D9\u05D7\u05D4 \u05D7\u05E1\u05D5\u05DE\u05D4";
-            else kind = "\u05E9\u05D9\u05D7\u05D4";
+            if (type == CallLog.Calls.INCOMING_TYPE) kind = T.t("\u05E9\u05D9\u05D7\u05D4 \u05E0\u05DB\u05E0\u05E1\u05EA");
+            else if (type == CallLog.Calls.OUTGOING_TYPE) kind = T.t("\u05E9\u05D9\u05D7\u05D4 \u05D9\u05D5\u05E6\u05D0\u05EA");
+            else if (type == CallLog.Calls.MISSED_TYPE) kind = T.t("\u05E9\u05D9\u05D7\u05D4 \u05E9\u05DC\u05D0 \u05E0\u05E2\u05E0\u05EA\u05D4");
+            else if (type == CallLog.Calls.REJECTED_TYPE) kind = T.t("\u05E9\u05D9\u05D7\u05D4 \u05E9\u05E0\u05D3\u05D7\u05EA\u05D4");
+            else if (type == CallLog.Calls.BLOCKED_TYPE) kind = T.t("\u05E9\u05D9\u05D7\u05D4 \u05D7\u05E1\u05D5\u05DE\u05D4");
+            else kind = T.t("\u05E9\u05D9\u05D7\u05D4");
 
             StringBuilder desc = new StringBuilder();
-            desc.append("\u05D8\u05DC\u05E4\u05D5\u05DF: ").append(number == null ? "" : number);
+            desc.append(T.t("\u05D8\u05DC\u05E4\u05D5\u05DF: ")).append(number == null ? "" : number);
             if (duration > 0) {
-                desc.append("\n\u05DE\u05E9\u05DA: ").append(String.format(Locale.US, "%d:%02d", duration / 60, duration % 60));
+                desc.append(T.t("\n\u05DE\u05E9\u05DA: ")).append(String.format(Locale.US, "%d:%02d", duration / 60, duration % 60));
             }
             if (row >= 0) desc.append("\n\n").append(s.details(row));
 
@@ -145,7 +145,7 @@ final class CallLogger {
     private static void askToSave(Context c, long callId, long calId, String title, String desc, long start, long end) {
         android.app.NotificationManager nm = c.getSystemService(android.app.NotificationManager.class);
         nm.createNotificationChannel(new android.app.NotificationChannel(
-                "call_log_ask", "\u05E9\u05DE\u05D9\u05E8\u05EA \u05E9\u05D9\u05D7\u05D5\u05EA \u05D1\u05D9\u05D5\u05DE\u05DF", android.app.NotificationManager.IMPORTANCE_DEFAULT));
+                "call_log_ask", T.t("\u05E9\u05DE\u05D9\u05E8\u05EA \u05E9\u05D9\u05D7\u05D5\u05EA \u05D1\u05D9\u05D5\u05DE\u05DF"), android.app.NotificationManager.IMPORTANCE_DEFAULT));
         int nid = 70000 + (int) (callId % 20000);
         android.content.Intent save = new android.content.Intent(c, FollowupReceiver.class).setAction(ACTION_SAVE)
                 .putExtra("nid", nid).putExtra("cal", calId).putExtra("title", title)
@@ -157,11 +157,11 @@ final class CallLogger {
         android.app.PendingIntent pSkip = android.app.PendingIntent.getBroadcast(c, nid + 1, skip, flags);
         android.app.Notification n = new android.app.Notification.Builder(c, "call_log_ask")
                 .setSmallIcon(android.R.drawable.ic_menu_my_calendar)
-                .setContentTitle("\u05DC\u05E9\u05DE\u05D5\u05E8 \u05D0\u05EA \u05D4\u05E9\u05D9\u05D7\u05D4 \u05D1\u05D9\u05D5\u05DE\u05DF?")
+                .setContentTitle(T.t("\u05DC\u05E9\u05DE\u05D5\u05E8 \u05D0\u05EA \u05D4\u05E9\u05D9\u05D7\u05D4 \u05D1\u05D9\u05D5\u05DE\u05DF?"))
                 .setContentText(title)
                 .setStyle(new android.app.Notification.BigTextStyle().bigText(title + "\n" + desc))
-                .addAction(new android.app.Notification.Action.Builder(null, "\u05E9\u05DE\u05D5\u05E8 \u05D1\u05D9\u05D5\u05DE\u05DF", pSave).build())
-                .addAction(new android.app.Notification.Action.Builder(null, "\u05DC\u05D0", pSkip).build())
+                .addAction(new android.app.Notification.Action.Builder(null, T.t("\u05E9\u05DE\u05D5\u05E8 \u05D1\u05D9\u05D5\u05DE\u05DF"), pSave).build())
+                .addAction(new android.app.Notification.Action.Builder(null, T.t("\u05DC\u05D0"), pSkip).build())
                 .setDeleteIntent(pSkip)
                 .setAutoCancel(true)
                 .build();
@@ -176,7 +176,7 @@ final class CallLogger {
         try {
             insertEvent(c, i.getLongExtra("cal", 0), i.getStringExtra("title"), i.getStringExtra("desc"),
                     i.getLongExtra("start", 0), i.getLongExtra("end", 0));
-            android.widget.Toast.makeText(c, "\u05D4\u05E9\u05D9\u05D7\u05D4 \u05E0\u05E9\u05DE\u05E8\u05D4 \u05D1\u05D9\u05D5\u05DE\u05DF", android.widget.Toast.LENGTH_SHORT).show();
+            android.widget.Toast.makeText(c, T.t("\u05D4\u05E9\u05D9\u05D7\u05D4 \u05E0\u05E9\u05DE\u05E8\u05D4 \u05D1\u05D9\u05D5\u05DE\u05DF"), android.widget.Toast.LENGTH_SHORT).show();
         } catch (Exception ignored) { }
     }
 
@@ -193,7 +193,7 @@ final class CallLogger {
                 ids.add(cur.getLong(0));
                 String name = cur.getString(1);
                 String acc = cur.getString(2);
-                labels.add((name == null ? "\u05D9\u05D5\u05DE\u05DF" : name)
+                labels.add((name == null ? T.t("\u05D9\u05D5\u05DE\u05DF") : name)
                         + (acc == null || acc.equals(name) ? "" : "  (" + acc + ")"));
             }
         } catch (Exception ignored) {

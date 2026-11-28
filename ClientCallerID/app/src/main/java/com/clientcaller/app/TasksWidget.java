@@ -30,12 +30,13 @@ public class TasksWidget extends AppWidgetProvider {
             int[] ids = m.getAppWidgetIds(new ComponentName(c, TasksWidget.class));
             if (ids == null || ids.length == 0) return;
             RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_tasks);
+            v.setTextViewText(R.id.wt_empty, T.t("\u05D0\u05D9\u05DF \u05DE\u05E9\u05D9\u05DE\u05D5\u05EA \u05E4\u05EA\u05D5\u05D7\u05D5\u05EA \uD83C\uDF89"));
             int flags = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
             List<Tasks.Task> all = Tasks.all(c);
             int open = 0, late = 0;
             for (Tasks.Task t : all) if (!t.isDone()) { open++; if (t.isOverdue()) late++; }
-            v.setTextViewText(R.id.wt_head, "\u2705 \u05DE\u05E9\u05D9\u05DE\u05D5\u05EA (" + open + ")"
-                    + (late > 0 ? "  \u2022  " + late + " \u05D1\u05D0\u05D9\u05D7\u05D5\u05E8" : ""));
+            v.setTextViewText(R.id.wt_head, T.t("\u2705 \u05DE\u05E9\u05D9\u05DE\u05D5\u05EA (") + open + ")"
+                    + (late > 0 ? "  \u2022  " + late + T.t(" \u05D1\u05D0\u05D9\u05D7\u05D5\u05E8") : ""));
             Intent list = new Intent(c, TasksActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
             v.setOnClickPendingIntent(R.id.wt_head, PendingIntent.getActivity(c, 9970, list, flags));
             Intent add = new Intent(c, TasksActivity.class).putExtra("new", true)

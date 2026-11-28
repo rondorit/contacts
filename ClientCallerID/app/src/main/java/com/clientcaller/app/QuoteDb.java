@@ -14,7 +14,7 @@ import java.util.Locale;
 final class QuoteDb extends SQLiteOpenHelper {
     static final double VAT = 0.18;
     static final String[] STATUSES = {"Draft", "Sent", "Approved", "Rejected"};
-    static final String[] STATUS_HE = {"\u05D8\u05D9\u05D5\u05D8\u05D4", "\u05E0\u05E9\u05DC\u05D7\u05D4", "\u05D0\u05D5\u05E9\u05E8\u05D4", "\u05E0\u05D3\u05D7\u05EA\u05D4"};
+    static final String[] STATUS_HE = {T.t("\u05D8\u05D9\u05D5\u05D8\u05D4"), T.t("\u05E0\u05E9\u05DC\u05D7\u05D4"), T.t("\u05D0\u05D5\u05E9\u05E8\u05D4"), T.t("\u05E0\u05D3\u05D7\u05EA\u05D4")};
 
     static String statusHe(String k) {
         for (int i = 0; i < STATUSES.length; i++) if (STATUSES[i].equals(k)) return STATUS_HE[i];
@@ -254,22 +254,22 @@ final class QuoteDb extends SQLiteOpenHelper {
     /** Text version of the quote (WhatsApp / email body). */
     static String text(Context c, Quote q) {
         StringBuilder sb = new StringBuilder();
-        sb.append("\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 \u05DE\u05E1' ").append(q.id);
+        sb.append(T.t("\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 \u05DE\u05E1' ")).append(q.id);
         if (!q.title.isEmpty()) sb.append(" - ").append(q.title);
-        sb.append("\n\u05DC\u05DB\u05D1\u05D5\u05D3: ").append(q.clientName).append('\n');
-        sb.append("\u05EA\u05D0\u05E8\u05D9\u05DA: ").append(TicketDb.fmt(q.created).substring(0, 10)).append("\n\n");
+        sb.append(T.t("\n\u05DC\u05DB\u05D1\u05D5\u05D3: ")).append(q.clientName).append('\n');
+        sb.append(T.t("\u05EA\u05D0\u05E8\u05D9\u05DA: ")).append(TicketDb.fmt(q.created).substring(0, 10)).append("\n\n");
         int n = 1;
         for (Line l : q.lines) {
             sb.append(n++).append(". ").append(l.name).append(" - ").append(qty(l.qty)).append(" \u00D7 ")
                     .append(money(l.price)).append(" = ").append(money(l.total())).append('\n');
         }
-        sb.append("\n\u05E1\u05DB\u05D5\u05DD \u05DC\u05E4\u05E0\u05D9 \u05DE\u05E2\"\u05DE: ").append(money(q.subtotal()));
-        if (q.discountPct > 0) sb.append("\n\u05D4\u05E0\u05D7\u05D4 ").append(qty(q.discountPct)).append("%: -").append(money(q.discount()));
-        sb.append("\n\u05DE\u05E2\"\u05DE 18%: ").append(money(q.vat()));
-        sb.append("\n\u05E1\u05D4\"\u05DB \u05DC\u05EA\u05E9\u05DC\u05D5\u05DD: ").append(money(q.total()));
-        sb.append("\n\n\u05D4\u05D4\u05E6\u05E2\u05D4 \u05D1\u05EA\u05D5\u05E7\u05E3 \u05DC-").append(q.validDays).append(" \u05D9\u05D5\u05DD.");
+        sb.append(T.t("\n\u05E1\u05DB\u05D5\u05DD \u05DC\u05E4\u05E0\u05D9 \u05DE\u05E2\"\u05DE: ")).append(money(q.subtotal()));
+        if (q.discountPct > 0) sb.append(T.t("\n\u05D4\u05E0\u05D7\u05D4 ")).append(qty(q.discountPct)).append("%: -").append(money(q.discount()));
+        sb.append(T.t("\n\u05DE\u05E2\"\u05DE 18%: ")).append(money(q.vat()));
+        sb.append(T.t("\n\u05E1\u05D4\"\u05DB \u05DC\u05EA\u05E9\u05DC\u05D5\u05DD: ")).append(money(q.total()));
+        sb.append(T.t("\n\n\u05D4\u05D4\u05E6\u05E2\u05D4 \u05D1\u05EA\u05D5\u05E7\u05E3 \u05DC-")).append(q.validDays).append(T.t(" \u05D9\u05D5\u05DD."));
         if (!q.notes.isEmpty()) sb.append("\n\n").append(q.notes);
-        sb.append("\n\n\u05DC\u05D0\u05D9\u05E9\u05D5\u05E8 \u05D4\u05D4\u05E6\u05E2\u05D4 \u05D0\u05E4\u05E9\u05E8 \u05E4\u05E9\u05D5\u05D8 \u05DC\u05D4\u05E9\u05D9\u05D1 \u05DC\u05D4\u05D5\u05D3\u05E2\u05D4 \u05D6\u05D5: \"\u05DE\u05D0\u05E9\u05E8/\u05EA\".");
+        sb.append(T.t("\n\n\u05DC\u05D0\u05D9\u05E9\u05D5\u05E8 \u05D4\u05D4\u05E6\u05E2\u05D4 \u05D0\u05E4\u05E9\u05E8 \u05E4\u05E9\u05D5\u05D8 \u05DC\u05D4\u05E9\u05D9\u05D1 \u05DC\u05D4\u05D5\u05D3\u05E2\u05D4 \u05D6\u05D5: \"\u05DE\u05D0\u05E9\u05E8/\u05EA\"."));
         sb.append("\n\n").append(Issuer.signature(Issuer.forQuote(c, q)));
         return sb.toString();
     }

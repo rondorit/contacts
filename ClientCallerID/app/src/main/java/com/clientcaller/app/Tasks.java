@@ -22,7 +22,7 @@ final class Tasks {
     static final String ACTION_SNOOZE = "com.clientcaller.app.TASK_SNOOZE";
     static final String EXTRA_ID = "task_id";
     static final String[] PRIORITIES = {"Low", "Normal", "High"};
-    static final String[] PRIORITY_HE = {"\u05E0\u05DE\u05D5\u05DB\u05D4", "\u05E8\u05D2\u05D9\u05DC\u05D4", "\u05D2\u05D1\u05D5\u05D4\u05D4"};
+    static final String[] PRIORITY_HE = {T.t("\u05E0\u05DE\u05D5\u05DB\u05D4"), T.t("\u05E8\u05D2\u05D9\u05DC\u05D4"), T.t("\u05D2\u05D1\u05D5\u05D4\u05D4")};
 
     static final class Task {
         long id, dueAt, created, doneAt, ticketId;
@@ -226,7 +226,7 @@ final class Tasks {
     }
 
     static final String[] REPEAT_KEYS = {"", "d", "wd", "w", "w2", "m", "y"};
-    static final String[] REPEAT_HE = {"\u05DC\u05DC\u05D0 \u05D7\u05D6\u05E8\u05D4", "\u05DB\u05DC \u05D9\u05D5\u05DD", "\u05DB\u05DC \u05D9\u05D5\u05DD \u05E2\u05D1\u05D5\u05D3\u05D4 (\u05D0'\u2013\u05D4')", "\u05DB\u05DC \u05E9\u05D1\u05D5\u05E2", "\u05DB\u05DC \u05E9\u05D1\u05D5\u05E2\u05D9\u05D9\u05DD", "\u05DB\u05DC \u05D7\u05D5\u05D3\u05E9", "\u05DB\u05DC \u05E9\u05E0\u05D4"};
+    static final String[] REPEAT_HE = {T.t("\u05DC\u05DC\u05D0 \u05D7\u05D6\u05E8\u05D4"), T.t("\u05DB\u05DC \u05D9\u05D5\u05DD"), T.t("\u05DB\u05DC \u05D9\u05D5\u05DD \u05E2\u05D1\u05D5\u05D3\u05D4 (\u05D0'\u2013\u05D4')"), T.t("\u05DB\u05DC \u05E9\u05D1\u05D5\u05E2"), T.t("\u05DB\u05DC \u05E9\u05D1\u05D5\u05E2\u05D9\u05D9\u05DD"), T.t("\u05DB\u05DC \u05D7\u05D5\u05D3\u05E9"), T.t("\u05DB\u05DC \u05E9\u05E0\u05D4")};
 
     static String repeatHe(String r) {
         for (int i = 0; i < REPEAT_KEYS.length; i++) if (REPEAT_KEYS[i].equals(r)) return REPEAT_HE[i];
@@ -341,7 +341,7 @@ final class Tasks {
 
     static void notify(Context c, Task t) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
-        nm.createNotificationChannel(new NotificationChannel("tasks", "\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA \u05DE\u05E9\u05D9\u05DE\u05D5\u05EA", NotificationManager.IMPORTANCE_HIGH));
+        nm.createNotificationChannel(new NotificationChannel("tasks", T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA \u05DE\u05E9\u05D9\u05DE\u05D5\u05EA"), NotificationManager.IMPORTANCE_HIGH));
         int nid = 800000 + (int) t.id;
         int flags = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
         Intent open = new Intent(c, TasksActivity.class).putExtra(EXTRA_ID, t.id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -351,15 +351,15 @@ final class Tasks {
         nm.notify(nid, new Notification.Builder(c, "tasks")
                 .setSmallIcon(android.R.drawable.ic_menu_today)
                 .setContentTitle(("High".equals(t.priority) ? "\uD83D\uDD34 " : "\u2705 ") + t.title)
-                .setContentText(sub.isEmpty() ? "\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05DE\u05E9\u05D9\u05DE\u05D4" : sub)
-                .setStyle(new Notification.BigTextStyle().bigText(sub.isEmpty() ? "\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05DE\u05E9\u05D9\u05DE\u05D4" : sub))
+                .setContentText(sub.isEmpty() ? T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05DE\u05E9\u05D9\u05DE\u05D4") : sub)
+                .setStyle(new Notification.BigTextStyle().bigText(sub.isEmpty() ? T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05DE\u05E9\u05D9\u05DE\u05D4") : sub))
                 .setContentIntent(PendingIntent.getActivity(c, nid, open, flags))
-                .addAction(new Notification.Action.Builder(null, "\u2714 \u05D1\u05D5\u05E6\u05E2", PendingIntent.getBroadcast(c, nid + 1, done, flags)).build())
-                .addAction(!t.phone.isEmpty() ? null : new Notification.Action.Builder(null, "\u23F0 \u05E2\u05D5\u05D3 \u05E9\u05E2\u05D4", PendingIntent.getBroadcast(c, nid + 2, snooze, flags)).build())
-                .addAction(new Notification.Action.Builder(null, "\uD83D\uDCC6 \u05D3\u05D7\u05D4\u2026", PendingIntent.getActivity(c, nid + 4,
+                .addAction(new Notification.Action.Builder(null, T.t("\u2714 \u05D1\u05D5\u05E6\u05E2"), PendingIntent.getBroadcast(c, nid + 1, done, flags)).build())
+                .addAction(!t.phone.isEmpty() ? null : new Notification.Action.Builder(null, T.t("\u23F0 \u05E2\u05D5\u05D3 \u05E9\u05E2\u05D4"), PendingIntent.getBroadcast(c, nid + 2, snooze, flags)).build())
+                .addAction(new Notification.Action.Builder(null, T.t("\uD83D\uDCC6 \u05D3\u05D7\u05D4\u2026"), PendingIntent.getActivity(c, nid + 4,
                         new Intent(c, TasksActivity.class).putExtra("snooze", t.id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), flags)).build())
                 .setAutoCancel(true)
-                .addAction(t.phone.isEmpty() ? null : new Notification.Action.Builder(null, "\uD83D\uDCDE \u05D7\u05D9\u05D9\u05D2",
+                .addAction(t.phone.isEmpty() ? null : new Notification.Action.Builder(null, T.t("\uD83D\uDCDE \u05D7\u05D9\u05D9\u05D2"),
                         PendingIntent.getActivity(c, nid + 3, new Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:" + t.phone))
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), flags)).build())
                 .build());

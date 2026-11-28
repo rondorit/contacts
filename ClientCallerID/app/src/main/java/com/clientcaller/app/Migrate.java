@@ -87,6 +87,6 @@ final class Migrate {
             db.collection("users").document(me).set(idx, com.google.firebase.firestore.SetOptions.merge());
             db.collection("org").document("main").update("migratedTo", org);
             done.on(null);
-        }).addOnFailureListener(e -> done.on("\u05D4\u05E2\u05D1\u05E8\u05D4 \u05E0\u05DB\u05E9\u05DC\u05D4 (\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA): " + e.getMessage()));
+        }).addOnFailureListener(e -> done.on(T.t("\u05D4\u05E2\u05D1\u05E8\u05D4 \u05E0\u05DB\u05E9\u05DC\u05D4 (\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA): ") + e.getMessage()));
     }
 }

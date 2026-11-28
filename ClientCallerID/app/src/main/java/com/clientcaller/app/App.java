@@ -1,0 +1,12 @@
+package com.clientcaller.app;
+
+import android.app.Application;
+
+/** Sets the app language before any screen, receiver or service runs. */
+public class App extends Application {
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        T.init(this);
+    }
+}

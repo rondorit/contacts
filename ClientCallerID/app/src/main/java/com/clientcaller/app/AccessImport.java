@@ -63,7 +63,7 @@ public final class AccessImport {
         List<List<String>> out = new ArrayList<>();
         try (Database db = new DatabaseBuilder(f).setReadOnly(true).open()) {
             Table t = db.getTable(tableName);
-            if (t == null) throw new IOException("\u05D4\u05D8\u05D1\u05DC\u05D4 \u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4: " + tableName);
+            if (t == null) throw new IOException(T.t("\u05D4\u05D8\u05D1\u05DC\u05D4 \u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4: ") + tableName);
             List<String> names = new ArrayList<>();
             for (Column c : t.getColumns()) names.add(c.getName());
             out.add(names);
@@ -86,7 +86,7 @@ public final class AccessImport {
             }
         }
         if (v instanceof Number) return v.toString();
-        if (v instanceof Boolean) return ((Boolean) v) ? "\u05DB\u05DF" : "\u05DC\u05D0";
+        if (v instanceof Boolean) return ((Boolean) v) ? T.t("\u05DB\u05DF") : T.t("\u05DC\u05D0");
         if (v instanceof java.util.Date) {
             return new SimpleDateFormat("dd/MM/yyyy", Locale.US).format((java.util.Date) v);
         }

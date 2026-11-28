@@ -16,18 +16,18 @@ import java.util.List;
 
 /** List of price quotes with filters; access to the price list and issuer details. */
 public class QuotesActivity extends Activity {
-    private static final String[] FILTERS = {"\u05E4\u05EA\u05D5\u05D7\u05D5\u05EA", "\u05D0\u05D5\u05E9\u05E8\u05D5", "\u05E0\u05D3\u05D7\u05D5", "\u05D4\u05DB\u05DC"};
+    private static final String[] FILTERS = {T.t("\u05E4\u05EA\u05D5\u05D7\u05D5\u05EA"), T.t("\u05D0\u05D5\u05E9\u05E8\u05D5"), T.t("\u05E0\u05D3\u05D7\u05D5"), T.t("\u05D4\u05DB\u05DC")};
     private int filter = 0;
     private LinearLayout page;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setTitle("\u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8");
+        setTitle(T.t("\u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8"));
         page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 60));
-        page.addView(Theme.header(this, "\u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8"));
+        page.addView(Theme.header(this, T.t("\u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8")));
         ScrollView sv = new ScrollView(this);
         sv.addView(page);
         setContentView(sv);
@@ -51,15 +51,15 @@ public class QuotesActivity extends Activity {
             if ("Rejected".equals(q.status)) rejected++;
         }
         List<View> tools = new ArrayList<>();
-        tools.add(Ui.tile(this, "\uD83D\uDCDD", "\u05D4\u05E6\u05E2\u05D4 \u05D7\u05D3\u05E9\u05D4", "", 0, v -> startActivity(new Intent(this, QuoteActivity.class))));
-        tools.add(Ui.tile(this, "\uD83C\uDFF7\uFE0F", "\u05DE\u05D7\u05D9\u05E8\u05D5\u05DF", QuoteDb.get(this).catalog().size() + " \u05E4\u05E8\u05D9\u05D8\u05D9\u05DD", Ui.MUTED,
+        tools.add(Ui.tile(this, "\uD83D\uDCDD", T.t("\u05D4\u05E6\u05E2\u05D4 \u05D7\u05D3\u05E9\u05D4"), "", 0, v -> startActivity(new Intent(this, QuoteActivity.class))));
+        tools.add(Ui.tile(this, "\uD83C\uDFF7\uFE0F", T.t("\u05DE\u05D7\u05D9\u05E8\u05D5\u05DF"), QuoteDb.get(this).catalog().size() + T.t(" \u05E4\u05E8\u05D9\u05D8\u05D9\u05DD"), Ui.MUTED,
                 v -> startActivity(new Intent(this, CatalogActivity.class))));
-        tools.add(Ui.tile(this, "\uD83E\uDDFE", "\u05E4\u05E8\u05D8\u05D9 \u05D4\u05DE\u05E6\u05D9\u05E2", Issuer.list(this).size() > 1 ? Issuer.list(this).size() + " \u05DE\u05E6\u05D9\u05E2\u05D9\u05DD" : Issuer.get(this, 0), Ui.MUTED, v -> Issuer.manage(this, this::refresh)));
+        tools.add(Ui.tile(this, "\uD83E\uDDFE", T.t("\u05E4\u05E8\u05D8\u05D9 \u05D4\u05DE\u05E6\u05D9\u05E2"), Issuer.list(this).size() > 1 ? Issuer.list(this).size() + T.t(" \u05DE\u05E6\u05D9\u05E2\u05D9\u05DD") : Issuer.get(this, 0), Ui.MUTED, v -> Issuer.manage(this, this::refresh)));
         Ui.grid(this, page, tools, 3);
 
         List<View> stats = new ArrayList<>();
-        stats.add(Ui.stat(this, "\uD83D\uDCC2", String.valueOf(open), "\u05E4\u05EA\u05D5\u05D7\u05D5\u05EA \u2022 " + QuoteDb.money(openSum), Ui.PRIMARY, v -> setFilter(0)));
-        stats.add(Ui.stat(this, "\u2705", String.valueOf(approved), "\u05D0\u05D5\u05E9\u05E8\u05D5 \u2022 " + QuoteDb.money(approvedSum), Ui.GREEN, v -> setFilter(1)));
+        stats.add(Ui.stat(this, "\uD83D\uDCC2", String.valueOf(open), T.t("\u05E4\u05EA\u05D5\u05D7\u05D5\u05EA \u2022 ") + QuoteDb.money(openSum), Ui.PRIMARY, v -> setFilter(0)));
+        stats.add(Ui.stat(this, "\u2705", String.valueOf(approved), T.t("\u05D0\u05D5\u05E9\u05E8\u05D5 \u2022 ") + QuoteDb.money(approvedSum), Ui.GREEN, v -> setFilter(1)));
         Ui.grid(this, page, stats, 2);
 
         LinearLayout tabs = new LinearLayout(this);
@@ -87,13 +87,13 @@ public class QuotesActivity extends Activity {
             int color = "Approved".equals(q.status) ? Ui.GREEN : "Rejected".equals(q.status) ? Ui.RED
                     : "Sent".equals(q.status) ? Ui.PRIMARY : Ui.MUTED;
             boolean due = q.isOpen() && q.followupAt > 0 && q.followupAt < System.currentTimeMillis();
-            String sub = "\u05DE\u05E1' " + q.id + "  \u2022  " + TicketDb.fmt(q.created).substring(0, 10) + "  \u2022  " + QuoteDb.money(q.total())
-                    + (q.title.isEmpty() ? "" : "\n" + q.title) + (due ? "\n\u23F0 \u05DC\u05D1\u05D3\u05D5\u05E7 \u05D0\u05D9\u05E9\u05D5\u05E8" : "");
-            page.addView(Ui.rowCard(this, q.clientName.isEmpty() ? "(\u05DC\u05DC\u05D0 \u05DC\u05E7\u05D5\u05D7)" : q.clientName, sub,
+            String sub = T.t("\u05DE\u05E1' ") + q.id + "  \u2022  " + TicketDb.fmt(q.created).substring(0, 10) + "  \u2022  " + QuoteDb.money(q.total())
+                    + (q.title.isEmpty() ? "" : "\n" + q.title) + (due ? T.t("\n\u23F0 \u05DC\u05D1\u05D3\u05D5\u05E7 \u05D0\u05D9\u05E9\u05D5\u05E8") : "");
+            page.addView(Ui.rowCard(this, q.clientName.isEmpty() ? T.t("(\u05DC\u05DC\u05D0 \u05DC\u05E7\u05D5\u05D7)") : q.clientName, sub,
                     QuoteDb.statusHe(q.status), color, v -> startActivity(new Intent(this, QuoteActivity.class)
                             .putExtra(QuoteActivity.EXTRA_QUOTE, q.id))), Ui.cardParams(this));
         }
-        if (shown == 0) page.addView(Ui.text(this, "   \u05D0\u05D9\u05DF \u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8 \u05DB\u05D0\u05DF", 14, Ui.MUTED, false));
+        if (shown == 0) page.addView(Ui.text(this, T.t("   \u05D0\u05D9\u05DF \u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8 \u05DB\u05D0\u05DF"), 14, Ui.MUTED, false));
     }
 
     private void setFilter(int f) {

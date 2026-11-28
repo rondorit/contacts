@@ -47,7 +47,7 @@ final class Cloud {
     }
 
     static String roleHe(String r) {
-        return ROLE_ADMIN.equals(r) ? "\u05DE\u05E0\u05D4\u05DC" : ROLE_TECH.equals(r) ? "\u05D8\u05DB\u05E0\u05D0\u05D9" : r;
+        return ROLE_ADMIN.equals(r) ? T.t("\u05DE\u05E0\u05D4\u05DC") : ROLE_TECH.equals(r) ? T.t("\u05D8\u05DB\u05E0\u05D0\u05D9") : r;
     }
 
     private static GoogleSignInClient client(Context c) {
@@ -73,9 +73,9 @@ final class Cloud {
             GoogleSignInAccount acc = GoogleSignIn.getSignedInAccountFromIntent(data).getResult(ApiException.class);
             FirebaseAuth.getInstance().signInWithCredential(GoogleAuthProvider.getCredential(acc.getIdToken(), null))
                     .addOnSuccessListener(r -> done.on(null))
-                    .addOnFailureListener(e -> done.on("\u05D4\u05DB\u05E0\u05D9\u05E1\u05D4 \u05E0\u05DB\u05E9\u05DC\u05D4: " + e.getMessage()));
+                    .addOnFailureListener(e -> done.on(T.t("\u05D4\u05DB\u05E0\u05D9\u05E1\u05D4 \u05E0\u05DB\u05E9\u05DC\u05D4: ") + e.getMessage()));
         } catch (ApiException e) {
-            done.on("\u05D4\u05DB\u05E0\u05D9\u05E1\u05D4 \u05E2\u05DD Google \u05D1\u05D5\u05D8\u05DC\u05D4 \u05D0\u05D5 \u05E0\u05DB\u05E9\u05DC\u05D4 (\u05E7\u05D5\u05D3 " + e.getStatusCode() + ")");
+            done.on(T.t("\u05D4\u05DB\u05E0\u05D9\u05E1\u05D4 \u05E2\u05DD Google \u05D1\u05D5\u05D8\u05DC\u05D4 \u05D0\u05D5 \u05E0\u05DB\u05E9\u05DC\u05D4 (\u05E7\u05D5\u05D3 ") + e.getStatusCode() + ")");
         }
     }
 
@@ -111,7 +111,7 @@ final class Cloud {
      */
     static void join(Done done) {
         final FirebaseUser u = user();
-        if (u == null) { done.on("\u05DC\u05D0 \u05DE\u05D7\u05D5\u05D1\u05E8"); return; }
+        if (u == null) { done.on(T.t("\u05DC\u05D0 \u05DE\u05D7\u05D5\u05D1\u05E8")); return; }
         db().collection("users").document(u.getUid()).get().addOnCompleteListener(t -> {
             DocumentSnapshot ud = t.isSuccessful() ? t.getResult() : null;
             String cur = ud != null && ud.exists() ? ud.getString("currentOrg") : null;
@@ -165,7 +165,7 @@ final class Cloud {
                         setOrg(orgId, role, orgName);
                         done.on(null);
                     })
-                    .addOnFailureListener(e -> done.on("\u05D4\u05D4\u05E6\u05D8\u05E8\u05E4\u05D5\u05EA \u05E0\u05DB\u05E9\u05DC\u05D4: " + e.getMessage()));
+                    .addOnFailureListener(e -> done.on(T.t("\u05D4\u05D4\u05E6\u05D8\u05E8\u05E4\u05D5\u05EA \u05E0\u05DB\u05E9\u05DC\u05D4: ") + e.getMessage()));
         });
     }
 
@@ -185,7 +185,7 @@ final class Cloud {
             db().collection("orgs").document(id).collection("members").document(user().getUid()).set(m)
                     .addOnSuccessListener(y -> { setOrg(id, ROLE_ADMIN, name); done.on(null); })
                     .addOnFailureListener(e -> done.on(e.getMessage()));
-        }).addOnFailureListener(e -> done.on("\u05D9\u05E6\u05D9\u05E8\u05EA \u05D4\u05D0\u05E8\u05D2\u05D5\u05DF \u05E0\u05DB\u05E9\u05DC\u05D4: " + e.getMessage()));
+        }).addOnFailureListener(e -> done.on(T.t("\u05D9\u05E6\u05D9\u05E8\u05EA \u05D4\u05D0\u05E8\u05D2\u05D5\u05DF \u05E0\u05DB\u05E9\u05DC\u05D4: ") + e.getMessage()));
     }
 
     static void invite(String email, String name, String role, Done done) {

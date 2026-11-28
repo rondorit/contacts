@@ -27,20 +27,20 @@ public class ClientEditActivity extends Activity {
         super.onCreate(savedInstanceState);
         final ClientStore s = Data.get(this);
         if (s.headers.isEmpty()) {
-            Toast.makeText(this, "\u05D9\u05D9\u05D1\u05D0 \u05E7\u05D5\u05D3\u05DD \u05D0\u05EA \u05E7\u05D5\u05D1\u05E5 \u05D4\u05D0\u05E7\u05E1\u05DC", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, T.t("\u05D9\u05D9\u05D1\u05D0 \u05E7\u05D5\u05D3\u05DD \u05D0\u05EA \u05E7\u05D5\u05D1\u05E5 \u05D4\u05D0\u05E7\u05E1\u05DC"), Toast.LENGTH_LONG).show();
             finish();
             return;
         }
         row = getIntent().getIntExtra(DetailActivity.EXTRA_ROW, -1);
         if (row >= s.rows.size()) row = -1;
-        setTitle(row < 0 ? "\u05DC\u05E7\u05D5\u05D7 \u05D7\u05D3\u05E9" : "\u05E2\u05E8\u05D9\u05DB\u05EA \u05DC\u05E7\u05D5\u05D7");
+        setTitle(row < 0 ? T.t("\u05DC\u05E7\u05D5\u05D7 \u05D7\u05D3\u05E9") : T.t("\u05E2\u05E8\u05D9\u05DB\u05EA \u05DC\u05E7\u05D5\u05D7"));
 
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         int p = dp(16);
         box.setPadding(p, p, p, p);
 
-        TextView head = Theme.text(this, row < 0 ? "\u05DC\u05E7\u05D5\u05D7 \u05D7\u05D3\u05E9" : "\u05E2\u05E8\u05D9\u05DB\u05EA " + s.name(row), 22, Theme.TEXT_PRIMARY, 2);
+        TextView head = Theme.text(this, row < 0 ? T.t("\u05DC\u05E7\u05D5\u05D7 \u05D7\u05D3\u05E9") : T.t("\u05E2\u05E8\u05D9\u05DB\u05EA ") + s.name(row), 22, Theme.TEXT_PRIMARY, 2);
         box.addView(head);
 
         for (int c = 0; c < s.headers.size(); c++) {
@@ -59,7 +59,7 @@ public class ClientEditActivity extends Activity {
         Button save = new Button(this);
         save.setAllCaps(false);
         save.setTextSize(18);
-        save.setText("\u05E9\u05DE\u05D5\u05E8 \u05DC\u05E7\u05D5\u05D7");
+        save.setText(T.t("\u05E9\u05DE\u05D5\u05E8 \u05DC\u05E7\u05D5\u05D7"));
         save.setOnClickListener(v -> save());
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -69,18 +69,18 @@ public class ClientEditActivity extends Activity {
         if (row >= 0) {
             Button del = new Button(this);
             del.setAllCaps(false);
-            del.setText("\u05DE\u05D7\u05E7 \u05DC\u05E7\u05D5\u05D7");
+            del.setText(T.t("\u05DE\u05D7\u05E7 \u05DC\u05E7\u05D5\u05D7"));
             del.setOnClickListener(v -> new AlertDialog.Builder(this)
-                    .setMessage("\u05DC\u05DE\u05D7\u05D5\u05E7 \u05D0\u05EA " + s.name(row) + " \u05DE\u05E8\u05E9\u05D9\u05DE\u05EA \u05D4\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA?")
-                    .setPositiveButton("\u05DE\u05D7\u05E7", (d, w) -> Auth.confirm(this, "\u05DE\u05D7\u05D9\u05E7\u05EA " + s.name(row), () -> {
+                    .setMessage(T.t("\u05DC\u05DE\u05D7\u05D5\u05E7 \u05D0\u05EA ") + s.name(row) + T.t(" \u05DE\u05E8\u05E9\u05D9\u05DE\u05EA \u05D4\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA?"))
+                    .setPositiveButton(T.t("\u05DE\u05D7\u05E7"), (d, w) -> Auth.confirm(this, T.t("\u05DE\u05D7\u05D9\u05E7\u05EA ") + s.name(row), () -> {
                         Data.recordDelete(this, Data.identity(s, row));
                         s.removeRow(row);
                         if (persist()) {
-                            Toast.makeText(this, "\u05D4\u05DC\u05E7\u05D5\u05D7 \u05E0\u05DE\u05D7\u05E7", Toast.LENGTH_SHORT).show();
+                            Toast.makeText(this, T.t("\u05D4\u05DC\u05E7\u05D5\u05D7 \u05E0\u05DE\u05D7\u05E7"), Toast.LENGTH_SHORT).show();
                             finish();
                         }
                     }))
-                    .setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", null)
+                    .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null)
                     .show());
             box.addView(del);
         }
@@ -101,13 +101,13 @@ public class ClientEditActivity extends Activity {
             values.add(v);
         }
         if (!any) {
-            Toast.makeText(this, "\u05DB\u05DC \u05D4\u05E9\u05D3\u05D5\u05EA \u05E8\u05D9\u05E7\u05D9\u05DD", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, T.t("\u05DB\u05DC \u05D4\u05E9\u05D3\u05D5\u05EA \u05E8\u05D9\u05E7\u05D9\u05DD"), Toast.LENGTH_SHORT).show();
             return;
         }
         int r = s.setRow(row, values);
         Data.recordEdit(this, Data.identity(s, r));
         if (!persist()) return;
-        Toast.makeText(this, "\u05D4\u05DC\u05E7\u05D5\u05D7 \u05E0\u05E9\u05DE\u05E8", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, T.t("\u05D4\u05DC\u05E7\u05D5\u05D7 \u05E0\u05E9\u05DE\u05E8"), Toast.LENGTH_SHORT).show();
         startActivity(new Intent(this, DetailActivity.class).putExtra(DetailActivity.EXTRA_ROW, r));
         finish();
     }
@@ -117,7 +117,7 @@ public class ClientEditActivity extends Activity {
             Data.saveEdits(this);
             return true;
         } catch (Exception e) {
-            Toast.makeText(this, "\u05E9\u05D2\u05D9\u05D0\u05D4 \u05D1\u05E9\u05DE\u05D9\u05E8\u05D4: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            Toast.makeText(this, T.t("\u05E9\u05D2\u05D9\u05D0\u05D4 \u05D1\u05E9\u05DE\u05D9\u05E8\u05D4: ") + e.getMessage(), Toast.LENGTH_LONG).show();
             return false;
         }
     }
