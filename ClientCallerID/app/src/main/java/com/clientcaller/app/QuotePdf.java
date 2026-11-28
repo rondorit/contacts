@@ -33,7 +33,11 @@ final class QuotePdf {
         return new QuotePdf().make(c, q);
     }
 
+    /** Right-to-left layout (Hebrew); English / Russian documents are mirrored. */
+    private boolean rtl = true;
+
     private File make(Context c, QuoteDb.Quote q) throws IOException {
+        rtl = T.rtlCode(T.current());
         doc = new PdfDocument();
         newPage();
 
@@ -49,11 +53,11 @@ final class QuotePdf {
         // Issuer (right) and recipient (left) blocks
         String iss = Issuer.block(Issuer.forQuote(c, q));
         float colW = (W - 2 * M - 20) / 2f;
-        float h1 = text(T.t("\u05DE\u05D0\u05EA:\n") + iss, W - M - colW, y, colW, 11, false, TEXT, Layout.Alignment.ALIGN_NORMAL);
+        float h1 = text(T.t("\u05DE\u05D0\u05EA:\n") + iss, rtl ? W - M - colW : M, y, colW, 11, false, TEXT, Layout.Alignment.ALIGN_NORMAL);
         StringBuilder to = new StringBuilder(T.t("\u05DC\u05DB\u05D1\u05D5\u05D3:\n")).append(q.clientName.isEmpty() ? "-" : q.clientName);
         if (!q.clientPhone.isEmpty()) to.append(T.t("\n\u05D8\u05DC': ")).append(q.clientPhone);
         if (!q.clientEmail.isEmpty()) to.append("\n").append(q.clientEmail);
-        float h2 = text(to.toString(), M, y, colW, 11, false, TEXT, Layout.Alignment.ALIGN_NORMAL);
+        float h2 = text(to.toString(), rtl ? M : W - M - colW, y, colW, 11, false, TEXT, Layout.Alignment.ALIGN_NORMAL);
         y += Math.max(h1, h2) + 8;
         long until = q.created + q.validDays * 24L * 3600 * 1000;
         text(T.t("\u05EA\u05D0\u05E8\u05D9\u05DA: ") + TicketDb.fmt(q.created).substring(0, 10) + T.t("     \u05D1\u05EA\u05D5\u05E7\u05E3 \u05E2\u05D3: ") + TicketDb.fmt(until).substring(0, 10),
@@ -75,7 +79,7 @@ final class QuotePdf {
 
         // Totals (left side)
         float tw = 230;
-        float tx = M;
+        float tx = rtl ? M : W - M - tw;
         ensure(110);
         totalLine(T.t("\u05E1\u05DB\u05D5\u05DD \u05DC\u05E4\u05E0\u05D9 \u05DE\u05E2\"\u05DE"), QuoteDb.money(q.subtotal()), tx, tw, false);
         if (q.discountPct > 0) totalLine(T.t("\u05D4\u05E0\u05D7\u05D4 ") + QuoteDb.qty(q.discountPct) + "%", "-" + QuoteDb.money(q.discount()), tx, tw, false);
@@ -131,11 +135,12 @@ final class QuotePdf {
         line.setColor(0xFFD1D5DB);
         line.setStrokeWidth(0.7f);
         cv.drawLine(right - tableW, y + rowH, right, y + rowH, line);
-        float x = right;
+        float x = rtl ? right : right - tableW;
         for (int i = 0; i < cells.length; i++) {
-            x -= cw[i];
+            if (rtl) x -= cw[i];
             text(cells[i], x + 5, y + 6, cw[i] - 10, 10.5f, header, header ? Color.WHITE : TEXT,
                     i == 1 ? Layout.Alignment.ALIGN_NORMAL : Layout.Alignment.ALIGN_CENTER);
+            if (!rtl) x += cw[i];
         }
         y += rowH;
     }
@@ -148,8 +153,8 @@ final class QuotePdf {
             cv.drawRoundRect(new RectF(x, y, x + w, y + h), 6, 6, p);
         }
         float size = big ? 13 : 11;
-        text(label, x + w / 2, y + (big ? 7 : 3), w / 2 - 8, size, big, big ? DARK : TEXT, Layout.Alignment.ALIGN_NORMAL);
-        text(value, x + 8, y + (big ? 7 : 3), w / 2 - 8, size, big, big ? DARK : TEXT, Layout.Alignment.ALIGN_OPPOSITE);
+        text(label, rtl ? x + w / 2 : x + 8, y + (big ? 7 : 3), w / 2 - 8, size, big, big ? DARK : TEXT, Layout.Alignment.ALIGN_NORMAL);
+        text(value, rtl ? x + 8 : x + w / 2, y + (big ? 7 : 3), w / 2 - 8, size, big, big ? DARK : TEXT, Layout.Alignment.ALIGN_OPPOSITE);
         y += h + 2;
     }
 
@@ -160,7 +165,7 @@ final class QuotePdf {
         if (bold) tp.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
         return StaticLayout.Builder.obtain(s, 0, s.length(), tp, (int) Math.max(10, width))
                 .setAlignment(align)
-                .setTextDirection(TextDirectionHeuristics.FIRSTSTRONG_RTL)
+                .setTextDirection(rtl ? TextDirectionHeuristics.FIRSTSTRONG_RTL : TextDirectionHeuristics.FIRSTSTRONG_LTR)
                 .build();
     }
 

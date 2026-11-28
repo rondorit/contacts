@@ -33,6 +33,7 @@ final class WorkReport {
     }
 
     private File make(Context c, TicketDb.Ticket t) throws IOException {
+        rtl = T.rtlCode(T.current());
         doc = new PdfDocument();
         newPage();
         Paint band = new Paint();
@@ -44,10 +45,10 @@ final class WorkReport {
 
         Issuer.Profile iss = Issuer.byId(c, "");
         float colW = (W - 2 * M - 20) / 2f;
-        float h1 = text(T.t("\u05DE\u05D1\u05E6\u05E2:\n") + Issuer.block(iss), W - M - colW, y, colW, 11, false, TEXT);
+        float h1 = text(T.t("\u05DE\u05D1\u05E6\u05E2:\n") + Issuer.block(iss), rtl ? W - M - colW : M, y, colW, 11, false, TEXT);
         StringBuilder to = new StringBuilder(T.t("\u05DC\u05E7\u05D5\u05D7:\n")).append(t.clientName.isEmpty() ? "-" : t.clientName);
         if (!t.clientPhone.isEmpty()) to.append(T.t("\n\u05D8\u05DC': ")).append(t.clientPhone);
-        float h2 = text(to.toString(), M, y, colW, 11, false, TEXT);
+        float h2 = text(to.toString(), rtl ? M : W - M - colW, y, colW, 11, false, TEXT);
         y += Math.max(h1, h2) + 14;
 
         section(T.t("\u05E4\u05E8\u05D8\u05D9 \u05D4\u05E7\u05E8\u05D9\u05D0\u05D4"));
@@ -65,8 +66,8 @@ final class WorkReport {
                 String left = QuoteDb.money(it.total());
                 String right = ("time".equals(it.kind) ? "\u23F1\uFE0F " : "\uD83D\uDD29 ") + it.name + "  \u00D7" + QuoteDb.qty(it.qty)
                         + (it.price > 0 ? "  @ " + QuoteDb.money(it.price) : "");
-                text(right, W / 2f - 20, y, W / 2f - M + 20, 11, false, TEXT);
-                textAlign(left, M, y, W / 2f - M - 30, 11, false, TEXT, Layout.Alignment.ALIGN_OPPOSITE);
+                text(right, rtl ? W / 2f - 20 : M, y, W / 2f - M + 20, 11, false, TEXT);
+                textAlign(left, rtl ? M : W / 2f + 30, y, W / 2f - M - 30, 11, false, TEXT, Layout.Alignment.ALIGN_OPPOSITE);
                 y += 17;
                 sum += it.total();
             }
@@ -74,8 +75,8 @@ final class WorkReport {
             Paint bg = new Paint();
             bg.setColor(LIGHT);
             cv.drawRect(M, y, W - M, y + 20, bg);
-            text(T.t("\u05E1\u05D4\"\u05DB (\u05DC\u05E4\u05E0\u05D9 \u05DE\u05E2\"\u05DE)"), W / 2f, y + 3, W / 2f - M - 6, 12, true, TEXT);
-            textAlign(QuoteDb.money(sum), M + 6, y + 3, W / 2f - M, 12, true, TEXT, Layout.Alignment.ALIGN_OPPOSITE);
+            text(T.t("\u05E1\u05D4\"\u05DB (\u05DC\u05E4\u05E0\u05D9 \u05DE\u05E2\"\u05DE)"), rtl ? W / 2f : M + 6, y + 3, W / 2f - M - 6, 12, true, TEXT);
+            textAlign(QuoteDb.money(sum), rtl ? M + 6 : W / 2f - 6, y + 3, W / 2f - M, 12, true, TEXT, Layout.Alignment.ALIGN_OPPOSITE);
             y += 28;
         }
 
@@ -99,7 +100,7 @@ final class WorkReport {
                 if (col == 0) need(ph + 8);
                 Bitmap b = Media.thumb(f, 600);
                 if (b == null) continue;
-                float x = W - M - (col + 1) * pw - col * 10;
+                float x = rtl ? W - M - (col + 1) * pw - col * 10 : M + col * (pw + 10);
                 drawFit(b, new RectF(x, y, x + pw, y + ph));
                 b.recycle();
                 col++;
@@ -117,10 +118,11 @@ final class WorkReport {
             para(T.t("\u05D4\u05E2\u05D1\u05D5\u05D3\u05D4 \u05D1\u05D5\u05E6\u05E2\u05D4 \u05DC\u05E9\u05D1\u05D9\u05E2\u05D5\u05EA \u05E8\u05E6\u05D5\u05E0\u05D9.  ") + (signer.isEmpty() ? "" : signer + "  \u2022  ") + TicketDb.fmt(when));
             Bitmap b = android.graphics.BitmapFactory.decodeFile(sig.getPath());
             if (b != null) {
-                drawFit(b, new RectF(W - M - 220, y, W - M, y + 90));
+                float sx = rtl ? W - M - 220 : M;
+                drawFit(b, new RectF(sx, y, sx + 220, y + 90));
                 Paint line = new Paint();
                 line.setColor(GRAY);
-                cv.drawLine(W - M - 220, y + 92, W - M, y + 92, line);
+                cv.drawLine(sx, y + 92, sx + 220, y + 92, line);
                 b.recycle();
                 y += 100;
             }
@@ -190,6 +192,9 @@ final class WorkReport {
         cv.restore();
     }
 
+    /** Right-to-left layout (Hebrew); English / Russian reports are mirrored. */
+    private static boolean rtl = true;
+
     private static StaticLayout layout(String s, float width, float size, boolean bold, int color, Layout.Alignment align) {
         TextPaint tp = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         tp.setTextSize(size);
@@ -197,7 +202,7 @@ final class WorkReport {
         if (bold) tp.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
         return StaticLayout.Builder.obtain(s, 0, s.length(), tp, (int) Math.max(10, width))
                 .setAlignment(align)
-                .setTextDirection(TextDirectionHeuristics.FIRSTSTRONG_RTL)
+                .setTextDirection(rtl ? TextDirectionHeuristics.FIRSTSTRONG_RTL : TextDirectionHeuristics.FIRSTSTRONG_LTR)
                 .build();
     }
 }

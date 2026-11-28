@@ -233,7 +233,9 @@ final class T {
 
     static String lang() { return lang; }
 
-    static boolean rtl() { return "he".equals(lang) || "ar".equals(lang); }
+    static boolean rtl() { return rtlCode(lang); }
+
+    static boolean rtlCode(String code) { return "he".equals(code) || "ar".equals(code); }
 
     /** Layout direction for the app's language. */
     static int dir() { return rtl() ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR; }
