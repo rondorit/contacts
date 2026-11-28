@@ -60,7 +60,7 @@ final class TicketDb extends SQLiteOpenHelper {
     }
 
     private TicketDb(Context c) {
-        super(c, "tickets.db", null, 13);
+        super(c, "tickets.db", null, 14);
     }
 
     @Override
@@ -77,6 +77,7 @@ final class TicketDb extends SQLiteOpenHelper {
         createMore(db);
         Tasks.create(db);
         Loans.create(db);
+        Place.create(db);
     }
 
     private static void createSent(SQLiteDatabase db) {
@@ -167,6 +168,7 @@ final class TicketDb extends SQLiteOpenHelper {
         if (oldVersion < 11 && oldVersion >= 9) db.execSQL("ALTER TABLE tasks ADD COLUMN checklist TEXT");
         if (oldVersion < 12 && oldVersion >= 9) Tasks.addV12(db);
         if (oldVersion < 13) Loans.create(db);
+        if (oldVersion < 14) Place.create(db);
         if (oldVersion < 2) {
             db.execSQL("ALTER TABLE tickets ADD COLUMN provider TEXT");
             createProviders(db);

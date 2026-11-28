@@ -161,6 +161,8 @@ public class LocationShare extends Service {
     }
 
     private double[] place(TicketDb.Ticket t) {
+        double[] pin = Place.coords(Sync.address(t));
+        if (pin != null) return pin;
         String k = "tgeo_" + t.id;
         String c = CallLogger.prefs(this).getString(k, null);
         if (c != null) {

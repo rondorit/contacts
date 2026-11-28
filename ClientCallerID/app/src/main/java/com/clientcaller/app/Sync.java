@@ -135,6 +135,7 @@ final class Sync {
         m.put("clientName", t.clientName);
         m.put("clientPhone", t.clientPhone);
         m.put("clientAddress", address(t));
+        m.put("placeNote", Place.get(app, t.clientName).note);
         m.put("equipment", t.equipment);
         m.put("mac", t.mac);
         m.put("provider", t.provider);
@@ -154,7 +155,9 @@ final class Sync {
             ClientStore s = Data.get(app);
             int row = t.clientPhone.isEmpty() ? -1 : s.find(t.clientPhone);
             if (row < 0) for (int r = 0; r < s.rows.size(); r++) if (s.name(r).equalsIgnoreCase(t.clientName)) { row = r; break; }
-            return row >= 0 ? Nav.address(app, s, row) : "";
+            if (row >= 0) return Nav.address(app, s, row);
+            Place.P pin = Place.get(app, t.clientName);
+            return pin.has() ? pin.coords() : "";
         } catch (Exception e) {
             return "";
         }
@@ -472,6 +475,19 @@ final class Sync {
         if (!str(d, "category").isEmpty()) t.category = str(d, "category");
         t.clientName = str(d, "clientName");
         t.clientPhone = str(d, "clientPhone");
+        // A technician saved the client's location in the field -> keep it on this phone too.
+        try {
+            double[] pin = Place.coords(str(d, "clientAddress"));
+            if (pin != null && !t.clientName.isEmpty() && d.getBoolean("placeFromField") == Boolean.TRUE) {
+                Place.P p = Place.get(app, t.clientName);
+                if (Math.abs(p.lat - pin[0]) > 1e-5 || Math.abs(p.lng - pin[1]) > 1e-5) {
+                    p.lat = pin[0];
+                    p.lng = pin[1];
+                    if (!str(d, "placeNote").isEmpty()) p.note = str(d, "placeNote");
+                    Place.save(app, p);
+                }
+            }
+        } catch (Exception ignored) { }
         t.equipment = str(d, "equipment");
         t.mac = str(d, "mac");
         t.provider = str(d, "provider");

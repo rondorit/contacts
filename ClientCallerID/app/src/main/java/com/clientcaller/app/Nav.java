@@ -27,6 +27,10 @@ final class Nav {
     }
 
     static String address(Context c, ClientStore s, int row) {
+        if (row >= 0 && row < s.rows.size()) {
+            Place.P pin = Place.get(c, s.name(row));
+            if (pin.has()) return pin.coords();   // exact GPS point beats the address
+        }
         int col = column(c, s);
         if (col < 0 || row < 0 || row >= s.rows.size()) return "";
         String a = s.rows.get(row).get(col).trim();
@@ -92,7 +96,7 @@ final class Nav {
     }
 
     static void waze(Activity a, String address) {
-        open(a, new Intent(Intent.ACTION_VIEW, Uri.parse("https://waze.com/ul?q=" + Uri.encode(address) + "&navigate=yes")));
+        open(a, new Intent(Intent.ACTION_VIEW, Uri.parse(Place.wazeLink(address))));
     }
 
     static void maps(Activity a, String address) {
@@ -101,7 +105,8 @@ final class Nav {
     }
 
     static void any(Activity a, String address) {
-        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(address)));
+        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(Place.isCoords(address)
+                ? "geo:" + address.replace(" ", "") + "?q=" + address.replace(" ", "") : "geo:0,0?q=" + Uri.encode(address)));
         open(a, Intent.createChooser(i, "\u05E0\u05D9\u05D5\u05D5\u05D8 \u05E2\u05DD"));
     }
 

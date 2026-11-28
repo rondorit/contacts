@@ -97,6 +97,11 @@ public class DetailActivity extends Activity {
         }));
         Ui.grid(this, box, acts, 3);
 
+        placeBox = new LinearLayout(this);
+        placeBox.setOrientation(LinearLayout.VERTICAL);
+        box.addView(placeBox);
+        Place.show(this, placeBox, s.name(r));
+
         // Tickets
         ticketBox = new LinearLayout(this);
         ticketBox.setOrientation(LinearLayout.VERTICAL);
@@ -273,7 +278,13 @@ public class DetailActivity extends Activity {
 
     private LinearLayout ticketBox, calBox, sentBox;
     private int row = -1;
-    private LinearLayout equipBox, loanBox;
+    private LinearLayout equipBox, loanBox, placeBox;
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        Place.onResult(this, req, res, data);
+    }
 
     @Override
     protected void onResume() {

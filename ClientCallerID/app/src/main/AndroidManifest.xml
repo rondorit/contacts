@@ -93,6 +93,7 @@
 
         <activity android:name=".TeamMapActivity" android:exported="false" />
         <activity android:name=".LoansActivity" android:exported="false" />
+        <activity android:name=".PlacePickerActivity" android:exported="false" />
 
         <service
             android:name=".Push"

@@ -52,8 +52,14 @@ final class Outsource {
             if (row < 0 && !t.clientName.isEmpty())
                 for (int r = 0; r < s.rows.size(); r++) if (s.name(r).equalsIgnoreCase(t.clientName)) { row = r; break; }
             if (row >= 0) addr = Nav.address(c, s, row);
+            if (addr.isEmpty()) { Place.P p0 = Place.get(c, t.clientName); if (p0.has()) addr = p0.coords(); }
         } catch (Exception ignored) { }
-        if (!addr.isEmpty()) sb.append("\u05DB\u05EA\u05D5\u05D1\u05EA: ").append(addr).append("\n\u05E0\u05D9\u05D5\u05D5\u05D8: https://waze.com/ul?q=").append(Uri.encode(addr)).append("&navigate=yes\n");
+        if (!addr.isEmpty()) {
+            Place.P pin = Place.get(c, t.clientName);
+            sb.append(Place.isCoords(addr) ? "\uD83D\uDCCD \u05DE\u05D9\u05E7\u05D5\u05DD: \u05E0\u05E7\u05D5\u05D3\u05EA GPS" : "\u05DB\u05EA\u05D5\u05D1\u05EA: " + addr).append("\n");
+            if (!pin.note.isEmpty()) sb.append("\u05D4\u05D5\u05E8\u05D0\u05D5\u05EA \u05D4\u05D2\u05E2\u05D4: ").append(pin.note).append("\n");
+            sb.append("\u05E0\u05D9\u05D5\u05D5\u05D8: ").append(Place.wazeLink(addr)).append("\n");
+        }
         sb.append("\u05E0\u05D5\u05E9\u05D0: ").append(t.title).append('\n');
         if (!t.description.isEmpty()) sb.append("\u05EA\u05D9\u05D0\u05D5\u05E8: ").append(t.description).append('\n');
         if (!t.equipment.isEmpty()) sb.append("\u05E6\u05D9\u05D5\u05D3: ").append(t.equipment).append('\n');

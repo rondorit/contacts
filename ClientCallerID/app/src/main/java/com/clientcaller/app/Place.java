@@ -1,0 +1,314 @@
+package com.clientcaller.app;
+
+import android.Manifest;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ClipboardManager;
+import android.content.ContentValues;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import com.google.android.gms.location.LocationServices;
+import com.google.android.gms.location.Priority;
+
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * A client's exact location (GPS pin) + arrival directions - for places without a street address
+ * (kibbutz, moshav, industrial area). Navigation, team messages, the cloud and arrival detection
+ * use the pin instead of the address.
+ */
+final class Place {
+    static final int REQ_PICK = 4711, REQ_PERM = 4712;
+    private static final Pattern COORDS = Pattern.compile("^\\s*(-?\\d{1,2}\\.\\d{3,})\\s*,\\s*(-?\\d{1,3}\\.\\d{3,})\\s*$");
+
+    static final class P {
+        String client = "", note = "";
+        double lat, lng;
+        boolean has() { return lat != 0 || lng != 0; }
+        String coords() { return String.format(Locale.US, "%.6f,%.6f", lat, lng); }
+    }
+
+    private Place() { }
+
+    // ------------------------------------------------------------------ storage (tickets.db v14)
+    static void create(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS places (client TEXT PRIMARY KEY, lat REAL, lng REAL, note TEXT, updated INTEGER)");
+    }
+
+    private static String key(String client) { return client == null ? "" : client.trim().toLowerCase(Locale.ROOT); }
+
+    static P get(Context c, String client) {
+        P p = new P();
+        p.client = client == null ? "" : client.trim();
+        if (p.client.isEmpty()) return p;
+        try (Cursor k = TicketDb.get(c).getReadableDatabase().query("places", null, "client=?", new String[]{key(client)}, null, null, null)) {
+            if (k.moveToFirst()) {
+                p.lat = k.getDouble(k.getColumnIndexOrThrow("lat"));
+                p.lng = k.getDouble(k.getColumnIndexOrThrow("lng"));
+                String n = k.getString(k.getColumnIndexOrThrow("note"));
+                p.note = n == null ? "" : n;
+            }
+        } catch (Exception ignored) { }
+        return p;
+    }
+
+    static void save(Context c, P p) {
+        ContentValues v = new ContentValues();
+        v.put("client", key(p.client));
+        v.put("lat", p.lat);
+        v.put("lng", p.lng);
+        v.put("note", p.note);
+        v.put("updated", System.currentTimeMillis());
+        TicketDb.get(c).getWritableDatabase().insertWithOnConflict("places", null, v, SQLiteDatabase.CONFLICT_REPLACE);
+    }
+
+    static void clear(Context c, String client) {
+        TicketDb.get(c).getWritableDatabase().delete("places", "client=?", new String[]{key(client)});
+    }
+
+    // ------------------------------------------------------------------ "lat,lng" strings
+    static boolean isCoords(String s) { return s != null && COORDS.matcher(s).matches(); }
+
+    static double[] coords(String s) {
+        Matcher m = s == null ? null : COORDS.matcher(s);
+        return m != null && m.matches() ? new double[]{Double.parseDouble(m.group(1)), Double.parseDouble(m.group(2))} : null;
+    }
+
+    /** Waze link for an address or a "lat,lng" pin. */
+    static String wazeLink(String target) {
+        return isCoords(target) ? "https://waze.com/ul?ll=" + target.replace(" ", "") + "&navigate=yes"
+                : "https://waze.com/ul?q=" + android.net.Uri.encode(target) + "&navigate=yes";
+    }
+
+    // ------------------------------------------------------------------ reading a location out of a link / text
+    /** Google Maps / Waze / Apple Maps / plain "lat,lng"; short links are followed. Runs network: call off the UI thread. */
+    static double[] parse(String text) {
+        if (text == null) return null;
+        String t = text.trim();
+        for (int hop = 0; hop < 5; hop++) {
+            double[] r = parseOnce(t);
+            if (r != null) return r;
+            Matcher u = Pattern.compile("https?://\\S+").matcher(t);
+            if (!u.find()) return null;
+            String next = follow(u.group());
+            if (next == null || next.equals(u.group())) return null;
+            t = next;
+        }
+        return null;
+    }
+
+    private static double[] parseOnce(String t) {
+        String d = "(-?\\d{1,2}\\.\\d{3,})(?:,|%2C)\\s*\\+?(-?\\d{1,3}\\.\\d{3,})";
+        String[] pats = {"!3d(-?\\d+\\.\\d+)!4d(-?\\d+\\.\\d+)", "@" + d, "[?&](?:q|ll|query|destination|daddr|center)=(?:loc:)?" + d, "geo:" + d, "^\\s*" + d + "\\s*$"};
+        for (String p : pats) {
+            Matcher m = Pattern.compile(p).matcher(t);
+            if (m.find()) return ok(Double.parseDouble(m.group(1)), Double.parseDouble(m.group(2)));
+        }
+        Matcher w = Pattern.compile("waze\\.com/ul/h([0-9b-hjkmnp-z]{6,})").matcher(t);   // Waze share = geohash
+        if (w.find()) return geohash(w.group(1));
+        return null;
+    }
+
+    private static double[] ok(double lat, double lng) {
+        return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !(lat == 0 && lng == 0) ? new double[]{lat, lng} : null;
+    }
+
+    private static String follow(String url) {
+        try {
+            HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
+            h.setInstanceFollowRedirects(false);
+            h.setConnectTimeout(8000);
+            h.setReadTimeout(8000);
+            h.setRequestProperty("User-Agent", "Mozilla/5.0 (Android)");
+            String loc = h.getHeaderField("Location");
+            h.disconnect();
+            return loc;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static double[] geohash(String g) {
+        String base = "0123456789bcdefghjkmnpqrstuvwxyz";
+        double[] lat = {-90, 90}, lng = {-180, 180};
+        boolean even = true;
+        for (char ch : g.toCharArray()) {
+            int cd = base.indexOf(ch);
+            if (cd < 0) return null;
+            for (int mask = 16; mask > 0; mask >>= 1) {
+                double[] r = even ? lng : lat;
+                double mid = (r[0] + r[1]) / 2;
+                if ((cd & mask) != 0) r[0] = mid; else r[1] = mid;
+                even = !even;
+            }
+        }
+        return ok((lat[0] + lat[1]) / 2, (lng[0] + lng[1]) / 2);
+    }
+
+    // ------------------------------------------------------------------ client card section
+    static void show(final Activity a, final LinearLayout box, final String client) {
+        box.removeAllViews();
+        final P p = get(a, client);
+        box.addView(Ui.sectionTitle(a, "\uD83D\uDCCD \u05DE\u05D9\u05E7\u05D5\u05DD \u05D4\u05DC\u05E7\u05D5\u05D7"));
+        LinearLayout card = Ui.card(a);
+        if (p.has()) {
+            card.addView(Ui.text(a, "\uD83D\uDCCC \u05E0\u05E7\u05D5\u05D3\u05D4 \u05E9\u05DE\u05D5\u05E8\u05D4" + (p.note.isEmpty() ? "" : "\n" + p.note), 15, Ui.TEXT, false));
+            LinearLayout nav = new LinearLayout(a);
+            nav.addView(btn(a, "\uD83D\uDE97 Waze", v -> Nav.waze(a, p.coords())), new LinearLayout.LayoutParams(0, -2, 1f));
+            nav.addView(btn(a, "\uD83D\uDDFA\uFE0F \u05DE\u05E4\u05D5\u05EA", v -> Nav.maps(a, p.coords())), new LinearLayout.LayoutParams(0, -2, 1f));
+            nav.addView(btn(a, "\uD83D\uDCE4 \u05E9\u05EA\u05E3", v -> share(a, p)), new LinearLayout.LayoutParams(0, -2, 1f));
+            card.addView(nav);
+        } else {
+            card.addView(Ui.text(a, "\u05D0\u05D9\u05DF \u05DB\u05EA\u05D5\u05D1\u05EA \u05DE\u05D3\u05D5\u05D9\u05E7\u05EA? \u05E9\u05D5\u05DE\u05E8\u05D9\u05DD \u05E0\u05E7\u05D5\u05D3\u05EA GPS \u05D5\u05D4\u05D5\u05E8\u05D0\u05D5\u05EA \u05D4\u05D2\u05E2\u05D4 \u2013 \u05D4\u05D8\u05DB\u05E0\u05D0\u05D9 \u05D9\u05E0\u05D5\u05D5\u05D8 \u05D9\u05E9\u05E8 \u05DC\u05D1\u05D9\u05EA.", 14, Ui.MUTED, false));
+        }
+        TextView set = Ui.text(a, p.has() ? "\u270F\uFE0F \u05E9\u05D9\u05E0\u05D5\u05D9 \u05DE\u05D9\u05E7\u05D5\u05DD / \u05D4\u05D5\u05E8\u05D0\u05D5\u05EA \u05D4\u05D2\u05E2\u05D4" : "\u2795 \u05D4\u05D5\u05E1\u05E3 \u05DE\u05D9\u05E7\u05D5\u05DD", 15, Ui.PRIMARY, true);
+        set.setPadding(0, Ui.dp(a, 10), 0, Ui.dp(a, 6));
+        set.setOnClickListener(v -> menu(a, box, client));
+        card.addView(set);
+        box.addView(card);
+    }
+
+    private static Button btn(Activity a, String t, android.view.View.OnClickListener l) {
+        Button b = new Button(a);
+        b.setAllCaps(false);
+        b.setText(t);
+        b.setOnClickListener(l);
+        return b;
+    }
+
+    private static void share(Activity a, P p) {
+        String msg = p.client + "\n" + (p.note.isEmpty() ? "" : p.note + "\n") + "\u05E0\u05D9\u05D5\u05D5\u05D8: " + wazeLink(p.coords())
+                + "\nGoogle Maps: https://maps.google.com/?q=" + p.coords();
+        a.startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, msg), "\u05E9\u05D9\u05EA\u05D5\u05E3 \u05DE\u05D9\u05E7\u05D5\u05DD"));
+    }
+
+    static void menu(final Activity a, final LinearLayout box, final String client) {
+        final P p = get(a, client);
+        String[] o = p.has()
+                ? new String[]{"\uD83D\uDCCD \u05D0\u05E0\u05D9 \u05E0\u05DE\u05E6\u05D0 \u05DB\u05D0\u05DF \u05E2\u05DB\u05E9\u05D9\u05D5", "\uD83D\uDDFA\uFE0F \u05D1\u05D7\u05D9\u05E8\u05D4 \u05E2\u05DC \u05DE\u05E4\u05D4 / \u05EA\u05E6\u05DC\u05D5\u05DD \u05D0\u05D5\u05D5\u05D9\u05E8", "\uD83D\uDD17 \u05D4\u05D3\u05D1\u05E7\u05EA \u05E7\u05D9\u05E9\u05D5\u05E8 (Google Maps / Waze)", "\uD83D\uDCDD \u05D4\u05D5\u05E8\u05D0\u05D5\u05EA \u05D4\u05D2\u05E2\u05D4", "\uD83D\uDDD1 \u05DE\u05D7\u05D9\u05E7\u05EA \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD"}
+                : new String[]{"\uD83D\uDCCD \u05D0\u05E0\u05D9 \u05E0\u05DE\u05E6\u05D0 \u05DB\u05D0\u05DF \u05E2\u05DB\u05E9\u05D9\u05D5", "\uD83D\uDDFA\uFE0F \u05D1\u05D7\u05D9\u05E8\u05D4 \u05E2\u05DC \u05DE\u05E4\u05D4 / \u05EA\u05E6\u05DC\u05D5\u05DD \u05D0\u05D5\u05D5\u05D9\u05E8", "\uD83D\uDD17 \u05D4\u05D3\u05D1\u05E7\u05EA \u05E7\u05D9\u05E9\u05D5\u05E8 (Google Maps / Waze)", "\uD83D\uDCDD \u05D4\u05D5\u05E8\u05D0\u05D5\u05EA \u05D4\u05D2\u05E2\u05D4"};
+        new AlertDialog.Builder(a).setTitle("\u05DE\u05D9\u05E7\u05D5\u05DD: " + client).setItems(o, (d, w) -> {
+            if (w == 0) here(a, box, client);
+            else if (w == 1) {
+                pendingBox = box;
+                pendingClient = client;
+                Intent i = new Intent(a, PlacePickerActivity.class).putExtra("client", client);
+                if (p.has()) i.putExtra("lat", p.lat).putExtra("lng", p.lng);
+                a.startActivityForResult(i, REQ_PICK);
+            } else if (w == 2) paste(a, box, client);
+            else if (w == 3) note(a, box, client);
+            else { clear(a, client); show(a, box, client); }
+        }).show();
+    }
+
+    private static LinearLayout pendingBox;
+    private static String pendingClient;
+
+    /** From the activity's onActivityResult. */
+    static void onResult(Activity a, int req, int res, Intent data) {
+        if (req != REQ_PICK || res != Activity.RESULT_OK || data == null || pendingClient == null) return;
+        P p = get(a, pendingClient);
+        p.lat = data.getDoubleExtra("lat", 0);
+        p.lng = data.getDoubleExtra("lng", 0);
+        save(a, p);
+        Toast.makeText(a, "\uD83D\uDCCC \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05E0\u05E9\u05DE\u05E8", Toast.LENGTH_SHORT).show();
+        if (pendingBox != null) show(a, pendingBox, pendingClient);
+        note(a, pendingBox, pendingClient);
+    }
+
+    private static void here(final Activity a, final LinearLayout box, final String client) {
+        if (a.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            a.requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION}, REQ_PERM);
+            Toast.makeText(a, "\u05D0\u05E9\u05E8 \u05D4\u05E8\u05E9\u05D0\u05EA \u05DE\u05D9\u05E7\u05D5\u05DD \u05D5\u05E0\u05E1\u05D4 \u05E9\u05D5\u05D1", Toast.LENGTH_LONG).show();
+            return;
+        }
+        Toast.makeText(a, "\u05DE\u05D0\u05EA\u05E8 \u05DE\u05D9\u05E7\u05D5\u05DD\u2026", Toast.LENGTH_SHORT).show();
+        try {
+            LocationServices.getFusedLocationProviderClient(a).getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null)
+                    .addOnSuccessListener(l -> {
+                        if (l == null) { Toast.makeText(a, "\u05DC\u05D0 \u05D4\u05EA\u05E7\u05D1\u05DC \u05DE\u05D9\u05E7\u05D5\u05DD \u2013 \u05E0\u05E1\u05D4 \u05D1\u05D7\u05D5\u05E5", Toast.LENGTH_LONG).show(); return; }
+                        P p = get(a, client);
+                        p.lat = l.getLatitude();
+                        p.lng = l.getLongitude();
+                        save(a, p);
+                        Toast.makeText(a, "\uD83D\uDCCC \u05E0\u05E9\u05DE\u05E8 (\u05D3\u05D9\u05D5\u05E7 \u05DB-" + Math.round(l.getAccuracy()) + " \u05DE')", Toast.LENGTH_LONG).show();
+                        show(a, box, client);
+                        note(a, box, client);
+                    })
+                    .addOnFailureListener(e -> Toast.makeText(a, "\u05E9\u05D2\u05D9\u05D0\u05EA \u05DE\u05D9\u05E7\u05D5\u05DD: " + e.getMessage(), Toast.LENGTH_LONG).show());
+        } catch (SecurityException e) {
+            Toast.makeText(a, "\u05D0\u05D9\u05DF \u05D4\u05E8\u05E9\u05D0\u05EA \u05DE\u05D9\u05E7\u05D5\u05DD", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private static void paste(final Activity a, final LinearLayout box, final String client) {
+        final EditText e = new EditText(a);
+        e.setHint("\u05E7\u05D9\u05E9\u05D5\u05E8 \u05DE-Google Maps / Waze, \u05D0\u05D5 32.4381,34.9512");
+        try {
+            ClipboardManager cm = (ClipboardManager) a.getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm.hasPrimaryClip() && cm.getPrimaryClip().getItemCount() > 0) {
+                CharSequence t = cm.getPrimaryClip().getItemAt(0).coerceToText(a);
+                if (t != null && (t.toString().contains("http") || isCoords(t.toString()))) e.setText(t);
+            }
+        } catch (Exception ignored) { }
+        Ui.styleField(e);
+        LinearLayout lay = new LinearLayout(a);
+        int pd = Ui.dp(a, 20);
+        lay.setPadding(pd, Ui.dp(a, 8), pd, 0);
+        lay.addView(e, new LinearLayout.LayoutParams(-1, -2));
+        new AlertDialog.Builder(a).setTitle("\uD83D\uDD17 \u05E7\u05D9\u05E9\u05D5\u05E8 \u05DC\u05DE\u05D9\u05E7\u05D5\u05DD")
+                .setMessage("\u05D1-Google Maps: \u05DC\u05D7\u05D9\u05E6\u05D4 \u05D0\u05E8\u05D5\u05DB\u05D4 \u05E2\u05DC \u05D4\u05D1\u05D9\u05EA \u2190 \u05E9\u05D9\u05EA\u05D5\u05E3 \u2190 \u05D4\u05E2\u05EA\u05E7\u05D4. \u05D2\u05DD \u05DC\u05E7\u05D5\u05D7 \u05D9\u05DB\u05D5\u05DC \u05DC\u05E9\u05DC\u05D5\u05D7 \u05DC\u05DA \u05E7\u05D9\u05E9\u05D5\u05E8 \u05DB\u05D6\u05D4.")
+                .setView(lay)
+                .setPositiveButton("\u05E9\u05DE\u05D5\u05E8", (d, w) -> {
+                    final String txt = e.getText().toString();
+                    new Thread(() -> {
+                        final double[] r = parse(txt);
+                        a.runOnUiThread(() -> {
+                            if (r == null) { Toast.makeText(a, "\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0 \u05DE\u05D9\u05E7\u05D5\u05DD \u05D1\u05E7\u05D9\u05E9\u05D5\u05E8", Toast.LENGTH_LONG).show(); return; }
+                            P p = get(a, client);
+                            p.lat = r[0];
+                            p.lng = r[1];
+                            save(a, p);
+                            Toast.makeText(a, "\uD83D\uDCCC \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05E0\u05E9\u05DE\u05E8", Toast.LENGTH_SHORT).show();
+                            show(a, box, client);
+                        });
+                    }).start();
+                })
+                .setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", null).show();
+    }
+
+    static void note(final Activity a, final LinearLayout box, final String client) {
+        final P p = get(a, client);
+        final EditText e = new EditText(a);
+        e.setHint("\u05DC\u05DE\u05E9\u05DC: \u05E9\u05DB\u05D5\u05E0\u05EA \u05D4\u05D2\u05E4\u05DF, \u05D1\u05D9\u05EA 42, \u05DB\u05E0\u05D9\u05E1\u05D4 \u05DE\u05D4\u05E9\u05D1\u05D9\u05DC \u05DC\u05D9\u05D3 \u05D4\u05DE\u05DB\u05D1\u05E1\u05D4, \u05D3\u05DC\u05EA \u05D9\u05E8\u05D5\u05E7\u05D4");
+        e.setText(p.note);
+        e.setMinLines(2);
+        Ui.styleField(e);
+        LinearLayout lay = new LinearLayout(a);
+        int pd = Ui.dp(a, 20);
+        lay.setPadding(pd, Ui.dp(a, 8), pd, 0);
+        lay.addView(e, new LinearLayout.LayoutParams(-1, -2));
+        new AlertDialog.Builder(a).setTitle("\uD83D\uDCDD \u05D4\u05D5\u05E8\u05D0\u05D5\u05EA \u05D4\u05D2\u05E2\u05D4")
+                .setView(lay)
+                .setPositiveButton("\u05E9\u05DE\u05D5\u05E8", (d, w) -> {
+                    P q = get(a, client);
+                    q.note = e.getText().toString().trim();
+                    save(a, q);
+                    if (box != null) show(a, box, client);
+                })
+                .setNegativeButton("\u05D3\u05DC\u05D2", null).show();
+    }
+}
