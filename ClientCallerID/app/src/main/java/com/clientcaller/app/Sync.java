@@ -136,6 +136,7 @@ final class Sync {
         m.put("clientPhone", t.clientPhone);
         m.put("clientAddress", address(t));
         m.put("placeNote", Place.get(app, t.clientName).note);
+        m.put("clientLang", T.page(app, t.clientName, t.clientPhone));
         m.put("equipment", t.equipment);
         m.put("mac", t.mac);
         m.put("provider", t.provider);
@@ -258,6 +259,7 @@ final class Sync {
             p().edit().putString(key, k).apply();
             Map<String, Object> m = new HashMap<>();
             m.put("type", "client");
+            m.put("lang", T.page(app, name, phone));
             m.put("org", Cloud.org());
             m.put("by", uid());
             m.put("client", name);
@@ -265,6 +267,11 @@ final class Sync {
             m.put("orgName", p().getString("cloud_org_name", ""));
             m.put("created", System.currentTimeMillis());
             Cloud.db().collection("public").document(k).set(m);
+        } else {
+            // keep the page's language in step with the client's
+            Map<String, Object> lm = new HashMap<>();
+            lm.put("lang", T.page(app, name, phone));
+            Cloud.db().collection("public").document(k).set(lm, SetOptions.merge());
         }
         return PORTAL + "?k=" + k;
     }
@@ -279,6 +286,7 @@ final class Sync {
             p().edit().putString(key, k).apply();
             Map<String, Object> m = new HashMap<>();
             m.put("type", "locreq");
+            m.put("lang", T.page(app, client, phone));
             m.put("org", Cloud.org());
             m.put("by", uid());
             m.put("client", client.trim());
@@ -290,6 +298,11 @@ final class Sync {
             m.put("at", 0L);
             m.put("created", System.currentTimeMillis());
             Cloud.db().collection("public").document(k).set(m);
+        } else {
+            // keep the page's language in step with the client's
+            Map<String, Object> lm = new HashMap<>();
+            lm.put("lang", T.page(app, client, phone));
+            Cloud.db().collection("public").document(k).set(lm, SetOptions.merge());
         }
         return PORTAL + "?k=" + k;
     }
@@ -304,6 +317,7 @@ final class Sync {
         Issuer.Profile iss = Issuer.forQuote(c, q);
         Map<String, Object> m = new HashMap<>();
         m.put("type", "quote");
+        m.put("lang", T.page(c, q.clientName, q.clientPhone));
         m.put("org", Cloud.org());
         m.put("by", uid());
         m.put("quoteId", q.id);

@@ -18,7 +18,7 @@ import java.util.regex.Pattern;
 
 /** "Rate us 1-5" after a ticket is closed; the client's WhatsApp reply is recorded. */
 final class Survey {
-    static final String LINE = T.t("\n\n\u05E0\u05E9\u05DE\u05D7 \u05DC\u05D3\u05E2\u05EA \u05D0\u05D9\u05DA \u05D4\u05D9\u05D4 \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA: \u05D4\u05E9\u05D1 \u05D1\u05DE\u05E1\u05E4\u05E8 1 \u05E2\u05D3 5 \u2B50 (5 = \u05DE\u05E6\u05D5\u05D9\u05DF).");
+    static String line() { return T.t("\n\n\u05E0\u05E9\u05DE\u05D7 \u05DC\u05D3\u05E2\u05EA \u05D0\u05D9\u05DA \u05D4\u05D9\u05D4 \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA: \u05D4\u05E9\u05D1 \u05D1\u05DE\u05E1\u05E4\u05E8 1 \u05E2\u05D3 5 \u2B50 (5 = \u05DE\u05E6\u05D5\u05D9\u05DF)."); }
     private static final String PENDING = "survey_";
     private static final String RATING = "rating_t";
     private static final long WINDOW = 7L * 24 * 60 * 60 * 1000;

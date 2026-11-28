@@ -145,7 +145,7 @@ async function portalPage(org, t) {
   const o = await db.doc(`orgs/${org}`).get();
   const notes = (t.publicNotes || []).slice(-5);
   await db.doc(`public/${t.portalToken}`).set({
-    type: "ticket", org, by: "server", orgName: o.get("name") || "",
+    type: "ticket", org, by: "server", orgName: o.get("name") || "", lang: t.clientLang || "he",
     title: t.title || "", client: t.clientName || "", status: t.status || "Open", statusHe: he(t.status),
     tech: t.assigneeName || "", arrivedAt: t.arrivedAt || 0, followupAt: t.followupAt || 0,
     created: t.created || 0, updated: t.updated || Date.now(), notes,

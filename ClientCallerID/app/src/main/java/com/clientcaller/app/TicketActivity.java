@@ -806,12 +806,18 @@ public class TicketActivity extends Activity {
 
     private void sendReport() {
         java.io.File f;
+        final String cl = T.ofClient(this, t.clientName, t.clientPhone);
+        String prevLang = T.begin(cl);
+        final String reportText;
         try {
             f = WorkReport.build(this, t);
+            reportText = T.t("\u05D3\u05D5\u05D7 \u05E2\u05D1\u05D5\u05D3\u05D4 \u2013 \u05E7\u05E8\u05D9\u05D0\u05D4 #") + t.id + " (" + t.title + ")";
         } catch (Exception e) {
+            T.end(prevLang);
             toast(T.t("\u05D9\u05E6\u05D9\u05E8\u05EA \u05D4\u05D3\u05D5\u05D7 \u05E0\u05DB\u05E9\u05DC\u05D4: ") + e.getMessage());
             return;
         }
+        T.end(prevLang);
         final android.net.Uri u = FilesProvider.uriFor(f);
         String[] opts = {T.t("\uD83D\uDCAC \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC\u05DC\u05E7\u05D5\u05D7"), T.t("\u2709\uFE0F \u05DE\u05D9\u05D9\u05DC / \u05E9\u05D9\u05EA\u05D5\u05E3"), T.t("\uD83D\uDC40 \u05EA\u05E6\u05D5\u05D2\u05D4")};
         new AlertDialog.Builder(this)
@@ -825,7 +831,7 @@ public class TicketActivity extends Activity {
                         }
                         Intent i = new Intent(Intent.ACTION_SEND).setType("application/pdf")
                                 .putExtra(Intent.EXTRA_STREAM, u)
-                                .putExtra(Intent.EXTRA_TEXT, T.t("\u05D3\u05D5\u05D7 \u05E2\u05D1\u05D5\u05D3\u05D4 \u2013 \u05E7\u05E8\u05D9\u05D0\u05D4 #") + t.id + " (" + t.title + ")")
+                                .putExtra(Intent.EXTRA_TEXT, reportText)
                                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                         i.setClipData(android.content.ClipData.newRawUri("report", u));
                         if (w == 0 && !t.clientPhone.isEmpty()) {
@@ -968,8 +974,14 @@ public class TicketActivity extends Activity {
             toast(T.t("\u05D0\u05D9\u05DF \u05D8\u05DC\u05E4\u05D5\u05DF \u05DC\u05DC\u05E7\u05D5\u05D7"));
             return;
         }
-        String text = Templates.fill(this, t, Templates.summaryTemplate(this).body)
-                + (CallLogger.prefs(this).getBoolean("survey_on", true) ? Survey.LINE : "");
+        String text;
+        String prevLang = T.begin(T.ofClient(this, t.clientName, t.clientPhone));
+        try {
+            text = Templates.fill(this, t, Templates.summaryTemplate(this).body)
+                    + (CallLogger.prefs(this).getBoolean("survey_on", true) ? Survey.line() : "");
+        } finally {
+            T.end(prevLang);
+        }
         if (CallLogger.prefs(this).getBoolean("survey_on", true)) Survey.asked(this, t);
         db.addNote(t.id, T.t("\u05E1\u05D9\u05DB\u05D5\u05DD \u05E0\u05E9\u05DC\u05D7 \u05DC\u05DC\u05E7\u05D5\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"));
         open(new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/"
@@ -1066,7 +1078,13 @@ public class TicketActivity extends Activity {
             return;
         }
         if (qr) { open(new Intent(Intent.ACTION_VIEW, Uri.parse(url + "&qr=1"))); return; }
-        String msg = T.t("\u05E9\u05DC\u05D5\u05DD ") + t.clientName + T.t(", \u05D0\u05E4\u05E9\u05E8 \u05DC\u05E2\u05E7\u05D5\u05D1 \u05D0\u05D7\u05E8\u05D9 \u05E7\u05E8\u05D9\u05D0\u05EA \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA \u05E9\u05DC\u05DA \u05DB\u05D0\u05DF:\n") + url;
+        String prevLang = T.begin(T.ofClient(this, t.clientName, t.clientPhone));
+        String msg;
+        try {
+            msg = T.t("\u05E9\u05DC\u05D5\u05DD ") + t.clientName + T.t(", \u05D0\u05E4\u05E9\u05E8 \u05DC\u05E2\u05E7\u05D5\u05D1 \u05D0\u05D7\u05E8\u05D9 \u05E7\u05E8\u05D9\u05D0\u05EA \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA \u05E9\u05DC\u05DA \u05DB\u05D0\u05DF:\n") + url;
+        } finally {
+            T.end(prevLang);
+        }
         if (!t.clientPhone.isEmpty())
             open(new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(t.clientPhone) + "?text=" + Uri.encode(msg))));
         else open(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, msg), T.t("\u05E9\u05DC\u05D9\u05D7\u05D4")));

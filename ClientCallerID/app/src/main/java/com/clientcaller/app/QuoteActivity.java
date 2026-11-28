@@ -594,7 +594,9 @@ public class QuoteActivity extends Activity {
     private void previewPdf() {
         if (!persist()) return;
         try {
-            File f = QuotePdf.build(this, q);
+            File f;
+            String prevLang = T.begin(T.ofClient(this, q.clientName, q.clientPhone));
+            try { f = QuotePdf.build(this, q); } finally { T.end(prevLang); }
             Uri u = FilesProvider.uriFor(f);
             Intent i = new Intent(Intent.ACTION_VIEW).setDataAndType(u, "application/pdf")
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -628,6 +630,7 @@ public class QuoteActivity extends Activity {
             }
             persist();
         }
+        String prevLang = T.begin(T.ofClient(this, q.clientName, q.clientPhone));
         String subject = T.t("\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 ") + q.id + (q.title.isEmpty() ? "" : " - " + q.title);
         String body = QuoteDb.text(this, q);
         try {
@@ -664,10 +667,13 @@ public class QuoteActivity extends Activity {
             } else {
                 TicketActivity.openEmail(this, email, "", subject, body);
             }
+            T.end(prevLang);
             if (q.ticketId > 0) TicketDb.get(this).addNote(q.ticketId, T.t("\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 ") + q.id + T.t(" \u05E0\u05E9\u05DC\u05D7\u05D4 \u05DC\u05DC\u05E7\u05D5\u05D7")
                     + (whatsapp ? T.t(" \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4") : T.t(" \u05D1\u05DE\u05D9\u05D9\u05DC")) + (pdf ? " (PDF)" : ""));
         } catch (Exception e) {
             toast(T.t("\u05D4\u05E9\u05DC\u05D9\u05D7\u05D4 \u05E0\u05DB\u05E9\u05DC\u05D4: ") + e.getMessage());
+        } finally {
+            T.end(prevLang);
         }
     }
 
@@ -710,8 +716,14 @@ public class QuoteActivity extends Activity {
             persist();
         }
         String url = Sync.quoteLink(this, q);
-        String msg = T.t("\u05E9\u05DC\u05D5\u05DD ") + q.clientName + T.t(",\n\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 #") + q.id + (q.title.isEmpty() ? "" : " \u2013 " + q.title)
+        String prevLang = T.begin(T.ofClient(this, q.clientName, q.clientPhone));
+        String msg;
+        try {
+        msg = T.t("\u05E9\u05DC\u05D5\u05DD ") + q.clientName + T.t(",\n\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 #") + q.id + (q.title.isEmpty() ? "" : " \u2013 " + q.title)
                 + T.t("\n\u05E1\u05D4\"\u05DB ") + QuoteDb.money(q.total()) + T.t("\n\u05DC\u05E6\u05E4\u05D9\u05D9\u05D4 \u05D5\u05DC\u05D0\u05D9\u05E9\u05D5\u05E8: ") + url;
+        } finally {
+            T.end(prevLang);
+        }
         if (whatsapp && !q.clientPhone.isEmpty()) {
             startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(q.clientPhone) + "?text=" + Uri.encode(msg))));
         } else {

@@ -154,6 +154,13 @@ final class Templates {
 
     /** The client summary template (built-in text if the user deleted it). */
     static Tpl summaryTemplate(Context c) {
+        if (!"he".equals(T.current())) {
+            // A client in another language: the user's own template in that language, else the built-in one.
+            String nm = SUMMARY_TEMPLATE + " (" + T.current() + ")";
+            for (Tpl t : list(c)) if (t.name.equals(nm)) return t;
+            List<Tpl> b = builtIn();
+            return b.get(b.size() - 1);
+        }
         for (Tpl t : list(c)) if (t.name.equals(SUMMARY_TEMPLATE)) return t;
         List<Tpl> b = builtIn();
         return b.get(b.size() - 1);

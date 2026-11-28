@@ -213,19 +213,25 @@ final class Loans {
                         new Intent(c, FollowupReceiver.class).setAction(ACTION_EXTEND).putExtra(EXTRA_ID, l.id), fl)).build());
         if (!l.phone.isEmpty())
             b.addAction(new Notification.Action.Builder(null, T.t("\uD83D\uDCAC \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05DC\u05DC\u05E7\u05D5\u05D7"), PendingIntent.getActivity(c, n + 3,
-                    waIntent(l).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), fl)).build());
+                    waIntent(c, l).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), fl)).build());
         nm.notify(n, b.build());
     }
 
     /** WhatsApp to the borrower with a polite return reminder. */
-    static Intent waIntent(Loan l) {
-        String msg = l.personal()
+    static Intent waIntent(Context c, Loan l) {
+        String prevLang = T.begin(T.ofClient(c, l.borrower, l.phone));
+        String msg;
+        try {
+        msg = l.personal()
                 ? T.t("\u05D4\u05D9\u05D9 ") + l.borrower + T.t(", \u05E8\u05E7 \u05DE\u05D6\u05DB\u05D9\u05E8 \u05DC\u05D2\u05D1\u05D9 \u05D4") + l.item + T.t(" \u05E9\u05D4\u05E9\u05D0\u05DC\u05EA\u05D9 \u05DC\u05DA")
                     + (l.dueAt > 0 ? (l.isOverdue() ? T.t(" (\u05E1\u05D9\u05DB\u05DE\u05E0\u05D5 \u05E2\u05D3 ") : T.t(" (\u05E2\u05D3 ")) + date(l.dueAt) + ")" : "") + T.t(". \u05DE\u05EA\u05D9 \u05E0\u05D5\u05D7 \u05DC\u05D4\u05D7\u05D6\u05D9\u05E8? \u05EA\u05D5\u05D3\u05D4 \uD83D\uDE42")
                 : T.t("\u05E9\u05DC\u05D5\u05DD ") + l.borrower + T.t(", \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05DC\u05D2\u05D1\u05D9 \u05D4\u05E6\u05D9\u05D5\u05D3 \u05E9\u05D4\u05D5\u05E9\u05D0\u05DC \u05DC\u05DA: ") + l.item
                     + (l.serial.isEmpty() ? "" : " (" + l.serial + ")")
                     + (l.dueAt > 0 ? (l.isOverdue() ? T.t(". \u05DE\u05D5\u05E2\u05D3 \u05D4\u05D4\u05D7\u05D6\u05E8\u05D4 \u05D4\u05D9\u05D4 ") : T.t(". \u05DE\u05D5\u05E2\u05D3 \u05D4\u05D4\u05D7\u05D6\u05E8\u05D4: ")) + date(l.dueAt) : "")
                     + T.t(". \u05E0\u05E9\u05DE\u05D7 \u05DC\u05EA\u05D0\u05DD \u05D4\u05D7\u05D6\u05E8\u05D4. \u05EA\u05D5\u05D3\u05D4!");
+        } finally {
+            T.end(prevLang);
+        }
         return new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(l.phone) + "?text=" + Uri.encode(msg)));
     }
 
@@ -445,7 +451,7 @@ final class Loans {
             o.add(T.t("\u2714 \u05D4\u05D5\u05D7\u05D6\u05E8")); r.add(() -> returnDialog(a, l, after));
             o.add(T.t("\uD83D\uDCC5 \u05D4\u05D0\u05E8\u05DA \u05E9\u05D1\u05D5\u05E2")); r.add(() -> { l.dueAt = Math.max(l.dueAt, startOfToday()) + 7 * DAY; save(a, l); if (after != null) after.run(); });
             if (!l.phone.isEmpty()) {
-                o.add(T.t("\uD83D\uDCAC \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05DC\u05DC\u05E7\u05D5\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4")); r.add(() -> a.startActivity(waIntent(l)));
+                o.add(T.t("\uD83D\uDCAC \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05DC\u05DC\u05E7\u05D5\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4")); r.add(() -> a.startActivity(waIntent(a, l)));
                 o.add(T.t("\uD83D\uDCDE \u05D4\u05EA\u05E7\u05E9\u05E8")); r.add(() -> a.startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + l.phone))));
             }
         } else {

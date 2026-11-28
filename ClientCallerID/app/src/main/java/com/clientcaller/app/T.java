@@ -28,32 +28,148 @@ final class T {
 
     private static String lang = "he";
     private static Map<String, String> map;
+    private static Context app;
+    private static final Map<String, Map<String, String>> other = new HashMap<>();
+    /** Language of the message being built right now (a client's language), else null. */
+    private static final ThreadLocal<String> msg = new ThreadLocal<>();
 
     private T() { }
 
     static synchronized void init(Context c) {
+        app = c.getApplicationContext();
         lang = CallLogger.prefs(c).getString(KEY, "he");
         map = null;
         if ("he".equals(lang)) return;
-        try (InputStream in = c.getAssets().open("i18n/" + lang + ".json")) {
+        map = load(c, lang);
+        if (map == null) lang = "he";
+    }
+
+    private static Map<String, String> load(Context c, String code) {
+        try (InputStream in = c.getAssets().open("i18n/" + code + ".json")) {
             JSONObject o = new JSONObject(new String(ClientStore.readAll(in), "UTF-8"));
             Map<String, String> m = new HashMap<>(o.length() * 2);
             for (Iterator<String> it = o.keys(); it.hasNext(); ) {
                 String k = it.next();
                 m.put(k, o.getString(k));
             }
-            map = m;
+            return m;
         } catch (Exception e) {
-            lang = "he";
+            return null;
         }
     }
 
-    /** The text in the app's language. */
+    private static synchronized Map<String, String> mapFor(String code) {
+        if ("he".equals(code)) return null;
+        if (code.equals(lang)) return map;
+        if (!other.containsKey(code)) other.put(code, app == null ? null : load(app, code));
+        return other.get(code);
+    }
+
+    /** The text in the app's language (or, while a client's message is built, in the client's). */
     static String t(String he) {
-        Map<String, String> m = map;
+        String m0 = msg.get();
+        Map<String, String> m = m0 == null ? map : mapFor(m0);
         if (m == null || he == null) return he;
         String v = m.get(he);
         return v == null ? he : v;
+    }
+
+    // ------------------------------------------------------------------ client language
+    /** Column in the client list that holds the client's language. */
+    static final String COL = "\u05E9\u05E4\u05D4";
+
+    /**
+     * Texts built between {@code begin} and {@code end} come out in this language (null = the app's).
+     * Usage: {@code String prev = T.begin(lang); try { ... } finally { T.end(prev); }}
+     */
+    static String begin(String code) {
+        String prev = msg.get();
+        msg.set(code);
+        return prev;
+    }
+
+    static void end(String prev) {
+        msg.set(prev);
+    }
+
+    /** The language a message currently being built is in. */
+    static String current() {
+        String m0 = msg.get();
+        return m0 != null ? m0 : lang;
+    }
+
+    /** "he" / "en" from a cell value ("English", "אנגלית", "en"...); null when not set. */
+    static String parse(String v) {
+        if (v == null) return null;
+        String x = v.trim().toLowerCase(java.util.Locale.ROOT);
+        if (x.isEmpty()) return null;
+        if (x.startsWith("en") || x.contains("\u05D0\u05E0\u05D2\u05DC")) return "en";
+        if (x.startsWith("he") || x.startsWith("iw") || x.contains("\u05E2\u05D1\u05E8")) return "he";
+        return null;
+    }
+
+    private static int langCol(ClientStore s) {
+        for (int i = 0; i < s.headers.size(); i++) {
+            String h = s.headers.get(i).trim();
+            if (h.equals(COL) || h.equalsIgnoreCase("language") || h.equalsIgnoreCase("lang")) return i;
+        }
+        return -1;
+    }
+
+    /** Language set for client row r; null = not set (the app's language is used). */
+    static String ofRow(Context c, int r) {
+        ClientStore s = Data.get(c);
+        int col = langCol(s);
+        if (col < 0 || r < 0 || r >= s.rows.size()) return null;
+        java.util.List<String> row = s.rows.get(r);
+        return col < row.size() ? parse(row.get(col)) : null;
+    }
+
+    /** Language of a client found by phone, else by name; null when unknown or not set. */
+    static String ofClient(Context c, String name, String phone) {
+        try {
+            ClientStore s = Data.get(c);
+            int r = phone == null || phone.trim().isEmpty() ? -1 : s.find(phone);
+            if (r < 0 && name != null && !name.trim().isEmpty())
+                for (int i = 0; i < s.rows.size(); i++) if (name.trim().equalsIgnoreCase(s.name(i).trim())) { r = i; break; }
+            return r < 0 ? null : ofRow(c, r);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Language code for a public page (never null). */
+    static String page(Context c, String name, String phone) {
+        String l = ofClient(c, name, phone);
+        return l != null ? l : lang;
+    }
+
+    /** Sets client row r's language ("he", "en" or null = app language) in the "שפה" column. */
+    static void setRow(Context c, int r, String code) {
+        ClientStore s = Data.get(c);
+        int col = langCol(s);
+        if (col < 0) {
+            if (code == null) return;
+            col = s.ensureColumn(COL);
+        }
+        s.setCell(r, col, code == null ? "" : "en".equals(code) ? "English" : "\u05E2\u05D1\u05E8\u05D9\u05EA");
+        try { Data.saveEdits(c); } catch (Exception ignored) { }
+    }
+
+    /** Picker on the client card. */
+    static void chooseForClient(final Activity a, final int r, final Runnable after) {
+        String cur = ofRow(a, r);
+        String[] items = {t("\u05DB\u05DE\u05D5 \u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4"), NAMES[0], NAMES[1]};
+        int sel = cur == null ? 0 : "he".equals(cur) ? 1 : 2;
+        new AlertDialog.Builder(a)
+                .setTitle(t("\uD83C\uDF10 \u05E9\u05E4\u05EA \u05D4\u05DC\u05E7\u05D5\u05D7"))
+                .setSingleChoiceItems(items, sel, (d, w) -> {
+                    d.dismiss();
+                    setRow(a, r, w == 0 ? null : w == 1 ? "he" : "en");
+                    if (after != null) after.run();
+                })
+                .setNegativeButton(t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null)
+                .show();
     }
 
     static String lang() { return lang; }
