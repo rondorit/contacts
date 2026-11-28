@@ -163,6 +163,9 @@ function sendLoc(p) {
       $("res").innerHTML = `<div class="card"><div class="sub">${acc > 80 ? "⚠️ הדיוק נמוך (כ-" + acc + " מ'). אפשר לגרור את הסיכה לבית המדויק, או לצאת החוצה ולנסות שוב." : "דיוק כ-" + acc + " מ'. אם הסיכה לא על הבית – גרור אותה."}</div>
         <div id="mp" style="height:260px;border-radius:10px;margin:8px 0"></div>
         <textarea id="nt" placeholder="תיאור המיקום (לא חובה): שכונה, מספר בית, איך נכנסים, צבע הדלת"></textarea>
+        <label class="btn no" style="color:var(--blue);border-color:var(--blue);text-align:center" id="phl">📷 צרף תמונה של הכניסה / הבית (לא חובה)
+          <input type="file" id="ph" accept="image/*" style="display:none"></label>
+        <img id="phv" style="display:none;max-width:100%;border-radius:10px;margin:6px 0">
         <button class="btn yes" id="ok">✅ אישור ושליחה</button><button class="btn no" style="color:var(--blue);border-color:var(--blue)" id="again">נסה שוב</button></div>`;
       $("again").onclick = () => sendLoc(p);
       try {
@@ -173,10 +176,16 @@ function sendLoc(p) {
         mk.on("dragend", () => { const q = mk.getLatLng(); lat = q.lat; lng = q.lng; });
         map.on("click", e => { mk.setLatLng(e.latlng); lat = e.latlng.lat; lng = e.latlng.lng; });
       } catch (e) { $("mp").style.display = "none"; }
+      let img = "";
+      $("ph").onchange = async () => {
+        const f = $("ph").files[0]; if (!f) return;
+        try { img = await shrink(f); $("phv").src = "data:image/jpeg;base64," + img; $("phv").style.display = "block";
+              $("phl").firstChild.textContent = "📷 החלף תמונה "; } catch (e) { alert("לא ניתן לקרוא את התמונה"); }
+      };
       $("ok").onclick = async () => {
-        $("ok").disabled = true;
+        $("ok").disabled = true; $("ok").textContent = "שולח…";
         try {
-          await updateDoc(doc(db, "public", K), { lat: +lat.toFixed(6), lng: +lng.toFixed(6), acc, note: $("nt").value.trim().slice(0, 290), at: Date.now() });
+          await updateDoc(doc(db, "public", K), { lat: +lat.toFixed(6), lng: +lng.toFixed(6), acc, note: $("nt").value.trim().slice(0, 290), img, at: Date.now() });
           $("main").innerHTML = `<div class="card"><h1>✅ תודה!</h1><div class="sub">המיקום נשמר. הטכנאי ינווט ישירות אליך.</div></div>`;
         } catch (e) { alert("השליחה נכשלה, נסה שוב."); $("ok").disabled = false; }
       };
@@ -185,6 +194,22 @@ function sendLoc(p) {
       alert(err.code === 1 ? "צריך לאשר גישה למיקום. בהגדרות הטלפון ← דפדפן ← מיקום ← לאפשר, ולנסות שוב." : "לא הצלחנו לאתר מיקום. נסה שוב, רצוי בחוץ.");
     }, { enableHighAccuracy: true, timeout: 25000, maximumAge: 0 });
   };
+}
+
+// Photo -> JPEG max 1024px, base64 (< ~550KB).
+function shrink(file) {
+  return new Promise((ok, bad) => {
+    const im = new Image(), url = URL.createObjectURL(file);
+    im.onload = () => {
+      const sc = Math.min(1, 1024 / Math.max(im.width, im.height));
+      const c = document.createElement("canvas"); c.width = Math.round(im.width * sc); c.height = Math.round(im.height * sc);
+      c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      let q = 0.7, d = c.toDataURL("image/jpeg", q);
+      while (d.length > 700000 && q > 0.3) { q -= 0.1; d = c.toDataURL("image/jpeg", q); }
+      ok(d.split(",")[1]);
+    };
+    im.onerror = bad; im.src = url;
+  });
 }
 
 // ---- client QR sticker: report a problem
