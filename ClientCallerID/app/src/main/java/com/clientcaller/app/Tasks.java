@@ -27,7 +27,7 @@ final class Tasks {
     static final class Task {
         long id, dueAt, created, doneAt, ticketId;
         boolean remind = true;
-        String title = "", notes = "", priority = "Normal", client = "", phone = "", assignee = "", place = "";
+        String title = "", notes = "", priority = "Normal", client = "", phone = "", assignee = "", place = "", email = "";
         double lat, lng;
         int radius;
 
@@ -104,7 +104,7 @@ final class Tasks {
     static void create(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE IF NOT EXISTS tasks (_id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, notes TEXT, priority TEXT,"
                 + " due_at INTEGER, remind INTEGER, client TEXT, phone TEXT, assignee TEXT, ticket_id INTEGER,"
-                + " created INTEGER, done_at INTEGER, place TEXT, lat REAL, lng REAL, radius INTEGER, checklist TEXT, list_name TEXT, repeat_rule TEXT, stage INTEGER, nag INTEGER)");
+                + " created INTEGER, done_at INTEGER, place TEXT, lat REAL, lng REAL, radius INTEGER, checklist TEXT, list_name TEXT, repeat_rule TEXT, stage INTEGER, nag INTEGER, email TEXT)");
     }
 
     static void addV12(SQLiteDatabase db) {
@@ -122,7 +122,7 @@ final class Tasks {
     }
 
     private static final String[] COLS = {"_id", "title", "notes", "priority", "due_at", "remind", "client", "phone", "assignee",
-            "ticket_id", "created", "done_at", "place", "lat", "lng", "radius", "checklist", "list_name", "repeat_rule", "stage", "nag"};
+            "ticket_id", "created", "done_at", "place", "lat", "lng", "radius", "checklist", "list_name", "repeat_rule", "stage", "nag", "email"};
 
     private static Task read(Cursor c) {
         Task t = new Task();
@@ -147,6 +147,7 @@ final class Tasks {
         t.repeat = s(c, 18);
         t.stage = c.getInt(19);
         t.nag = c.getInt(20) != 0;
+        t.email = s(c, 21);
         return t;
     }
 
@@ -209,6 +210,7 @@ final class Tasks {
         v.put("repeat_rule", t.repeat);
         v.put("stage", t.stage);
         v.put("nag", t.nag ? 1 : 0);
+        v.put("email", t.email);
         if (t.id == 0) t.id = TicketDb.get(c).getWritableDatabase().insert("tasks", null, v);
         else TicketDb.get(c).getWritableDatabase().update("tasks", v, "_id=?", new String[]{String.valueOf(t.id)});
         schedule(c, t);

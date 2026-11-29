@@ -398,10 +398,79 @@ public class TasksActivity extends Activity {
             prTv.setText(T.t("\u05E2\u05D3\u05D9\u05E4\u05D5\u05EA: ") + Tasks.PRIORITY_HE[w] + " \u25BE");
         }).show());
 
-        final EditText client = new EditText(this);
+        // ---- contact: from the client list (Excel) or the phone's contacts, with call / WhatsApp / e-mail
+        lay.addView(Ui.text(this, T.t("\uD83D\uDC64 \u05D0\u05D9\u05E9 \u05E7\u05E9\u05E8"), 13, Ui.MUTED, true));
+        LinearLayout cr = new LinearLayout(this);
+        cr.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        final android.widget.AutoCompleteTextView client = new android.widget.AutoCompleteTextView(this);
         client.setHint(T.t("\u05DC\u05E7\u05D5\u05D7 (\u05DC\u05D0 \u05D7\u05D5\u05D1\u05D4)"));
         client.setText(t.client);
-        lay.addView(client);
+        client.setThreshold(1);
+        cr.addView(client, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        Button pickC = new Button(this);
+        pickC.setText("\uD83D\uDCC7");
+        cr.addView(pickC);
+        lay.addView(cr);
+        final EditText cPhone = new EditText(this);
+        cPhone.setHint(T.t("\u05D8\u05DC\u05E4\u05D5\u05DF"));
+        cPhone.setInputType(InputType.TYPE_CLASS_PHONE);
+        cPhone.setText(t.phone);
+        lay.addView(cPhone);
+        final EditText cMail = new EditText(this);
+        cMail.setHint(T.t("\u05DE\u05D9\u05D9\u05DC"));
+        cMail.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        cMail.setText(t.email);
+        lay.addView(cMail);
+        final java.util.Map<String, String[]> fromPhone = new java.util.HashMap<>();
+        final ClientStore st = Data.get(this);
+        List<String> cNames = new java.util.ArrayList<>();
+        for (int r = 0; r < st.rows.size(); r++) { String n = st.name(r); if (n != null && !n.trim().isEmpty() && !cNames.contains(n.trim())) cNames.add(n.trim()); }
+        for (String[] cp : Loans.phoneContacts(this)) if (!cNames.contains(cp[0])) { cNames.add(cp[0]); fromPhone.put(cp[0], new String[]{cp[1], ""}); }
+        client.setAdapter(new android.widget.ArrayAdapter<>(this, android.R.layout.simple_dropdown_item_1line, cNames));
+        client.setOnItemClickListener((parent, view, pos, id) -> {
+            String n = String.valueOf(parent.getItemAtPosition(pos));
+            int r = CallPopup.findClientRow(this, n);
+            if (r >= 0) {
+                cPhone.setText(st.firstPhone(r));
+                String m = emailOf(st, r);
+                if (!m.isEmpty()) cMail.setText(m);
+            } else if (fromPhone.containsKey(n)) {
+                cPhone.setText(fromPhone.get(n)[0]);
+                String m = contactEmail(n);
+                if (!m.isEmpty()) cMail.setText(m);
+            }
+        });
+        pickC.setOnClickListener(v -> new AlertDialog.Builder(this).setItems(new String[]{
+                T.t("\uD83D\uDCCB \u05DE\u05E8\u05E9\u05D9\u05DE\u05EA \u05D4\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA (\u05D0\u05E7\u05E1\u05DC)"), T.t("\uD83D\uDCF1 \u05DE\u05D0\u05E0\u05E9\u05D9 \u05D4\u05E7\u05E9\u05E8 \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF")}, (d, w) -> {
+            if (w == 0) {
+                if (cNames.isEmpty()) { android.widget.Toast.makeText(this, T.t("\u05D0\u05D9\u05DF \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u05D1\u05E8\u05E9\u05D9\u05DE\u05D4"), android.widget.Toast.LENGTH_SHORT).show(); return; }
+                client.setText("");
+                client.showDropDown();
+                client.requestFocus();
+                return;
+            }
+            pendingName = client;
+            pendingPhone = cPhone;
+            pendingMail = cMail;
+            try {
+                startActivityForResult(new Intent(Intent.ACTION_PICK, android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI), REQ_CONTACT);
+            } catch (Exception e) {
+                android.widget.Toast.makeText(this, T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4 \u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D9\u05EA \u05D0\u05E0\u05E9\u05D9 \u05E7\u05E9\u05E8"), android.widget.Toast.LENGTH_SHORT).show();
+            }
+        }).show());
+        LinearLayout acts = new LinearLayout(this);
+        String[] al = {T.t("\uD83D\uDCDE \u05D4\u05EA\u05E7\u05E9\u05E8"), T.t("\uD83D\uDCAC \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), T.t("\u2709\uFE0F \u05DE\u05D9\u05D9\u05DC")};
+        for (int i = 0; i < al.length; i++) {
+            final int which = i;
+            Button ab = new Button(this);
+            ab.setAllCaps(false);
+            ab.setTextSize(13);
+            ab.setText(al[i]);
+            ab.setOnClickListener(v -> contactAction(which, client.getText().toString().trim(), cPhone.getText().toString().trim(),
+                    cMail.getText().toString().trim(), title.getText().toString().trim(), notes.getText().toString().trim()));
+            acts.addView(ab, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        lay.addView(acts);
 
         final String[] who = {t.assignee};
         final TextView whoTv = link(lay, who[0].isEmpty() ? T.t("\uD83D\uDC77 \u05E9\u05D9\u05D5\u05DA \u05DC\u05D0\u05D9\u05E9 \u05E6\u05D5\u05D5\u05EA \u25BE") : "\uD83D\uDC77 " + who[0] + " \u25BE");
@@ -432,6 +501,8 @@ public class TasksActivity extends Activity {
                     t.nag = nag.isChecked();
                     if (!t.repeat.isEmpty() && t.dueAt == 0) t.dueAt = Tasks.nextDue(t.repeat, System.currentTimeMillis());
                     t.client = client.getText().toString().trim();
+                    t.phone = cPhone.getText().toString().trim();
+                    t.email = cMail.getText().toString().trim();
                     t.place = place[0];
                     t.lat = ll[0];
                     t.lng = ll[1];
@@ -448,12 +519,81 @@ public class TasksActivity extends Activity {
     }
 
     /** The client typed in the editor (the EditText after the "client" hint). */
-    private String client(LinearLayout lay) {
+    private String client(ViewGroup lay) {
         for (int i = 0; i < lay.getChildCount(); i++) {
             View v = lay.getChildAt(i);
-            if (v instanceof EditText && T.t("\u05DC\u05E7\u05D5\u05D7 (\u05DC\u05D0 \u05D7\u05D5\u05D1\u05D4)").contentEquals(((EditText) v).getHint())) return ((EditText) v).getText().toString().trim();
+            if (v instanceof EditText && ((EditText) v).getHint() != null && T.t("\u05DC\u05E7\u05D5\u05D7 (\u05DC\u05D0 \u05D7\u05D5\u05D1\u05D4)").contentEquals(((EditText) v).getHint())) return ((EditText) v).getText().toString().trim();
+            if (v instanceof ViewGroup) { String r = client((ViewGroup) v); if (!r.isEmpty()) return r; }
         }
         return "";
+    }
+
+    // ------------------------------------------------------------------ task contact: call / WhatsApp / e-mail
+
+    private static final int REQ_CONTACT = 96;
+    private EditText pendingName, pendingPhone, pendingMail;
+
+    /** An e-mail address in the client's row (any cell that looks like one). */
+    static String emailOf(ClientStore st, int r) {
+        if (r < 0 || r >= st.rows.size()) return "";
+        for (String v : st.rows.get(r)) if (v != null && v.trim().matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+")) return v.trim();
+        return "";
+    }
+
+    /** First e-mail of a phone contact (by name or contact id), or "". */
+    private String contactEmail(String name) {
+        return contactEmail(android.provider.ContactsContract.CommonDataKinds.Email.DISPLAY_NAME + "=?", name);
+    }
+
+    private String contactEmail(String where, String arg) {
+        if (checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return "";
+        try (android.database.Cursor k = getContentResolver().query(android.provider.ContactsContract.CommonDataKinds.Email.CONTENT_URI,
+                new String[]{android.provider.ContactsContract.CommonDataKinds.Email.ADDRESS}, where, new String[]{arg}, null)) {
+            if (k != null && k.moveToFirst() && k.getString(0) != null) return k.getString(0).trim();
+        } catch (Exception ignored) { }
+        return "";
+    }
+
+    private void contactResult(Intent data) {
+        if (data == null || data.getData() == null || pendingName == null) return;
+        try (android.database.Cursor k = getContentResolver().query(data.getData(), new String[]{
+                android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER,
+                android.provider.ContactsContract.CommonDataKinds.Phone.CONTACT_ID}, null, null, null)) {
+            if (k != null && k.moveToFirst()) {
+                pendingName.setText(k.getString(0));
+                if (pendingName instanceof android.widget.AutoCompleteTextView) ((android.widget.AutoCompleteTextView) pendingName).dismissDropDown();
+                pendingPhone.setText(k.getString(1));
+                String m = contactEmail(android.provider.ContactsContract.CommonDataKinds.Email.CONTACT_ID + "=?", String.valueOf(k.getLong(2)));
+                if (!m.isEmpty()) pendingMail.setText(m);
+            }
+        } catch (Exception ignored) { }
+    }
+
+    /** 0 call, 1 WhatsApp, 2 e-mail, about this task. */
+    private void contactAction(int which, String name, String phone, String mail, String title, String notes) {
+        try {
+            if (which == 0) {
+                if (phone.isEmpty()) { toast(T.t("\u05D0\u05D9\u05DF \u05D8\u05DC\u05E4\u05D5\u05DF")); return; }
+                startActivity(new Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:" + phone)));
+            } else if (which == 1) {
+                if (phone.isEmpty()) { toast(T.t("\u05D0\u05D9\u05DF \u05D8\u05DC\u05E4\u05D5\u05DF")); return; }
+                String text = (name.isEmpty() ? "" : T.t("\u05E9\u05DC\u05D5\u05DD ") + name + ",\n") + title + (notes.isEmpty() ? "" : "\n" + notes);
+                startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(phone)
+                        + "?text=" + android.net.Uri.encode(text))));
+            } else {
+                if (mail.isEmpty()) { toast(T.t("\u05D0\u05D9\u05DF \u05DB\u05EA\u05D5\u05D1\u05EA \u05DE\u05D9\u05D9\u05DC")); return; }
+                Intent i = new Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:" + mail))
+                        .putExtra(Intent.EXTRA_SUBJECT, title)
+                        .putExtra(Intent.EXTRA_TEXT, (name.isEmpty() ? "" : T.t("\u05E9\u05DC\u05D5\u05DD ") + name + ",\n\n") + title + (notes.isEmpty() ? "" : "\n" + notes));
+                startActivity(i);
+            }
+        } catch (Exception e) {
+            toast(T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4 \u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05DE\u05EA\u05D0\u05D9\u05DE\u05D4"));
+        }
+    }
+
+    private void toast(String s) {
+        android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_SHORT).show();
     }
 
     private void showPhotos(final Tasks.Task t) {
@@ -538,6 +678,10 @@ public class TasksActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == REQ_CONTACT) {
+            if (res == RESULT_OK) contactResult(data);
+            return;
+        }
         if (req == REQ_VOICE && res == RESULT_OK && data != null) {
             java.util.ArrayList<String> r = data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
             if (r == null || r.isEmpty()) return;
@@ -602,7 +746,9 @@ public class TasksActivity extends Activity {
                 t.assignee.isEmpty() ? T.t("\uD83D\uDCAC \u05E9\u05DC\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4") : T.t("\uD83D\uDCAC \u05E9\u05DC\u05D7 \u05DC") + t.assignee, T.t("\uD83D\uDDD1\uFE0F \u05DE\u05D7\u05E7"),
                 t.phone.isEmpty() ? T.t("\uD83D\uDCDE \u05D0\u05D9\u05DF \u05D8\u05DC\u05E4\u05D5\u05DF") : T.t("\uD83D\uDCDE \u05D4\u05EA\u05E7\u05E9\u05E8 ") + t.phone,
                 T.t("\uD83D\uDCF7 \u05E6\u05DC\u05DD \u05EA\u05DE\u05D5\u05E0\u05D4"), T.t("\uD83D\uDDBC\uFE0F \u05D4\u05D5\u05E1\u05E3 \u05DE\u05D4\u05D2\u05DC\u05E8\u05D9\u05D4"), T.t("\uD83D\uDDBC\uFE0F \u05EA\u05DE\u05D5\u05E0\u05D5\u05EA (") + Media.photos(this, "k" + t.id).size() + ")",
-                t.stage == 1 ? T.t("\uD83D\uDCCB \u05D4\u05D7\u05D6\u05E8 \u05DC'\u05DC\u05D1\u05D9\u05E6\u05D5\u05E2'") : T.t("\uD83D\uDD27 \u05E1\u05DE\u05DF '\u05D1\u05D8\u05D9\u05E4\u05D5\u05DC'")};
+                t.stage == 1 ? T.t("\uD83D\uDCCB \u05D4\u05D7\u05D6\u05E8 \u05DC'\u05DC\u05D1\u05D9\u05E6\u05D5\u05E2'") : T.t("\uD83D\uDD27 \u05E1\u05DE\u05DF '\u05D1\u05D8\u05D9\u05E4\u05D5\u05DC'"),
+                t.phone.isEmpty() ? T.t("\uD83D\uDCAC \u05D0\u05D9\u05DF \u05D8\u05DC\u05E4\u05D5\u05DF \u05DC\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4") : T.t("\uD83D\uDCAC \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC") + (t.client.isEmpty() ? t.phone : t.client),
+                t.email.isEmpty() ? T.t("\u2709\uFE0F \u05D0\u05D9\u05DF \u05DB\u05EA\u05D5\u05D1\u05EA \u05DE\u05D9\u05D9\u05DC") : T.t("\u2709\uFE0F \u05DE\u05D9\u05D9\u05DC \u05DC") + (t.client.isEmpty() ? t.email : t.client)};
         new AlertDialog.Builder(this).setItems(opts, (d, w) -> {
             if (w == 0) {
                 Tasks.setDone(this, t.id, !t.isDone());
@@ -636,6 +782,8 @@ public class TasksActivity extends Activity {
                 t.stage = t.stage == 1 ? 0 : 1;
                 Tasks.save(this, t);
                 refresh();
+            } else if (w == 9 || w == 10) {
+                contactAction(w == 9 ? 1 : 2, t.client, t.phone, t.email, t.title, t.notes);
             } else if (w == 4) {
                 if (!t.phone.isEmpty()) startActivity(new Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:" + t.phone)));
             } else {

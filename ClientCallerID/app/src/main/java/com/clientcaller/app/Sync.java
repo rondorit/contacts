@@ -392,6 +392,7 @@ final class Sync {
         m.put("list", t.list);
         m.put("client", t.client);
         m.put("phone", t.phone);
+        m.put("email", t.email);
         m.put("assigneeName", t.assignee);
         if (admin()) m.put("assigneeUid", uidOfName(t.assignee));
         List<Map<String, Object>> items = new ArrayList<>();
@@ -620,6 +621,7 @@ final class Sync {
         t.list = str(d, "list");
         t.client = str(d, "client");
         t.phone = str(d, "phone");
+        t.email = str(d, "email");
         t.assignee = str(d, "assigneeName");
         t.items.clear();
         Object items = d.get("items");
