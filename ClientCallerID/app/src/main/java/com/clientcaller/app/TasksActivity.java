@@ -699,7 +699,7 @@ public class TasksActivity extends Activity {
     private void voice() {
         Intent i = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "he-IL")
+                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "en".equals(T.lang()) ? "en-US" : "ru".equals(T.lang()) ? "ru-RU" : "he-IL")
                 .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, T.t("\u05DC\u05DE\u05E9\u05DC: \u05DC\u05D4\u05EA\u05E7\u05E9\u05E8 \u05DC\u05E1\u05E4\u05E7 \u05DE\u05D7\u05E8 \u05D1\u05E2\u05E9\u05E8"));
         try {
             startActivityForResult(i, REQ_VOICE);

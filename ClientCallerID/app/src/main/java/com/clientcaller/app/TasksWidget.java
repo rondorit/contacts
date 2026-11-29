@@ -42,6 +42,10 @@ public class TasksWidget extends AppWidgetProvider {
             Intent add = new Intent(c, TasksActivity.class).putExtra("new", true)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
             v.setOnClickPendingIntent(R.id.wt_new, PendingIntent.getActivity(c, 9971, add, flags));
+            // \uD83C\uDFA4 : straight to dictation; the task (date, time, contact) is filled from what was said.
+            Intent say = new Intent(c, TasksActivity.class).putExtra("new", true).putExtra("voice", true)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            v.setOnClickPendingIntent(R.id.wt_voice, PendingIntent.getActivity(c, 9972, say, flags));
             int k = 0;
             for (Tasks.Task t : all) {
                 if (t.isDone() || k >= ROW.length) continue;
