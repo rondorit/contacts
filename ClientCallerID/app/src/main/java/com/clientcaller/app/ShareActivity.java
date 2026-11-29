@@ -33,8 +33,22 @@ public class ShareActivity extends Activity {
         String subject = in.getStringExtra(Intent.EXTRA_SUBJECT);
         if (body == null || body.toString().trim().isEmpty()) {
             // Shared as a file (.txt / .docx)?
-            android.net.Uri uri = in.getParcelableExtra(Intent.EXTRA_STREAM);
-            String fileText = uri == null ? null : readFileText(uri, in.getType());
+            android.net.Uri uri = null;
+            String fileText = null;
+            if (Intent.ACTION_SEND_MULTIPLE.equals(in.getAction())) {
+                // Several files (WhatsApp export): use the chat text, skip media.
+                java.util.ArrayList<android.net.Uri> all = in.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+                if (all != null) for (android.net.Uri u : all) {
+                    String n = String.valueOf(u.getLastPathSegment()).toLowerCase(java.util.Locale.ROOT);
+                    if (n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".png") || n.endsWith(".webp") || n.endsWith(".opus")
+                            || n.endsWith(".mp4") || n.endsWith(".mp3") || n.endsWith(".pdf")) continue;
+                    String t = readFileText(u, in.getType());
+                    if (t != null && !t.trim().isEmpty()) { uri = u; fileText = t; break; }
+                }
+            } else {
+                uri = in.getParcelableExtra(Intent.EXTRA_STREAM);
+                fileText = uri == null ? null : readFileText(uri, in.getType());
+            }
             if (fileText == null || fileText.trim().isEmpty()) {
                 new AlertDialog.Builder(this)
                         .setTitle(T.t("\u05DC\u05D0 \u05E0\u05D9\u05EA\u05DF \u05DC\u05E7\u05E8\u05D5\u05D0 \u05D0\u05EA \u05DE\u05D4 \u05E9\u05E9\u05D5\u05EA\u05E3"))
@@ -129,6 +143,9 @@ public class ShareActivity extends Activity {
                 java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(data));
                 java.util.zip.ZipEntry e;
                 while ((e = z.getNextEntry()) != null) {
+                    // WhatsApp chat export inside a .zip: the chat is a .txt file.
+                    if (e.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".txt"))
+                        return new String(ClientStore.readAll(z), java.nio.charset.StandardCharsets.UTF_8);
                     if (e.getName().equals("word/document.xml")) {
                         String xml = new String(ClientStore.readAll(z), java.nio.charset.StandardCharsets.UTF_8);
                         xml = xml.replaceAll("</w:p>", "\n").replaceAll("<w:tab/>", "\t").replaceAll("<[^>]+>", "");
