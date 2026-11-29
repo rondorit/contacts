@@ -274,12 +274,12 @@ public class TasksActivity extends Activity {
         lay.setPadding(Ui.dp(this, 16), Ui.dp(this, 8), Ui.dp(this, 16), 0);
         lay.setLayoutDirection(T.dir());
         final EditText title = new EditText(this);
-        title.setHint(T.t("\u05DE\u05D4 \u05E6\u05E8\u05D9\u05DA \u05DC\u05E2\u05E9\u05D5\u05EA?"));
+        title.setHint("\u270F\uFE0F " + T.t("\u05DE\u05D4 \u05E6\u05E8\u05D9\u05DA \u05DC\u05E2\u05E9\u05D5\u05EA?"));
         title.setText(t.title);
         title.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         lay.addView(title);
         final EditText notes = new EditText(this);
-        notes.setHint(T.t("\u05E4\u05E8\u05D8\u05D9\u05DD (\u05DC\u05D0 \u05D7\u05D5\u05D1\u05D4)"));
+        notes.setHint("\uD83D\uDCDD " + T.t("\u05E4\u05E8\u05D8\u05D9\u05DD (\u05DC\u05D0 \u05D7\u05D5\u05D1\u05D4)"));
         notes.setText(t.notes);
         notes.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         lay.addView(notes);
@@ -392,10 +392,10 @@ public class TasksActivity extends Activity {
         lay.addView(nag);
 
         final String[] pr = {t.priority};
-        final TextView prTv = link(lay, T.t("\u05E2\u05D3\u05D9\u05E4\u05D5\u05EA: ") + Tasks.priorityHe(pr[0]) + " \u25BE");
+        final TextView prTv = link(lay, "\u26A1 " + T.t("\u05E2\u05D3\u05D9\u05E4\u05D5\u05EA: ") + Tasks.priorityHe(pr[0]) + " \u25BE");
         prTv.setOnClickListener(v -> new AlertDialog.Builder(this).setItems(Tasks.PRIORITY_HE, (d, w) -> {
             pr[0] = Tasks.PRIORITIES[w];
-            prTv.setText(T.t("\u05E2\u05D3\u05D9\u05E4\u05D5\u05EA: ") + Tasks.PRIORITY_HE[w] + " \u25BE");
+            prTv.setText("\u26A1 " + T.t("\u05E2\u05D3\u05D9\u05E4\u05D5\u05EA: ") + Tasks.PRIORITY_HE[w] + " \u25BE");
         }).show());
 
         // ---- contact: from the client list (Excel) or the phone's contacts, with call / WhatsApp / e-mail
@@ -403,7 +403,7 @@ public class TasksActivity extends Activity {
         LinearLayout cr = new LinearLayout(this);
         cr.setGravity(android.view.Gravity.CENTER_VERTICAL);
         final android.widget.AutoCompleteTextView client = new android.widget.AutoCompleteTextView(this);
-        client.setHint(T.t("\u05DC\u05E7\u05D5\u05D7 (\u05DC\u05D0 \u05D7\u05D5\u05D1\u05D4)"));
+        client.setHint("\uD83D\uDE4D " + T.t("\u05DC\u05E7\u05D5\u05D7 (\u05DC\u05D0 \u05D7\u05D5\u05D1\u05D4)"));
         client.setText(t.client);
         client.setThreshold(1);
         cr.addView(client, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -412,12 +412,12 @@ public class TasksActivity extends Activity {
         cr.addView(pickC);
         lay.addView(cr);
         final EditText cPhone = new EditText(this);
-        cPhone.setHint(T.t("\u05D8\u05DC\u05E4\u05D5\u05DF"));
+        cPhone.setHint("\uD83D\uDCDE " + T.t("\u05D8\u05DC\u05E4\u05D5\u05DF"));
         cPhone.setInputType(InputType.TYPE_CLASS_PHONE);
         cPhone.setText(t.phone);
         lay.addView(cPhone);
         final EditText cMail = new EditText(this);
-        cMail.setHint(T.t("\u05DE\u05D9\u05D9\u05DC"));
+        cMail.setHint("\u2709\uFE0F " + T.t("\u05DE\u05D9\u05D9\u05DC"));
         cMail.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
         cMail.setText(t.email);
         lay.addView(cMail);
@@ -508,9 +508,9 @@ public class TasksActivity extends Activity {
         ScrollView sv = new ScrollView(this);
         sv.addView(lay);
         AlertDialog.Builder b = new AlertDialog.Builder(this)
-                .setTitle(t.id == 0 ? T.t("\u05DE\u05E9\u05D9\u05DE\u05D4 \u05D7\u05D3\u05E9\u05D4") : T.t("\u05E2\u05E8\u05D9\u05DB\u05EA \u05DE\u05E9\u05D9\u05DE\u05D4"))
+                .setTitle(t.id == 0 ? "\u2728 " + T.t("\u05DE\u05E9\u05D9\u05DE\u05D4 \u05D7\u05D3\u05E9\u05D4") : "\u270F\uFE0F " + T.t("\u05E2\u05E8\u05D9\u05DB\u05EA \u05DE\u05E9\u05D9\u05DE\u05D4"))
                 .setView(sv)
-                .setPositiveButton(T.t("\u05E9\u05DE\u05D5\u05E8"), (d, w) -> {
+                .setPositiveButton("\uD83D\uDCBE " + T.t("\u05E9\u05DE\u05D5\u05E8"), (d, w) -> {
                     t.title = title.getText().toString().trim();
                     if (t.title.isEmpty() && !work.isEmpty()) t.title = work.get(0).text;
                     if (t.title.isEmpty()) return;
@@ -553,7 +553,7 @@ public class TasksActivity extends Activity {
     private String client(ViewGroup lay) {
         for (int i = 0; i < lay.getChildCount(); i++) {
             View v = lay.getChildAt(i);
-            if (v instanceof EditText && ((EditText) v).getHint() != null && T.t("\u05DC\u05E7\u05D5\u05D7 (\u05DC\u05D0 \u05D7\u05D5\u05D1\u05D4)").contentEquals(((EditText) v).getHint())) return ((EditText) v).getText().toString().trim();
+            if (v instanceof EditText && ((EditText) v).getHint() != null && String.valueOf(((EditText) v).getHint()).endsWith(T.t("\u05DC\u05E7\u05D5\u05D7 (\u05DC\u05D0 \u05D7\u05D5\u05D1\u05D4)"))) return ((EditText) v).getText().toString().trim();
             if (v instanceof ViewGroup) { String r = client((ViewGroup) v); if (!r.isEmpty()) return r; }
         }
         return "";

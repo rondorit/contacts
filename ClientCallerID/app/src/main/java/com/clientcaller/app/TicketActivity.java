@@ -82,32 +82,32 @@ public class TicketActivity extends Activity {
         int p = dp(16);
         box.setPadding(p, p, p, p);
 
-        TextView head = Theme.title(this, t.id > 0 ? T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 #") + t.id + T.t("  \u00B7  \u05E0\u05E4\u05EA\u05D7\u05D4 ") + TicketDb.fmt(t.created) : T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4"), Theme.TEXT_PRIMARY);
+        TextView head = Theme.title(this, "\uD83D\uDEE0\uFE0F " + (t.id > 0 ? T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 #") + t.id + T.t("  \u00B7  \u05E0\u05E4\u05EA\u05D7\u05D4 ") + TicketDb.fmt(t.created) : T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4")), Theme.TEXT_PRIMARY);
         box.addView(head);
 
-        eClient = field(box, T.t("\u05DC\u05E7\u05D5\u05D7 (\u05DC\u05D7\u05D9\u05E6\u05D4 \u05D0\u05E8\u05D5\u05DB\u05D4 - \u05E2\u05E8\u05D9\u05DB\u05EA \u05DB\u05E8\u05D8\u05D9\u05E1 \u05D4\u05DC\u05E7\u05D5\u05D7)"), t.clientName, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        eClient = field(box, "\uD83D\uDC64 " + T.t("\u05DC\u05E7\u05D5\u05D7 (\u05DC\u05D7\u05D9\u05E6\u05D4 \u05D0\u05E8\u05D5\u05DB\u05D4 - \u05E2\u05E8\u05D9\u05DB\u05EA \u05DB\u05E8\u05D8\u05D9\u05E1 \u05D4\u05DC\u05E7\u05D5\u05D7)"), t.clientName, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         eClient.setOnLongClickListener(v -> {
             openClientForEdit();
             return true;
         });
-        ePhone = field(box, T.t("\u05D8\u05DC\u05E4\u05D5\u05DF \u05D4\u05DC\u05E7\u05D5\u05D7"), t.clientPhone, InputType.TYPE_CLASS_PHONE);
-        eTitle = field(box, T.t("\u05E0\u05D5\u05E9\u05D0 (\u05E7\u05E6\u05E8)"), t.title, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        eDesc = field(box, T.t("\u05EA\u05D9\u05D0\u05D5\u05E8 \u05D4\u05EA\u05E7\u05DC\u05D4"), t.description,
+        ePhone = field(box, "\uD83D\uDCDE " + T.t("\u05D8\u05DC\u05E4\u05D5\u05DF \u05D4\u05DC\u05E7\u05D5\u05D7"), t.clientPhone, InputType.TYPE_CLASS_PHONE);
+        eTitle = field(box, "\uD83D\uDCCC " + T.t("\u05E0\u05D5\u05E9\u05D0 (\u05E7\u05E6\u05E8)"), t.title, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        eDesc = field(box, "\uD83D\uDCDD " + T.t("\u05EA\u05D9\u05D0\u05D5\u05E8 \u05D4\u05EA\u05E7\u05DC\u05D4"), t.description,
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         LinearLayout vdRow = row(box);
         rowButton(vdRow, T.t("\uD83C\uDFA4 \u05D4\u05DB\u05EA\u05D1\u05D4 \u05DC\u05EA\u05D9\u05D0\u05D5\u05E8"), v -> dictate(eDesc));
         eDesc.setMinLines(3);
-        sStatus = spinner(box, T.t("\u05E1\u05D8\u05D8\u05D5\u05E1"), TicketDb.STATUSES, He.STATUS, t.status);
-        sPriority = spinner(box, T.t("\u05D3\u05D7\u05D9\u05E4\u05D5\u05EA"), TicketDb.PRIORITIES, He.PRIORITY, t.priority);
-        label(box, T.t("\u05E7\u05D8\u05D2\u05D5\u05E8\u05D9\u05D4"));
+        sStatus = spinner(box, "\uD83D\uDEA6 " + T.t("\u05E1\u05D8\u05D8\u05D5\u05E1"), TicketDb.STATUSES, He.STATUS, t.status);
+        sPriority = spinner(box, "\u26A1 " + T.t("\u05D3\u05D7\u05D9\u05E4\u05D5\u05EA"), TicketDb.PRIORITIES, He.PRIORITY, t.priority);
+        label(box, "\uD83C\uDFF7\uFE0F " + T.t("\u05E7\u05D8\u05D2\u05D5\u05E8\u05D9\u05D4"));
         LinearLayout cRow = row(box);
         sCategory = new Spinner(this);
         cRow.addView(sCategory, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 2f));
-        rowButton(cRow, T.t("\u05E0\u05D9\u05D4\u05D5\u05DC"), v -> startActivity(new Intent(this, CategoriesActivity.class)));
+        rowButton(cRow, "\u2699\uFE0F " + T.t("\u05E0\u05D9\u05D4\u05D5\u05DC"), v -> startActivity(new Intent(this, CategoriesActivity.class)));
         loadCategories(He.category(t.category));
         eEquip = field(box, T.t("\u05E6\u05D9\u05D5\u05D3 (\u05E9\u05DD \u05DE\u05D7\u05E9\u05D1, \u05D3\u05D2\u05DD, \u05DE\u05E1\u05E4\u05E8 \u05E1\u05D9\u05D3\u05D5\u05E8\u05D9)"), t.equipment,
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        label(box, T.t("\u05DB\u05EA\u05D5\u05D1\u05EA MAC \u05E9\u05DC \u05D4\u05E6\u05D9\u05D5\u05D3"));
+        label(box, "\uD83D\uDD0C " + T.t("\u05DB\u05EA\u05D5\u05D1\u05EA MAC \u05E9\u05DC \u05D4\u05E6\u05D9\u05D5\u05D3"));
         LinearLayout mRow = row(box);
         eMac = new EditText(this);
         eMac.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
@@ -119,7 +119,7 @@ public class TicketActivity extends Activity {
             if (!has) eMac.setText(TicketDb.formatMac(eMac.getText().toString()));
         });
         mRow.addView(eMac, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 2f));
-        rowButton(mRow, T.t("\u05D1\u05D7\u05E8"), v -> chooseMac());
+        rowButton(mRow, "\uD83D\uDD0D " + T.t("\u05D1\u05D7\u05E8"), v -> chooseMac());
         rowButton(mRow, "\uD83D\uDCF7", v -> Scanner.scan(this, code -> eMac.setText(TicketDb.formatMac(code))));
         LinearLayout eqScan = row(box);
         rowButton(eqScan, T.t("\uD83D\uDCF7 \u05E1\u05E8\u05D5\u05E7 \u05DE\u05E1\u05E4\u05E8 \u05E1\u05D9\u05D3\u05D5\u05E8\u05D9 \u05DC\u05E6\u05D9\u05D5\u05D3"), v -> Scanner.scan(this, code -> {
@@ -132,20 +132,20 @@ public class TicketActivity extends Activity {
         tAssignee.setTextSize(Theme.SUBTITLE);
         tAssignee.setTextColor(Theme.TEXT_PRIMARY);
         asRow.addView(tAssignee, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 2f));
-        rowButton(asRow, T.t("\u05E9\u05D9\u05D9\u05DA"), v -> assign());
+        rowButton(asRow, "\uD83D\uDC77 " + T.t("\u05E9\u05D9\u05D9\u05DA"), v -> assign());
         rowButton(asRow, T.t("\uD83D\uDCAC \u05E9\u05DC\u05D7 \u05DC\u05D5"), v -> {
             if (t.assignee.isEmpty()) { assign(); return; }
             readForm();
             if (persist()) Team.send(this, t);
         });
         showAssignee();
-        label(box, T.t("\u05E0\u05D5\u05EA\u05DF \u05E9\u05D9\u05E8\u05D5\u05EA (\u05DE\u05D9\u05E7\u05D5\u05E8 \u05D7\u05D5\u05E5)"));
+        label(box, "\uD83E\uDD1D " + T.t("\u05E0\u05D5\u05EA\u05DF \u05E9\u05D9\u05E8\u05D5\u05EA (\u05DE\u05D9\u05E7\u05D5\u05E8 \u05D7\u05D5\u05E5)"));
         LinearLayout pRow = row(box);
         sProvider = new Spinner(this);
         pRow.addView(sProvider, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 2f));
-        rowButton(pRow, T.t("\u05E0\u05D9\u05D4\u05D5\u05DC"), v -> startActivity(new Intent(this, ProvidersActivity.class)));
+        rowButton(pRow, "\u2699\uFE0F " + T.t("\u05E0\u05D9\u05D4\u05D5\u05DC"), v -> startActivity(new Intent(this, ProvidersActivity.class)));
         loadProviders(t.provider);
-        label(box, T.t("\u05E1\u05D8\u05D8\u05D5\u05E1 \u05D0\u05E6\u05DC \u05DE\u05D9\u05E7\u05D5\u05E8 \u05D4\u05D7\u05D5\u05E5"));
+        label(box, "\uD83D\uDCE6 " + T.t("\u05E1\u05D8\u05D8\u05D5\u05E1 \u05D0\u05E6\u05DC \u05DE\u05D9\u05E7\u05D5\u05E8 \u05D4\u05D7\u05D5\u05E5"));
         sOutStatus = new Spinner(this);
         ArrayAdapter<String> osa = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, Outsource.LABELS);
         osa.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
@@ -155,17 +155,17 @@ public class TicketActivity extends Activity {
         eOutsource = field(box, T.t("\u05E4\u05E8\u05D8\u05D9\u05DD \u05DC\u05DE\u05D9\u05E7\u05D5\u05E8 \u05D7\u05D5\u05E5 (\u05DE\u05E1\u05E4\u05E8 \u05E7\u05E8\u05D9\u05D0\u05D4 \u05D0\u05E6\u05DC\u05DD, \u05D0\u05D9\u05E9 \u05E7\u05E9\u05E8)"), t.outsource,
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         LinearLayout sendRow = row(box);
-        rowButton(sendRow, T.t("\u05E9\u05DC\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), v -> sendToProvider(true));
-        rowButton(sendRow, T.t("\u05E9\u05DC\u05D7 \u05D1\u05DE\u05D9\u05D9\u05DC"), v -> sendToProvider(false));
+        rowButton(sendRow, "\uD83D\uDCAC " + T.t("\u05E9\u05DC\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), v -> sendToProvider(true));
+        rowButton(sendRow, "\u2709\uFE0F " + T.t("\u05E9\u05DC\u05D7 \u05D1\u05DE\u05D9\u05D9\u05DC"), v -> sendToProvider(false));
 
-        label(box, T.t("\u05DE\u05E2\u05E7\u05D1"));
+        label(box, "\uD83D\uDD14 " + T.t("\u05DE\u05E2\u05E7\u05D1"));
         tFollow = new TextView(this);
         tFollow.setTextSize(Theme.SUBTITLE);
         tFollow.setTextColor(Theme.TEXT_PRIMARY);
         box.addView(tFollow);
         LinearLayout fRow = row(box);
-        rowButton(fRow, T.t("\u05D1\u05D7\u05E8 \u05EA\u05D0\u05E8\u05D9\u05DA \u05D5\u05E9\u05E2\u05D4"), v -> pickFollowup());
-        rowButton(fRow, T.t("\u05DE\u05D7\u05E8 9:00"), v -> {
+        rowButton(fRow, "\uD83D\uDCC5 " + T.t("\u05D1\u05D7\u05E8 \u05EA\u05D0\u05E8\u05D9\u05DA \u05D5\u05E9\u05E2\u05D4"), v -> pickFollowup());
+        rowButton(fRow, "\uD83C\uDF05 " + T.t("\u05DE\u05D7\u05E8 9:00"), v -> {
             Calendar c = Calendar.getInstance();
             c.add(Calendar.DAY_OF_MONTH, 1);
             c.set(Calendar.HOUR_OF_DAY, 9);
@@ -174,16 +174,16 @@ public class TicketActivity extends Activity {
             setFollowup(c.getTimeInMillis());
         });
         LinearLayout fRow2 = row(box);
-        rowButton(fRow2, T.t("\u05D1\u05E2\u05D5\u05D3 \u05E9\u05D1\u05D5\u05E2"), v -> {
+        rowButton(fRow2, "\uD83D\uDDD3\uFE0F " + T.t("\u05D1\u05E2\u05D5\u05D3 \u05E9\u05D1\u05D5\u05E2"), v -> {
             Calendar c = Calendar.getInstance();
             c.add(Calendar.DAY_OF_MONTH, 7);
             c.set(Calendar.SECOND, 0);
             setFollowup(c.getTimeInMillis());
         });
-        rowButton(fRow2, T.t("\u05DC\u05DC\u05D0 \u05DE\u05E2\u05E7\u05D1"), v -> setFollowup(0));
+        rowButton(fRow2, "\uD83D\uDD15 " + T.t("\u05DC\u05DC\u05D0 \u05DE\u05E2\u05E7\u05D1"), v -> setFollowup(0));
         showFollowup();
 
-        label(box, T.t("\u05D4\u05D9\u05E1\u05D8\u05D5\u05E8\u05D9\u05D9\u05EA \u05D4\u05E2\u05E8\u05D5\u05EA"));
+        label(box, "\uD83D\uDDD2\uFE0F " + T.t("\u05D4\u05D9\u05E1\u05D8\u05D5\u05E8\u05D9\u05D9\u05EA \u05D4\u05E2\u05E8\u05D5\u05EA"));
         history = new LinearLayout(this);
         history.setOrientation(LinearLayout.VERTICAL);
         showHistory();
@@ -259,7 +259,7 @@ public class TicketActivity extends Activity {
 
         Button save = new Button(this);
         save.setAllCaps(false);
-        save.setText(T.t("\u05E9\u05DE\u05D5\u05E8 \u05E7\u05E8\u05D9\u05D0\u05D4"));
+        save.setText("\uD83D\uDCBE " + T.t("\u05E9\u05DE\u05D5\u05E8 \u05E7\u05E8\u05D9\u05D0\u05D4"));
         save.setTextSize(18);
         save.setOnClickListener(v -> save());
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -268,12 +268,12 @@ public class TicketActivity extends Activity {
         box.addView(save, lp);
 
         LinearLayout aRow = row(box);
-        rowButton(aRow, T.t("\u05D4\u05EA\u05E7\u05E9\u05E8 \u05DC\u05DC\u05E7\u05D5\u05D7"), v -> {
+        rowButton(aRow, "\uD83D\uDCDE " + T.t("\u05D4\u05EA\u05E7\u05E9\u05E8 \u05DC\u05DC\u05E7\u05D5\u05D7"), v -> {
             String ph = ePhone.getText().toString().trim();
             if (ph.isEmpty()) toast(T.t("\u05D0\u05D9\u05DF \u05DE\u05E1\u05E4\u05E8 \u05D8\u05DC\u05E4\u05D5\u05DF"));
             else open(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(ph))));
         });
-        rowButton(aRow, T.t("\u05E9\u05EA\u05E3 / \u05DE\u05D9\u05E7\u05D5\u05E8 \u05D7\u05D5\u05E5"), v -> share());
+        rowButton(aRow, "\uD83D\uDCE4 " + T.t("\u05E9\u05EA\u05E3 / \u05DE\u05D9\u05E7\u05D5\u05E8 \u05D7\u05D5\u05E5"), v -> share());
         LinearLayout quoteRow = row(box);
         rowButton(quoteRow, T.t("\uD83D\uDCB0 \u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 \u05DC\u05E7\u05E8\u05D9\u05D0\u05D4"), v -> {
             readForm();
@@ -289,7 +289,7 @@ public class TicketActivity extends Activity {
         });
         if (t.id > 0) {
             LinearLayout dRow = row(box);
-            rowButton(dRow, T.t("\u05DE\u05D7\u05E7 \u05E7\u05E8\u05D9\u05D0\u05D4"), v -> new AlertDialog.Builder(this)
+            rowButton(dRow, "\uD83D\uDDD1\uFE0F " + T.t("\u05DE\u05D7\u05E7 \u05E7\u05E8\u05D9\u05D0\u05D4"), v -> new AlertDialog.Builder(this)
                     .setMessage(T.t("\u05DC\u05DE\u05D7\u05D5\u05E7 \u05D0\u05EA \u05E7\u05E8\u05D9\u05D0\u05D4 #") + t.id + "?")
                     .setPositiveButton(T.t("\u05DE\u05D7\u05E7"), (d, w) -> Auth.confirm(this, T.t("\u05DE\u05D7\u05D9\u05E7\u05EA \u05E7\u05E8\u05D9\u05D0\u05D4 #") + t.id, () -> {
                         Followups.cancel(this, t.id);
