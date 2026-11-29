@@ -723,7 +723,8 @@ public class TasksActivity extends Activity {
             HebrewWhen.Parsed p = HebrewWhen.parse(r.get(0));
             t.title = p.rest;
             t.dueAt = p.when;
-            edit(t);
+            // "Call Yossi ..." -> look the name up in the clients and phone contacts.
+            VoiceContact.apply(this, p.rest, t, () -> edit(t));
             return;
         }
         if (Media.onResult(this, req, res, data)) {
