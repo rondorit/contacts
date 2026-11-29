@@ -467,6 +467,7 @@ public class MainActivity extends Activity {
         List<View> perms = new ArrayList<>();
         boolean hp = hasPermissions();
         perms.add(Ui.tile(this, "\uD83D\uDCD6", T.t("\u05DE\u05D3\u05E8\u05D9\u05DA \u05DC\u05DE\u05E9\u05EA\u05DE\u05E9"), "", 0, v -> startActivity(new Intent(this, GuideActivity.class))));
+        perms.add(Ui.tile(this, "\uD83D\uDE97", "Android Auto", Car.label(this), "off".equals(Car.mode(this)) ? 0 : ok, v -> Car.choose(this, this::refresh)));
         perms.add(Ui.tile(this, "\uD83C\uDF10", "\u05E9\u05E4\u05D4 / Language", T.NAMES[java.util.Arrays.asList(T.CODES).indexOf(T.lang())], 0, v -> T.choose(this)));
         perms.add(Ui.tile(this, "\uD83D\uDD10", T.t("\u05D4\u05E8\u05E9\u05D0\u05D5\u05EA"), hp ? T.t("\u2713 \u05D0\u05D5\u05E9\u05E8\u05D5") : T.t("\u05E0\u05D3\u05E8\u05E9 \u05D0\u05D9\u05E9\u05D5\u05E8"), hp ? ok : need, v -> askPermissions()));
         boolean ov = Settings.canDrawOverlays(this);

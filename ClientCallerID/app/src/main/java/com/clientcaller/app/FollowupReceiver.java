@@ -50,6 +50,10 @@ public class FollowupReceiver extends BroadcastReceiver {
             Loans.onReceive(context, intent);
             return;
         }
+        if (Car.ACTION_REPLY.equals(action) || Car.ACTION_READ.equals(action)) {
+            Car.onReceive(context, intent);
+            return;
+        }
         if (WaTask.ACTION_UNDO.equals(action)) {
             WaTask.onUndo(context, intent);
             return;
@@ -80,16 +84,17 @@ public class FollowupReceiver extends BroadcastReceiver {
             PendingIntent pi = PendingIntent.getActivity(context, (int) t.id, open,
                     PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             String who = t.clientName.isEmpty() ? "" : t.clientName + ": ";
-            Notification n = new Notification.Builder(context, CHANNEL)
+            Notification.Builder nb = new Notification.Builder(context, CHANNEL)
                     .setSmallIcon(android.R.drawable.ic_popup_reminder)
                     .setContentTitle(T.t("\u05DE\u05E2\u05E7\u05D1 \u05E7\u05E8\u05D9\u05D0\u05D4 #") + t.id + " - " + who + t.title)
                     .setContentText(He.status(t.status) + " | " + He.priority(t.priority))
                     .setStyle(new Notification.BigTextStyle().bigText(
                             He.status(t.status) + " | " + He.priority(t.priority) + (t.description.isEmpty() ? "" : "\n" + t.description)))
                     .setContentIntent(pi)
-                    .setAutoCancel(true)
-                    .build();
-            nm.notify(50000 + (int) t.id, n);
+                    .setAutoCancel(true);
+            Car.decorate(context, nb, 50000 + (int) t.id, T.t("\u05DE\u05E2\u05E7\u05D1 \u05E7\u05E8\u05D9\u05D0\u05D4 #") + t.id + " - " + who + t.title,
+                    He.status(t.status) + (t.description.isEmpty() ? "" : ". " + t.description), "t:" + t.id);
+            nm.notify(50000 + (int) t.id, nb.build());
         } catch (Exception ignored) { }
     }
 

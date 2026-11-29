@@ -76,13 +76,14 @@ public class Push extends FirebaseMessagingService {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel("cloud", T.t("\u05E2\u05D3\u05DB\u05D5\u05E0\u05D9 \u05E6\u05D5\u05D5\u05EA (\u05E2\u05E0\u05DF)"), NotificationManager.IMPORTANCE_HIGH));
         int nid = 700000 + Math.abs(doc.hashCode() % 90000);
-        nm.notify(nid, new Notification.Builder(c, "cloud")
+        Notification.Builder nb = new Notification.Builder(c, "cloud")
                 .setSmallIcon(android.R.drawable.stat_notify_sync)
                 .setContentTitle(title)
                 .setContentText(body == null ? "" : body)
                 .setStyle(new Notification.BigTextStyle().bigText(body == null ? "" : body))
                 .setAutoCancel(true)
-                .setContentIntent(PendingIntent.getActivity(c, nid, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT))
-                .build());
+                .setContentIntent(PendingIntent.getActivity(c, nid, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+        Car.decorate(c, nb, nid, title, body == null ? "" : body, Car.targetOf(open));
+        nm.notify(nid, nb.build());
     }
 }

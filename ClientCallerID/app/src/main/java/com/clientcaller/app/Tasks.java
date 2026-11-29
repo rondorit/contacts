@@ -348,7 +348,7 @@ final class Tasks {
         Intent done = new Intent(c, FollowupReceiver.class).setAction(ACTION_DONE).putExtra(EXTRA_ID, t.id);
         Intent snooze = new Intent(c, FollowupReceiver.class).setAction(ACTION_SNOOZE).putExtra(EXTRA_ID, t.id);
         String sub = (t.client.isEmpty() ? "" : t.client + " \u2022 ") + (t.notes.isEmpty() ? "" : t.notes);
-        nm.notify(nid, new Notification.Builder(c, "tasks")
+        Notification.Builder nb = new Notification.Builder(c, "tasks")
                 .setSmallIcon(android.R.drawable.ic_menu_today)
                 .setContentTitle(("High".equals(t.priority) ? "\uD83D\uDD34 " : "\u2705 ") + t.title)
                 .setContentText(sub.isEmpty() ? T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05DE\u05E9\u05D9\u05DE\u05D4") : sub)
@@ -361,7 +361,8 @@ final class Tasks {
                 .setAutoCancel(true)
                 .addAction(t.phone.isEmpty() ? null : new Notification.Action.Builder(null, T.t("\uD83D\uDCDE \u05D7\u05D9\u05D9\u05D2"),
                         PendingIntent.getActivity(c, nid + 3, new Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:" + t.phone))
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), flags)).build())
-                .build());
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), flags)).build());
+        Car.decorate(c, nb, nid, t.title, sub, "k:" + t.id);
+        nm.notify(nid, nb.build());
     }
 }

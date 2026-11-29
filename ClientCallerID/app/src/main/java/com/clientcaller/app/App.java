@@ -8,5 +8,6 @@ public class App extends Application {
     public void onCreate() {
         super.onCreate();
         T.init(this);
+        Car.apply(this);
     }
 }

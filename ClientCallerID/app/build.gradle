@@ -18,8 +18,8 @@ android {
         applicationId 'com.clientcaller.app'
         minSdk 26
         targetSdk 34
-        versionCode 111
-        versionName '10.4-cloud-preview'
+        versionCode 112
+        versionName '10.5-cloud-preview'
     }
 
     // Fixed signing key so new versions install over old ones (your imported data is kept).
@@ -66,4 +66,6 @@ dependencies {
     implementation 'com.google.firebase:firebase-firestore'
     implementation 'com.google.firebase:firebase-messaging'
     implementation 'com.google.android.gms:play-services-auth:21.2.0'
+    // Android Auto car screen (CarService)
+    implementation 'androidx.car.app:app:1.4.0'
 }
