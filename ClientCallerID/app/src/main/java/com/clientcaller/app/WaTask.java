@@ -32,6 +32,120 @@ final class WaTask {
         return CallLogger.prefs(c).getBoolean(KEY_ENABLED, true);
     }
 
+    // ------------------------------------------------------------------ user keywords
+    static final String KEY_WORDS = "wa_task_words";       // one per line
+    static final String KEY_ANYWHERE = "wa_task_anywhere"; // false = only at the start of the message
+
+    static java.util.List<String> words(Context c) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (String w : CallLogger.prefs(c).getString(KEY_WORDS, "").split("\n")) {
+            w = w.trim();
+            if (!w.isEmpty() && !out.contains(w)) out.add(w);
+        }
+        return out;
+    }
+
+    static boolean anywhere(Context c) {
+        return CallLogger.prefs(c).getBoolean(KEY_ANYWHERE, false);
+    }
+
+    /**
+     * The task text if the message has one of the user's keywords, else null.
+     * "keyword: text" / "keyword - text" -> text; otherwise the whole message (the keyword is part of it, e.g. "\u05DC\u05D4\u05D6\u05DE\u05D9\u05DF \u05D8\u05D5\u05E0\u05E8").
+     */
+    static String matchUserWord(Context c, String text) {
+        String msg = text == null ? "" : text.trim();
+        if (msg.isEmpty()) return null;
+        boolean any = anywhere(c);
+        for (String w : words(c)) {
+            String q = Pattern.quote(w);
+            Matcher st = Pattern.compile("^#?" + q + "(?=$|[\\s:\\-\u2013,.!?])\\s*([:\\-\u2013])?\\s*(.*)$",
+                    Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE | Pattern.DOTALL).matcher(msg);
+            if (st.matches()) {
+                String rest = st.group(2).trim();
+                return st.group(1) != null && !rest.isEmpty() ? rest : msg;
+            }
+            if (any && Pattern.compile("(^|[\\s,.!?:;()\"'#])" + q + "(?=$|[\\s,.!?:;()\"'])",
+                    Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE).matcher(msg).find()) return msg;
+        }
+        return null;
+    }
+
+    /** Settings: on/off, the user's keywords, where in the message they count. */
+    static void settings(final android.app.Activity a, final Runnable after) {
+        final android.content.SharedPreferences sp = CallLogger.prefs(a);
+        android.widget.LinearLayout lay = new android.widget.LinearLayout(a);
+        lay.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int pad = Ui.dp(a, 18);
+        lay.setPadding(pad, Ui.dp(a, 8), pad, 0);
+        final android.widget.Switch on = new android.widget.Switch(a);
+        on.setText(T.t("\u05E4\u05EA\u05D9\u05D7\u05EA \u05DE\u05E9\u05D9\u05DE\u05D4 \u05DE\u05D4\u05D5\u05D3\u05E2\u05EA \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"));
+        on.setChecked(enabled(a));
+        lay.addView(on);
+        lay.addView(Ui.text(a, T.t("\u05EA\u05DE\u05D9\u05D3: \u05D4\u05D5\u05D3\u05E2\u05D4 \u05E9\u05DE\u05EA\u05D7\u05D9\u05DC\u05D4 \u05D1\"\u05DE\u05E9\u05D9\u05DE\u05D4\" (\u05D0\u05D5 task / \u0437\u0430\u0434\u0430\u0447\u0430).\n\u05DE\u05D9\u05DC\u05D5\u05EA \u05DE\u05E4\u05EA\u05D7 \u05E9\u05DC\u05DA \u2013 \u05DC\u05D7\u05D9\u05E6\u05D4 \u05E2\u05DC \u05DE\u05D9\u05DC\u05D4 \u05DE\u05D5\u05D7\u05E7\u05EA \u05D0\u05D5\u05EA\u05D4:"), 13, Ui.MUTED, false));
+        final android.widget.LinearLayout list = new android.widget.LinearLayout(a);
+        list.setOrientation(android.widget.LinearLayout.VERTICAL);
+        lay.addView(list);
+        final java.util.List<String> ws = words(a);
+        final Runnable[] draw = new Runnable[1];
+        draw[0] = () -> {
+            list.removeAllViews();
+            if (ws.isEmpty()) list.addView(Ui.text(a, T.t("(\u05E2\u05D3\u05D9\u05D9\u05DF \u05D0\u05D9\u05DF \u2013 \u05D4\u05D5\u05E1\u05E3 \u05DC\u05DE\u05D8\u05D4, \u05DC\u05DE\u05E9\u05DC: \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA, \u05DC\u05D4\u05D6\u05DE\u05D9\u05DF, \u05DC\u05D1\u05D3\u05D5\u05E7, \u05DC\u05D4\u05EA\u05E7\u05E9\u05E8)"), 13, Ui.MUTED, false));
+            for (final String w : ws) {
+                android.widget.TextView tv = Ui.text(a, "\u2716  " + w, 16, Ui.TEXT, false);
+                tv.setPadding(0, Ui.dp(a, 6), 0, Ui.dp(a, 6));
+                tv.setOnClickListener(v -> { ws.remove(w); draw[0].run(); });
+                list.addView(tv);
+            }
+        };
+        draw[0].run();
+        android.widget.LinearLayout addRow = new android.widget.LinearLayout(a);
+        final android.widget.EditText in = new android.widget.EditText(a);
+        in.setHint(T.t("\u05DE\u05D9\u05DC\u05D4 \u05D0\u05D5 \u05D1\u05D9\u05D8\u05D5\u05D9 \u05D7\u05D3\u05E9"));
+        in.setSingleLine(true);
+        addRow.addView(in, new android.widget.LinearLayout.LayoutParams(0, -2, 1f));
+        android.widget.Button add = new android.widget.Button(a);
+        add.setText(T.t("\u2795 \u05D4\u05D5\u05E1\u05E3"));
+        add.setOnClickListener(v -> {
+            for (String w : in.getText().toString().split("[,\\n]")) {
+                w = w.trim();
+                if (!w.isEmpty() && !ws.contains(w)) ws.add(w);
+            }
+            in.setText("");
+            draw[0].run();
+        });
+        addRow.addView(add);
+        lay.addView(addRow);
+        final android.widget.RadioGroup where = new android.widget.RadioGroup(a);
+        android.widget.RadioButton r0 = new android.widget.RadioButton(a);
+        r0.setText(T.t("\u05E8\u05E7 \u05DB\u05E9\u05D4\u05D4\u05D5\u05D3\u05E2\u05D4 \u05DE\u05EA\u05D7\u05D9\u05DC\u05D4 \u05D1\u05DE\u05D9\u05DC\u05D4"));
+        r0.setId(android.view.View.generateViewId());
+        android.widget.RadioButton r1 = new android.widget.RadioButton(a);
+        r1.setText(T.t("\u05D1\u05DB\u05DC \u05DE\u05E7\u05D5\u05DD \u05D1\u05D4\u05D5\u05D3\u05E2\u05D4"));
+        r1.setId(android.view.View.generateViewId());
+        where.addView(r0);
+        where.addView(r1);
+        where.check(anywhere(a) ? r1.getId() : r0.getId());
+        lay.addView(where);
+        lay.addView(Ui.text(a, T.t("\"\u05DE\u05D9\u05DC\u05D4: \u05D8\u05E7\u05E1\u05D8\" \u2013 \u05D4\u05DE\u05E9\u05D9\u05DE\u05D4 \u05D4\u05D9\u05D0 \u05D4\u05D8\u05E7\u05E1\u05D8 \u05E9\u05D0\u05D7\u05E8\u05D9 \u05D4\u05E0\u05E7\u05D5\u05D3\u05EA\u05D9\u05D9\u05DD. \u05D1\u05DC\u05D9 \u05E0\u05E7\u05D5\u05D3\u05EA\u05D9\u05D9\u05DD \u2013 \u05DB\u05DC \u05D4\u05D4\u05D5\u05D3\u05E2\u05D4. \u05D4\u05EA\u05D0\u05E8\u05D9\u05DA \u05D5\u05D4\u05E9\u05E2\u05D4 \u05DE\u05D5\u05D1\u05E0\u05D9\u05DD \u05DE\u05D4\u05D4\u05D5\u05D3\u05E2\u05D4 (\"\u05DE\u05D7\u05E8 \u05D1-10\")."), 12, Ui.MUTED, false));
+        android.widget.ScrollView sc = new android.widget.ScrollView(a);
+        sc.addView(lay);
+        new android.app.AlertDialog.Builder(a)
+                .setTitle(T.t("\u2705 \u05DE\u05E9\u05D9\u05DE\u05D4 \u05DE\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"))
+                .setView(sc)
+                .setPositiveButton(T.t("\u05E9\u05DE\u05D5\u05E8"), (d, x) -> {
+                    String pending = in.getText().toString().trim();
+                    if (!pending.isEmpty() && !ws.contains(pending)) ws.add(pending);
+                    sp.edit().putBoolean(KEY_ENABLED, on.isChecked())
+                            .putString(KEY_WORDS, String.join("\n", ws))
+                            .putBoolean(KEY_ANYWHERE, where.getCheckedRadioButtonId() == r1.getId())
+                            .apply();
+                    if (after != null) after.run();
+                })
+                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null)
+                .show();
+    }
+
     /** Returns a log line if the message was turned into a task, otherwise null. */
     static String fromWhatsApp(Context c, Notification n, String title) {
         if (!enabled(c)) return null;
@@ -46,9 +160,14 @@ final class WaTask {
             CharSequence s = last.getCharSequence("sender");
             if (s != null && s.length() > 0) sender = s.toString();
         }
+        if (sender == null) return null;
         Matcher m = KEYWORD.matcher(text);
-        if (!m.matches() || sender == null) return null;
-        String body = m.group(2).trim();
+        String body;
+        if (m.matches()) body = m.group(2).trim();
+        else {
+            body = matchUserWord(c, text);
+            if (body == null) return null;
+        }
         if (body.isEmpty()) return null;
         // Same message shown twice (WhatsApp re-posts notifications): only once.
         String dupKey = "watask_" + Integer.toHexString((sender + body).hashCode());
