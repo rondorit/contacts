@@ -57,7 +57,9 @@ public class WaCallListener extends NotificationListenerService {
                     || (!isMessage && (low.contains("call") || low.contains("\u05E9\u05D9\u05D7\u05D4") || low.contains("\u05E9\u05D9\u05D7\u05EA")));
             String result;
             if (!isCall) {
-                String q = Team.fromWhatsApp(this, n, title);
+                // An answer to a question we asked from a ticket / task goes there first.
+                String q = Ask.fromWhatsApp(this, n, title);
+                if (q == null) q = Team.fromWhatsApp(this, n, title);
                 if (q == null) q = Outsource.fromWhatsApp(this, n, title);
                 if (q == null) q = WaTask.fromWhatsApp(this, n, title);
                 if (q == null) q = QuoteApprovals.fromWhatsApp(this, n, title);

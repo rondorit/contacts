@@ -240,6 +240,11 @@ public class TicketActivity extends Activity {
         LinearLayout vnRow = row(box);
         rowButton(vnRow, T.t("\uD83C\uDFA4 \u05D4\u05DB\u05EA\u05D1\u05D4 \u05DC\u05D4\u05E2\u05E8\u05D4"), v -> dictate(eNote));
         eNote.setMinLines(2);
+        LinearLayout askRow = row(box);
+        rowButton(askRow, "\u2753 " + T.t("\u05E9\u05D0\u05DC\u05D4 \u05DC\u05D0\u05D9\u05E9 \u05E7\u05E9\u05E8 \u05E0\u05D5\u05E1\u05E3 (\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4)"), v -> {
+            readForm();
+            if (persist()) Ask.start(this, "t:" + t.id, Ask.about("t:" + t.id, t.title));
+        });
         LinearLayout pasteRow = row(box);
         rowButton(pasteRow, T.t("\uD83D\uDCCB \u05D4\u05D3\u05D1\u05E7 \u05D8\u05E7\u05E1\u05D8 \u05E9\u05D4\u05D5\u05E2\u05EA\u05E7 (\u05EA\u05DE\u05DC\u05D5\u05DC / \u05D4\u05D5\u05D3\u05E2\u05D4)"), v -> {
             android.content.ClipboardManager cm = getSystemService(android.content.ClipboardManager.class);

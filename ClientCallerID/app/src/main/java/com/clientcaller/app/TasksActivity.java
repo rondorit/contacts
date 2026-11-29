@@ -850,7 +850,8 @@ public class TasksActivity extends Activity {
                 t.phone.isEmpty() ? T.t("\uD83D\uDCAC \u05D0\u05D9\u05DF \u05D8\u05DC\u05E4\u05D5\u05DF \u05DC\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4") : T.t("\uD83D\uDCAC \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC") + (t.client.isEmpty() ? t.phone : t.client),
                 t.email.isEmpty() ? T.t("\u2709\uFE0F \u05D0\u05D9\u05DF \u05DB\u05EA\u05D5\u05D1\u05EA \u05DE\u05D9\u05D9\u05DC") : T.t("\u2709\uFE0F \u05DE\u05D9\u05D9\u05DC \u05DC") + (t.client.isEmpty() ? t.email : t.client),
                 T.t("\uD83D\uDCC4 \u05E1\u05E8\u05D5\u05E7 \u05DE\u05E1\u05DE\u05DA"),
-                T.t("\uD83D\uDCCE \u05E7\u05D1\u05E6\u05D9\u05DD \u05DC\u05D0\u05D9\u05E9 \u05D4\u05E7\u05E9\u05E8") + " (" + TaskFiles.list(this, "k" + t.id).size() + ")"};
+                T.t("\uD83D\uDCCE \u05E7\u05D1\u05E6\u05D9\u05DD \u05DC\u05D0\u05D9\u05E9 \u05D4\u05E7\u05E9\u05E8") + " (" + TaskFiles.list(this, "k" + t.id).size() + ")",
+                "\u2753 " + T.t("\u05E9\u05D0\u05DC\u05D4 \u05DC\u05D0\u05D9\u05E9 \u05E7\u05E9\u05E8 \u05E0\u05D5\u05E1\u05E3 (\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4)")};
         new AlertDialog.Builder(this).setItems(opts, (d, w) -> {
             if (w == 0) {
                 Tasks.setDone(this, t.id, !t.isDone());
@@ -884,6 +885,8 @@ public class TasksActivity extends Activity {
                 t.stage = t.stage == 1 ? 0 : 1;
                 Tasks.save(this, t);
                 refresh();
+            } else if (w == 13) {
+                Ask.start(this, "k" + ":" + t.id, Ask.about("k:" + t.id, t.title));
             } else if (w == 12) {
                 TaskFiles.manage(this, "k" + t.id, null);
             } else if (w == 11) {

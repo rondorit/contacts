@@ -76,6 +76,25 @@ public class ShareActivity extends Activity {
             finish();
         }), Ui.cardParams(this));
 
+        box.addView(Ui.rowCard(this, "\uD83D\uDCCC  " + T.t("\u05E6\u05D9\u05E8\u05D5\u05E3 \u05DC\u05DE\u05E9\u05D9\u05DE\u05D4 \u05E7\u05D9\u05D9\u05DE\u05EA"), T.t("\u05D4\u05D8\u05E7\u05E1\u05D8 \u05D9\u05EA\u05D5\u05D5\u05E1\u05E3 \u05DC\u05E4\u05E8\u05D8\u05D9 \u05D4\u05DE\u05E9\u05D9\u05DE\u05D4"), "", 0, v -> {
+            final List<Tasks.Task> open = new java.util.ArrayList<>();
+            for (Tasks.Task k : Tasks.all(this)) if (!k.isDone()) open.add(k);
+            if (open.isEmpty()) { Toast.makeText(this, T.t("\u05D0\u05D9\u05DF \u05DE\u05E9\u05D9\u05DE\u05D5\u05EA \u05E4\u05EA\u05D5\u05D7\u05D5\u05EA"), Toast.LENGTH_SHORT).show(); return; }
+            String[] items = new String[open.size()];
+            for (int i = 0; i < open.size(); i++) {
+                Tasks.Task k = open.get(i);
+                items[i] = k.title + (k.client.isEmpty() ? "" : "  \u2022  " + k.client);
+            }
+            new AlertDialog.Builder(this).setTitle("\uD83D\uDCCC " + T.t("\u05DC\u05D0\u05D9\u05D6\u05D5 \u05DE\u05E9\u05D9\u05DE\u05D4 \u05DC\u05E6\u05E8\u05E3?")).setItems(items, (d, w) -> {
+                Tasks.Task k = open.get(w);
+                String stamp = new java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.US).format(new java.util.Date());
+                k.notes = (k.notes.isEmpty() ? "" : k.notes + "\n") + stamp + "  \uD83D\uDCC4 " + T.t("\u05D8\u05E7\u05E1\u05D8 \u05DE\u05E9\u05D5\u05EA\u05E3:") + "\n" + text;
+                Tasks.save(this, k);
+                Toast.makeText(this, T.t("\u05E6\u05D5\u05E8\u05E3 \u05DC\u05DE\u05E9\u05D9\u05DE\u05D4: ") + k.title, Toast.LENGTH_SHORT).show();
+                finish();
+            }).show();
+        }), Ui.cardParams(this));
+
         box.addView(Ui.sectionTitle(this, T.t("\u05D0\u05D5 \u05E6\u05D9\u05E8\u05D5\u05E3 \u05DC\u05E7\u05E8\u05D9\u05D0\u05D4 \u05E7\u05D9\u05D9\u05DE\u05EA")));
         search = new EditText(this);
         search.setHint(T.t("\uD83D\uDD0D  \u05D7\u05D9\u05E4\u05D5\u05E9 \u05DC\u05E7\u05D5\u05D7 \u05D0\u05D5 \u05E0\u05D5\u05E9\u05D0\u2026"));

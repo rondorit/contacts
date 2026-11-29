@@ -76,7 +76,7 @@ final class Outsource {
 
     // ------------------------------------------------------------------ replies
 
-    private static String clean(String s) {
+    static String clean(String s) {
         return s == null ? "" : s.replaceAll("[\\u200B-\\u200F\\u202A-\\u202E\\u2066-\\u2069]", "")
                 .replaceAll("\\s*\\(\\d+[^)]*\\)\\s*$", "").trim();
     }
