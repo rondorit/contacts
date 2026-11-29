@@ -398,6 +398,7 @@ public class TasksActivity extends Activity {
             prTv.setText("\u26A1 " + T.t("\u05E2\u05D3\u05D9\u05E4\u05D5\u05EA: ") + Tasks.PRIORITY_HE[w] + " \u25BE");
         }).show());
 
+        final String phPre = t.id > 0 ? "k" + t.id : "kx" + System.currentTimeMillis();
         // ---- contact: from the client list (Excel) or the phone's contacts, with call / WhatsApp / e-mail
         lay.addView(Ui.text(this, T.t("\uD83D\uDC64 \u05D0\u05D9\u05E9 \u05E7\u05E9\u05E8"), 13, Ui.MUTED, true));
         LinearLayout cr = new LinearLayout(this);
@@ -467,13 +468,12 @@ public class TasksActivity extends Activity {
             ab.setTextSize(13);
             ab.setText(al[i]);
             ab.setOnClickListener(v -> contactAction(which, client.getText().toString().trim(), cPhone.getText().toString().trim(),
-                    cMail.getText().toString().trim(), title.getText().toString().trim(), notes.getText().toString().trim()));
+                    cMail.getText().toString().trim(), title.getText().toString().trim(), notes.getText().toString().trim(), phPre));
             acts.addView(ab, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         }
         lay.addView(acts);
 
         // ---- photos / scanned documents (kept under a temporary name until a new task is saved)
-        final String phPre = t.id > 0 ? "k" + t.id : "kx" + System.currentTimeMillis();
         final TextView phTv = Ui.text(this, "", 13, Ui.MUTED, true);
         phTv.setPadding(0, Ui.dp(this, 10), 0, 0);
         final Runnable phCount = () -> phTv.setText(T.t("\uD83D\uDCF7 \u05EA\u05DE\u05D5\u05E0\u05D5\u05EA \u05D5\u05DE\u05E1\u05DE\u05DB\u05D9\u05DD: ") + Media.photos(this, phPre).size());
@@ -497,6 +497,32 @@ public class TasksActivity extends Activity {
         }
         lay.addView(phR);
         phTv.setOnClickListener(v -> { if (t.id > 0) showPhotos(t); });
+
+        // ---- files for the contact (PDF, Word, Excel...): sent with the WhatsApp / e-mail buttons
+        final TextView fTv = Ui.text(this, "", 13, Ui.MUTED, true);
+        fTv.setPadding(0, Ui.dp(this, 10), 0, 0);
+        final Runnable fCount = () -> {
+            List<java.io.File> fs = TaskFiles.list(this, phPre);
+            StringBuilder sb = new StringBuilder(T.t("\uD83D\uDCCE \u05E7\u05D1\u05E6\u05D9\u05DD \u05DC\u05D0\u05D9\u05E9 \u05D4\u05E7\u05E9\u05E8: ") + fs.size());
+            for (int i = 0; i < fs.size() && i < 3; i++) sb.append("\n   \uD83D\uDCC4 ").append(TaskFiles.shownName(fs.get(i)));
+            if (fs.size() > 3) sb.append("\n   \u2026");
+            fTv.setText(sb.toString());
+        };
+        fCount.run();
+        lay.addView(fTv);
+        Button fAdd = new Button(this);
+        fAdd.setAllCaps(false);
+        fAdd.setTextSize(13);
+        fAdd.setText(T.t("\uD83D\uDCCE \u05E6\u05E8\u05E3 \u05E7\u05D5\u05D1\u05E5"));
+        fAdd.setOnClickListener(v -> {
+            photoChanged = () -> { phCount.run(); fCount.run(); };
+            TaskFiles.pick(this, phPre);
+        });
+        lay.addView(fAdd);
+        fTv.setOnClickListener(v -> {
+            photoChanged = () -> { phCount.run(); fCount.run(); };
+            TaskFiles.manage(this, phPre, fCount);
+        });
 
         final String[] who = {t.assignee};
         final TextView whoTv = link(lay, who[0].isEmpty() ? T.t("\uD83D\uDC77 \u05E9\u05D9\u05D5\u05DA \u05DC\u05D0\u05D9\u05E9 \u05E6\u05D5\u05D5\u05EA \u25BE") : "\uD83D\uDC77 " + who[0] + " \u25BE");
@@ -536,7 +562,7 @@ public class TasksActivity extends Activity {
                     boolean newAssignee = !who[0].isEmpty() && !who[0].equals(t.assignee);
                     t.assignee = who[0];
                     Tasks.save(this, t);
-                    if (phPre.startsWith("kx")) Media.rename(this, phPre, "k" + t.id);
+                    if (phPre.startsWith("kx")) { Media.rename(this, phPre, "k" + t.id); TaskFiles.rename(this, phPre, "k" + t.id); }
                     refresh();
                     if (newAssignee) askSend(t);
                 })
@@ -544,7 +570,7 @@ public class TasksActivity extends Activity {
         if (t.id > 0) b.setNeutralButton(T.t("\u05E2\u05D5\u05D3\u2026"), (d, w) -> more(t));
         b.setOnDismissListener(d -> {
             photoChanged = null;
-            if (phPre.startsWith("kx")) Media.deleteAll(this, phPre);   // closed without saving
+            if (phPre.startsWith("kx")) { Media.deleteAll(this, phPre); TaskFiles.deleteAll(this, phPre); }   // closed without saving
         });
         b.show();
     }
@@ -603,7 +629,12 @@ public class TasksActivity extends Activity {
     }
 
     /** 0 call, 1 WhatsApp, 2 e-mail, about this task. */
-    private void contactAction(int which, String name, String phone, String mail, String title, String notes) {
+    private void contactAction(int which, String name, String phone, String mail, String title, String notes, String filesPrefix) {
+        java.util.ArrayList<android.net.Uri> files = which == 0 ? new java.util.ArrayList<>() : TaskFiles.shareUris(this, filesPrefix);
+        if (!files.isEmpty()) {
+            sendWithFiles(which, name, phone, mail, title, notes, files);
+            return;
+        }
         try {
             if (which == 0) {
                 if (phone.isEmpty()) { toast(T.t("\u05D0\u05D9\u05DF \u05D8\u05DC\u05E4\u05D5\u05DF")); return; }
@@ -620,6 +651,34 @@ public class TasksActivity extends Activity {
                         .putExtra(Intent.EXTRA_TEXT, (name.isEmpty() ? "" : T.t("\u05E9\u05DC\u05D5\u05DD ") + name + ",\n\n") + title + (notes.isEmpty() ? "" : "\n" + notes));
                 startActivity(i);
             }
+        } catch (Exception e) {
+            toast(T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4 \u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05DE\u05EA\u05D0\u05D9\u05DE\u05D4"));
+        }
+    }
+
+    /** WhatsApp / e-mail to the task's contact with the attached files. */
+    private void sendWithFiles(int which, String name, String phone, String mail, String title, String notes,
+                               java.util.ArrayList<android.net.Uri> files) {
+        if (which == 1 && phone.isEmpty()) { toast(T.t("\u05D0\u05D9\u05DF \u05D8\u05DC\u05E4\u05D5\u05DF")); return; }
+        if (which == 2 && mail.isEmpty()) { toast(T.t("\u05D0\u05D9\u05DF \u05DB\u05EA\u05D5\u05D1\u05EA \u05DE\u05D9\u05D9\u05DC")); return; }
+        String text = (name.isEmpty() ? "" : T.t("\u05E9\u05DC\u05D5\u05DD ") + name + (which == 2 ? ",\n\n" : ",\n")) + title + (notes.isEmpty() ? "" : "\n" + notes);
+        Intent s;
+        if (files.size() == 1) {
+            s = new Intent(Intent.ACTION_SEND).setType(TaskFiles.mime(String.valueOf(files.get(0).getLastPathSegment())))
+                    .putExtra(Intent.EXTRA_STREAM, files.get(0));
+        } else {
+            s = new Intent(Intent.ACTION_SEND_MULTIPLE).setType("*/*").putParcelableArrayListExtra(Intent.EXTRA_STREAM, files);
+        }
+        s.putExtra(Intent.EXTRA_TEXT, text).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        if (which == 1) {
+            // WhatsApp opens the chat with this number (WhatsApp or WhatsApp Business \u2013 pick in the list).
+            s.putExtra("jid", DetailActivity.whatsAppNumber(phone) + "@s.whatsapp.net");
+            toast(T.t("\u05D1\u05D7\u05E8 WhatsApp \u05D0\u05D5 WhatsApp Business"));
+        } else {
+            s.putExtra(Intent.EXTRA_EMAIL, new String[]{mail}).putExtra(Intent.EXTRA_SUBJECT, title);
+        }
+        try {
+            startActivity(Intent.createChooser(s, which == 1 ? T.t("\uD83D\uDCAC \u05E9\u05DC\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05E2\u05DD \u05E7\u05D1\u05E6\u05D9\u05DD") : T.t("\u2709\uFE0F \u05E9\u05DC\u05D7 \u05DE\u05D9\u05D9\u05DC \u05E2\u05DD \u05E7\u05D1\u05E6\u05D9\u05DD")));
         } catch (Exception e) {
             toast(T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4 \u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05DE\u05EA\u05D0\u05D9\u05DE\u05D4"));
         }
@@ -711,6 +770,10 @@ public class TasksActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (TaskFiles.onResult(this, req, res, data)) {
+            if (photoChanged != null) photoChanged.run();
+            return;
+        }
         if (req == REQ_CONTACT) {
             if (res == RESULT_OK) contactResult(data);
             return;
@@ -786,7 +849,8 @@ public class TasksActivity extends Activity {
                 t.stage == 1 ? T.t("\uD83D\uDCCB \u05D4\u05D7\u05D6\u05E8 \u05DC'\u05DC\u05D1\u05D9\u05E6\u05D5\u05E2'") : T.t("\uD83D\uDD27 \u05E1\u05DE\u05DF '\u05D1\u05D8\u05D9\u05E4\u05D5\u05DC'"),
                 t.phone.isEmpty() ? T.t("\uD83D\uDCAC \u05D0\u05D9\u05DF \u05D8\u05DC\u05E4\u05D5\u05DF \u05DC\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4") : T.t("\uD83D\uDCAC \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC") + (t.client.isEmpty() ? t.phone : t.client),
                 t.email.isEmpty() ? T.t("\u2709\uFE0F \u05D0\u05D9\u05DF \u05DB\u05EA\u05D5\u05D1\u05EA \u05DE\u05D9\u05D9\u05DC") : T.t("\u2709\uFE0F \u05DE\u05D9\u05D9\u05DC \u05DC") + (t.client.isEmpty() ? t.email : t.client),
-                T.t("\uD83D\uDCC4 \u05E1\u05E8\u05D5\u05E7 \u05DE\u05E1\u05DE\u05DA")};
+                T.t("\uD83D\uDCC4 \u05E1\u05E8\u05D5\u05E7 \u05DE\u05E1\u05DE\u05DA"),
+                T.t("\uD83D\uDCCE \u05E7\u05D1\u05E6\u05D9\u05DD \u05DC\u05D0\u05D9\u05E9 \u05D4\u05E7\u05E9\u05E8") + " (" + TaskFiles.list(this, "k" + t.id).size() + ")"};
         new AlertDialog.Builder(this).setItems(opts, (d, w) -> {
             if (w == 0) {
                 Tasks.setDone(this, t.id, !t.isDone());
@@ -820,14 +884,16 @@ public class TasksActivity extends Activity {
                 t.stage = t.stage == 1 ? 0 : 1;
                 Tasks.save(this, t);
                 refresh();
+            } else if (w == 12) {
+                TaskFiles.manage(this, "k" + t.id, null);
             } else if (w == 11) {
                 Media.scan(this, "k" + t.id);
             } else if (w == 9 || w == 10) {
-                contactAction(w == 9 ? 1 : 2, t.client, t.phone, t.email, t.title, t.notes);
+                contactAction(w == 9 ? 1 : 2, t.client, t.phone, t.email, t.title, t.notes, "k" + t.id);
             } else if (w == 4) {
                 if (!t.phone.isEmpty()) startActivity(new Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:" + t.phone)));
             } else {
-                Auth.confirm(this, T.t("\u05DE\u05D7\u05D9\u05E7\u05EA \u05D4\u05DE\u05E9\u05D9\u05DE\u05D4"), () -> { Tasks.delete(this, t.id); refresh(); });
+                Auth.confirm(this, T.t("\u05DE\u05D7\u05D9\u05E7\u05EA \u05D4\u05DE\u05E9\u05D9\u05DE\u05D4"), () -> { Tasks.delete(this, t.id); TaskFiles.deleteAll(this, "k" + t.id); refresh(); });
             }
         }).show();
     }

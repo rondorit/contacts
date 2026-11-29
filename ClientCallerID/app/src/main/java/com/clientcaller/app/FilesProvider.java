@@ -63,7 +63,7 @@ public class FilesProvider extends ContentProvider {
         if (n.endsWith(".pdf")) return "application/pdf";
         if (n.endsWith(".jpg") || n.endsWith(".jpeg")) return "image/jpeg";
         if (n.endsWith(".png")) return "image/png";
-        return "application/octet-stream";
+        return TaskFiles.mime(n);
     }
 
     @Override
