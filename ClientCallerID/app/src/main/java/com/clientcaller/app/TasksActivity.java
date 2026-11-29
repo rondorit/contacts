@@ -27,7 +27,7 @@ public class TasksActivity extends Activity {
     private String listFilter = "";
     private LinearLayout listRow;
     private LinearLayout list;
-    private final Button[] tabs = new Button[FILTERS.length];
+    private final TextView[] tabs = new TextView[FILTERS.length];
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -39,40 +39,43 @@ public class TasksActivity extends Activity {
         root.setPadding(p, p, p, 0);
         root.addView(Theme.header(this, T.t("\u2705 \u05DE\u05E9\u05D9\u05DE\u05D5\u05EA")));
 
-        Button add = new Button(this);
-        add.setAllCaps(false);
-        add.setTextSize(18);
-        add.setText(T.t("+ \u05DE\u05E9\u05D9\u05DE\u05D4 \u05D7\u05D3\u05E9\u05D4"));
+        // ---- top: one button style for everything (same height, radius, text size)
+        TextView add = pill("+  " + T.t("\u05DE\u05E9\u05D9\u05DE\u05D4 \u05D7\u05D3\u05E9\u05D4"), 16, 46);
+        add.setBackground(Ui.rounded(Theme.MINT, 14, this));
+        add.setTextColor(Theme.ON_MINT);
         add.setOnClickListener(v -> { Tasks.Task nt = new Tasks.Task(); nt.list = listFilter; edit(nt); });
-        root.addView(add);
+        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 46));
+        alp.setMargins(0, Ui.dp(this, 4), 0, Ui.dp(this, 8));
+        root.addView(add, alp);
 
         LinearLayout tools = new LinearLayout(this);
         tools.addView(toolBtn(T.t("\uD83C\uDFA4 \u05D1\u05E7\u05D5\u05DC"), v -> voice()));
         tools.addView(toolBtn(T.t("\uD83D\uDDC2\uFE0F \u05DC\u05D5\u05D7"), v -> startActivity(new Intent(this, TasksBoardActivity.class))));
         tools.addView(toolBtn(T.t("\uD83D\uDCC5 \u05D4\u05D9\u05D5\u05DD \u05E9\u05DC\u05D9"), v -> startActivity(new Intent(this, TodayActivity.class))));
-        root.addView(tools);
+        root.addView(tools, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         android.widget.HorizontalScrollView ls = new android.widget.HorizontalScrollView(this);
         ls.setHorizontalScrollBarEnabled(false);
         listRow = new LinearLayout(this);
         ls.addView(listRow);
-        root.addView(ls);
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        llp.setMargins(0, Ui.dp(this, 8), 0, 0);
+        root.addView(ls, llp);
 
-        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
-        hs.setHorizontalScrollBarEnabled(false);
+        // Status filters: four equal parts in one row (no sideways scrolling).
         LinearLayout tabRow = new LinearLayout(this);
+        tabRow.setPadding(Ui.dp(this, 3), Ui.dp(this, 3), Ui.dp(this, 3), Ui.dp(this, 3));
+        tabRow.setBackground(Ui.rounded(Theme.SURFACE_RAISED, 14, this));
         for (int i = 0; i < FILTERS.length; i++) {
             final int f = i;
-            Button b = new Button(this);
-            b.setAllCaps(false);
+            TextView b = pill("", 13, 34);
             b.setOnClickListener(v -> { filter = f; refresh(); });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.setMargins(Ui.dp(this, 3), Ui.dp(this, 6), Ui.dp(this, 3), Ui.dp(this, 6));
-            tabRow.addView(b, lp);
+            tabRow.addView(b, new LinearLayout.LayoutParams(0, Ui.dp(this, 34), 1f));
             tabs[i] = b;
         }
-        hs.addView(tabRow);
-        root.addView(hs);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tlp.setMargins(0, Ui.dp(this, 8), 0, Ui.dp(this, 8));
+        root.addView(tabRow, tlp);
 
         ScrollView sv = new ScrollView(this);
         list = new LinearLayout(this);
@@ -132,12 +135,29 @@ public class TasksActivity extends Activity {
         }
     }
 
-    private Button toolBtn(String text, View.OnClickListener l) {
-        Button b = new Button(this);
-        b.setAllCaps(false);
+    /** One look for the screen's buttons: centred, one line, fixed height. */
+    private TextView pill(String text, int sp, int heightDp) {
+        TextView b = new TextView(this);
         b.setText(text);
+        b.setTextSize(sp);
+        b.setGravity(android.view.Gravity.CENTER);
+        b.setSingleLine(true);
+        b.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        b.setTypeface(Theme.typeface(1));
+        b.setTextColor(Theme.TEXT_PRIMARY);
+        b.setMinHeight(Ui.dp(this, heightDp));
+        b.setPadding(Ui.dp(this, 6), 0, Ui.dp(this, 6), 0);
+        b.setClickable(true);
+        return b;
+    }
+
+    private TextView toolBtn(String text, View.OnClickListener l) {
+        TextView b = pill(text, 14, 42);
+        b.setBackground(Theme.buttonShape(this, false));
         b.setOnClickListener(l);
-        b.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, Ui.dp(this, 42), 1f);
+        lp.setMargins(Ui.dp(this, 3), 0, Ui.dp(this, 3), 0);
+        b.setLayoutParams(lp);
         return b;
     }
 
@@ -160,10 +180,10 @@ public class TasksActivity extends Activity {
         if (names.isEmpty()) return;
         names.add(0, "");
         for (final String n : names) {
-            TextView chip = Ui.text(this, n.isEmpty() ? T.t("\uD83D\uDCC2 \u05DB\u05DC \u05D4\u05E8\u05E9\u05D9\u05DE\u05D5\u05EA") : "\u25CF " + n, 14,
+            TextView chip = Ui.text(this, n.isEmpty() ? T.t("\uD83D\uDCC2 \u05DB\u05DC \u05D4\u05E8\u05E9\u05D9\u05DE\u05D5\u05EA") : "\u25CF " + n, 13,
                     n.equals(listFilter) ? 0xFF0D1117 : (n.isEmpty() ? Ui.TEXT : listColor(n)), true);
-            chip.setPadding(Ui.dp(this, 12), Ui.dp(this, 6), Ui.dp(this, 12), Ui.dp(this, 6));
-            chip.setBackground(Ui.rounded(n.equals(listFilter) ? (n.isEmpty() ? Ui.PRIMARY : listColor(n)) : 0x22FFFFFF, 16, this));
+            chip.setPadding(Ui.dp(this, 12), Ui.dp(this, 5), Ui.dp(this, 12), Ui.dp(this, 5));
+            chip.setBackground(Ui.rounded(n.equals(listFilter) ? (n.isEmpty() ? Theme.MINT : listColor(n)) : Theme.SURFACE_RAISED, 14, this));
             chip.setOnClickListener(v -> { listFilter = n; refresh(); });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             lp.setMargins(Ui.dp(this, 3), 0, Ui.dp(this, 3), Ui.dp(this, 4));
@@ -177,10 +197,10 @@ public class TasksActivity extends Activity {
         for (int i = 0; i < FILTERS.length; i++) {
             int n = 0;
             for (Tasks.Task t : all) if (matches(t, i)) n++;
-            tabs[i].setText(FILTERS[i] + " (" + n + ")");
+            tabs[i].setText(FILTERS[i] + " " + n);
             boolean sel = i == filter;
-            tabs[i].setTextColor(sel ? 0xFF0D1117 : (i == 2 && n > 0 ? Ui.RED : Ui.TEXT));
-            tabs[i].setBackground(Ui.rounded(sel ? Ui.PRIMARY : 0x22FFFFFF, 20, this));
+            tabs[i].setTextColor(sel ? Theme.ON_MINT : (i == 2 && n > 0 ? Ui.RED : Theme.TEXT_PRIMARY));
+            tabs[i].setBackground(sel ? Ui.rounded(Theme.MINT, 11, this) : null);
         }
         list.removeAllViews();
         int shown = 0;
@@ -236,7 +256,12 @@ public class TasksActivity extends Activity {
         if (t.stage == 1 && !t.isDone()) sub.append(sub.length() > 0 ? "  \u2022  " : "").append(T.t("\uD83D\uDD27 \u05D1\u05D8\u05D9\u05E4\u05D5\u05DC"));
         if (t.ticketId > 0) sub.append(sub.length() > 0 ? "  \u2022  " : "").append("\uD83C\uDFAB #").append(t.ticketId);
         if (sub.length() > 0) txt.addView(Ui.text(this, sub.toString(), 13, t.isOverdue() ? Ui.RED : Ui.MUTED, false));
-        if (!t.notes.isEmpty()) txt.addView(Ui.text(this, t.notes, 13, Ui.MUTED, false));
+        if (!t.notes.isEmpty()) {
+            TextView nv = Ui.text(this, t.notes.replace('\n', ' '), 13, Ui.MUTED, false);
+            nv.setMaxLines(2);
+            nv.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            txt.addView(nv);
+        }
         if (!t.items.isEmpty()) {
             txt.addView(Ui.text(this, t.progress(), 13, t.checkedCount() == t.items.size() ? Ui.PRIMARY : Ui.MUTED, true));
             for (final Tasks.Check k : t.items) {
