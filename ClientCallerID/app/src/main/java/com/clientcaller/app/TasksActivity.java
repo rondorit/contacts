@@ -13,6 +13,7 @@ import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -27,6 +28,9 @@ public class TasksActivity extends Activity {
     private String listFilter = "";
     private LinearLayout listRow;
     private LinearLayout list;
+    private TextView countTv;
+    private EditText searchBox, quick;
+    private String query = "";
     private final TextView[] tabs = new TextView[FILTERS.length];
 
     @Override
@@ -37,22 +41,62 @@ public class TasksActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         int p = Ui.dp(this, 12);
         root.setPadding(p, p, p, 0);
-        root.addView(Theme.header(this, T.t("\u2705 \u05DE\u05E9\u05D9\u05DE\u05D5\u05EA")));
+        // ---- header: title + open count + icon tools (search / board / my day)
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        TextView ht = Ui.text(this, T.t("\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA"), 21, Theme.TEXT_PRIMARY, true);
+        head.addView(ht);
+        countTv = new TextView(this);
+        countTv.setTypeface(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD);
+        countTv.setTextSize(12);
+        countTv.setTextColor(Theme.MINT);
+        countTv.setPadding(Ui.dp(this, 7), Ui.dp(this, 1), Ui.dp(this, 7), Ui.dp(this, 1));
+        countTv.setBackground(Ui.rounded(0xFF1C2B27, 6, this));
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-2, -2);
+        clp.setMargins(Ui.dp(this, 8), 0, Ui.dp(this, 8), 0);
+        head.addView(countTv, clp);
+        head.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        head.addView(iconBtn(R.drawable.ic_t_search, T.t("\u05D7\u05D9\u05E4\u05D5\u05E9"), 36, v -> toggleSearch()));
+        head.addView(iconBtn(R.drawable.ic_t_board, T.t("\u05DC\u05D5\u05D7"), 36, v -> startActivity(new Intent(this, TasksBoardActivity.class))));
+        head.addView(iconBtn(R.drawable.ic_t_today, T.t("\u05D4\u05D9\u05D5\u05DD \u05E9\u05DC\u05D9"), 36, v -> startActivity(new Intent(this, TodayActivity.class))));
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(-1, -2);
+        hlp.setMargins(0, Ui.dp(this, 4), 0, Ui.dp(this, 10));
+        root.addView(head, hlp);
 
-        // ---- top: one button style for everything (same height, radius, text size)
-        TextView add = pill("+  " + T.t("\u05DE\u05E9\u05D9\u05DE\u05D4 \u05D7\u05D3\u05E9\u05D4"), 16, 46);
-        add.setBackground(Ui.rounded(Theme.MINT, 14, this));
-        add.setTextColor(Theme.ON_MINT);
-        add.setOnClickListener(v -> { Tasks.Task nt = new Tasks.Task(); nt.list = listFilter; edit(nt); });
-        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 46));
-        alp.setMargins(0, Ui.dp(this, 4), 0, Ui.dp(this, 8));
-        root.addView(add, alp);
+        searchBox = new EditText(this);
+        searchBox.setHint(T.t("\u05D7\u05D9\u05E4\u05D5\u05E9 \u05D1\u05DB\u05D5\u05EA\u05E8\u05EA, \u05D0\u05D9\u05E9 \u05E7\u05E9\u05E8, \u05E4\u05E8\u05D8\u05D9\u05DD"));
+        searchBox.setSingleLine(true);
+        searchBox.setTextSize(14);
+        Ui.styleField(searchBox);
+        searchBox.setVisibility(View.GONE);
+        searchBox.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence x, int a, int b, int c) { }
+            public void onTextChanged(CharSequence x, int a, int b, int c) { }
+            public void afterTextChanged(android.text.Editable e) { query = e.toString().trim().toLowerCase(java.util.Locale.ROOT); refresh(); }
+        });
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, Ui.dp(this, 40));
+        slp.setMargins(0, 0, 0, Ui.dp(this, 8));
+        root.addView(searchBox, slp);
 
-        LinearLayout tools = new LinearLayout(this);
-        tools.addView(toolBtn(T.t("\uD83C\uDFA4 \u05D1\u05E7\u05D5\u05DC"), v -> voice()));
-        tools.addView(toolBtn(T.t("\uD83D\uDDC2\uFE0F \u05DC\u05D5\u05D7"), v -> startActivity(new Intent(this, TasksBoardActivity.class))));
-        tools.addView(toolBtn(T.t("\uD83D\uDCC5 \u05D4\u05D9\u05D5\u05DD \u05E9\u05DC\u05D9"), v -> startActivity(new Intent(this, TodayActivity.class))));
-        root.addView(tools, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        // ---- quick add: type and save in one tap ("\u05DE\u05D7\u05E8 10 \u05DC\u05D4\u05EA\u05E7\u05E9\u05E8 \u05DC\u05D3\u05E0\u05D9"); \uD83C\uDFA4 = same by voice; empty + = full form
+        LinearLayout qa = new LinearLayout(this);
+        qa.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        quick = new EditText(this);
+        quick.setHint(T.t("\u05DE\u05E9\u05D9\u05DE\u05D4 \u05DE\u05D4\u05D9\u05E8\u05D4\u2026 (\u05DE\u05D7\u05E8 10 \u05DC\u05D4\u05EA\u05E7\u05E9\u05E8 \u05DC\u05D3\u05E0\u05D9)"));
+        quick.setSingleLine(true);
+        quick.setTextSize(14);
+        quick.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        Ui.styleField(quick);
+        quick.setOnEditorActionListener((v, id, ev) -> { quickAdd(); return true; });
+        qa.addView(quick, new LinearLayout.LayoutParams(0, Ui.dp(this, 42), 1f));
+        View mic = iconBtn(R.drawable.ic_t_mic, T.t("\u05D1\u05E7\u05D5\u05DC"), 42, v -> voice());
+        qa.addView(mic);
+        ImageView plus = (ImageView) iconBtn(R.drawable.ic_t_add, T.t("\u05DE\u05E9\u05D9\u05DE\u05D4 \u05D7\u05D3\u05E9\u05D4"), 42, v -> quickAdd());
+        plus.setBackground(Ui.rounded(Theme.MINT, 8, this));
+        plus.setColorFilter(Theme.ON_MINT);
+        plus.setOnLongClickListener(v -> { Tasks.Task nt = new Tasks.Task(); nt.list = listFilter; nt.title = quick.getText().toString().trim(); quick.setText(""); edit(nt); return true; });
+        qa.addView(plus);
+        root.addView(qa, new LinearLayout.LayoutParams(-1, -2));
 
         android.widget.HorizontalScrollView ls = new android.widget.HorizontalScrollView(this);
         ls.setHorizontalScrollBarEnabled(false);
@@ -65,7 +109,7 @@ public class TasksActivity extends Activity {
         // Status filters: four equal parts in one row (no sideways scrolling).
         LinearLayout tabRow = new LinearLayout(this);
         tabRow.setPadding(Ui.dp(this, 3), Ui.dp(this, 3), Ui.dp(this, 3), Ui.dp(this, 3));
-        tabRow.setBackground(Ui.rounded(Theme.SURFACE_RAISED, 14, this));
+        tabRow.setBackground(Ui.rounded(0xFF172022, 8, this));
         for (int i = 0; i < FILTERS.length; i++) {
             final int f = i;
             TextView b = pill("", 13, 34);
@@ -126,6 +170,8 @@ public class TasksActivity extends Activity {
 
     private boolean matches(Tasks.Task t, int f) {
         if (!listFilter.isEmpty() && !listFilter.equals(t.list)) return false;
+        if (!query.isEmpty() && !(t.title + " " + t.client + " " + t.notes + " " + t.assignee + " " + t.place)
+                .toLowerCase(java.util.Locale.ROOT).contains(query)) return false;
         switch (f) {
             case 0: return !t.isDone();
             case 1: return !t.isDone() && t.isToday();
@@ -149,6 +195,64 @@ public class TasksActivity extends Activity {
         b.setPadding(Ui.dp(this, 6), 0, Ui.dp(this, 6), 0);
         b.setClickable(true);
         return b;
+    }
+
+    /** Square icon button (vector icon, one colour), with a description for TalkBack. */
+    private View iconBtn(int icon, String desc, int sizeDp, View.OnClickListener l) {
+        ImageView b = new ImageView(this);
+        b.setImageResource(icon);
+        b.setColorFilter(0xFFB9C4C2);
+        int pd = Ui.dp(this, sizeDp >= 40 ? 10 : 8);
+        b.setPadding(pd, pd, pd, pd);
+        android.graphics.drawable.GradientDrawable g = Ui.rounded(0xFF151C1D, 8, this);
+        g.setStroke(Ui.dp(this, 1), Theme.HAIRLINE);
+        b.setBackground(g);
+        b.setContentDescription(desc);
+        b.setOnClickListener(l);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(this, sizeDp), Ui.dp(this, sizeDp));
+        lp.setMarginStart(Ui.dp(this, 6));
+        b.setLayoutParams(lp);
+        return b;
+    }
+
+    private void toggleSearch() {
+        boolean show = searchBox.getVisibility() != View.VISIBLE;
+        searchBox.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (show) {
+            searchBox.requestFocus();
+        } else {
+            searchBox.setText("");
+            query = "";
+            refresh();
+        }
+    }
+
+    /** Saves a task from the quick line (date / time / contact understood), without opening the form. */
+    private void quickAdd() {
+        String txt = quick.getText().toString().trim();
+        if (txt.isEmpty()) { Tasks.Task nt = new Tasks.Task(); nt.list = listFilter; edit(nt); return; }
+        HebrewWhen.Parsed p = HebrewWhen.parse(txt);
+        final Tasks.Task t = new Tasks.Task();
+        t.title = p.rest.isEmpty() ? txt : p.rest;
+        t.dueAt = p.when;
+        t.list = listFilter;
+        quick.setText("");
+        VoiceContact.apply(this, t.title, t, () -> {
+            Tasks.save(this, t);
+            refresh();
+            android.widget.Toast.makeText(this, T.t("\u2714 \u05E0\u05E9\u05DE\u05E8\u05D4: ") + t.title
+                    + (t.dueAt > 0 ? " \u00B7 " + TicketDb.fmt(t.dueAt) : "") + (t.client.isEmpty() ? "" : " \u00B7 " + t.client), android.widget.Toast.LENGTH_SHORT).show();
+        });
+    }
+
+    private void navigate(Tasks.Task t) {
+        String q = (t.lat != 0 || t.lng != 0) ? String.format(java.util.Locale.US, "geo:%.6f,%.6f?q=%.6f,%.6f", t.lat, t.lng, t.lat, t.lng)
+                : "geo:0,0?q=" + android.net.Uri.encode(t.place.isEmpty() ? Car.addressOf(this, t.client, t.phone) : t.place);
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(q)));
+        } catch (Exception e) {
+            toast(T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4 \u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D9\u05EA \u05E0\u05D9\u05D5\u05D5\u05D8"));
+        }
     }
 
     private TextView toolBtn(String text, View.OnClickListener l) {
@@ -182,8 +286,12 @@ public class TasksActivity extends Activity {
         for (final String n : names) {
             TextView chip = Ui.text(this, n.isEmpty() ? T.t("\uD83D\uDCC2 \u05DB\u05DC \u05D4\u05E8\u05E9\u05D9\u05DE\u05D5\u05EA") : "\u25CF " + n, 13,
                     n.equals(listFilter) ? 0xFF0D1117 : (n.isEmpty() ? Ui.TEXT : listColor(n)), true);
-            chip.setPadding(Ui.dp(this, 12), Ui.dp(this, 5), Ui.dp(this, 12), Ui.dp(this, 5));
-            chip.setBackground(Ui.rounded(n.equals(listFilter) ? (n.isEmpty() ? Theme.MINT : listColor(n)) : Theme.SURFACE_RAISED, 14, this));
+            chip.setPadding(Ui.dp(this, 10), Ui.dp(this, 4), Ui.dp(this, 10), Ui.dp(this, 4));
+            int cc = n.isEmpty() ? Theme.MINT : listColor(n);
+            android.graphics.drawable.GradientDrawable cg = Ui.rounded(n.equals(listFilter) ? 0xFF16201F : 0x00000000, 6, this);
+            cg.setStroke(Ui.dp(this, 1), n.equals(listFilter) ? cc : Theme.HAIRLINE);
+            chip.setBackground(cg);
+            chip.setTextColor(n.isEmpty() && !n.equals(listFilter) ? Theme.TEXT_PRIMARY : cc);
             chip.setOnClickListener(v -> { listFilter = n; refresh(); });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             lp.setMargins(Ui.dp(this, 3), 0, Ui.dp(this, 3), Ui.dp(this, 4));
@@ -200,8 +308,11 @@ public class TasksActivity extends Activity {
             tabs[i].setText(FILTERS[i] + " " + n);
             boolean sel = i == filter;
             tabs[i].setTextColor(sel ? Theme.ON_MINT : (i == 2 && n > 0 ? Ui.RED : Theme.TEXT_PRIMARY));
-            tabs[i].setBackground(sel ? Ui.rounded(Theme.MINT, 11, this) : null);
+            tabs[i].setBackground(sel ? Ui.rounded(Theme.MINT, 6, this) : null);
         }
+        int open = 0;
+        for (Tasks.Task x : all) if (!x.isDone() && (listFilter.isEmpty() || listFilter.equals(x.list))) open++;
+        if (countTv != null) countTv.setText(String.valueOf(open));
         list.removeAllViews();
         int shown = 0;
         for (final Tasks.Task t : all) {
@@ -218,47 +329,82 @@ public class TasksActivity extends Activity {
     }
 
     private View row(final Tasks.Task t) {
+        // Dense row: status bar \u00B7 check \u00B7 title + meta \u00B7 quick actions. Tap = edit, long press = all actions.
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        card.setBackground(Ui.rounded(Theme.SURFACE, 14, this));
-        int p = Ui.dp(this, 10);
-        card.setPadding(p, p, p, p);
+        card.setBackground(Ui.rounded(0xFF151C1D, 8, this));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.setMargins(0, Ui.dp(this, 4), 0, Ui.dp(this, 4));
+        lp.setMargins(0, Ui.dp(this, 3), 0, Ui.dp(this, 3));
         card.setLayoutParams(lp);
+        card.setMinimumHeight(Ui.dp(this, 56));
 
-        CheckBox cb = new CheckBox(this);
-        cb.setChecked(t.isDone());
-        cb.setOnClickListener(v -> {
-            Tasks.setDone(this, t.id, cb.isChecked());
-            refresh();
-        });
-        card.addView(cb);
+        View bar = new View(this);
+        int barColor = t.isDone() ? Theme.HAIRLINE : t.isOverdue() ? Ui.RED : "High".equals(t.priority) ? 0xFFFFA657
+                : t.stage == 1 ? 0xFF58A6FF : Theme.HAIRLINE;
+        bar.setBackground(Ui.rounded(barColor, 2, this));
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(Ui.dp(this, 3), ViewGroup.LayoutParams.MATCH_PARENT);
+        blp.setMargins(0, Ui.dp(this, 6), 0, Ui.dp(this, 6));
+        card.addView(bar, blp);
+
+        final TextView cb = new TextView(this);
+        cb.setGravity(android.view.Gravity.CENTER);
+        cb.setTextSize(14);
+        cb.setText(t.isDone() ? "\u2713" : "");
+        cb.setTextColor(Theme.ON_MINT);
+        android.graphics.drawable.GradientDrawable cbg = Ui.rounded(t.isDone() ? Theme.MINT : 0x00000000, 5, this);
+        if (!t.isDone()) cbg.setStroke(Ui.dp(this, 2), 0xFF6F7F7C);
+        cb.setBackground(cbg);
+        cb.setContentDescription(T.t("\u05D1\u05D5\u05E6\u05E2"));
+        cb.setOnClickListener(v -> { Tasks.setDone(this, t.id, !t.isDone()); refresh(); });
+        LinearLayout.LayoutParams cblp = new LinearLayout.LayoutParams(Ui.dp(this, 22), Ui.dp(this, 22));
+        cblp.setMargins(Ui.dp(this, 10), 0, Ui.dp(this, 10), 0);
+        card.addView(cb, cblp);
 
         LinearLayout txt = new LinearLayout(this);
         txt.setOrientation(LinearLayout.VERTICAL);
-        TextView title = Ui.text(this, ("High".equals(t.priority) ? "\uD83D\uDD34 " : "Low".equals(t.priority) ? "\u26AA " : "") + t.title, 16, Ui.TEXT, true);
+        txt.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 8));
+        TextView title = Ui.text(this, t.title, 15, Theme.TEXT_PRIMARY, true);
+        title.setSingleLine(true);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         if (t.isDone()) {
             title.setPaintFlags(title.getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG);
             title.setTextColor(Ui.MUTED);
         }
         txt.addView(title);
-        if (!t.list.isEmpty()) txt.addView(Ui.text(this, "\u25CF " + t.list, 12, listColor(t.list), true));
-        StringBuilder sub = new StringBuilder();
-        if (t.dueAt > 0) sub.append(t.isOverdue() ? T.t("\u23F0 \u05D1\u05D0\u05D9\u05D7\u05D5\u05E8 \u2022 ") : "\uD83D\uDCC5 ").append(TicketDb.fmt(t.dueAt));
-        if (!t.client.isEmpty()) sub.append(sub.length() > 0 ? "  \u2022  " : "").append("\uD83D\uDC64 ").append(t.client);
-        if (!t.assignee.isEmpty()) sub.append(sub.length() > 0 ? "  \u2022  " : "").append("\uD83D\uDC77 ").append(t.assignee);
-        if (t.hasPlace()) sub.append(sub.length() > 0 ? "  \u2022  " : "").append("\uD83D\uDCCD ").append(t.place);
-        if (!t.repeat.isEmpty()) sub.append(sub.length() > 0 ? "  \u2022  " : "").append("\uD83D\uDD01 ").append(Tasks.repeatHe(t.repeat));
+        android.text.SpannableStringBuilder meta = new android.text.SpannableStringBuilder();
+        if (t.dueAt > 0) {
+            int st = meta.length();
+            meta.append(TicketDb.fmt(t.dueAt));
+            meta.setSpan(new android.text.style.TypefaceSpan("monospace"), st, meta.length(), 0);
+            if (t.isOverdue()) meta.setSpan(new android.text.style.ForegroundColorSpan(Ui.RED), st, meta.length(), 0);
+        }
+        if (!t.list.isEmpty() && listFilter.isEmpty()) {
+            if (meta.length() > 0) meta.append("  \u00B7  ");
+            int st = meta.length();
+            meta.append(t.list);
+            meta.setSpan(new android.text.style.ForegroundColorSpan(listColor(t.list)), st, meta.length(), 0);
+        }
+        if (!t.client.isEmpty()) meta.append(meta.length() > 0 ? "  \u00B7  " : "").append(t.client);
+        if (!t.assignee.isEmpty()) meta.append(meta.length() > 0 ? "  \u00B7  " : "").append("\uD83D\uDC77 ").append(t.assignee);
+        if (t.hasPlace()) meta.append(meta.length() > 0 ? "  \u00B7  " : "").append("\uD83D\uDCCD ").append(t.place);
+        if (!t.repeat.isEmpty()) meta.append(meta.length() > 0 ? "  \u00B7  " : "").append("\uD83D\uDD01");
         int nph = t.id > 0 ? Media.photos(this, "k" + t.id).size() : 0;
-        if (nph > 0) sub.append(sub.length() > 0 ? "  \u2022  " : "").append("\uD83D\uDCF7 ").append(nph);
-        if (t.stage == 1 && !t.isDone()) sub.append(sub.length() > 0 ? "  \u2022  " : "").append(T.t("\uD83D\uDD27 \u05D1\u05D8\u05D9\u05E4\u05D5\u05DC"));
-        if (t.ticketId > 0) sub.append(sub.length() > 0 ? "  \u2022  " : "").append("\uD83C\uDFAB #").append(t.ticketId);
-        if (sub.length() > 0) txt.addView(Ui.text(this, sub.toString(), 13, t.isOverdue() ? Ui.RED : Ui.MUTED, false));
+        if (nph > 0) meta.append(meta.length() > 0 ? "  \u00B7  " : "").append("\uD83D\uDCF7").append(String.valueOf(nph));
+        int nfi = t.id > 0 ? TaskFiles.list(this, "k" + t.id).size() : 0;
+        if (nfi > 0) meta.append(meta.length() > 0 ? "  \u00B7  " : "").append("\uD83D\uDCCE").append(String.valueOf(nfi));
+        if (t.stage == 1 && !t.isDone()) meta.append(meta.length() > 0 ? "  \u00B7  " : "").append(T.t("\u05D1\u05D8\u05D9\u05E4\u05D5\u05DC"));
+        if (t.ticketId > 0) meta.append(meta.length() > 0 ? "  \u00B7  " : "").append("#").append(String.valueOf(t.ticketId));
+        if (meta.length() > 0) {
+            TextView mv = Ui.text(this, "", 12, 0xFF8E9C9A, false);
+            mv.setText(meta);
+            mv.setSingleLine(true);
+            mv.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            txt.addView(mv);
+        }
         if (!t.notes.isEmpty()) {
-            TextView nv = Ui.text(this, t.notes.replace('\n', ' '), 13, Ui.MUTED, false);
-            nv.setMaxLines(2);
+            TextView nv = Ui.text(this, t.notes.replace('\n', ' '), 12, 0xFF6F7F7C, false);
+            nv.setMaxLines(1);
             nv.setEllipsize(android.text.TextUtils.TruncateAt.END);
             txt.addView(nv);
         }
@@ -287,8 +433,34 @@ public class TasksActivity extends Activity {
             }
         }
         card.addView(txt, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        // quick actions
+        if (!t.isDone()) {
+            if (t.hasPlace() || t.lat != 0 || t.lng != 0) card.addView(quickBtn(R.drawable.ic_t_nav, T.t("\u05E0\u05D5\u05D5\u05D8"), v -> navigate(t)));
+            if (!t.phone.isEmpty()) {
+                card.addView(quickBtn(R.drawable.ic_t_phone, T.t("\u05D4\u05EA\u05E7\u05E9\u05E8"), v -> startActivity(new Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:" + t.phone)))));
+                card.addView(quickBtn(R.drawable.ic_t_chat, T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), v -> contactAction(1, t.client, t.phone, t.email, t.title, t.notes, "k" + t.id)));
+            }
+        }
+        View end = new View(this);
+        card.addView(end, new LinearLayout.LayoutParams(Ui.dp(this, 6), 1));
         card.setOnClickListener(v -> edit(t));
+        card.setOnLongClickListener(v -> { more(t); return true; });
         return card;
+    }
+
+    private View quickBtn(int icon, String desc, View.OnClickListener l) {
+        ImageView b = new ImageView(this);
+        b.setImageResource(icon);
+        b.setColorFilter(0xFF9FB0AD);
+        int pd = Ui.dp(this, 8);
+        b.setPadding(pd, pd, pd, pd);
+        b.setBackground(Ui.rounded(0xFF1C2628, 8, this));
+        b.setContentDescription(desc);
+        b.setOnClickListener(l);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(this, 36), Ui.dp(this, 36));
+        lp.setMarginStart(Ui.dp(this, 6));
+        b.setLayoutParams(lp);
+        return b;
     }
 
     // ------------------------------------------------------------------ editor
