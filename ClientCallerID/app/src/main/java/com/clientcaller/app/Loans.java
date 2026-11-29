@@ -459,6 +459,7 @@ final class Loans {
         }
         o.add(T.t("\uD83D\uDCF7 \u05E6\u05DC\u05DD \u05EA\u05DE\u05D5\u05E0\u05D4")); r.add(() -> Media.takePhoto(a, prefix(l)));
         o.add(T.t("\uD83D\uDDBC\uFE0F \u05EA\u05DE\u05D5\u05E0\u05D4 \u05DE\u05D4\u05D2\u05DC\u05E8\u05D9\u05D4")); r.add(() -> Media.pickPhotos(a, prefix(l)));
+        o.add(T.t("\uD83D\uDCC4 \u05E1\u05E8\u05D5\u05E7 \u05DE\u05E1\u05DE\u05DA")); r.add(() -> Media.scan(a, prefix(l)));
         o.add(T.t("\u270F\uFE0F \u05E2\u05E8\u05D9\u05DB\u05D4")); r.add(() -> edit(a, l, after));
         String info = (l.personal() ? T.t("\uD83C\uDFE0 \u05D0\u05D9\u05E9\u05D9") : T.t("\uD83D\uDCBC \u05E2\u05D1\u05D5\u05D3\u05D4")) + "\n" + l.item + (l.serial.isEmpty() ? "" : " \u2022 " + l.serial) + "\n" + l.borrower + (l.phone.isEmpty() ? "" : " \u2022 " + l.phone)
                 + T.t("\n\u05D4\u05D5\u05E9\u05D0\u05DC ") + date(l.outAt) + " \u2022 " + l.when()

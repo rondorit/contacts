@@ -197,6 +197,7 @@ public class TicketActivity extends Activity {
         LinearLayout phRow = row(box);
         rowButton(phRow, T.t("\uD83D\uDCF7 \u05E6\u05DC\u05DD"), v -> { readForm(); if (persist()) Media.takePhoto(this, t.id); });
         rowButton(phRow, T.t("\uD83D\uDDBC\uFE0F \u05DE\u05D4\u05D2\u05DC\u05E8\u05D9\u05D4"), v -> { readForm(); if (persist()) Media.pickPhotos(this, t.id); });
+        rowButton(phRow, T.t("\uD83D\uDCC4 \u05E1\u05E8\u05D5\u05E7"), v -> { readForm(); if (persist()) Media.scan(this, t.id); });
         showPhotos();
         LinearLayout ptRow = row(box);
         rowButton(ptRow, T.t("\uD83D\uDD17 \u05E7\u05D9\u05E9\u05D5\u05E8 \u05DE\u05E2\u05E7\u05D1 \u05DC\u05DC\u05E7\u05D5\u05D7"), v -> portal(false));

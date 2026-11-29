@@ -290,6 +290,7 @@ final class Place {
         LinearLayout ph = new LinearLayout(a);
         ph.addView(btn(a, T.t("\uD83D\uDCF7 \u05E6\u05DC\u05DD \u05D0\u05EA \u05D4\u05DE\u05E7\u05D5\u05DD"), v -> Media.takePhoto(a, photoPrefix(client))), new LinearLayout.LayoutParams(0, -2, 1f));
         ph.addView(btn(a, T.t("\uD83D\uDDBC\uFE0F \u05DE\u05D4\u05D2\u05DC\u05E8\u05D9\u05D4"), v -> Media.pickPhotos(a, photoPrefix(client))), new LinearLayout.LayoutParams(0, -2, 1f));
+        ph.addView(btn(a, T.t("\uD83D\uDCC4 \u05E1\u05E8\u05D5\u05E7"), v -> Media.scan(a, photoPrefix(client))), new LinearLayout.LayoutParams(0, -2, 1f));
         card.addView(ph);
         TextView set = Ui.text(a, p.has() ? T.t("\u270F\uFE0F \u05E9\u05D9\u05E0\u05D5\u05D9 \u05DE\u05D9\u05E7\u05D5\u05DD / \u05EA\u05D9\u05D0\u05D5\u05E8") : T.t("\u2795 \u05D4\u05D5\u05E1\u05E3 \u05DE\u05D9\u05E7\u05D5\u05DD"), 15, Ui.PRIMARY, true);
         set.setPadding(0, Ui.dp(a, 10), 0, Ui.dp(a, 6));

@@ -34,7 +34,7 @@ import java.util.List;
 
 /** Ticket photos (camera / gallery) and the client's signature. Files live in filesDir/photos. */
 final class Media {
-    static final int REQ_CAMERA = 81, REQ_GALLERY = 82;
+    static final int REQ_CAMERA = 81, REQ_GALLERY = 82, REQ_SCAN = 83;
     private static final String KEY_PENDING = "cam_pending";
     private static final int MAX = 1600;
 
@@ -97,9 +97,55 @@ final class Media {
         a.startActivityForResult(Intent.createChooser(i, T.t("\u05D1\u05D7\u05E8 \u05EA\u05DE\u05D5\u05E0\u05D5\u05EA")), REQ_GALLERY);
     }
 
+    static void scan(Activity a, long ticketId) {
+        scan(a, "t" + ticketId);
+    }
+
+    /** Document scan (Google Play services: edge detection, crop, cleanup, several pages). Each page is saved as a photo. */
+    static void scan(final Activity a, String prefix) {
+        CallLogger.prefs(a).edit().putString(KEY_PENDING, prefix + "|").apply();
+        try {
+            com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions o = new com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions.Builder()
+                    .setGalleryImportAllowed(true)
+                    .setPageLimit(20)
+                    .setResultFormats(com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
+                    .setScannerMode(com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions.SCANNER_MODE_FULL)
+                    .build();
+            com.google.mlkit.vision.documentscanner.GmsDocumentScanning.getClient(o).getStartScanIntent(a)
+                    .addOnSuccessListener(is -> {
+                        try {
+                            a.startIntentSenderForResult(is, REQ_SCAN, null, 0, 0, 0);
+                        } catch (Exception e) {
+                            Toast.makeText(a, T.t("\u05D4\u05E1\u05D5\u05E8\u05E7 \u05DC\u05D0 \u05E0\u05E4\u05EA\u05D7: ") + e.getMessage(), Toast.LENGTH_LONG).show();
+                        }
+                    })
+                    .addOnFailureListener(e -> Toast.makeText(a, T.t("\u05D4\u05E1\u05D5\u05E8\u05E7 \u05DC\u05D0 \u05D6\u05DE\u05D9\u05DF \u05D1\u05DE\u05DB\u05E9\u05D9\u05E8 (\u05E0\u05D3\u05E8\u05E9 \u05E2\u05D3\u05DB\u05D5\u05DF \u05E9\u05DC \u05E9\u05D9\u05E8\u05D5\u05EA\u05D9 Google Play)"), Toast.LENGTH_LONG).show());
+        } catch (Throwable e) {
+            Toast.makeText(a, T.t("\u05D4\u05E1\u05D5\u05E8\u05E7 \u05DC\u05D0 \u05D6\u05DE\u05D9\u05DF \u05D1\u05DE\u05DB\u05E9\u05D9\u05E8 (\u05E0\u05D3\u05E8\u05E9 \u05E2\u05D3\u05DB\u05D5\u05DF \u05E9\u05DC \u05E9\u05D9\u05E8\u05D5\u05EA\u05D9 Google Play)"), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /** One menu: camera / gallery / scan. */
+    static void addMenu(final Activity a, final String prefix) {
+        new AlertDialog.Builder(a).setItems(new String[]{T.t("\uD83D\uDCF7 \u05E6\u05DC\u05DD"), T.t("\uD83D\uDDBC\uFE0F \u05DE\u05D4\u05D2\u05DC\u05E8\u05D9\u05D4"), T.t("\uD83D\uDCC4 \u05E1\u05E8\u05D5\u05E7 \u05DE\u05E1\u05DE\u05DA")}, (d, w) -> {
+            if (w == 0) takePhoto(a, prefix);
+            else if (w == 1) pickPhotos(a, prefix);
+            else scan(a, prefix);
+        }).show();
+    }
+
+    /** Moves photos from a temporary prefix (a task not saved yet) to its real one. */
+    static void rename(Context c, String from, String to) {
+        for (File f : photos(c, from)) f.renameTo(new File(dir(c), to + f.getName().substring(from.length())));
+    }
+
+    static void deleteAll(Context c, String prefix) {
+        for (File f : photos(c, prefix)) f.delete();
+    }
+
     /** Returns true if this result was a photo (the screen should refresh its photos). */
     static boolean onResult(Activity a, int req, int res, Intent data) {
-        if (req != REQ_CAMERA && req != REQ_GALLERY) return false;
+        if (req != REQ_CAMERA && req != REQ_GALLERY && req != REQ_SCAN) return false;
         String pending = CallLogger.prefs(a).getString(KEY_PENDING, "");
         CallLogger.prefs(a).edit().remove(KEY_PENDING).apply();
         if (res != Activity.RESULT_OK || pending.isEmpty()) return true;
@@ -112,6 +158,12 @@ final class Media {
                 File cam = new File(new File(a.getCacheDir(), "share"), pending.substring(pending.indexOf('|') + 1));
                 if (cam.length() > 0 && store(a, Uri.fromFile(cam), cam, tid)) added++;
                 cam.delete();
+            } else if (req == REQ_SCAN && data != null) {
+                com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult r =
+                        com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult.fromActivityResultIntent(data);
+                if (r != null && r.getPages() != null)
+                    for (com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult.Page pg : r.getPages())
+                        if (store(a, pg.getImageUri(), null, tid)) added++;
             } else if (data != null) {
                 List<Uri> uris = new ArrayList<>();
                 if (data.getClipData() != null) {

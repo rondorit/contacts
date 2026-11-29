@@ -472,6 +472,32 @@ public class TasksActivity extends Activity {
         }
         lay.addView(acts);
 
+        // ---- photos / scanned documents (kept under a temporary name until a new task is saved)
+        final String phPre = t.id > 0 ? "k" + t.id : "kx" + System.currentTimeMillis();
+        final TextView phTv = Ui.text(this, "", 13, Ui.MUTED, true);
+        phTv.setPadding(0, Ui.dp(this, 10), 0, 0);
+        final Runnable phCount = () -> phTv.setText(T.t("\uD83D\uDCF7 \u05EA\u05DE\u05D5\u05E0\u05D5\u05EA \u05D5\u05DE\u05E1\u05DE\u05DB\u05D9\u05DD: ") + Media.photos(this, phPre).size());
+        phCount.run();
+        lay.addView(phTv);
+        LinearLayout phR = new LinearLayout(this);
+        String[] pl = {T.t("\uD83D\uDCF7 \u05E6\u05DC\u05DD"), T.t("\uD83D\uDDBC\uFE0F \u05D2\u05DC\u05E8\u05D9\u05D4"), T.t("\uD83D\uDCC4 \u05E1\u05E8\u05D5\u05E7")};
+        for (int i = 0; i < pl.length; i++) {
+            final int which = i;
+            Button pb = new Button(this);
+            pb.setAllCaps(false);
+            pb.setTextSize(13);
+            pb.setText(pl[i]);
+            pb.setOnClickListener(v -> {
+                photoChanged = phCount;
+                if (which == 0) Media.takePhoto(this, phPre);
+                else if (which == 1) Media.pickPhotos(this, phPre);
+                else Media.scan(this, phPre);
+            });
+            phR.addView(pb, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        lay.addView(phR);
+        phTv.setOnClickListener(v -> { if (t.id > 0) showPhotos(t); });
+
         final String[] who = {t.assignee};
         final TextView whoTv = link(lay, who[0].isEmpty() ? T.t("\uD83D\uDC77 \u05E9\u05D9\u05D5\u05DA \u05DC\u05D0\u05D9\u05E9 \u05E6\u05D5\u05D5\u05EA \u25BE") : "\uD83D\uDC77 " + who[0] + " \u25BE");
         whoTv.setOnClickListener(v -> Team.choose(this, who[0], name -> {
@@ -510,11 +536,16 @@ public class TasksActivity extends Activity {
                     boolean newAssignee = !who[0].isEmpty() && !who[0].equals(t.assignee);
                     t.assignee = who[0];
                     Tasks.save(this, t);
+                    if (phPre.startsWith("kx")) Media.rename(this, phPre, "k" + t.id);
                     refresh();
                     if (newAssignee) askSend(t);
                 })
                 .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null);
         if (t.id > 0) b.setNeutralButton(T.t("\u05E2\u05D5\u05D3\u2026"), (d, w) -> more(t));
+        b.setOnDismissListener(d -> {
+            photoChanged = null;
+            if (phPre.startsWith("kx")) Media.deleteAll(this, phPre);   // closed without saving
+        });
         b.show();
     }
 
@@ -531,6 +562,8 @@ public class TasksActivity extends Activity {
     // ------------------------------------------------------------------ task contact: call / WhatsApp / e-mail
 
     private static final int REQ_CONTACT = 96;
+    /** Refreshes the photo count in the open task editor after camera / gallery / scan. */
+    private Runnable photoChanged;
     private EditText pendingName, pendingPhone, pendingMail;
 
     /** An e-mail address in the client's row (any cell that looks like one). */
@@ -693,7 +726,10 @@ public class TasksActivity extends Activity {
             edit(t);
             return;
         }
-        if (Media.onResult(this, req, res, data)) refresh();
+        if (Media.onResult(this, req, res, data)) {
+            refresh();
+            if (photoChanged != null) photoChanged.run();
+        }
     }
 
     @Override
@@ -748,7 +784,8 @@ public class TasksActivity extends Activity {
                 T.t("\uD83D\uDCF7 \u05E6\u05DC\u05DD \u05EA\u05DE\u05D5\u05E0\u05D4"), T.t("\uD83D\uDDBC\uFE0F \u05D4\u05D5\u05E1\u05E3 \u05DE\u05D4\u05D2\u05DC\u05E8\u05D9\u05D4"), T.t("\uD83D\uDDBC\uFE0F \u05EA\u05DE\u05D5\u05E0\u05D5\u05EA (") + Media.photos(this, "k" + t.id).size() + ")",
                 t.stage == 1 ? T.t("\uD83D\uDCCB \u05D4\u05D7\u05D6\u05E8 \u05DC'\u05DC\u05D1\u05D9\u05E6\u05D5\u05E2'") : T.t("\uD83D\uDD27 \u05E1\u05DE\u05DF '\u05D1\u05D8\u05D9\u05E4\u05D5\u05DC'"),
                 t.phone.isEmpty() ? T.t("\uD83D\uDCAC \u05D0\u05D9\u05DF \u05D8\u05DC\u05E4\u05D5\u05DF \u05DC\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4") : T.t("\uD83D\uDCAC \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC") + (t.client.isEmpty() ? t.phone : t.client),
-                t.email.isEmpty() ? T.t("\u2709\uFE0F \u05D0\u05D9\u05DF \u05DB\u05EA\u05D5\u05D1\u05EA \u05DE\u05D9\u05D9\u05DC") : T.t("\u2709\uFE0F \u05DE\u05D9\u05D9\u05DC \u05DC") + (t.client.isEmpty() ? t.email : t.client)};
+                t.email.isEmpty() ? T.t("\u2709\uFE0F \u05D0\u05D9\u05DF \u05DB\u05EA\u05D5\u05D1\u05EA \u05DE\u05D9\u05D9\u05DC") : T.t("\u2709\uFE0F \u05DE\u05D9\u05D9\u05DC \u05DC") + (t.client.isEmpty() ? t.email : t.client),
+                T.t("\uD83D\uDCC4 \u05E1\u05E8\u05D5\u05E7 \u05DE\u05E1\u05DE\u05DA")};
         new AlertDialog.Builder(this).setItems(opts, (d, w) -> {
             if (w == 0) {
                 Tasks.setDone(this, t.id, !t.isDone());
@@ -782,6 +819,8 @@ public class TasksActivity extends Activity {
                 t.stage = t.stage == 1 ? 0 : 1;
                 Tasks.save(this, t);
                 refresh();
+            } else if (w == 11) {
+                Media.scan(this, "k" + t.id);
             } else if (w == 9 || w == 10) {
                 contactAction(w == 9 ? 1 : 2, t.client, t.phone, t.email, t.title, t.notes);
             } else if (w == 4) {
