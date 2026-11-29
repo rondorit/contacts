@@ -21,6 +21,18 @@ final class WaMessages {
 
     private WaMessages() { }
 
+    static final String ACTION_REMIND = "com.clientcaller.app.WA_REMIND";
+    /** A message about a fault: offered even when the sender is not in the Excel list. */
+    private static final java.util.regex.Pattern FAULT = java.util.regex.Pattern.compile(
+            "(\u05EA\u05E7\u05DC\u05D4|\u05EA\u05E7\u05D5\u05DC|\u05DC\u05D0 \u05E2\u05D5\u05D1\u05D3|\u05DC\u05D0 \u05E2\u05D5\u05D1\u05D3\u05EA|\u05DC\u05D0 \u05E0\u05E4\u05EA\u05D7|\u05DC\u05D0 \u05E0\u05E4\u05EA\u05D7\u05EA|\u05DC\u05D0 \u05E0\u05D3\u05DC\u05E7|\u05DC\u05D0 \u05DE\u05D3\u05E4\u05D9\u05E1|\u05DC\u05D0 \u05DE\u05EA\u05D7\u05D1\u05E8|\u05E0\u05EA\u05E7\u05E2|\u05E7\u05E8\u05E1|\u05E9\u05D2\u05D9\u05D0\u05D4|\u05D1\u05E2\u05D9\u05D4|\u05D3\u05D7\u05D5\u05E3|\u05D0\u05D9\u05DF \u05D0\u05D9\u05E0\u05D8\u05E8\u05E0\u05D8|\u05D0\u05D9\u05DF \u05E8\u05E9\u05EA|\u05D0\u05D9\u05DF \u05D7\u05D9\u05D1\u05D5\u05E8|\u05E0\u05E4\u05DC"
+                    + "|problem|issue|error|not working|doesn.?t work|won.?t open|broken|urgent|crash"
+                    + "|\u043D\u0435 \u0440\u0430\u0431\u043E\u0442\u0430\u0435\u0442|\u043D\u0435 \u043E\u0442\u043A\u0440\u044B\u0432\u0430\u0435\u0442\u0441\u044F|\u043E\u0448\u0438\u0431\u043A\u0430|\u043F\u0440\u043E\u0431\u043B\u0435\u043C\u0430|\u0441\u043B\u043E\u043C\u0430\u043B|\u0441\u0440\u043E\u0447\u043D\u043E)",
+            java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE);
+
+    static boolean isFault(String text) {
+        return text != null && FAULT.matcher(text).find();
+    }
+
     static final String KEY_MODE = "wa_msg_mode";   // 0 = off, 1 = Excel clients only, 2 = also phone contacts
 
     static int mode(Context c) {
@@ -66,8 +78,9 @@ final class WaMessages {
             if (digits.length() >= 8) phone = name;
             else if (!PhoneContacts.numbersForName(c, name).isEmpty()) phone = PhoneContacts.numbersForName(c, name).get(0);
         }
-        if (row < 0 && phone == null) return T.t("\u05D4\u05D5\u05D3\u05E2\u05D4 \u05DE\u05DE\u05D9 \u05E9\u05DC\u05D0 \u05DC\u05E7\u05D5\u05D7: ") + name;
-        if (row < 0 && mode(c) == 1) return T.t("\u05DC\u05D0 \u05D1\u05D0\u05E7\u05E1\u05DC (\u05E8\u05E7 \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u05DE\u05D4\u05D0\u05E7\u05E1\u05DC): ") + name;
+        boolean fault = isFault(text);
+        if (row < 0 && phone == null && !fault) return T.t("\u05D4\u05D5\u05D3\u05E2\u05D4 \u05DE\u05DE\u05D9 \u05E9\u05DC\u05D0 \u05DC\u05E7\u05D5\u05D7: ") + name;
+        if (row < 0 && mode(c) == 1 && !fault) return T.t("\u05DC\u05D0 \u05D1\u05D0\u05E7\u05E1\u05DC (\u05E8\u05E7 \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u05DE\u05D4\u05D0\u05E7\u05E1\u05DC): ") + name;
 
         // Collect this sender's messages from the last 15 minutes into one description.
         long now = System.currentTimeMillis();
@@ -84,7 +97,7 @@ final class WaMessages {
                 .putExtra(TicketActivity.EXTRA_DESC, T.t("\u05D4\u05D5\u05D3\u05E2\u05EA \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4:\n") + desc)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         if (row >= 0) open.putExtra(DetailActivity.EXTRA_ROW, row);
-        else open.putExtra(TicketActivity.EXTRA_NAME, name).putExtra(TicketActivity.EXTRA_PHONE, phone);
+        else open.putExtra(TicketActivity.EXTRA_NAME, name).putExtra(TicketActivity.EXTRA_PHONE, phone == null ? "" : phone);
         int id = 80000 + Math.abs(key.hashCode() % 10000);
         PendingIntent pi = PendingIntent.getActivity(c, id, open,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
@@ -94,17 +107,37 @@ final class WaMessages {
                 NotificationManager.IMPORTANCE_DEFAULT));
         Notification note = new Notification.Builder(c, CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_menu_edit)
-                .setContentTitle("\uD83D\uDCAC " + name + T.t(" \u05DB\u05EA\u05D1 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4") + (row >= 0 ? "" : T.t(" (\u05D0\u05D9\u05E9 \u05E7\u05E9\u05E8)")))
+                .setContentTitle((fault ? "\uD83D\uDEE0 " + T.t("\u05EA\u05E7\u05DC\u05D4 \u2013 ") : "\uD83D\uDCAC ") + name + T.t(" \u05DB\u05EA\u05D1 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4") + (row >= 0 ? "" : T.t(" (\u05D0\u05D9\u05E9 \u05E7\u05E9\u05E8)")))
                 .setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(desc))
                 .setContentIntent(pi)
                 .addAction(new Notification.Action.Builder(null, T.t("\uD83D\uDCDD \u05E4\u05EA\u05D7 \u05E7\u05E8\u05D9\u05D0\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA"), pi).build())
                 .addAction(new Notification.Action.Builder(null, T.t("\u2705 \u05DE\u05E9\u05D9\u05DE\u05D4"), PendingIntent.getActivity(c, id + 20000,
                         WaTask.newTaskIntent(c, name, desc), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)).build())
+                .addAction(new Notification.Action.Builder(null, T.t("\u23F0 \u05EA\u05D6\u05DB\u05D9\u05E8 \u05D1\u05E2\u05D5\u05D3 \u05E9\u05E2\u05D4"), PendingIntent.getBroadcast(c, id + 40000,
+                        new Intent(c, FollowupReceiver.class).setAction(ACTION_REMIND).putExtra("name", name)
+                                .putExtra("phone", phone == null ? "" : phone).putExtra("text", desc).putExtra("nid", id),
+                        PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)).build())
                 .setAutoCancel(true)
                 .setOnlyAlertOnce(true)
                 .build();
         nm.notify(id, note);
-        return T.t("\u05D4\u05D5\u05E6\u05E2\u05D4 \u05E7\u05E8\u05D9\u05D0\u05D4: ") + name;
+        return (fault ? T.t("\u05EA\u05E7\u05DC\u05D4 \u2013 ") : "") + T.t("\u05D4\u05D5\u05E6\u05E2\u05D4 \u05E7\u05E8\u05D9\u05D0\u05D4: ") + name;
+    }
+
+    /** "\u23F0 Remind me in an hour": a task with the message, due in one hour (its reminder rings then). */
+    static void onRemind(Context c, Intent i) {
+        String name = String.valueOf(i.getStringExtra("name")), text = String.valueOf(i.getStringExtra("text"));
+        Tasks.Task t = WaTask.build(c, name, text);
+        if (t.phone.isEmpty()) t.phone = String.valueOf(i.getStringExtra("phone")).replace("null", "");
+        String first = text.split("\n")[0].trim();
+        if (first.length() > 60) first = first.substring(0, 57) + "\u2026";
+        t.title = (isFault(text) ? T.t("\u05EA\u05E7\u05DC\u05D4: ") : T.t("\u05DC\u05D7\u05D6\u05D5\u05E8 \u05DC") + name + ": ") + first;
+        t.notes = T.t("\uD83D\uDCAC \u05DE\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u2013 ") + name + ":\n" + text;
+        t.dueAt = System.currentTimeMillis() + 60 * 60 * 1000L;
+        t.remind = true;
+        Tasks.save(c, t);
+        try { c.getSystemService(NotificationManager.class).cancel(i.getIntExtra("nid", 0)); } catch (Exception ignored) { }
+        android.widget.Toast.makeText(c, T.t("\u23F0 \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D1\u05E2\u05D5\u05D3 \u05E9\u05E2\u05D4: ") + name, android.widget.Toast.LENGTH_LONG).show();
     }
 }

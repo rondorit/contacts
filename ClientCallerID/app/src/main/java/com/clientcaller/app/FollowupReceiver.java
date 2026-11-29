@@ -50,6 +50,10 @@ public class FollowupReceiver extends BroadcastReceiver {
             Loans.onReceive(context, intent);
             return;
         }
+        if (WaMessages.ACTION_REMIND.equals(action)) {
+            WaMessages.onRemind(context, intent);
+            return;
+        }
         if (Car.ACTION_REPLY.equals(action) || Car.ACTION_READ.equals(action)) {
             Car.onReceive(context, intent);
             return;
