@@ -232,7 +232,7 @@ final class Loans {
         } finally {
             T.end(prevLang);
         }
-        return new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(l.phone) + "?text=" + Uri.encode(msg)));
+        return WaApp.view(Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(l.phone) + "?text=" + Uri.encode(msg)));
     }
 
     // ------------------------------------------------------------------ time helpers

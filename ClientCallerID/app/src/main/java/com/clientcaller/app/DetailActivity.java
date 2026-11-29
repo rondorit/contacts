@@ -64,7 +64,7 @@ public class DetailActivity extends Activity {
         acts.add(dim(Ui.tile(this, "\uD83D\uDCDE", T.t("\u05D4\u05EA\u05E7\u05E9\u05E8"), "", 0,
                 v -> open(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(phone1))))), phone1.isEmpty()));
         acts.add(dim(Ui.tile(this, "\uD83D\uDCAC", T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), "", 0,
-                v -> open(new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + whatsAppNumber(phone1))))), phone1.isEmpty()));
+                v -> open(WaApp.view(Uri.parse("https://wa.me/" + whatsAppNumber(phone1))))), phone1.isEmpty()));
         acts.add(dim(Ui.tile(this, "\u2709\uFE0F", T.t("\u05DE\u05D9\u05D9\u05DC"), email1.isEmpty() ? T.t("\u05D0\u05D9\u05DF \u05DB\u05EA\u05D5\u05D1\u05EA") : "", Ui.MUTED,
                 v -> open(new Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:" + email1)))), email1.isEmpty()));
         acts.add(Ui.tile(this, "\uD83D\uDCDD", T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4"), "", 0, v -> startActivity(new Intent(this, TicketActivity.class)
@@ -165,8 +165,7 @@ public class DetailActivity extends Activity {
                     Button wa = new Button(this);
                     wa.setAllCaps(false);
                     wa.setText(T.t("\uD83D\uDCAC \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"));
-                    wa.setOnClickListener(v -> open(new Intent(Intent.ACTION_VIEW,
-                            Uri.parse("https://wa.me/" + whatsAppNumber(number)))));
+                    wa.setOnClickListener(v -> open(WaApp.view(Uri.parse("https://wa.me/" + whatsAppNumber(number)))));
                     line.addView(call, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 3f));
                     line.addView(wa, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 2f));
                     details.addView(line);
@@ -410,7 +409,7 @@ public class DetailActivity extends Activity {
                         }
                         if (m.ticketId > 0) db.addNote(m.ticketId, T.t("\u05EA\u05D5\u05DB\u05DF \u05D4\u05DE\u05D9\u05D9\u05DC \u05E0\u05E9\u05DC\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC")
                                 + (w == 1 ? provName : (m.clientName.isEmpty() ? T.t("\u05DC\u05E7\u05D5\u05D7") : m.clientName)));
-                        open(new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/"
+                        open(WaApp.view(Uri.parse("https://wa.me/"
                                 + whatsAppNumber(phone) + "?text=" + Uri.encode(text))));
                     } else {
                         Auth.confirm(this, T.t("\u05DE\u05D7\u05D9\u05E7\u05EA \u05DE\u05D9\u05D9\u05DC \u05DE\u05D4\u05E8\u05E9\u05D9\u05DE\u05D4"), () -> {

@@ -243,8 +243,7 @@ public class GroupSendActivity extends Activity {
         String num = DetailActivity.whatsAppNumber(s.firstPhone(r));
         pos++;
         try {
-            startActivity(new Intent(Intent.ACTION_VIEW,
-                    Uri.parse("https://wa.me/" + num + "?text=" + Uri.encode(text))));
+            startActivity(WaApp.view(Uri.parse("https://wa.me/" + num + "?text=" + Uri.encode(text))));
         } catch (Exception e) {
             Toast.makeText(this, T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0"), Toast.LENGTH_SHORT).show();
         }

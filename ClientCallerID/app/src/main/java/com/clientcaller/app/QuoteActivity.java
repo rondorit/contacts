@@ -275,7 +275,7 @@ public class QuoteActivity extends Activity {
             } else {
                 String ph = ePhone.getText().toString().trim();
                 if (ph.isEmpty()) { toast(T.t("\u05D0\u05D9\u05DF \u05DE\u05E1\u05E4\u05E8 \u05D8\u05DC\u05E4\u05D5\u05DF \u05D1\u05D4\u05E6\u05E2\u05D4")); return; }
-                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(ph))));
+                startActivity(WaApp.view(Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(ph))));
             }
         } catch (Exception e) {
             toast(T.t("\u05DC\u05D0 \u05E0\u05D9\u05EA\u05DF \u05DC\u05E4\u05EA\u05D5\u05D7: ") + e.getMessage());
@@ -661,7 +661,9 @@ public class QuoteActivity extends Activity {
                 if (whatsapp) {
                     i.putExtra(Intent.EXTRA_TEXT, caption);
                     i.putExtra("jid", DetailActivity.whatsAppNumber(phone) + "@s.whatsapp.net");
-                    if (!startWith(i, "com.whatsapp") && !startWith(i, "com.whatsapp.w4b")) {
+                    boolean sent;
+                    try { startActivity(WaApp.send(new Intent(i))); sent = true; } catch (Exception e) { sent = false; }
+                    if (!sent) {
                         startActivity(Intent.createChooser(i, T.t("\u05E9\u05DC\u05D9\u05D7\u05EA \u05D4\u05E6\u05E2\u05EA \u05D4\u05DE\u05D7\u05D9\u05E8")));
                     }
                 } else {
@@ -676,7 +678,7 @@ public class QuoteActivity extends Activity {
                     }
                 }
             } else if (whatsapp) {
-                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/"
+                startActivity(WaApp.view(Uri.parse("https://wa.me/"
                         + DetailActivity.whatsAppNumber(phone) + "?text=" + Uri.encode(body))));
             } else {
                 TicketActivity.openEmail(this, email, "", subject, body);
@@ -739,7 +741,7 @@ public class QuoteActivity extends Activity {
             T.end(prevLang);
         }
         if (whatsapp && !q.clientPhone.isEmpty()) {
-            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(q.clientPhone) + "?text=" + Uri.encode(msg))));
+            startActivity(WaApp.view(Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(q.clientPhone) + "?text=" + Uri.encode(msg))));
         } else {
             ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("quote", msg));
             toast(T.t("\u05D4\u05E7\u05D9\u05E9\u05D5\u05E8 \u05D4\u05D5\u05E2\u05EA\u05E7"));

@@ -358,7 +358,7 @@ final class Place {
             T.end(prevLang);
         }
         if (phone != null && !phone.isEmpty())
-            a.startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(phone) + "?text=" + android.net.Uri.encode(msg))));
+            a.startActivity(WaApp.view(android.net.Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(phone) + "?text=" + android.net.Uri.encode(msg))));
         else a.startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, msg), T.t("\u05E9\u05DC\u05D9\u05D7\u05D4")));
         Toast.makeText(a, T.t("\u05DB\u05E9\u05D4\u05DC\u05E7\u05D5\u05D7 \u05D9\u05E9\u05DC\u05D7 \u2013 \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D9\u05D9\u05E9\u05DE\u05E8 \u05D1\u05E9\u05D3\u05D4 \"\u05DB\u05EA\u05D5\u05D1\u05EA\" \u05D5\u05D4\u05EA\u05D9\u05D0\u05D5\u05E8 \u05D1\u05E9\u05D3\u05D4 \"\u05EA\u05D9\u05D0\u05D5\u05E8\""), Toast.LENGTH_LONG).show();
     }

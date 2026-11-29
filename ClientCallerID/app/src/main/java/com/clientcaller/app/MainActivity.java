@@ -460,6 +460,7 @@ public class MainActivity extends Activity {
         calls.add(Ui.tile(this, "\u2705", T.t("\u05DE\u05E9\u05D9\u05DE\u05D4 \u05DE\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"),
                 waTask ? (nWords == 0 ? T.t("\u05E4\u05E2\u05D9\u05DC \u2013 \"\u05DE\u05E9\u05D9\u05DE\u05D4\" \u00B7 \u05D4\u05D5\u05E1\u05E3 \u05DE\u05D9\u05DC\u05D5\u05EA \u05DE\u05E4\u05EA\u05D7") : T.t("\u05E4\u05E2\u05D9\u05DC \u2013 \"\u05DE\u05E9\u05D9\u05DE\u05D4\" + ") + nWords + T.t(" \u05DE\u05D9\u05DC\u05D5\u05EA \u05DE\u05E4\u05EA\u05D7")) : T.t("\u05DB\u05D1\u05D5\u05D9"),
                 waTask ? ok : info, v -> WaTask.settings(this, this::refresh)));
+        calls.add(Ui.tile(this, "\uD83D\uDCF2", T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC\u05E9\u05DC\u05D9\u05D7\u05D4"), WaApp.label(), ok, v -> WaApp.choose(this, this::refresh)));
         calls.add(Ui.tile(this, "\uD83D\uDCAC", T.t("\u05D6\u05D9\u05D4\u05D5\u05D9 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), waOn ? T.t("\u2713 \u05E4\u05E2\u05D9\u05DC") : T.t("\u05DC\u05D0 \u05DE\u05D5\u05E4\u05E2\u05DC"), waOn ? ok : info, v -> whatsAppSetup(waOn)));
         Ui.grid(this, p, calls, 3);
 

@@ -566,7 +566,7 @@ public class TicketActivity extends Activity {
         String subject = tpl == null || tpl.subject.trim().isEmpty()
                 ? T.t("\u05E7\u05E8\u05D9\u05D0\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA #") + t.id + " - " + t.title : Templates.fill(this, t, tpl.subject);
         if (whatsapp) {
-            open(new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/"
+            open(WaApp.view(Uri.parse("https://wa.me/"
                     + DetailActivity.whatsAppNumber(phone) + "?text=" + Uri.encode(text))));
         } else {
             final String clientMail = clientEmail();
@@ -843,10 +843,9 @@ public class TicketActivity extends Activity {
                                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                         i.setClipData(android.content.ClipData.newRawUri("report", u));
                         if (w == 0 && !t.clientPhone.isEmpty()) {
-                            i.setPackage("com.whatsapp");
                             i.putExtra("jid", DetailActivity.whatsAppNumber(t.clientPhone) + "@s.whatsapp.net");
                             try {
-                                startActivity(i);
+                                startActivity(WaApp.send(new Intent(i)));
                             } catch (Exception e) {
                                 i.setPackage(null);
                                 startActivity(Intent.createChooser(i, T.t("\u05E9\u05DC\u05D9\u05D7\u05EA \u05D4\u05D3\u05D5\u05D7")));
@@ -992,7 +991,7 @@ public class TicketActivity extends Activity {
         }
         if (CallLogger.prefs(this).getBoolean("survey_on", true)) Survey.asked(this, t);
         db.addNote(t.id, T.t("\u05E1\u05D9\u05DB\u05D5\u05DD \u05E0\u05E9\u05DC\u05D7 \u05DC\u05DC\u05E7\u05D5\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"));
-        open(new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/"
+        open(WaApp.view(Uri.parse("https://wa.me/"
                 + DetailActivity.whatsAppNumber(phone) + "?text=" + Uri.encode(text))));
     }
 
@@ -1094,7 +1093,7 @@ public class TicketActivity extends Activity {
             T.end(prevLang);
         }
         if (!t.clientPhone.isEmpty())
-            open(new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(t.clientPhone) + "?text=" + Uri.encode(msg))));
+            open(WaApp.view(Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(t.clientPhone) + "?text=" + Uri.encode(msg))));
         else open(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, msg), T.t("\u05E9\u05DC\u05D9\u05D7\u05D4")));
     }
 

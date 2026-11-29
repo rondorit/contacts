@@ -205,7 +205,7 @@ final class Team {
             return;
         }
         try {
-            a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(m.phone)
+            a.startActivity(WaApp.view(Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(m.phone)
                     + "?text=" + Uri.encode(message(a, t)))));
             CallLogger.prefs(a).edit().putString("team_last_" + m.name, "t:" + t.id).apply();
             TicketDb.get(a).addNote(t.id, T.t("\u05E0\u05E9\u05DC\u05D7 \u05DC\u05D0\u05D9\u05E9 \u05D4\u05E6\u05D5\u05D5\u05EA ") + m.name + T.t(" \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"));

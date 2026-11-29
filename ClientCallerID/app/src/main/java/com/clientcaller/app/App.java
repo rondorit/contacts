@@ -7,6 +7,7 @@ public class App extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
+        WaApp.app = getApplicationContext();
         T.init(this);
         Car.apply(this);
     }

@@ -98,7 +98,7 @@ final class Ask {
                     register(a, target, name, ph);
                     log(a, target, "\u2753 " + T.t("\u05E9\u05D0\u05DC\u05D4 \u05DC") + name + ": " + question);
                     try {
-                        a.startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://wa.me/"
+                        a.startActivity(WaApp.view(android.net.Uri.parse("https://wa.me/"
                                 + DetailActivity.whatsAppNumber(ph) + "?text=" + android.net.Uri.encode(question))));
                     } catch (Exception e) {
                         Toast.makeText(a, T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC\u05D0 \u05E0\u05E4\u05EA\u05D7"), Toast.LENGTH_LONG).show();

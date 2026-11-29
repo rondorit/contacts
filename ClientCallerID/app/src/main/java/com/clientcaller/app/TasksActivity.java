@@ -642,7 +642,7 @@ public class TasksActivity extends Activity {
             } else if (which == 1) {
                 if (phone.isEmpty()) { toast(T.t("\u05D0\u05D9\u05DF \u05D8\u05DC\u05E4\u05D5\u05DF")); return; }
                 String text = (name.isEmpty() ? "" : T.t("\u05E9\u05DC\u05D5\u05DD ") + name + ",\n") + title + (notes.isEmpty() ? "" : "\n" + notes);
-                startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(phone)
+                startActivity(WaApp.view(android.net.Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(phone)
                         + "?text=" + android.net.Uri.encode(text))));
             } else {
                 if (mail.isEmpty()) { toast(T.t("\u05D0\u05D9\u05DF \u05DB\u05EA\u05D5\u05D1\u05EA \u05DE\u05D9\u05D9\u05DC")); return; }
@@ -673,11 +673,11 @@ public class TasksActivity extends Activity {
         if (which == 1) {
             // WhatsApp opens the chat with this number (WhatsApp or WhatsApp Business \u2013 pick in the list).
             s.putExtra("jid", DetailActivity.whatsAppNumber(phone) + "@s.whatsapp.net");
-            toast(T.t("\u05D1\u05D7\u05E8 WhatsApp \u05D0\u05D5 WhatsApp Business"));
         } else {
             s.putExtra(Intent.EXTRA_EMAIL, new String[]{mail}).putExtra(Intent.EXTRA_SUBJECT, title);
         }
         try {
+            if (which == 1) { startActivity(WaApp.send(s)); return; }
             startActivity(Intent.createChooser(s, which == 1 ? T.t("\uD83D\uDCAC \u05E9\u05DC\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05E2\u05DD \u05E7\u05D1\u05E6\u05D9\u05DD") : T.t("\u2709\uFE0F \u05E9\u05DC\u05D7 \u05DE\u05D9\u05D9\u05DC \u05E2\u05DD \u05E7\u05D1\u05E6\u05D9\u05DD")));
         } catch (Exception e) {
             toast(T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4 \u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05DE\u05EA\u05D0\u05D9\u05DE\u05D4"));
@@ -923,7 +923,7 @@ public class TasksActivity extends Activity {
             CallLogger.prefs(this).edit().putString("team_last_" + m.name, "k:" + t.id).apply();
         }
         try {
-            startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://wa.me/" + num + "?text="
+            startActivity(WaApp.view(android.net.Uri.parse("https://wa.me/" + num + "?text="
                     + android.net.Uri.encode(sb.toString()))));
         } catch (Exception e) {
             android.widget.Toast.makeText(this, T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC\u05D0 \u05E0\u05E4\u05EA\u05D7"), android.widget.Toast.LENGTH_SHORT).show();
