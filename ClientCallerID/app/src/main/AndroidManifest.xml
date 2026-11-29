@@ -104,6 +104,9 @@
             android:name="androidx.car.app.minCarApiLevel"
             android:value="1" />
         <service
+            android:name=".CarActionService"
+            android:exported="false" />
+        <service
             android:name=".CarService"
             android:enabled="false"
             android:exported="true">

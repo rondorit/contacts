@@ -96,9 +96,8 @@ public class FollowupReceiver extends BroadcastReceiver {
                             He.status(t.status) + " | " + He.priority(t.priority) + (t.description.isEmpty() ? "" : "\n" + t.description)))
                     .setContentIntent(pi)
                     .setAutoCancel(true);
-            Car.decorate(context, nb, 50000 + (int) t.id, T.t("\u05DE\u05E2\u05E7\u05D1 \u05E7\u05E8\u05D9\u05D0\u05D4 #") + t.id + " - " + who + t.title,
-                    He.status(t.status) + (t.description.isEmpty() ? "" : ". " + t.description), "t:" + t.id);
-            nm.notify(50000 + (int) t.id, nb.build());
+            nm.notify(50000 + (int) t.id, Car.build(context, nb, 50000 + (int) t.id, T.t("\u05DE\u05E2\u05E7\u05D1 \u05E7\u05E8\u05D9\u05D0\u05D4 #") + t.id + " - " + who + t.title,
+                    He.status(t.status) + (t.description.isEmpty() ? "" : ". " + t.description), "t:" + t.id));
         } catch (Exception ignored) { }
     }
 

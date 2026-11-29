@@ -5,8 +5,6 @@ import android.app.AlertDialog;
 import android.app.Notification;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
-import android.app.Person;
-import android.app.RemoteInput;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -103,54 +101,78 @@ final class Car {
     }
 
     /**
-     * Makes a notification readable in Android Auto: a message the car reads aloud,
-     * voice reply (adds a note to the ticket / task) and mark-as-read.
+     * Builds the notification; with car notifications on, as an Android Auto message
+     * (NotificationCompat.MessagingStyle + reply and mark-as-read actions handled by CarActionService).
      */
-    static void decorate(Context c, Notification.Builder b, int nid, String title, String body, String target) {
-        if (!notifyOn(c) || Build.VERSION.SDK_INT < 28) return;
+    static Notification build(Context c, Notification.Builder b, int nid, String title, String body, String target) {
+        Notification base = b.build();
+        if (!notifyOn(c)) return base;
         try {
-            Person me = new Person.Builder().setName(T.t("\u05D0\u05E0\u05D9")).setKey("me").build();
-            Person app = new Person.Builder().setName("On IT").setKey("onit").build();
             String text = title + (body == null || body.isEmpty() ? "" : ". " + body);
-            Notification.MessagingStyle st = new Notification.MessagingStyle(me)
+            androidx.core.app.NotificationCompat.Builder nb = new androidx.core.app.NotificationCompat.Builder(c, base.getChannelId())
+                    .setSmallIcon(base.getSmallIcon() != null && base.getSmallIcon().getType() == android.graphics.drawable.Icon.TYPE_RESOURCE
+                            ? base.getSmallIcon().getResId() : android.R.drawable.stat_notify_chat)
+                    .setContentTitle(title)
+                    .setContentText(body == null ? "" : body)
+                    .setContentIntent(base.contentIntent)
+                    .setAutoCancel((base.flags & Notification.FLAG_AUTO_CANCEL) != 0)
+                    .setCategory(androidx.core.app.NotificationCompat.CATEGORY_MESSAGE)
+                    .setPriority(androidx.core.app.NotificationCompat.PRIORITY_HIGH);
+            androidx.core.app.Person me = new androidx.core.app.Person.Builder().setName(T.t("\u05D0\u05E0\u05D9")).setKey("me").build();
+            androidx.core.app.Person app = new androidx.core.app.Person.Builder().setName("On IT").setKey("onit").build();
+            nb.setStyle(new androidx.core.app.NotificationCompat.MessagingStyle(me)
                     .setConversationTitle(title)
                     .setGroupConversation(false)
-                    .addMessage(new Notification.MessagingStyle.Message(text, System.currentTimeMillis(), app));
-            b.setStyle(st).setCategory(Notification.CATEGORY_MESSAGE);
+                    .addMessage(text, System.currentTimeMillis(), app));
 
+            // Reply (voice in the car) \u2013 required by Android Auto; one RemoteInput, mutable PendingIntent, no UI.
+            Intent reply = new Intent(c, CarActionService.class).setAction(ACTION_REPLY)
+                    .putExtra("target", target).putExtra("nid", nid).putExtra("title", title);
             int mutable = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
-            int immutable = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
-            if (!target.isEmpty()) {
-                Intent reply = new Intent(c, FollowupReceiver.class).setAction(ACTION_REPLY)
-                        .putExtra("target", target).putExtra("nid", nid);
-                RemoteInput ri = new RemoteInput.Builder(KEY_TEXT).setLabel(T.t("\u05D4\u05E2\u05E8\u05D4")).build();
-                b.addAction(action(new Notification.Action.Builder(null, T.t("\u05D4\u05D5\u05E1\u05E3 \u05D4\u05E2\u05E8\u05D4"),
-                        PendingIntent.getBroadcast(c, nid + 70000, reply, mutable))
-                        .addRemoteInput(ri), Notification.Action.SEMANTIC_ACTION_REPLY));
+            androidx.core.app.RemoteInput ri = new androidx.core.app.RemoteInput.Builder(KEY_TEXT).setLabel(T.t("\u05D4\u05E2\u05E8\u05D4")).build();
+            nb.addAction(new androidx.core.app.NotificationCompat.Action.Builder(0, T.t("\uD83C\uDFA4 \u05EA\u05E9\u05D5\u05D1\u05D4"),
+                    PendingIntent.getService(c, nid + 70000, reply, mutable))
+                    .addRemoteInput(ri)
+                    .setSemanticAction(androidx.core.app.NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
+                    .setShowsUserInterface(false)
+                    .setAllowGeneratedReplies(false)
+                    .build());
+            // The phone's own buttons (done, snooze, call...) stay on the phone.
+            if (base.actions != null) for (Notification.Action x : base.actions) {
+                if (x == null) continue;
+                nb.addAction(new androidx.core.app.NotificationCompat.Action.Builder(0, x.title, x.actionIntent).build());
             }
-            Intent read = new Intent(c, FollowupReceiver.class).setAction(ACTION_READ).putExtra("nid", nid);
-            b.addAction(action(new Notification.Action.Builder(null, T.t("\u05E0\u05E7\u05E8\u05D0"),
-                    PendingIntent.getBroadcast(c, nid + 71000, read, immutable)), Notification.Action.SEMANTIC_ACTION_MARK_AS_READ));
-        } catch (Throwable ignored) { }
-    }
-
-    private static Notification.Action action(Notification.Action.Builder ab, int semantic) {
-        Bundle x = new Bundle();
-        // Android Auto reads these (same keys the support library writes).
-        x.putBoolean("android.support.action.showsUserInterface", false);
-        x.putInt("android.support.action.semanticAction", semantic);
-        return ab.setSemanticAction(semantic).setAllowGeneratedReplies(false).addExtras(x).build();
+            // Mark as read \u2013 required, hidden on the phone.
+            Intent read = new Intent(c, CarActionService.class).setAction(ACTION_READ).putExtra("nid", nid);
+            nb.addInvisibleAction(new androidx.core.app.NotificationCompat.Action.Builder(0, T.t("\u05E0\u05E7\u05E8\u05D0"),
+                    PendingIntent.getService(c, nid + 71000, read, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE))
+                    .setSemanticAction(androidx.core.app.NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
+                    .setShowsUserInterface(false)
+                    .build());
+            return nb.build();
+        } catch (Throwable e) {
+            return base;
+        }
     }
 
     /** Voice reply / mark as read from the car. */
     static void onReceive(Context c, Intent intent) {
         int nid = intent.getIntExtra("nid", 0);
         if (ACTION_REPLY.equals(intent.getAction())) {
-            Bundle r = RemoteInput.getResultsFromIntent(intent);
+            Bundle r = androidx.core.app.RemoteInput.getResultsFromIntent(intent);
             CharSequence cs = r == null ? null : r.getCharSequence(KEY_TEXT);
             String text = cs == null ? "" : cs.toString().trim();
             String target = String.valueOf(intent.getStringExtra("target"));
-            if (!text.isEmpty()) handleReply(c, target, text);
+            if (!text.isEmpty()) {
+                if (target.isEmpty() || "null".equals(target)) {
+                    Tasks.Task t = new Tasks.Task();
+                    t.title = text;
+                    t.notes = T.t("\uD83D\uDE97 \u05DE\u05D4\u05E8\u05DB\u05D1, \u05D1\u05EA\u05E9\u05D5\u05D1\u05D4 \u05DC: ") + intent.getStringExtra("title");
+                    Tasks.save(c, t);
+                } else {
+                    handleReply(c, target, text);
+                }
+            }
         }
         try { c.getSystemService(NotificationManager.class).cancel(nid); } catch (Exception ignored) { }
     }

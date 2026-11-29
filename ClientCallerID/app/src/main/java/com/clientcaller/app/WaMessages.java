@@ -105,7 +105,7 @@ final class WaMessages {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel(CHANNEL, T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 \u05DE\u05D4\u05D5\u05D3\u05E2\u05D5\u05EA \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"),
                 NotificationManager.IMPORTANCE_DEFAULT));
-        Notification note = new Notification.Builder(c, CHANNEL)
+        Notification.Builder nb0 = new Notification.Builder(c, CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_menu_edit)
                 .setContentTitle((fault ? "\uD83D\uDEE0 " + T.t("\u05EA\u05E7\u05DC\u05D4 \u2013 ") : "\uD83D\uDCAC ") + name + T.t(" \u05DB\u05EA\u05D1 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4") + (row >= 0 ? "" : T.t(" (\u05D0\u05D9\u05E9 \u05E7\u05E9\u05E8)")))
                 .setContentText(text)
@@ -119,9 +119,9 @@ final class WaMessages {
                                 .putExtra("phone", phone == null ? "" : phone).putExtra("text", desc).putExtra("nid", id),
                         PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)).build())
                 .setAutoCancel(true)
-                .setOnlyAlertOnce(true)
-                .build();
-        nm.notify(id, note);
+                .setOnlyAlertOnce(true);
+        // In the car (Android Auto) it is read aloud; a voice reply becomes a task.
+        nm.notify(id, Car.build(c, nb0, id, (fault ? T.t("\u05EA\u05E7\u05DC\u05D4 \u2013 ") : "") + name, desc, ""));
         return (fault ? T.t("\u05EA\u05E7\u05DC\u05D4 \u2013 ") : "") + T.t("\u05D4\u05D5\u05E6\u05E2\u05D4 \u05E7\u05E8\u05D9\u05D0\u05D4: ") + name;
     }
 

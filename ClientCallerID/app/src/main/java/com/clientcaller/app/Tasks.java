@@ -364,7 +364,6 @@ final class Tasks {
                 .addAction(t.phone.isEmpty() ? null : new Notification.Action.Builder(null, T.t("\uD83D\uDCDE \u05D7\u05D9\u05D9\u05D2"),
                         PendingIntent.getActivity(c, nid + 3, new Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:" + t.phone))
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), flags)).build());
-        Car.decorate(c, nb, nid, t.title, sub, "k:" + t.id);
-        nm.notify(nid, nb.build());
+        nm.notify(nid, Car.build(c, nb, nid, t.title, sub, "k:" + t.id));
     }
 }

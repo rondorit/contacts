@@ -83,7 +83,6 @@ public class Push extends FirebaseMessagingService {
                 .setStyle(new Notification.BigTextStyle().bigText(body == null ? "" : body))
                 .setAutoCancel(true)
                 .setContentIntent(PendingIntent.getActivity(c, nid, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
-        Car.decorate(c, nb, nid, title, body == null ? "" : body, Car.targetOf(open));
-        nm.notify(nid, nb.build());
+        nm.notify(nid, Car.build(c, nb, nid, title, body == null ? "" : body, Car.targetOf(open)));
     }
 }
