@@ -39,6 +39,7 @@ final class Triggers {
         String[] p = trig.split("\\|", 3);
         if (p.length < 3) return "";
         if ("bt".equals(p[0])) return ("in".equals(p[1]) ? "\uD83D\uDD35 " + T.t("\u05D1\u05D7\u05D9\u05D1\u05D5\u05E8 \u05DC") : "\uD83D\uDD35 " + T.t("\u05D1\u05E0\u05D9\u05EA\u05D5\u05E7 \u05DE")) + p[2];
+        if ("wscan".equals(p[0])) return "\uD83D\uDCE1 " + ("in".equals(p[1]) ? T.t("\u05DB\u05E9\u05D1\u05D8\u05D5\u05D5\u05D7: ") : T.t("\u05DB\u05E9\u05D9\u05D5\u05E6\u05D0 \u05DE\u05D8\u05D5\u05D5\u05D7: ")) + p[2];
         return "\uD83D\uDCF6 " + ("in".equals(p[1]) ? T.t("\u05D1\u05D7\u05D9\u05D1\u05D5\u05E8 \u05DC\u05D5\u05D5\u05D9-\u05E4\u05D9\u05D9 ") : T.t("\u05D1\u05E0\u05D9\u05EA\u05D5\u05E7 \u05DE\u05D5\u05D5\u05D9-\u05E4\u05D9\u05D9 ")) + p[2];
     }
 
@@ -51,11 +52,13 @@ final class Triggers {
     static void choose(final Activity a, final Done done) {
         String[] items = {"\uD83D\uDD35 " + T.t("\u05D1\u05DC\u05D5\u05D8\u05D5\u05EA' \u2013 \u05DB\u05E9\u05DE\u05EA\u05D7\u05D1\u05E8 (\u05DC\u05DE\u05E9\u05DC: \u05D4\u05E8\u05DB\u05D1)"), "\uD83D\uDD35 " + T.t("\u05D1\u05DC\u05D5\u05D8\u05D5\u05EA' \u2013 \u05DB\u05E9\u05DE\u05EA\u05E0\u05EA\u05E7 (\u05DC\u05DE\u05E9\u05DC: \u05D9\u05E6\u05D9\u05D0\u05D4 \u05DE\u05D4\u05E8\u05DB\u05D1)"),
                 "\uD83D\uDCF6 " + T.t("\u05D5\u05D5\u05D9-\u05E4\u05D9\u05D9 \u2013 \u05DB\u05E9\u05DE\u05EA\u05D7\u05D1\u05E8 \u05DC\u05E8\u05E9\u05EA (\u05DC\u05DE\u05E9\u05DC: \u05D4\u05DE\u05E9\u05E8\u05D3)"), "\uD83D\uDCF6 " + T.t("\u05D5\u05D5\u05D9-\u05E4\u05D9\u05D9 \u2013 \u05DB\u05E9\u05DE\u05EA\u05E0\u05EA\u05E7 \u05DE\u05D4\u05E8\u05E9\u05EA (\u05DC\u05DE\u05E9\u05DC: \u05D9\u05E6\u05D9\u05D0\u05D4 \u05DE\u05D4\u05DE\u05E9\u05E8\u05D3)"),
+                "\uD83D\uDCE1 " + T.t("\u05E8\u05E9\u05EA \u05D5\u05D5\u05D9-\u05E4\u05D9\u05D9 \u05D1\u05D8\u05D5\u05D5\u05D7 \u2013 \u05D2\u05DD \u05D1\u05DC\u05D9 \u05DC\u05D4\u05EA\u05D7\u05D1\u05E8 (\u05D4\u05D2\u05E2\u05D4)"), "\uD83D\uDCE1 " + T.t("\u05E8\u05E9\u05EA \u05D5\u05D5\u05D9-\u05E4\u05D9\u05D9 \u05D9\u05E6\u05D0\u05D4 \u05DE\u05D4\u05D8\u05D5\u05D5\u05D7 (\u05D9\u05E6\u05D9\u05D0\u05D4)"),
                 "\u2716 " + T.t("\u05DC\u05DC\u05D0")};
         new AlertDialog.Builder(a).setTitle("\u26A1 " + T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05DC\u05E4\u05D9 \u05D7\u05D9\u05D1\u05D5\u05E8")).setItems(items, (d, w) -> {
-            if (w == 4) { done.set(""); return; }
+            if (w == 6) { done.set(""); return; }
             if (w <= 1) pickBluetooth(a, w == 0 ? "in" : "out", done);
-            else pickWifi(a, w == 2 ? "in" : "out", done);
+            else if (w <= 3) pickWifi(a, "wifi", w == 2 ? "in" : "out", done);
+            else pickWifi(a, "wscan", w == 4 ? "in" : "out", done);
         }).show();
     }
 
@@ -85,7 +88,7 @@ final class Triggers {
                 }).show();
     }
 
-    private static void pickWifi(final Activity a, final String dir, final Done done) {
+    private static void pickWifi(final Activity a, final String kind, final String dir, final Done done) {
         // Reading the Wi-Fi name needs location; in the background it needs "Allow all the time".
         if (a.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             a.requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION}, REQ_PERM);
@@ -93,18 +96,31 @@ final class Triggers {
             return;
         }
         final String cur = currentSsid(a);
+        final List<String> nets = new ArrayList<>();      // the network names offered
         List<String> items = new ArrayList<>();
-        if (!cur.isEmpty()) items.add("\uD83D\uDCF6 " + T.t("\u05D4\u05E8\u05E9\u05EA \u05D4\u05E0\u05D5\u05DB\u05D7\u05D9\u05EA: ") + cur);
+        if (!cur.isEmpty()) { nets.add(cur); items.add("\uD83D\uDCF6 " + T.t("\u05D4\u05E8\u05E9\u05EA \u05D4\u05E0\u05D5\u05DB\u05D7\u05D9\u05EA: ") + cur); }
+        if ("wscan".equals(kind)) {
+            // Networks around now (from the phone's last Wi-Fi scan)
+            for (String n : visibleSsids(a)) if (!nets.contains(n)) { nets.add(n); items.add("\uD83D\uDCE1 " + n); }
+        }
         items.add("\u270F\uFE0F " + T.t("\u05D4\u05E7\u05DC\u05D3 \u05E9\u05DD \u05E8\u05E9\u05EA\u2026"));
         new AlertDialog.Builder(a).setTitle("\uD83D\uDCF6 " + T.t("\u05D0\u05D9\u05D6\u05D5 \u05E8\u05E9\u05EA?"))
                 .setItems(items.toArray(new String[0]), (d, w) -> {
-                    if (!cur.isEmpty() && w == 0) set(a, "wifi|" + dir + "|" + cur, done);
-                    else typeName(a, T.t("\u05E9\u05DD \u05D4\u05E8\u05E9\u05EA (SSID)"), n -> set(a, "wifi|" + dir + "|" + n, done));
+                    if (w < nets.size()) set(a, kind + "|" + dir + "|" + nets.get(w), done);
+                    else typeName(a, T.t("\u05E9\u05DD \u05D4\u05E8\u05E9\u05EA (SSID)"), n -> set(a, kind + "|" + dir + "|" + n, done));
                 }).show();
     }
 
     private static void set(Activity a, String trig, Done done) {
         done.set(trig);
+        if (trig.startsWith("wscan|")) {
+            // Start from what is around now, so only a change reminds.
+            String ssid = trig.substring(trig.indexOf('|', 6) + 1);
+            boolean vis = containsIgnoreCase(visibleSsids(a), ssid);
+            CallLogger.prefs(a).edit().putString("trig_scan_" + ssid.toLowerCase(java.util.Locale.ROOT), vis ? "1" : "0")
+                    .putInt("trig_scan_miss_" + ssid.toLowerCase(java.util.Locale.ROOT), 0).apply();
+            ensure(a);
+        }
         String now = connectedSsid(a);
         if (now != null) CallLogger.prefs(a).edit().putString("trig_wifi_was", now).apply();
         if (Build.VERSION.SDK_INT >= 29 && a.checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED) {
@@ -161,7 +177,7 @@ final class Triggers {
         for (Tasks.Task t : Tasks.all(c)) {
             if (t.isDone()) continue;
             if (t.trig.startsWith("wifi|")) wifi = true;
-            if (t.trig.startsWith("wifi|out|")) out = true;
+            if (t.trig.startsWith("wifi|out|") || t.trig.startsWith("wscan|")) out = true;
         }
         // Remember the network we are on now, so leaving it can be noticed.
         String now = connectedSsid(c);
@@ -190,6 +206,7 @@ final class Triggers {
         String a = i.getAction();
         if (ACTION_WIFI.equals(a) || ACTION_WIFI_CHECK.equals(a)) {
             checkWifi(c);
+            checkScan(c);
             if (ACTION_WIFI_CHECK.equals(a)) ensure(c);   // next check
             return;
         }
@@ -234,6 +251,71 @@ final class Triggers {
             if (cur.equals(sp.getString("trig_last_ssid", "")) && now - sp.getLong("trig_last_ssid_at", 0) < 10 * 60 * 1000L) return;
             sp.edit().putString("trig_last_ssid", cur).putLong("trig_last_ssid_at", now).apply();
             fire(c, "wifi|in|", cur);
+        }
+    }
+
+    // ------------------------------------------------------------------ networks in range (without connecting)
+
+    static boolean containsIgnoreCase(List<String> l, String s) {
+        for (String x : l) if (x.equalsIgnoreCase(s)) return true;
+        return false;
+    }
+
+    /** Wi-Fi networks seen in the phone's recent scans (last ~20 minutes), plus the connected one. Asks for a new scan. */
+    static List<String> visibleSsids(Context c) {
+        List<String> out = new ArrayList<>();
+        try {
+            WifiManager wm = c.getApplicationContext().getSystemService(WifiManager.class);
+            if (wm == null) return out;
+            try { wm.startScan(); } catch (Exception ignored) { }   // limited by Android; results come from the last scan
+            long nowUs = android.os.SystemClock.elapsedRealtime() * 1000L;
+            for (android.net.wifi.ScanResult r : wm.getScanResults()) {
+                String n = r.SSID == null ? "" : r.SSID.trim();
+                if (n.isEmpty() || out.contains(n)) continue;
+                if (r.timestamp > 0 && nowUs - r.timestamp > 20L * 60 * 1000 * 1000) continue;
+                out.add(n);
+            }
+        } catch (SecurityException ignored) {
+        } catch (Exception ignored) { }
+        String cur = currentSsid(c);
+        if (!cur.isEmpty() && !out.contains(cur)) out.add(0, cur);
+        return out;
+    }
+
+    /** "In range" fires when the network appears; "out of range" after it is missing in two checks in a row. */
+    static void checkScan(Context c) {
+        List<Tasks.Task> waiting = new ArrayList<>();
+        for (Tasks.Task t : Tasks.all(c)) if (!t.isDone() && t.trig.startsWith("wscan|")) waiting.add(t);
+        if (waiting.isEmpty()) return;
+        List<String> vis = visibleSsids(c);
+        if (vis.isEmpty() && currentSsid(c).isEmpty()) {
+            // No scan results at all (Wi-Fi / location off): decide nothing.
+            WifiManager wm = c.getApplicationContext().getSystemService(WifiManager.class);
+            if (wm == null || !wm.isWifiEnabled()) return;
+        }
+        android.content.SharedPreferences sp = CallLogger.prefs(c);
+        java.util.Set<String> done = new java.util.HashSet<>();
+        for (Tasks.Task t : waiting) {
+            String ssid = t.trig.substring(t.trig.indexOf('|', 6) + 1);
+            String k = ssid.toLowerCase(java.util.Locale.ROOT);
+            if (done.contains(k)) continue;
+            done.add(k);
+            boolean now = containsIgnoreCase(vis, ssid);
+            String prev = sp.getString("trig_scan_" + k, "");
+            int miss = sp.getInt("trig_scan_miss_" + k, 0);
+            if (now) {
+                sp.edit().putString("trig_scan_" + k, "1").putInt("trig_scan_miss_" + k, 0).apply();
+                if (!"1".equals(prev)) fire(c, "wscan|in|", ssid);
+            } else {
+                miss++;
+                sp.edit().putInt("trig_scan_miss_" + k, miss).apply();
+                if ("1".equals(prev) && miss >= 2) {
+                    sp.edit().putString("trig_scan_" + k, "0").apply();
+                    fire(c, "wscan|out|", ssid);
+                } else if (prev.isEmpty()) {
+                    sp.edit().putString("trig_scan_" + k, "0").apply();
+                }
+            }
         }
     }
 
