@@ -9,6 +9,7 @@ import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.InputType;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
@@ -97,6 +98,28 @@ public class TicketActivity extends Activity {
         LinearLayout vdRow = row(box);
         rowButton(vdRow, T.t("\uD83C\uDFA4 \u05D4\u05DB\u05EA\u05D1\u05D4 \u05DC\u05EA\u05D9\u05D0\u05D5\u05E8"), v -> dictate(eDesc));
         eDesc.setMinLines(3);
+        // ---- auto-detect category / urgency / provider from the text
+        sugTv = Ui.text(this, "", 13, Theme.MINT, true);
+        sugTv.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 2));
+        sugTv.setVisibility(View.GONE);
+        sugTv.setOnClickListener(v -> classifyNow(true));
+        box.addView(sugTv);
+        newCatTv = Ui.text(this, "\u2795 " + T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4 \u05E7\u05D8\u05D2\u05D5\u05E8\u05D9\u05D4 \u05DE\u05EA\u05D0\u05D9\u05DE\u05D4 \u2013 \u05E4\u05EA\u05D7 \u05E7\u05D8\u05D2\u05D5\u05E8\u05D9\u05D4 \u05D7\u05D3\u05E9\u05D4"), 13, Theme.TEXT_SECONDARY, false);
+        newCatTv.setPadding(0, Ui.dp(this, 2), 0, Ui.dp(this, 4));
+        newCatTv.setVisibility(View.GONE);
+        newCatTv.setOnClickListener(v -> newCategory());
+        box.addView(newCatTv);
+        autoOn = t.id == 0;
+        android.text.TextWatcher tw = new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence x, int a, int b, int c) { }
+            public void onTextChanged(CharSequence x, int a, int b, int c) { }
+            public void afterTextChanged(android.text.Editable e) {
+                sugTv.removeCallbacks(classifyRun);
+                sugTv.postDelayed(classifyRun, 600);
+            }
+        };
+        eTitle.addTextChangedListener(tw);
+        eDesc.addTextChangedListener(tw);
         sStatus = spinner(box, "\uD83D\uDEA6 " + T.t("\u05E1\u05D8\u05D8\u05D5\u05E1"), TicketDb.STATUSES, He.STATUS, t.status);
         sPriority = spinner(box, "\u26A1 " + T.t("\u05D3\u05D7\u05D9\u05E4\u05D5\u05EA"), TicketDb.PRIORITIES, He.PRIORITY, t.priority);
         label(box, "\uD83C\uDFF7\uFE0F " + T.t("\u05E7\u05D8\u05D2\u05D5\u05E8\u05D9\u05D4"));
@@ -316,6 +339,9 @@ public class TicketActivity extends Activity {
         ScrollView sv = new ScrollView(this);
         sv.addView(Ui.wrapCard(this, box));
         setContentView(sv);
+        // A new ticket that came with text (WhatsApp, share, voice): detect right away.
+        if (t.id > 0) learnedKey = t.category + "|" + t.provider;
+        if (!ticketText().trim().isEmpty()) sugTv.post(classifyRun);
         He.rtl(this);
         if (getIntent().getBooleanExtra(EXTRA_SUMMARY, false) && t.id > 0) {
             getIntent().removeExtra(EXTRA_SUMMARY);
@@ -937,6 +963,88 @@ public class TicketActivity extends Activity {
         TicketsWidget.updateAll(this);
     }
 
+    // ------------------------------------------------------------------ auto-detect (Classify)
+    private TextView sugTv, newCatTv;
+    private boolean autoOn;
+    private String autoCat = "", autoPrio = "", autoProv = "", learnedKey = "";
+    private final Runnable classifyRun = () -> classifyNow(false);
+
+    private String ticketText() {
+        return eTitle.getText().toString() + " \n" + eDesc.getText().toString();
+    }
+
+    /** Detects from the text; on a new ticket fills fields the user has not changed, otherwise only suggests. */
+    private void classifyNow(boolean force) {
+        if (sCategory == null || sPriority == null) return;
+        String text = ticketText().trim();
+        Classify.Guess g = Classify.guess(this, text);
+        String curCat = String.valueOf(sCategory.getSelectedItem());
+        boolean catFree = curCat.equals("\u05D0\u05D7\u05E8") || curCat.equals(T.t("\u05D0\u05D7\u05E8")) || curCat.equals(autoCat);
+        String curPrio = TicketDb.PRIORITIES[sPriority.getSelectedItemPosition()];
+        boolean prioFree = curPrio.equals("Normal") || curPrio.equals(autoPrio);
+        int pi = sProvider == null ? 0 : sProvider.getSelectedItemPosition();
+        String curProv = pi <= 0 || pi > providerNames.size() ? "" : providerNames.get(pi - 1);
+        boolean provFree = curProv.isEmpty() || curProv.equals(autoProv);
+
+        java.util.List<String> parts = new java.util.ArrayList<>();
+        boolean differs = false;
+        if (g.category != null) {
+            parts.add("\uD83C\uDFF7\uFE0F " + g.category);
+            if (!g.category.equals(curCat)) differs = true;
+            if ((autoOn && catFree) || force) { loadCategories(g.category); autoCat = g.category; }
+        }
+        if (g.priority != null) {
+            parts.add("\u26A1 " + He.priority(g.priority));
+            if (!g.priority.equals(curPrio)) differs = true;
+            if ((autoOn && prioFree) || force) {
+                sPriority.setSelection(java.util.Arrays.asList(TicketDb.PRIORITIES).indexOf(g.priority));
+                autoPrio = g.priority;
+            }
+        }
+        if (g.provider != null && sProvider != null) {
+            parts.add("\uD83E\uDD1D " + g.provider);
+            if (!g.provider.equals(curProv)) differs = true;
+            if ((autoOn && provFree) || force) { loadProviders(g.provider); autoProv = g.provider; }
+        }
+        if (parts.isEmpty() || (!autoOn && !differs && !force)) {
+            sugTv.setVisibility(View.GONE);
+        } else {
+            sugTv.setText("\uD83D\uDCA1 " + (autoOn || force ? T.t("\u05D6\u05D5\u05D4\u05D4 \u05DE\u05D4\u05EA\u05D9\u05D0\u05D5\u05E8: ") : T.t("\u05D4\u05E6\u05E2\u05D4 (\u05D4\u05E7\u05E9 \u05DC\u05D4\u05D7\u05DC\u05D4): ")) + String.join("  \u00B7  ", parts));
+            sugTv.setVisibility(View.VISIBLE);
+        }
+        newCatTv.setVisibility(g.category == null && text.length() >= 12 ? View.VISIBLE : View.GONE);
+    }
+
+    /** A new category, learned from this ticket's words so the next similar ticket gets it. */
+    private void newCategory() {
+        final EditText name = new EditText(this);
+        name.setHint(T.t("\u05E9\u05DD \u05D4\u05E7\u05D8\u05D2\u05D5\u05E8\u05D9\u05D4 (\u05DC\u05DE\u05E9\u05DC: \u05DE\u05E6\u05DC\u05DE\u05D5\u05EA, \u05D8\u05DC\u05E4\u05D5\u05E0\u05D9\u05D4, \u05D1\u05E7\u05E8\u05EA \u05DB\u05E0\u05D9\u05E1\u05D4)"));
+        name.setSingleLine(true);
+        LinearLayout lay = new LinearLayout(this);
+        lay.setPadding(Ui.dp(this, 18), Ui.dp(this, 8), Ui.dp(this, 18), 0);
+        lay.addView(name, new LinearLayout.LayoutParams(-1, -2));
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("\uD83C\uDFF7\uFE0F " + T.t("\u05E7\u05D8\u05D2\u05D5\u05E8\u05D9\u05D4 \u05D7\u05D3\u05E9\u05D4"))
+                .setView(lay)
+                .setPositiveButton(T.t("\u05D4\u05D5\u05E1\u05E3"), (d, w) -> {
+                    String n = name.getText().toString().trim();
+                    if (n.isEmpty()) return;
+                    java.util.List<String> cats = Categories.list(this);
+                    if (!cats.contains(n)) {
+                        int other = cats.indexOf("\u05D0\u05D7\u05E8");
+                        if (other >= 0) cats.add(other, n); else cats.add(n);
+                        Categories.save(this, cats);
+                    }
+                    Classify.learn(this, ticketText(), n, null);
+                    loadCategories(n);
+                    autoCat = n;
+                    newCatTv.setVisibility(View.GONE);
+                    toast(T.t("\u05E0\u05D5\u05E1\u05E4\u05D4 \u05E7\u05D8\u05D2\u05D5\u05E8\u05D9\u05D4: ") + n);
+                })
+                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null)
+                .show();
+    }
+
     private boolean persist() {
         if (!t.mac.isEmpty() && !TicketDb.isValidMac(t.mac)) {
             toast(T.t("\u05DB\u05EA\u05D5\u05D1\u05EA MAC \u05DC\u05D0 \u05EA\u05E7\u05D9\u05E0\u05D4 - \u05E6\u05E8\u05D9\u05DB\u05D9\u05DD \u05DC\u05D4\u05D9\u05D5\u05EA 12 \u05EA\u05D5\u05D5\u05D9\u05DD (0-9, A-F)"));
@@ -960,6 +1068,12 @@ public class TicketActivity extends Activity {
         Followups.schedule(this, t);
         Followups.syncCalendar(this, t);
         db.save(t);
+        // Learn this ticket's words once per category / provider choice.
+        String lk = t.category + "|" + t.provider;
+        if (!lk.equals(learnedKey)) {
+            Classify.learn(this, t.title + " \n" + t.description, t.category, t.provider);
+            learnedKey = lk;
+        }
         return true;
     }
 
