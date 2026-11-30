@@ -64,6 +64,13 @@ final class CallPopup {
         if (shown.replaceAll("[^0-9]", "").length() >= 8) {
             int r = s.find(shown);
             if (r >= 0) return r;
+            // A number not in the list: maybe it is saved in the phone's contacts under a name that is.
+            try {
+                String nm = PhoneContacts.name(ctx, shown.replaceAll("[^+0-9]", ""));
+                if (nm != null && !nm.trim().isEmpty()) {
+                    for (int i = 0; i < s.rows.size(); i++) if (s.name(i).trim().equalsIgnoreCase(nm.trim())) return i;
+                }
+            } catch (Exception ignored) { }
         }
         for (int r = 0; r < s.rows.size(); r++) {
             if (s.name(r).trim().equalsIgnoreCase(shown)) return r;

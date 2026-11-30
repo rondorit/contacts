@@ -40,6 +40,8 @@ public class ClientStore {
     public final List<Integer> phoneCols = new ArrayList<>();
     public int nameCol = 0;
     private final Map<String, Integer> byPhone = new HashMap<>();
+    /** Phone numbers found in any other column (e.g. "extra phone", "contact"), used when the phone columns have no match. */
+    private final Map<String, Integer> byPhoneAny = new HashMap<>();
 
     private static final String[] PHONE_WORDS = {
             "phone", "tel", "mobile", "cell",
@@ -127,11 +129,21 @@ public class ClientStore {
 
     private void index() {
         byPhone.clear();
+        byPhoneAny.clear();
         for (int r = 0; r < rows.size(); r++) {
+            List<String> row = rows.get(r);
             for (int c : phoneCols) {
-                for (String part : phoneParts(rows.get(r).get(c))) {
+                for (String part : phoneParts(row.get(c))) {
                     String k = key(part);
                     if (!byPhone.containsKey(k)) byPhone.put(k, r);
+                }
+            }
+            for (int c = 0; c < row.size(); c++) {
+                if (phoneCols.contains(c)) continue;
+                for (String part : phoneParts(row.get(c))) {
+                    if (!looksLikePhone(part)) continue;
+                    String k = key(part);
+                    if (!byPhoneAny.containsKey(k)) byPhoneAny.put(k, r);
                 }
             }
         }
@@ -180,6 +192,7 @@ public class ClientStore {
         String k = key(number);
         if (k.length() < 7) return -1;
         Integer r = byPhone.get(k);
+        if (r == null) r = byPhoneAny.get(k);
         return r == null ? -1 : r;
     }
 
