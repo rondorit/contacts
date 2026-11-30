@@ -397,6 +397,8 @@ public class TasksActivity extends Activity {
         if (!t.client.isEmpty()) meta.append(meta.length() > 0 ? "  \u00B7  " : "").append(t.client);
         if (!t.assignee.isEmpty()) meta.append(meta.length() > 0 ? "  \u00B7  " : "").append("\uD83D\uDC77 ").append(t.assignee);
         if (t.hasPlace()) meta.append(meta.length() > 0 ? "  \u00B7  " : "").append("\uD83D\uDCCD ").append(t.place);
+        int extraPl = Geo.spots(t.places).size();
+        if (t.hasPlace() && extraPl > 0) meta.append(" +").append(String.valueOf(extraPl));
         if (!t.repeat.isEmpty()) meta.append(meta.length() > 0 ? "  \u00B7  " : "").append("\uD83D\uDD01");
         if (!t.trig.isEmpty()) meta.append(meta.length() > 0 ? "  \u00B7  " : "").append(Triggers.describe(t.trig));
         int nph = t.id > 0 ? Media.photos(this, "k" + t.id).size() : 0;
@@ -547,16 +549,53 @@ public class TasksActivity extends Activity {
         remind.setChecked(t.remind);
         lay.addView(remind);
 
-        final String[] place = {t.place};
-        final double[] ll = {t.lat, t.lng};
-        final int[] rad = {t.radius};
-        final TextView plTv = link(lay, t.hasPlace() ? T.t("\uD83D\uDCCD \u05D1\u05D4\u05D2\u05E2\u05D4 \u05DC") + t.place + " \u25BE" : T.t("\uD83D\uDCCD \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D1\u05D4\u05D2\u05E2\u05D4 \u05DC\u05DE\u05E7\u05D5\u05DD \u25BE"));
+        // ---- arrival reminder: one or more places (map / current location / address)
+        final List<Geo.Spot> spots = new java.util.ArrayList<>();
+        if (t.hasPlace()) {
+            Geo.Spot first = new Geo.Spot();
+            first.name = t.place;
+            first.lat = t.lat;
+            first.lng = t.lng;
+            first.r = t.radius > 0 ? t.radius : 200;
+            spots.add(first);
+        }
+        spots.addAll(Geo.spots(t.places));
+        final LinearLayout plBox = new LinearLayout(this);
+        plBox.setOrientation(LinearLayout.VERTICAL);
+        final TextView plTv = link(lay, "");
+        lay.addView(plBox);
+        final Runnable[] drawPl = new Runnable[1];
+        drawPl[0] = () -> {
+            plTv.setText(spots.isEmpty() ? "\uD83D\uDCCD " + T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D1\u05D4\u05D2\u05E2\u05D4 \u05DC\u05DE\u05E7\u05D5\u05DD") + " \u25BE"
+                    : "\uD83D\uDCCD " + T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D1\u05D4\u05D2\u05E2\u05D4 \u05DC-") + spots.size() + T.t(" \u05DE\u05E7\u05D5\u05DE\u05D5\u05EA") + "  \u00B7  \u2795 " + T.t("\u05D4\u05D5\u05E1\u05E3"));
+            plBox.removeAllViews();
+            for (final Geo.Spot sp : spots) {
+                LinearLayout r = new LinearLayout(this);
+                r.setGravity(android.view.Gravity.CENTER_VERTICAL);
+                r.setPadding(Ui.dp(this, 26), 0, 0, 0);
+                TextView n = Ui.text(this, "\uD83D\uDCCD " + sp.name + "  \u00B7  " + (sp.r >= 1000 ? sp.r / 1000 + T.t(" \u05E7\"\u05DE") : sp.r + T.t(" \u05DE'")), 14, Theme.TEXT_PRIMARY, false);
+                n.setSingleLine(true);
+                n.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                r.addView(n, new LinearLayout.LayoutParams(0, -2, 1f));
+                TextView x = Ui.text(this, "\u2715", 17, 0xFF8E9C9A, false);
+                x.setPadding(Ui.dp(this, 14), Ui.dp(this, 6), Ui.dp(this, 10), Ui.dp(this, 6));
+                x.setContentDescription(T.t("\u05D4\u05E1\u05E8"));
+                x.setOnClickListener(v -> { spots.remove(sp); drawPl[0].run(); });
+                r.addView(x);
+                plBox.addView(r);
+            }
+        };
+        drawPl[0].run();
         plTv.setOnClickListener(v -> Geo.pick(this, client(lay), (name, lat, lng, r) -> {
-            place[0] = name;
-            ll[0] = lat;
-            ll[1] = lng;
-            rad[0] = r;
-            plTv.setText(name.isEmpty() ? T.t("\uD83D\uDCCD \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D1\u05D4\u05D2\u05E2\u05D4 \u05DC\u05DE\u05E7\u05D5\u05DD \u25BE") : T.t("\uD83D\uDCCD \u05D1\u05D4\u05D2\u05E2\u05D4 \u05DC") + name + " \u25BE");
+            if (name.isEmpty() || (lat == 0 && lng == 0)) return;
+            if (spots.size() >= Geo.MAX_SPOTS + 1) { toast(T.t("\u05E2\u05D3 21 \u05DE\u05E7\u05D5\u05DE\u05D5\u05EA \u05DC\u05DE\u05E9\u05D9\u05DE\u05D4")); return; }
+            Geo.Spot sp = new Geo.Spot();
+            sp.name = name;
+            sp.lat = lat;
+            sp.lng = lng;
+            sp.r = r;
+            spots.add(sp);
+            drawPl[0].run();
         }));
         // ---- reminder by connection: Bluetooth (car) / Wi-Fi (office)
         final String[] trig = {t.trig};
@@ -748,11 +787,19 @@ public class TasksActivity extends Activity {
                     t.client = client.getText().toString().trim();
                     t.phone = cPhone.getText().toString().trim();
                     t.email = cMail.getText().toString().trim();
-                    t.place = place[0];
+                    if (spots.isEmpty()) {
+                        t.place = "";
+                        t.lat = 0;
+                        t.lng = 0;
+                        t.places = "";
+                    } else {
+                        t.place = spots.get(0).name;
+                        t.lat = spots.get(0).lat;
+                        t.lng = spots.get(0).lng;
+                        t.radius = spots.get(0).r;
+                        t.places = Geo.json(spots.subList(1, spots.size()));
+                    }
                     t.trig = trig[0];
-                    t.lat = ll[0];
-                    t.lng = ll[1];
-                    t.radius = rad[0];
                     boolean newAssignee = !who[0].isEmpty() && !who[0].equals(t.assignee);
                     t.assignee = who[0];
                     Tasks.save(this, t);
@@ -994,6 +1041,7 @@ public class TasksActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (Geo.onMapResult(this, req, res, data)) return;
         if (TaskFiles.onResult(this, req, res, data)) {
             if (photoChanged != null) photoChanged.run();
             if (ExtraContacts.pending != null) ExtraContacts.pending.run();

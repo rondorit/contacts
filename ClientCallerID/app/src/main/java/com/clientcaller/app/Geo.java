@@ -47,31 +47,79 @@ final class Geo {
         return PendingIntent.getBroadcast(c, 900000, i, PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
-    /** Adds, refreshes or removes the geofence of a task. */
+    static final int MAX_SPOTS = 20;
+
+    /** A place of a task (the task's own place is the first; more are kept in Task.places). */
+    static final class Spot {
+        String name = "";
+        double lat, lng;
+        int r = 200;
+    }
+
+    static List<Spot> spots(String json) {
+        List<Spot> out = new java.util.ArrayList<>();
+        if (json == null || json.isEmpty()) return out;
+        try {
+            org.json.JSONArray a = new org.json.JSONArray(json);
+            for (int i = 0; i < a.length(); i++) {
+                org.json.JSONObject o = a.getJSONObject(i);
+                Spot s = new Spot();
+                s.name = o.optString("n");
+                s.lat = o.optDouble("la");
+                s.lng = o.optDouble("lo");
+                s.r = o.optInt("r", 200);
+                out.add(s);
+            }
+        } catch (Exception ignored) { }
+        return out;
+    }
+
+    static String json(List<Spot> ss) {
+        org.json.JSONArray a = new org.json.JSONArray();
+        try {
+            for (Spot s : ss) a.put(new org.json.JSONObject().put("n", s.name).put("la", s.lat).put("lo", s.lng).put("r", s.r));
+        } catch (Exception ignored) { }
+        return ss.isEmpty() ? "" : a.toString();
+    }
+
+    private static List<String> ids(long taskId) {
+        List<String> l = new java.util.ArrayList<>();
+        l.add("task_" + taskId);
+        for (int i = 0; i < MAX_SPOTS; i++) l.add("task_" + taskId + "_" + i);
+        return l;
+    }
+
+    /** Adds, refreshes or removes the geofences of a task (its place and the extra places). */
     static void sync(Context c, Tasks.Task t) {
         try {
             GeofencingClient gc = LocationServices.getGeofencingClient(c);
-            String id = "task_" + t.id;
-            if (t.isDone() || !t.hasPlace() || !fineGranted(c) || !backgroundGranted(c)) {
-                gc.removeGeofences(Collections.singletonList(id));
-                return;
+            gc.removeGeofences(ids(t.id));
+            if (t.isDone() || !t.hasPlace() || !fineGranted(c) || !backgroundGranted(c)) return;
+            GeofencingRequest.Builder rb = new GeofencingRequest.Builder().setInitialTrigger(0);
+            rb.addGeofence(fence("task_" + t.id, t.lat, t.lng, t.radius));
+            List<Spot> more = spots(t.places);
+            for (int i = 0; i < more.size() && i < MAX_SPOTS; i++) {
+                Spot s = more.get(i);
+                if (s.lat != 0 || s.lng != 0) rb.addGeofence(fence("task_" + t.id + "_" + i, s.lat, s.lng, s.r));
             }
-            Geofence g = new Geofence.Builder()
-                    .setRequestId(id)
-                    .setCircularRegion(t.lat, t.lng, Math.max(100, t.radius))
-                    .setExpirationDuration(Geofence.NEVER_EXPIRE)
-                    .setTransitionTypes(Geofence.GEOFENCE_TRANSITION_ENTER)
-                    .setNotificationResponsiveness(60_000)
-                    .build();
-            GeofencingRequest r = new GeofencingRequest.Builder().setInitialTrigger(0).addGeofence(g).build();
-            gc.addGeofences(r, intent(c));
+            gc.addGeofences(rb.build(), intent(c));
         } catch (SecurityException ignored) {
         } catch (Throwable ignored) { }
     }
 
+    private static Geofence fence(String id, double lat, double lng, int r) {
+        return new Geofence.Builder()
+                .setRequestId(id)
+                .setCircularRegion(lat, lng, Math.max(100, r))
+                .setExpirationDuration(Geofence.NEVER_EXPIRE)
+                .setTransitionTypes(Geofence.GEOFENCE_TRANSITION_ENTER)
+                .setNotificationResponsiveness(60_000)
+                .build();
+    }
+
     static void remove(Context c, long taskId) {
         try {
-            LocationServices.getGeofencingClient(c).removeGeofences(Collections.singletonList("task_" + taskId));
+            LocationServices.getGeofencingClient(c).removeGeofences(ids(taskId));
         } catch (Throwable ignored) { }
     }
 
@@ -85,11 +133,19 @@ final class Geo {
             if (list == null) return;
             for (Geofence g : list) {
                 try {
-                    long id = Long.parseLong(g.getRequestId().substring(5));
+                    // "task_<id>" = the task's place, "task_<id>_<n>" = an extra place
+                    String[] p = g.getRequestId().split("_");
+                    long id = Long.parseLong(p[1]);
                     Tasks.Task t = Tasks.load(c, id);
                     if (t == null || t.isDone()) continue;
+                    String where = t.place;
+                    if (p.length > 2) {
+                        List<Spot> more = spots(t.places);
+                        int i = Integer.parseInt(p[2]);
+                        if (i < more.size()) where = more.get(i).name;
+                    }
                     Tasks.Task shown = t;
-                    shown.notes = T.t("\uD83D\uDCCD \u05D4\u05D2\u05E2\u05EA \u05DC") + t.place + (t.notes.isEmpty() ? "" : "\n" + t.notes);
+                    shown.notes = T.t("\uD83D\uDCCD \u05D4\u05D2\u05E2\u05EA \u05DC") + where + (t.notes.isEmpty() ? "" : "\n" + t.notes);
                     Tasks.notify(c, shown);
                 } catch (Exception ignored) { }
             }
@@ -115,7 +171,12 @@ final class Geo {
         String[] opts = addr.isEmpty()
                 ? new String[]{T.t("\uD83D\uDCCD \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D4\u05E0\u05D5\u05DB\u05D7\u05D9 \u05E9\u05DC\u05D9"), T.t("\u2328\uFE0F \u05D4\u05E7\u05DC\u05D3 \u05DB\u05EA\u05D5\u05D1\u05EA"), T.t("\u2716 \u05DC\u05DC\u05D0 \u05DE\u05D9\u05E7\u05D5\u05DD")}
                 : new String[]{T.t("\uD83D\uDCCD \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D4\u05E0\u05D5\u05DB\u05D7\u05D9 \u05E9\u05DC\u05D9"), T.t("\u2328\uFE0F \u05D4\u05E7\u05DC\u05D3 \u05DB\u05EA\u05D5\u05D1\u05EA"), T.t("\u2716 \u05DC\u05DC\u05D0 \u05DE\u05D9\u05E7\u05D5\u05DD"), (findCoords(addr) != null ? "\uD83D\uDCCD " + T.t("\u05DE\u05D9\u05E7\u05D5\u05DD \u05D4\u05DC\u05E7\u05D5\u05D7 (\u05E0\u05E7\u05D5\u05D3\u05EA GPS)") : T.t("\uD83C\uDFE0 \u05DB\u05EA\u05D5\u05D1\u05EA \u05D4\u05DC\u05E7\u05D5\u05D7: ") + addr)};
-        new AlertDialog.Builder(a).setTitle(T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D1\u05D4\u05D2\u05E2\u05D4 \u05DC\u2026")).setItems(opts, (d, w) -> {
+        final String[] all = new String[opts.length + 1];
+        all[0] = "\uD83D\uDDFA\uFE0F " + T.t("\u05D1\u05D7\u05D9\u05E8\u05D4 \u05E2\u05DC \u05DE\u05E4\u05D4 (\u05DE\u05E7\u05D5\u05DD \u05D0\u05D7\u05D3 \u05D0\u05D5 \u05DB\u05DE\u05D4)");
+        System.arraycopy(opts, 0, all, 1, opts.length);
+        new AlertDialog.Builder(a).setTitle(T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D1\u05D4\u05D2\u05E2\u05D4 \u05DC\u2026")).setItems(all, (d, w0) -> {
+            if (w0 == 0) { map(a, cb); return; }
+            int w = w0 - 1;
             if (w == 0) current(a, cb);
             else if (w == 1) typed(a, cb);
             else if (w == 2) cb.on("", 0, 0, 0);
@@ -206,6 +267,51 @@ final class Geo {
             cb.on(name, lat, lng, RADII[w]);
             ensureBackground(a);
         }).show();
+    }
+
+    // ------------------------------------------------------------------ several places on a map
+
+    static final int REQ_MAP = 93;
+    private static Picked pendingMap;
+
+    static void map(Activity a, Picked cb) {
+        pendingMap = cb;
+        a.startActivityForResult(new Intent(a, PlacePickerActivity.class).putExtra("multi", true)
+                .putExtra("client", T.t("\u05DE\u05E7\u05D5\u05DE\u05D5\u05EA \u05DC\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA")), REQ_MAP);
+    }
+
+    /** From the activity's onActivityResult: one name (numbered when several) and one radius for the points. */
+    static boolean onMapResult(final Activity a, int req, int res, Intent data) {
+        if (req != REQ_MAP) return false;
+        final Picked cb = pendingMap;
+        pendingMap = null;
+        if (res != Activity.RESULT_OK || data == null || cb == null) return true;
+        final double[] la = data.getDoubleArrayExtra("lats"), lo = data.getDoubleArrayExtra("lngs");
+        if (la == null || lo == null || la.length == 0) return true;
+        final EditText name = new EditText(a);
+        name.setSingleLine(true);
+        name.setText(la.length == 1 ? "" : T.t("\u05E0\u05E7\u05D5\u05D3\u05D4"));
+        name.setHint(T.t("\u05E9\u05DD \u05D4\u05DE\u05E7\u05D5\u05DD (\u05DC\u05DE\u05E9\u05DC: \u05DE\u05D7\u05E1\u05DF, \u05D7\u05D3\u05E8 \u05E9\u05E8\u05EA\u05D9\u05DD)"));
+        android.widget.LinearLayout lay = new android.widget.LinearLayout(a);
+        lay.setPadding(Ui.dp(a, 18), Ui.dp(a, 8), Ui.dp(a, 18), 0);
+        lay.addView(name, new android.widget.LinearLayout.LayoutParams(-1, -2));
+        new AlertDialog.Builder(a)
+                .setTitle("\uD83D\uDCCD " + (la.length == 1 ? T.t("\u05E9\u05DD \u05D4\u05DE\u05E7\u05D5\u05DD") : la.length + T.t(" \u05DE\u05E7\u05D5\u05DE\u05D5\u05EA \u2013 \u05E9\u05DD (\u05D9\u05DE\u05D5\u05E1\u05E4\u05E8)")))
+                .setView(lay)
+                .setPositiveButton(T.t("\u05D4\u05DE\u05E9\u05DA"), (d, w) -> {
+                    String n = name.getText().toString().trim();
+                    if (n.isEmpty()) n = T.t("\u05E0\u05E7\u05D5\u05D3\u05D4 \u05D1\u05DE\u05E4\u05D4");
+                    final String base = n;
+                    String[] r = new String[RADII.length];
+                    for (int i = 0; i < RADII.length; i++) r[i] = T.t("\u05D1\u05E8\u05D3\u05D9\u05D5\u05E1 ") + (RADII[i] >= 1000 ? RADII[i] / 1000 + T.t(" \u05E7\"\u05DE") : RADII[i] + T.t(" \u05DE\u05D8\u05E8"));
+                    new AlertDialog.Builder(a).setTitle("\uD83D\uDCCD " + base).setItems(r, (d2, w2) -> {
+                        for (int i = 0; i < la.length; i++) cb.on(la.length == 1 ? base : base + " " + (i + 1), la[i], lo[i], RADII[w2]);
+                        ensureBackground(a);
+                    }).show();
+                })
+                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null)
+                .show();
+        return true;
     }
 
     /** Android needs "Allow all the time" for reminders while the app is closed. */
