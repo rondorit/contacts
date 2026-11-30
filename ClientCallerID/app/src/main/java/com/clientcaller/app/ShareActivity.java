@@ -85,6 +85,13 @@ public class ShareActivity extends Activity {
             body = fileText;
         }
         text = (subject == null || subject.trim().isEmpty() ? "" : subject.trim() + "\n") + body.toString().trim();
+        // A place shared from Google Maps while a task waits for it: back to the task.
+        if (Geo.pendingG != null && Geo.isMapsText(text)) {
+            Geo.sharedG = text;
+            startActivity(new Intent(this, TasksActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+            finish();
+            return;
+        }
         // WhatsApp "Export chat": only the conversation (last day), client = chat name, subject = latest message.
         WaExport.Parsed wa = WaExport.parse(text);
         if (wa != null) {

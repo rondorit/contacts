@@ -166,6 +166,7 @@ public class TasksActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        Geo.resume(this);
         refresh();
     }
 
