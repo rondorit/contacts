@@ -24,6 +24,14 @@ public class ShareActivity extends Activity {
     private String text;
     /** From a WhatsApp chat export: the chat name (client), its phone, and a subject. */
     private String waName = "", waPhone = "", waTitle = "";
+    private WaExport.Parsed waParsed;
+
+    /** 0 = last message, 1 = last day, 2 = whole chat. */
+    private String pickWa(int k) {
+        if (waParsed == null) return text;
+        String r = k == 0 ? waParsed.last : k == 2 ? waParsed.all : waParsed.body;
+        return r == null || r.isEmpty() ? waParsed.body : r;
+    }
     private EditText search;
     private LinearLayout list;
 
@@ -80,7 +88,8 @@ public class ShareActivity extends Activity {
         // WhatsApp "Export chat": only the conversation (last day), client = chat name, subject = latest message.
         WaExport.Parsed wa = WaExport.parse(text);
         if (wa != null) {
-            if (!wa.body.isEmpty()) text = wa.body;
+            waParsed = wa;
+            if (!wa.body.isEmpty()) text = pickWa(CallLogger.prefs(this).getInt("wa_keep", 0));
             waName = wa.chatName;
             waTitle = wa.title;
             int r = waName.isEmpty() ? -1 : CallPopup.findClientRow(this, waName);
@@ -104,6 +113,40 @@ public class ShareActivity extends Activity {
         LinearLayout preview = Ui.card(this);
         TextView pv = Ui.text(this, text.length() > 600 ? text.substring(0, 600) + "\u2026" : text, 14, Ui.TEXT, false);
         preview.addView(pv);
+        if (waParsed != null) {
+            // What to keep from the WhatsApp chat (remembered for next time).
+            LinearLayout seg = new LinearLayout(this);
+            seg.setBackground(Ui.rounded(0xFF172022, 8, this));
+            seg.setPadding(Ui.dp(this, 3), Ui.dp(this, 3), Ui.dp(this, 3), Ui.dp(this, 3));
+            final String[] opts = {T.t("\u05D4\u05D4\u05D5\u05D3\u05E2\u05D4 \u05D4\u05D0\u05D7\u05E8\u05D5\u05E0\u05D4"), T.t("\u05D4\u05D9\u05D5\u05DD \u05D4\u05D0\u05D7\u05E8\u05D5\u05DF"), T.t("\u05DB\u05DC \u05D4\u05E9\u05D9\u05D7\u05D4")};
+            final TextView[] segs = new TextView[opts.length];
+            final Runnable[] paint = new Runnable[1];
+            paint[0] = () -> {
+                int k = CallLogger.prefs(this).getInt("wa_keep", 0);
+                for (int i = 0; i < segs.length; i++) {
+                    segs[i].setTextColor(i == k ? Theme.ON_MINT : Theme.TEXT_PRIMARY);
+                    segs[i].setBackground(i == k ? Ui.rounded(Theme.MINT, 6, this) : null);
+                }
+            };
+            for (int i = 0; i < opts.length; i++) {
+                final int k = i;
+                TextView b = Ui.text(this, opts[i], 13, Theme.TEXT_PRIMARY, true);
+                b.setGravity(android.view.Gravity.CENTER);
+                b.setPadding(0, Ui.dp(this, 7), 0, Ui.dp(this, 7));
+                b.setOnClickListener(v -> {
+                    CallLogger.prefs(this).edit().putInt("wa_keep", k).apply();
+                    text = pickWa(k);
+                    pv.setText(text.length() > 600 ? text.substring(0, 600) + "\u2026" : text);
+                    paint[0].run();
+                });
+                segs[i] = b;
+                seg.addView(b, new LinearLayout.LayoutParams(0, -2, 1f));
+            }
+            paint[0].run();
+            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, -2);
+            slp.setMargins(0, Ui.dp(this, 6), 0, Ui.dp(this, 6));
+            box.addView(seg, slp);
+        }
         box.addView(preview, Ui.cardParams(this));
 
         box.addView(Ui.rowCard(this, T.t("\uD83D\uDCDD  \u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05E2\u05DD \u05D4\u05D8\u05E7\u05E1\u05D8"), T.t("\u05D4\u05D8\u05E7\u05E1\u05D8 \u05D9\u05D9\u05DB\u05E0\u05E1 \u05DC\u05EA\u05D9\u05D0\u05D5\u05E8 \u05D4\u05EA\u05E7\u05DC\u05D4"), "", 0, v -> {

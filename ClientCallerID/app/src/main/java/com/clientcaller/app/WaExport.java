@@ -15,6 +15,8 @@ final class WaExport {
 
     static final class Parsed {
         String chatName = "", title = "", body = "";
+        /** Only the latest message (from the other side) / the whole cleaned chat. */
+        String last = "", all = "";
     }
 
     // "16/11/2026, 08:20 - Name: text"   /   "[16/11/2026, 08:20:11] Name: text"   (also 12h with AM/PM)
@@ -30,6 +32,11 @@ final class WaExport {
 
     private static final class Msg {
         String date, time, sender, text;
+    }
+
+    private static String fmt(Msg x) {
+        String d = x.date.length() >= 5 ? x.date.substring(0, x.date.lastIndexOf(x.date.contains("/") ? '/' : '.')) : x.date;
+        return d + " " + x.time + "  " + x.sender + ":\n" + x.text;
     }
 
     /** Null when the text is not a WhatsApp export. */
@@ -89,6 +96,10 @@ final class WaExport {
             sb.append(d).append(' ').append(x.time).append("  ").append(x.sender).append(":\n").append(x.text).append("\n\n");
         }
         p.body = sb.toString().trim();
+        StringBuilder ab = new StringBuilder();
+        for (Msg x : clean) ab.append(fmt(x)).append("\n\n");
+        p.all = ab.toString().trim();
+        if (p.all.length() > 20000) p.all = "\u2026\n" + p.all.substring(p.all.length() - 20000);
 
         // Subject: the latest message from the other side (the chat name), its first real line.
         Msg pick = null;
@@ -97,6 +108,7 @@ final class WaExport {
             if (chat.isEmpty() || x.sender.equals(chat)) pick = x;
         }
         if (pick == null) pick = clean.get(clean.size() - 1);
+        p.last = fmt(pick);
         for (String l : pick.text.split("\n")) {
             String s = l.trim();
             // skip greetings ("\u05D4\u05D9\u05D9 \u05E8\u05D5\u05E0\u05D9 \u05D1\u05D5\u05E7\u05E8 \u05D0\u05D5\u05E8", "\u05E9\u05DC\u05D5\u05DD")
