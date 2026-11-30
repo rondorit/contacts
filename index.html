@@ -119,12 +119,14 @@ const STATUS = { "Open": ["פתוחה", "var(--blue)"], "In progress": ["בטי�
 const PRIO = { "Low": "נמוכה", "Normal": "רגילה", "High": "גבוהה", "Urgent": "דחופה" };
 const fmt = ms => ms ? new Date(ms).toLocaleString("he-IL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
 
-let projects = [], orgMods = {};
+let projects = [], orgMods = {}, orgOwner = "";
+const isOwner = () => !!me && orgOwner === me.uid;   // super user: above the managers
 // Modules the manager opens per role ("role_admin" / "role_tech") and per member ("u_<uid>", wins over the role).
 const MODS = [["tickets", "🎫 קריאות שירות"], ["tasks", "✅ משימות"], ["projects", "📐 פרויקטים וגאנט"], ["quotes", "💰 הצעות מחיר ומחירון"],
   ["maint", "🔧 תחזוקה, ציוד והשאלות"], ["reports", "📊 דוחות, נתונים ומפת צוות"]];
 const TAB_MOD = { tickets: "tickets", tasks: "tasks", projects: "projects", dash: "reports" };
 function modOn(k) {
+  if (isOwner()) return true;
   const u = orgMods["u_" + (me ? me.uid : "")];
   if (u && k in u) return u[k] !== false;
   const r = orgMods["role_" + role];
@@ -228,7 +230,7 @@ function listen() {
   const kq = isAdmin() ? col("tasks") : query(col("tasks"), where("assigneeUid", "==", me.uid));
   unsub.push(onSnapshot(tq, s => { tickets = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, e => toast("שגיאה בקריאות: " + e.code)));
   unsub.push(onSnapshot(kq, s => { tasks = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, e => toast("שגיאה במשימות: " + e.code)));
-  unsub.push(onSnapshot(doc(db, "orgs", ORG), d => { orgMods = (d.data() || {}).modules || {}; render(); }, () => {}));
+  unsub.push(onSnapshot(doc(db, "orgs", ORG), d => { orgMods = (d.data() || {}).modules || {}; orgOwner = (d.data() || {}).owner || ""; render(); }, () => {}));
   unsub.push(onSnapshot(col("projects"), s => {
     projects = s.docs.map(d => ({ ...d.data(), id: d.id })).filter(p => !p.deleted);
     PM.setProjects(projects);
@@ -378,11 +380,11 @@ function pushBox() {
 
 function renderMe() {
   $("main").innerHTML = pushBox() + `<div class="field"><b>מחובר</b>${esc(myName())}<br>${esc(me.email)}</div>
-    <div class="field"><b>תפקיד</b>${isAdmin() ? "מנהל – רואה את כל הקריאות והמשימות" : "טכנאי – רואה מה ששויך אליך"}</div>
-    <div class="field"><b>צוות</b>${users.map(u => `${u.role === "admin" ? "⭐" : "👷"} ${esc(u.name)}`).join("<br>")}</div>
+    <div class="field"><b>תפקיד</b>${isOwner() ? "👑 מנהל-על – כל ההרשאות, מעל המנהלים" : isAdmin() ? "מנהל – רואה את כל הקריאות והמשימות" : "טכנאי – רואה מה ששויך אליך"}</div>
+    <div class="field"><b>צוות</b>${users.map(u => `${u.uid === orgOwner ? "👑" : u.role === "admin" ? "⭐" : "👷"} ${esc(u.name)}${u.uid === orgOwner ? ' <span class="sub">מנהל-על</span>' : ""}`).join("<br>")}</div>
     ${isAdmin() ? `<div class="field"><b>➕ הזמנת איש צוות</b>
       <input id="iname" placeholder="שם" style="margin-top:6px"><input id="imail" type="email" placeholder="כתובת Gmail" style="margin-top:6px">
-      <label class="check"><input type="checkbox" id="iadm"> מנהל</label><button class="btn small" id="inv">שלח הזמנה</button>
+      ${isOwner() ? `<label class="check"><input type="checkbox" id="iadm"> מנהל</label>` : ""}<button class="btn small" id="inv">שלח הזמנה</button>
       <div id="pend" class="sub" style="margin-top:8px"></div></div>` : ""}
     ${isAdmin() ? modsBox() : ""}
     <div class="field"><b>📍 שיתוף מיקום עם המנהל</b>${watchId !== null ? "פועל – כל עוד האפליקציה פתוחה" : "כבוי"}
@@ -414,7 +416,7 @@ function renderMe() {
     if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(e)) { toast("כתובת לא תקינה"); return; }
     if (/@(gmai|gmial|gamil|gnail)\./.test(e) || e.endsWith("@gmail.co")) { toast("נראה שיש טעות בכתובת (gmail.com?)"); return; }
     try {
-      await setDoc(doc(db, "invites", e), { name: n, role: $("iadm").checked ? "admin" : "tech", orgId: ORG, orgName, by: me.email, created: serverTimestamp() });
+      await setDoc(doc(db, "invites", e), { name: n, role: $("iadm") && $("iadm").checked ? "admin" : "tech", orgId: ORG, orgName, by: me.email, created: serverTimestamp() });
       const msg = `היי ${n}, הוזמנת לצוות של ${orgName} באפליקציה On IT.\nכניסה עם Google: ${e}\n\n🍎 אייפון / מחשב: https://rondorit.github.io/contacts\n📱 אנדרואיד: https://github.com/rondorit/contacts/releases/tag/preview`;
       if (navigator.share) navigator.share({ text: msg }).catch(() => {}); else { await navigator.clipboard.writeText(msg); toast("ההודעה הועתקה – הדבק בוואטסאפ"); }
       renderMe();
@@ -424,12 +426,14 @@ function renderMe() {
 
 function modsBox() {
   const chk = (who, k) => { const r = orgMods[who]; return !r || r[k] !== false ? "checked" : ""; };
-  let h = `<div class="field"><b>🧩 מודולים והרשאות</b><div class="sub">מה פתוח לכל תפקיד. הגדרה לאיש צוות גוברת על התפקיד. חל על האפליקציה ועל אפליקציית הרשת.</div>
+  const own = isOwner();
+  let h = `<div class="field"><b>🧩 מודולים והרשאות</b><div class="sub">מה פתוח לכל תפקיד. הגדרה לאיש צוות גוברת על התפקיד. חל על האפליקציה ועל אפליקציית הרשת.
+    ${own ? "👑 כמנהל-על יש לך הכל, ואתה קובע גם למנהלים." : "את הרשאות המנהלים קובע מנהל-העל."}</div>
     <table style="width:100%;border-collapse:collapse;margin-top:6px;font-size:14px"><tr><th style="text-align:right"></th><th>👔 מנהלים</th><th>🛠️ טכנאים</th></tr>`;
-  MODS.forEach(([k, n]) => { h += `<tr><td style="padding:5px 0">${n}</td><td style="text-align:center"><input type="checkbox" style="width:auto" data-mod="role_admin|${k}" ${chk("role_admin", k)}></td>
+  MODS.forEach(([k, n]) => { h += `<tr><td style="padding:5px 0">${n}</td><td style="text-align:center"><input type="checkbox" style="width:auto" data-mod="role_admin|${k}" ${chk("role_admin", k)} ${own ? "" : "disabled"}></td>
     <td style="text-align:center"><input type="checkbox" style="width:auto" data-mod="role_tech|${k}" ${chk("role_tech", k)}></td></tr>`; });
   h += `</table>`;
-  users.forEach(u => {
+  users.filter(u => u.uid !== orgOwner && u.uid !== me.uid && (own || u.role !== "admin")).forEach(u => {
     const o = orgMods["u_" + u.uid] || {}, n = Object.keys(o).length;
     h += `<details style="margin-top:8px"><summary>${u.role === "admin" ? "⭐" : "👷"} ${esc(u.name || u.email)}${n ? ` <span class="sub">(${n} חריגים)</span>` : ""}</summary>`;
     MODS.forEach(([k, nm]) => {
