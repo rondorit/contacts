@@ -63,13 +63,13 @@
         android:visibility="gone">
         <TextView
             android:id="@+id/wt_done0"
-            android:layout_width="30dp"
-            android:layout_height="30dp"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
             android:background="@drawable/widget_check"
             android:gravity="center"
             android:text="✓"
             android:textColor="#3FB68B"
-            android:textSize="16sp"
+            android:textSize="22sp"
             android:textStyle="bold" />
         <LinearLayout
             android:id="@+id/wt_open0"
@@ -107,13 +107,13 @@
         android:visibility="gone">
         <TextView
             android:id="@+id/wt_done1"
-            android:layout_width="30dp"
-            android:layout_height="30dp"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
             android:background="@drawable/widget_check"
             android:gravity="center"
             android:text="✓"
             android:textColor="#3FB68B"
-            android:textSize="16sp"
+            android:textSize="22sp"
             android:textStyle="bold" />
         <LinearLayout
             android:id="@+id/wt_open1"
@@ -151,13 +151,13 @@
         android:visibility="gone">
         <TextView
             android:id="@+id/wt_done2"
-            android:layout_width="30dp"
-            android:layout_height="30dp"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
             android:background="@drawable/widget_check"
             android:gravity="center"
             android:text="✓"
             android:textColor="#3FB68B"
-            android:textSize="16sp"
+            android:textSize="22sp"
             android:textStyle="bold" />
         <LinearLayout
             android:id="@+id/wt_open2"
@@ -195,13 +195,13 @@
         android:visibility="gone">
         <TextView
             android:id="@+id/wt_done3"
-            android:layout_width="30dp"
-            android:layout_height="30dp"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
             android:background="@drawable/widget_check"
             android:gravity="center"
             android:text="✓"
             android:textColor="#3FB68B"
-            android:textSize="16sp"
+            android:textSize="22sp"
             android:textStyle="bold" />
         <LinearLayout
             android:id="@+id/wt_open3"
@@ -239,13 +239,13 @@
         android:visibility="gone">
         <TextView
             android:id="@+id/wt_done4"
-            android:layout_width="30dp"
-            android:layout_height="30dp"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
             android:background="@drawable/widget_check"
             android:gravity="center"
             android:text="✓"
             android:textColor="#3FB68B"
-            android:textSize="16sp"
+            android:textSize="22sp"
             android:textStyle="bold" />
         <LinearLayout
             android:id="@+id/wt_open4"
