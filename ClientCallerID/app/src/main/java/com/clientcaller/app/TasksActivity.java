@@ -695,31 +695,10 @@ public class TasksActivity extends Activity {
         lay.addView(phR);
         phTv.setOnClickListener(v -> { if (t.id > 0) showPhotos(t); });
 
-        // ---- files for the contact (PDF, Word, Excel...): sent with the WhatsApp / e-mail buttons
-        final TextView fTv = Ui.text(this, "", 13, Ui.MUTED, true);
-        fTv.setPadding(0, Ui.dp(this, 10), 0, 0);
-        final Runnable fCount = () -> {
-            List<java.io.File> fs = TaskFiles.list(this, phPre);
-            StringBuilder sb = new StringBuilder(T.t("\uD83D\uDCCE \u05E7\u05D1\u05E6\u05D9\u05DD \u05DC\u05D0\u05D9\u05E9 \u05D4\u05E7\u05E9\u05E8: ") + fs.size());
-            for (int i = 0; i < fs.size() && i < 3; i++) sb.append("\n   \uD83D\uDCC4 ").append(TaskFiles.shownName(fs.get(i)));
-            if (fs.size() > 3) sb.append("\n   \u2026");
-            fTv.setText(sb.toString());
-        };
-        fCount.run();
-        lay.addView(fTv);
-        Button fAdd = new Button(this);
-        fAdd.setAllCaps(false);
-        fAdd.setTextSize(13);
-        fAdd.setText(T.t("\uD83D\uDCCE \u05E6\u05E8\u05E3 \u05E7\u05D5\u05D1\u05E5"));
-        fAdd.setOnClickListener(v -> {
-            photoChanged = () -> { phCount.run(); fCount.run(); };
-            TaskFiles.pick(this, phPre);
-        });
-        lay.addView(fAdd);
-        fTv.setOnClickListener(v -> {
-            photoChanged = () -> { phCount.run(); fCount.run(); };
-            TaskFiles.manage(this, phPre, fCount);
-        });
+        // ---- more contacts + files to send them (same files as the main contact's WhatsApp / e-mail)
+        ExtraContacts.section(this, lay, phPre, () -> phPre,
+                () -> new String[]{title.getText().toString().trim(),
+                        title.getText().toString().trim() + (notes.getText().toString().trim().isEmpty() ? "" : "\n" + notes.getText().toString().trim())});
 
         final String[] who = {t.assignee};
         final TextView whoTv = link(lay, who[0].isEmpty() ? T.t("\uD83D\uDC77 \u05E9\u05D9\u05D5\u05DA \u05DC\u05D0\u05D9\u05E9 \u05E6\u05D5\u05D5\u05EA \u25BE") : "\uD83D\uDC77 " + who[0] + " \u25BE");
@@ -759,7 +738,7 @@ public class TasksActivity extends Activity {
                     boolean newAssignee = !who[0].isEmpty() && !who[0].equals(t.assignee);
                     t.assignee = who[0];
                     Tasks.save(this, t);
-                    if (phPre.startsWith("kx")) { Media.rename(this, phPre, "k" + t.id); TaskFiles.rename(this, phPre, "k" + t.id); }
+                    if (phPre.startsWith("kx")) { Media.rename(this, phPre, "k" + t.id); ExtraContacts.rename(this, phPre, "k" + t.id); }
                     refresh();
                     if (newAssignee) askSend(t);
                 })
@@ -767,7 +746,7 @@ public class TasksActivity extends Activity {
         if (t.id > 0) b.setNeutralButton(T.t("\u05E2\u05D5\u05D3\u2026"), (d, w) -> more(t));
         b.setOnDismissListener(d -> {
             photoChanged = null;
-            if (phPre.startsWith("kx")) { Media.deleteAll(this, phPre); TaskFiles.deleteAll(this, phPre); }   // closed without saving
+            if (phPre.startsWith("kx")) { Media.deleteAll(this, phPre); ExtraContacts.deleteAll(this, phPre); }   // closed without saving
         });
         b.show();
     }
@@ -969,6 +948,7 @@ public class TasksActivity extends Activity {
         super.onActivityResult(req, res, data);
         if (TaskFiles.onResult(this, req, res, data)) {
             if (photoChanged != null) photoChanged.run();
+            if (ExtraContacts.pending != null) ExtraContacts.pending.run();
             return;
         }
         if (req == REQ_CONTACT) {
@@ -1093,7 +1073,7 @@ public class TasksActivity extends Activity {
             } else if (w == 4) {
                 if (!t.phone.isEmpty()) startActivity(new Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:" + t.phone)));
             } else {
-                Auth.confirm(this, T.t("\u05DE\u05D7\u05D9\u05E7\u05EA \u05D4\u05DE\u05E9\u05D9\u05DE\u05D4"), () -> { Tasks.delete(this, t.id); TaskFiles.deleteAll(this, "k" + t.id); refresh(); });
+                Auth.confirm(this, T.t("\u05DE\u05D7\u05D9\u05E7\u05EA \u05D4\u05DE\u05E9\u05D9\u05DE\u05D4"), () -> { Tasks.delete(this, t.id); ExtraContacts.deleteAll(this, "k" + t.id); refresh(); });
             }
         }).show();
     }

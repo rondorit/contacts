@@ -181,6 +181,19 @@ final class Media {
     }
 
     /** Scales the picture down to MAX px, fixes the rotation and saves it as JPEG. */
+    /** Images shared from another app (screenshot, gallery): saved under the prefix; returns how many. */
+    static int storeShared(Context c, List<Uri> uris, String prefix) {
+        int added = 0;
+        for (Uri u : uris) {
+            try {
+                if (store(c, u, null, prefix)) added++;
+            } catch (Exception ignored) { }
+        }
+        if (added > 0 && prefix.startsWith("t"))
+            TicketDb.get(c).addNote(Long.parseLong(prefix.substring(1)), "\uD83D\uDCF7 " + T.t("\u05E0\u05D5\u05E1\u05E4\u05D5 ") + added + T.t(" \u05EA\u05DE\u05D5\u05E0\u05D5\u05EA (\u05E9\u05D9\u05EA\u05D5\u05E3)"));
+        return added;
+    }
+
     private static boolean store(Context c, Uri u, File raw, String tid) throws Exception {
         BitmapFactory.Options o = new BitmapFactory.Options();
         o.inJustDecodeBounds = true;

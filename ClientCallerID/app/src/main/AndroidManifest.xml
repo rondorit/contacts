@@ -81,6 +81,8 @@
                 <!-- WhatsApp "Export chat" (newer versions send a .zip) -->
                 <data android:mimeType="application/zip" />
                 <data android:mimeType="application/x-zip-compressed" />
+                <!-- Screenshots and photos -->
+                <data android:mimeType="image/*" />
             </intent-filter>
             <intent-filter>
                 <!-- WhatsApp "Export chat" can send the chat as several files -->
@@ -90,6 +92,7 @@
                 <data android:mimeType="application/zip" />
                 <data android:mimeType="application/x-zip-compressed" />
                 <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="image/*" />
             </intent-filter>
         </activity>
 

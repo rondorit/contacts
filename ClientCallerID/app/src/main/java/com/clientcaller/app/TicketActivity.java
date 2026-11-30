@@ -240,6 +240,13 @@ public class TicketActivity extends Activity {
         LinearLayout vnRow = row(box);
         rowButton(vnRow, T.t("\uD83C\uDFA4 \u05D4\u05DB\u05EA\u05D1\u05D4 \u05DC\u05D4\u05E2\u05E8\u05D4"), v -> dictate(eNote));
         eNote.setMinLines(2);
+        // More contacts on this ticket + files to send them.
+        ExtraContacts.section(this, box, t.id > 0 ? "t" + t.id : null,
+                () -> { readForm(); return persist() ? "t" + t.id : null; },
+                () -> new String[]{T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 #") + t.id + (t.title.isEmpty() ? "" : " \u2013 " + t.title),
+                        T.t("\u05DC\u05D2\u05D1\u05D9 \u05E7\u05E8\u05D9\u05D0\u05D4 #") + t.id + (t.title.isEmpty() ? "" : " \u2013 " + t.title)
+                                + (t.clientName.isEmpty() ? "" : "\n" + T.t("\u05DC\u05E7\u05D5\u05D7: ") + t.clientName)
+                                + (t.description.isEmpty() ? "" : "\n" + t.description)});
         LinearLayout askRow = row(box);
         rowButton(askRow, "\u2753 " + T.t("\u05E9\u05D0\u05DC\u05D4 \u05DC\u05D0\u05D9\u05E9 \u05E7\u05E9\u05E8 \u05E0\u05D5\u05E1\u05E3 (\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4)"), v -> {
             readForm();
@@ -883,6 +890,10 @@ public class TicketActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (TaskFiles.onResult(this, requestCode, resultCode, data)) {
+            if (ExtraContacts.pending != null) ExtraContacts.pending.run();
+            return;
+        }
         if (requestCode == REQ_VOICE && resultCode == RESULT_OK && data != null && voiceTarget != null) {
             java.util.ArrayList<String> r = data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
             if (r == null || r.isEmpty()) return;

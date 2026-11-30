@@ -29,6 +29,11 @@ public class ShareActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         Intent in = getIntent();
+        // Screenshot / photo shared: attach it to a ticket or a task.
+        if (in.getType() != null && in.getType().startsWith("image/")) {
+            imageShare(in);
+            return;
+        }
         CharSequence body = in.getCharSequenceExtra(Intent.EXTRA_TEXT);
         String subject = in.getStringExtra(Intent.EXTRA_SUBJECT);
         // A shared file wins over the text that comes with it: WhatsApp "Export chat" sends the chat as a file
@@ -143,6 +148,80 @@ public class ShareActivity extends Activity {
     }
 
     /** Text of a shared .txt or .docx file; null if it can't be read as text. */
+    // ------------------------------------------------------------------ images (screenshots)
+
+    private void imageShare(Intent in) {
+        final java.util.List<android.net.Uri> uris = new java.util.ArrayList<>();
+        if (Intent.ACTION_SEND_MULTIPLE.equals(in.getAction())) {
+            java.util.ArrayList<android.net.Uri> all = in.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+            if (all != null) uris.addAll(all);
+        } else {
+            android.net.Uri u = in.getParcelableExtra(Intent.EXTRA_STREAM);
+            if (u != null) uris.add(u);
+        }
+        if (uris.isEmpty()) { finish(); return; }
+        final String n = uris.size() == 1 ? T.t("\u05D4\u05EA\u05DE\u05D5\u05E0\u05D4") : uris.size() + " " + T.t("\u05EA\u05DE\u05D5\u05E0\u05D5\u05EA");
+        String[] items = {"\uD83C\uDFAB " + T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 \u05E7\u05D9\u05D9\u05DE\u05EA"), "\uD83D\uDCDD " + T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4"), "\u2705 " + T.t("\u05DE\u05E9\u05D9\u05DE\u05D4 \u05D7\u05D3\u05E9\u05D4"), "\uD83D\uDCCC " + T.t("\u05DE\u05E9\u05D9\u05DE\u05D4 \u05E7\u05D9\u05D9\u05DE\u05EA")};
+        new AlertDialog.Builder(this)
+                .setTitle("\uD83D\uDCF7 " + T.t("\u05DC\u05D0\u05DF \u05DC\u05E6\u05E8\u05E3 \u05D0\u05EA ") + n + "?")
+                .setItems(items, (d, w) -> {
+                    if (w == 0) pickTicket(uris);
+                    else if (w == 1) {
+                        TicketDb.Ticket k = new TicketDb.Ticket();
+                        k.title = T.t("\uD83D\uDCF7 \u05DE\u05E6\u05D9\u05DC\u05D5\u05DD \u05DE\u05E1\u05DA");
+                        TicketDb.get(this).save(k);
+                        Media.storeShared(this, uris, "t" + k.id);
+                        startActivity(new Intent(this, TicketActivity.class).putExtra(TicketActivity.EXTRA_TICKET, k.id));
+                        finish();
+                    } else if (w == 2) {
+                        Tasks.Task t = new Tasks.Task();
+                        t.title = T.t("\uD83D\uDCF7 \u05DE\u05E6\u05D9\u05DC\u05D5\u05DD \u05DE\u05E1\u05DA");
+                        Tasks.save(this, t);
+                        Media.storeShared(this, uris, "k" + t.id);
+                        startActivity(new Intent(this, TasksActivity.class).putExtra(Tasks.EXTRA_ID, t.id));
+                        finish();
+                    } else pickTask(uris);
+                })
+                .setOnCancelListener(d -> finish())
+                .show();
+    }
+
+    private void pickTicket(final java.util.List<android.net.Uri> uris) {
+        final java.util.List<TicketDb.Ticket> open = new java.util.ArrayList<>();
+        for (TicketDb.Ticket t : TicketDb.get(this).all()) if (t.isOpen()) open.add(t);
+        java.util.Collections.sort(open, (a, b) -> Long.compare(b.updated, a.updated));
+        if (open.isEmpty()) { Toast.makeText(this, T.t("\u05D0\u05D9\u05DF \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05E4\u05EA\u05D5\u05D7\u05D5\u05EA"), Toast.LENGTH_SHORT).show(); finish(); return; }
+        String[] items = new String[open.size()];
+        for (int i = 0; i < open.size(); i++) {
+            TicketDb.Ticket t = open.get(i);
+            items[i] = "#" + t.id + "  " + t.title + (t.clientName.isEmpty() ? "" : "  \u2022  " + t.clientName);
+        }
+        new AlertDialog.Builder(this).setTitle("\uD83C\uDFAB " + T.t("\u05DC\u05D0\u05D9\u05D6\u05D5 \u05E7\u05E8\u05D9\u05D0\u05D4?")).setItems(items, (d, w) -> {
+            TicketDb.Ticket t = open.get(w);
+            int added = Media.storeShared(this, uris, "t" + t.id);
+            Toast.makeText(this, "\uD83D\uDCF7 " + added + " \u2192 #" + t.id, Toast.LENGTH_SHORT).show();
+            startActivity(new Intent(this, TicketActivity.class).putExtra(TicketActivity.EXTRA_TICKET, t.id));
+            finish();
+        }).setOnCancelListener(d -> finish()).show();
+    }
+
+    private void pickTask(final java.util.List<android.net.Uri> uris) {
+        final java.util.List<Tasks.Task> open = new java.util.ArrayList<>();
+        for (Tasks.Task k : Tasks.all(this)) if (!k.isDone()) open.add(k);
+        if (open.isEmpty()) { Toast.makeText(this, T.t("\u05D0\u05D9\u05DF \u05DE\u05E9\u05D9\u05DE\u05D5\u05EA \u05E4\u05EA\u05D5\u05D7\u05D5\u05EA"), Toast.LENGTH_SHORT).show(); finish(); return; }
+        String[] items = new String[open.size()];
+        for (int i = 0; i < open.size(); i++) {
+            Tasks.Task k = open.get(i);
+            items[i] = k.title + (k.client.isEmpty() ? "" : "  \u2022  " + k.client);
+        }
+        new AlertDialog.Builder(this).setTitle("\uD83D\uDCCC " + T.t("\u05DC\u05D0\u05D9\u05D6\u05D5 \u05DE\u05E9\u05D9\u05DE\u05D4 \u05DC\u05E6\u05E8\u05E3?")).setItems(items, (d, w) -> {
+            Tasks.Task k = open.get(w);
+            int added = Media.storeShared(this, uris, "k" + k.id);
+            Toast.makeText(this, "\uD83D\uDCF7 " + added + " \u2192 " + k.title, Toast.LENGTH_SHORT).show();
+            finish();
+        }).setOnCancelListener(d -> finish()).show();
+    }
+
     /** Text of the shared file(s): the chat .txt of a WhatsApp export, a .txt / .docx; media skipped. Long chats keep the end. */
     private String sharedFileText(Intent in) {
         java.util.List<android.net.Uri> uris = new java.util.ArrayList<>();
