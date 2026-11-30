@@ -103,10 +103,12 @@ final class Triggers {
             // Networks around now (from the phone's last Wi-Fi scan)
             for (String n : visibleSsids(a)) if (!nets.contains(n)) { nets.add(n); items.add("\uD83D\uDCE1 " + n); }
         }
+        items.add("\uD83D\uDCCB " + T.t("\u05DE\u05E0\u05EA\u05D5\u05E0\u05D9 \u05D4\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA (\u05E2\u05DE\u05D5\u05D3\u05D4 \u05D1\u05D0\u05E7\u05E1\u05DC)\u2026"));
         items.add("\u270F\uFE0F " + T.t("\u05D4\u05E7\u05DC\u05D3 \u05E9\u05DD \u05E8\u05E9\u05EA\u2026"));
         new AlertDialog.Builder(a).setTitle("\uD83D\uDCF6 " + T.t("\u05D0\u05D9\u05D6\u05D5 \u05E8\u05E9\u05EA?"))
                 .setItems(items.toArray(new String[0]), (d, w) -> {
                     if (w < nets.size()) set(a, kind + "|" + dir + "|" + nets.get(w), done);
+                    else if (w == nets.size()) fromData(a, false, n -> set(a, kind + "|" + dir + "|" + n, done));
                     else typeName(a, T.t("\u05E9\u05DD \u05D4\u05E8\u05E9\u05EA (SSID)"), n -> set(a, kind + "|" + dir + "|" + n, done));
                 }).show();
     }
@@ -135,6 +137,102 @@ final class Triggers {
                     })
                     .setNegativeButton(T.t("\u05D0\u05D7\u05E8 \u05DB\u05DA"), null)
                     .show();
+        }
+    }
+
+    // ------------------------------------------------------------------ network name from the client data (Excel column)
+
+    private static final String K_COL = "trig_ssid_col";
+
+    /** Network names from a column of the client list (the column is chosen once and remembered). */
+    private static void fromData(final Activity a, boolean change, final Typed got) {
+        final ClientStore st = Data.get(a);
+        if (st.headers.isEmpty() || st.rows.isEmpty()) {
+            Toast.makeText(a, T.t("\u05D0\u05D9\u05DF \u05E0\u05EA\u05D5\u05E0\u05D9 \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA"), Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String col = CallLogger.prefs(a).getString(K_COL, "");
+        int ci = st.headers.indexOf(col);
+        if (change || ci < 0) {
+            chooseColumn(a, st, () -> fromData(a, false, got));
+            return;
+        }
+        // value(s) in the column \u2192 "network  \u2022  client"
+        final List<String> ssids = new ArrayList<>();
+        final List<String> labels = new ArrayList<>();
+        for (int r = 0; r < st.rows.size(); r++) {
+            List<String> row = st.rows.get(r);
+            String v = ci < row.size() && row.get(ci) != null ? row.get(ci).trim() : "";
+            if (v.isEmpty()) continue;
+            String who = st.name(r) == null ? "" : st.name(r).trim();
+            for (String one : v.split("\\s*[,;/\\n]\\s*")) {
+                if (one.isEmpty()) continue;
+                ssids.add(one);
+                labels.add(one + (who.isEmpty() ? "" : "   \u2022  " + who));
+            }
+        }
+        LinearLayoutHolder h = new LinearLayoutHolder(a);
+        final android.widget.ArrayAdapter<String> ad = new android.widget.ArrayAdapter<>(a, android.R.layout.simple_list_item_1, new ArrayList<>(labels));
+        h.list.setAdapter(ad);
+        h.search.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence x, int s1, int b, int c) { }
+            public void onTextChanged(CharSequence x, int s1, int b, int c) { }
+            public void afterTextChanged(android.text.Editable e) {
+                String q = e.toString().trim().toLowerCase(java.util.Locale.ROOT);
+                ad.clear();
+                for (String l : labels) if (q.isEmpty() || l.toLowerCase(java.util.Locale.ROOT).contains(q)) ad.add(l);
+            }
+        });
+        final AlertDialog dlg = new AlertDialog.Builder(a)
+                .setTitle("\uD83D\uDCCB " + T.t("\u05E8\u05E9\u05EA \u05DE\u05D4\u05E2\u05DE\u05D5\u05D3\u05D4: ") + col)
+                .setView(h.root)
+                .setNeutralButton("\uD83D\uDD04 " + T.t("\u05D4\u05D7\u05DC\u05E3 \u05E2\u05DE\u05D5\u05D3\u05D4"), (d, w) -> fromData(a, true, got))
+                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null)
+                .create();
+        h.list.setOnItemClickListener((p, v, pos, id) -> {
+            String l = ad.getItem(pos);
+            int i = labels.indexOf(l);
+            if (i >= 0) got.got(ssids.get(i));
+            dlg.dismiss();
+        });
+        if (labels.isEmpty()) Toast.makeText(a, T.t("\u05D4\u05E2\u05DE\u05D5\u05D3\u05D4 \u05E8\u05D9\u05E7\u05D4 \u2013 \u05D0\u05E4\u05E9\u05E8 \u05DC\u05D4\u05D7\u05DC\u05D9\u05E3 \u05E2\u05DE\u05D5\u05D3\u05D4"), Toast.LENGTH_LONG).show();
+        dlg.show();
+    }
+
+    private static void chooseColumn(final Activity a, final ClientStore st, final Runnable then) {
+        final String[] hs = st.headers.toArray(new String[0]);
+        int guess = -1;
+        for (int i = 0; i < hs.length && guess < 0; i++) {
+            String x = hs[i].toLowerCase(java.util.Locale.ROOT);
+            if (x.contains("wifi") || x.contains("wi-fi") || x.contains("ssid") || x.contains("\u05D5\u05D5\u05D9") || x.contains("\u05E8\u05E9\u05EA")) guess = i;
+        }
+        new AlertDialog.Builder(a)
+                .setTitle("\uD83D\uDCCB " + T.t("\u05D1\u05D0\u05D9\u05D6\u05D5 \u05E2\u05DE\u05D5\u05D3\u05D4 \u05E9\u05DE\u05D5\u05EA \u05D4\u05E8\u05E9\u05EA\u05D5\u05EA?"))
+                .setSingleChoiceItems(hs, guess, (d, w) -> {
+                    CallLogger.prefs(a).edit().putString(K_COL, hs[w]).apply();
+                    d.dismiss();
+                    then.run();
+                })
+                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null)
+                .show();
+    }
+
+    /** A search box above a list, for the dialog. */
+    private static final class LinearLayoutHolder {
+        final android.widget.LinearLayout root;
+        final EditText search;
+        final android.widget.ListView list;
+
+        LinearLayoutHolder(Activity a) {
+            root = new android.widget.LinearLayout(a);
+            root.setOrientation(android.widget.LinearLayout.VERTICAL);
+            root.setPadding(Ui.dp(a, 16), Ui.dp(a, 6), Ui.dp(a, 16), 0);
+            search = new EditText(a);
+            search.setHint("\uD83D\uDD0D " + T.t("\u05D7\u05D9\u05E4\u05D5\u05E9 \u05E8\u05E9\u05EA \u05D0\u05D5 \u05DC\u05E7\u05D5\u05D7"));
+            search.setSingleLine(true);
+            root.addView(search, new android.widget.LinearLayout.LayoutParams(-1, -2));
+            list = new android.widget.ListView(a);
+            root.addView(list, new android.widget.LinearLayout.LayoutParams(-1, Ui.dp(a, 360)));
         }
     }
 
