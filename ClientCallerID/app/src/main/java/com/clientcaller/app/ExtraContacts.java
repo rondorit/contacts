@@ -303,7 +303,8 @@ final class ExtraContacts {
     /** which: 1 WhatsApp, 2 e-mail. */
     static void send(Activity a, int which, P p, String prefix, Msg msg) {
         String[] m = msg.get();
-        String subject = m[0], body = m[1];
+        String subject = MailReplies.tag(m[0], prefix), body = m[1];
+        if (which == 2) MailReplies.sent(a, prefix, p.name, p.email);
         String hello = p.name.isEmpty() ? "" : T.t("\u05E9\u05DC\u05D5\u05DD ") + p.name + (which == 2 ? ",\n\n" : ",\n");
         ArrayList<Uri> files = prefix == null ? new ArrayList<>() : TaskFiles.shareUris(a, prefix);
         try {
@@ -333,6 +334,8 @@ final class ExtraContacts {
         for (P p : list(a, prefix)) if (!p.email.isEmpty()) to.add(p.email);
         if (to.isEmpty()) return;
         String[] m = msg.get();
+        m[0] = MailReplies.tag(m[0], prefix);
+        for (P p : list(a, prefix)) if (!p.email.isEmpty()) MailReplies.sent(a, prefix, p.name, p.email);
         ArrayList<Uri> files = TaskFiles.shareUris(a, prefix);
         Intent s = files.isEmpty() ? new Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:")) : stream(files);
         s.putExtra(Intent.EXTRA_EMAIL, to.toArray(new String[0])).putExtra(Intent.EXTRA_SUBJECT, m[0]).putExtra(Intent.EXTRA_TEXT, m[1]);

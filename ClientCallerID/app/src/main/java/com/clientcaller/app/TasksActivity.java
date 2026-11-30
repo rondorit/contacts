@@ -816,6 +816,11 @@ public class TasksActivity extends Activity {
 
     /** 0 call, 1 WhatsApp, 2 e-mail, about this task. */
     private void contactAction(int which, String name, String phone, String mail, String title, String notes, String filesPrefix) {
+        if (which == 2) {
+            // e-mail: tag the subject so the reply is added to this task
+            title = MailReplies.tag(title, filesPrefix);
+            MailReplies.sent(this, filesPrefix, name, mail);
+        }
         java.util.ArrayList<android.net.Uri> files = which == 0 ? new java.util.ArrayList<>() : TaskFiles.shareUris(this, filesPrefix);
         if (!files.isEmpty()) {
             sendWithFiles(which, name, phone, mail, title, notes, files);

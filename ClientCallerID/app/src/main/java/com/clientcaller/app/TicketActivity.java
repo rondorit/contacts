@@ -660,6 +660,8 @@ public class TicketActivity extends Activity {
 
     /** Opens the email app, and records the email in the ticket and in the client's card. */
     private void sendEmail(String to, String cc, String subject, String text, String follow) {
+        subject = MailReplies.tag(subject, "t:" + t.id);
+        MailReplies.sent(this, "t:" + t.id, t.clientName, to);
         db.addNote(t.id, T.t("\u05E0\u05E9\u05DC\u05D7 \u05DC") + t.provider + T.t(" \u05D1\u05DE\u05D9\u05D9\u05DC") + (cc.isEmpty() ? "" : T.t(" (\u05D4\u05E2\u05EA\u05E7 \u05DC\u05DC\u05E7\u05D5\u05D7: ") + cc + ")") + follow);
         showHistory();
         TicketDb.Sent m = new TicketDb.Sent();

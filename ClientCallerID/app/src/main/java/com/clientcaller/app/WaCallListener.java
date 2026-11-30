@@ -33,6 +33,8 @@ public class WaCallListener extends NotificationListenerService {
                 Notification gn = sbn.getNotification();
                 if ((gn.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return;
                 String r = QuoteApprovals.fromGmail(this, gn);
+                // Not about a quote: maybe a reply to an e-mail sent from a ticket / task.
+                if (r == null) r = MailReplies.fromMail(this, gn);
                 if (r != null) log((pkg.endsWith(".gm") ? "Gmail" : T.t("\u05DE\u05D9\u05D9\u05DC")) + " \u2192 " + r);
                 return;
             }
