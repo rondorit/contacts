@@ -42,6 +42,14 @@ public class ProvidersActivity extends Activity {
         add.setOnClickListener(v -> edit(new TicketDb.Provider()));
         root.addView(add);
 
+        // From the phone's contacts: name, phone and e-mail filled in, then the usual form.
+        Button fromContacts = new Button(this);
+        fromContacts.setAllCaps(false);
+        fromContacts.setTextSize(15);
+        fromContacts.setText("\uD83D\uDCC7 " + T.t("\u05D4\u05D5\u05E1\u05E3 \u05DE\u05D0\u05E0\u05E9\u05D9 \u05D4\u05E7\u05E9\u05E8 \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF"));
+        fromContacts.setOnClickListener(v -> { pName = null; pickContact(); });
+        root.addView(fromContacts);
+
         ListView lv = new ListView(this);
         adapter = new ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, new ArrayList<>()) {
             @Override
@@ -98,6 +106,12 @@ public class ProvidersActivity extends Activity {
         final EditText phone = field(box, T.t("\u05D8\u05DC\u05E4\u05D5\u05DF (\u05DC\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4)"), pr.phone, InputType.TYPE_CLASS_PHONE);
         final EditText email = field(box, T.t("\u05DE\u05D9\u05D9\u05DC"), pr.email,
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        Button fill = new Button(this);
+        fill.setAllCaps(false);
+        fill.setTextSize(14);
+        fill.setText("\uD83D\uDCC7 " + T.t("\u05DE\u05DC\u05D0 \u05DE\u05D0\u05E0\u05E9\u05D9 \u05D4\u05E7\u05E9\u05E8 \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF"));
+        fill.setOnClickListener(v -> { pName = name; pPhone = phone; pMail = email; pickContact(); });
+        box.addView(fill);
         box.setLayoutDirection(T.dir());
 
         AlertDialog.Builder b = new AlertDialog.Builder(this)
@@ -127,6 +141,67 @@ public class ProvidersActivity extends Activity {
                     .show());
         }
         b.show();
+    }
+
+    private static final int REQ_CONTACT = 95;
+    /** Fields of the open form to fill, or null to open a new form from the contact. */
+    private EditText pName, pPhone, pMail;
+
+    private void pickContact() {
+        try {
+            startActivityForResult(new android.content.Intent(android.content.Intent.ACTION_PICK,
+                    android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI), REQ_CONTACT);
+        } catch (Exception e) {
+            android.widget.Toast.makeText(this, T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4 \u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D9\u05EA \u05D0\u05E0\u05E9\u05D9 \u05E7\u05E9\u05E8"), android.widget.Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, android.content.Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != REQ_CONTACT || res != RESULT_OK || data == null || data.getData() == null) return;
+        String nm = "", ph = "", mail = "";
+        try (android.database.Cursor k = getContentResolver().query(data.getData(), new String[]{
+                android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER,
+                android.provider.ContactsContract.CommonDataKinds.Phone.CONTACT_ID}, null, null, null)) {
+            if (k != null && k.moveToFirst()) {
+                nm = k.getString(0) == null ? "" : k.getString(0);
+                ph = k.getString(1) == null ? "" : k.getString(1);
+                mail = contactEmail(k.getLong(2));
+            }
+        } catch (Exception ignored) { }
+        if (nm.isEmpty() && ph.isEmpty()) return;
+        if (pName != null) {
+            pName.setText(nm);
+            pPhone.setText(ph);
+            if (!mail.isEmpty()) pMail.setText(mail);
+            return;
+        }
+        for (TicketDb.Provider ex : TicketDb.get(this).providers()) {
+            if (ex.name.equalsIgnoreCase(nm.trim())) {
+                android.widget.Toast.makeText(this, T.t("\u05DB\u05D1\u05E8 \u05E7\u05D9\u05D9\u05DD \u2013 \u05E4\u05D5\u05EA\u05D7 \u05DC\u05E2\u05E8\u05D9\u05DB\u05D4: ") + ex.name, android.widget.Toast.LENGTH_SHORT).show();
+                if (ex.phone.isEmpty()) ex.phone = ph;
+                if (ex.email.isEmpty()) ex.email = mail;
+                edit(ex);
+                return;
+            }
+        }
+        TicketDb.Provider pr = new TicketDb.Provider();
+        pr.name = nm.trim();
+        pr.phone = ph.trim();
+        pr.email = mail;
+        edit(pr);
+    }
+
+    private String contactEmail(long contactId) {
+        if (checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return "";
+        try (android.database.Cursor k = getContentResolver().query(android.provider.ContactsContract.CommonDataKinds.Email.CONTENT_URI,
+                new String[]{android.provider.ContactsContract.CommonDataKinds.Email.ADDRESS},
+                android.provider.ContactsContract.CommonDataKinds.Email.CONTACT_ID + "=?", new String[]{String.valueOf(contactId)}, null)) {
+            if (k != null && k.moveToFirst() && k.getString(0) != null) return k.getString(0).trim();
+        } catch (Exception ignored) { }
+        return "";
     }
 
     private EditText field(LinearLayout box, String label, String value, int type) {
