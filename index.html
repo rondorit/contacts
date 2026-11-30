@@ -81,6 +81,7 @@
   <div class="tabs" id="tabs" style="display:none">
     <button class="tab on" data-v="tickets">🎫 קריאות</button>
     <button class="tab" data-v="tasks">✅ משימות</button>
+    <button class="tab" data-v="projects">📐 פרויקטים</button>
     <button class="tab" data-v="dash" id="dashTab" style="display:none">📊 לוח ומפה</button>
     <button class="tab" data-v="me">👤 חשבון</button>
   </div>
@@ -91,6 +92,7 @@
 <div class="sheet" id="sheet"><div class="top"><button id="back">→ חזרה</button><b id="sheetTitle"></b></div><div id="sheetBody"></div></div>
 <div class="toast" id="toast"></div>
 
+<script src="pm/projects.js"></script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut }
@@ -117,6 +119,7 @@ const STATUS = { "Open": ["פתוחה", "var(--blue)"], "In progress": ["בטי�
 const PRIO = { "Low": "נמוכה", "Normal": "רגילה", "High": "גבוהה", "Urgent": "דחופה" };
 const fmt = ms => ms ? new Date(ms).toLocaleString("he-IL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
 
+let projects = [];
 let locs = [], lmap = null, llayer = null, watchId = null;
 let me = null, role = "", ORG = "", orgName = "", view = "tickets", tickets = [], tasks = [], users = [], unsub = [], tFilter = "open";
 
@@ -215,6 +218,20 @@ function listen() {
   const kq = isAdmin() ? col("tasks") : query(col("tasks"), where("assigneeUid", "==", me.uid));
   unsub.push(onSnapshot(tq, s => { tickets = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, e => toast("שגיאה בקריאות: " + e.code)));
   unsub.push(onSnapshot(kq, s => { tasks = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, e => toast("שגיאה במשימות: " + e.code)));
+  unsub.push(onSnapshot(col("projects"), s => {
+    projects = s.docs.map(d => ({ ...d.data(), id: d.id })).filter(p => !p.deleted);
+    PM.setProjects(projects);
+  }, e => toast("שגיאה בפרויקטים: " + e.code)));
+  PM.init({
+    save: p => setDoc(dref("projects", p.id), p).catch(e => toast("השמירה נכשלה: " + e.code)),
+    remove: id => setDoc(dref("projects", id), { id, deleted: true, updated: Date.now() }).catch(e => toast("המחיקה נכשלה: " + e.code)),
+    clients: () => [...new Set(tickets.map(t => t.clientName).filter(Boolean))].sort(),
+    tickets: c => { const m = tickets.filter(t => c && (t.clientName || "").trim().toLowerCase() === c.trim().toLowerCase());
+      return (m.length ? m : tickets).map(t => ({ cid: t.id, lid: "", title: t.title || "", status: t.status || "", client: t.clientName || "" })); },
+    openTicket: l => { if (l.cid && tickets.some(t => t.id === l.cid)) openTicket(l.cid); else toast("הקריאה לא זמינה בחשבון הזה"); },
+    users: () => users.map(u => u.name || u.email).filter(Boolean),
+    me: myName()
+  });
   unsub.push(onSnapshot(col("members"), s => { users = s.docs.map(d => ({ uid: d.id, ...d.data() })); render(); }));
   if (isAdmin()) unsub.push(onSnapshot(query(col("locations"), where("active", "==", true)), s => {
     locs = s.docs.map(d => ({ uid: d.id, ...d.data() })); if (view === "dash") drawMap();
@@ -229,7 +246,9 @@ document.querySelectorAll(".tab").forEach(b => b.onclick = () => {
 function render() {
   $("fab").style.display = (view === "tickets" && isAdmin()) || view === "tasks" ? "block" : "none";
   $("dashTab").style.display = isAdmin() ? "" : "none";
-  $("main").classList.toggle("wide", view === "dash");
+  $("main").classList.toggle("wide", view === "dash" || view === "projects");
+  if (view !== "projects") PM.detach();
+  if (view === "projects") { if (!$("main").querySelector(".pm")) PM.render($("main")); return; }
   if (view === "tickets") renderTickets(); else if (view === "tasks") renderTasks(); else if (view === "dash") renderDash(); else renderMe();
   const ps = pushState();
   if (view !== "me" && view !== "dash" && (ps === "default" || ps === "home")) {
