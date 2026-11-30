@@ -1,6 +1,7 @@
 package com.clientcaller.app;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.widget.Toast;
 
 import com.google.mlkit.vision.barcode.common.Barcode;
@@ -8,13 +9,42 @@ import com.google.mlkit.vision.codescanner.GmsBarcodeScanner;
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions;
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
 
-/** Barcode / QR scanning with Google's code scanner (camera UI is provided by Google Play services). */
+/**
+ * Barcode / QR scanning. Opens the app's own aimed scanner (ScanActivity: a narrow window, scan on press);
+ * if the camera cannot be opened, Google's full-screen code scanner is used instead.
+ */
 final class Scanner {
     interface Result { void on(String code); }
+
+    private static Result pending;
 
     private Scanner() { }
 
     static void scan(final Activity a, final Result cb) {
+        pending = cb;
+        try {
+            a.startActivity(new Intent(a, ScanActivity.class));
+        } catch (Exception e) {
+            fallback(a);
+        }
+    }
+
+    /** Called by ScanActivity with the code inside the window. */
+    static void deliver(String code) {
+        Result r = pending;
+        pending = null;
+        if (r != null && code != null) r.on(code);
+    }
+
+    static void cancel() {
+        pending = null;
+    }
+
+    /** Google's code scanner (full screen, automatic). */
+    static void fallback(final Activity a) {
+        final Result cb = pending;
+        pending = null;
+        if (cb == null) return;
         try {
             GmsBarcodeScannerOptions o = new GmsBarcodeScannerOptions.Builder()
                     .setBarcodeFormats(Barcode.FORMAT_ALL_FORMATS)
