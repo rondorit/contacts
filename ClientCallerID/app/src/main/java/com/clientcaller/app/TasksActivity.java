@@ -552,7 +552,7 @@ public class TasksActivity extends Activity {
         // ---- reminder by connection: Bluetooth (car) / Wi-Fi (office)
         final String[] trig = {t.trig};
         final TextView trTv = link(lay, trig[0].isEmpty() ? "\u26A1 " + T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D1\u05D7\u05D9\u05D1\u05D5\u05E8 \u05D1\u05DC\u05D5\u05D8\u05D5\u05EA' / \u05D5\u05D5\u05D9-\u05E4\u05D9\u05D9") + " \u25BE" : "\u26A1 " + Triggers.describe(trig[0]) + " \u25BE");
-        trTv.setOnClickListener(v -> Triggers.choose(this, tr -> {
+        trTv.setOnClickListener(v -> Triggers.choose(this, client(lay), t.phone, tr -> {
             trig[0] = tr;
             trTv.setText(tr.isEmpty() ? "\u26A1 " + T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D1\u05D7\u05D9\u05D1\u05D5\u05E8 \u05D1\u05DC\u05D5\u05D8\u05D5\u05EA' / \u05D5\u05D5\u05D9-\u05E4\u05D9\u05D9") + " \u25BE" : "\u26A1 " + Triggers.describe(tr) + " \u25BE");
         }));

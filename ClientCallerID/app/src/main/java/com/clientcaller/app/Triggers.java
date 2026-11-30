@@ -50,6 +50,11 @@ final class Triggers {
     }
 
     static void choose(final Activity a, final Done done) {
+        choose(a, "", "", done);
+    }
+
+    /** {@code client} / {@code phone}: the task's client \u2013 its networks come first when picking from the client data. */
+    static void choose(final Activity a, final String client, final String phone, final Done done) {
         String[] items = {"\uD83D\uDD35 " + T.t("\u05D1\u05DC\u05D5\u05D8\u05D5\u05EA' \u2013 \u05DB\u05E9\u05DE\u05EA\u05D7\u05D1\u05E8 (\u05DC\u05DE\u05E9\u05DC: \u05D4\u05E8\u05DB\u05D1)"), "\uD83D\uDD35 " + T.t("\u05D1\u05DC\u05D5\u05D8\u05D5\u05EA' \u2013 \u05DB\u05E9\u05DE\u05EA\u05E0\u05EA\u05E7 (\u05DC\u05DE\u05E9\u05DC: \u05D9\u05E6\u05D9\u05D0\u05D4 \u05DE\u05D4\u05E8\u05DB\u05D1)"),
                 "\uD83D\uDCF6 " + T.t("\u05D5\u05D5\u05D9-\u05E4\u05D9\u05D9 \u2013 \u05DB\u05E9\u05DE\u05EA\u05D7\u05D1\u05E8 \u05DC\u05E8\u05E9\u05EA (\u05DC\u05DE\u05E9\u05DC: \u05D4\u05DE\u05E9\u05E8\u05D3)"), "\uD83D\uDCF6 " + T.t("\u05D5\u05D5\u05D9-\u05E4\u05D9\u05D9 \u2013 \u05DB\u05E9\u05DE\u05EA\u05E0\u05EA\u05E7 \u05DE\u05D4\u05E8\u05E9\u05EA (\u05DC\u05DE\u05E9\u05DC: \u05D9\u05E6\u05D9\u05D0\u05D4 \u05DE\u05D4\u05DE\u05E9\u05E8\u05D3)"),
                 "\uD83D\uDCE1 " + T.t("\u05E8\u05E9\u05EA \u05D5\u05D5\u05D9-\u05E4\u05D9\u05D9 \u05D1\u05D8\u05D5\u05D5\u05D7 \u2013 \u05D2\u05DD \u05D1\u05DC\u05D9 \u05DC\u05D4\u05EA\u05D7\u05D1\u05E8 (\u05D4\u05D2\u05E2\u05D4)"), "\uD83D\uDCE1 " + T.t("\u05E8\u05E9\u05EA \u05D5\u05D5\u05D9-\u05E4\u05D9\u05D9 \u05D9\u05E6\u05D0\u05D4 \u05DE\u05D4\u05D8\u05D5\u05D5\u05D7 (\u05D9\u05E6\u05D9\u05D0\u05D4)"),
@@ -57,8 +62,8 @@ final class Triggers {
         new AlertDialog.Builder(a).setTitle("\u26A1 " + T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05DC\u05E4\u05D9 \u05D7\u05D9\u05D1\u05D5\u05E8")).setItems(items, (d, w) -> {
             if (w == 6) { done.set(""); return; }
             if (w <= 1) pickBluetooth(a, w == 0 ? "in" : "out", done);
-            else if (w <= 3) pickWifi(a, "wifi", w == 2 ? "in" : "out", done);
-            else pickWifi(a, "wscan", w == 4 ? "in" : "out", done);
+            else if (w <= 3) pickWifi(a, "wifi", w == 2 ? "in" : "out", client, phone, done);
+            else pickWifi(a, "wscan", w == 4 ? "in" : "out", client, phone, done);
         }).show();
     }
 
@@ -88,7 +93,7 @@ final class Triggers {
                 }).show();
     }
 
-    private static void pickWifi(final Activity a, final String kind, final String dir, final Done done) {
+    private static void pickWifi(final Activity a, final String kind, final String dir, final String client, final String phone, final Done done) {
         // Reading the Wi-Fi name needs location; in the background it needs "Allow all the time".
         if (a.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             a.requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION}, REQ_PERM);
@@ -108,7 +113,7 @@ final class Triggers {
         new AlertDialog.Builder(a).setTitle("\uD83D\uDCF6 " + T.t("\u05D0\u05D9\u05D6\u05D5 \u05E8\u05E9\u05EA?"))
                 .setItems(items.toArray(new String[0]), (d, w) -> {
                     if (w < nets.size()) set(a, kind + "|" + dir + "|" + nets.get(w), done);
-                    else if (w == nets.size()) fromData(a, false, n -> set(a, kind + "|" + dir + "|" + n, done));
+                    else if (w == nets.size()) fromData(a, false, client, phone, false, n -> set(a, kind + "|" + dir + "|" + n, done));
                     else typeName(a, T.t("\u05E9\u05DD \u05D4\u05E8\u05E9\u05EA (SSID)"), n -> set(a, kind + "|" + dir + "|" + n, done));
                 }).show();
     }
@@ -145,7 +150,7 @@ final class Triggers {
     private static final String K_COL = "trig_ssid_col";
 
     /** Network names from a column of the client list (the column is chosen once and remembered). */
-    private static void fromData(final Activity a, boolean change, final Typed got) {
+    private static void fromData(final Activity a, boolean change, final String client, final String phone, final boolean all, final Typed got) {
         final ClientStore st = Data.get(a);
         if (st.headers.isEmpty() || st.rows.isEmpty()) {
             Toast.makeText(a, T.t("\u05D0\u05D9\u05DF \u05E0\u05EA\u05D5\u05E0\u05D9 \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA"), Toast.LENGTH_SHORT).show();
@@ -154,13 +159,28 @@ final class Triggers {
         String col = CallLogger.prefs(a).getString(K_COL, "");
         int ci = st.headers.indexOf(col);
         if (change || ci < 0) {
-            chooseColumn(a, st, () -> fromData(a, false, got));
+            chooseColumn(a, st, () -> fromData(a, false, client, phone, all, got));
             return;
         }
+        // The task's client: its row(s) only, unless "show all".
+        java.util.Set<Integer> mine = new java.util.HashSet<>();
+        if (!all) {
+            int r0 = -1;
+            if (phone != null && !phone.trim().isEmpty()) r0 = st.find(phone.trim());
+            if (r0 < 0 && client != null && !client.trim().isEmpty()) r0 = CallPopup.findClientRow(a, client.trim());
+            if (r0 >= 0) mine.add(r0);
+            // other rows of the same client name (several sites)
+            if (r0 >= 0 && st.name(r0) != null) {
+                String nm = st.name(r0).trim();
+                for (int r = 0; r < st.rows.size(); r++) if (st.name(r) != null && st.name(r).trim().equalsIgnoreCase(nm)) mine.add(r);
+            }
+        }
+        final boolean filtered = !mine.isEmpty();
         // value(s) in the column \u2192 "network  \u2022  client"
         final List<String> ssids = new ArrayList<>();
         final List<String> labels = new ArrayList<>();
         for (int r = 0; r < st.rows.size(); r++) {
+            if (filtered && !mine.contains(r)) continue;
             List<String> row = st.rows.get(r);
             String v = ci < row.size() && row.get(ci) != null ? row.get(ci).trim() : "";
             if (v.isEmpty()) continue;
@@ -183,18 +203,25 @@ final class Triggers {
                 for (String l : labels) if (q.isEmpty() || l.toLowerCase(java.util.Locale.ROOT).contains(q)) ad.add(l);
             }
         });
-        final AlertDialog dlg = new AlertDialog.Builder(a)
-                .setTitle("\uD83D\uDCCB " + T.t("\u05E8\u05E9\u05EA \u05DE\u05D4\u05E2\u05DE\u05D5\u05D3\u05D4: ") + col)
+        AlertDialog.Builder db = new AlertDialog.Builder(a)
+                .setTitle("\uD83D\uDCCB " + (filtered ? T.t("\u05D4\u05E8\u05E9\u05EA\u05D5\u05EA \u05E9\u05DC ") + st.name(mine.iterator().next()) : T.t("\u05E8\u05E9\u05EA \u05DE\u05D4\u05E2\u05DE\u05D5\u05D3\u05D4: ") + col))
                 .setView(h.root)
-                .setNeutralButton("\uD83D\uDD04 " + T.t("\u05D4\u05D7\u05DC\u05E3 \u05E2\u05DE\u05D5\u05D3\u05D4"), (d, w) -> fromData(a, true, got))
-                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null)
-                .create();
+                .setNeutralButton("\uD83D\uDD04 " + T.t("\u05D4\u05D7\u05DC\u05E3 \u05E2\u05DE\u05D5\u05D3\u05D4"), (d, w) -> fromData(a, true, client, phone, all, got))
+                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null);
+        if (filtered) db.setPositiveButton("\uD83D\uDCCB " + T.t("\u05DB\u05DC \u05D4\u05E8\u05E9\u05EA\u05D5\u05EA"), (d, w) -> fromData(a, false, client, phone, true, got));
+        final AlertDialog dlg = db.create();
         h.list.setOnItemClickListener((p, v, pos, id) -> {
             String l = ad.getItem(pos);
             int i = labels.indexOf(l);
             if (i >= 0) got.got(ssids.get(i));
             dlg.dismiss();
         });
+        if (labels.isEmpty() && filtered) {
+            // the client has no network in this column: show everyone's
+            Toast.makeText(a, T.t("\u05DC\u05DC\u05E7\u05D5\u05D7 \u05D0\u05D9\u05DF \u05E8\u05E9\u05EA \u05D1\u05E2\u05DE\u05D5\u05D3\u05D4 ") + col + T.t(" \u2013 \u05DE\u05D5\u05E6\u05D2\u05D5\u05EA \u05DB\u05DC \u05D4\u05E8\u05E9\u05EA\u05D5\u05EA"), Toast.LENGTH_LONG).show();
+            fromData(a, false, client, phone, true, got);
+            return;
+        }
         if (labels.isEmpty()) Toast.makeText(a, T.t("\u05D4\u05E2\u05DE\u05D5\u05D3\u05D4 \u05E8\u05D9\u05E7\u05D4 \u2013 \u05D0\u05E4\u05E9\u05E8 \u05DC\u05D4\u05D7\u05DC\u05D9\u05E3 \u05E2\u05DE\u05D5\u05D3\u05D4"), Toast.LENGTH_LONG).show();
         dlg.show();
     }
