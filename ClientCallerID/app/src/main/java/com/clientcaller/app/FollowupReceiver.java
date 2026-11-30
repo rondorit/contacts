@@ -51,7 +51,7 @@ public class FollowupReceiver extends BroadcastReceiver {
             Loans.onReceive(context, intent);
             return;
         }
-        if (Triggers.ACTION_WIFI.equals(action) || android.bluetooth.BluetoothDevice.ACTION_ACL_CONNECTED.equals(action)
+        if (Triggers.ACTION_WIFI.equals(action) || Triggers.ACTION_WIFI_CHECK.equals(action) || android.bluetooth.BluetoothDevice.ACTION_ACL_CONNECTED.equals(action)
                 || android.bluetooth.BluetoothDevice.ACTION_ACL_DISCONNECTED.equals(action)) {
             Triggers.onReceive(context, intent);
             return;
