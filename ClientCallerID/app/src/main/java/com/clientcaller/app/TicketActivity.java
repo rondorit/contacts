@@ -30,6 +30,7 @@ public class TicketActivity extends Activity {
     static final String EXTRA_NAME = "client_name";
     static final String EXTRA_PHONE = "client_phone";
     static final String EXTRA_DESC = "description";
+    static final String EXTRA_TITLE_NEW = "new_title";
     static final String EXTRA_SUMMARY = "send_summary";
     static final String EXTRA_EQUIP = "equipment";
     static final String EXTRA_MAC = "mac";
@@ -67,10 +68,19 @@ public class TicketActivity extends Activity {
                 String ph = getIntent().getStringExtra(EXTRA_PHONE);
                 if (n != null) t.clientName = n;
                 if (ph != null) t.clientPhone = ph;
+                // A name only (e.g. a shared WhatsApp chat): take the client's row from the Excel list.
+                if (n != null && !n.isEmpty()) {
+                    int r = CallPopup.findClientRow(this, n);
+                    if (r >= 0 && r < s.rows.size()) {
+                        t.clientName = s.name(r);
+                        if (t.clientPhone == null || t.clientPhone.isEmpty()) t.clientPhone = s.firstPhone(r);
+                    }
+                }
             }
         }
         if (t.id == 0 && getIntent().getStringExtra(EXTRA_EQUIP) != null) t.equipment = getIntent().getStringExtra(EXTRA_EQUIP);
         if (t.id == 0 && getIntent().getStringExtra(EXTRA_MAC) != null) t.mac = getIntent().getStringExtra(EXTRA_MAC);
+        if (t.id == 0 && getIntent().getStringExtra(EXTRA_TITLE_NEW) != null) t.title = getIntent().getStringExtra(EXTRA_TITLE_NEW);
         if (t.id == 0 && getIntent().getStringExtra(EXTRA_DESC) != null) {
             t.description = getIntent().getStringExtra(EXTRA_DESC);
         }
@@ -1102,6 +1112,7 @@ public class TicketActivity extends Activity {
     // ------------------------------------------------------------------ auto-detect (Classify)
     private TextView sugTv, newCatTv;
     private boolean autoOn;
+    private String suggestedCat = "";
     private String autoCat = "", autoPrio = "", autoProv = "", learnedKey = "";
     private final Runnable classifyRun = () -> classifyNow(false);
 
@@ -1148,6 +1159,9 @@ public class TicketActivity extends Activity {
             sugTv.setText("\uD83D\uDCA1 " + (autoOn || force ? T.t("\u05D6\u05D5\u05D4\u05D4 \u05DE\u05D4\u05EA\u05D9\u05D0\u05D5\u05E8: ") : T.t("\u05D4\u05E6\u05E2\u05D4 (\u05D4\u05E7\u05E9 \u05DC\u05D4\u05D7\u05DC\u05D4): ")) + String.join("  \u00B7  ", parts));
             sugTv.setVisibility(View.VISIBLE);
         }
+        suggestedCat = g.newCategory == null ? "" : g.newCategory;
+        newCatTv.setText("\u2795 " + (suggestedCat.isEmpty() ? T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4 \u05E7\u05D8\u05D2\u05D5\u05E8\u05D9\u05D4 \u05DE\u05EA\u05D0\u05D9\u05DE\u05D4 \u2013 \u05E4\u05EA\u05D7 \u05E7\u05D8\u05D2\u05D5\u05E8\u05D9\u05D4 \u05D7\u05D3\u05E9\u05D4")
+                : T.t("\u05E4\u05EA\u05D7 \u05E7\u05D8\u05D2\u05D5\u05E8\u05D9\u05D4 \u05D7\u05D3\u05E9\u05D4: ") + suggestedCat));
         newCatTv.setVisibility(g.category == null && text.length() >= 12 ? View.VISIBLE : View.GONE);
     }
 
@@ -1156,6 +1170,7 @@ public class TicketActivity extends Activity {
         final EditText name = new EditText(this);
         name.setHint(T.t("\u05E9\u05DD \u05D4\u05E7\u05D8\u05D2\u05D5\u05E8\u05D9\u05D4 (\u05DC\u05DE\u05E9\u05DC: \u05DE\u05E6\u05DC\u05DE\u05D5\u05EA, \u05D8\u05DC\u05E4\u05D5\u05E0\u05D9\u05D4, \u05D1\u05E7\u05E8\u05EA \u05DB\u05E0\u05D9\u05E1\u05D4)"));
         name.setSingleLine(true);
+        name.setText(suggestedCat);
         LinearLayout lay = new LinearLayout(this);
         lay.setPadding(Ui.dp(this, 18), Ui.dp(this, 8), Ui.dp(this, 18), 0);
         lay.addView(name, new LinearLayout.LayoutParams(-1, -2));

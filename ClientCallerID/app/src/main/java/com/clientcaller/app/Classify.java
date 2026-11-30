@@ -24,6 +24,7 @@ final class Classify {
     static final class Guess {
         String category;   // null = no match
         String priority;   // "Urgent" / "Low" / null
+        String newCategory; // a known kind of ticket with no category in the list yet (e.g. "\u05DB\u05E1\u05E4\u05D9\u05DD")
         String provider;   // null = none
     }
 
@@ -41,6 +42,8 @@ final class Classify {
             {"\u05D3\u05D5\u05D0\u05E8 \u05D0\u05DC\u05E7\u05D8\u05E8\u05D5\u05E0\u05D9", "\u05DE\u05D9\u05D9\u05DC", "\u05DE\u05D9\u05D9\u05DC\u05D9\u05DD", "\u05D0\u05D9\u05DE\u05D9\u05D9\u05DC", "\u05D0\u05D0\u05D5\u05D8\u05DC\u05D5\u05E7", "outlook", "gmail", "email", "mail", "\u05EA\u05D9\u05D1\u05EA \u05D3\u05D5\u05D0\u05E8", "\u05D3\u05D5\u05D0\u05E8", "\u043F\u043E\u0447\u0442\u0430"},
             {"\u05D2\u05D9\u05D1\u05D5\u05D9", "\u05D2\u05D9\u05D1\u05D5\u05D9\u05D9\u05DD", "\u05DC\u05D2\u05D1\u05D5\u05EA", "\u05E9\u05D7\u05D6\u05D5\u05E8", "backup", "restore"},
             {"\u05D0\u05D1\u05D8\u05D7\u05D4", "\u05D5\u05D9\u05E8\u05D5\u05E1", "\u05E0\u05D5\u05D6\u05E7\u05D4", "\u05E4\u05D9\u05E9\u05D9\u05E0\u05D2", "\u05E4\u05E8\u05D9\u05E6\u05D4", "\u05E1\u05D9\u05E1\u05DE\u05D4", "\u05E1\u05D9\u05E1\u05DE\u05D0", "\u05E0\u05E2\u05D5\u05DC", "\u05D7\u05E1\u05D5\u05DD", "virus", "password", "phishing", "hacked", "\u0432\u0438\u0440\u0443\u0441", "\u043F\u0430\u0440\u043E\u043B\u044C"},
+            {"\u05DB\u05E1\u05E4\u05D9\u05DD", "\u05D7\u05E9\u05D1\u05D5\u05E0\u05D9\u05EA", "\u05D7\u05E9\u05D1\u05D5\u05E0\u05D9\u05D5\u05EA", "\u05E0\u05D9\u05D4\u05D5\u05DC \u05D7\u05E9\u05D1\u05D5\u05DF", "\u05D7\u05E9\u05D1\u05D5\u05DF", "\u05E7\u05D1\u05DC\u05D4", "\u05E7\u05D1\u05DC\u05D5\u05EA", "\u05EA\u05E9\u05DC\u05D5\u05DD", "\u05EA\u05E9\u05DC\u05D5\u05DE\u05D9\u05DD", "\u05D6\u05D9\u05DB\u05D5\u05D9", "\u05D7\u05D9\u05D5\u05D1", "\u05D4\u05D5\u05E8\u05D0\u05EA \u05E7\u05D1\u05E2",
+                    "\u05D4\u05E2\u05D1\u05E8\u05D4 \u05D1\u05E0\u05E7\u05D0\u05D9\u05EA", "\u05D4\u05E0\u05D4\u05DC\u05EA \u05D7\u05E9\u05D1\u05D5\u05E0\u05D5\u05EA", "\u05D4\u05E0\u05D4\"\u05D7", "invoice", "payment", "billing", "receipt", "\u0441\u0447\u0435\u0442", "\u043E\u043F\u043B\u0430\u0442\u0430"},
             {"\u05E9\u05D9\u05E8\u05D5\u05EA\u05D9 \u05D8\u05DC\u05D5\u05D5\u05D9\u05D6\u05D9\u05D4", "\u05D8\u05DC\u05D5\u05D5\u05D9\u05D6\u05D9\u05D4", "\u05DE\u05DE\u05D9\u05E8", "\u05E2\u05E8\u05D5\u05E5", "\u05E2\u05E8\u05D5\u05E6\u05D9\u05DD", "\u05E9\u05DC\u05D8", "tv", "yes", "\u0442\u0435\u043B\u0435\u0432\u0438\u0437\u043E\u0440"},
     };
 
@@ -109,6 +112,20 @@ final class Classify {
         }
         addLearned(c, K_CAT, toks, score, cats);
         g.category = best(score, 2.0);
+        if (g.category == null) {
+            // A built-in kind that is not in the user's list: offer it as a new category.
+            Map<String, Double> tpl = new HashMap<>();
+            for (String[] row : WORDS) {
+                if (cats.contains(row[0])) continue;
+                double s = 0;
+                for (int i = 1; i < row.length; i++) {
+                    boolean weak = row[i].startsWith("~");
+                    if (has(nt, toks, weak ? row[i].substring(1) : row[i])) s += weak ? 1 : 3;
+                }
+                if (s > 0) tpl.put(row[0], s);
+            }
+            g.newCategory = best(tpl, 3.0);
+        }
 
         // ---- outsourcing provider: its name in the text, or learned words
         Map<String, Double> ps = new HashMap<>();

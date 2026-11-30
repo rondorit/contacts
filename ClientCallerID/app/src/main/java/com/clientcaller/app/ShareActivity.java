@@ -22,6 +22,8 @@ import java.util.Locale;
  */
 public class ShareActivity extends Activity {
     private String text;
+    /** From a WhatsApp chat export: the chat name (client), its phone, and a subject. */
+    private String waName = "", waPhone = "", waTitle = "";
     private EditText search;
     private LinearLayout list;
 
@@ -75,6 +77,22 @@ public class ShareActivity extends Activity {
             body = fileText;
         }
         text = (subject == null || subject.trim().isEmpty() ? "" : subject.trim() + "\n") + body.toString().trim();
+        // WhatsApp "Export chat": only the conversation (last day), client = chat name, subject = latest message.
+        WaExport.Parsed wa = WaExport.parse(text);
+        if (wa != null) {
+            if (!wa.body.isEmpty()) text = wa.body;
+            waName = wa.chatName;
+            waTitle = wa.title;
+            int r = waName.isEmpty() ? -1 : CallPopup.findClientRow(this, waName);
+            if (r >= 0) {
+                waPhone = Data.get(this).firstPhone(r);
+            } else if (!waName.isEmpty()) {
+                try {
+                    java.util.List<String> ns = PhoneContacts.numbersForName(this, waName);
+                    if (!ns.isEmpty()) waPhone = ns.get(0);
+                } catch (Exception ignored) { }
+            }
+        }
         setTitle(T.t("\u05E6\u05D9\u05E8\u05D5\u05E3 \u05DC\u05E7\u05E8\u05D9\u05D0\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA"));
 
         LinearLayout box = new LinearLayout(this);
@@ -89,16 +107,20 @@ public class ShareActivity extends Activity {
         box.addView(preview, Ui.cardParams(this));
 
         box.addView(Ui.rowCard(this, T.t("\uD83D\uDCDD  \u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05E2\u05DD \u05D4\u05D8\u05E7\u05E1\u05D8"), T.t("\u05D4\u05D8\u05E7\u05E1\u05D8 \u05D9\u05D9\u05DB\u05E0\u05E1 \u05DC\u05EA\u05D9\u05D0\u05D5\u05E8 \u05D4\u05EA\u05E7\u05DC\u05D4"), "", 0, v -> {
-            startActivity(new Intent(this, TicketActivity.class).putExtra(TicketActivity.EXTRA_DESC, text));
+            Intent ni = new Intent(this, TicketActivity.class).putExtra(TicketActivity.EXTRA_DESC, text);
+            if (!waTitle.isEmpty()) ni.putExtra(TicketActivity.EXTRA_TITLE_NEW, waTitle);
+            if (!waName.isEmpty()) ni.putExtra(TicketActivity.EXTRA_NAME, waName).putExtra(TicketActivity.EXTRA_PHONE, waPhone);
+            startActivity(ni);
             finish();
         }), Ui.cardParams(this));
 
         box.addView(Ui.rowCard(this, T.t("\u2705  \u05DE\u05E9\u05D9\u05DE\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05DE\u05D4\u05D8\u05E7\u05E1\u05D8"), T.t("\u05D4\u05E9\u05D5\u05E8\u05D4 \u05D4\u05E8\u05D0\u05E9\u05D5\u05E0\u05D4 \u05EA\u05D4\u05D9\u05D4 \u05DB\u05D5\u05EA\u05E8\u05EA \u05D4\u05DE\u05E9\u05D9\u05DE\u05D4"), "", 0, v -> {
-            String first = text.split("\n")[0].trim();
+            String first = waTitle.isEmpty() ? text.split("\n")[0].trim() : waTitle;
             if (first.length() > 80) first = first.substring(0, 80) + "\u2026";
             HebrewWhen.Parsed p = HebrewWhen.parse(first);
             Intent ti = new Intent(this, TasksActivity.class).putExtra("new", true)
                     .putExtra("title", p.rest).putExtra("notes", text).putExtra("due", p.when);
+            if (!waName.isEmpty()) ti.putExtra(TicketActivity.EXTRA_NAME, waName).putExtra(TicketActivity.EXTRA_PHONE, waPhone);
             startActivity(ti);
             finish();
         }), Ui.cardParams(this));
