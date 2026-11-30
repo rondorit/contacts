@@ -13,7 +13,6 @@ import org.json.JSONObject;
 
 import java.util.HashMap;
 import java.util.Iterator;
-import java.util.List;
 import java.util.Map;
 
 /**
@@ -55,7 +54,7 @@ final class Modules {
 
     /** Allowed by the team manager (always true without the team cloud). */
     static boolean allowed(Context c, String key) {
-        if (!Sync.on()) return true;
+        if (!Sync.on() || Cloud.isOwner()) return true;   // the super user has everything
         JSONObject o = org(c);
         JSONObject u = o.optJSONObject("u_" + uid());
         if (u != null && u.has(key)) return u.optBoolean(key, true);
@@ -85,16 +84,17 @@ final class Modules {
 
     static void manage(final Activity a, final Runnable done) {
         boolean admin = Sync.on() && Sync.admin();
-        String[] opts = admin
-                ? new String[]{"\uD83D\uDE4B " + T.t("\u05D4\u05DE\u05D5\u05D3\u05D5\u05DC\u05D9\u05DD \u05E9\u05DC\u05D9 (\u05D1\u05D8\u05DC\u05E4\u05D5\u05DF \u05D4\u05D6\u05D4)"), "\uD83D\uDC54 " + T.t("\u05D4\u05E8\u05E9\u05D0\u05D5\u05EA \u05DC\u05DE\u05E0\u05D4\u05DC\u05D9\u05DD"), "\uD83D\uDEE0\uFE0F " + T.t("\u05D4\u05E8\u05E9\u05D0\u05D5\u05EA \u05DC\u05D8\u05DB\u05E0\u05D0\u05D9\u05DD"), "\uD83D\uDC64 " + T.t("\u05D4\u05E8\u05E9\u05D0\u05D5\u05EA \u05DC\u05D0\u05D9\u05E9 \u05E6\u05D5\u05D5\u05EA\u2026")}
-                : new String[]{"\uD83D\uDE4B " + T.t("\u05D4\u05DE\u05D5\u05D3\u05D5\u05DC\u05D9\u05DD \u05E9\u05DC\u05D9 (\u05D1\u05D8\u05DC\u05E4\u05D5\u05DF \u05D4\u05D6\u05D4)")};
         if (!admin) { mine(a, done); return; }
-        new AlertDialog.Builder(a).setTitle("\uD83E\uDDE9 " + T.t("\u05DE\u05D5\u05D3\u05D5\u05DC\u05D9\u05DD \u05D5\u05D4\u05E8\u05E9\u05D0\u05D5\u05EA")).setItems(opts, (d, w) -> {
-            if (w == 0) mine(a, done);
-            else if (w == 1) role(a, Cloud.ROLE_ADMIN);
-            else if (w == 2) role(a, Cloud.ROLE_TECH);
-            else person(a);
-        }).show();
+        final boolean owner = Cloud.isOwner();
+        // Managers set technicians only; the super user (owner) also sets the managers.
+        final java.util.List<String> opts = new java.util.ArrayList<>();
+        final java.util.List<Runnable> acts = new java.util.ArrayList<>();
+        opts.add("\uD83D\uDE4B " + T.t("\u05D4\u05DE\u05D5\u05D3\u05D5\u05DC\u05D9\u05DD \u05E9\u05DC\u05D9 (\u05D1\u05D8\u05DC\u05E4\u05D5\u05DF \u05D4\u05D6\u05D4)")); acts.add(() -> mine(a, done));
+        if (owner) { opts.add("\uD83D\uDC54 " + T.t("\u05D4\u05E8\u05E9\u05D0\u05D5\u05EA \u05DC\u05DE\u05E0\u05D4\u05DC\u05D9\u05DD")); acts.add(() -> role(a, Cloud.ROLE_ADMIN)); }
+        opts.add("\uD83D\uDEE0\uFE0F " + T.t("\u05D4\u05E8\u05E9\u05D0\u05D5\u05EA \u05DC\u05D8\u05DB\u05E0\u05D0\u05D9\u05DD")); acts.add(() -> role(a, Cloud.ROLE_TECH));
+        opts.add("\uD83D\uDC64 " + T.t("\u05D4\u05E8\u05E9\u05D0\u05D5\u05EA \u05DC\u05D0\u05D9\u05E9 \u05E6\u05D5\u05D5\u05EA\u2026")); acts.add(() -> person(a));
+        new AlertDialog.Builder(a).setTitle("\uD83E\uDDE9 " + T.t("\u05DE\u05D5\u05D3\u05D5\u05DC\u05D9\u05DD \u05D5\u05D4\u05E8\u05E9\u05D0\u05D5\u05EA") + (owner ? "  \u00B7  \uD83D\uDC51 " + T.t("\u05DE\u05E0\u05D4\u05DC-\u05E2\u05DC") : ""))
+                .setItems(opts.toArray(new String[0]), (d, w) -> acts.get(w).run()).show();
     }
 
     private static void mine(final Activity a, final Runnable done) {
@@ -163,12 +163,23 @@ final class Modules {
                 .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
     }
 
+    /** Members this user may set: the owner sets everyone else; a manager sets technicians. */
     private static void person(final Activity a) {
-        final List<String[]> us = Sync.users(a);
-        if (us.isEmpty()) { Toast.makeText(a, T.t("\u05D0\u05D9\u05DF \u05D0\u05E0\u05E9\u05D9 \u05E6\u05D5\u05D5\u05EA \u05D1\u05E2\u05E0\u05DF"), Toast.LENGTH_SHORT).show(); return; }
-        String[] names = new String[us.size()];
-        for (int i = 0; i < us.size(); i++) names[i] = (us.get(i)[1].isEmpty() ? us.get(i)[2] : us.get(i)[1]);
-        new AlertDialog.Builder(a).setTitle("\uD83D\uDC64 " + T.t("\u05D1\u05D7\u05E8 \u05D0\u05D9\u05E9 \u05E6\u05D5\u05D5\u05EA")).setItems(names, (d, w) -> personEdit(a, us.get(w)[0], names[w])).show();
+        final boolean owner = Cloud.isOwner();
+        final String me = uid(), top = Cloud.ownerUid();
+        Cloud.col("members").get().addOnSuccessListener(q -> {
+            final java.util.List<String[]> us = new java.util.ArrayList<>();
+            for (com.google.firebase.firestore.QueryDocumentSnapshot d : q) {
+                String r = d.getString("role"), n = d.getString("name"), e = d.getString("email");
+                if (d.getId().equals(me) || d.getId().equals(top)) continue;
+                if (!owner && Cloud.ROLE_ADMIN.equals(r)) continue;
+                us.add(new String[]{d.getId(), (Cloud.ROLE_ADMIN.equals(r) ? "\u2B50 " : "\uD83D\uDC77 ") + (n == null || n.isEmpty() ? String.valueOf(e) : n)});
+            }
+            if (us.isEmpty()) { Toast.makeText(a, owner ? T.t("\u05D0\u05D9\u05DF \u05D0\u05E0\u05E9\u05D9 \u05E6\u05D5\u05D5\u05EA \u05D1\u05E2\u05E0\u05DF") : T.t("\u05D0\u05D9\u05DF \u05D8\u05DB\u05E0\u05D0\u05D9\u05DD \u05D1\u05E6\u05D5\u05D5\u05EA"), Toast.LENGTH_SHORT).show(); return; }
+            String[] names = new String[us.size()];
+            for (int i = 0; i < us.size(); i++) names[i] = us.get(i)[1];
+            new AlertDialog.Builder(a).setTitle("\uD83D\uDC64 " + T.t("\u05D1\u05D7\u05E8 \u05D0\u05D9\u05E9 \u05E6\u05D5\u05D5\u05EA")).setItems(names, (d, w) -> personEdit(a, us.get(w)[0], names[w])).show();
+        }).addOnFailureListener(e -> Toast.makeText(a, T.t("\u05D4\u05E9\u05DE\u05D9\u05E8\u05D4 \u05E0\u05DB\u05E9\u05DC\u05D4: ") + e.getMessage(), Toast.LENGTH_LONG).show());
     }
 
     /** Per member: each module "by role" / on / off (tap to change). */

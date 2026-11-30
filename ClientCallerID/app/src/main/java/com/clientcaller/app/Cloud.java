@@ -46,6 +46,15 @@ final class Cloud {
         return u == null || u.getEmail() == null ? "" : u.getEmail().toLowerCase(Locale.ROOT);
     }
 
+    /** The super user: the organisation's owner, above the managers. */
+    static boolean isOwner() {
+        return user() != null && Sync.app != null && user().getUid().equals(CallLogger.prefs(Sync.app).getString("org_owner", ""));
+    }
+
+    static String ownerUid() {
+        return Sync.app == null ? "" : CallLogger.prefs(Sync.app).getString("org_owner", "");
+    }
+
     static String roleHe(String r) {
         return ROLE_ADMIN.equals(r) ? T.t("\u05DE\u05E0\u05D4\u05DC") : ROLE_TECH.equals(r) ? T.t("\u05D8\u05DB\u05E0\u05D0\u05D9") : r;
     }

@@ -483,6 +483,7 @@ final class Sync {
             Object m = d.get("modules");
             @SuppressWarnings("unchecked") java.util.Map<String, Object> mm = m instanceof java.util.Map ? (java.util.Map<String, Object>) m : null;
             Modules.cache(app, mm);
+            p().edit().putString("org_owner", d.getString("owner") == null ? "" : d.getString("owner")).apply();
         }));
         Query tq = Cloud.col("tickets");
         Query kq = Cloud.col("tasks");

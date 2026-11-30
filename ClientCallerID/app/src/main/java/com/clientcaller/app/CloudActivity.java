@@ -109,9 +109,16 @@ public class CloudActivity extends Activity {
             Sync.cacheUsers(cache);
             for (QueryDocumentSnapshot d : q) {
                 final String uid = d.getId(), name = d.getString("name"), mail = d.getString("email"), r = d.getString("role");
-                TextView tv = Ui.text(this, (Cloud.ROLE_ADMIN.equals(r) ? "\u2B50 " : "\uD83D\uDC77 ") + name + "\n" + mail + " \u2022 " + Cloud.roleHe(r), 15, Ui.TEXT, false);
+                final boolean top = uid.equals(Cloud.ownerUid());
+                TextView tv = Ui.text(this, (top ? "\uD83D\uDC51 " : Cloud.ROLE_ADMIN.equals(r) ? "\u2B50 " : "\uD83D\uDC77 ") + name + "\n" + mail + " \u2022 " + (top ? T.t("\u05DE\u05E0\u05D4\u05DC-\u05E2\u05DC") : Cloud.roleHe(r)), 15, Ui.TEXT, false);
                 tv.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 6));
-                if (!uid.equals(Cloud.user().getUid())) tv.setOnClickListener(v -> userOptions(uid, name, r));
+                if (!uid.equals(Cloud.user().getUid()) && !top) tv.setOnClickListener(v -> {
+                    if (Cloud.ROLE_ADMIN.equals(r) && !Cloud.isOwner()) {
+                        Toast.makeText(this, T.t("\u05E8\u05E7 \u05DE\u05E0\u05D4\u05DC-\u05D4\u05E2\u05DC \u05D9\u05DB\u05D5\u05DC \u05DC\u05E9\u05E0\u05D5\u05EA \u05D0\u05D5 \u05DC\u05D4\u05E1\u05D9\u05E8 \u05DE\u05E0\u05D4\u05DC\u05D9\u05DD"), Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    userOptions(uid, name, r);
+                });
                 users.addView(tv);
             }
         });
@@ -136,7 +143,10 @@ public class CloudActivity extends Activity {
 
     private void userOptions(final String uid, final String name, final String role) {
         String[] opts = {Cloud.ROLE_ADMIN.equals(role) ? T.t("\uD83D\uDC77 \u05D4\u05E4\u05D5\u05DA \u05DC\u05D8\u05DB\u05E0\u05D0\u05D9") : T.t("\u2B50 \u05D4\u05E4\u05D5\u05DA \u05DC\u05DE\u05E0\u05D4\u05DC"), T.t("\uD83D\uDDD1\uFE0F \u05D4\u05E1\u05E8 \u05DE\u05D4\u05E6\u05D5\u05D5\u05EA")};
-        new AlertDialog.Builder(this).setTitle(name).setItems(opts, (d, w) -> {
+        if (!Cloud.isOwner()) opts = new String[]{opts[1]};   // managers cannot appoint managers
+        final boolean canRole = Cloud.isOwner();
+        new AlertDialog.Builder(this).setTitle(name).setItems(opts, (d, w0) -> {
+            int w = canRole ? w0 : 1;
             if (w == 0) {
                 Cloud.col("members").document(uid)
                         .update("role", Cloud.ROLE_ADMIN.equals(role) ? Cloud.ROLE_TECH : Cloud.ROLE_ADMIN)
@@ -176,7 +186,7 @@ public class CloudActivity extends Activity {
         lay.addView(mail);
         final android.widget.CheckBox admin = new android.widget.CheckBox(this);
         admin.setText(T.t("\u05DE\u05E0\u05D4\u05DC (\u05E8\u05D5\u05D0\u05D4 \u05D5\u05DE\u05E0\u05D4\u05DC \u05D4\u05DB\u05DC)"));
-        lay.addView(admin);
+        if (Cloud.isOwner()) lay.addView(admin);   // only the super user adds managers
         new AlertDialog.Builder(this).setTitle(T.t("\u05D4\u05D6\u05DE\u05E0\u05EA \u05D0\u05D9\u05E9 \u05E6\u05D5\u05D5\u05EA")).setView(lay)
                 .setPositiveButton(T.t("\u05D4\u05D6\u05DE\u05DF"), (d, w) -> {
                     final String e = mail.getText().toString().trim();
