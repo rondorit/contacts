@@ -114,12 +114,12 @@ final class Geo {
         final String addr = client == null || client.isEmpty() ? "" : clientAddress(a, client);
         String[] opts = addr.isEmpty()
                 ? new String[]{T.t("\uD83D\uDCCD \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D4\u05E0\u05D5\u05DB\u05D7\u05D9 \u05E9\u05DC\u05D9"), T.t("\u2328\uFE0F \u05D4\u05E7\u05DC\u05D3 \u05DB\u05EA\u05D5\u05D1\u05EA"), T.t("\u2716 \u05DC\u05DC\u05D0 \u05DE\u05D9\u05E7\u05D5\u05DD")}
-                : new String[]{T.t("\uD83D\uDCCD \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D4\u05E0\u05D5\u05DB\u05D7\u05D9 \u05E9\u05DC\u05D9"), T.t("\u2328\uFE0F \u05D4\u05E7\u05DC\u05D3 \u05DB\u05EA\u05D5\u05D1\u05EA"), T.t("\u2716 \u05DC\u05DC\u05D0 \u05DE\u05D9\u05E7\u05D5\u05DD"), T.t("\uD83C\uDFE0 \u05DB\u05EA\u05D5\u05D1\u05EA \u05D4\u05DC\u05E7\u05D5\u05D7: ") + addr};
+                : new String[]{T.t("\uD83D\uDCCD \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D4\u05E0\u05D5\u05DB\u05D7\u05D9 \u05E9\u05DC\u05D9"), T.t("\u2328\uFE0F \u05D4\u05E7\u05DC\u05D3 \u05DB\u05EA\u05D5\u05D1\u05EA"), T.t("\u2716 \u05DC\u05DC\u05D0 \u05DE\u05D9\u05E7\u05D5\u05DD"), (findCoords(addr) != null ? "\uD83D\uDCCD " + T.t("\u05DE\u05D9\u05E7\u05D5\u05DD \u05D4\u05DC\u05E7\u05D5\u05D7 (\u05E0\u05E7\u05D5\u05D3\u05EA GPS)") : T.t("\uD83C\uDFE0 \u05DB\u05EA\u05D5\u05D1\u05EA \u05D4\u05DC\u05E7\u05D5\u05D7: ") + addr)};
         new AlertDialog.Builder(a).setTitle(T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D1\u05D4\u05D2\u05E2\u05D4 \u05DC\u2026")).setItems(opts, (d, w) -> {
             if (w == 0) current(a, cb);
             else if (w == 1) typed(a, cb);
             else if (w == 2) cb.on("", 0, 0, 0);
-            else geocode(a, addr, cb);
+            else geocode(a, addr, client, cb);
         }).show();
     }
 
@@ -152,7 +152,31 @@ final class Geo {
                 .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
     }
 
+    /** "lat,lng" anywhere in the text (a GPS pin, a maps link, "32.43,34.92 near the pool"), else null. */
+    static double[] findCoords(String s) {
+        if (s == null) return null;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(-?\\d{1,2}\\.\\d{3,})\\s*,\\s*(-?\\d{1,3}\\.\\d{3,})").matcher(s);
+        if (!m.find()) return null;
+        try {
+            double lat = Double.parseDouble(m.group(1)), lng = Double.parseDouble(m.group(2));
+            if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+            return new double[]{lat, lng};
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     private static void geocode(final Activity a, final String address, final Picked cb) {
+        geocode(a, address, "", cb);
+    }
+
+    private static void geocode(final Activity a, final String address, final String label, final Picked cb) {
+        // Coordinates (the client sent their location): no address lookup needed.
+        double[] ll = findCoords(address);
+        if (ll != null) {
+            nameAndRadius(a, label.isEmpty() ? String.format(java.util.Locale.US, "%.5f,%.5f", ll[0], ll[1]) : label, ll[0], ll[1], cb);
+            return;
+        }
         Toast.makeText(a, T.t("\u05DE\u05D7\u05E4\u05E9 \u05D0\u05EA \u05D4\u05DB\u05EA\u05D5\u05D1\u05EA\u2026"), Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             Address found = null;
