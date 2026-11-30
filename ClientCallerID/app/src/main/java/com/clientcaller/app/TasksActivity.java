@@ -875,6 +875,30 @@ public class TasksActivity extends Activity {
         }
     }
 
+    /** WhatsApp the task's contact a link; the location he sends is saved in the task. */
+    private void askLocation(Tasks.Task t) {
+        String url = Sync.taskLocationLink(t.id, t.client, t.phone);
+        if (url == null) { toast(T.t("\u05D3\u05D5\u05E8\u05E9 \u05D7\u05D9\u05D1\u05D5\u05E8 \u05DC\u05E2\u05E0\u05DF (\u2601\uFE0F \u05E2\u05E0\u05DF \u2013 \u05E6\u05D5\u05D5\u05EA)")); return; }
+        String prev = T.begin(T.ofClient(this, t.client, t.phone));
+        String msg;
+        try {
+            msg = (t.client.isEmpty() ? T.t("\u05E9\u05DC\u05D5\u05DD") : T.t("\u05E9\u05DC\u05D5\u05DD ") + t.client) + T.t(", \u05DB\u05D3\u05D9 \u05E9\u05E0\u05D2\u05D9\u05E2 \u05D0\u05DC\u05D9\u05DA \u05D1\u05D3\u05D9\u05D5\u05E7 \u2013 \u05D0\u05E4\u05E9\u05E8 \u05DC\u05E9\u05DC\u05D5\u05D7 \u05DC\u05E0\u05D5 \u05D0\u05EA \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D1\u05DC\u05D7\u05D9\u05E6\u05D4 \u05D0\u05D7\u05EA:")
+                    + "\n" + url + (t.title.isEmpty() ? "" : "\n(" + t.title + ")");
+        } finally {
+            T.end(prev);
+        }
+        try {
+            if (!t.phone.isEmpty())
+                startActivity(WaApp.view(android.net.Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(t.phone) + "?text=" + android.net.Uri.encode(msg))));
+            else
+                startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, msg), T.t("\u05E9\u05DC\u05D9\u05D7\u05D4")));
+        } catch (Exception e) {
+            toast(T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4 \u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05DE\u05EA\u05D0\u05D9\u05DE\u05D4"));
+            return;
+        }
+        toast(T.t("\u05DB\u05E9\u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D9\u05D2\u05D9\u05E2 \u2013 \u05D4\u05D5\u05D0 \u05D9\u05D9\u05E9\u05DE\u05E8 \u05D1\u05DE\u05E9\u05D9\u05DE\u05D4 (\u05E0\u05D9\u05D5\u05D5\u05D8 \u05D5\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D1\u05D4\u05D2\u05E2\u05D4)"));
+    }
+
     private void toast(String s) {
         android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_SHORT).show();
     }
@@ -1043,7 +1067,8 @@ public class TasksActivity extends Activity {
                 t.email.isEmpty() ? T.t("\u2709\uFE0F \u05D0\u05D9\u05DF \u05DB\u05EA\u05D5\u05D1\u05EA \u05DE\u05D9\u05D9\u05DC") : T.t("\u2709\uFE0F \u05DE\u05D9\u05D9\u05DC \u05DC") + (t.client.isEmpty() ? t.email : t.client),
                 T.t("\uD83D\uDCC4 \u05E1\u05E8\u05D5\u05E7 \u05DE\u05E1\u05DE\u05DA"),
                 T.t("\uD83D\uDCCE \u05E7\u05D1\u05E6\u05D9\u05DD \u05DC\u05D0\u05D9\u05E9 \u05D4\u05E7\u05E9\u05E8") + " (" + TaskFiles.list(this, "k" + t.id).size() + ")",
-                "\u2753 " + T.t("\u05E9\u05D0\u05DC\u05D4 \u05DC\u05D0\u05D9\u05E9 \u05E7\u05E9\u05E8 \u05E0\u05D5\u05E1\u05E3 (\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4)")};
+                "\u2753 " + T.t("\u05E9\u05D0\u05DC\u05D4 \u05DC\u05D0\u05D9\u05E9 \u05E7\u05E9\u05E8 \u05E0\u05D5\u05E1\u05E3 (\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4)"),
+                "\uD83D\uDCCD " + T.t("\u05D1\u05E7\u05E9 \u05DE\u05D9\u05E7\u05D5\u05DD \u05DE\u05D0\u05D9\u05E9 \u05D4\u05E7\u05E9\u05E8 (\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4)")};
         new AlertDialog.Builder(this).setItems(opts, (d, w) -> {
             if (w == 0) {
                 Tasks.setDone(this, t.id, !t.isDone());
@@ -1077,6 +1102,8 @@ public class TasksActivity extends Activity {
                 t.stage = t.stage == 1 ? 0 : 1;
                 Tasks.save(this, t);
                 refresh();
+            } else if (w == 14) {
+                askLocation(t);
             } else if (w == 13) {
                 Ask.start(this, "k" + ":" + t.id, Ask.about("k:" + t.id, t.title));
             } else if (w == 12) {

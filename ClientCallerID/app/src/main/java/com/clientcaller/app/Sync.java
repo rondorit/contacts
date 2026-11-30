@@ -276,6 +276,33 @@ final class Sync {
         return PORTAL + "?k=" + k;
     }
 
+    /** Location request for a task: the location goes into the task (and the client's place, when known). */
+    static String taskLocationLink(long taskId, String client, String phone) {
+        if (!on() || taskId <= 0) return null;
+        String key = "lpub_k_" + taskId;
+        String k = p().getString(key, null);
+        if (k == null) {
+            k = token();
+            p().edit().putString(key, k).apply();
+            Map<String, Object> m = new HashMap<>();
+            m.put("type", "locreq");
+            m.put("lang", T.page(app, client, phone));
+            m.put("org", Cloud.org());
+            m.put("by", uid());
+            m.put("client", client == null ? "" : client.trim());
+            m.put("task", taskId);
+            m.put("orgName", p().getString("cloud_org_name", ""));
+            m.put("lat", 0d);
+            m.put("lng", 0d);
+            m.put("acc", 0d);
+            m.put("note", "");
+            m.put("at", 0L);
+            m.put("created", System.currentTimeMillis());
+            Cloud.db().collection("public").document(k).set(m);
+        }
+        return "https://rondorit.github.io/contacts/p.html?k=" + k;
+    }
+
     /** Link the client opens to send back his location (public/{token}, type "locreq"). */
     static String locationRequestLink(String client, String phone) {
         if (!on()) return null;
@@ -454,6 +481,11 @@ final class Sync {
                         long at = num(d, "at");
                         if (at == 0 || p().getLong("lans_" + d.getId(), 0) == at) continue;
                         p().edit().putLong("lans_" + d.getId(), at).apply();
+                        long taskId = num(d, "task");
+                        if (taskId > 0) {
+                            try { taskLocation(taskId, str(d, "client"), d.getDouble("lat"), d.getDouble("lng"), str(d, "note"), d.getString("img"), at); } catch (Exception ignored) { }
+                            if (str(d, "client").isEmpty()) continue;
+                        }
                         try {
                             Place.P pl = Place.get(app, str(d, "client"));
                             pl.lat = d.getDouble("lat");
@@ -492,6 +524,32 @@ final class Sync {
                 try { applyTask(ch.getDocument()); } catch (Exception ignored) { }
             }
         }));
+    }
+
+    /** The contact sent a location for a task: place + coordinates (navigation, arrival reminder), a line in the notes. */
+    private static void taskLocation(long id, String client, double lat, double lng, String note, String img, long at) {
+        Tasks.Task t = Tasks.load(app, id);
+        if (t == null || (lat == 0 && lng == 0)) return;
+        t.lat = lat;
+        t.lng = lng;
+        t.place = note.isEmpty() ? "\uD83D\uDCCD " + (client.isEmpty() ? T.t("\u05DE\u05D9\u05E7\u05D5\u05DD \u05E9\u05E0\u05E9\u05DC\u05D7") : client) : note;
+        if (t.radius <= 0) t.radius = 200;
+        String stamp = new java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.US).format(new java.util.Date(at));
+        t.notes = (t.notes.isEmpty() ? "" : t.notes + "\n") + stamp + "  \uD83D\uDCCD " + (client.isEmpty() ? T.t("\u05D0\u05D9\u05E9 \u05D4\u05E7\u05E9\u05E8") : client)
+                + T.t(" \u05E9\u05DC\u05D7 \u05DE\u05D9\u05E7\u05D5\u05DD: ") + String.format(java.util.Locale.US, "%.5f,%.5f", lat, lng) + (note.isEmpty() ? "" : " \u2013 " + note);
+        Tasks.save(app, t);
+        if (img != null && !img.isEmpty()) {
+            try {
+                byte[] b = android.util.Base64.decode(img.contains(",") ? img.substring(img.indexOf(',') + 1) : img, android.util.Base64.DEFAULT);
+                java.io.File f = new java.io.File(Media.dir(app), "k" + id + "_" + at + ".jpg");
+                try (java.io.FileOutputStream os = new java.io.FileOutputStream(f)) { os.write(b); }
+            } catch (Exception ignored) { }
+        }
+        Tasks.Task shown = Tasks.load(app, id);
+        if (shown != null) {
+            shown.notes = "\uD83D\uDCCD " + T.t("\u05D4\u05EA\u05E7\u05D1\u05DC \u05DE\u05D9\u05E7\u05D5\u05DD \u05DC\u05DE\u05E9\u05D9\u05DE\u05D4") + (note.isEmpty() ? "" : ": " + note);
+            Tasks.notify(app, shown);
+        }
     }
 
     static synchronized void stop() {
