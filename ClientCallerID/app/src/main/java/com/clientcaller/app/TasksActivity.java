@@ -13,6 +13,7 @@ import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -355,17 +356,19 @@ public class TasksActivity extends Activity {
 
         final TextView cb = new TextView(this);
         cb.setGravity(android.view.Gravity.CENTER);
-        cb.setTextSize(14);
+        cb.setTextSize(20);
         cb.setText(t.isDone() ? "\u2713" : "");
         cb.setTextColor(Theme.ON_MINT);
-        android.graphics.drawable.GradientDrawable cbg = Ui.rounded(t.isDone() ? Theme.MINT : 0x00000000, 5, this);
-        if (!t.isDone()) cbg.setStroke(Ui.dp(this, 2), 0xFF6F7F7C);
+        android.graphics.drawable.GradientDrawable cbg = Ui.rounded(t.isDone() ? Theme.MINT : 0x00000000, 7, this);
+        if (!t.isDone()) cbg.setStroke(Ui.dp(this, 2), 0xFF8E9C9A);
         cb.setBackground(cbg);
         cb.setContentDescription(T.t("\u05D1\u05D5\u05E6\u05E2"));
         cb.setOnClickListener(v -> { Tasks.setDone(this, t.id, !t.isDone()); refresh(); });
-        LinearLayout.LayoutParams cblp = new LinearLayout.LayoutParams(Ui.dp(this, 22), Ui.dp(this, 22));
-        cblp.setMargins(Ui.dp(this, 10), 0, Ui.dp(this, 10), 0);
-        card.addView(cb, cblp);
+        // Bigger box (32dp) inside a 52dp touch area, so it is easy to hit with a thumb.
+        FrameLayout cbHit = new FrameLayout(this);
+        cbHit.addView(cb, new FrameLayout.LayoutParams(Ui.dp(this, 32), Ui.dp(this, 32), android.view.Gravity.CENTER));
+        cbHit.setOnClickListener(v -> cb.performClick());
+        card.addView(cbHit, new LinearLayout.LayoutParams(Ui.dp(this, 52), Ui.dp(this, 52)));
 
         LinearLayout txt = new LinearLayout(this);
         txt.setOrientation(LinearLayout.VERTICAL);
