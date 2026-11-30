@@ -1,0 +1,213 @@
+package com.clientcaller.app;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Context;
+import android.view.Gravity;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import org.json.JSONObject;
+
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Parts of the app that can be switched on or off.
+ * The team manager decides in the cloud (orgs/{org}.modules): per role ("role_admin", "role_tech") and per
+ * member ("u_<uid>", wins over the role); every user can also hide, on his own phone, modules he is allowed.
+ * Without the team cloud only the phone's own choice counts.
+ */
+final class Modules {
+    static final String TICKETS = "tickets", TASKS = "tasks", PROJECTS = "projects", QUOTES = "quotes", MAINT = "maint", REPORTS = "reports";
+    static final String[] KEYS = {TICKETS, TASKS, PROJECTS, QUOTES, MAINT, REPORTS};
+    static final String[] ICONS = {"\uD83C\uDFAB", "\u2705", "\uD83D\uDCD0", "\uD83D\uDCB0", "\uD83D\uDD27", "\uD83D\uDCCA"};
+    static final String[] NAMES = {"\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA", "\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA", "\u05E4\u05E8\u05D5\u05D9\u05E7\u05D8\u05D9\u05DD \u05D5\u05D2\u05D0\u05E0\u05D8", "\u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8 \u05D5\u05DE\u05D7\u05D9\u05E8\u05D5\u05DF", "\u05EA\u05D7\u05D6\u05D5\u05E7\u05D4, \u05E6\u05D9\u05D5\u05D3 \u05D5\u05D4\u05E9\u05D0\u05DC\u05D5\u05EA", "\u05D3\u05D5\u05D7\u05D5\u05EA, \u05E0\u05EA\u05D5\u05E0\u05D9\u05DD \u05D5\u05DE\u05E4\u05EA \u05E6\u05D5\u05D5\u05EA"};
+
+    private Modules() { }
+
+    static String name(String key) {
+        for (int i = 0; i < KEYS.length; i++) if (KEYS[i].equals(key)) return ICONS[i] + " " + T.t(NAMES[i]);
+        return key;
+    }
+
+    private static JSONObject org(Context c) {
+        try {
+            return new JSONObject(CallLogger.prefs(c).getString("org_modules", "{}"));
+        } catch (Exception e) {
+            return new JSONObject();
+        }
+    }
+
+    /** Kept by Sync from the organisation document. */
+    static void cache(Context c, Map<String, Object> modules) {
+        JSONObject o = modules == null ? new JSONObject() : (JSONObject) JSONObject.wrap(modules);
+        CallLogger.prefs(c).edit().putString("org_modules", o == null ? "{}" : o.toString()).apply();
+    }
+
+    private static String uid() {
+        return Cloud.user() == null ? "" : Cloud.user().getUid();
+    }
+
+    /** Allowed by the team manager (always true without the team cloud). */
+    static boolean allowed(Context c, String key) {
+        if (!Sync.on()) return true;
+        JSONObject o = org(c);
+        JSONObject u = o.optJSONObject("u_" + uid());
+        if (u != null && u.has(key)) return u.optBoolean(key, true);
+        JSONObject r = o.optJSONObject("role_" + CallLogger.prefs(c).getString("cloud_role", ""));
+        return r == null || r.optBoolean(key, true);
+    }
+
+    static boolean on(Context c, String key) {
+        return allowed(c, key) && !CallLogger.prefs(c).getBoolean("mod_off_" + key, false);
+    }
+
+    /** At the top of a module's screen: closes it (with a note) when the module is off. */
+    static boolean gate(Activity a, String key) {
+        if (on(a, key)) return true;
+        Toast.makeText(a, name(key) + " \u2013 " + (allowed(a, key) ? T.t("\u05DB\u05D1\u05D5\u05D9 \u05D1\u05D4\u05D2\u05D3\u05E8\u05D5\u05EA \u05E9\u05DC\u05DA (\u2699\uFE0F \u05E0\u05D9\u05D4\u05D5\u05DC \u2190 \uD83E\uDDE9 \u05DE\u05D5\u05D3\u05D5\u05DC\u05D9\u05DD)") : T.t("\u05DC\u05D0 \u05E4\u05EA\u05D5\u05D7 \u05E2\u05D1\u05D5\u05E8\u05DA (\u05D4\u05E8\u05E9\u05D0\u05D5\u05EA \u05DE\u05E0\u05D4\u05DC \u05D4\u05E6\u05D5\u05D5\u05EA)")), Toast.LENGTH_LONG).show();
+        a.finish();
+        return false;
+    }
+
+    static String summary(Context c) {
+        int n = 0;
+        for (String k : KEYS) if (on(c, k)) n++;
+        return n + "/" + KEYS.length + T.t(" \u05E4\u05E2\u05D9\u05DC\u05D9\u05DD");
+    }
+
+    // ------------------------------------------------------------------ settings
+
+    static void manage(final Activity a, final Runnable done) {
+        boolean admin = Sync.on() && Sync.admin();
+        String[] opts = admin
+                ? new String[]{"\uD83D\uDE4B " + T.t("\u05D4\u05DE\u05D5\u05D3\u05D5\u05DC\u05D9\u05DD \u05E9\u05DC\u05D9 (\u05D1\u05D8\u05DC\u05E4\u05D5\u05DF \u05D4\u05D6\u05D4)"), "\uD83D\uDC54 " + T.t("\u05D4\u05E8\u05E9\u05D0\u05D5\u05EA \u05DC\u05DE\u05E0\u05D4\u05DC\u05D9\u05DD"), "\uD83D\uDEE0\uFE0F " + T.t("\u05D4\u05E8\u05E9\u05D0\u05D5\u05EA \u05DC\u05D8\u05DB\u05E0\u05D0\u05D9\u05DD"), "\uD83D\uDC64 " + T.t("\u05D4\u05E8\u05E9\u05D0\u05D5\u05EA \u05DC\u05D0\u05D9\u05E9 \u05E6\u05D5\u05D5\u05EA\u2026")}
+                : new String[]{"\uD83D\uDE4B " + T.t("\u05D4\u05DE\u05D5\u05D3\u05D5\u05DC\u05D9\u05DD \u05E9\u05DC\u05D9 (\u05D1\u05D8\u05DC\u05E4\u05D5\u05DF \u05D4\u05D6\u05D4)")};
+        if (!admin) { mine(a, done); return; }
+        new AlertDialog.Builder(a).setTitle("\uD83E\uDDE9 " + T.t("\u05DE\u05D5\u05D3\u05D5\u05DC\u05D9\u05DD \u05D5\u05D4\u05E8\u05E9\u05D0\u05D5\u05EA")).setItems(opts, (d, w) -> {
+            if (w == 0) mine(a, done);
+            else if (w == 1) role(a, Cloud.ROLE_ADMIN);
+            else if (w == 2) role(a, Cloud.ROLE_TECH);
+            else person(a);
+        }).show();
+    }
+
+    private static void mine(final Activity a, final Runnable done) {
+        final java.util.List<String> keys = new java.util.ArrayList<>();
+        for (String k : KEYS) if (allowed(a, k)) keys.add(k);
+        final String[] labels = new String[keys.size()];
+        final boolean[] checked = new boolean[keys.size()];
+        for (int i = 0; i < keys.size(); i++) {
+            labels[i] = name(keys.get(i));
+            checked[i] = !CallLogger.prefs(a).getBoolean("mod_off_" + keys.get(i), false);
+        }
+        StringBuilder locked = new StringBuilder();
+        for (String k : KEYS) if (!allowed(a, k)) locked.append(locked.length() == 0 ? "" : ", ").append(name(k));
+        AlertDialog.Builder b = new AlertDialog.Builder(a).setTitle("\uD83D\uDE4B " + T.t("\u05DE\u05D4 \u05DC\u05D4\u05E6\u05D9\u05D2 \u05D0\u05E6\u05DC\u05D9"))
+                .setMultiChoiceItems(labels, checked, (d, w, on) -> checked[w] = on)
+                .setPositiveButton(T.t("\u05E9\u05DE\u05D5\u05E8"), (d, w) -> {
+                    android.content.SharedPreferences.Editor e = CallLogger.prefs(a).edit();
+                    for (int i = 0; i < keys.size(); i++) e.putBoolean("mod_off_" + keys.get(i), !checked[i]);
+                    e.apply();
+                    if (done != null) done.run();
+                })
+                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null);
+        b.show();
+        if (locked.length() > 0) Toast.makeText(a, T.t("\u05E1\u05D2\u05D5\u05E8 \u05E2\u05DC \u05D9\u05D3\u05D9 \u05DE\u05E0\u05D4\u05DC \u05D4\u05E6\u05D5\u05D5\u05EA: ") + locked, Toast.LENGTH_LONG).show();
+    }
+
+    private static Map<String, Object> current(Context c) {
+        Map<String, Object> m = new HashMap<>();
+        JSONObject o = org(c);
+        for (Iterator<String> it = o.keys(); it.hasNext(); ) {
+            String k = it.next();
+            JSONObject v = o.optJSONObject(k);
+            if (v == null) continue;
+            Map<String, Object> mm = new HashMap<>();
+            for (Iterator<String> i2 = v.keys(); i2.hasNext(); ) { String kk = i2.next(); mm.put(kk, v.optBoolean(kk, true)); }
+            m.put(k, mm);
+        }
+        return m;
+    }
+
+    private static void store(final Activity a, Map<String, Object> m) {
+        Cloud.db().collection("orgs").document(Cloud.org()).update("modules", m)
+                .addOnSuccessListener(x -> Toast.makeText(a, T.t("\u05D4\u05D4\u05E8\u05E9\u05D0\u05D5\u05EA \u05E0\u05E9\u05DE\u05E8\u05D5 \u2013 \u05D9\u05EA\u05E2\u05D3\u05DB\u05E0\u05D5 \u05D0\u05E6\u05DC \u05DB\u05DC \u05D4\u05E6\u05D5\u05D5\u05EA"), Toast.LENGTH_SHORT).show())
+                .addOnFailureListener(e -> Toast.makeText(a, T.t("\u05D4\u05E9\u05DE\u05D9\u05E8\u05D4 \u05E0\u05DB\u05E9\u05DC\u05D4: ") + e.getMessage(), Toast.LENGTH_LONG).show());
+        cache(a, m);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void role(final Activity a, final String role) {
+        final Map<String, Object> all = current(a);
+        Map<String, Object> r0 = (Map<String, Object>) all.get("role_" + role);
+        final Map<String, Object> r = r0 == null ? new HashMap<>() : r0;
+        final String[] labels = new String[KEYS.length];
+        final boolean[] checked = new boolean[KEYS.length];
+        for (int i = 0; i < KEYS.length; i++) {
+            labels[i] = name(KEYS[i]);
+            checked[i] = !Boolean.FALSE.equals(r.get(KEYS[i]));
+        }
+        new AlertDialog.Builder(a).setTitle((Cloud.ROLE_ADMIN.equals(role) ? "\uD83D\uDC54 " + T.t("\u05E4\u05EA\u05D5\u05D7 \u05DC\u05DE\u05E0\u05D4\u05DC\u05D9\u05DD") : "\uD83D\uDEE0\uFE0F " + T.t("\u05E4\u05EA\u05D5\u05D7 \u05DC\u05D8\u05DB\u05E0\u05D0\u05D9\u05DD")))
+                .setMultiChoiceItems(labels, checked, (d, w, on) -> checked[w] = on)
+                .setPositiveButton(T.t("\u05E9\u05DE\u05D5\u05E8"), (d, w) -> {
+                    for (int i = 0; i < KEYS.length; i++) r.put(KEYS[i], checked[i]);
+                    all.put("role_" + role, r);
+                    store(a, all);
+                })
+                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
+    }
+
+    private static void person(final Activity a) {
+        final List<String[]> us = Sync.users(a);
+        if (us.isEmpty()) { Toast.makeText(a, T.t("\u05D0\u05D9\u05DF \u05D0\u05E0\u05E9\u05D9 \u05E6\u05D5\u05D5\u05EA \u05D1\u05E2\u05E0\u05DF"), Toast.LENGTH_SHORT).show(); return; }
+        String[] names = new String[us.size()];
+        for (int i = 0; i < us.size(); i++) names[i] = (us.get(i)[1].isEmpty() ? us.get(i)[2] : us.get(i)[1]);
+        new AlertDialog.Builder(a).setTitle("\uD83D\uDC64 " + T.t("\u05D1\u05D7\u05E8 \u05D0\u05D9\u05E9 \u05E6\u05D5\u05D5\u05EA")).setItems(names, (d, w) -> personEdit(a, us.get(w)[0], names[w])).show();
+    }
+
+    /** Per member: each module "by role" / on / off (tap to change). */
+    @SuppressWarnings("unchecked")
+    private static void personEdit(final Activity a, final String uid, String name) {
+        final Map<String, Object> all = current(a);
+        Map<String, Object> u0 = (Map<String, Object>) all.get("u_" + uid);
+        final Map<String, Object> u = u0 == null ? new HashMap<>() : u0;
+        LinearLayout box = new LinearLayout(a);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(Ui.dp(a, 18), Ui.dp(a, 6), Ui.dp(a, 18), Ui.dp(a, 6));
+        TextView help = Ui.text(a, T.t("\u05D4\u05E7\u05E9 \u05E2\u05DC \u05E9\u05D5\u05E8\u05D4 \u05DB\u05D3\u05D9 \u05DC\u05D4\u05D7\u05DC\u05D9\u05E3: \u05DC\u05E4\u05D9 \u05D4\u05EA\u05E4\u05E7\u05D9\u05D3 \u2190 \u05E4\u05EA\u05D5\u05D7 \u2190 \u05E1\u05D2\u05D5\u05E8"), 13, Theme.TEXT_SECONDARY, false);
+        box.addView(help);
+        for (final String k : KEYS) {
+            final TextView row = Ui.text(a, "", 16, Theme.TEXT_PRIMARY, false);
+            row.setPadding(0, Ui.dp(a, 12), 0, Ui.dp(a, 12));
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            final Runnable paint = () -> {
+                Object v = u.get(k);
+                row.setText(name(k) + "   " + (v == null ? T.t("\u00B7 \u05DC\u05E4\u05D9 \u05D4\u05EA\u05E4\u05E7\u05D9\u05D3") : Boolean.TRUE.equals(v) ? T.t("\u2713 \u05E4\u05EA\u05D5\u05D7") : T.t("\u2715 \u05E1\u05D2\u05D5\u05E8")));
+                row.setTextColor(v == null ? Theme.TEXT_PRIMARY : Boolean.TRUE.equals(v) ? Theme.MINT : Theme.DANGER);
+            };
+            paint.run();
+            row.setOnClickListener(v -> {
+                Object cur = u.get(k);
+                if (cur == null) u.put(k, true);
+                else if (Boolean.TRUE.equals(cur)) u.put(k, false);
+                else u.remove(k);
+                paint.run();
+            });
+            box.addView(row);
+        }
+        ScrollView sv = new ScrollView(a);
+        sv.addView(box);
+        new AlertDialog.Builder(a).setTitle("\uD83D\uDC64 " + name).setView(sv)
+                .setPositiveButton(T.t("\u05E9\u05DE\u05D5\u05E8"), (d, w) -> {
+                    if (u.isEmpty()) all.remove("u_" + uid); else all.put("u_" + uid, u);
+                    store(a, all);
+                })
+                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
+    }
+}

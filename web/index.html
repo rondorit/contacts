@@ -97,7 +97,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut }
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import { getFirestore, doc, getDoc, setDoc, deleteDoc, collection, query, where, onSnapshot, addDoc, getDocs, orderBy, serverTimestamp, arrayUnion, arrayRemove }
+import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, onSnapshot, addDoc, getDocs, orderBy, serverTimestamp, arrayUnion, arrayRemove }
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import { getMessaging, getToken, onMessage, isSupported } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging.js";
 
@@ -119,7 +119,17 @@ const STATUS = { "Open": ["פתוחה", "var(--blue)"], "In progress": ["בטי�
 const PRIO = { "Low": "נמוכה", "Normal": "רגילה", "High": "גבוהה", "Urgent": "דחופה" };
 const fmt = ms => ms ? new Date(ms).toLocaleString("he-IL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
 
-let projects = [];
+let projects = [], orgMods = {};
+// Modules the manager opens per role ("role_admin" / "role_tech") and per member ("u_<uid>", wins over the role).
+const MODS = [["tickets", "🎫 קריאות שירות"], ["tasks", "✅ משימות"], ["projects", "📐 פרויקטים וגאנט"], ["quotes", "💰 הצעות מחיר ומחירון"],
+  ["maint", "🔧 תחזוקה, ציוד והשאלות"], ["reports", "📊 דוחות, נתונים ומפת צוות"]];
+const TAB_MOD = { tickets: "tickets", tasks: "tasks", projects: "projects", dash: "reports" };
+function modOn(k) {
+  const u = orgMods["u_" + (me ? me.uid : "")];
+  if (u && k in u) return u[k] !== false;
+  const r = orgMods["role_" + role];
+  return !r || r[k] !== false;
+}
 let locs = [], lmap = null, llayer = null, watchId = null;
 let me = null, role = "", ORG = "", orgName = "", view = "tickets", tickets = [], tasks = [], users = [], unsub = [], tFilter = "open";
 
@@ -218,6 +228,7 @@ function listen() {
   const kq = isAdmin() ? col("tasks") : query(col("tasks"), where("assigneeUid", "==", me.uid));
   unsub.push(onSnapshot(tq, s => { tickets = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, e => toast("שגיאה בקריאות: " + e.code)));
   unsub.push(onSnapshot(kq, s => { tasks = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, e => toast("שגיאה במשימות: " + e.code)));
+  unsub.push(onSnapshot(doc(db, "orgs", ORG), d => { orgMods = (d.data() || {}).modules || {}; render(); }, () => {}));
   unsub.push(onSnapshot(col("projects"), s => {
     projects = s.docs.map(d => ({ ...d.data(), id: d.id })).filter(p => !p.deleted);
     PM.setProjects(projects);
@@ -244,8 +255,15 @@ document.querySelectorAll(".tab").forEach(b => b.onclick = () => {
 });
 
 function render() {
+  document.querySelectorAll("#tabs .tab").forEach(b => {
+    const m = TAB_MOD[b.dataset.v];
+    if (m) b.style.display = modOn(m) && (b.dataset.v !== "dash" || isAdmin()) ? "" : "none";
+  });
+  if (TAB_MOD[view] && !modOn(TAB_MOD[view])) {
+    view = ["tickets", "tasks", "projects"].find(v => modOn(v)) || "me";
+    document.querySelectorAll("#tabs .tab").forEach(x => x.classList.toggle("on", x.dataset.v === view));
+  }
   $("fab").style.display = (view === "tickets" && isAdmin()) || view === "tasks" ? "block" : "none";
-  $("dashTab").style.display = isAdmin() ? "" : "none";
   $("main").classList.toggle("wide", view === "dash" || view === "projects");
   if (view !== "projects") PM.detach();
   if (view === "projects") { if (!$("main").querySelector(".pm")) PM.render($("main")); return; }
@@ -366,6 +384,7 @@ function renderMe() {
       <input id="iname" placeholder="שם" style="margin-top:6px"><input id="imail" type="email" placeholder="כתובת Gmail" style="margin-top:6px">
       <label class="check"><input type="checkbox" id="iadm"> מנהל</label><button class="btn small" id="inv">שלח הזמנה</button>
       <div id="pend" class="sub" style="margin-top:8px"></div></div>` : ""}
+    ${isAdmin() ? modsBox() : ""}
     <div class="field"><b>📍 שיתוף מיקום עם המנהל</b>${watchId !== null ? "פועל – כל עוד האפליקציה פתוחה" : "כבוי"}
       <div class="row"><button class="btn small ${watchId !== null ? "ghost" : ""}" id="loc">${watchId !== null ? "⏹ הפסק שיתוף" : "▶️ שתף מיקום"}</button></div>
       <div class="sub">באייפון המיקום נשלח רק כשהאפליקציה פתוחה על המסך. נשמר רק המיקום האחרון.</div></div>
@@ -379,6 +398,14 @@ function renderMe() {
   $("loc").onclick = () => { if (watchId !== null) stopShare(); else startShare(); renderMe(); };
   if ($("push")) $("push").onclick = async () => { if (await enablePush(true)) toast("🔔 ההתראות הופעלו"); renderMe(); };
   if (!isAdmin()) return;
+  document.querySelectorAll("[data-mod]").forEach(el => el.onchange = async () => {
+    const [who, k] = el.dataset.mod.split("|"), m = JSON.parse(JSON.stringify(orgMods));
+    const v = el.type === "checkbox" ? el.checked : el.value;
+    m[who] = m[who] || {};
+    if (v === "") delete m[who][k]; else m[who][k] = v === true || v === "on";
+    if (!Object.keys(m[who]).length) delete m[who];
+    try { await updateDoc(doc(db, "orgs", ORG), { modules: m }); toast("ההרשאות נשמרו"); } catch (e) { toast("השמירה נכשלה: " + e.code); renderMe(); }
+  });
   getDocs(query(collection(db, "invites"), where("orgId", "==", ORG))).then(q => {
     $("pend").innerHTML = q.empty ? "אין הזמנות שממתינות" : "ממתינות: " + q.docs.map(d => esc(d.data().name) + " (" + esc(d.id) + ")").join(", ");
   }).catch(() => {});
@@ -393,6 +420,26 @@ function renderMe() {
       renderMe();
     } catch (err) { toast("נכשל: " + err.code); }
   };
+}
+
+function modsBox() {
+  const chk = (who, k) => { const r = orgMods[who]; return !r || r[k] !== false ? "checked" : ""; };
+  let h = `<div class="field"><b>🧩 מודולים והרשאות</b><div class="sub">מה פתוח לכל תפקיד. הגדרה לאיש צוות גוברת על התפקיד. חל על האפליקציה ועל אפליקציית הרשת.</div>
+    <table style="width:100%;border-collapse:collapse;margin-top:6px;font-size:14px"><tr><th style="text-align:right"></th><th>👔 מנהלים</th><th>🛠️ טכנאים</th></tr>`;
+  MODS.forEach(([k, n]) => { h += `<tr><td style="padding:5px 0">${n}</td><td style="text-align:center"><input type="checkbox" style="width:auto" data-mod="role_admin|${k}" ${chk("role_admin", k)}></td>
+    <td style="text-align:center"><input type="checkbox" style="width:auto" data-mod="role_tech|${k}" ${chk("role_tech", k)}></td></tr>`; });
+  h += `</table>`;
+  users.forEach(u => {
+    const o = orgMods["u_" + u.uid] || {}, n = Object.keys(o).length;
+    h += `<details style="margin-top:8px"><summary>${u.role === "admin" ? "⭐" : "👷"} ${esc(u.name || u.email)}${n ? ` <span class="sub">(${n} חריגים)</span>` : ""}</summary>`;
+    MODS.forEach(([k, nm]) => {
+      const v = k in o ? (o[k] ? "on" : "off") : "";
+      h += `<div class="row" style="align-items:center;gap:8px;margin:4px 0"><span style="flex:1">${nm}</span><select style="width:auto" data-mod="u_${u.uid}|${k}">
+        <option value="" ${v === "" ? "selected" : ""}>לפי התפקיד</option><option value="on" ${v === "on" ? "selected" : ""}>✓ פתוח</option><option value="off" ${v === "off" ? "selected" : ""}>✕ סגור</option></select></div>`;
+    });
+    h += `</details>`;
+  });
+  return h + `</div>`;
 }
 
 // ---------------------------------------------------------------- ticket details

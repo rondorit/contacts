@@ -40,6 +40,7 @@ public class TeamMapActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        if (!Modules.gate(this, Modules.REPORTS)) return;
         setTitle(T.t("\uD83D\uDDFA\uFE0F \u05DE\u05E4\u05EA \u05E6\u05D5\u05D5\u05EA"));
         web = new WebView(this);
         WebSettings s = web.getSettings();

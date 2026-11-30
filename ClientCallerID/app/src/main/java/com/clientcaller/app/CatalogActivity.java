@@ -29,6 +29,7 @@ public class CatalogActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (!Modules.gate(this, Modules.QUOTES)) return;
         setTitle(T.t("\u05DE\u05D7\u05D9\u05E8\u05D5\u05DF"));
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);

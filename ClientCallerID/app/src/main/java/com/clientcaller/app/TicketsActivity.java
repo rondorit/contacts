@@ -35,6 +35,7 @@ public class TicketsActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (!Modules.gate(this, Modules.TICKETS)) return;
         filter = getIntent().getIntExtra(EXTRA_FILTER, OPEN);
         setTitle(T.t("\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA"));
 

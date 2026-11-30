@@ -51,6 +51,7 @@ public class TicketActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (!Modules.gate(this, Modules.TICKETS)) return;
         db = TicketDb.get(this);
         long id = getIntent().getLongExtra(EXTRA_TICKET, 0);
         t = id > 0 ? db.load(id) : null;

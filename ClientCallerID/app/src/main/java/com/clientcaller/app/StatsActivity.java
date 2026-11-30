@@ -19,6 +19,7 @@ public class StatsActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (!Modules.gate(this, Modules.REPORTS)) return;
         setTitle(T.t("\u05DC\u05D5\u05D7 \u05E0\u05EA\u05D5\u05E0\u05D9\u05DD"));
         ScrollView sv = new ScrollView(this);
         LinearLayout box = new LinearLayout(this);

@@ -23,6 +23,7 @@ public class QuotesActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (!Modules.gate(this, Modules.QUOTES)) return;
         setTitle(T.t("\u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8"));
         page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);

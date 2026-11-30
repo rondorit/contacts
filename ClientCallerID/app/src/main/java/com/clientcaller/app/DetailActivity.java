@@ -314,8 +314,10 @@ public class DetailActivity extends Activity {
                 String v = pc < rr.size() ? rr.get(pc) : "";
                 if (v != null && !v.trim().isEmpty()) { ph = v.trim(); break; }
             }
-            Equipment.show(this, equipBox, st.name(row), ph);
-            Loans.show(this, loanBox, st.name(row), ph);
+            if (Modules.on(this, Modules.MAINT)) {
+                Equipment.show(this, equipBox, st.name(row), ph);
+                Loans.show(this, loanBox, st.name(row), ph);
+            }
         }
     }
 

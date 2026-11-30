@@ -48,6 +48,7 @@ public class QuoteActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (!Modules.gate(this, Modules.QUOTES)) return;
         db = QuoteDb.get(this);
         long id = getIntent().getLongExtra(EXTRA_QUOTE, 0);
         q = id > 0 ? db.load(id) : null;

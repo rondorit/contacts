@@ -477,6 +477,13 @@ final class Sync {
             cacheUsers(us);
             uploadAll(app);
         });
+        // Modules the manager opened for each role / member.
+        regs.add(Cloud.db().collection("orgs").document(Cloud.org()).addSnapshotListener((d, err) -> {
+            if (d == null || !d.exists()) return;
+            Object m = d.get("modules");
+            @SuppressWarnings("unchecked") java.util.Map<String, Object> mm = m instanceof java.util.Map ? (java.util.Map<String, Object>) m : null;
+            Modules.cache(app, mm);
+        }));
         Query tq = Cloud.col("tickets");
         Query kq = Cloud.col("tasks");
         if (!admin()) {

@@ -132,6 +132,7 @@ public class MainActivity extends Activity {
             tb.addView(nm);
             tb.setOnClickListener(v -> showTab(idx));
             tabButtons[i] = tb;
+            if (i == 2 && !Modules.on(this, Modules.TICKETS)) tb.setVisibility(View.GONE);
             tabs.addView(tb, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         }
         root.addView(tabs);
@@ -224,23 +225,23 @@ public class MainActivity extends Activity {
         }
         p.addView(Ui.sectionTitle(this, T.t("\u05DE\u05D1\u05D8 \u05DE\u05D4\u05D9\u05E8")));
         List<View> stats = new ArrayList<>();
-        stats.add(Ui.stat(this, "\uD83C\uDFAB", String.valueOf(open), T.t("\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05E4\u05EA\u05D5\u05D7\u05D5\u05EA"), Ui.PRIMARY, v -> openTickets(TicketsActivity.OPEN)));
-        stats.add(Ui.stat(this, "\u23F0", String.valueOf(late), T.t("\u05D1\u05D0\u05D9\u05D7\u05D5\u05E8"), late > 0 ? Ui.RED : Ui.GREEN, v -> openTickets(TicketsActivity.OVERDUE)));
-        stats.add(Ui.stat(this, "\uD83D\uDCC5", String.valueOf(today), T.t("\u05DE\u05E2\u05E7\u05D1\u05D9\u05DD \u05DC\u05D4\u05D9\u05D5\u05DD"), Ui.ORANGE, v -> openTickets(TicketsActivity.OPEN)));
+        if (Modules.on(this, Modules.TICKETS)) stats.add(Ui.stat(this, "\uD83C\uDFAB", String.valueOf(open), T.t("\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05E4\u05EA\u05D5\u05D7\u05D5\u05EA"), Ui.PRIMARY, v -> openTickets(TicketsActivity.OPEN)));
+        if (Modules.on(this, Modules.TICKETS)) stats.add(Ui.stat(this, "\u23F0", String.valueOf(late), T.t("\u05D1\u05D0\u05D9\u05D7\u05D5\u05E8"), late > 0 ? Ui.RED : Ui.GREEN, v -> openTickets(TicketsActivity.OVERDUE)));
+        if (Modules.on(this, Modules.TICKETS)) stats.add(Ui.stat(this, "\uD83D\uDCC5", String.valueOf(today), T.t("\u05DE\u05E2\u05E7\u05D1\u05D9\u05DD \u05DC\u05D4\u05D9\u05D5\u05DD"), Ui.ORANGE, v -> openTickets(TicketsActivity.OPEN)));
         stats.add(Ui.stat(this, "\uD83D\uDC65", String.valueOf(s.rows.size()), T.t("\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA"), Ui.PRIMARY_DARK, v -> showTab(1)));
         Ui.grid(this, p, stats, 2);
 
         p.addView(Ui.sectionTitle(this, T.t("\u05E4\u05E2\u05D5\u05DC\u05D5\u05EA \u05DE\u05D4\u05D9\u05E8\u05D5\u05EA")));
         List<View> quick = new ArrayList<>();
-        quick.add(Ui.tile(this, "\uD83D\uDCDD", T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4"), "", 0, v -> startActivity(new Intent(this, TicketActivity.class))));
+        if (Modules.on(this, Modules.TICKETS)) quick.add(Ui.tile(this, "\uD83D\uDCDD", T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4"), "", 0, v -> startActivity(new Intent(this, TicketActivity.class))));
         quick.add(Ui.tile(this, "\uD83D\uDC64", T.t("\u05DC\u05E7\u05D5\u05D7 \u05D7\u05D3\u05E9"), "", 0, v -> startActivity(new Intent(this, ClientEditActivity.class))));
-        quick.add(Ui.tile(this, "\uD83D\uDCB0", T.t("\u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8"), "", 0, v -> startActivity(new Intent(this, QuotesActivity.class))));
+        if (Modules.on(this, Modules.QUOTES)) quick.add(Ui.tile(this, "\uD83D\uDCB0", T.t("\u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8"), "", 0, v -> startActivity(new Intent(this, QuotesActivity.class))));
         quick.add(Ui.tile(this, "\uD83D\uDCC5", T.t("\u05D4\u05D9\u05D5\u05DD \u05E9\u05DC\u05D9"), "", 0, v -> startActivity(new Intent(this, TodayActivity.class))));
         int openTasks = Tasks.openCount(this);
-        quick.add(Ui.tile(this, "\u2705", T.t("\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA"), openTasks == 0 ? "" : openTasks + T.t(" \u05E4\u05EA\u05D5\u05D7\u05D5\u05EA"), 0, v -> startActivity(new Intent(this, TasksActivity.class))));
-        quick.add(Ui.tile(this, "\uD83D\uDCD0", T.t("\u05E4\u05E8\u05D5\u05D9\u05E7\u05D8\u05D9\u05DD"), T.t("\u05D2\u05D0\u05E0\u05D8"), 0, v -> startActivity(new Intent(this, ProjectsActivity.class))));
-        quick.add(Ui.tile(this, "\uD83D\uDCCA", T.t("\u05D3\u05D5\u05D7 \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA"), "", 0, v -> startActivity(new Intent(this, ReportActivity.class))));
-        quick.add(Ui.tile(this, "\uD83D\uDCC8", T.t("\u05DC\u05D5\u05D7 \u05E0\u05EA\u05D5\u05E0\u05D9\u05DD"), "", 0, v -> startActivity(new Intent(this, StatsActivity.class))));
+        if (Modules.on(this, Modules.TASKS)) quick.add(Ui.tile(this, "\u2705", T.t("\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA"), openTasks == 0 ? "" : openTasks + T.t(" \u05E4\u05EA\u05D5\u05D7\u05D5\u05EA"), 0, v -> startActivity(new Intent(this, TasksActivity.class))));
+        if (Modules.on(this, Modules.PROJECTS)) quick.add(Ui.tile(this, "\uD83D\uDCD0", T.t("\u05E4\u05E8\u05D5\u05D9\u05E7\u05D8\u05D9\u05DD"), T.t("\u05D2\u05D0\u05E0\u05D8"), 0, v -> startActivity(new Intent(this, ProjectsActivity.class))));
+        if (Modules.on(this, Modules.REPORTS)) quick.add(Ui.tile(this, "\uD83D\uDCCA", T.t("\u05D3\u05D5\u05D7 \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA"), "", 0, v -> startActivity(new Intent(this, ReportActivity.class))));
+        if (Modules.on(this, Modules.REPORTS)) quick.add(Ui.tile(this, "\uD83D\uDCC8", T.t("\u05DC\u05D5\u05D7 \u05E0\u05EA\u05D5\u05E0\u05D9\u05DD"), "", 0, v -> startActivity(new Intent(this, StatsActivity.class))));
         long lastBk = CallLogger.prefs(this).getLong(Backup.KEY_LAST, 0);
         boolean oldBk = System.currentTimeMillis() - lastBk > 7L * 24 * 3600 * 1000;
         quick.add(Ui.tile(this, "\uD83D\uDCD6", T.t("\u05DE\u05D3\u05E8\u05D9\u05DA \u05DC\u05DE\u05E9\u05EA\u05DE\u05E9"), "", 0, v -> startActivity(new Intent(this, GuideActivity.class))));
@@ -250,6 +251,7 @@ public class MainActivity extends Activity {
         quick.add(Ui.tile(this, "\u2699\uFE0F", T.t("\u05E0\u05D9\u05D4\u05D5\u05DC \u05D5\u05D4\u05D2\u05D3\u05E8\u05D5\u05EA"), "", 0, v -> showTab(3)));
         Ui.grid(this, p, quick, 3);
 
+        if (!Modules.on(this, Modules.TICKETS)) return;
         p.addView(Ui.sectionTitle(this, T.t("\u05DE\u05E2\u05E7\u05D1\u05D9\u05DD \u05E7\u05E8\u05D5\u05D1\u05D9\u05DD")));
         int shownCount = 0;
         for (TicketDb.Ticket t : upcoming) {
@@ -382,24 +384,24 @@ public class MainActivity extends Activity {
 
         p.addView(Ui.sectionTitle(this, T.t("\u05E9\u05D9\u05E8\u05D5\u05EA \u05D5\u05DE\u05D9\u05E7\u05D5\u05E8 \u05D7\u05D5\u05E5")));
         List<View> svc = new ArrayList<>();
-        svc.add(Ui.tile(this, "\uD83D\uDCCA", T.t("\u05D3\u05D5\u05D7 \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA"), "", 0, v -> startActivity(new Intent(this, ReportActivity.class))));
-        svc.add(Ui.tile(this, "\uD83D\uDCC8", T.t("\u05DC\u05D5\u05D7 \u05E0\u05EA\u05D5\u05E0\u05D9\u05DD"), "", 0, v -> startActivity(new Intent(this, StatsActivity.class))));
+        if (Modules.on(this, Modules.REPORTS)) svc.add(Ui.tile(this, "\uD83D\uDCCA", T.t("\u05D3\u05D5\u05D7 \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA"), "", 0, v -> startActivity(new Intent(this, ReportActivity.class))));
+        if (Modules.on(this, Modules.REPORTS)) svc.add(Ui.tile(this, "\uD83D\uDCC8", T.t("\u05DC\u05D5\u05D7 \u05E0\u05EA\u05D5\u05E0\u05D9\u05DD"), "", 0, v -> startActivity(new Intent(this, StatsActivity.class))));
         final boolean surveyOn = sp.getBoolean("survey_on", true);
         svc.add(Ui.tile(this, "\u2B50", T.t("\u05E1\u05E7\u05E8 \u05E9\u05D1\u05D9\u05E2\u05D5\u05EA \u05E8\u05E6\u05D5\u05DF"), surveyOn ? T.t("\u05D1\u05E1\u05D9\u05DB\u05D5\u05DD \u05DC\u05DC\u05E7\u05D5\u05D7") : T.t("\u05DB\u05D1\u05D5\u05D9"), surveyOn ? ok : info, v -> {
             sp.edit().putBoolean("survey_on", !surveyOn).apply();
             Toast.makeText(this, !surveyOn ? T.t("\u05D1\u05E7\u05E9\u05EA \u05D3\u05D9\u05E8\u05D5\u05D2 \u05EA\u05E6\u05D5\u05E8\u05E3 \u05DC\u05E1\u05D9\u05DB\u05D5\u05DD \u05DC\u05DC\u05E7\u05D5\u05D7") : T.t("\u05D1\u05E7\u05E9\u05EA \u05D4\u05D3\u05D9\u05E8\u05D5\u05D2 \u05DB\u05D5\u05D1\u05EA\u05D4"), Toast.LENGTH_SHORT).show();
             refresh();
         }));
-        svc.add(Ui.tile(this, "\uD83D\uDCB0", T.t("\u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8"), "", 0, v -> startActivity(new Intent(this, QuotesActivity.class))));
-        svc.add(Ui.tile(this, "\uD83C\uDFF7\uFE0F", T.t("\u05DE\u05D7\u05D9\u05E8\u05D5\u05DF"), "", 0, v -> startActivity(new Intent(this, CatalogActivity.class))));
+        if (Modules.on(this, Modules.QUOTES)) svc.add(Ui.tile(this, "\uD83D\uDCB0", T.t("\u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8"), "", 0, v -> startActivity(new Intent(this, QuotesActivity.class))));
+        if (Modules.on(this, Modules.QUOTES)) svc.add(Ui.tile(this, "\uD83C\uDFF7\uFE0F", T.t("\u05DE\u05D7\u05D9\u05E8\u05D5\u05DF"), "", 0, v -> startActivity(new Intent(this, CatalogActivity.class))));
         svc.add(Ui.tile(this, "\u2709\uFE0F", T.t("\u05EA\u05D1\u05E0\u05D9\u05D5\u05EA \u05D4\u05D5\u05D3\u05E2\u05D4"), "", 0, v -> startActivity(new Intent(this, TemplatesActivity.class))));
         svc.add(Ui.tile(this, "\uD83C\uDFE2", T.t("\u05E0\u05D5\u05EA\u05E0\u05D9 \u05E9\u05D9\u05E8\u05D5\u05EA"), "", 0, v -> startActivity(new Intent(this, ProvidersActivity.class))));
-        svc.add(Ui.tile(this, "\u2705", T.t("\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA"), "", 0, v -> startActivity(new Intent(this, TasksActivity.class))));
+        if (Modules.on(this, Modules.TASKS)) svc.add(Ui.tile(this, "\u2705", T.t("\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA"), "", 0, v -> startActivity(new Intent(this, TasksActivity.class))));
         int loansOut = Loans.out(this).size(), loansLate = Loans.overdueCount(this);
-        svc.add(Ui.tile(this, "\uD83D\uDCE6", T.t("\u05E6\u05D9\u05D5\u05D3 \u05D1\u05D4\u05E9\u05D0\u05DC\u05D4"), loansLate > 0 ? loansLate + T.t(" \u05D1\u05D0\u05D9\u05D7\u05D5\u05E8") : loansOut == 0 ? "" : loansOut + T.t(" \u05DE\u05D5\u05E9\u05D0\u05DC\u05D9\u05DD"),
+        if (Modules.on(this, Modules.MAINT)) svc.add(Ui.tile(this, "\uD83D\uDCE6", T.t("\u05E6\u05D9\u05D5\u05D3 \u05D1\u05D4\u05E9\u05D0\u05DC\u05D4"), loansLate > 0 ? loansLate + T.t(" \u05D1\u05D0\u05D9\u05D7\u05D5\u05E8") : loansOut == 0 ? "" : loansOut + T.t(" \u05DE\u05D5\u05E9\u05D0\u05DC\u05D9\u05DD"),
                 loansLate > 0 ? Ui.RED : 0, v -> startActivity(new Intent(this, LoansActivity.class))));
         int recCount = Recurring.all(this).size();
-        svc.add(Ui.tile(this, "\uD83D\uDD01", T.t("\u05EA\u05D7\u05D6\u05D5\u05E7\u05D4 \u05DE\u05D7\u05D6\u05D5\u05E8\u05D9\u05EA"), recCount == 0 ? "" : recCount + T.t(" \u05DE\u05E9\u05D9\u05DE\u05D5\u05EA"), 0, v -> Recurring.manage(this)));
+        if (Modules.on(this, Modules.MAINT)) svc.add(Ui.tile(this, "\uD83D\uDD01", T.t("\u05EA\u05D7\u05D6\u05D5\u05E7\u05D4 \u05DE\u05D7\u05D6\u05D5\u05E8\u05D9\u05EA"), recCount == 0 ? "" : recCount + T.t(" \u05DE\u05E9\u05D9\u05DE\u05D5\u05EA"), 0, v -> Recurring.manage(this)));
         int teamSize = Team.list(this).size();
         svc.add(Ui.tile(this, "\uD83D\uDC77", T.t("\u05D0\u05E0\u05E9\u05D9 \u05E6\u05D5\u05D5\u05EA"), teamSize == 0 ? "" : teamSize + T.t(" \u05D0\u05E0\u05E9\u05D9\u05DD"), 0, v -> Team.manage(this)));
         svc.add(Ui.tile(this, "\uD83C\uDFF7\uFE0F", T.t("\u05E7\u05D8\u05D2\u05D5\u05E8\u05D9\u05D5\u05EA"), "", 0, v -> startActivity(new Intent(this, CategoriesActivity.class))));
@@ -468,6 +470,7 @@ public class MainActivity extends Activity {
         p.addView(Ui.sectionTitle(this, T.t("\u05D4\u05E8\u05E9\u05D0\u05D5\u05EA")));
         List<View> perms = new ArrayList<>();
         boolean hp = hasPermissions();
+        perms.add(Ui.tile(this, "\uD83E\uDDE9", T.t("\u05DE\u05D5\u05D3\u05D5\u05DC\u05D9\u05DD \u05D5\u05D4\u05E8\u05E9\u05D0\u05D5\u05EA"), Modules.summary(this), 0, v -> Modules.manage(this, () -> recreate())));
         perms.add(Ui.tile(this, "\uD83D\uDCD6", T.t("\u05DE\u05D3\u05E8\u05D9\u05DA \u05DC\u05DE\u05E9\u05EA\u05DE\u05E9"), "", 0, v -> startActivity(new Intent(this, GuideActivity.class))));
         perms.add(Ui.tile(this, "\uD83D\uDE97", "Android Auto", Car.label(this), "off".equals(Car.mode(this)) ? 0 : ok, v -> Car.choose(this, this::refresh)));
         perms.add(Ui.tile(this, "\uD83C\uDF10", "\u05E9\u05E4\u05D4 / Language", T.NAMES[java.util.Arrays.asList(T.CODES).indexOf(T.lang())], 0, v -> T.choose(this)));
