@@ -130,24 +130,30 @@ public class TasksActivity extends Activity {
         setContentView(root);
         He.rtl(this);
 
-        long sn = getIntent().getLongExtra("snooze", 0);
+        // Open the requested task only once: not again when Android rebuilds the screen
+        // (back from the camera / contacts, or reopened from recent apps).
+        boolean fresh = savedInstanceState == null && (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0;
+        Intent req = getIntent();
+        setIntent(new Intent(this, TasksActivity.class));
+        if (!fresh) return;
+        long sn = req.getLongExtra("snooze", 0);
         if (sn > 0) {
             Tasks.Task st = Tasks.load(this, sn);
             if (st != null) snooze(st);
         }
-        long id = getIntent().getLongExtra(Tasks.EXTRA_ID, 0);
+        long id = req.getLongExtra(Tasks.EXTRA_ID, 0);
         if (id > 0) {
             Tasks.Task t = Tasks.load(this, id);
             if (t != null) edit(t);
-        } else if (getIntent().getBooleanExtra("new", false)) {
+        } else if (req.getBooleanExtra("new", false)) {
             Tasks.Task t = new Tasks.Task();
-            t.client = str(getIntent().getStringExtra(TicketActivity.EXTRA_NAME));
-            t.phone = str(getIntent().getStringExtra(TicketActivity.EXTRA_PHONE));
-            t.ticketId = getIntent().getLongExtra(TicketActivity.EXTRA_TICKET, 0);
-            t.title = str(getIntent().getStringExtra("title"));
-            t.notes = str(getIntent().getStringExtra("notes"));
-            t.dueAt = getIntent().getLongExtra("due", 0);
-            if (getIntent().getBooleanExtra("voice", false)) { voice(); return; }
+            t.client = str(req.getStringExtra(TicketActivity.EXTRA_NAME));
+            t.phone = str(req.getStringExtra(TicketActivity.EXTRA_PHONE));
+            t.ticketId = req.getLongExtra(TicketActivity.EXTRA_TICKET, 0);
+            t.title = str(req.getStringExtra("title"));
+            t.notes = str(req.getStringExtra("notes"));
+            t.dueAt = req.getLongExtra("due", 0);
+            if (req.getBooleanExtra("voice", false)) { voice(); return; }
             edit(t);
         }
     }

@@ -75,11 +75,28 @@ final class CallPopup {
         for (int r = 0; r < s.rows.size(); r++) {
             if (s.name(r).trim().equalsIgnoreCase(shown)) return r;
         }
-        for (String ph : PhoneContacts.numbersForName(ctx, shown)) {
-            int r = s.find(ph);
+        // A name from the phone's contacts: its numbers in the phone columns first.
+        java.util.List<String> nums = PhoneContacts.numbersForName(ctx, shown);
+        for (String ph : nums) {
+            int r = s.findPrimary(ph);
             if (r >= 0) return r;
         }
+        // A number found only in another column (e.g. "contact person") belongs to that row only if the names agree.
+        for (String ph : nums) {
+            int r = s.findOther(ph);
+            if (r >= 0 && sameName(s.name(r), shown)) return r;
+        }
         return -1;
+    }
+
+    /** At least two words in common (or one, when one of the names is a single word). */
+    static boolean sameName(String a, String b) {
+        java.util.Set<String> wa = new java.util.HashSet<>(), wb = new java.util.HashSet<>();
+        for (String w : a.toLowerCase(java.util.Locale.ROOT).split("[\\s,.\\-()]+")) if (w.length() >= 2) wa.add(w);
+        for (String w : b.toLowerCase(java.util.Locale.ROOT).split("[\\s,.\\-()]+")) if (w.length() >= 2) wb.add(w);
+        int common = 0;
+        for (String w : wa) if (wb.contains(w)) common++;
+        return common >= 2 || (common == 1 && (wa.size() == 1 || wb.size() == 1));
     }
 
     static String onWhatsApp(Context ctx, List<String> candidates) {

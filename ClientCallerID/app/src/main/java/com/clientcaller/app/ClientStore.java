@@ -188,6 +188,22 @@ public class ClientStore {
     }
 
     /** Row index of the client with this phone number, or -1. */
+    /** Only the phone columns (no guessing from other columns). */
+    public int findPrimary(String number) {
+        String k = key(number);
+        if (k.length() < 7) return -1;
+        Integer r = byPhone.get(k);
+        return r == null ? -1 : r;
+    }
+
+    /** Found only in a non-phone column (e.g. "contact person"): may be someone else's row. */
+    public int findOther(String number) {
+        String k = key(number);
+        if (k.length() < 7) return -1;
+        Integer r = byPhoneAny.get(k);
+        return r == null ? -1 : r;
+    }
+
     public int find(String number) {
         String k = key(number);
         if (k.length() < 7) return -1;
