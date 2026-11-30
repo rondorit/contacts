@@ -127,7 +127,13 @@ public class TicketActivity extends Activity {
         sCategory = new Spinner(this);
         cRow.addView(sCategory, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 2f));
         rowButton(cRow, "\u2699\uFE0F " + T.t("\u05E0\u05D9\u05D4\u05D5\u05DC"), v -> startActivity(new Intent(this, CategoriesActivity.class)));
+        rowButton(cRow, "\uD83D\uDC41\uFE0F " + T.t("\u05E9\u05D3\u05D5\u05EA"), v -> editFields());
         loadCategories(He.category(t.category));
+        sCategory.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            public void onItemSelected(android.widget.AdapterView<?> p, View v, int pos, long id) { applyFields(); }
+            public void onNothingSelected(android.widget.AdapterView<?> p) { }
+        });
+        int m0 = box.getChildCount();
         eEquip = field(box, T.t("\u05E6\u05D9\u05D5\u05D3 (\u05E9\u05DD \u05DE\u05D7\u05E9\u05D1, \u05D3\u05D2\u05DD, \u05DE\u05E1\u05E4\u05E8 \u05E1\u05D9\u05D3\u05D5\u05E8\u05D9)"), t.equipment,
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         label(box, "\uD83D\uDD0C " + T.t("\u05DB\u05EA\u05D5\u05D1\u05EA MAC \u05E9\u05DC \u05D4\u05E6\u05D9\u05D5\u05D3"));
@@ -149,6 +155,8 @@ public class TicketActivity extends Activity {
             String cur = eEquip.getText().toString().trim();
             eEquip.setText(cur.isEmpty() ? "S/N " + code : cur + " S/N " + code);
         }));
+        sec("equip", box, m0);
+        int m1 = box.getChildCount();
         label(box, T.t("\uD83D\uDC77 \u05D0\u05D7\u05E8\u05D0\u05D9 \u05D1\u05D9\u05E6\u05D5\u05E2 (\u05D0\u05D9\u05E9 \u05E6\u05D5\u05D5\u05EA)"));
         LinearLayout asRow = row(box);
         tAssignee = new TextView(this);
@@ -162,6 +170,8 @@ public class TicketActivity extends Activity {
             if (persist()) Team.send(this, t);
         });
         showAssignee();
+        sec("assign", box, m1);
+        int m2 = box.getChildCount();
         label(box, "\uD83E\uDD1D " + T.t("\u05E0\u05D5\u05EA\u05DF \u05E9\u05D9\u05E8\u05D5\u05EA (\u05DE\u05D9\u05E7\u05D5\u05E8 \u05D7\u05D5\u05E5)"));
         LinearLayout pRow = row(box);
         sProvider = new Spinner(this);
@@ -181,6 +191,8 @@ public class TicketActivity extends Activity {
         rowButton(sendRow, "\uD83D\uDCAC " + T.t("\u05E9\u05DC\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), v -> sendToProvider(true));
         rowButton(sendRow, "\u2709\uFE0F " + T.t("\u05E9\u05DC\u05D7 \u05D1\u05DE\u05D9\u05D9\u05DC"), v -> sendToProvider(false));
 
+        sec("out", box, m2);
+        int m3 = box.getChildCount();
         label(box, "\uD83D\uDD14 " + T.t("\u05DE\u05E2\u05E7\u05D1"));
         tFollow = new TextView(this);
         tFollow.setTextSize(Theme.SUBTITLE);
@@ -206,12 +218,14 @@ public class TicketActivity extends Activity {
         rowButton(fRow2, "\uD83D\uDD15 " + T.t("\u05DC\u05DC\u05D0 \u05DE\u05E2\u05E7\u05D1"), v -> setFollowup(0));
         showFollowup();
 
+        sec("follow", box, m3);
         label(box, "\uD83D\uDDD2\uFE0F " + T.t("\u05D4\u05D9\u05E1\u05D8\u05D5\u05E8\u05D9\u05D9\u05EA \u05D4\u05E2\u05E8\u05D5\u05EA"));
         history = new LinearLayout(this);
         history.setOrientation(LinearLayout.VERTICAL);
         showHistory();
         box.addView(history);
         // ---- photos
+        int m4 = box.getChildCount();
         label(box, T.t("\uD83D\uDCF7 \u05EA\u05DE\u05D5\u05E0\u05D5\u05EA"));
         android.widget.HorizontalScrollView phScroll = new android.widget.HorizontalScrollView(this);
         photoStrip = new LinearLayout(this);
@@ -228,7 +242,9 @@ public class TicketActivity extends Activity {
         rowButton(ptRow, "\uD83C\uDF10", v -> { readForm(); T.chooseForClient(this, t.clientName, t.clientPhone,
                 () -> toast(T.t("\u05E9\u05E4\u05EA \u05D4\u05DC\u05E7\u05D5\u05D7") + ": " + T.label(T.ofClient(this, t.clientName, t.clientPhone)))); });
 
+        sec("photos", box, m4);
         // ---- work time & materials
+        int m5 = box.getChildCount();
         label(box, T.t("\u23F1\uFE0F \u05E9\u05E2\u05D5\u05EA \u05E2\u05D1\u05D5\u05D3\u05D4 \u05D5\u05D7\u05D5\u05DE\u05E8\u05D9\u05DD"));
         itemsBox = new LinearLayout(this);
         itemsBox.setOrientation(LinearLayout.VERTICAL);
@@ -241,7 +257,9 @@ public class TicketActivity extends Activity {
         rowButton(itRow2, T.t("\uD83E\uDDFE \u05D4\u05E4\u05E7 \u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 / \u05D7\u05E9\u05D1\u05D5\u05DF"), v -> itemsToQuote());
         showItems();
 
+        sec("work", box, m5);
         // ---- signature & work report
+        int m6 = box.getChildCount();
         label(box, T.t("\u270D\uFE0F \u05E1\u05D9\u05D5\u05DD \u05E2\u05D1\u05D5\u05D3\u05D4"));
         tSigned = Ui.text(this, "", 14, Ui.MUTED, false);
         box.addView(tSigned);
@@ -258,12 +276,14 @@ public class TicketActivity extends Activity {
         rowButton(sgRow, T.t("\uD83D\uDCC4 \u05D3\u05D5\u05D7 \u05E2\u05D1\u05D5\u05D3\u05D4"), v -> { readForm(); if (persist()) sendReport(); });
         showSigned();
 
+        sec("sign", box, m6);
         eNote = field(box, T.t("\u05D4\u05D5\u05E1\u05E3 \u05D4\u05E2\u05E8\u05D4 (\u05DE\u05D4 \u05D1\u05D5\u05E6\u05E2, \u05DE\u05D4 \u05D4\u05DC\u05D0\u05D4)"), "",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         LinearLayout vnRow = row(box);
         rowButton(vnRow, T.t("\uD83C\uDFA4 \u05D4\u05DB\u05EA\u05D1\u05D4 \u05DC\u05D4\u05E2\u05E8\u05D4"), v -> dictate(eNote));
         eNote.setMinLines(2);
         // More contacts on this ticket + files to send them.
+        int m7 = box.getChildCount();
         ExtraContacts.section(this, box, t.id > 0 ? "t" + t.id : null,
                 () -> { readForm(); return persist() ? "t" + t.id : null; },
                 () -> new String[]{T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 #") + t.id + (t.title.isEmpty() ? "" : " \u2013 " + t.title),
@@ -292,6 +312,13 @@ public class TicketActivity extends Activity {
             eNote.setSelection(eNote.getText().length());
         });
 
+        sec("contacts", box, m7);
+        // "Show all fields" link (quick mode / fields hidden for this category)
+        moreTv = Ui.text(this, "", 14, Theme.MINT, true);
+        moreTv.setPadding(0, dp(10), 0, dp(4));
+        moreTv.setOnClickListener(v -> { showAll = !showAll; applyFields(); });
+        box.addView(moreTv);
+
         Button save = new Button(this);
         save.setAllCaps(false);
         save.setText("\uD83D\uDCBE " + T.t("\u05E9\u05DE\u05D5\u05E8 \u05E7\u05E8\u05D9\u05D0\u05D4"));
@@ -309,6 +336,8 @@ public class TicketActivity extends Activity {
             else open(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(ph))));
         });
         rowButton(aRow, "\uD83D\uDCE4 " + T.t("\u05E9\u05EA\u05E3 / \u05DE\u05D9\u05E7\u05D5\u05E8 \u05D7\u05D5\u05E5"), v -> share());
+        LinearLayout cvRow = row(box);
+        rowButton(cvRow, "\uD83D\uDD01 " + T.t("\u05D4\u05E4\u05D5\u05DA \u05DC\u05DE\u05E9\u05D9\u05DE\u05D4"), v -> toTask());
         LinearLayout quoteRow = row(box);
         rowButton(quoteRow, T.t("\uD83D\uDCB0 \u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 \u05DC\u05E7\u05E8\u05D9\u05D0\u05D4"), v -> {
             readForm();
@@ -342,6 +371,9 @@ public class TicketActivity extends Activity {
         // A new ticket that came with text (WhatsApp, share, voice): detect right away.
         if (t.id > 0) learnedKey = t.category + "|" + t.provider;
         if (!ticketText().trim().isEmpty()) sugTv.post(classifyRun);
+        // A new ticket opens in quick mode: only what is needed to open it.
+        quick = t.id == 0;
+        applyFields();
         He.rtl(this);
         if (getIntent().getBooleanExtra(EXTRA_SUMMARY, false) && t.id > 0) {
             getIntent().removeExtra(EXTRA_SUMMARY);
@@ -961,6 +993,110 @@ public class TicketActivity extends Activity {
     protected void onPause() {
         super.onPause();
         TicketsWidget.updateAll(this);
+    }
+
+    // ------------------------------------------------------------------ fields by category / quick mode
+    private final java.util.Map<String, java.util.List<View>> secs = new java.util.LinkedHashMap<>();
+    private TextView moreTv;
+    private boolean quick, showAll;
+
+    private void sec(String key, LinearLayout box, int from) {
+        java.util.List<View> vs = new java.util.ArrayList<>();
+        for (int i = from; i < box.getChildCount(); i++) vs.add(box.getChildAt(i));
+        secs.put(key, vs);
+    }
+
+    /** Shows / hides the sections: quick mode (new ticket) and the fields chosen for the category. */
+    private void applyFields() {
+        if (moreTv == null || sCategory == null) return;
+        String cat = String.valueOf(sCategory.getSelectedItem());
+        java.util.Set<String> hidden = TicketFields.hidden(this, cat);
+        int nHidden = 0;
+        for (java.util.Map.Entry<String, java.util.List<View>> e : secs.entrySet()) {
+            boolean show = showAll || (!quick && !hidden.contains(e.getKey()));
+            if (!show) nHidden++;
+            for (View v : e.getValue()) v.setVisibility(show ? View.VISIBLE : View.GONE);
+        }
+        if (nHidden == 0 && !showAll) {
+            moreTv.setVisibility(View.GONE);
+        } else {
+            moreTv.setVisibility(View.VISIBLE);
+            moreTv.setText(showAll ? "\u25B4 " + T.t("\u05D4\u05E1\u05EA\u05E8 \u05E9\u05D3\u05D5\u05EA \u05DC\u05D0 \u05E8\u05DC\u05D5\u05D5\u05E0\u05D8\u05D9\u05D9\u05DD")
+                    : "\u25BE " + (quick ? T.t("\u05E2\u05D5\u05D3 \u05E9\u05D3\u05D5\u05EA (\u05E4\u05EA\u05D9\u05D7\u05D4 \u05DE\u05D4\u05D9\u05E8\u05D4)") : T.t("\u05E9\u05D3\u05D5\u05EA \u05E0\u05D5\u05E1\u05E4\u05D9\u05DD (\u05DE\u05D5\u05E1\u05EA\u05E8\u05D9\u05DD \u05DC\u05E7\u05D8\u05D2\u05D5\u05E8\u05D9\u05D4 \u05D4\u05D6\u05D5)")) + " \u00B7 " + nHidden);
+        }
+    }
+
+    private void editFields() {
+        final String cat = String.valueOf(sCategory.getSelectedItem());
+        final java.util.Set<String> hidden = TicketFields.hidden(this, cat);
+        final String[] keys = TicketFields.KEYS;
+        String[] names = TicketFields.names();
+        final boolean[] on = new boolean[keys.length];
+        for (int i = 0; i < keys.length; i++) on[i] = !hidden.contains(keys[i]);
+        new AlertDialog.Builder(this)
+                .setTitle("\uD83D\uDC41\uFE0F " + T.t("\u05E9\u05D3\u05D5\u05EA \u05DC\u05E7\u05D8\u05D2\u05D5\u05E8\u05D9\u05D4: ") + cat)
+                .setMultiChoiceItems(names, on, (d, w, c) -> on[w] = c)
+                .setPositiveButton(T.t("\u05E9\u05DE\u05D5\u05E8"), (d, w) -> {
+                    java.util.Set<String> h = new java.util.LinkedHashSet<>();
+                    for (int i = 0; i < keys.length; i++) if (!on[i]) h.add(keys[i]);
+                    TicketFields.save(this, cat, h);
+                    quick = false;
+                    showAll = false;
+                    applyFields();
+                })
+                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null)
+                .show();
+    }
+
+    /** Ticket \u2192 task: same subject, description, client, contacts, files and photos; the ticket can be closed. */
+    private void toTask() {
+        readForm();
+        if (!persist()) return;
+        new AlertDialog.Builder(this)
+                .setTitle("\uD83D\uDD01 " + T.t("\u05DC\u05D4\u05E4\u05D5\u05DA \u05D0\u05EA \u05D4\u05E7\u05E8\u05D9\u05D0\u05D4 \u05DC\u05DE\u05E9\u05D9\u05DE\u05D4?"))
+                .setItems(new String[]{T.t("\u2705 \u05E6\u05D5\u05E8 \u05DE\u05E9\u05D9\u05DE\u05D4 \u05D5\u05E1\u05D2\u05D5\u05E8 \u05D0\u05EA \u05D4\u05E7\u05E8\u05D9\u05D0\u05D4"), T.t("\u2705 \u05E6\u05D5\u05E8 \u05DE\u05E9\u05D9\u05DE\u05D4, \u05D4\u05E7\u05E8\u05D9\u05D0\u05D4 \u05E0\u05E9\u05D0\u05E8\u05EA \u05E4\u05EA\u05D5\u05D7\u05D4")}, (d, w) -> {
+                    Tasks.Task k = new Tasks.Task();
+                    k.title = t.title;
+                    k.notes = t.description;
+                    k.client = t.clientName;
+                    k.phone = t.clientPhone;
+                    k.assignee = t.assignee;
+                    k.dueAt = t.followupAt;
+                    k.priority = "Urgent".equals(t.priority) ? "High" : "Low".equals(t.priority) ? "Low" : "Normal";
+                    k.ticketId = w == 1 ? t.id : 0;
+                    Tasks.save(this, k);
+                    copyFiles("t" + t.id, "k" + k.id);
+                    if (w == 0) {
+                        t.status = "Closed";
+                        db.addNote(t.id, T.t("\uD83D\uDD01 \u05D4\u05D5\u05E2\u05D1\u05E8\u05D4 \u05DC\u05DE\u05E9\u05D9\u05DE\u05D4: ") + k.title);
+                        persist();
+                    } else {
+                        db.addNote(t.id, T.t("\u2705 \u05E0\u05E4\u05EA\u05D7\u05D4 \u05DE\u05E9\u05D9\u05DE\u05D4: ") + k.title);
+                    }
+                    toast(T.t("\u05E0\u05D5\u05E6\u05E8\u05D4 \u05DE\u05E9\u05D9\u05DE\u05D4: ") + k.title);
+                    startActivity(new Intent(this, TasksActivity.class).putExtra(Tasks.EXTRA_ID, k.id));
+                    if (w == 0) finish();
+                })
+                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null)
+                .show();
+    }
+
+    /** Copies photos, attached files and extra contacts from one prefix to another. */
+    private void copyFiles(String from, String to) {
+        try {
+            for (java.io.File f : Media.photos(this, from)) copy(f, new java.io.File(f.getParentFile(), to + f.getName().substring(from.length())));
+            for (java.io.File f : TaskFiles.list(this, from)) copy(f, new java.io.File(f.getParentFile(), to + f.getName().substring(from.length())));
+            java.util.List<ExtraContacts.P> ps = ExtraContacts.list(this, from);
+            if (!ps.isEmpty()) ExtraContacts.save(this, to, ps);
+        } catch (Exception ignored) { }
+    }
+
+    private static void copy(java.io.File a, java.io.File b) throws java.io.IOException {
+        try (java.io.InputStream in = new java.io.FileInputStream(a); java.io.OutputStream os = new java.io.FileOutputStream(b)) {
+            byte[] buf = new byte[64 * 1024];
+            int n;
+            while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
+        }
     }
 
     // ------------------------------------------------------------------ auto-detect (Classify)
