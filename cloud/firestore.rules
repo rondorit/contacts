@@ -61,6 +61,13 @@ service cloud.firestore {
         allow write: if mem(o) && u == request.auth.uid;
       }
 
+      // Projects (Gantt): the whole team sees and edits them; only managers delete.
+      match /projects/{id} {
+        allow read: if mem(o);
+        allow create, update: if mem(o);
+        allow delete: if admin(o);
+      }
+
       match /tasks/{id} {
         allow read: if admin(o) || (mem(o) && resource.data.assigneeUid == request.auth.uid);
         allow create: if mem(o) && request.resource.data.updatedBy == request.auth.uid

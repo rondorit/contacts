@@ -55,7 +55,7 @@ final class Sync {
         return u == null ? "" : u.getUid();
     }
 
-    private static String myName() {
+    static String myName() {
         FirebaseUser u = Cloud.user();
         return u == null ? "" : (u.getDisplayName() == null ? Cloud.email() : u.getDisplayName());
     }
@@ -64,6 +64,15 @@ final class Sync {
 
     private static String docOf(String kind, long localId) {
         return p().getString("l2c_" + kind + localId, null);
+    }
+
+    static String cloudDoc(String kind, long localId) {
+        String d = docOf(kind, localId);
+        return d == null ? "" : d;
+    }
+
+    static long localTicket(String doc) {
+        return localOf("t", doc);
     }
 
     private static long localOf(String kind, String doc) {
