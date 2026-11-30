@@ -104,6 +104,8 @@ final class Triggers {
         final List<String> nets = new ArrayList<>();      // the network names offered
         List<String> items = new ArrayList<>();
         if (!cur.isEmpty()) { nets.add(cur); items.add("\uD83D\uDCF6 " + T.t("\u05D4\u05E8\u05E9\u05EA \u05D4\u05E0\u05D5\u05DB\u05D7\u05D9\u05EA: ") + cur); }
+        // The task client's network(s) from the client data, right at the top.
+        for (String n : clientNets(a, client, phone)) if (!nets.contains(n)) { nets.add(n); items.add("\uD83D\uDCCB " + n + "  \u00B7  " + T.t("\u05DE\u05E0\u05EA\u05D5\u05E0\u05D9 \u05D4\u05DC\u05E7\u05D5\u05D7")); }
         if ("wscan".equals(kind)) {
             // Networks around now (from the phone's last Wi-Fi scan)
             for (String n : visibleSsids(a)) if (!nets.contains(n)) { nets.add(n); items.add("\uD83D\uDCE1 " + n); }
@@ -156,25 +158,17 @@ final class Triggers {
             Toast.makeText(a, T.t("\u05D0\u05D9\u05DF \u05E0\u05EA\u05D5\u05E0\u05D9 \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA"), Toast.LENGTH_SHORT).show();
             return;
         }
-        String col = CallLogger.prefs(a).getString(K_COL, "");
-        int ci = st.headers.indexOf(col);
+        int ci = netColumn(a, st);
+        final String col = ci >= 0 ? st.headers.get(ci) : "";
         if (change || ci < 0) {
             chooseColumn(a, st, () -> fromData(a, false, client, phone, all, got));
             return;
         }
         // The task's client: its row(s) only, unless "show all".
-        java.util.Set<Integer> mine = new java.util.HashSet<>();
-        if (!all) {
-            int r0 = -1;
-            if (phone != null && !phone.trim().isEmpty()) r0 = st.find(phone.trim());
-            if (r0 < 0 && client != null && !client.trim().isEmpty()) r0 = CallPopup.findClientRow(a, client.trim());
-            if (r0 >= 0) mine.add(r0);
-            // other rows of the same client name (several sites)
-            if (r0 >= 0 && st.name(r0) != null) {
-                String nm = st.name(r0).trim();
-                for (int r = 0; r < st.rows.size(); r++) if (st.name(r) != null && st.name(r).trim().equalsIgnoreCase(nm)) mine.add(r);
-            }
-        }
+        java.util.Set<Integer> mine = all ? new java.util.HashSet<>() : clientRows(a, st, client, phone);
+        boolean hasClient = client != null && !client.trim().isEmpty();
+        if (!all && hasClient && mine.isEmpty())
+            Toast.makeText(a, T.t("\u05D4\u05DC\u05E7\u05D5\u05D7 \"") + client.trim() + T.t("\" \u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0 \u05D1\u05E8\u05E9\u05D9\u05DE\u05EA \u05D4\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u2013 \u05DE\u05D5\u05E6\u05D2\u05D5\u05EA \u05DB\u05DC \u05D4\u05E8\u05E9\u05EA\u05D5\u05EA"), Toast.LENGTH_LONG).show();
         final boolean filtered = !mine.isEmpty();
         // value(s) in the column \u2192 "network  \u2022  client"
         final List<String> ssids = new ArrayList<>();
@@ -218,12 +212,51 @@ final class Triggers {
         });
         if (labels.isEmpty() && filtered) {
             // the client has no network in this column: show everyone's
-            Toast.makeText(a, T.t("\u05DC\u05DC\u05E7\u05D5\u05D7 \u05D0\u05D9\u05DF \u05E8\u05E9\u05EA \u05D1\u05E2\u05DE\u05D5\u05D3\u05D4 ") + col + T.t(" \u2013 \u05DE\u05D5\u05E6\u05D2\u05D5\u05EA \u05DB\u05DC \u05D4\u05E8\u05E9\u05EA\u05D5\u05EA"), Toast.LENGTH_LONG).show();
+            Toast.makeText(a, T.t("\u05DC\u05DC\u05E7\u05D5\u05D7 \u05D0\u05D9\u05DF \u05E2\u05E8\u05DA \u05D1\u05E2\u05DE\u05D5\u05D3\u05D4 \"") + col + T.t("\" \u2013 \u05DE\u05D5\u05E6\u05D2\u05D5\u05EA \u05DB\u05DC \u05D4\u05E8\u05E9\u05EA\u05D5\u05EA. \u05D0\u05E4\u05E9\u05E8 \u05DC\u05D4\u05D7\u05DC\u05D9\u05E3 \u05E2\u05DE\u05D5\u05D3\u05D4."), Toast.LENGTH_LONG).show();
             fromData(a, false, client, phone, true, got);
             return;
         }
-        if (labels.isEmpty()) Toast.makeText(a, T.t("\u05D4\u05E2\u05DE\u05D5\u05D3\u05D4 \u05E8\u05D9\u05E7\u05D4 \u2013 \u05D0\u05E4\u05E9\u05E8 \u05DC\u05D4\u05D7\u05DC\u05D9\u05E3 \u05E2\u05DE\u05D5\u05D3\u05D4"), Toast.LENGTH_LONG).show();
+        if (labels.isEmpty()) Toast.makeText(a, T.t("\u05D4\u05E2\u05DE\u05D5\u05D3\u05D4 \"") + col + T.t("\" \u05E8\u05D9\u05E7\u05D4 \u05D1\u05DB\u05DC \u05D4\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u2013 \u05D1\u05D7\u05E8 \u05E2\u05DE\u05D5\u05D3\u05D4 \u05D0\u05D7\u05E8\u05EA"), Toast.LENGTH_LONG).show();
         dlg.show();
+    }
+
+    /** The column with network names: the one chosen, else a header that looks like Wi-Fi / SSID; -1 if none. */
+    static int netColumn(Context c, ClientStore st) {
+        int ci = st.headers.indexOf(CallLogger.prefs(c).getString(K_COL, ""));
+        if (ci >= 0) return ci;
+        for (int i = 0; i < st.headers.size(); i++) {
+            String x = st.headers.get(i).toLowerCase(java.util.Locale.ROOT);
+            if (x.contains("wifi") || x.contains("wi-fi") || x.contains("ssid") || x.contains("\u05D5\u05D5\u05D9") || x.contains("\u05D0\u05DC\u05D7\u05D5\u05D8")) return i;
+        }
+        return -1;
+    }
+
+    /** The client's row(s): by phone, then by name; all rows with the same name. */
+    static java.util.Set<Integer> clientRows(Context c, ClientStore st, String client, String phone) {
+        java.util.Set<Integer> mine = new java.util.LinkedHashSet<>();
+        int r0 = -1;
+        if (phone != null && !phone.trim().isEmpty()) r0 = st.find(phone.trim());
+        if (r0 < 0 && client != null && !client.trim().isEmpty()) r0 = CallPopup.findClientRow(c, client.trim());
+        if (r0 < 0) return mine;
+        mine.add(r0);
+        String nm = st.name(r0) == null ? "" : st.name(r0).trim();
+        if (!nm.isEmpty()) for (int r = 0; r < st.rows.size(); r++) if (st.name(r) != null && st.name(r).trim().equalsIgnoreCase(nm)) mine.add(r);
+        return mine;
+    }
+
+    static List<String> clientNets(Context c, String client, String phone) {
+        List<String> out = new ArrayList<>();
+        try {
+            ClientStore st = Data.get(c);
+            int ci = netColumn(c, st);
+            if (ci < 0) return out;
+            for (int r : clientRows(c, st, client, phone)) {
+                List<String> row = st.rows.get(r);
+                String v = ci < row.size() && row.get(ci) != null ? row.get(ci).trim() : "";
+                for (String one : v.split("\\s*[,;/\\n]\\s*")) if (!one.isEmpty() && !out.contains(one)) out.add(one);
+            }
+        } catch (Exception ignored) { }
+        return out;
     }
 
     private static void chooseColumn(final Activity a, final ClientStore st, final Runnable then) {
