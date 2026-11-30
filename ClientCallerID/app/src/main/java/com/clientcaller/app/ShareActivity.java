@@ -31,6 +31,14 @@ public class ShareActivity extends Activity {
         Intent in = getIntent();
         CharSequence body = in.getCharSequenceExtra(Intent.EXTRA_TEXT);
         String subject = in.getStringExtra(Intent.EXTRA_SUBJECT);
+        // A shared file wins over the text that comes with it: WhatsApp "Export chat" sends the chat as a file
+        // plus a line for e-mail ("Chat history is attached as \u2026 file to this email").
+        boolean hasStream = in.getParcelableExtra(Intent.EXTRA_STREAM) != null
+                || (Intent.ACTION_SEND_MULTIPLE.equals(in.getAction()) && in.getParcelableArrayListExtra(Intent.EXTRA_STREAM) != null);
+        if (hasStream) {
+            String fromFile = sharedFileText(in);
+            if (fromFile != null && !fromFile.trim().isEmpty()) body = fromFile;
+        }
         if (body == null || body.toString().trim().isEmpty()) {
             // Shared as a file (.txt / .docx)?
             android.net.Uri uri = null;
@@ -135,6 +143,29 @@ public class ShareActivity extends Activity {
     }
 
     /** Text of a shared .txt or .docx file; null if it can't be read as text. */
+    /** Text of the shared file(s): the chat .txt of a WhatsApp export, a .txt / .docx; media skipped. Long chats keep the end. */
+    private String sharedFileText(Intent in) {
+        java.util.List<android.net.Uri> uris = new java.util.ArrayList<>();
+        if (Intent.ACTION_SEND_MULTIPLE.equals(in.getAction())) {
+            java.util.ArrayList<android.net.Uri> all = in.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+            if (all != null) uris.addAll(all);
+        } else {
+            android.net.Uri u = in.getParcelableExtra(Intent.EXTRA_STREAM);
+            if (u != null) uris.add(u);
+        }
+        for (android.net.Uri u : uris) {
+            String n = String.valueOf(u.getLastPathSegment()).toLowerCase(java.util.Locale.ROOT);
+            if (n.matches(".*\\.(jpg|jpeg|png|webp|gif|opus|ogg|mp3|m4a|mp4|3gp|pdf|vcf)$")) continue;
+            String t = readFileText(u, in.getType());
+            if (t == null || t.trim().isEmpty()) continue;
+            t = t.replace("\u200E", "").replace("\u200F", "").trim();
+            final int MAX = 20000;
+            if (t.length() > MAX) t = T.t("(\u05E9\u05D9\u05D7\u05D4 \u05D0\u05E8\u05D5\u05DB\u05D4 \u2013 \u05E0\u05E9\u05DE\u05E8 \u05D4\u05D7\u05DC\u05E7 \u05D4\u05D0\u05D7\u05E8\u05D5\u05DF)") + "\n\u2026\n" + t.substring(t.length() - MAX);
+            return t;
+        }
+        return null;
+    }
+
     private String readFileText(android.net.Uri uri, String type) {
         try (java.io.InputStream is = getContentResolver().openInputStream(uri)) {
             if (is == null) return null;
