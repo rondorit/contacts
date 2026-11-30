@@ -389,6 +389,7 @@ public class TasksActivity extends Activity {
         if (!t.assignee.isEmpty()) meta.append(meta.length() > 0 ? "  \u00B7  " : "").append("\uD83D\uDC77 ").append(t.assignee);
         if (t.hasPlace()) meta.append(meta.length() > 0 ? "  \u00B7  " : "").append("\uD83D\uDCCD ").append(t.place);
         if (!t.repeat.isEmpty()) meta.append(meta.length() > 0 ? "  \u00B7  " : "").append("\uD83D\uDD01");
+        if (!t.trig.isEmpty()) meta.append(meta.length() > 0 ? "  \u00B7  " : "").append(Triggers.describe(t.trig));
         int nph = t.id > 0 ? Media.photos(this, "k" + t.id).size() : 0;
         if (nph > 0) meta.append(meta.length() > 0 ? "  \u00B7  " : "").append("\uD83D\uDCF7").append(String.valueOf(nph));
         int nfi = t.id > 0 ? TaskFiles.list(this, "k" + t.id).size() : 0;
@@ -547,6 +548,13 @@ public class TasksActivity extends Activity {
             ll[1] = lng;
             rad[0] = r;
             plTv.setText(name.isEmpty() ? T.t("\uD83D\uDCCD \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D1\u05D4\u05D2\u05E2\u05D4 \u05DC\u05DE\u05E7\u05D5\u05DD \u25BE") : T.t("\uD83D\uDCCD \u05D1\u05D4\u05D2\u05E2\u05D4 \u05DC") + name + " \u25BE");
+        }));
+        // ---- reminder by connection: Bluetooth (car) / Wi-Fi (office)
+        final String[] trig = {t.trig};
+        final TextView trTv = link(lay, trig[0].isEmpty() ? "\u26A1 " + T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D1\u05D7\u05D9\u05D1\u05D5\u05E8 \u05D1\u05DC\u05D5\u05D8\u05D5\u05EA' / \u05D5\u05D5\u05D9-\u05E4\u05D9\u05D9") + " \u25BE" : "\u26A1 " + Triggers.describe(trig[0]) + " \u25BE");
+        trTv.setOnClickListener(v -> Triggers.choose(this, tr -> {
+            trig[0] = tr;
+            trTv.setText(tr.isEmpty() ? "\u26A1 " + T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D1\u05D7\u05D9\u05D1\u05D5\u05E8 \u05D1\u05DC\u05D5\u05D8\u05D5\u05EA' / \u05D5\u05D5\u05D9-\u05E4\u05D9\u05D9") + " \u25BE" : "\u26A1 " + Triggers.describe(tr) + " \u25BE");
         }));
         final String[] lst = {t.list};
         final TextView lsTv = link(lay, T.t("\uD83D\uDCC2 \u05E8\u05E9\u05D9\u05DE\u05D4: ") + (lst[0].isEmpty() ? T.t("\u05DC\u05DC\u05D0") : lst[0]) + " \u25BE");
@@ -732,6 +740,7 @@ public class TasksActivity extends Activity {
                     t.phone = cPhone.getText().toString().trim();
                     t.email = cMail.getText().toString().trim();
                     t.place = place[0];
+                    t.trig = trig[0];
                     t.lat = ll[0];
                     t.lng = ll[1];
                     t.radius = rad[0];
@@ -739,6 +748,7 @@ public class TasksActivity extends Activity {
                     t.assignee = who[0];
                     Tasks.save(this, t);
                     if (phPre.startsWith("kx")) { Media.rename(this, phPre, "k" + t.id); ExtraContacts.rename(this, phPre, "k" + t.id); }
+                    Triggers.ensure(this);
                     refresh();
                     if (newAssignee) askSend(t);
                 })

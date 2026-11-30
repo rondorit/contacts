@@ -19,6 +19,7 @@ public class FollowupReceiver extends BroadcastReceiver {
         String action = intent.getAction();
         if (Intent.ACTION_BOOT_COMPLETED.equals(action)
                 || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
+            Triggers.ensure(context);
             Followups.rescheduleAll(context);
             Backup.scheduleReminder(context);
             Daily.schedule(context);
@@ -48,6 +49,11 @@ public class FollowupReceiver extends BroadcastReceiver {
         }
         if (Loans.ACTION_REMIND.equals(action) || Loans.ACTION_RETURNED.equals(action) || Loans.ACTION_EXTEND.equals(action)) {
             Loans.onReceive(context, intent);
+            return;
+        }
+        if (Triggers.ACTION_WIFI.equals(action) || android.bluetooth.BluetoothDevice.ACTION_ACL_CONNECTED.equals(action)
+                || android.bluetooth.BluetoothDevice.ACTION_ACL_DISCONNECTED.equals(action)) {
+            Triggers.onReceive(context, intent);
             return;
         }
         if (WaMessages.ACTION_REMIND.equals(action)) {
