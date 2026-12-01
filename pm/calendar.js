@@ -11,6 +11,7 @@
  *   tr(s)                        translation (optional)
  *   locate(cb)                   cb(lat, lng) or cb(null) – the device location
  *   geocode(addr, cb)            cb(lat, lng) or cb(null)
+ *   reverse(lat, lng, cb)        optional: cb(address | "") – for places that came without an address
  *   places(req, cb)              optional: Google Maps places through the server – cb({places:[...]} | {error}); falls back to OpenStreetMap
  *   aiVenue(req, cb)             optional: cb({picks:[{name, why}]} | {error})
  *   aiAuto()                     optional: true = start the AI recommendation by itself
@@ -33,7 +34,7 @@
     ["parking", "🅿️ חניון", "amenity", "parking", "חניה,חניון,parking"],
     ["fuel", "⛽ תחנת דלק", "amenity", "fuel", "דלק,תדלוק,fuel"]
   ];
-  var RADII = [500, 1000, 3000, 10000];
+  var RADII = [500, 1000, 3000, 10000, 20000];
 
   function tr(s) { return S && S.tr ? S.tr(s) : s; }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
@@ -447,7 +448,7 @@
     var osm = function (then) {
       (function () {
         var t = TYPES.filter(function (x) { return x[0] === type; })[0];
-        var q = '[out:json][timeout:20];nwr["' + t[2] + '"~"^(' + t[3] + ')$"]["name"](around:' + radius + "," + center[0] + "," + center[1] + ");out center 80;";
+        var q = '[out:json][timeout:20];nwr["' + t[2] + '"~"^(' + t[3] + ')$"]["name"](around:' + radius + "," + center[0] + "," + center[1] + ");out center 120;";
         overpass(q)
           .then(function (j) {
             list = (j.elements || []).map(function (e) {
@@ -486,7 +487,15 @@
       if (e.target.closest("[data-go]")) { type = $("#ft", ov).value; if ($("#fc", ov).value === "typed") center = null; src = ""; widened = false; search(); return; }
       if (e.target.closest("[data-ai]")) { type = $("#ft", ov).value; ai(); return; }
       var p = e.target.closest("[data-pick]");
-      if (p) { onPick(list[+p.dataset.pick]); close(ov); }
+      if (p) {
+        var v = list[+p.dataset.pick];
+        if (v.address || !S.reverse) { onPick(v); close(ov); return; }
+        p.disabled = true; p.textContent = tr("מאתר כתובת…");
+        S.reverse(v.lat, v.lng, function (a) {   // map places often have no address: look it up from the coordinates
+          v.address = a || "";
+          onPick(v); close(ov);
+        });
+      }
     };
     $("#ft", ov).onchange = function () { type = this.value; if (center) search(); };
     if (auto) search(S.aiVenue && S.aiAuto && S.aiAuto() ? ai : null);
