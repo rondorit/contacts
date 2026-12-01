@@ -31,7 +31,6 @@ public class ProjectsActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        if (!Modules.gate(this, Modules.PROJECTS)) return;
         Theme.applyWindow(this);
         web = new WebView(this);
         web.getSettings().setJavaScriptEnabled(true);
@@ -49,7 +48,8 @@ public class ProjectsActivity extends Activity {
                 + "PM.init({save:function(p){App.save(JSON.stringify(p))},remove:function(id){App.remove(id)},"
                 + "clients:function(){return JSON.parse(App.clients())},tickets:function(c){return JSON.parse(App.tickets(c||''))},"
                 + "openTicket:function(l){App.openTicket(String(l.lid||''),String(l.cid||''))},users:function(){return JSON.parse(App.users())},"
-                + "me:App.me(),tr:function(s){return App.t(s)},back:function(){App.close()}});"
+                + "me:App.me(),tr:function(s){return App.t(s)},back:function(){App.close()},"
+                + "market:function(t,cb){window.__mk=cb;App.market(t)}});"
                 + "PM.setProjects(JSON.parse(App.all()));PM.render(document.getElementById('m'));"
                 + (getIntent().hasExtra("id") ? "PM.open(" + JSONObject.quote(getIntent().getStringExtra("id")) + ");" : "")
                 + "</script></body></html>";
@@ -95,6 +95,11 @@ public class ProjectsActivity extends Activity {
         @JavascriptInterface public String t(String s) { return T.t(s); }
         @JavascriptInterface public String me() { return Cloud.user() == null ? "" : Sync.myName(); }
         @JavascriptInterface public void close() { runOnUiThread(ProjectsActivity.this::finish); }
+
+        @JavascriptInterface public void market(final String text) {
+            runOnUiThread(() -> Market.open(ProjectsActivity.this, text, (biz, ph, kind) -> web.evaluateJavascript(
+                    "window.__mk&&__mk({biz:" + JSONObject.quote(biz) + ",phone:" + JSONObject.quote(ph) + "}," + JSONObject.quote(kind) + ")", null)));
+        }
 
         @JavascriptInterface public String clients() {
             JSONArray a = new JSONArray();

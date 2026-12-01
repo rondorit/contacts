@@ -94,6 +94,7 @@
 <div class="toast" id="toast"></div>
 
 <script src="pm/projects.js"></script>
+<script src="pm/market-data.js"></script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut }
@@ -255,7 +256,8 @@ function listen() {
       return (m.length ? m : tickets).map(t => ({ cid: t.id, lid: "", title: t.title || "", status: t.status || "", client: t.clientName || "" })); },
     openTicket: l => { if (l.cid && tickets.some(t => t.id === l.cid)) openTicket(l.cid); else toast("הקריאה לא זמינה בחשבון הזה"); },
     users: () => users.map(u => u.name || u.email).filter(Boolean),
-    me: myName()
+    me: myName(),
+    market: (text, onContact) => market(text, onContact)
   });
   unsub.push(onSnapshot(col("members"), s => { users = s.docs.map(d => ({ uid: d.id, ...d.data() })); render(); }));
   if (isAdmin()) unsub.push(onSnapshot(query(col("locations"), where("active", "==", true)), s => {
@@ -337,7 +339,8 @@ function renderTasks() {
       ${items.map((it, i) => `<label class="check"><input type="checkbox" data-kitem="${esc(k.id)}" data-i="${i}" ${it.d ? "checked" : ""}>
         <span class="${it.d ? "done" : ""}">${esc(it.t)}</span></label>`).join("")}
       ${!k.doneAt ? `<div class="row"><button class="btn ghost small" data-kstage="${esc(k.id)}">${k.stage === 1 ? "📋 החזר לביצוע" : "🔧 בטיפול"}</button>
-        ${k.phone ? `<a class="btn ghost small" href="tel:${esc(k.phone)}">📞 חייג</a>` : ""}</div>` : ""}
+        ${k.phone ? `<a class="btn ghost small" href="tel:${esc(k.phone)}">📞 חייג</a>` : ""}
+        <button class="btn ghost small" data-kmk="${esc(k.id)}">🔍 איש מקצוע / רכש</button></div>` : ""}
     </div></div>`;
   }
   $("main").innerHTML = h;
@@ -345,6 +348,10 @@ function renderTasks() {
   document.querySelectorAll("[data-kitem]").forEach(c => c.onchange = () => {
     const k = tasks.find(x => x.id === c.dataset.kitem); const items = (k.items || []).map(x => ({ ...x }));
     items[+c.dataset.i].d = c.checked; saveTask(k.id, { items });
+  });
+  document.querySelectorAll("[data-kmk]").forEach(b => b.onclick = () => {
+    const k = tasks.find(x => x.id === b.dataset.kmk);
+    market(k.title + " " + (k.notes || ""), (sup, kind) => saveTask(k.id, { notes: ((k.notes || "") + "\n🧰 " + (kind === "quote" ? "בקשת הצעת מחיר מ" : "פנייה ל") + sup.biz + " (" + sup.phone + ")").trim() }));
   });
   document.querySelectorAll("[data-kstage]").forEach(b => b.onclick = () => {
     const k = tasks.find(x => x.id === b.dataset.kstage); saveTask(k.id, { stage: k.stage === 1 ? 0 : 1 });
@@ -459,6 +466,47 @@ function modsBox() {
   return h + `</div>`;
 }
 
+// ---------------------------------------------------------------- suppliers & purchasing (marketplace)
+let mkCache = null, mkAt = 0;
+async function market(text, onContact) {
+  let cat = MKD.guess(text), area = localStorage.getItem("mk_area") || "all", q = "";
+  sheet("🔍 איש מקצוע / רכש", `<div class="sub">ספקים שנרשמו ל-On IT, לפי תחום ואזור. ⭐ מומלץ = ספק מקודם.</div>
+    <label>תחום</label><select id="mkc"><option value="">כל התחומים</option>${MKD.CATS.map(c => `<option value="${c[0]}" ${c[0] === cat ? "selected" : ""}>${c[1]}</option>`).join("")}</select>
+    <label>אזור</label><select id="mka">${MKD.AREAS.map(a => `<option value="${a[0]}" ${a[0] === area ? "selected" : ""}>${a[1]}</option>`).join("")}</select>
+    <input id="mkq" placeholder="חיפוש חופשי (מוצר, מותג, שירות)" style="margin-top:8px"><div id="mkl" style="margin-top:8px"><div class="sub">טוען…</div></div>
+    <div class="sub" style="margin-top:14px">ספק או איש מקצוע? הרשמה: <a href="s.html" target="_blank">rondorit.github.io/contacts/s.html</a></div>`);
+  try {
+    if (!mkCache || Date.now() - mkAt > 300000) {
+      mkCache = (await getDocs(query(collection(db, "suppliers"), where("status", "==", "approved")))).docs.map(d => ({ id: d.id, ...d.data() }));
+      mkAt = Date.now();
+    }
+  } catch (e) { $("mkl").innerHTML = `<div class="sub">לא ניתן לטעון ספקים: ${esc(e.code)}</div>`; return; }
+  const draw = () => {
+    const l = MKD.match(mkCache, cat, area, q);
+    $("mkl").innerHTML = l.length ? l.slice(0, 50).map(s => `<div class="card" style="cursor:default${s.featured ? ";border-color:var(--orange)" : ""}">
+      <h3>${s.featured ? "⭐ " : ""}${esc(s.biz)}${s.featured ? ' <span class="sub" style="color:var(--orange)">מומלץ · ממומן</span>' : ""}</h3>
+      <div class="sub">${esc(s.contact || "")}${s.contact ? " · " : ""}${(s.cats || []).map(MKD.catName).join(" · ")}<br>📍 ${(s.areas || []).map(MKD.areaName).join(", ")}${s.desc ? "<br>" + esc(s.desc) : ""}</div>
+      <div class="row" style="flex-wrap:wrap"><button class="btn small" data-mk="wa" data-s="${esc(s.id)}">💬 וואטסאפ</button>
+        <button class="btn ghost small" data-mk="call" data-s="${esc(s.id)}">📞 חייג</button>
+        ${s.email ? `<button class="btn ghost small" data-mk="quote" data-s="${esc(s.id)}">✉️ בקשת הצעת מחיר</button>` : ""}
+        ${s.site ? `<a class="btn ghost small" href="${esc(/^https?:/.test(s.site) ? s.site : "https://" + s.site)}" target="_blank" rel="noopener">🌐 אתר</a>` : ""}</div></div>`).join("")
+      : `<div class="center">אין עדיין ספקים בתחום ובאזור האלה.<br><span class="sub">נסה "כל התחומים" או "כל הארץ".</span></div>`;
+    $("mkl").querySelectorAll("[data-mk]").forEach(b => b.onclick = () => {
+      const s = mkCache.find(x => x.id === b.dataset.s), kind = b.dataset.mk;
+      const msg = `שלום ${s.contact || s.biz}, הגעתי אליך דרך On IT.\n${text.trim().slice(0, 300)}`;
+      if (kind === "wa") window.open("https://wa.me/" + MKD.wa(s.phone) + "?text=" + encodeURIComponent(msg), "_blank");
+      else if (kind === "call") location.href = "tel:" + String(s.phone).replace(/[^\d+]/g, "");
+      else location.href = "mailto:" + encodeURIComponent(s.email) + "?subject=" + encodeURIComponent("בקשת הצעת מחיר – " + text.trim().slice(0, 60)) + "&body=" + encodeURIComponent(msg + "\n\n" + myName());
+      addDoc(collection(db, "leads"), { sup: s.id, supName: s.biz, kind, cat: cat || "", area, at: Date.now(), by: me.uid, src: "web" }).catch(() => {});
+      if (onContact) onContact(s, kind);
+    });
+  };
+  $("mkc").onchange = () => { cat = $("mkc").value; draw(); };
+  $("mka").onchange = () => { area = $("mka").value; localStorage.setItem("mk_area", area); draw(); };
+  $("mkq").oninput = () => { q = $("mkq").value; draw(); };
+  draw();
+}
+
 // ---------------------------------------------------------------- clients (uploaded by the super user's phone)
 function renderClients() {
   $("main").innerHTML = `<input id="cq" placeholder="🔍 חיפוש לפי שם, טלפון, כתובת או כל שדה" value="${esc(cq)}" style="margin-bottom:8px">
@@ -516,6 +564,7 @@ function openTicket(id) {
     ${isAdmin() ? `<label>שיוך לאיש צוות</label><select id="as"><option value="">ללא</option>${users.map(u => `<option value="${u.uid}" ${u.uid === t.assigneeUid ? "selected" : ""}>${esc(u.name)}</option>`).join("")}</select>` : ""}
     <div class="row"><button class="btn" id="save">💾 שמור</button></div>
     <div class="row"><button class="btn ghost" id="working">🔧 בטיפול</button><button class="btn ghost" id="done">✅ בוצע וסגור</button></div>
+    <div class="row"><button class="btn ghost" id="mk" style="width:100%">🔍 איש מקצוע / רכש</button></div>
     <label>הערות</label><div id="notes"><div class="sub">טוען…</div></div>
     <textarea id="nt" placeholder="הוסף הערה…"></textarea>
     <div class="row"><button class="btn" id="addn">➕ הוסף הערה</button><button class="btn ghost" id="addp">📷 תמונה</button></div>
@@ -534,6 +583,7 @@ function openTicket(id) {
   };
   $("working").onclick = () => { $("st").value = "In progress"; save({ status: "In progress" }); };
   $("done").onclick = async () => { await addNote(id, "✅ בוצע"); save({ status: "Closed" }); };
+  $("mk").onclick = () => market(t.title + " " + (t.description || ""), (sup, kind) => addNote(id, "🧰 " + (kind === "quote" ? "בקשת הצעת מחיר מ" : "פנייה ל") + sup.biz + " (" + sup.phone + ")"));
   $("pinHere").onclick = e => {
     e.preventDefault();
     if (!navigator.geolocation) return toast("המכשיר לא תומך במיקום");

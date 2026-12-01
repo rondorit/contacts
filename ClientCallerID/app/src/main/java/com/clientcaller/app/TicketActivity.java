@@ -306,6 +306,13 @@ public class TicketActivity extends Activity {
             readForm();
             if (persist()) Ask.start(this, "t:" + t.id, Ask.about("t:" + t.id, t.title));
         });
+        LinearLayout mkRow = row(box);
+        rowButton(mkRow, "\uD83D\uDD0D " + T.t("\u05D0\u05D9\u05E9 \u05DE\u05E7\u05E6\u05D5\u05E2 / \u05E8\u05DB\u05E9"), v -> {
+            readForm();
+            Market.open(this, t.title + " " + t.description, (biz, ph, kind) -> {
+                if (persist()) TicketDb.get(this).addNote(t.id, Market.note(biz, ph, kind));
+            });
+        });
         LinearLayout pasteRow = row(box);
         rowButton(pasteRow, T.t("\uD83D\uDCCB \u05D4\u05D3\u05D1\u05E7 \u05D8\u05E7\u05E1\u05D8 \u05E9\u05D4\u05D5\u05E2\u05EA\u05E7 (\u05EA\u05DE\u05DC\u05D5\u05DC / \u05D4\u05D5\u05D3\u05E2\u05D4)"), v -> {
             android.content.ClipboardManager cm = getSystemService(android.content.ClipboardManager.class);

@@ -14,6 +14,26 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/org/main).data.admin == request.auth.uid;
     }
 
+    // ---- Supplier marketplace (all On IT users). Platform manager = owner of the first organisation.
+    function platform() { return signedIn() && get(/databases/$(database)/documents/orgs/beki).data.owner == request.auth.uid; }
+
+    // A supplier's listing: its own Google account writes it; approval and "recommended" are the platform's.
+    match /suppliers/{u} {
+      allow read: if signedIn() && (resource.data.status == 'approved' || u == request.auth.uid || platform());
+      allow create: if signedIn() && u == request.auth.uid
+        && request.resource.data.status == 'pending' && request.resource.data.featured == false;
+      allow update: if platform() || (signedIn() && u == request.auth.uid
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['status', 'featured', 'plan']));
+      allow delete: if platform() || (signedIn() && u == request.auth.uid);
+    }
+
+    // A contact made from the app (WhatsApp / call / quote request): counted for the supplier and the platform.
+    match /leads/{id} {
+      allow create: if signedIn() && request.resource.data.by == request.auth.uid
+        && request.resource.data.keys().hasOnly(['sup', 'kind', 'cat', 'area', 'at', 'by', 'src', 'supName']);
+      allow read: if platform() || (signedIn() && resource.data.sup == request.auth.uid);
+    }
+
     // Per-user index: which organisations I belong to.
     match /users/{u} {
       allow read: if signedIn() && (u == request.auth.uid || legacyAdmin());
