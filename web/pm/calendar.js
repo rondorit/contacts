@@ -34,7 +34,7 @@
     ["parking", "🅿️ חניון", "amenity", "parking", "חניה,חניון,parking"],
     ["fuel", "⛽ תחנת דלק", "amenity", "fuel", "דלק,תדלוק,fuel"]
   ];
-  var RADII = [500, 1000, 3000, 10000];
+  var RADII = [500, 1000, 3000, 10000, 20000];
 
   function tr(s) { return S && S.tr ? S.tr(s) : s; }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
@@ -448,7 +448,7 @@
     var osm = function (then) {
       (function () {
         var t = TYPES.filter(function (x) { return x[0] === type; })[0];
-        var q = '[out:json][timeout:20];nwr["' + t[2] + '"~"^(' + t[3] + ')$"]["name"](around:' + radius + "," + center[0] + "," + center[1] + ");out center 80;";
+        var q = '[out:json][timeout:20];nwr["' + t[2] + '"~"^(' + t[3] + ')$"]["name"](around:' + radius + "," + center[0] + "," + center[1] + ");out center 120;";
         overpass(q)
           .then(function (j) {
             list = (j.elements || []).map(function (e) {

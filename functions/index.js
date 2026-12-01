@@ -229,7 +229,7 @@ const OSM_TYPES = { cafe: ["amenity", "cafe"], restaurant: ["amenity", "restaura
   cowork: ["amenity", "coworking_space|conference_centre"], parking: ["amenity", "parking"], fuel: ["amenity", "fuel"] };
 async function osmPlaces(ref, d, lat, lng, radius) {
   const t = OSM_TYPES[d.type] || OSM_TYPES.cafe, lang = ["he", "en", "ru"].includes(d.lang) ? d.lang : "he";
-  const q = `[out:json][timeout:20];nwr["${t[0]}"~"^(${t[1]})$"]["name"](around:${radius},${lat},${lng});out center 80;`;
+  const q = `[out:json][timeout:20];nwr["${t[0]}"~"^(${t[1]})$"]["name"](around:${radius},${lat},${lng});out center 120;`;
   for (const u of ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter"]) {
     try {
       const r = await fetch(u, { method: "POST", body: "data=" + encodeURIComponent(q),
