@@ -450,7 +450,9 @@
   function voice() {
     S.listen(function (text) {
       if (!text) return;
-      var ov = sheet("<h3>🎤 " + tr("פגישה מהירה") + '</h3><div class="pm-sub" style="font-size:15px">«' + esc(text) + '»</div><div class="pm-sub" id="vst" style="margin-top:10px">🤖 ' + tr("מנתח…") + "</div>");
+      var ov = sheet("<h3>🎤 " + tr("פגישה מהירה") + '</h3><div class="pm-sub" style="font-size:15px">«' + esc(text) + '»</div><div class="pm-sub" id="vst" style="margin-top:10px">🤖 ' + tr("מנתח…") + "</div>"
+        + '<div class="pm-acts"><button class="pm-btn" data-now="1">⚡ ' + tr("המשך בלי AI") + '</button><button class="pm-btn" data-c="1">' + tr("ביטול") + "</button></div>");
+      var done = false, timer = null;
       var items = [];
       try {
         (S.links("ticket") || []).forEach(function (x) { x.kind = "ticket"; items.push(x); });
@@ -459,6 +461,9 @@
       var mine = []; try { mine = S.myPlaces ? S.myPlaces() || [] : []; } catch (e) { }
       var said = placeIn(text, mine);
       var finish = function (pre) {
+        if (done) return;
+        done = true;
+        if (timer) clearTimeout(timer);
         if (said && !pre.lat) { pre.place = said.place.name.replace(/^\S+\s/, ""); pre.address = said.place.address || ""; pre.lat = said.place.lat; pre.lng = said.place.lng; }
         close(ov); CAL.newMeeting(pre);
       };
@@ -472,13 +477,25 @@
         if (pre.link && pre.link.client) pre.client = pre.link.client;
         finish(pre);
       };
+      ov.onclick = function (e) {
+        if (done) return;
+        if (e.target.closest("[data-now]")) { local(); return; }
+        if (e.target === ov || e.target.closest("[data-c]")) { done = true; if (timer) clearTimeout(timer); close(ov); }
+      };
       if (!S.aiMeeting) { local(); return; }
+      // no answer from the AI in time (no network, the server is slow): parse on the phone
+      timer = setTimeout(function () {
+        if (done) return;
+        var st = $("#vst", ov); if (st) st.textContent = tr("ה-AI לא ענה בזמן – מנתח בטלפון");
+        setTimeout(local, 400);
+      }, 15000);
       var d = new Date(), now = d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + " " + hm(d.getTime()) + " (" + DN()[d.getDay()] + ")";
       var list = items.slice(0, 80).map(function (x, i) { return i + "|" + (x.kind === "ticket" ? "T" : "K") + "|" + String(x.title).slice(0, 70) + (x.client ? "|" + String(x.client).slice(0, 40) : ""); }).join("\n");
       // a Jewish holiday in the text: give the AI its exact date
       var hol = S.when ? (function () { var w = S.when(text); return w && w.holiday ? { label: w.holiday, iso: w.iso } : null; })() : jewish(text);
-      var said = hol ? text + "\n[" + hol.label + " = " + hol.iso + "]" : text;
-      S.aiMeeting({ text: said, now: now, items: list, lang: S.lang || "he" }, function (r) {
+      var ask = hol ? text + "\n[" + hol.label + " = " + hol.iso + "]" : text;   // (not "said": that is the place found above)
+      S.aiMeeting({ text: ask, now: now, items: list, lang: S.lang || "he" }, function (r) {
+        if (done) return;
         if (!r || r.error) { $("#vst", ov).textContent = tr("ה-AI לא זמין – מנתח בטלפון"); setTimeout(local, 400); return; }
         var pre = { title: r.title || text, place: r.place || "", client: r.client || "", notes: r.notes || "" };
         if (r.date) {
