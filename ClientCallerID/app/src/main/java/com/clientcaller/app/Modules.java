@@ -46,6 +46,7 @@ final class Modules {
     static void cache(Context c, Map<String, Object> modules) {
         JSONObject o = modules == null ? new JSONObject() : (JSONObject) JSONObject.wrap(modules);
         CallLogger.prefs(c).edit().putString("org_modules", o == null ? "{}" : o.toString()).apply();
+        try { VoiceWidget.updateAll(c); } catch (Throwable ignored) { }
     }
 
     private static String uid() {
@@ -114,6 +115,7 @@ final class Modules {
                     android.content.SharedPreferences.Editor e = CallLogger.prefs(a).edit();
                     for (int i = 0; i < keys.size(); i++) e.putBoolean("mod_off_" + keys.get(i), !checked[i]);
                     e.apply();
+                    try { VoiceWidget.updateAll(a); } catch (Throwable ignored) { }
                     if (done != null) done.run();
                 })
                 .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null);
