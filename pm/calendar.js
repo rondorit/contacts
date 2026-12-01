@@ -560,7 +560,7 @@
   }
 
   // ------------------------------------------------------------------ "I left for the meeting": arrival time to the participants
-  function km(a, b, c, d) {
+  function distKm(a, b, c, d) {
     var R = 6371, x = (c - a) * Math.PI / 180, y = (d - b) * Math.PI / 180;
     var h = Math.sin(x / 2) * Math.sin(x / 2) + Math.cos(a * Math.PI / 180) * Math.cos(c * Math.PI / 180) * Math.sin(y / 2) * Math.sin(y / 2);
     return 2 * R * Math.asin(Math.sqrt(h));
@@ -619,7 +619,7 @@
         S.locate(function (la, lo) {
           if (la == null) { paint(tr("לא נמצא המיקום שלך – ודא שה-GPS פועל")); return; }
           var guess = function () {
-            var d = km(la, lo, tl, tg) * 1.35;
+            var d = distKm(la, lo, tl, tg) * 1.35;
             res = { sec: Math.round(d / 45 * 3600) + 120, m: Math.round(d * 1000), src: "est" };
             res.arrive = Date.now() + res.sec * 1000; paint();
           };
