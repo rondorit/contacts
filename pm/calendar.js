@@ -3,8 +3,10 @@
  * The host gives a store:
  *   save(m) / remove(id)         keep / sync one meeting
  *   clients() / users()          names for pickers (users: [{id, name}])
- *   tickets(client)              [{lid?, cid?, title, status}] for linking
- *   openTicket(link)
+ *   links(kind)                  "ticket" | "task" | "project" -> [{kind, id, lid?, cid?, title, client?}] for linking
+ *   openLink(link)               open the linked ticket / task / project
+ *   lang                         the user's language ("he" / "en" / "ru") – names and AI answers in it
+ *   overpass(query, cb)          optional: run an OpenStreetMap query (native on the phone) – cb(json | null)
  *   me, meId                     current user
  *   tr(s)                        translation (optional)
  *   locate(cb)                   cb(lat, lng) or cb(null) – the device location
@@ -50,6 +52,18 @@
     return best;
   }
   function typeName(k) { for (var i = 0; i < TYPES.length; i++) if (TYPES[i][0] === k) return tr(TYPES[i][1]); return k; }
+  // OpenStreetMap places: through the app when it can (no browser limits), else a few public servers in turn.
+  var MIRRORS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter"];
+  function overpass(q) {
+    if (S.overpass) return new Promise(function (ok, bad) { S.overpass(q, function (j) { if (j) ok(j); else bad(new Error("overpass")); }); });
+    var i = 0;
+    var next = function () {
+      if (i >= MIRRORS.length) return Promise.reject(new Error("overpass"));
+      var u = MIRRORS[i++];
+      return fetch(u + "?data=" + encodeURIComponent(q)).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).catch(next);
+    };
+    return next();
+  }
   function dist(a, b, c, d) {
     var R = 6371000, r = Math.PI / 180, x = (d - b) * r * Math.cos((a + c) / 2 * r), y = (c - a) * r;
     return Math.sqrt(x * x + y * y) * R;
@@ -85,6 +99,7 @@
     return '<div class="pm-card" data-m="' + esc(m.id) + '" style="border-right-color:' + (live ? "var(--pm-a)" : m.end < now ? "var(--pm-m)" : "var(--pm-b)") + '">'
       + '<div class="t">' + hm(m.start) + "–" + hm(m.end) + " · " + esc(m.title || tr("פגישה")) + "</div>"
       + '<div class="pm-sub">' + (m.place ? "📍 " + esc(m.place) + (m.address && m.address !== m.place ? ", " + esc(m.address) : "") + "<br>" : m.address ? "📍 " + esc(m.address) + "<br>" : "")
+      + (m.link ? linkIcon(m.link) + " " + esc(m.link.title) + "<br>" : "")
       + (m.client ? "👤 " + esc(m.client) + " · " : "") + ((m.who || []).length ? "👥 " + esc((m.who || []).map(function (w) { return w.name; }).join(", ")) : "")
       + (m.guests ? (m.who && m.who.length ? ", " : "👥 ") + esc(m.guests) : "") + "</div></div>";
   }
@@ -134,6 +149,33 @@
     };
   }
 
+  function linkIcon(l) { return l.kind === "ticket" ? "🎫" : l.kind === "task" ? "✅" : "📐"; }
+
+  /** Pick a ticket / task / project to link the meeting to. */
+  function linkPicker(cb) {
+    var kind = "ticket";
+    var h = "<h3>🔗 " + tr("קישור הפגישה") + '</h3><div class="pm-seg">' + [["ticket", "🎫 " + tr("קריאות")], ["task", "✅ " + tr("משימות")], ["project", "📐 " + tr("פרויקטים")]].map(function (k) {
+      return '<button data-k="' + k[0] + '" class="' + (k[0] === kind ? "on" : "") + '">' + k[1] + "</button>"; }).join("")
+      + '</div><input id="lq" placeholder="' + tr("חיפוש…") + '" style="margin:6px 0"><div id="ll"></div><div class="pm-acts"><button class="pm-btn" data-c="1">' + tr("סגור") + "</button></div>";
+    var ov = sheet(h), all = [];
+    var fill = function () {
+      var q = $("#lq", ov).value.trim().toLowerCase();
+      var l = all.filter(function (x) { return !q || (x.title + " " + (x.client || "")).toLowerCase().indexOf(q) >= 0; }).slice(0, 60);
+      $("#ll", ov).innerHTML = l.length ? l.map(function (x) { return '<div class="pm-card" data-i="' + all.indexOf(x) + '"><b>' + linkIcon(x) + " " + esc(x.title) + '</b>' + (x.client ? '<div class="pm-sub">👤 ' + esc(x.client) + "</div>" : "") + "</div>"; }).join("")
+        : '<div class="pm-empty">' + tr("אין פריטים") + "</div>";
+    };
+    var load = function () { try { all = (S.links(kind) || []).map(function (x) { x.kind = kind; return x; }); } catch (e) { all = []; } fill(); };
+    load();
+    $("#lq", ov).oninput = fill;
+    ov.onclick = function (e) {
+      if (e.target === ov || e.target.closest("[data-c]")) { close(ov); return; }
+      var k = e.target.closest("[data-k]");
+      if (k) { kind = k.dataset.k; ov.querySelectorAll("[data-k]").forEach(function (b) { b.classList.toggle("on", b === k); }); load(); return; }
+      var it = e.target.closest("[data-i]");
+      if (it) { cb(all[+it.dataset.i]); close(ov); }
+    };
+  }
+
   function byId(id) { for (var i = 0; i < meetings.length; i++) if (meetings[i].id === id) return meetings[i]; return null; }
 
   function sheet(html) {
@@ -157,7 +199,7 @@
       + (m.place || m.address ? "📍 " + esc(m.place || "") + (m.address && m.address !== m.place ? (m.place ? ", " : "") + esc(m.address) : "") + "<br>" : "")
       + (m.client ? "👤 " + esc(m.client) + "<br>" : "")
       + ((m.who || []).length || m.guests ? "👥 " + esc((m.who || []).map(function (w) { return w.name; }).concat(m.guests ? [m.guests] : []).join(", ")) + "<br>" : "")
-      + (m.ticket ? '🎫 <a href="#" data-tk="1">' + esc(m.ticket.title) + "</a><br>" : "")
+      + (m.link ? linkIcon(m.link) + ' <a href="#" data-tk="1">' + esc(m.link.title) + "</a><br>" : "")
       + (m.notes ? "📝 " + esc(m.notes).replace(/\n/g, "<br>") : "") + "</div>"
       + '<div class="pm-acts" style="flex-wrap:wrap">' + (m.place || m.address ? '<a class="pm-btn" href="' + esc(navUrl(m)) + '" target="_blank" rel="noopener" style="text-decoration:none;text-align:center">🧭 ' + tr("ניווט") + "</a>" : "")
       + (m.phone ? '<a class="pm-btn" href="tel:' + esc(m.phone) + '" style="text-decoration:none;text-align:center">📞 ' + tr("חייג למקום") + "</a>" : "")
@@ -166,7 +208,7 @@
     ov.onclick = function (e) {
       if (e.target === ov || e.target.closest("[data-c]")) close(ov);
       else if (e.target.closest("[data-e]")) { close(ov); edit(m); }
-      else if (e.target.closest("[data-tk]")) { e.preventDefault(); S.openTicket(m.ticket); }
+      else if (e.target.closest("[data-tk]")) { e.preventDefault(); close(ov); S.openLink(m.link); }
     };
   }
 
@@ -195,6 +237,7 @@
       + "<label>" + tr("מקום") + '</label><input id="mp" value="' + esc(m.place) + '" placeholder="' + tr("שם המקום") + '">'
       + '<input id="ma" value="' + esc(m.address) + '" placeholder="' + tr("כתובת") + '" style="margin-top:6px">'
       + '<button class="pm-btn" data-f="1" style="width:100%;margin-top:6px">🔍 ' + tr("מצא מקום בסביבה (בית קפה, מסעדה…)") + "</button>"
+      + "<label>" + tr("קשור ל") + '</label><div id="mlk" class="pm-bar" style="margin:0"></div>'
       + "<label>" + tr("לקוח") + '</label><input id="mc" list="calcl" value="' + esc(m.client) + '" placeholder="' + tr("לא חובה") + '"><datalist id="calcl">' + cl.slice(0, 3000).map(function (c) { return '<option value="' + esc(c) + '">'; }).join("") + "</datalist>"
       + (us.length ? "<label>" + tr("משתתפים מהצוות") + '</label><div class="pm-deps">' + us.map(function (u) {
         return '<label><input type="checkbox" value="' + esc(u.id) + '" data-n="' + esc(u.name) + '"' + (mine.indexOf(u.id) >= 0 ? " checked" : "") + "> " + esc(u.name) + "</label>"; }).join("") + "</div>" : "")
@@ -204,7 +247,13 @@
       + (isNew ? "" : '<button class="pm-btn dang" data-del="1">🗑</button>') + "</div>";
     var ov = sheet(h);
     if (isNew) setTimeout(function () { $("#mt", ov).focus(); }, 50);
-    var picked = { lat: m.lat, lng: m.lng, phone: m.phone };
+    var picked = { lat: m.lat, lng: m.lng, phone: m.phone }, link = m.link || null;
+    var drawLink = function () {
+      $("#mlk", ov).innerHTML = link ? '<span style="flex:1">' + linkIcon(link) + " " + esc(link.title) + '</span><button class="pm-btn dang" data-ul="1">✕</button>'
+        : '<button class="pm-btn" data-lk="1" style="flex:1">🔗 ' + tr("קשר לקריאה / משימה / פרויקט") + "</button>";
+    };
+    drawLink();
+    ov.__setLink = function (x) { link = x; drawLink(); };
     var read = function () {
       var t = $("#mh", ov).value.split(":"), dt = $("#md", ov).value.split("-");
       var st = new Date(+dt[0], +dt[1] - 1, +dt[2], +t[0] || 0, +t[1] || 0).getTime();
@@ -213,6 +262,7 @@
       var np = $("#mp", ov).value.trim(), na = $("#ma", ov).value.trim();
       if (na !== m.address) { picked.lat = 0; picked.lng = 0; }
       m.place = np; m.address = na; m.lat = picked.lat || 0; m.lng = picked.lng || 0; m.phone = picked.phone || "";
+      if (link) m.link = { kind: link.kind, id: link.id || "", lid: link.lid || "", cid: link.cid || "", title: link.title }; else delete m.link;
       m.who = [];
       ov.querySelectorAll(".pm-deps input:checked").forEach(function (c) { m.who.push({ id: c.value, name: c.dataset.n }); });
     };
@@ -220,6 +270,15 @@
       if (e.target === ov || e.target.closest("[data-c]")) { close(ov); return; }
       if (e.target.closest("[data-del]")) {
         if (confirm(tr("למחוק את הפגישה?"))) { S.remove(m.id); meetings = meetings.filter(function (x) { return x.id !== m.id; }); close(ov); draw(); }
+        return;
+      }
+      if (e.target.closest("[data-ul]")) { link = null; drawLink(); return; }
+      if (e.target.closest("[data-lk]")) {
+        linkPicker(function (x) {
+          link = x; drawLink();
+          if (!$("#mc", ov).value && x.client) $("#mc", ov).value = x.client;
+          if (!$("#mt", ov).value) $("#mt", ov).value = tr("פגישה: ") + x.title;
+        });
         return;
       }
       if (e.target.closest("[data-f]")) {
@@ -302,7 +361,7 @@
       setCenter(function () {
         fl.innerHTML = '<div class="pm-sub">' + tr("מחפש מקומות…") + "</div>";
         if (S.places && src !== "osm") {
-          S.places({ text: (m.title + " " + m.notes).trim().slice(0, 300), type: type, lat: center[0], lng: center[1], radius: radius }, function (r) {
+          S.places({ text: (m.title + " " + m.notes).trim().slice(0, 300), type: type, lat: center[0], lng: center[1], radius: radius, lang: S.lang || "he" }, function (r) {
             if (!r || r.error) { src = "osm"; osm(then); return; }   // no Google key / failed -> OpenStreetMap
             src = "google";
             list = (r.places || []).map(function (v) { v.d = dist(center[0], center[1], v.lat, v.lng); return v; }).filter(function (v) { return v.d <= radius * 1.15; });
@@ -319,13 +378,12 @@
       (function () {
         var t = TYPES.filter(function (x) { return x[0] === type; })[0];
         var q = '[out:json][timeout:20];nwr["' + t[2] + '"~"^(' + t[3] + ')$"]["name"](around:' + radius + "," + center[0] + "," + center[1] + ");out center 80;";
-        fetch("https://overpass-api.de/api/interpreter", { method: "POST", body: "data=" + encodeURIComponent(q), headers: { "Content-Type": "application/x-www-form-urlencoded" } })
-          .then(function (r) { return r.json(); })
+        overpass(q)
           .then(function (j) {
             list = (j.elements || []).map(function (e) {
               var g = e.tags || {}, la = e.lat || (e.center && e.center.lat), lo = e.lon || (e.center && e.center.lon);
               var addr = [g["addr:street"] ? g["addr:street"] + (g["addr:housenumber"] ? " " + g["addr:housenumber"] : "") : "", g["addr:city"] || ""].filter(Boolean).join(", ");
-              return { name: g["name:he"] || g.name, lat: la, lng: lo, d: dist(center[0], center[1], la, lo), address: addr, phone: g.phone || g["contact:phone"] || "",
+              return { name: g["name:" + (S.lang || "he")] || g.name, lat: la, lng: lo, d: dist(center[0], center[1], la, lo), address: addr, phone: g.phone || g["contact:phone"] || "",
                 site: g.website || g["contact:website"] || "", hours: g.opening_hours || "", cuisine: g.cuisine ? g.cuisine.replace(/;/g, ", ") : "", kosher: g["diet:kosher"] || "" };
             }).filter(function (v) { return v.name && v.lat; });
             picks = {};
@@ -342,7 +400,7 @@
       var cands = list.slice().sort(function (a, b) { return a.d - b.d; }).slice(0, 25).map(function (v) {
         return { n: v.name, d: Math.round(v.d), a: v.address, c: v.cuisine, h: v.hours, k: v.kosher, w: v.site, r: v.rating || undefined, v: v.votes || undefined };
       });
-      S.aiVenue({ text: (m.title + " " + m.notes).trim(), type: typeName(type), area: centerName, cands: JSON.stringify(cands) }, function (r) {
+      S.aiVenue({ text: (m.title + " " + m.notes).trim(), type: typeName(type), area: centerName, cands: JSON.stringify(cands), lang: S.lang || "he" }, function (r) {
         if (b) { b.disabled = false; b.textContent = "🤖 " + tr("המלצת AI"); }
         if (!r || r.error) { fai.innerHTML = '<div class="pm-sub" style="margin-top:6px">' + (r && r.error === "daily_limit" ? tr("הגעתם לתקרת החיפושים היומית") : r && r.error === "not_configured" ? tr("המלצת ה-AI עוד לא הוגדרה (חסר מפתח API)") : tr("ההמלצה נכשלה")) + "</div>"; return; }
         picks = {};
@@ -373,7 +431,20 @@
     },
     render: function (el) { root = el; draw(); },
     detach: function () { root = null; },
-    newMeeting: function (pre) { var m = null; edit(m); if (pre) setTimeout(function () { var t = document.querySelector("#mt"); if (t) t.value = pre; }, 60); },
+    /** A new meeting from a ticket / task / project: pre = {title, client, notes, link}. */
+    newMeeting: function (pre) {
+      pre = pre || {};
+      var base = Math.ceil((Date.now() + 30 * MIN) / (30 * MIN)) * 30 * MIN;
+      edit(null);
+      setTimeout(function () {
+        var ov = document.querySelectorAll(".pm-ov"), o = ov[ov.length - 1];
+        if (!o) return;
+        if (pre.title) $("#mt", o).value = pre.title;
+        if (pre.client) $("#mc", o).value = pre.client;
+        if (pre.notes) $("#mn", o).value = pre.notes;
+        if (pre.link && o.__setLink) o.__setLink(pre.link);
+      }, 30);
+    },
     back: function () { var o = document.querySelectorAll(".pm-ov"); if (o.length) { close(o[o.length - 1]); return true; } return false; },
     typeOf: typeOf
   };
