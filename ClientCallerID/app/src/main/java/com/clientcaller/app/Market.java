@@ -287,6 +287,7 @@ final class Market {
         m.put("catName", cat.isEmpty() ? "" : catName(cat));
         m.put("area", area);
         m.put("areaName", areaName(area));
+        m.put("lang", T.lang());
         m.put("by", Cloud.user().getUid());
         m.put("at", System.currentTimeMillis());
         final String msg = T.t("\u05E9\u05DC\u05D5\u05DD, ") + (text.length() > 300 ? text.substring(0, 300) : text);

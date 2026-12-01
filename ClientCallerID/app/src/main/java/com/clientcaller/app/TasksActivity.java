@@ -1142,7 +1142,8 @@ public class TasksActivity extends Activity {
                 T.t("\uD83D\uDCCE \u05E7\u05D1\u05E6\u05D9\u05DD \u05DC\u05D0\u05D9\u05E9 \u05D4\u05E7\u05E9\u05E8") + " (" + TaskFiles.list(this, "k" + t.id).size() + ")",
                 "\u2753 " + T.t("\u05E9\u05D0\u05DC\u05D4 \u05DC\u05D0\u05D9\u05E9 \u05E7\u05E9\u05E8 \u05E0\u05D5\u05E1\u05E3 (\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4)"),
                 "\uD83D\uDCCD " + T.t("\u05D1\u05E7\u05E9 \u05DE\u05D9\u05E7\u05D5\u05DD \u05DE\u05D0\u05D9\u05E9 \u05D4\u05E7\u05E9\u05E8 (\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4)"),
-                "\uD83D\uDD0D " + T.t("\u05D0\u05D9\u05E9 \u05DE\u05E7\u05E6\u05D5\u05E2 / \u05E8\u05DB\u05E9")};
+                "\uD83D\uDD0D " + T.t("\u05D0\u05D9\u05E9 \u05DE\u05E7\u05E6\u05D5\u05E2 / \u05E8\u05DB\u05E9"),
+                "\uD83D\uDCC5 " + T.t("\u05E7\u05D1\u05E2 \u05E4\u05D2\u05D9\u05E9\u05D4")};
         new AlertDialog.Builder(this).setItems(opts, (d, w) -> {
             if (w == 0) {
                 Tasks.setDone(this, t.id, !t.isDone());
@@ -1176,6 +1177,8 @@ public class TasksActivity extends Activity {
                 t.stage = t.stage == 1 ? 0 : 1;
                 Tasks.save(this, t);
                 refresh();
+            } else if (w == 16) {
+                MeetingsActivity.newFor(this, "task", "", String.valueOf(t.id), Sync.cloudDoc("k", t.id), t.title, t.client);
             } else if (w == 15) {
                 Market.open(this, t.title + " " + t.notes, (biz, ph, kind) -> {
                     Tasks.Task cur = Tasks.load(this, t.id);

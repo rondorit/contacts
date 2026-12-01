@@ -63,12 +63,15 @@ public class MeetingsActivity extends Activity {
                 + "<script src=\"projects.js\"></script><script src=\"calendar.js\"></script><script>"
                 + "CAL.init({save:function(m){App.save(JSON.stringify(m))},remove:function(id){App.remove(id)},"
                 + "clients:function(){return JSON.parse(App.clients())},users:function(){return JSON.parse(App.users())},"
-                + "tickets:function(c){return []},openTicket:function(l){},me:App.me(),meId:App.meId(),tr:function(s){return App.t(s)},back:function(){App.close()},"
+                + "links:function(k){return JSON.parse(App.links(k))},openLink:function(l){App.openLink(JSON.stringify(l))},lang:App.lang(),"
+                + "overpass:function(q,cb){window.__ov=cb;App.overpass(q)},"
+                + "me:App.me(),meId:App.meId(),tr:function(s){return App.t(s)},back:function(){App.close()},"
                 + "locate:function(cb){window.__loc=cb;App.locate()},geocode:function(a,cb){window.__geo=cb;App.geocode(a)},"
                 + (Sync.on() ? "places:function(r,cb){window.__pl=cb;App.places(JSON.stringify(r))}," : "")
                 + (Sync.on() && Modules.on(this, Modules.AI) ? "aiVenue:function(r,cb){window.__ai=cb;App.aiVenue(JSON.stringify(r))},aiAuto:function(){return App.aiAuto()}," : "")
                 + "x:0});"
                 + "CAL.setMeetings(JSON.parse(App.all()));CAL.render(document.getElementById('m'));"
+                + (getIntent().hasExtra("pre") ? "CAL.newMeeting(" + getIntent().getStringExtra("pre") + ");" : "")
                 + "</script></body></html>";
         web.loadDataWithBaseURL("file:///android_asset/", html, "text/html", "utf-8", null);
     }
@@ -98,6 +101,17 @@ public class MeetingsActivity extends Activity {
         web.evaluateJavascript("window.CAL?CAL.back():false", r -> { if (!"true".equals(r)) finish(); });
     }
 
+    private void toastUi(String s) { runOnUiThread(() -> android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_SHORT).show()); }
+
+    /** Opens the calendar with a new meeting linked to a ticket / task / project. */
+    static void newFor(Activity a, String kind, String id, String lid, String cid, String title, String client) {
+        try {
+            JSONObject link = new JSONObject().put("kind", kind).put("id", id).put("lid", lid).put("cid", cid).put("title", title);
+            JSONObject pre = new JSONObject().put("title", T.t("\u05E4\u05D2\u05D9\u05E9\u05D4: ") + title).put("client", client).put("link", link);
+            a.startActivity(new Intent(a, MeetingsActivity.class).putExtra("pre", pre.toString()));
+        } catch (Exception ignored) { }
+    }
+
     private void js(String code) { runOnUiThread(() -> { if (web != null) web.evaluateJavascript(code, null); }); }
 
     private final class Bridge {
@@ -108,6 +122,73 @@ public class MeetingsActivity extends Activity {
         @JavascriptInterface public String me() { return Cloud.user() == null ? "" : Sync.myName(); }
         @JavascriptInterface public String meId() { return Cloud.user() == null ? "" : Cloud.user().getUid(); }
         @JavascriptInterface public void close() { runOnUiThread(MeetingsActivity.this::finish); }
+        @JavascriptInterface public String lang() { return T.lang(); }
+
+        /** OpenStreetMap query from the app itself (no browser limits), trying a few public servers. */
+        @JavascriptInterface public void overpass(final String q) {
+            new Thread(() -> {
+                String[] urls = {"https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter"};
+                for (String u : urls) {
+                    try {
+                        java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(u + "?data=" + Uri.encode(q)).openConnection();
+                        c.setConnectTimeout(12000);
+                        c.setReadTimeout(25000);
+                        c.setRequestProperty("User-Agent", "OnIT-app/1.0 (Android)");
+                        if (c.getResponseCode() != 200) { c.disconnect(); continue; }
+                        String body = new String(ClientStore.readAll(c.getInputStream()), StandardCharsets.UTF_8);
+                        c.disconnect();
+                        new JSONObject(body);   // valid JSON only
+                        js("window.__ov&&__ov(" + body + ")");
+                        return;
+                    } catch (Exception ignored) { }
+                }
+                js("window.__ov&&__ov(null)");
+            }).start();
+        }
+
+        /** Tickets / tasks / projects for linking a meeting. */
+        @JavascriptInterface public String links(String kind) {
+            JSONArray a = new JSONArray();
+            try {
+                if ("ticket".equals(kind)) {
+                    for (TicketDb.Ticket k : TicketDb.get(MeetingsActivity.this).all())
+                        a.put(new JSONObject().put("lid", String.valueOf(k.id)).put("cid", Sync.cloudDoc("t", k.id)).put("title", "#" + k.id + " " + k.title)
+                                .put("client", k.clientName));
+                } else if ("task".equals(kind)) {
+                    for (Tasks.Task k : Tasks.all(MeetingsActivity.this))
+                        if (!k.isDone()) a.put(new JSONObject().put("lid", String.valueOf(k.id)).put("cid", Sync.cloudDoc("k", k.id)).put("title", k.title).put("client", k.client));
+                } else {
+                    JSONArray ps = ProjectsActivity.Store.all(MeetingsActivity.this);
+                    for (int i = 0; i < ps.length(); i++) {
+                        JSONObject p = ps.getJSONObject(i);
+                        a.put(new JSONObject().put("id", p.optString("id")).put("title", p.optString("name")).put("client", p.optString("client")));
+                    }
+                }
+            } catch (Exception ignored) { }
+            return a.toString();
+        }
+
+        @JavascriptInterface public void openLink(String json) {
+            try {
+                JSONObject l = new JSONObject(json);
+                String k = l.optString("kind");
+                long lid = 0;
+                try { lid = Long.parseLong(l.optString("lid")); } catch (Exception ignored) { }
+                if ("ticket".equals(k)) {
+                    if (lid <= 0 && !l.optString("cid").isEmpty()) lid = Sync.localTicket(l.optString("cid"));
+                    if (lid > 0 && TicketDb.get(MeetingsActivity.this).load(lid) != null)
+                        startActivity(new Intent(MeetingsActivity.this, TicketActivity.class).putExtra(TicketActivity.EXTRA_TICKET, lid));
+                    else toastUi(T.t("\u05D4\u05E7\u05E8\u05D9\u05D0\u05D4 \u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4 \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF \u05D4\u05D6\u05D4"));
+                } else if ("task".equals(k)) {
+                    if (lid > 0 && Tasks.load(MeetingsActivity.this, lid) != null)
+                        startActivity(new Intent(MeetingsActivity.this, TasksActivity.class).putExtra(Tasks.EXTRA_ID, lid));
+                    else toastUi(T.t("\u05D4\u05DE\u05E9\u05D9\u05DE\u05D4 \u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4 \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF \u05D4\u05D6\u05D4"));
+                } else {
+                    startActivity(new Intent(MeetingsActivity.this, ProjectsActivity.class).putExtra("id", l.optString("id")));
+                }
+            } catch (Exception ignored) { }
+        }
+
         @JavascriptInterface public boolean aiAuto() { return "ai".equals(Market.mode(MeetingsActivity.this)); }
 
         @JavascriptInterface public String clients() {
@@ -171,6 +252,7 @@ public class MeetingsActivity extends Activity {
                 m.put("lat", r.optDouble("lat"));
                 m.put("lng", r.optDouble("lng"));
                 m.put("radius", r.optInt("radius"));
+                m.put("lang", T.lang());
                 m.put("by", Cloud.user().getUid());
                 m.put("at", System.currentTimeMillis());
                 Cloud.col("aiReq").add(m).addOnSuccessListener(ref -> {
@@ -201,6 +283,7 @@ public class MeetingsActivity extends Activity {
                 m.put("type", r.optString("type"));
                 m.put("area", r.optString("area"));
                 m.put("cands", r.optString("cands"));
+                m.put("lang", T.lang());
                 m.put("by", Cloud.user().getUid());
                 m.put("at", System.currentTimeMillis());
                 Cloud.col("aiReq").add(m).addOnSuccessListener(ref -> {

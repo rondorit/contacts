@@ -195,6 +195,9 @@ exports.clientRequest = onDocumentCreated("requests/{r}", async (ev) => {
 const AI_DAILY_LIMIT = 30;
 const AI_MODEL = "claude-sonnet-5-5";
 
+const LANGS = { he: "Hebrew (עברית)", en: "English", ru: "Russian (русский)" };
+const langLine = (d) => `\nWrite every "why" text, and the names where a local form exists, in ${LANGS[d.lang] || LANGS.he}.`;
+
 function aiPrompt(d) {
   return `אתה עוזר למנהל תשתיות מחשוב ותקשורת בישראל למצוא איש מקצוע או ספק.
 הצורך: ${String(d.text || "").slice(0, 600)}
@@ -204,7 +207,7 @@ function aiPrompt(d) {
 חפש באינטרנט עסקים אמיתיים ופעילים בישראל שמתאימים לצורך ולאזור. העדף עסקים עם טלפון ואתר, ביקורות טובות וניסיון בעבודה עם עסקים / מוסדות.
 אל תמציא פרטים: כל טלפון ואתר חייבים להופיע במקורות שמצאת. אם לא מצאת טלפון – השאר ריק.
 החזר עד 6 תוצאות, מהמתאימה ביותר, רק כ-JSON בתוך <json></json>, במבנה:
-[{"name": "", "phone": "", "area": "", "website": "", "why": "משפט קצר בעברית למה זה מתאים", "source": "כתובת המקור"}]`;
+[{"name": "", "phone": "", "area": "", "website": "", "why": "משפט קצר למה זה מתאים", "source": "כתובת המקור"}]` + langLine(d);
 }
 
 // A meeting place: the app sends nearby places from OpenStreetMap; Claude checks them on the web and picks the best.
@@ -215,7 +218,7 @@ function venuePrompt(d) {
 ${String(d.cands || "[]").slice(0, 9000)}
 
 בדוק בקצרה באינטרנט (ביקורות, שקט, נוחות לפגישת עבודה, חניה, כשרות אם רלוונטי) ובחר עד 3 מקומות מהרשימה בלבד.
-החזר רק JSON בתוך <json></json>: [{"name": "השם בדיוק כמו ברשימה", "why": "משפט קצר בעברית למה מתאים לפגישה"}]`;
+החזר רק JSON בתוך <json></json>: [{"name": "השם בדיוק כמו ברשימה", "why": "משפט קצר למה מתאים לפגישה"}]` + langLine(d);
 }
 
 // Google Maps places nearby (Places API, Text Search), when the GOOGLE_MAPS_API_KEY secret is set.
@@ -240,7 +243,7 @@ async function googlePlaces(ref, d, org) {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key,
         "X-Goog-FieldMask": "places.displayName,places.formattedAddress,places.location,places.rating,places.userRatingCount,places.nationalPhoneNumber,places.websiteUri,places.currentOpeningHours.openNow,places.googleMapsUri" },
-      body: JSON.stringify({ textQuery: PLACE_WORDS[d.type] || String(d.type || "בית קפה"), languageCode: "he", regionCode: "IL", maxResultCount: 20,
+      body: JSON.stringify({ textQuery: PLACE_WORDS[d.type] || String(d.type || "בית קפה"), languageCode: ["he", "en", "ru"].includes(d.lang) ? d.lang : "he", regionCode: "IL", maxResultCount: 20,
         locationBias: { circle: { center: { latitude: lat, longitude: lng }, radius } } })
     });
     const j = await r.json();

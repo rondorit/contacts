@@ -219,6 +219,7 @@
     var sp = span(p), pr = progress(p), m = money2(p);
     var late = items(p).filter(function (x) { return x.type !== "phase" && isLate(x); }).length;
     var h = '<div class="pm-bar"><button class="pm-btn" data-a="list">→</button><h2>' + esc(p.name || tr("ללא שם")) + "</h2>"
+      + (S.meeting ? '<button class="pm-btn" data-a="meet" title="' + tr("קבע פגישה") + '">📅</button>' : "")
       + (S.market ? '<button class="pm-btn" data-a="mk" title="' + tr("איש מקצוע / רכש") + '">🔍</button>' : "")
       + '<button class="pm-btn" data-a="edit">✏️</button></div>'
       + '<div class="pm-sub" style="margin:-4px 0 6px">' + (p.client ? "👤 " + esc(p.client) + " · " : "") + "📅 " + short(sp[0]) + " – " + short(sp[1]) + (p.notes ? " · " + esc(p.notes).slice(0, 80) : "") + "</div>"
@@ -246,6 +247,7 @@
       else if (t.dataset.add) editItem(p, null, t.dataset.add);
       else if (t.dataset.a === "list") { cur = null; draw(); }
       else if (t.dataset.a === "edit") editProject(p);
+      else if (t.dataset.a === "meet") S.meeting(p);
       else if (t.dataset.a === "mk") S.market((p.name || "") + " " + (p.notes || ""), contactNote(p));
     };
   }

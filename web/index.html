@@ -258,7 +258,16 @@ function listen() {
     remove: id => setDoc(dref("meetings", id), { id, deleted: true, updated: Date.now() }).catch(e => toast("המחיקה נכשלה: " + e.code)),
     clients: () => [...new Set(clients.map(c => c.n).concat(tickets.map(t => t.clientName)).filter(Boolean))].sort(),
     users: () => users.map(u => ({ id: u.uid, name: u.name || u.email })),
-    tickets: () => [], openTicket: () => {},
+    links: kind => kind === "ticket" ? tickets.map(t => ({ cid: t.id, title: t.title || "", client: t.clientName || "" }))
+      : kind === "task" ? tasks.filter(k => !k.doneAt).map(k => ({ cid: k.id, title: k.title || "", client: k.client || "" }))
+      : projects.map(p => ({ id: p.id, title: p.name || "", client: p.client || "" })),
+    openLink: l => {
+      const go = v => { view = v; document.querySelectorAll("#tabs .tab").forEach(x => x.classList.toggle("on", x.dataset.v === v)); render(); };
+      if (l.kind === "ticket") { if (l.cid && tickets.some(t => t.id === l.cid)) openTicket(l.cid); else toast("הקריאה לא זמינה בחשבון הזה"); }
+      else if (l.kind === "task") go("tasks");
+      else { go("projects"); PM.open(l.id); }
+    },
+    lang: (navigator.language || "he").slice(0, 2) === "ru" ? "ru" : (navigator.language || "he").slice(0, 2) === "en" ? "en" : "he",
     me: myName(), meId: me.uid,
     locate: cb => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => cb(p.coords.latitude, p.coords.longitude), () => cb(null), { timeout: 15000 }) : cb(null),
     geocode: (a, cb) => {
@@ -268,8 +277,8 @@ function listen() {
       fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=il&q=" + encodeURIComponent(q))
         .then(r => r.json()).then(j => j[0] ? cb(+j[0].lat, +j[0].lon) : cb(null)).catch(() => cb(null));
     },
-    places: (r, cb) => serverAsk({ kind: "places", text: r.text, type: r.type, lat: r.lat, lng: r.lng, radius: r.radius }, x => cb(x.error ? x : { places: x.places || [] })),
-    aiVenue: modOn("ai") ? (r, cb) => serverAsk({ kind: "venue", text: r.text, type: r.type, area: r.area, cands: r.cands }, x => cb(x.error ? x : { picks: x.picks || [] })) : undefined,
+    places: (r, cb) => serverAsk({ kind: "places", text: r.text, type: r.type, lat: r.lat, lng: r.lng, radius: r.radius, lang: r.lang || "he" }, x => cb(x.error ? x : { places: x.places || [] })),
+    aiVenue: modOn("ai") ? (r, cb) => serverAsk({ kind: "venue", text: r.text, type: r.type, area: r.area, cands: r.cands, lang: r.lang || "he" }, x => cb(x.error ? x : { picks: x.picks || [] })) : undefined,
     aiAuto: () => mkAuto() === "ai"
   });
   unsub.push(onSnapshot(col("projects"), s => {
@@ -286,7 +295,8 @@ function listen() {
     users: () => users.map(u => u.name || u.email).filter(Boolean),
     me: myName(),
     market: (text, onContact) => market(text, onContact),
-    suggest: (text, onContact) => suggestNeed(text, onContact)
+    suggest: (text, onContact) => suggestNeed(text, onContact),
+    meeting: p => meetingFor({ kind: "project", id: p.id, title: p.name || "" }, p.client || "")
   });
   unsub.push(onSnapshot(col("members"), s => { users = s.docs.map(d => ({ uid: d.id, ...d.data() })); render(); }));
   if (isAdmin()) unsub.push(onSnapshot(query(col("locations"), where("active", "==", true)), s => {
@@ -372,7 +382,8 @@ function renderTasks() {
         <span class="${it.d ? "done" : ""}">${esc(it.t)}</span></label>`).join("")}
       ${!k.doneAt ? `<div class="row"><button class="btn ghost small" data-kstage="${esc(k.id)}">${k.stage === 1 ? "📋 החזר לביצוע" : "🔧 בטיפול"}</button>
         ${k.phone ? `<a class="btn ghost small" href="tel:${esc(k.phone)}">📞 חייג</a>` : ""}
-        <button class="btn ghost small" data-kmk="${esc(k.id)}">🔍 איש מקצוע / רכש</button></div>` : ""}
+        <button class="btn ghost small" data-kmk="${esc(k.id)}">🔍 איש מקצוע / רכש</button>
+        ${modOn("calendar") ? `<button class="btn ghost small" data-kmeet="${esc(k.id)}">📅 פגישה</button>` : ""}</div>` : ""}
     </div></div>`;
   }
   $("main").innerHTML = h;
@@ -380,6 +391,9 @@ function renderTasks() {
   document.querySelectorAll("[data-kitem]").forEach(c => c.onchange = () => {
     const k = tasks.find(x => x.id === c.dataset.kitem); const items = (k.items || []).map(x => ({ ...x }));
     items[+c.dataset.i].d = c.checked; saveTask(k.id, { items });
+  });
+  document.querySelectorAll("[data-kmeet]").forEach(b => b.onclick = () => {
+    const k = tasks.find(x => x.id === b.dataset.kmeet); meetingFor({ kind: "task", cid: k.id, title: k.title || "" }, k.client || "");
   });
   document.querySelectorAll("[data-kmk]").forEach(b => b.onclick = () => {
     const k = tasks.find(x => x.id === b.dataset.kmk);
@@ -498,6 +512,14 @@ function modsBox() {
   return h + `</div>`;
 }
 
+// A new calendar meeting linked to a ticket / task / project.
+function meetingFor(link, client) {
+  view = "calendar";
+  document.querySelectorAll("#tabs .tab").forEach(x => x.classList.toggle("on", x.dataset.v === view));
+  render();
+  CAL.newMeeting({ title: "פגישה: " + link.title, client, link });
+}
+
 // ---------------------------------------------------------------- suppliers & purchasing (marketplace)
 let mkCache = null, mkAt = 0;
 // Automatic suggestion after opening a ticket / task / project: "off" | "sup" (suppliers) | "ai" (suppliers + AI web search).
@@ -549,7 +571,7 @@ async function market(text, onContact, opt = {}) {
     const b = $("mkai"); b.disabled = true; b.textContent = "🤖 מחפש באינטרנט… (עד דקה)";
     try {
       const ref = await addDoc(col("aiReq"), { text: (text + " " + q).trim().slice(0, 900), cat: cat || "", catName: cat ? MKD.catName(cat) : "",
-        area, areaName: MKD.areaName(area), by: me.uid, at: Date.now() });
+        area, areaName: MKD.areaName(area), by: me.uid, at: Date.now(), lang: (navigator.language || "he").slice(0, 2) === "en" ? "en" : (navigator.language || "he").slice(0, 2) === "ru" ? "ru" : "he" });
       const un = onSnapshot(ref, d => {
         const r = d.data() || {};
         if (!r.status) return;
@@ -643,7 +665,7 @@ function openTicket(id) {
     ${isAdmin() ? `<label>שיוך לאיש צוות</label><select id="as"><option value="">ללא</option>${users.map(u => `<option value="${u.uid}" ${u.uid === t.assigneeUid ? "selected" : ""}>${esc(u.name)}</option>`).join("")}</select>` : ""}
     <div class="row"><button class="btn" id="save">💾 שמור</button></div>
     <div class="row"><button class="btn ghost" id="working">🔧 בטיפול</button><button class="btn ghost" id="done">✅ בוצע וסגור</button></div>
-    <div class="row"><button class="btn ghost" id="mk" style="width:100%">🔍 איש מקצוע / רכש</button></div>
+    <div class="row"><button class="btn ghost" id="mk" style="flex:1">🔍 איש מקצוע / רכש</button>${modOn("calendar") ? `<button class="btn ghost" id="meet" style="flex:1">📅 קבע פגישה</button>` : ""}</div>
     <label>הערות</label><div id="notes"><div class="sub">טוען…</div></div>
     <textarea id="nt" placeholder="הוסף הערה…"></textarea>
     <div class="row"><button class="btn" id="addn">➕ הוסף הערה</button><button class="btn ghost" id="addp">📷 תמונה</button></div>
@@ -662,6 +684,7 @@ function openTicket(id) {
   };
   $("working").onclick = () => { $("st").value = "In progress"; save({ status: "In progress" }); };
   $("done").onclick = async () => { await addNote(id, "✅ בוצע"); save({ status: "Closed" }); };
+  if ($("meet")) $("meet").onclick = () => { $("back").click(); meetingFor({ kind: "ticket", cid: id, title: t.title || "" }, t.clientName || ""); };
   $("mk").onclick = () => market(t.title + " " + (t.description || ""), (sup, kind) => addNote(id, "🧰 " + (kind === "quote" ? "בקשת הצעת מחיר מ" : "פנייה ל") + sup.biz + " (" + sup.phone + ")"));
   $("pinHere").onclick = e => {
     e.preventDefault();
