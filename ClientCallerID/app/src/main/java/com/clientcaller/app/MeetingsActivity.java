@@ -66,6 +66,7 @@ public class MeetingsActivity extends Activity {
                 + "links:function(k){return JSON.parse(App.links(k))},openLink:function(l){App.openLink(JSON.stringify(l))},lang:App.lang(),"
                 + "overpass:function(q,cb){window.__ov=cb;App.overpass(q)},"
                 + "reverse:function(a,b,cb){window.__rv=cb;App.reverse(a,b)},pickGoogle:function(cb){window.__gp=cb;App.pickGoogle()},"
+                + "myPlaces:function(){return JSON.parse(App.myPlaces())},manageMyPlaces:function(cb){window.__mm=cb;App.manageMyPlaces()},"
                 + "listen:function(cb){window.__vo=cb;App.listen()},when:function(t){return JSON.parse(App.when(t))},"
                 + (Sync.on() && Modules.on(this, Modules.AI) ? "aiMeeting:function(r,cb){window.__am=cb;App.aiMeeting(JSON.stringify(r))}," : "")
                 + "me:App.me(),meId:App.meId(),tr:function(s){return App.t(s)},back:function(){App.close()},"
@@ -208,6 +209,19 @@ public class MeetingsActivity extends Activity {
                     startActivity(new Intent(MeetingsActivity.this, ProjectsActivity.class).putExtra("id", l.optString("id")));
                 }
             } catch (Exception ignored) { }
+        }
+
+        @JavascriptInterface public String myPlaces() {
+            JSONArray a = new JSONArray();
+            try {
+                for (MyPlaces.P p : MyPlaces.list(MeetingsActivity.this))
+                    a.put(new JSONObject().put("name", p.name).put("address", p.address).put("lat", p.lat).put("lng", p.lng));
+            } catch (Exception ignored) { }
+            return a.toString();
+        }
+
+        @JavascriptInterface public void manageMyPlaces() {
+            runOnUiThread(() -> MyPlaces.manage(MeetingsActivity.this, () -> js("window.__mm&&__mm()")));
         }
 
         /** A place chosen in Google Maps (Share -> On IT, or a copied link). */

@@ -13,6 +13,8 @@
  *   geocode(addr, cb)            cb(lat, lng) or cb(null)
  *   reverse(lat, lng, cb)        optional: cb(address | "") – for places that came without an address
  *   pickGoogle(cb)               optional: a place chosen in Google Maps (phone: Share -> On IT) – cb({name, address, lat, lng})
+ *   myPlaces()                   optional: the user's fixed places [{name, address, lat, lng}] (home, work…)
+ *   manageMyPlaces(cb)           optional: native editor (phone); cb() when done – else saveMyPlaces(list) + the editor here
  *   mapLink(text, cb)            optional: a pasted Google Maps link -> cb({name, address, lat, lng} | {error})
  *   places(req, cb)              optional: Google Maps places through the server – cb({places:[...]} | {error}); falls back to OpenStreetMap
  *   aiVenue(req, cb)             optional: cb({picks:[{name, why}]} | {error})
@@ -180,6 +182,51 @@
       if (mm) { var x = new Date(month); month = new Date(x.getFullYear(), x.getMonth() + (+mm.dataset.mm), 1).getTime(); dayPick = null; draw(); }
       else if (d) { dayPick = +d.dataset.d; draw(); }
       else if (c) show(byId(c.dataset.m));
+    };
+  }
+
+  /** The fixed places: the phone's own editor, or this one (web). */
+  function manageMine(done) {
+    if (S.manageMyPlaces) { S.manageMyPlaces(done); return; }
+    if (!S.saveMyPlaces) return;
+    var ov = sheet(""), sh = $(".pm-sh", ov);
+    var draw = function () {
+      var l = S.myPlaces() || [];
+      sh.innerHTML = "<h3>⭐ " + tr("מקומות קבועים") + "</h3>" + (l.length ? l.map(function (p, i) {
+        return '<div class="pm-card" style="cursor:default"><div style="display:flex;gap:8px;align-items:center"><div style="flex:1"><b>' + esc(p.name) + '</b><div class="pm-sub">' + esc(p.address || (p.lat.toFixed(5) + ", " + p.lng.toFixed(5))) + '</div></div><button class="pm-btn dang" data-del="' + i + '">✕</button></div></div>'; }).join("")
+        : '<div class="pm-sub">' + tr("עוד אין מקומות קבועים.") + "</div>")
+        + "<label>" + tr("שם") + '</label><select id="nn">' + ["🏠 בית", "💼 עבודה", "🏢 משרד", "📦 מחסן", "📍 אחר"].map(function (x) { return "<option>" + tr(x) + "</option>"; }).join("") + "</select>"
+        + '<input id="no" placeholder="' + tr("שם אחר (לא חובה)") + '" style="margin-top:6px">'
+        + "<label>" + tr("איפה?") + '</label><input id="nw" placeholder="' + tr("כתובת, או קישור מ-Google Maps") + '">'
+        + '<div class="pm-sub" id="ns" style="margin-top:4px"></div>'
+        + '<div class="pm-acts" style="flex-wrap:wrap"><button class="pm-btn pri" data-add="1">＋ ' + tr("הוסף") + '</button><button class="pm-btn" data-here="1">📍 ' + tr("המיקום שלי") + '</button><button class="pm-btn" data-c="1">' + tr("סגור") + "</button></div>";
+    };
+    var add = function (lat, lng, address) {
+      var l = (S.myPlaces() || []).slice(), nm = $("#no", ov).value.trim() ? "📍 " + $("#no", ov).value.trim() : $("#nn", ov).value;
+      l = l.filter(function (x) { return x.name !== nm; });
+      l.push({ name: nm, address: address || "", lat: lat, lng: lng });
+      S.saveMyPlaces(l); draw(); if (done) done();
+    };
+    draw();
+    ov.onclick = function (e) {
+      if (e.target === ov || e.target.closest("[data-c]")) { close(ov); return; }
+      var dl = e.target.closest("[data-del]");
+      if (dl) { var l = (S.myPlaces() || []).slice(); l.splice(+dl.dataset.del, 1); S.saveMyPlaces(l); draw(); if (done) done(); return; }
+      if (e.target.closest("[data-here]")) {
+        $("#ns", ov).textContent = tr("מאתר…");
+        S.locate(function (a, b) {
+          if (a == null) { $("#ns", ov).textContent = tr("אין מיקום – אשר הרשאת מיקום או בחר כתובת"); return; }
+          if (S.reverse) S.reverse(a, b, function (ad) { add(a, b, ad); }); else add(a, b, "");
+        });
+        return;
+      }
+      if (e.target.closest("[data-add]")) {
+        var t = $("#nw", ov).value.trim();
+        if (!t) { $("#ns", ov).textContent = tr("כתוב כתובת או הדבק קישור"); return; }
+        $("#ns", ov).textContent = tr("מאתר…");
+        if (/https?:\/\//.test(t) && S.mapLink) S.mapLink(t, function (r) { if (!r || r.error) $("#ns", ov).textContent = tr("לא הצלחתי לקרוא מיקום מהקישור"); else add(r.lat, r.lng, r.address || r.name); });
+        else S.geocode(t, function (a, b) { if (a == null) $("#ns", ov).textContent = tr("הכתובת לא נמצאה"); else add(a, b, t); });
+      }
     };
   }
 
@@ -401,6 +448,7 @@
       + '<input id="ma" value="' + esc(m.address) + '" placeholder="' + tr("כתובת") + '" style="margin-top:6px">'
       + '<div class="pm-bar" style="margin:6px 0 0"><button class="pm-btn" data-f="1" style="flex:1">🔍 ' + tr("מצא מקום בסביבה") + "</button>"
       + (S.pickGoogle || S.mapLink ? '<button class="pm-btn" data-gm="1" style="flex:1">🧭 ' + tr("בחר מ-Google Maps") + "</button>" : "") + "</div>"
+      + (S.myPlaces ? '<div class="pm-bar" id="mpl" style="margin:6px 0 0;flex-wrap:wrap"></div>' : "")
       + "<label>" + tr("קשור ל") + '</label><div id="mlk" class="pm-bar" style="margin:0"></div>'
       + "<label>" + tr("לקוח") + '</label><input id="mc" list="calcl" value="' + esc(m.client) + '" placeholder="' + tr("לא חובה") + '"><datalist id="calcl">' + cl.slice(0, 3000).map(function (c) { return '<option value="' + esc(c) + '">'; }).join("") + "</datalist>"
       + (us.length ? "<label>" + tr("משתתפים מהצוות") + '</label><div class="pm-deps">' + us.map(function (u) {
@@ -417,6 +465,14 @@
         : '<button class="pm-btn" data-lk="1" style="flex:1">🔗 ' + tr("קשר לקריאה / משימה / פרויקט") + "</button>";
     };
     drawLink();
+    var drawMine = function () {
+      var box = $("#mpl", ov);
+      if (!box) return;
+      var l = []; try { l = S.myPlaces() || []; } catch (e) { }
+      box.innerHTML = l.map(function (p, i) { return '<button class="pm-btn" data-my="' + i + '">⭐ ' + esc(p.name) + "</button>"; }).join("")
+        + '<button class="pm-btn" data-mym="1">' + (l.length ? "⚙️" : "⭐ " + tr("מקומות קבועים (בית, עבודה…)")) + "</button>";
+    };
+    drawMine();
     ov.__setLink = function (x) { link = x; drawLink(); };
     var read = function () {
       var t = $("#mh", ov).value.split(":"), dt = $("#md", ov).value.split("-");
@@ -445,6 +501,13 @@
         });
         return;
       }
+      var my = e.target.closest("[data-my]");
+      if (my) {
+        var p = (S.myPlaces() || [])[+my.dataset.my];
+        if (p) { $("#mp", ov).value = p.name.replace(/^\S+\s/, ""); $("#ma", ov).value = p.address || ""; picked = { lat: p.lat, lng: p.lng, phone: "" }; m.address = p.address || ""; }
+        return;
+      }
+      if (e.target.closest("[data-mym]")) { manageMine(drawMine); return; }
       if (e.target.closest("[data-gm]")) {
         read();
         var put = function (v) {
@@ -498,6 +561,7 @@
       + (m.address && !hasMeet ? '<option value="addr" selected>📅 ' + tr("מיקום הפגישה") + ": " + esc(m.address) + "</option>" : "")
       + (m.client ? '<option value="client"' + (!hasMeet && !m.address ? " selected" : "") + ">👤 " + tr("הכתובת של ") + esc(m.client) + "</option>" : "")
       + '<option value="me"' + (!hasMeet && !m.address && !m.client ? " selected" : "") + ">📍 " + tr("המיקום שלי") + "</option>"
+      + (S.myPlaces ? (S.myPlaces() || []).map(function (p, i) { return '<option value="my' + i + '">⭐ ' + esc(p.name) + "</option>"; }).join("") : "")
       + '<option value="typed">✍️ ' + tr("כתובת אחרת…") + "</option></select>"
       + '<input id="fa" placeholder="' + tr("עיר / רחוב") + '" style="margin-top:6px;display:none">'
       + "<label>" + tr("רדיוס") + '</label><div class="pm-seg" id="fr">' + RADII.map(function (r) { return '<button data-r="' + r + '" class="' + (r === radius ? "on" : "") + '">' + km(r) + "</button>"; }).join("") + "</div>"
@@ -511,6 +575,7 @@
     $("#fc", ov).onchange = function () { $("#fa", ov).style.display = this.value === "typed" ? "" : "none"; center = null; };
     var setCenter = function (cb) {
       var how = $("#fc", ov).value;
+      if (how.indexOf("my") === 0) { var mp = (S.myPlaces() || [])[+how.slice(2)]; if (mp) { center = [mp.lat, mp.lng]; centerName = mp.name; return cb(); } }
       if (how === "meet" && hasMeet) { center = [m.lat, m.lng]; centerName = m.place || m.address || tr("מיקום הפגישה"); return cb(); }
       if (center && how !== "typed") return cb();
       fl.innerHTML = '<div class="pm-sub">' + tr("מאתר…") + "</div>";

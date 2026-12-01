@@ -257,14 +257,16 @@ final class Geo {
         String[] opts = addr.isEmpty()
                 ? new String[]{T.t("\uD83D\uDCCD \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D4\u05E0\u05D5\u05DB\u05D7\u05D9 \u05E9\u05DC\u05D9"), T.t("\u2328\uFE0F \u05D4\u05E7\u05DC\u05D3 \u05DB\u05EA\u05D5\u05D1\u05EA"), T.t("\u2716 \u05DC\u05DC\u05D0 \u05DE\u05D9\u05E7\u05D5\u05DD")}
                 : new String[]{T.t("\uD83D\uDCCD \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D4\u05E0\u05D5\u05DB\u05D7\u05D9 \u05E9\u05DC\u05D9"), T.t("\u2328\uFE0F \u05D4\u05E7\u05DC\u05D3 \u05DB\u05EA\u05D5\u05D1\u05EA"), T.t("\u2716 \u05DC\u05DC\u05D0 \u05DE\u05D9\u05E7\u05D5\u05DD"), (findCoords(addr) != null ? "\uD83D\uDCCD " + T.t("\u05DE\u05D9\u05E7\u05D5\u05DD \u05D4\u05DC\u05E7\u05D5\u05D7 (\u05E0\u05E7\u05D5\u05D3\u05EA GPS)") : T.t("\uD83C\uDFE0 \u05DB\u05EA\u05D5\u05D1\u05EA \u05D4\u05DC\u05E7\u05D5\u05D7: ") + addr)};
-        final String[] all = new String[opts.length + 2];
-        all[0] = "\uD83D\uDDFA\uFE0F " + T.t("\u05D1\u05D7\u05D9\u05E8\u05D4 \u05E2\u05DC \u05DE\u05E4\u05D4 (\u05DE\u05E7\u05D5\u05DD \u05D0\u05D7\u05D3 \u05D0\u05D5 \u05DB\u05DE\u05D4)");
-        all[1] = "\uD83E\uDDED " + T.t("\u05DE\u05EA\u05D5\u05DA Google Maps");
-        System.arraycopy(opts, 0, all, 2, opts.length);
+        final String[] all = new String[opts.length + 3];
+        all[0] = "\u2B50 " + T.t("\u05DE\u05E7\u05D5\u05DD \u05E7\u05D1\u05D5\u05E2 (\u05D1\u05D9\u05EA, \u05E2\u05D1\u05D5\u05D3\u05D4\u2026)");
+        all[1] = "\uD83D\uDDFA\uFE0F " + T.t("\u05D1\u05D7\u05D9\u05E8\u05D4 \u05E2\u05DC \u05DE\u05E4\u05D4 (\u05DE\u05E7\u05D5\u05DD \u05D0\u05D7\u05D3 \u05D0\u05D5 \u05DB\u05DE\u05D4)");
+        all[2] = "\uD83E\uDDED " + T.t("\u05DE\u05EA\u05D5\u05DA Google Maps");
+        System.arraycopy(opts, 0, all, 3, opts.length);
         new AlertDialog.Builder(a).setTitle(T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D1\u05D4\u05D2\u05E2\u05D4 \u05DC\u2026")).setItems(all, (d, w0) -> {
-            if (w0 == 0) { map(a, cb); return; }
-            if (w0 == 1) { gmaps(a, cb); return; }
-            int w = w0 - 2;
+            if (w0 == 0) { MyPlaces.pick(a, (n, ad, la, lo) -> nameAndRadius(a, n, la, lo, cb)); return; }
+            if (w0 == 1) { map(a, cb); return; }
+            if (w0 == 2) { gmaps(a, cb); return; }
+            int w = w0 - 3;
             if (w == 0) current(a, cb);
             else if (w == 1) typed(a, cb);
             else if (w == 2) cb.on("", 0, 0, 0);

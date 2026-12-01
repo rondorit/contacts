@@ -123,6 +123,7 @@ const STATUS = { "Open": ["פתוחה", "var(--blue)"], "In progress": ["בטי�
 const PRIO = { "Low": "נמוכה", "Normal": "רגילה", "High": "גבוהה", "Urgent": "דחופה" };
 const fmt = ms => ms ? new Date(ms).toLocaleString("he-IL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
 
+let myPlacesList = [];
 let projects = [], orgMods = {}, orgOwner = "", clients = [], clientsCfg = {}, clientsUnsub = null, cq = "";
 const isOwner = () => !!me && orgOwner === me.uid;   // super user: above the managers
 // Modules the manager opens per role ("role_admin" / "role_tech") and per member ("u_<uid>", wins over the role).
@@ -246,6 +247,9 @@ function listen() {
     }, () => {});
     render();
   }, () => {}));
+  unsub.push(onSnapshot(doc(db, "users", me.uid), d => {
+    myPlacesList = ((d.data() || {}).myPlaces || []).map(p => ({ name: p.n, address: p.a || "", lat: +p.la, lng: +p.lo })).filter(p => p.name && (p.lat || p.lng));
+  }, () => {}));
   unsub.push(onSnapshot(col("meetings"), s => {
     CAL.setMeetings(s.docs.map(d => ({ ...d.data(), id: d.id })).filter(m => !m.deleted));
   }, () => {}));
@@ -277,6 +281,8 @@ function listen() {
       fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=il&q=" + encodeURIComponent(q))
         .then(r => r.json()).then(j => j[0] ? cb(+j[0].lat, +j[0].lon) : cb(null)).catch(() => cb(null));
     },
+    myPlaces: () => myPlacesList,
+    saveMyPlaces: l => { myPlacesList = l; setDoc(doc(db, "users", me.uid), { myPlaces: l.map(p => ({ n: p.name, a: p.address || "", la: p.lat, lo: p.lng })), myPlacesAt: Date.now() }, { merge: true }).catch(e => toast("השמירה נכשלה: " + e.code)); },
     mapLink: (text, cb) => serverAsk({ kind: "maplink", text: text.slice(0, 900), lang: "he" }, x => cb(x.error ? x : (x.place || { error: "none" }))),
     reverse: (lat, lng, cb) => fetch(`https://nominatim.openstreetmap.org/reverse?format=json&zoom=18&accept-language=he&lat=${lat}&lon=${lng}`)
       .then(r => r.json()).then(j => { const a = j.address || {};
