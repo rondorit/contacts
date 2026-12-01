@@ -342,8 +342,7 @@ exports.aiSupplierSearch = onDocumentCreated({ document: "orgs/{org}/aiReq/{id}"
         model: AI_MODEL,
         max_tokens: 2500,
         messages: [{ role: "user", content: d.kind === "venue" ? venuePrompt(d) : aiPrompt(d) }],
-        tools: [{ type: "web_search_20250305", name: "web_search", max_uses: d.kind === "venue" ? 3 : 4,
-          user_location: { type: "approximate", country: "IL", timezone: "Asia/Jerusalem" } }]
+        tools: [{ type: "web_search_20250305", name: "web_search", max_uses: d.kind === "venue" ? 3 : 4 }]   // no user_location: the web search does not accept country IL; the prompt says "in Israel"
       })
     });
     const j = await r.json();
