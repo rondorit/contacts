@@ -11,6 +11,7 @@
  *   tr(s)                        translation (optional)
  *   locate(cb)                   cb(lat, lng) or cb(null) – the device location
  *   geocode(addr, cb)            cb(lat, lng) or cb(null)
+ *   reverse(lat, lng, cb)        optional: cb(address | "") – for places that came without an address
  *   places(req, cb)              optional: Google Maps places through the server – cb({places:[...]} | {error}); falls back to OpenStreetMap
  *   aiVenue(req, cb)             optional: cb({picks:[{name, why}]} | {error})
  *   aiAuto()                     optional: true = start the AI recommendation by itself
@@ -486,7 +487,15 @@
       if (e.target.closest("[data-go]")) { type = $("#ft", ov).value; if ($("#fc", ov).value === "typed") center = null; src = ""; widened = false; search(); return; }
       if (e.target.closest("[data-ai]")) { type = $("#ft", ov).value; ai(); return; }
       var p = e.target.closest("[data-pick]");
-      if (p) { onPick(list[+p.dataset.pick]); close(ov); }
+      if (p) {
+        var v = list[+p.dataset.pick];
+        if (v.address || !S.reverse) { onPick(v); close(ov); return; }
+        p.disabled = true; p.textContent = tr("מאתר כתובת…");
+        S.reverse(v.lat, v.lng, function (a) {   // map places often have no address: look it up from the coordinates
+          v.address = a || "";
+          onPick(v); close(ov);
+        });
+      }
     };
     $("#ft", ov).onchange = function () { type = this.value; if (center) search(); };
     if (auto) search(S.aiVenue && S.aiAuto && S.aiAuto() ? ai : null);

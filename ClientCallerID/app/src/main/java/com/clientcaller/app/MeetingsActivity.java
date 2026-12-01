@@ -65,6 +65,7 @@ public class MeetingsActivity extends Activity {
                 + "clients:function(){return JSON.parse(App.clients())},users:function(){return JSON.parse(App.users())},"
                 + "links:function(k){return JSON.parse(App.links(k))},openLink:function(l){App.openLink(JSON.stringify(l))},lang:App.lang(),"
                 + "overpass:function(q,cb){window.__ov=cb;App.overpass(q)},"
+                + "reverse:function(a,b,cb){window.__rv=cb;App.reverse(a,b)},"
                 + "listen:function(cb){window.__vo=cb;App.listen()},when:function(t){return JSON.parse(App.when(t))},"
                 + (Sync.on() && Modules.on(this, Modules.AI) ? "aiMeeting:function(r,cb){window.__am=cb;App.aiMeeting(JSON.stringify(r))}," : "")
                 + "me:App.me(),meId:App.meId(),tr:function(s){return App.t(s)},back:function(){App.close()},"
@@ -317,6 +318,41 @@ public class MeetingsActivity extends Activity {
                 }
                 if (ll == null) ll = nominatim(addr);
                 js(ll == null ? "window.__geo&&__geo(null)" : "window.__geo&&__geo(" + ll[0] + "," + ll[1] + ")");
+            }).start();
+        }
+
+        /** Coordinates -> "street number, town" (the phone's geocoder, then OpenStreetMap's). */
+        @JavascriptInterface public void reverse(final double lat, final double lng) {
+            new Thread(() -> {
+                String out = "";
+                try {
+                    List<Address> r = new Geocoder(MeetingsActivity.this, new Locale(T.lang(), "IL")).getFromLocation(lat, lng, 1);
+                    if (r != null && !r.isEmpty()) {
+                        Address ad = r.get(0);
+                        String street = ad.getThoroughfare() == null ? "" : ad.getThoroughfare() + (ad.getSubThoroughfare() == null ? "" : " " + ad.getSubThoroughfare());
+                        String town = ad.getLocality() == null ? "" : ad.getLocality();
+                        out = (street + (street.isEmpty() || town.isEmpty() ? "" : ", ") + town).trim();
+                        if (out.isEmpty() && ad.getAddressLine(0) != null) out = ad.getAddressLine(0);
+                    }
+                } catch (Exception ignored) { }
+                if (out.isEmpty()) {
+                    try {
+                        java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL("https://nominatim.openstreetmap.org/reverse?format=json&zoom=18&accept-language=" + T.lang()
+                                + "&lat=" + lat + "&lon=" + lng).openConnection();
+                        c.setConnectTimeout(10000);
+                        c.setReadTimeout(15000);
+                        c.setRequestProperty("User-Agent", "OnIT-app/1.0 (Android)");
+                        JSONObject j = new JSONObject(new String(ClientStore.readAll(c.getInputStream()), StandardCharsets.UTF_8));
+                        c.disconnect();
+                        JSONObject a = j.optJSONObject("address");
+                        if (a != null) {
+                            String street = a.optString("road") + (a.optString("house_number").isEmpty() ? "" : " " + a.optString("house_number"));
+                            String town = !a.optString("city").isEmpty() ? a.optString("city") : !a.optString("town").isEmpty() ? a.optString("town") : a.optString("village");
+                            out = (street.trim() + (street.trim().isEmpty() || town.isEmpty() ? "" : ", ") + town).trim();
+                        }
+                    } catch (Exception ignored) { }
+                }
+                js("window.__rv&&__rv(" + JSONObject.quote(out) + ")");
             }).start();
         }
 
