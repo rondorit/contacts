@@ -277,7 +277,7 @@ function listen() {
       fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=il&q=" + encodeURIComponent(q))
         .then(r => r.json()).then(j => j[0] ? cb(+j[0].lat, +j[0].lon) : cb(null)).catch(() => cb(null));
     },
-    places: (r, cb) => serverAsk({ kind: "places", text: r.text, type: r.type, lat: r.lat, lng: r.lng, radius: r.radius, lang: r.lang || "he" }, x => cb(x.error ? x : { places: x.places || [] })),
+    places: (r, cb) => serverAsk({ kind: "places", text: r.text, type: r.type, lat: r.lat, lng: r.lng, radius: r.radius, lang: r.lang || "he" }, x => cb(x.error ? x : { places: x.places || [], source: x.source || "" })),
     aiVenue: modOn("ai") ? (r, cb) => serverAsk({ kind: "venue", text: r.text, type: r.type, area: r.area, cands: r.cands, lang: r.lang || "he" }, x => cb(x.error ? x : { picks: x.picks || [] })) : undefined,
     aiAuto: () => mkAuto() === "ai",
     listen: (window.SpeechRecognition || window.webkitSpeechRecognition) ? cb => {
