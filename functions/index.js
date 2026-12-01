@@ -351,15 +351,23 @@ async function mapLink(ref, d) {
     if (m) ll = C(m[2], m[1]);
     if (!ll) { const m2 = page.match(/(?:center|ll)=(-?\d{1,2}\.\d{4,})(?:%2C|,)(-?\d{1,3}\.\d{4,})/); if (m2) ll = C(m2[1], m2[2]); }
   }
-  // the place's name / address: the shared text's lines, ?q=, /place/<name>/
-  const lines = text.split("\n").map((l) => l.replace(/https?:\/\/\S+/g, "").trim()).filter(Boolean);
+  // the place's name / address: the shared text's lines (not "Shared location" and the like), ?q=, /place/<name>/
+  const GENERIC = /^(shared location|dropped pin|my location|your location|location|google maps|מיקום משותף|מיקום ששותף|מיקום שיתוף|סיכה שהוצבה|סיכה|המיקום שלי|מיקום)$/i;
+  const lines = text.split("\n").map((l) => l.replace(/https?:\/\/\S+/g, "").trim()).filter((l) => l && !GENERIC.test(l));
+  let urlName = "";
+  for (const x of urls) { const n = (x.match(/\/place\/([^/@?]+)/) || [])[1]; if (n) urlName = decodeURIComponent(n.replace(/\+/g, " ")).trim(); }
+  if (coords(urlName) || GENERIC.test(urlName)) urlName = "";
+  let ogName = "", ogAddr = "";
+  const og = page.match(/<meta content="([^"]{2,200})" (?:property|itemprop)="(?:og:title|name)"/) || page.match(/<meta (?:property|itemprop)="(?:og:title|name)" content="([^"]{2,200})"/);
+  if (og) { const parts = og[1].replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&quot;/g, '"').split(" · "); if (!GENERIC.test(parts[0]) && !/^google maps$/i.test(parts[0])) { ogName = parts[0]; ogAddr = parts.slice(1).join(", "); } }
   let words = lines.join(", ");
   for (const x of urls.slice().reverse()) {
     if (words) break;
     const q = (x.match(/[?&](?:q|query)=([^&]+)/) || [])[1] || (x.match(/\/place\/([^/@?]+)/) || [])[1];
     if (q && !coords(q)) words = decodeURIComponent(q.replace(/\+/g, " "));
   }
-  let name = lines[0] || words.split(",")[0] || "", address = lines.slice(1).join(", ");
+  if (!words && (urlName || ogName)) words = [urlName || ogName, ogAddr].filter(Boolean).join(", ");
+  let name = lines[0] || urlName || ogName || "", address = lines.slice(1).join(", ") || (ogName && ogName === name ? ogAddr : "");
   const key = process.env.GOOGLE_MAPS_API_KEY;
   if ((!ll || !address) && words && key) {
     try {
@@ -379,6 +387,25 @@ async function mapLink(ref, d) {
     } catch (x) { /* none */ }
   }
   if (!ll) return ref.update({ status: "error", error: "not_found", doneAt: Date.now() });
+  // a pin without a name: the nearest place (Google), and the street address
+  if (!name && key) {
+    try {
+      const r = await fetch("https://places.googleapis.com/v1/places:searchNearby", { method: "POST",
+        headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key, "X-Goog-FieldMask": "places.displayName,places.formattedAddress" },
+        body: JSON.stringify({ maxResultCount: 1, rankPreference: "DISTANCE", languageCode: ["he", "en", "ru"].includes(d.lang) ? d.lang : "he",
+          locationRestriction: { circle: { center: { latitude: ll[0], longitude: ll[1] }, radius: 40 } } }) });
+      const j = await r.json(), p = (j.places || [])[0];
+      if (p) { name = (p.displayName && p.displayName.text) || ""; address = address || p.formattedAddress || ""; }
+    } catch (x) { /* keep */ }
+  }
+  if (!address) {
+    try {
+      const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&zoom=18&accept-language=${d.lang || "he"}&lat=${ll[0]}&lon=${ll[1]}`, { headers: { "User-Agent": "OnIT/1.0 (firebase function)" } });
+      const j = await r.json(), a = j.address || {};
+      address = [a.road ? a.road + (a.house_number ? " " + a.house_number : "") : "", a.city || a.town || a.village || ""].filter(Boolean).join(", ");
+      if (!name && j.name) name = j.name;
+    } catch (x) { /* none */ }
+  }
   return ref.update({ status: "done", place: { name: name.slice(0, 120), address: address.slice(0, 200), lat: ll[0], lng: ll[1] }, doneAt: Date.now() });
 }
 

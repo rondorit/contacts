@@ -437,6 +437,10 @@ final class Geo {
                 .show();
     }
 
+    /** First lines Google Maps puts before a pin that are not the place's name. */
+    private static final java.util.regex.Pattern GENERIC = java.util.regex.Pattern.compile(
+            "(?i)shared location|dropped pin|my location|your location|location|google maps|\u05DE\u05D9\u05E7\u05D5\u05DD \u05DE\u05E9\u05D5\u05EA\u05E3|\u05DE\u05D9\u05E7\u05D5\u05DD \u05E9\u05E9\u05D5\u05EA\u05E3|\u05DE\u05D9\u05E7\u05D5\u05DD \u05E9\u05D9\u05EA\u05D5\u05E3|\u05E1\u05D9\u05DB\u05D4 \u05E9\u05D4\u05D5\u05E6\u05D1\u05D4|\u05E1\u05D9\u05DB\u05D4|\u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05E9\u05DC\u05D9|\u05DE\u05D9\u05E7\u05D5\u05DD");
+
     static boolean waiting() { return pendingG != null || pendingPlace != null; }
 
     static boolean isMapsText(String s) {
@@ -486,7 +490,7 @@ final class Geo {
     /** "Name\nAddress\nhttps://maps.app.goo.gl/\u2026": coordinates from the link, else the name/address is looked up. */
     static void fromMaps(final Activity a, final String text, final Picked cb) {
         resolve(a, text, (name, address, lat, lng) ->
-                nameAndRadius(a, name.isEmpty() ? T.t("\u05DE\u05E7\u05D5\u05DD \u05DE-Google Maps") : name, lat, lng, cb));
+                nameAndRadius(a, !name.isEmpty() ? name : !address.isEmpty() ? address : T.t("\u05DE\u05E7\u05D5\u05DD \u05DE-Google Maps"), lat, lng, cb));
     }
 
     /** The place in a Google Maps link / shared text: on the phone first (link + geocoder), then the team server
@@ -495,7 +499,7 @@ final class Geo {
         final List<String> lines = new java.util.ArrayList<>();
         for (String line : text.split("\n")) {
             String l = line.replaceAll("https?://\\S+", "").trim();
-            if (!l.isEmpty()) lines.add(l);
+            if (!l.isEmpty() && !GENERIC.matcher(l).matches()) lines.add(l);
         }
         final String name = lines.isEmpty() ? "" : lines.get(0);
         final String address = lines.size() > 1 ? android.text.TextUtils.join(", ", lines.subList(1, lines.size())) : "";
@@ -510,14 +514,19 @@ final class Geo {
             }
             final double[] f = ll;
             a.runOnUiThread(() -> {
-                if (f != null) { cb.on(name, address, f[0], f[1]); return; }
+                // a real name in the shared text: done here; a bare pin ("Shared location"): the server finds the name
+                if (f != null && (!name.isEmpty() || !Sync.on())) { cb.on(name, address, f[0], f[1]); return; }
                 if (!Sync.on()) { Toast.makeText(a, T.t("\u05DC\u05D0 \u05D4\u05E6\u05DC\u05D7\u05EA\u05D9 \u05DC\u05E7\u05E8\u05D5\u05D0 \u05DE\u05D9\u05E7\u05D5\u05DD \u05DE\u05D4\u05E7\u05D9\u05E9\u05D5\u05E8"), Toast.LENGTH_LONG).show(); return; }
-                server(a, text, cb);
+                server(a, text, cb, f, name, address);
             });
         }).start();
     }
 
-    private static void server(final Activity a, String text, final PlaceCb cb) {
+    private static void server(final Activity a, String text, final PlaceCb cb, final double[] had, final String hadName, final String hadAddr) {
+        final Runnable fail = () -> {
+            if (had != null) cb.on(hadName, hadAddr, had[0], had[1]);   // the server could not help: keep what the phone read
+            else Toast.makeText(a, T.t("\u05DC\u05D0 \u05D4\u05E6\u05DC\u05D7\u05EA\u05D9 \u05DC\u05E7\u05E8\u05D5\u05D0 \u05DE\u05D9\u05E7\u05D5\u05DD \u05DE\u05D4\u05E7\u05D9\u05E9\u05D5\u05E8"), Toast.LENGTH_LONG).show();
+        };
         try {
             java.util.Map<String, Object> m = new java.util.HashMap<>();
             m.put("kind", "maplink");
@@ -531,17 +540,14 @@ final class Geo {
                     if (d == null || d.getString("status") == null) return;
                     if (l[0] != null) l[0].remove();
                     Object p = d.get("place");
-                    if (!"done".equals(d.getString("status")) || !(p instanceof java.util.Map)) {
-                        Toast.makeText(a, T.t("\u05DC\u05D0 \u05D4\u05E6\u05DC\u05D7\u05EA\u05D9 \u05DC\u05E7\u05E8\u05D5\u05D0 \u05DE\u05D9\u05E7\u05D5\u05DD \u05DE\u05D4\u05E7\u05D9\u05E9\u05D5\u05E8"), Toast.LENGTH_LONG).show();
-                        return;
-                    }
+                    if (!"done".equals(d.getString("status")) || !(p instanceof java.util.Map)) { fail.run(); return; }
                     java.util.Map<?, ?> x = (java.util.Map<?, ?>) p;
                     double la = ((Number) x.get("lat")).doubleValue(), lo = ((Number) x.get("lng")).doubleValue();
                     cb.on(String.valueOf(x.get("name") == null ? "" : x.get("name")), String.valueOf(x.get("address") == null ? "" : x.get("address")), la, lo);
                 });
-            }).addOnFailureListener(e -> Toast.makeText(a, T.t("\u05DC\u05D0 \u05D4\u05E6\u05DC\u05D7\u05EA\u05D9 \u05DC\u05E7\u05E8\u05D5\u05D0 \u05DE\u05D9\u05E7\u05D5\u05DD \u05DE\u05D4\u05E7\u05D9\u05E9\u05D5\u05E8"), Toast.LENGTH_LONG).show());
+            }).addOnFailureListener(e -> fail.run());
         } catch (Exception e) {
-            Toast.makeText(a, T.t("\u05DC\u05D0 \u05D4\u05E6\u05DC\u05D7\u05EA\u05D9 \u05DC\u05E7\u05E8\u05D5\u05D0 \u05DE\u05D9\u05E7\u05D5\u05DD \u05DE\u05D4\u05E7\u05D9\u05E9\u05D5\u05E8"), Toast.LENGTH_LONG).show();
+            fail.run();
         }
     }
 
