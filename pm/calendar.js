@@ -366,12 +366,17 @@
   // ------------------------------------------------------------------ find a place nearby (OpenStreetMap) + AI recommendation
   function finder(m, onPick, auto) {
     var type = typeOf(m.title + " " + m.notes + " " + m.place) || "cafe", radius = 1000, center = null, centerName = "", list = [], picks = {};
+    // default: around the meeting's own place (when it has one), else the client's address, else here
+    var hasMeet = !!(m.lat && m.lng);
+    if (hasMeet) { center = [m.lat, m.lng]; centerName = m.place || m.address || tr("מיקום הפגישה"); }
     var h = "<h3>🔍 " + tr("מקום לפגישה") + "</h3>"
       + (auto ? '<div class="pm-sub" style="color:var(--pm-o);font-weight:700;margin-bottom:6px">💡 ' + tr("נראה שהפגישה ב") + typeName(type) + tr(" – הנה מקומות בסביבה.") + "</div>" : "")
       + "<label>" + tr("סוג מקום") + '</label><select id="ft">' + TYPES.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === type ? " selected" : "") + ">" + tr(x[1]) + "</option>"; }).join("") + "</select>"
-      + "<label>" + tr("סביב") + '</label><select id="fc"><option value="me">📍 ' + tr("המיקום שלי") + "</option>"
-      + (m.client ? '<option value="client">👤 ' + tr("הכתובת של ") + esc(m.client) + "</option>" : "")
-      + (m.address ? '<option value="addr">🏠 ' + esc(m.address) + "</option>" : "")
+      + "<label>" + tr("סביב") + '</label><select id="fc">'
+      + (hasMeet ? '<option value="meet" selected>📅 ' + tr("מיקום הפגישה") + ": " + esc(m.place || m.address || "") + "</option>" : "")
+      + (m.address && !hasMeet ? '<option value="addr" selected>📅 ' + tr("מיקום הפגישה") + ": " + esc(m.address) + "</option>" : "")
+      + (m.client ? '<option value="client"' + (!hasMeet && !m.address ? " selected" : "") + ">👤 " + tr("הכתובת של ") + esc(m.client) + "</option>" : "")
+      + '<option value="me"' + (!hasMeet && !m.address && !m.client ? " selected" : "") + ">📍 " + tr("המיקום שלי") + "</option>"
       + '<option value="typed">✍️ ' + tr("כתובת אחרת…") + "</option></select>"
       + '<input id="fa" placeholder="' + tr("עיר / רחוב") + '" style="margin-top:6px;display:none">'
       + "<label>" + tr("רדיוס") + '</label><div class="pm-seg" id="fr">' + RADII.map(function (r) { return '<button data-r="' + r + '" class="' + (r === radius ? "on" : "") + '">' + km(r) + "</button>"; }).join("") + "</div>"
@@ -385,6 +390,7 @@
     $("#fc", ov).onchange = function () { $("#fa", ov).style.display = this.value === "typed" ? "" : "none"; center = null; };
     var setCenter = function (cb) {
       var how = $("#fc", ov).value;
+      if (how === "meet" && hasMeet) { center = [m.lat, m.lng]; centerName = m.place || m.address || tr("מיקום הפגישה"); return cb(); }
       if (center && how !== "typed") return cb();
       fl.innerHTML = '<div class="pm-sub">' + tr("מאתר…") + "</div>";
       var done = function (lat, lng, name) {
