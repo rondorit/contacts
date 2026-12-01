@@ -59,6 +59,16 @@ public class VoiceActivity extends Activity {
                     : client(this, said)));
             return;
         }
+        // a client named in the middle ("\u05DC\u05D4\u05EA\u05E7\u05D9\u05DF \u05DC\u05DE\u05D9\u05E0\u05D9\u05DE\u05E8\u05E7\u05D8 \u05D8\u05E8\u05DE\u05D9\u05E0\u05DC \u05E1\u05E8\u05D1\u05E8")
+        final VoiceContact.Lead mid = VoiceContact.anywhere(this, said);
+        VoiceContact.Hit m = mid.sure();
+        if (m != null) { open(said, new String[]{m.name, m.phone, said, "\uD83D\uDC64 " + m.name}); return; }
+        if (!mid.hits.isEmpty()) {
+            VoiceContact.choose(this, mid.hits, h -> open(said, h != null
+                    ? new String[]{h.name, h.phone, said, "\uD83D\uDC64 " + h.name}
+                    : client(this, said)));
+            return;
+        }
         open(said, client(this, said));
     }
 

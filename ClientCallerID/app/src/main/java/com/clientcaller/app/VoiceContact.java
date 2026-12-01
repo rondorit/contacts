@@ -182,6 +182,73 @@ final class VoiceContact {
         return out;
     }
 
+    /** Letters glued to the front of a name: "\u05DC\u05DE\u05D9\u05E0\u05D9\u05DE\u05E8\u05E7\u05D8", "\u05D1\u05DE\u05D9\u05E0\u05D9\u05DE\u05E8\u05E7\u05D8", "\u05D4\u05DE\u05D9\u05E0\u05D9\u05DE\u05E8\u05E7\u05D8". */
+    private static final String[] GLUED = {"", "\u05DC", "\u05D1", "\u05DE", "\u05E9", "\u05D5", "\u05D4", "\u05DC\u05D4", "\u05D1\u05D4", "\u05DE\u05D4", "\u05E9\u05DC"};
+
+    private static boolean glued(String said, String nameWord) {
+        for (String g : GLUED) if (said.equals(g + nameWord)) return true;
+        return false;
+    }
+
+    /**
+     * A client from the list (Excel) named anywhere in the text ("\u05DC\u05D4\u05EA\u05E7\u05D9\u05DF \u05DC\u05DE\u05D9\u05E0\u05D9\u05DE\u05E8\u05E7\u05D8 \u05D8\u05E8\u05DE\u05D9\u05E0\u05DC \u05E1\u05E8\u05D1\u05E8"), also with
+     * \u05DC/\u05D1/\u05DE/\u05E9/\u05D5/\u05D4 glued to it: the full name first (longest wins), else a word (4+ letters) that is in exactly one
+     * client's name. Phone contacts count only with a full name of 2+ words. The text is kept as is (rest = text).
+     */
+    static Lead anywhere(Context c, String text) {
+        Lead out = new Lead();
+        if (text == null) return out;
+        String[] tok = norm(text).split(" ");
+        out.rest = text.trim();
+        Map<String, Hit> people = people(c);
+        ClientStore st = Data.get(c);
+        java.util.Set<String> excel = new java.util.HashSet<>();
+        for (int r = 0; r < st.rows.size(); r++) { String n = st.name(r); if (n != null && !n.trim().isEmpty()) excel.add(n.trim()); }
+        int bestLen = 0;
+        List<Hit> best = new ArrayList<>();
+        for (Hit h : people.values()) {
+            String nn = norm(h.name);
+            if (nn.isEmpty()) continue;
+            String[] nw = nn.split(" ");
+            boolean isClient = excel.contains(h.name);
+            if (!isClient && nw.length < 2) continue;
+            if (nw.length == 1 && nw[0].length() < 3) continue;
+            boolean found = false;
+            for (int i = 0; i + nw.length <= tok.length && !found; i++) {
+                if (!glued(tok[i], nw[0])) continue;
+                boolean all = true;
+                for (int k = 1; k < nw.length; k++) if (!tok[i + k].equals(nw[k])) { all = false; break; }
+                found = all;
+            }
+            // dictation split one word in two: "\u05DE\u05D9\u05E0\u05D9 \u05DE\u05E8\u05E7\u05D8" = "\u05DE\u05D9\u05E0\u05D9\u05DE\u05E8\u05E7\u05D8"
+            if (!found && isClient && nw.length == 1 && nw[0].length() >= 5)
+                for (int i = 0; i + 1 < tok.length && !found; i++) found = glued(tok[i] + tok[i + 1], nw[0]);
+            if (!found) continue;
+            int len = nn.length() + (isClient ? 1000 : 0);   // the client list before phone contacts, then the longer name
+            if (len > bestLen) { bestLen = len; best.clear(); }
+            if (len == bestLen) best.add(h);
+        }
+        if (!best.isEmpty()) {
+            for (Hit h : best) h.exact = best.size() == 1;
+            out.hits.addAll(best.size() > 8 ? best.subList(0, 8) : best);
+            return out;
+        }
+        // one distinctive word of a client's name ("\u05DC\u05DE\u05D9\u05E0\u05D9\u05DE\u05E8\u05E7\u05D8" -> "\u05DE\u05D9\u05E0\u05D9\u05DE\u05E8\u05E7\u05D8 \u05DE\u05E6\u05E8")
+        java.util.LinkedHashSet<Hit> one = new java.util.LinkedHashSet<>();
+        for (String t : tok) {
+            if (t.length() < 4) continue;
+            List<Hit> has = new ArrayList<>();
+            for (Hit h : people.values()) {
+                if (!excel.contains(h.name)) continue;
+                for (String w : norm(h.name).split(" ")) if (w.length() >= 4 && glued(t, w)) { has.add(h); break; }
+            }
+            if (has.size() == 1) one.add(has.get(0));
+        }
+        for (Hit h : one) h.exact = one.size() == 1;
+        out.hits.addAll(one);
+        return out;
+    }
+
     private static boolean isLeadSkip(String x) {
         for (String s : LEAD_SKIP) if (s.equals(x)) return true;
         return false;
@@ -313,14 +380,26 @@ final class VoiceContact {
         return s.isEmpty() ? s : s.substring(0, 1).toUpperCase(Locale.ROOT) + s.substring(1);
     }
 
+    /** A client named in the middle of the text ("\u05DC\u05D4\u05EA\u05E7\u05D9\u05DF \u05DC\u05DE\u05D9\u05E0\u05D9\u05DE\u05E8\u05E7\u05D8 \u05D8\u05E8\u05DE\u05D9\u05E0\u05DC \u05E1\u05E8\u05D1\u05E8"). */
+    private static void inText(final Activity a, String spoken, final Tasks.Task t, final Runnable then) {
+        Lead l = anywhere(a, spoken);
+        Hit one = l.sure();
+        if (one != null) { fill(a, t, one); then.run(); return; }
+        if (l.hits.isEmpty()) { then.run(); return; }
+        choose(a, l.hits, h -> {
+            if (h != null) fill(a, t, h);
+            then.run();
+        });
+    }
+
     /** "Call Yossi ..." -> the person after the verb. */
-    private static void verb(final Activity a, String spoken, final Tasks.Task t, final Runnable then) {
+    private static void verb(final Activity a, final String spoken, final Tasks.Task t, final Runnable then) {
         String[] w = nameWords(spoken);
-        if (w == null) { then.run(); return; }
+        if (w == null) { inText(a, spoken, t, then); return; }
         final List<Hit> hits = find(a, w);
         if (hits.isEmpty()) {
             android.widget.Toast.makeText(a, T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0 \u05D0\u05D9\u05E9 \u05E7\u05E9\u05E8 \u05D1\u05E9\u05DD ") + String.join(" ", w), android.widget.Toast.LENGTH_LONG).show();
-            then.run();
+            inText(a, spoken, t, then);
             return;
         }
         if (hits.size() == 1 || (hits.get(0).exact && (hits.size() == 1 || !hits.get(1).exact))) {

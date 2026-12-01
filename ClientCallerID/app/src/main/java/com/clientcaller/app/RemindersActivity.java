@@ -107,6 +107,14 @@ public class RemindersActivity extends Activity {
                     for (VoiceContact.Hit h : lead.hits) a.put(new JSONObject().put("name", h.name).put("phone", h.phone));
                     return o.put("opts", a).put("rest", lead.rest).toString();
                 }
+                VoiceContact.Lead mid = VoiceContact.anywhere(RemindersActivity.this, text);
+                VoiceContact.Hit m = mid.sure();
+                if (m != null) return o.put("name", m.name).put("phone", m.phone).put("rest", text).toString();
+                if (!mid.hits.isEmpty()) {
+                    JSONArray a = new JSONArray();
+                    for (VoiceContact.Hit h : mid.hits) a.put(new JSONObject().put("name", h.name).put("phone", h.phone));
+                    return o.put("opts", a).put("rest", text).toString();
+                }
                 return dflt();
             } catch (Exception e) {
                 return "{}";
