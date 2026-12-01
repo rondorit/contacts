@@ -1,0 +1,268 @@
+/* On IT – reminders: personal quick reminders (time / place / repeat, by voice too), sending one to a team member,
+ * and a hub of everything that is due across the app (ticket follow-ups, tasks, meetings…).
+ * Shared by the Android app (WebView) and the team web app. Needs projects.js first (styles: PM.css()).
+ * The host gives a store:
+ *   save(r) / remove(id)        keep / sync one reminder (r.for = the user it is for)
+ *   meId, me                    current user
+ *   users()                     [{id, name}] team members (empty without the team cloud)
+ *   hub()                       [{kind: "ticket"|"task"|"meeting"|"loan"|"maint", id, title, when, sub}] due items elsewhere in the app
+ *   open(item)                  open a hub item
+ *   myPlaces()                  optional: fixed places [{name, address, lat, lng}]
+ *   listen(cb), when(text)      optional: voice + date parsing; CAL.jewish is used when there is no when()
+ *   tr(s), back()               optional
+ * and pushes data with REM.setReminders(list). REM.render(el) draws into el.
+ */
+(function () {
+  "use strict";
+  var S = null, root = null, list = [], tab = "mine", showDone = false;
+  var MIN = 60000, DAY = 86400000;
+  var REPEAT = [["", "ללא חזרה"], ["daily", "כל יום"], ["weekdays", "ימי חול (א׳–ה׳)"], ["weekly", "כל שבוע"], ["monthly", "כל חודש"], ["yearly", "כל שנה"]];
+
+  function tr(s) { return S && S.tr ? S.tr(s) : s; }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function $(sel, el) { return (el || document).querySelector(sel); }
+  function pad(n) { return ("0" + n).slice(-2); }
+  function uid() { return "r" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+  function dayStart(ms) { var d = new Date(ms); d.setHours(0, 0, 0, 0); return d.getTime(); }
+  function fmt(ms) {
+    if (!ms) return "";
+    var d = new Date(ms), t = dayStart(Date.now()), ds = dayStart(ms);
+    var day = ds === t ? tr("היום") : ds === t + DAY ? tr("מחר") : ds === t - DAY ? tr("אתמול") : d.getDate() + "/" + (d.getMonth() + 1) + (d.getFullYear() !== new Date().getFullYear() ? "/" + d.getFullYear() : "");
+    return day + " " + pad(d.getHours()) + ":" + pad(d.getMinutes());
+  }
+  function repName(r) { for (var i = 0; i < REPEAT.length; i++) if (REPEAT[i][0] === r) return tr(REPEAT[i][1]); return ""; }
+  function sheet(html) {
+    var ov = document.createElement("div");
+    ov.className = "pm-ov pm";
+    ov.innerHTML = '<div class="pm-sh">' + html + "</div>";
+    document.body.appendChild(ov);
+    return ov;
+  }
+  function close(ov) { if (ov && ov.parentNode) ov.parentNode.removeChild(ov); }
+
+  /** The next time of a repeating reminder after "from". */
+  function next(r, from) {
+    var d = new Date(r.when || from), now = from || Date.now();
+    if (r.repeat === "yearly" && r.heb && window.CAL && CAL.jewish) {   // a Hebrew holiday moves with the Hebrew calendar
+      var j = CAL.jewish(r.heb, Math.max(now, r.when || 0) + DAY);
+      if (j) { var n = new Date(j.when); n.setHours(d.getHours(), d.getMinutes(), 0, 0); return n.getTime(); }
+    }
+    var guard = 0;
+    while (d.getTime() <= now && guard++ < 1000) {
+      if (r.repeat === "daily") d.setDate(d.getDate() + 1);
+      else if (r.repeat === "weekdays") { do { d.setDate(d.getDate() + 1); } while (d.getDay() === 5 || d.getDay() === 6); }
+      else if (r.repeat === "weekly") d.setDate(d.getDate() + 7);
+      else if (r.repeat === "monthly") d.setMonth(d.getMonth() + 1);
+      else if (r.repeat === "yearly") d.setFullYear(d.getFullYear() + 1);
+      else break;
+    }
+    return d.getTime();
+  }
+
+  function save(r) { r.updated = Date.now(); S.save(JSON.parse(JSON.stringify(r))); }
+
+  /** Done: a repeating reminder moves to its next time, else it is marked done. */
+  function done(r) {
+    if (r.repeat && r.when) { r.when = next(r, Math.max(Date.now(), r.when)); r.snooze = 0; }
+    else { r.done = true; r.doneAt = Date.now(); }
+    save(r); draw();
+  }
+
+  // ------------------------------------------------------------------ views
+  function draw() {
+    if (!root) return;
+    root.innerHTML = "";
+    var box = document.createElement("div");
+    box.className = "pm";
+    root.appendChild(box);
+    var me = S.meId || "";
+    var mine = list.filter(function (r) { return !r.for || r.for === me; });
+    var sent = list.filter(function (r) { return r.for && r.for !== me && r.by === me; });
+    var now = Date.now(), late = mine.filter(function (r) { return !r.done && r.when && (r.snooze || r.when) < now; }).length;
+    var h = '<div class="pm-bar"><h2>🔔 ' + tr("תזכורות") + "</h2>" + (S.back ? '<button class="pm-btn" data-a="back">' + tr("חזרה") + "</button>" : "")
+      + (S.listen ? '<button class="pm-btn" data-a="mic">🎤</button>' : "") + '<button class="pm-btn pri" data-a="new">＋ ' + tr("תזכורת") + "</button></div>"
+      + '<div class="pm-seg">' + [["mine", "🔔 " + tr("שלי") + (late ? " (" + late + ")" : "")], ["hub", "📋 " + tr("הכל באפליקציה")], ["sent", "📤 " + tr("ששלחתי")]]
+        .filter(function (t) { return t[0] !== "sent" || (S.users && (S.users() || []).length); })
+        .map(function (t) { return '<button data-t="' + t[0] + '" class="' + (tab === t[0] ? "on" : "") + '">' + t[1] + "</button>"; }).join("") + "</div>";
+    box.innerHTML = h;
+    var body = document.createElement("div");
+    box.appendChild(body);
+    if (tab === "hub") hub(body); else rems(body, tab === "sent" ? sent : mine, tab === "sent");
+    box.onclick = function (e) {
+      var t = e.target.closest("[data-a],[data-t]");
+      if (!t || body.contains(t)) return;
+      if (t.dataset.t) { tab = t.dataset.t; draw(); }
+      else if (t.dataset.a === "new") edit(null);
+      else if (t.dataset.a === "mic") voice();
+      else if (t.dataset.a === "back") S.back();
+    };
+  }
+
+  function rems(body, l, sentView) {
+    var now = Date.now();
+    var open = l.filter(function (r) { return !r.done; }).sort(function (a, b) { return ((a.snooze || a.when) || 9e15) - ((b.snooze || b.when) || 9e15); });
+    var doneL = l.filter(function (r) { return r.done; }).sort(function (a, b) { return (b.doneAt || 0) - (a.doneAt || 0); }).slice(0, 30);
+    var h = "";
+    if (!open.length) h += '<div class="pm-empty">🔔<br>' + (sentView ? tr("לא שלחת תזכורות לצוות.") : tr("אין תזכורות פתוחות.")) + "<br>" + tr("אפשר בקול: \"תזכיר לי מחר בשמונה להחליף טונר\".") + "</div>";
+    var row = function (r) {
+      var t = r.snooze || r.when, isLate = !r.done && t && t < now;
+      return '<div class="pm-list"><div class="r" data-r="' + esc(r.id) + '">'
+        + '<div class="pm-chk' + (r.done ? " on" : "") + '" data-d="' + esc(r.id) + '">' + (r.done ? "✓" : "") + "</div>"
+        + '<div class="n"><b' + (r.done ? ' style="text-decoration:line-through;color:var(--pm-m)"' : "") + ">" + esc(r.text) + '</b><div class="pm-sub">'
+        + (t ? (isLate ? '<span class="pm-late">⏰ ' + fmt(t) + "</span>" : "⏰ " + fmt(t)) : "")
+        + (r.snooze ? " · 💤" : "") + (r.repeat ? " · 🔁 " + repName(r.repeat) : "") + (r.place && r.place.name ? " · 📍 " + esc(r.place.name) : "")
+        + (sentView ? " · 👤 " + esc(r.forName || "") : r.by && r.by !== S.meId ? " · " + tr("מ") + esc(r.byName || "") : "") + "</div></div></div></div>";
+    };
+    h += open.map(row).join("");
+    if (doneL.length) h += '<div class="pm-sub" style="margin:12px 2px 4px"><a href="#" data-sd="1">' + (showDone ? tr("הסתר שבוצעו") : tr("הצג שבוצעו") + " (" + doneL.length + ")") + "</a></div>" + (showDone ? doneL.map(row).join("") : "");
+    body.innerHTML = h;
+    body.onclick = function (e) {
+      if (e.target.closest("[data-sd]")) { e.preventDefault(); showDone = !showDone; draw(); return; }
+      var d = e.target.closest("[data-d]");
+      if (d) { var r = byId(d.dataset.d); if (r) { if (r.done) { r.done = false; save(r); draw(); } else done(r); } return; }
+      var x = e.target.closest("[data-r]");
+      if (x) actions(byId(x.dataset.r));
+    };
+  }
+
+  function hub(body) {
+    var items = [];
+    try { items = S.hub() || []; } catch (e) { }
+    var now = Date.now(), me = S.meId || "";
+    list.forEach(function (r) { if (!r.done && (r.snooze || r.when) && (!r.for || r.for === me)) items.push({ kind: "rem", id: r.id, title: r.text, when: r.snooze || r.when, sub: r.repeat ? "🔁 " + repName(r.repeat) : "" }); });
+    items = items.filter(function (x) { return x.when; }).sort(function (a, b) { return a.when - b.when; });
+    var ICON = { rem: "🔔", ticket: "🎫", task: "✅", meeting: "📅", loan: "📦", maint: "🔧" };
+    var late = items.filter(function (x) { return x.when < now; }), soon = items.filter(function (x) { return x.when >= now; });
+    var groups = [[tr("באיחור"), late], [tr("היום"), soon.filter(function (x) { return dayStart(x.when) === dayStart(now); })],
+      [tr("מחר"), soon.filter(function (x) { return dayStart(x.when) === dayStart(now) + DAY; })],
+      [tr("השבוע"), soon.filter(function (x) { return dayStart(x.when) > dayStart(now) + DAY && x.when < dayStart(now) + 7 * DAY; })],
+      [tr("בהמשך"), soon.filter(function (x) { return x.when >= dayStart(now) + 7 * DAY; }).slice(0, 40)]];
+    var h = "";
+    groups.forEach(function (g) {
+      if (!g[1].length) return;
+      h += '<div class="pm-sub" style="margin:12px 2px 2px;font-weight:700;color:' + (g[1] === late ? "var(--pm-r)" : "var(--pm-t)") + '">' + g[0] + " (" + g[1].length + ")</div>";
+      h += g[1].map(function (x) {
+        return '<div class="pm-list"><div class="r" data-h="' + esc(x.kind + "|" + x.id) + '"><div class="pm-chk" style="border:0;font-size:20px">' + (ICON[x.kind] || "•") + '</div><div class="n"><b>' + esc(x.title) + '</b><div class="pm-sub">' + fmt(x.when) + (x.sub ? " · " + esc(x.sub) : "") + "</div></div></div></div>";
+      }).join("");
+    });
+    if (!h) h = '<div class="pm-empty">📋<br>' + tr("אין מועדים פתוחים – הכל מטופל.") + "</div>";
+    body.innerHTML = '<div class="pm-sub">' + tr("כל מה שמחכה לך: תזכורות, מעקבי קריאות, משימות, פגישות והחזרות ציוד.") + "</div>" + h;
+    body.onclick = function (e) {
+      var x = e.target.closest("[data-h]");
+      if (!x) return;
+      var p = x.dataset.h.split("|");
+      if (p[0] === "rem") actions(byId(p[1]));
+      else S.open({ kind: p[0], id: p[1] });
+    };
+  }
+
+  function byId(id) { for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i]; return null; }
+
+  function actions(r) {
+    if (!r) return;
+    var h = "<h3>🔔 " + esc(r.text) + '</h3><div class="pm-sub">' + (r.when ? "⏰ " + fmt(r.snooze || r.when) : tr("ללא זמן")) + (r.repeat ? " · 🔁 " + repName(r.repeat) : "")
+      + (r.place && r.place.name ? " · 📍 " + esc(r.place.name) : "") + (r.notes ? "<br>" + esc(r.notes) : "") + "</div>"
+      + '<div class="pm-acts" style="flex-wrap:wrap">' + (r.done ? "" : '<button class="pm-btn pri" data-x="done">✓ ' + tr("בוצע") + "</button>")
+      + (r.done ? "" : '<button class="pm-btn" data-x="10">💤 10 ' + tr("דק'") + '</button><button class="pm-btn" data-x="60">💤 ' + tr("שעה") + '</button><button class="pm-btn" data-x="tm">💤 ' + tr("מחר 9:00") + "</button>")
+      + '<button class="pm-btn" data-x="edit">✏️</button><button class="pm-btn dang" data-x="del">🗑</button><button class="pm-btn" data-x="c">' + tr("סגור") + "</button></div>";
+    var ov = sheet(h);
+    ov.onclick = function (e) {
+      var b = e.target.closest("[data-x]");
+      if (e.target === ov || (b && b.dataset.x === "c")) { close(ov); return; }
+      if (!b) return;
+      var x = b.dataset.x;
+      if (x === "done") done(r);
+      else if (x === "10" || x === "60") { r.snooze = Date.now() + (+x) * MIN; save(r); draw(); }
+      else if (x === "tm") { var d = new Date(); d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); r.snooze = d.getTime(); save(r); draw(); }
+      else if (x === "edit") { close(ov); edit(r); return; }
+      else if (x === "del") { if (!confirm(tr("למחוק את התזכורת?"))) return; S.remove(r.id); list = list.filter(function (y) { return y.id !== r.id; }); draw(); }
+      close(ov);
+    };
+  }
+
+  function edit(r, pre) {
+    var isNew = !r;
+    pre = pre || {};
+    if (isNew) {
+      var w = pre.when || 0;
+      r = { id: uid(), text: pre.text || "", notes: "", when: w, heb: pre.heb || "", repeat: "", place: null, done: false, by: S.meId || "", byName: S.me || "", for: S.meId || "", forName: S.me || "", created: Date.now() };
+    }
+    var d = r.when ? new Date(r.when) : null;
+    var us = []; try { us = S.users ? S.users() || [] : []; } catch (e) { }
+    var mp = []; try { mp = S.myPlaces ? S.myPlaces() || [] : []; } catch (e) { }
+    var h = "<h3>" + (isNew ? "＋ " + tr("תזכורת חדשה") : "✏️ " + tr("עריכת תזכורת")) + "</h3>"
+      + "<label>" + tr("להזכיר…") + '</label><input id="rt" value="' + esc(r.text) + '" placeholder="' + tr("למשל: להחליף טונר במשרד") + '">'
+      + '<div class="pm-two"><div><label>' + tr("תאריך") + '</label><input id="rd" type="date" value="' + (d ? d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) : "") + '"></div>'
+      + "<div><label>" + tr("שעה") + '</label><input id="rh" type="time" value="' + (d ? pad(d.getHours()) + ":" + pad(d.getMinutes()) : "09:00") + '"></div></div>'
+      + '<div class="pm-bar" style="margin:6px 0 0;flex-wrap:wrap">' + [["tod", "בעוד שעה"], ["eve", "הערב 18:00"], ["tm", "מחר 9:00"], ["wk", "בעוד שבוע"], ["no", "בלי זמן"]].map(function (q) {
+        return '<button class="pm-btn" data-q="' + q[0] + '" style="padding:5px 9px;font-size:13px">' + tr(q[1]) + "</button>"; }).join("") + "</div>"
+      + "<label>" + tr("חזרה") + '</label><select id="rr">' + REPEAT.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === (r.repeat || "") ? " selected" : "") + ">" + tr(x[1]) + "</option>"; }).join("") + "</select>"
+      + (mp.length ? "<label>" + tr("גם בהגעה למקום") + '</label><select id="rp"><option value="">' + tr("— ללא —") + "</option>" + mp.map(function (p, i) {
+        return '<option value="' + i + '"' + (r.place && r.place.name === p.name ? " selected" : "") + ">⭐ " + esc(p.name) + "</option>"; }).join("") + "</select>" : "")
+      + (us.length && isNew ? "<label>" + tr("למי") + '</label><select id="rf"><option value="">🙋 ' + tr("לעצמי") + "</option>" + us.filter(function (u) { return u.id !== S.meId; }).map(function (u) {
+        return '<option value="' + esc(u.id) + '" data-n="' + esc(u.name) + '">👤 ' + esc(u.name) + "</option>"; }).join("") + "</select>" : "")
+      + "<label>" + tr("הערות") + '</label><textarea id="rn" rows="2">' + esc(r.notes || "") + "</textarea>"
+      + '<div class="pm-acts"><button class="pm-btn pri" data-s="1">' + tr("שמור") + '</button><button class="pm-btn" data-c="1">' + tr("ביטול") + "</button></div>";
+    var ov = sheet(h);
+    if (isNew) setTimeout(function () { $("#rt", ov).focus(); }, 50);
+    var setDT = function (ms) {
+      if (!ms) { $("#rd", ov).value = ""; return; }
+      var x = new Date(ms); $("#rd", ov).value = x.getFullYear() + "-" + pad(x.getMonth() + 1) + "-" + pad(x.getDate()); $("#rh", ov).value = pad(x.getHours()) + ":" + pad(x.getMinutes());
+    };
+    ov.onclick = function (e) {
+      if (e.target === ov || e.target.closest("[data-c]")) { close(ov); return; }
+      var q = e.target.closest("[data-q]");
+      if (q) {
+        var n = new Date(), k = q.dataset.q;
+        if (k === "tod") setDT(Date.now() + 60 * MIN);
+        else if (k === "eve") { n.setHours(18, 0, 0, 0); setDT(n.getTime() > Date.now() ? n.getTime() : n.getTime() + DAY); }
+        else if (k === "tm") { n.setDate(n.getDate() + 1); n.setHours(9, 0, 0, 0); setDT(n.getTime()); }
+        else if (k === "wk") { n.setDate(n.getDate() + 7); n.setHours(9, 0, 0, 0); setDT(n.getTime()); }
+        else setDT(0);
+        return;
+      }
+      if (!e.target.closest("[data-s]")) return;
+      var t = $("#rt", ov).value.trim();
+      if (!t) { $("#rt", ov).focus(); return; }
+      r.text = t; r.notes = $("#rn", ov).value.trim(); r.repeat = $("#rr", ov).value;
+      if (!r.heb && window.CAL && CAL.jewish) { var jh = CAL.jewish(t); if (jh) r.heb = jh.label; }
+      var dv = $("#rd", ov).value;
+      if (dv) { var a = dv.split("-"), hh = ($("#rh", ov).value || "09:00").split(":"); r.when = new Date(+a[0], +a[1] - 1, +a[2], +hh[0] || 0, +hh[1] || 0).getTime(); }
+      else r.when = 0;
+      r.snooze = 0;
+      if ($("#rp", ov)) { var pi = $("#rp", ov).value; r.place = pi === "" ? null : { name: mp[+pi].name, lat: mp[+pi].lat, lng: mp[+pi].lng, r: 200 }; }
+      if ($("#rf", ov) && $("#rf", ov).value) { var o = $("#rf", ov).selectedOptions[0]; r.for = o.value; r.forName = o.dataset.n; }
+      if (!r.when && !r.place) { if (!confirm(tr("בלי זמן ובלי מקום – התזכורת רק תופיע ברשימה. לשמור?"))) return; }
+      if (isNew) list.push(r);
+      save(r); close(ov);
+      if (r.for && r.for !== S.meId) tab = "sent";
+      draw();
+    };
+  }
+
+  // ------------------------------------------------------------------ voice: "תזכיר לי מחר בשמונה להחליף טונר"
+  function voice() {
+    S.listen(function (text) {
+      if (!text) return;
+      var t = String(text).replace(/^\s*(תזכיר(?:י)?\s+לי|תזכורת|להזכיר\s+לי|remind me( to)?)\s*/i, "");
+      var when = 0, rest = t, heb = "";
+      if (S.when) { var w = S.when(t); if (w && w.when) { when = w.when; rest = w.rest || t; heb = w.holiday || ""; } }
+      if (window.CAL && CAL.jewish) { var j = CAL.jewish(t); if (j) { if (!when) when = j.when; heb = heb || j.label; } }
+      var rep = /כל יום|every day/.test(t) ? "daily" : /כל שבוע|every week/.test(t) ? "weekly" : /כל חודש|every month/.test(t) ? "monthly" : /כל שנה|every year/.test(t) ? "yearly" : "";
+      rest = rest.replace(/כל (יום|שבוע|חודש|שנה)/, "").replace(/\s+/g, " ").trim();
+      edit(null, { text: rest.charAt(0).toUpperCase() + rest.slice(1), when: when, heb: heb });
+      if (rep) setTimeout(function () { var s = document.querySelector("#rr"); if (s) s.value = rep; }, 30);
+    });
+  }
+
+  window.REM = {
+    init: function (store) { S = store; if (window.PM) PM.css(); },
+    setReminders: function (l) { list = (l || []).filter(function (r) { return r && r.id && !r.deleted; }); if (root && root.isConnected && !document.querySelector(".pm-ov")) draw(); },
+    render: function (el) { root = el; draw(); },
+    detach: function () { root = null; },
+    newReminder: function (pre) { edit(null, pre); },
+    voice: function () { if (S.listen) voice(); },
+    next: next,
+    back: function () { var o = document.querySelectorAll(".pm-ov"); if (o.length) { close(o[o.length - 1]); return true; } return false; }
+  };
+})();

@@ -295,8 +295,8 @@
     p.forEach(function (x) { if (x.type === "day") r.d = +x.value; if (x.type === "month") r.m = x.value; });
     return r;
   }
-  function hebDate(month, day, add, rule) {
-    var t = new Date(); t.setHours(0, 0, 0, 0);
+  function hebDate(month, day, add, rule, from) {
+    var t = from ? new Date(from) : new Date(); t.setHours(0, 0, 0, 0);
     for (var i = -40; i < 420; i++) {   // the base day may be before today when it moves / adds
       var d = new Date(t.getFullYear(), t.getMonth(), t.getDate() + i), h = hebOf(d);
       if (h.d !== day || !(h.m === month || (month === "Adar" && h.m === "Adar II"))) continue;
@@ -311,17 +311,17 @@
     return null;
   }
   /** {when (ms, default hour), label, iso} for the first holiday named in the text, else null. */
-  function jewish(text) {
+  function jewish(text, from) {
     var s = " " + String(text || "").replace(/["״'׳`]/g, "") + " ";
     try {
       var c = s.match(/נר\s+(\S+)(?:\s+של)?\s+חנוכה/);
       if (c) {
         var n = ORD.indexOf(c[1].replace(/^ה/, "")) + 1 || parseInt(c[1], 10) || 0;
-        if (n >= 1 && n <= 8) { var d0 = hebDate("Kislev", 24, n - 1, ""); if (d0) return out(d0, 17, "נר " + ORD[n - 1] + " של חנוכה"); }
+        if (n >= 1 && n <= 8) { var d0 = hebDate("Kislev", 24, n - 1, "", from); if (d0) return out(d0, 17, "נר " + ORD[n - 1] + " של חנוכה"); }
       }
       for (var i = 0; i < JD.length; i++) {
         var m = s.match(new RegExp("\\s(?:[בלוה]|ב-|ל-)?(?:" + JD[i][0] + ")\\s"));
-        if (m) { var d1 = hebDate(JD[i][1], JD[i][2], JD[i][3], JD[i][5]); if (d1) return out(d1, JD[i][4], m[0].trim()); }
+        if (m) { var d1 = hebDate(JD[i][1], JD[i][2], JD[i][3], JD[i][5], from); if (d1) return out(d1, JD[i][4], m[0].trim()); }
       }
     } catch (e) { }
     return null;
