@@ -82,6 +82,7 @@
     <button class="tab on" data-v="tickets">🎫 קריאות</button>
     <button class="tab" data-v="tasks">✅ משימות</button>
     <button class="tab" data-v="projects">📐 פרויקטים</button>
+    <button class="tab" data-v="clients" style="display:none">👥 לקוחות</button>
     <button class="tab" data-v="dash" id="dashTab" style="display:none">📊 לוח ומפה</button>
     <button class="tab" data-v="me">👤 חשבון</button>
   </div>
@@ -119,12 +120,13 @@ const STATUS = { "Open": ["פתוחה", "var(--blue)"], "In progress": ["בטי�
 const PRIO = { "Low": "נמוכה", "Normal": "רגילה", "High": "גבוהה", "Urgent": "דחופה" };
 const fmt = ms => ms ? new Date(ms).toLocaleString("he-IL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
 
-let projects = [], orgMods = {}, orgOwner = "";
+let projects = [], orgMods = {}, orgOwner = "", clients = [], clientsCfg = {}, clientsUnsub = null, cq = "";
 const isOwner = () => !!me && orgOwner === me.uid;   // super user: above the managers
 // Modules the manager opens per role ("role_admin" / "role_tech") and per member ("u_<uid>", wins over the role).
 const MODS = [["tickets", "🎫 קריאות שירות"], ["tasks", "✅ משימות"], ["projects", "📐 פרויקטים וגאנט"], ["quotes", "💰 הצעות מחיר ומחירון"],
-  ["maint", "🔧 תחזוקה, ציוד והשאלות"], ["reports", "📊 דוחות, נתונים ומפת צוות"]];
-const TAB_MOD = { tickets: "tickets", tasks: "tasks", projects: "projects", dash: "reports" };
+  ["maint", "🔧 תחזוקה, ציוד והשאלות"], ["reports", "📊 דוחות, נתונים ומפת צוות"], ["clients", "👥 לקוחות בענן (מחשב / אייפון)"]];
+const TAB_MOD = { tickets: "tickets", tasks: "tasks", projects: "projects", dash: "reports", clients: "clients" };
+const clientsReadable = () => !!clientsCfg.on && (isAdmin() || (clientsCfg.who || "all") === "all");
 function modOn(k) {
   if (isOwner()) return true;
   const u = orgMods["u_" + (me ? me.uid : "")];
@@ -230,7 +232,17 @@ function listen() {
   const kq = isAdmin() ? col("tasks") : query(col("tasks"), where("assigneeUid", "==", me.uid));
   unsub.push(onSnapshot(tq, s => { tickets = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, e => toast("שגיאה בקריאות: " + e.code)));
   unsub.push(onSnapshot(kq, s => { tasks = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, e => toast("שגיאה במשימות: " + e.code)));
-  unsub.push(onSnapshot(doc(db, "orgs", ORG), d => { orgMods = (d.data() || {}).modules || {}; orgOwner = (d.data() || {}).owner || ""; render(); }, () => {}));
+  unsub.push(onSnapshot(doc(db, "orgs", ORG), d => {
+    orgMods = (d.data() || {}).modules || {}; orgOwner = (d.data() || {}).owner || "";
+    clientsCfg = (d.data() || {}).clients || {};
+    if (clientsUnsub) { clientsUnsub(); clientsUnsub = null; }
+    clients = [];
+    if (clientsReadable()) clientsUnsub = onSnapshot(col("clients"), q => {
+      clients = q.docs.map(x => ({ ...x.data(), id: x.id })).sort((a, b) => (a.n || "").localeCompare(b.n || "", "he"));
+      if (view === "clients") renderClientList(); else if (view === "projects") {} else render();
+    }, () => {});
+    render();
+  }, () => {}));
   unsub.push(onSnapshot(col("projects"), s => {
     projects = s.docs.map(d => ({ ...d.data(), id: d.id })).filter(p => !p.deleted);
     PM.setProjects(projects);
@@ -238,7 +250,7 @@ function listen() {
   PM.init({
     save: p => setDoc(dref("projects", p.id), p).catch(e => toast("השמירה נכשלה: " + e.code)),
     remove: id => setDoc(dref("projects", id), { id, deleted: true, updated: Date.now() }).catch(e => toast("המחיקה נכשלה: " + e.code)),
-    clients: () => [...new Set(tickets.map(t => t.clientName).filter(Boolean))].sort(),
+    clients: () => [...new Set(clients.map(c => c.n).concat(tickets.map(t => t.clientName)).filter(Boolean))].sort(),
     tickets: c => { const m = tickets.filter(t => c && (t.clientName || "").trim().toLowerCase() === c.trim().toLowerCase());
       return (m.length ? m : tickets).map(t => ({ cid: t.id, lid: "", title: t.title || "", status: t.status || "", client: t.clientName || "" })); },
     openTicket: l => { if (l.cid && tickets.some(t => t.id === l.cid)) openTicket(l.cid); else toast("הקריאה לא זמינה בחשבון הזה"); },
@@ -259,9 +271,9 @@ document.querySelectorAll(".tab").forEach(b => b.onclick = () => {
 function render() {
   document.querySelectorAll("#tabs .tab").forEach(b => {
     const m = TAB_MOD[b.dataset.v];
-    if (m) b.style.display = modOn(m) && (b.dataset.v !== "dash" || isAdmin()) ? "" : "none";
+    if (m) b.style.display = modOn(m) && (b.dataset.v !== "dash" || isAdmin()) && (b.dataset.v !== "clients" || clientsReadable()) ? "" : "none";
   });
-  if (TAB_MOD[view] && !modOn(TAB_MOD[view])) {
+  if (TAB_MOD[view] && (!modOn(TAB_MOD[view]) || (view === "clients" && !clientsReadable()))) {
     view = ["tickets", "tasks", "projects"].find(v => modOn(v)) || "me";
     document.querySelectorAll("#tabs .tab").forEach(x => x.classList.toggle("on", x.dataset.v === view));
   }
@@ -269,6 +281,7 @@ function render() {
   $("main").classList.toggle("wide", view === "dash" || view === "projects");
   if (view !== "projects") PM.detach();
   if (view === "projects") { if (!$("main").querySelector(".pm")) PM.render($("main")); return; }
+  if (view === "clients") { if (!$("cq")) renderClients(); return; }
   if (view === "tickets") renderTickets(); else if (view === "tasks") renderTasks(); else if (view === "dash") renderDash(); else renderMe();
   const ps = pushState();
   if (view !== "me" && view !== "dash" && (ps === "default" || ps === "home")) {
@@ -446,6 +459,40 @@ function modsBox() {
   return h + `</div>`;
 }
 
+// ---------------------------------------------------------------- clients (uploaded by the super user's phone)
+function renderClients() {
+  $("main").innerHTML = `<input id="cq" placeholder="🔍 חיפוש לפי שם, טלפון, כתובת או כל שדה" value="${esc(cq)}" style="margin-bottom:8px">
+    <div class="sub" id="ccount"></div><div id="clist"></div>`;
+  $("cq").oninput = () => { cq = $("cq").value; renderClientList(); };
+  renderClientList();
+}
+
+function renderClientList() {
+  if (!$("clist")) return;
+  const q = cq.trim().toLowerCase(), qd = q.replace(/\D/g, "");
+  const hit = clients.filter(c => !q || (c.k || "").includes(q) || (qd.length >= 3 && (c.k || "").includes(qd.replace(/^972/, "0"))));
+  $("ccount").textContent = clients.length ? `${hit.length} מתוך ${clients.length} לקוחות` : "רשימת הלקוחות עדיין לא הועלתה מהטלפון";
+  $("clist").innerHTML = hit.slice(0, 80).map(c => `<div class="card" data-c="${esc(c.id)}"><h3>👤 ${esc(c.n)}</h3>
+    <div class="sub">${c.ph ? "📞 " + esc(c.ph) : ""}${c.ph && c.ad ? " · " : ""}${c.ad ? "📍 " + esc(c.ad) : ""}</div></div>`).join("")
+    + (hit.length > 80 ? `<div class="sub" style="text-align:center;padding:8px">מוצגים 80 – חדד את החיפוש</div>` : "");
+  $("clist").querySelectorAll("[data-c]").forEach(el => el.onclick = () => openClient(clients.find(c => c.id === el.dataset.c)));
+}
+
+function openClient(c) {
+  if (!c) return;
+  const tel = String(c.ph || "").replace(/[^\d+]/g, ""), wa = tel.replace(/\D/g, "").replace(/^0/, "972");
+  const mine = tickets.filter(t => (t.clientName || "").trim() === c.n.trim());
+  sheet("👤 " + c.n, `<div class="field">${(c.f || []).map(x => `<b>${esc(x.h)}</b>${esc(x.v)}`).join("<br>") || "—"}</div>
+    <div class="row" style="flex-wrap:wrap">
+      ${tel ? `<a class="btn small" href="tel:${esc(tel)}">📞 חייג</a><a class="btn small ghost" href="https://wa.me/${esc(wa)}">💬 וואטסאפ</a>` : ""}
+      ${c.ad ? `<a class="btn small ghost" href="https://waze.com/ul?q=${encodeURIComponent(c.ad)}&navigate=yes">🧭 Waze</a>` : ""}
+      ${isAdmin() && modOn("tickets") ? `<button class="btn small" id="cnew">🎫 קריאה חדשה</button>` : ""}
+    </div>
+    ${mine.length ? `<div class="field"><b>קריאות (${mine.length})</b>${mine.slice(0, 20).map(t => `<a href="#" data-t="${esc(t.id)}">${t.status === "Closed" ? "✅" : "🎫"} ${esc(t.title || "")}</a>`).join("<br>")}</div>` : ""}`);
+  if ($("cnew")) $("cnew").onclick = () => newTicket(c);
+  document.querySelectorAll("#sheetBody [data-t]").forEach(a => a.onclick = e => { e.preventDefault(); openTicket(a.dataset.t); });
+}
+
 // ---------------------------------------------------------------- ticket details
 function sheet(title, html) { $("sheetTitle").textContent = title; $("sheetBody").innerHTML = html; $("sheet").classList.add("open"); window.scrollTo(0, 0); }
 $("back").onclick = () => { $("sheet").classList.remove("open"); if (noteUnsub) { noteUnsub(); noteUnsub = null; } };
@@ -609,13 +656,17 @@ function drawMap() {
 // ---------------------------------------------------------------- new ticket / task
 $("fab").onclick = () => view === "tasks" ? newTask() : newTicket();
 
-function newTicket() {
+function newTicket(pre) {
   sheet("קריאה חדשה", `<label>נושא</label><input id="ti">
-    <label>לקוח</label><input id="cn"><label>טלפון</label><input id="cp" type="tel">
+    <label>לקוח</label><input id="cn" list="cnl" autocomplete="off"><datalist id="cnl">${clients.slice(0, 4000).map(c => `<option value="${esc(c.n)}">`).join("")}</datalist>
+    <label>טלפון</label><input id="cp" type="tel">
     <label>כתובת</label><input id="ca"><label>תיאור</label><textarea id="de"></textarea>
     <label>עדיפות</label><select id="pr">${Object.entries(PRIO).map(([k, v]) => `<option value="${k}" ${k === "Normal" ? "selected" : ""}>${v}</option>`).join("")}</select>
     <label>שיוך לאיש צוות</label><select id="as"><option value="">ללא</option>${users.map(u => `<option value="${u.uid}">${esc(u.name)}</option>`).join("")}</select>
     <div class="row"><button class="btn" id="create">פתח קריאה</button></div>`);
+  const fillC = c => { if (!c) return; $("cn").value = c.n; if (c.ph && !$("cp").value) $("cp").value = c.ph; if (c.ad && !$("ca").value) $("ca").value = c.ad; };
+  $("cn").onchange = () => fillC(clients.find(c => c.n === $("cn").value.trim()));
+  if (pre) fillC(pre);
   $("create").onclick = async () => {
     const title = $("ti").value.trim(); if (!title) { toast("חסר נושא"); return; }
     const u = users.find(x => x.uid === $("as").value);
