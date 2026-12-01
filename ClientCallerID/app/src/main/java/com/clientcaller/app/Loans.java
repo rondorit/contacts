@@ -411,19 +411,25 @@ final class Loans {
     private static EditText pendingPhone;
 
     /** All phone contacts with a number (only if the contacts permission was given). */
+    /** Phone contacts {name, number}, one per name: its mobile number when it has one, else its first number. */
     static List<String[]> phoneContacts(Context c) {
         List<String[]> out = new ArrayList<>();
         if (c.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return out;
-        java.util.Set<String> seen = new java.util.HashSet<>();
+        java.util.Map<String, String[]> by = new java.util.LinkedHashMap<>();
         try (Cursor k = c.getContentResolver().query(android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
-                new String[]{android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER},
+                new String[]{android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER,
+                        android.provider.ContactsContract.CommonDataKinds.Phone.TYPE},
                 null, null, android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)) {
             while (k != null && k.moveToNext()) {
                 String n = k.getString(0), num = k.getString(1);
-                if (n == null || num == null || !seen.add(n.trim())) continue;
-                out.add(new String[]{n.trim(), num});
+                if (n == null || num == null) continue;
+                n = n.trim();
+                boolean mob = k.getInt(2) == android.provider.ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE || ClientStore.mobile(num);
+                String[] cur = by.get(n);
+                if (cur == null || (mob && !ClientStore.mobile(cur[1]))) by.put(n, new String[]{n, num});
             }
         } catch (Exception ignored) { }
+        out.addAll(by.values());
         return out;
     }
 

@@ -212,30 +212,60 @@ public class MeetingsActivity extends Activity {
             } catch (Exception ignored) { }
         }
 
-        /** Clients (Excel) and phone contacts matching the text (name or number): [{name, phone, src}]. */
+        /**
+         * Clients (Excel) and phone contacts matching the text (name or number), every number of a contact on its own row
+         * (mobile first): [{name, phone, src: "client"|"contact", label, mobile}].
+         */
         @JavascriptInterface public String people(String q) {
             JSONArray a = new JSONArray();
             try {
                 String nq = VoiceContact.norm(q), dq = q == null ? "" : q.replaceAll("[^0-9]", "");
                 if (nq.isEmpty()) return "[]";
+                java.util.List<JSONObject> first = new java.util.ArrayList<>(), rest = new java.util.ArrayList<>();
+                java.util.Set<String> seen = new java.util.HashSet<>();
                 ClientStore st = Data.get(MeetingsActivity.this);
-                java.util.Set<String> excel = new java.util.HashSet<>();
-                for (int r = 0; r < st.rows.size(); r++) { String n = st.name(r); if (n != null) excel.add(n.trim()); }
-                java.util.List<VoiceContact.Hit> first = new java.util.ArrayList<>(), rest = new java.util.ArrayList<>();
-                for (VoiceContact.Hit h : VoiceContact.people(MeetingsActivity.this).values()) {
-                    if (h.phone.isEmpty()) continue;
-                    String nn = VoiceContact.norm(h.name);
-                    boolean hit = nn.contains(nq) || (dq.length() >= 3 && h.phone.replaceAll("[^0-9]", "").contains(dq));
-                    if (!hit) continue;
-                    (nn.startsWith(nq) ? first : rest).add(h);
+                for (int r = 0; r < st.rows.size(); r++) {
+                    String n = st.name(r), ph = st.firstPhone(r);
+                    if (n == null || ph == null || ph.isEmpty()) continue;
+                    String nn = VoiceContact.norm(n);
+                    if (!(nn.contains(nq) || (dq.length() >= 3 && ph.replaceAll("[^0-9]", "").contains(dq)))) continue;
+                    if (!seen.add(n.trim() + "|" + ClientStore.key(ph))) continue;
+                    (nn.startsWith(nq) ? first : rest).add(person(n.trim(), ph, "client", T.t("\u05DC\u05E7\u05D5\u05D7")));
+                }
+                if (checkSelfPermission(android.Manifest.permission.READ_CONTACTS) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    try (android.database.Cursor k = getContentResolver().query(android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                            new String[]{android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER,
+                                    android.provider.ContactsContract.CommonDataKinds.Phone.TYPE, android.provider.ContactsContract.CommonDataKinds.Phone.LABEL},
+                            null, null, android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)) {
+                        while (k != null && k.moveToNext()) {
+                            String n = k.getString(0), ph = k.getString(1);
+                            if (n == null || ph == null) continue;
+                            String nn = VoiceContact.norm(n);
+                            if (!(nn.contains(nq) || (dq.length() >= 3 && ph.replaceAll("[^0-9]", "").contains(dq)))) continue;
+                            if (!seen.add(n.trim() + "|" + ClientStore.key(ph))) continue;
+                            String label = String.valueOf(android.provider.ContactsContract.CommonDataKinds.Phone.getTypeLabel(getResources(), k.getInt(2), k.getString(3)));
+                            (nn.startsWith(nq) ? first : rest).add(person(n.trim(), ph, "contact", label));
+                        }
+                    }
                 }
                 first.addAll(rest);
-                for (int i = 0; i < first.size() && i < 30; i++) {
-                    VoiceContact.Hit h = first.get(i);
-                    a.put(new JSONObject().put("name", h.name).put("phone", h.phone).put("src", excel.contains(h.name) ? "client" : "contact"));
+                // mobile numbers before landlines, keeping the name order
+                java.util.Map<String, java.util.List<JSONObject>> byName = new java.util.LinkedHashMap<>();
+                for (JSONObject x : first) {
+                    java.util.List<JSONObject> l = byName.get(x.optString("name"));
+                    if (l == null) byName.put(x.optString("name"), l = new java.util.ArrayList<>());
+                    if (x.optBoolean("mobile")) { int at = 0; while (at < l.size() && l.get(at).optBoolean("mobile")) at++; l.add(at, x); } else l.add(x);
                 }
+                java.util.List<JSONObject> sorted = new java.util.ArrayList<>();
+                for (java.util.List<JSONObject> l : byName.values()) sorted.addAll(l);
+                for (int i = 0; i < sorted.size() && i < 40; i++) a.put(sorted.get(i));
             } catch (Exception ignored) { }
             return a.toString();
+        }
+
+        private JSONObject person(String name, String phone, String src, String label) throws org.json.JSONException {
+            return new JSONObject().put("name", name).put("phone", ClientStore.pretty(phone)).put("src", src).put("label", label == null ? "" : label)
+                    .put("mobile", ClientStore.mobile(phone)).put("ok", ClientStore.israeli(phone) || phone.trim().startsWith("+"));
         }
 
         /** The phone of a client (by the name in the meeting), or "". */
@@ -244,9 +274,9 @@ public class MeetingsActivity extends Activity {
                 if (name == null || name.trim().isEmpty()) return "";
                 ClientStore st = Data.get(MeetingsActivity.this);
                 int r = CallPopup.findClientRow(MeetingsActivity.this, name.trim());
-                if (r >= 0 && r < st.rows.size()) { String p = st.firstPhone(r); if (p != null && !p.isEmpty()) return p; }
+                if (r >= 0 && r < st.rows.size()) { String p = st.firstPhone(r); if (p != null && !p.isEmpty()) return ClientStore.pretty(p); }
                 VoiceContact.Hit h = VoiceContact.people(MeetingsActivity.this).get(name.trim());
-                return h == null ? "" : h.phone;
+                return h == null ? "" : ClientStore.pretty(h.phone);
             } catch (Exception e) {
                 return "";
             }

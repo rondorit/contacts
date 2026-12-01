@@ -172,6 +172,35 @@ public class ClientStore {
         return s;
     }
 
+    /** An Israeli number written the usual way ("054-344-3332", "04-820-2265"); other numbers as given. */
+    public static String pretty(String raw) {
+        if (raw == null) return "";
+        String digits = raw.replaceAll("[^0-9]", "");
+        boolean intl = raw.trim().startsWith("+") || digits.startsWith("00");
+        if (intl && !digits.replaceFirst("^00", "").startsWith("972")) return raw.trim();
+        String k = key(raw);
+        if (!israeli(raw)) return raw.trim();
+        if (k.length() == 9) return "0" + k.substring(0, 2) + "-" + k.substring(2, 5) + "-" + k.substring(5);
+        return "0" + k.charAt(0) + "-" + k.substring(1, 4) + "-" + k.substring(4);
+    }
+
+    /** A complete Israeli number: mobile / 07x (9 digits) or a landline (8 digits), nothing extra. */
+    public static boolean israeli(String raw) {
+        if (raw == null) return false;
+        String d = raw.replaceAll("[^0-9]", "");
+        if (d.startsWith("00")) d = d.substring(2);
+        if (d.startsWith("972")) d = d.substring(3);
+        if (d.startsWith("0")) d = d.substring(1);
+        if (d.length() == 9) return d.charAt(0) == '5' || d.charAt(0) == '7';
+        if (d.length() == 8) return "23489".indexOf(d.charAt(0)) >= 0;
+        return false;
+    }
+
+    /** An Israeli mobile number (05x), the kind WhatsApp works with. */
+    public static boolean mobile(String raw) {
+        return israeli(raw) && key(raw).length() == 9 && key(raw).charAt(0) == '5';
+    }
+
     /** A cell may hold several numbers: "050-1234567 / 09-8765432". */
     public static List<String> phoneParts(String cell) {
         List<String> out = new ArrayList<>();

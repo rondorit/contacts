@@ -161,6 +161,25 @@
     if (d.charAt(0) === "0") return "972" + d.slice(1);
     return d;
   }
+  /** Israeli numbers the usual way: 054-344-3332 / 04-820-2265; others as given. */
+  function prettyPh(ph) {
+    var raw = String(ph || "").trim(), d = raw.replace(/\D/g, "");
+    if (d.slice(0, 2) === "00") d = d.slice(2);
+    if ((raw.charAt(0) === "+" || String(ph).replace(/\D/g, "").slice(0, 2) === "00") && d.slice(0, 3) !== "972") return raw;
+    if (d.slice(0, 3) === "972") d = d.slice(3);
+    if (d.charAt(0) === "0") d = d.slice(1);
+    if (d.length === 9 && /^[57]/.test(d)) return "0" + d.slice(0, 2) + "-" + d.slice(2, 5) + "-" + d.slice(5);
+    if (d.length === 8 && /^[23489]/.test(d)) return "0" + d.charAt(0) + "-" + d.slice(1, 4) + "-" + d.slice(4);
+    return raw;
+  }
+  /** "" = a mobile number; else a warning: a landline has no WhatsApp, an odd number may be wrong. */
+  function phWarn(ph) {
+    var p = prettyPh(ph);
+    if (/^05\d-/.test(p)) return "";
+    if (/^0\d-|^07\d-/.test(p)) return "⚠️ " + tr("קווי – בלי וואטסאפ");
+    if (String(ph || "").trim().charAt(0) === "+" ) return "";
+    return "⚠️ " + tr("מספר לא תקין");
+  }
   function invText(m, p) {
     var where = [m.place, m.address && m.address !== m.place ? m.address : ""].filter(Boolean).join(", ");
     return tr("שלום") + " " + p.name + ",\n"
@@ -189,7 +208,7 @@
       var l = invList(m);
       ov.querySelector(".pm-sh").innerHTML = "<h3>📲 " + tr("הזמנות בוואטסאפ") + '</h3><div class="pm-sub">' + esc(m.title || "") + " · " + dayLabel(m.start) + " " + hm(m.start) + "</div>"
         + (l.length ? '<div class="pm-list">' + l.map(function (p, i) {
-          return '<div class="r"><div class="pm-chk" style="border:0;font-size:20px">' + INV_ICON[p.st || ""] + '</div><div class="n"><b>' + esc(p.name) + '</b><div class="pm-sub">' + esc(p.phone)
+          return '<div class="r"><div class="pm-chk" style="border:0;font-size:20px">' + INV_ICON[p.st || ""] + '</div><div class="n"><b>' + esc(p.name) + '</b><div class="pm-sub">' + esc(prettyPh(p.phone)) + (phWarn(p.phone) ? ' <span style="color:var(--pm-r)">' + phWarn(p.phone) + "</span>" : "")
             + (p.said ? " · 💬 " + esc(p.said) : p.st === "sent" ? " · " + tr("ממתין לתשובה") : "") + "</div></div>"
             + '<button class="pm-btn' + (p.st ? "" : " pri") + '" data-send="' + i + '">📲 ' + (p.st ? tr("שוב") : tr("שלח")) + "</button>"
             + '<button class="pm-btn" data-yes="' + i + '" title="' + tr("אישר") + '">✅</button><button class="pm-btn" data-no="' + i + '" title="' + tr("לא מתאים") + '">❌</button></div>';
@@ -224,18 +243,18 @@
       q.oninput = function () {
         try { found = q.value.trim().length >= 2 ? S.people(q.value.trim()) || [] : []; } catch (e) { found = []; }
         $("#pl", ov).innerHTML = found.map(function (p, i) {
-          return '<div class="r" data-p="' + i + '"><div class="n"><b>' + (p.src === "client" ? "👤 " : "📇 ") + esc(p.name) + '</b><div class="pm-sub">' + esc(p.phone) + "</div></div></div>";
+          return '<div class="r" data-p="' + i + '"><div class="n"><b>' + (p.src === "client" ? "👤 " : "📇 ") + esc(p.name) + '</b><div class="pm-sub">' + esc(prettyPh(p.phone)) + (p.label ? " · " + esc(p.label) : "") + (phWarn(p.phone) ? ' <span style="color:var(--pm-r)">' + phWarn(p.phone) + "</span>" : "") + "</div></div></div>";
         }).join("");
       };
     }
     ov.onclick = function (e) {
       if (e.target === ov || e.target.closest("[data-c]")) { close(ov); return; }
       var r = e.target.closest("[data-p]");
-      if (r) { var p = found[+r.dataset.p]; close(ov); cb({ name: p.name, phone: p.phone }); return; }
+      if (r) { var p = found[+r.dataset.p]; close(ov); cb({ name: p.name, phone: prettyPh(p.phone) }); return; }
       if (e.target.closest("[data-add]")) {
         var n = $("#pn", ov).value.trim(), ph = $("#pp", ov).value.trim();
         if (!ph) { $("#pp", ov).focus(); return; }
-        close(ov); cb({ name: n || ph, phone: ph });
+        close(ov); cb({ name: n || ph, phone: prettyPh(ph) });
       }
     };
   }
@@ -605,7 +624,7 @@
     var inv = (m.inv || []).map(function (p) { return JSON.parse(JSON.stringify(p)); });
     var drawInv = function () {
       $("#minv", ov).innerHTML = inv.map(function (p, i) {
-        return '<div class="pm-bar" style="margin:4px 0 0"><span style="flex:1">' + INV_ICON[p.st || ""] + " " + esc(p.name) + ' <span class="pm-sub">' + esc(p.phone) + "</span></span>"
+        return '<div class="pm-bar" style="margin:4px 0 0"><span style="flex:1">' + INV_ICON[p.st || ""] + " " + esc(p.name) + ' <span class="pm-sub">' + esc(prettyPh(p.phone)) + (phWarn(p.phone) ? " " + phWarn(p.phone) : "") + "</span></span>"
           + '<button class="pm-btn dang" data-ix="' + i + '">✕</button></div>';
       }).join("");
     };
