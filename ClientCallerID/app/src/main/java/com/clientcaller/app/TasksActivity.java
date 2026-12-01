@@ -237,6 +237,18 @@ public class TasksActivity extends Activity {
     }
 
     /** Saves a task from the quick line (date / time / contact understood), without opening the form. */
+    /** "\u05DB\u05E9\u05D0\u05D2\u05D9\u05E2 \u05D4\u05D1\u05D9\u05EA\u05D4 / \u05D1\u05E2\u05D1\u05D5\u05D3\u05D4\u2026": the task gets that fixed place as its arrival reminder. */
+    private void atPlace(Tasks.Task t) {
+        MyPlaces.Said s = MyPlaces.match(this, t.title);
+        if (s == null) return;
+        t.place = s.place.name;
+        t.lat = s.place.lat;
+        t.lng = s.place.lng;
+        t.radius = 200;
+        if (!s.rest.isEmpty()) t.title = s.rest.substring(0, 1).toUpperCase() + s.rest.substring(1);
+        if (!Geo.backgroundGranted(this)) Geo.ensureBackground(this);
+    }
+
     /** New task whose text shows a purchase / outsourcing need: offer suppliers right away. */
     private void suggestNeed(final Tasks.Task t) {
         Market.suggest(this, t.title + " " + t.notes, (biz, ph, kind) -> {
@@ -256,6 +268,7 @@ public class TasksActivity extends Activity {
         t.title = p.rest.isEmpty() ? txt : p.rest;
         t.dueAt = p.when;
         t.list = listFilter;
+        atPlace(t);
         quick.setText("");
         VoiceContact.apply(this, t.title, t, () -> {
             Tasks.save(this, t);
@@ -1080,6 +1093,7 @@ public class TasksActivity extends Activity {
             HebrewWhen.Parsed p = HebrewWhen.parse(r.get(0));
             t.title = p.rest;
             t.dueAt = p.when;
+            atPlace(t);
             // "Call Yossi ..." -> look the name up in the clients and phone contacts.
             VoiceContact.apply(this, p.rest, t, () -> edit(t));
             return;

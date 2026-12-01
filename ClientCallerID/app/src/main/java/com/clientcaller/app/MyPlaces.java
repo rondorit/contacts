@@ -217,6 +217,38 @@ final class MyPlaces {
         }).show();
     }
 
+    static final class Said {
+        P place;
+        String rest = "";
+    }
+
+    private static final String COMPOUND = "\u05E1\u05E4\u05E8|\u05D7\u05D5\u05DC\u05D9\u05DD|\u05DB\u05E0\u05E1\u05EA|\u05E7\u05E4\u05D4|\u05DE\u05E8\u05E7\u05D7\u05EA|\u05DE\u05E9\u05E4\u05D8|\u05D3\u05D9\u05DF|\u05DE\u05DC\u05D5\u05DF|\u05D7\u05E8\u05D5\u05E9\u05EA|\u05E2\u05DC\u05DE\u05D9\u05DF|\u05D0\u05D1\u05D5\u05EA|\u05E1\u05E4\u05D5\u05E8\u05D8|\u05D4\u05D0\u05E8\u05D7\u05D4";
+
+    /** A fixed place said in the text \u2013 "\u05D4\u05D1\u05D9\u05EA\u05D4", "\u05D1\u05D1\u05D9\u05EA", "\u05D0\u05DC \u05D4\u05D1\u05D9\u05EA", "\u05DC\u05E2\u05D1\u05D5\u05D3\u05D4", "\u05DB\u05E9\u05D0\u05D2\u05D9\u05E2 \u05DC\u05DE\u05E9\u05E8\u05D3" \u2013 and the text without it. */
+    static Said match(Context c, String text) {
+        List<P> l = list(c);
+        java.util.Collections.sort(l, (x, y) -> base(y.name).length() - base(x.name).length());
+        String s = " " + (text == null ? "" : text) + " ";
+        for (P p : l) {
+            String b = base(p.name);
+            if (b.length() < 2) continue;
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\s(?:\u05DB\u05E9(?:\u05D0\u05D2\u05D9\u05E2|\u05D0\u05E0\u05D9 \u05DE\u05D2\u05D9\u05E2|\u05D0\u05E0\u05D9 \u05D0\u05D2\u05D9\u05E2|\u05D0\u05D4\u05D9\u05D4|\u05D0\u05E6\u05D0)\\s+|when (?:i )?(?:get|arrive|am)\\s+)?"
+                    + "(?:(?:\u05D0\u05DC|\u05E2\u05D3|\u05DC\u05D9\u05D3|at|to|in|near)\\s+)?(?:the\\s+)?(?:[\u05D1\u05DC\u05DE]|\u05DB\u05E9|\u05E9)?\u05D4?" + java.util.regex.Pattern.quote(b) + "(?:\u05D4)?(?!\\s+(?:" + COMPOUND + "))(?=\\s)",
+                    java.util.regex.Pattern.CASE_INSENSITIVE).matcher(s);
+            if (m.find()) {
+                Said r = new Said();
+                r.place = p;
+                r.rest = (s.substring(0, m.start()) + " " + s.substring(m.end())).replaceAll("\\s+", " ").trim();
+                return r;
+            }
+        }
+        return null;
+    }
+
+    private static String base(String name) {
+        return name.replaceAll("^[^\\p{L}]+", "").trim();
+    }
+
     interface Addr { void on(String address); }
 
     private static void reverse(final Activity a, final double lat, final double lng, final Addr cb) {
