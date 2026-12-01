@@ -125,7 +125,7 @@ let projects = [], orgMods = {}, orgOwner = "", clients = [], clientsCfg = {}, c
 const isOwner = () => !!me && orgOwner === me.uid;   // super user: above the managers
 // Modules the manager opens per role ("role_admin" / "role_tech") and per member ("u_<uid>", wins over the role).
 const MODS = [["tickets", "🎫 קריאות שירות"], ["tasks", "✅ משימות"], ["projects", "📐 פרויקטים וגאנט"], ["quotes", "💰 הצעות מחיר ומחירון"],
-  ["maint", "🔧 תחזוקה, ציוד והשאלות"], ["reports", "📊 דוחות, נתונים ומפת צוות"], ["clients", "👥 לקוחות בענן (מחשב / אייפון)"]];
+  ["maint", "🔧 תחזוקה, ציוד והשאלות"], ["reports", "📊 דוחות, נתונים ומפת צוות"], ["clients", "👥 לקוחות בענן (מחשב / אייפון)"], ["ai", "🤖 חיפוש ספקים עם AI"]];
 const TAB_MOD = { tickets: "tickets", tasks: "tasks", projects: "projects", dash: "reports", clients: "clients" };
 const clientsReadable = () => !!clientsCfg.on && (isAdmin() || (clientsCfg.who || "all") === "all");
 function modOn(k) {
@@ -473,7 +473,9 @@ async function market(text, onContact) {
   sheet("🔍 איש מקצוע / רכש", `<div class="sub">ספקים שנרשמו ל-On IT, לפי תחום ואזור. ⭐ מומלץ = ספק מקודם.</div>
     <label>תחום</label><select id="mkc"><option value="">כל התחומים</option>${MKD.CATS.map(c => `<option value="${c[0]}" ${c[0] === cat ? "selected" : ""}>${c[1]}</option>`).join("")}</select>
     <label>אזור</label><select id="mka">${MKD.AREAS.map(a => `<option value="${a[0]}" ${a[0] === area ? "selected" : ""}>${a[1]}</option>`).join("")}</select>
-    <input id="mkq" placeholder="חיפוש חופשי (מוצר, מותג, שירות)" style="margin-top:8px"><div id="mkl" style="margin-top:8px"><div class="sub">טוען…</div></div>
+    <input id="mkq" placeholder="חיפוש חופשי (מוצר, מותג, שירות)" style="margin-top:8px">
+    ${modOn("ai") ? `<button class="btn ghost" id="mkai" style="width:100%;margin-top:8px">🤖 חפש באינטרנט עם AI</button><div id="mkail"></div>` : ""}
+    <div id="mkl" style="margin-top:8px"><div class="sub">טוען…</div></div>
     <div class="sub" style="margin-top:14px">ספק או איש מקצוע? הרשמה: <a href="s.html" target="_blank">rondorit.github.io/contacts/s.html</a></div>`);
   try {
     if (!mkCache || Date.now() - mkAt > 300000) {
@@ -500,6 +502,35 @@ async function market(text, onContact) {
       addDoc(collection(db, "leads"), { sup: s.id, supName: s.biz, kind, cat: cat || "", area, at: Date.now(), by: me.uid, src: "web" }).catch(() => {});
       if (onContact) onContact(s, kind);
     });
+  };
+  if ($("mkai")) $("mkai").onclick = async () => {
+    const b = $("mkai"); b.disabled = true; b.textContent = "🤖 מחפש באינטרנט… (עד דקה)";
+    try {
+      const ref = await addDoc(col("aiReq"), { text: (text + " " + q).trim().slice(0, 900), cat: cat || "", catName: cat ? MKD.catName(cat) : "",
+        area, areaName: MKD.areaName(area), by: me.uid, at: Date.now() });
+      const un = onSnapshot(ref, d => {
+        const r = d.data() || {};
+        if (!r.status) return;
+        un(); b.disabled = false; b.textContent = "🤖 חפש שוב";
+        if (r.status === "error") {
+          $("mkail").innerHTML = `<div class="sub" style="margin-top:6px">${r.error === "daily_limit" ? "הגעתם לתקרת החיפושים היומית" : r.error === "not_configured" ? "חיפוש ה-AI עוד לא הוגדר (חסר מפתח API)" : "החיפוש נכשל: " + esc(r.error)}</div>`;
+          return;
+        }
+        const l = r.results || [];
+        $("mkail").innerHTML = `<div class="sub" style="margin-top:10px;color:var(--orange)">🌐 מהאינטרנט – לא נבדק. בדוק את הפרטים לפני שמזמינים.</div>` + (l.length ? l.map((x, i) => `
+          <div class="card" style="cursor:default;border-style:dashed"><h3>🌐 ${esc(x.name)}</h3>
+          <div class="sub">${x.area ? "📍 " + esc(x.area) + "<br>" : ""}${esc(x.why)}${x.source ? `<br><a href="${esc(x.source)}" target="_blank" rel="noopener">מקור</a>` : ""}</div>
+          <div class="row" style="flex-wrap:wrap">${x.phone ? `<button class="btn small" data-ai="wa" data-i="${i}">💬 וואטסאפ</button><button class="btn ghost small" data-ai="call" data-i="${i}">📞 חייג</button>` : ""}
+          ${x.website ? `<a class="btn ghost small" href="${esc(/^https?:/.test(x.website) ? x.website : "https://" + x.website)}" target="_blank" rel="noopener">🌐 אתר</a>` : ""}</div></div>`).join("")
+          : `<div class="sub">לא נמצאו תוצאות מתאימות.</div>`);
+        $("mkail").querySelectorAll("[data-ai]").forEach(x => x.onclick = () => {
+          const it = l[+x.dataset.i], msg = `שלום, ${text.trim().slice(0, 300)}`;
+          if (x.dataset.ai === "wa") window.open("https://wa.me/" + MKD.wa(it.phone) + "?text=" + encodeURIComponent(msg), "_blank");
+          else location.href = "tel:" + String(it.phone).replace(/[^\d+]/g, "");
+          if (onContact) onContact({ biz: it.name + " (AI)", phone: it.phone }, x.dataset.ai);
+        });
+      });
+    } catch (e) { b.disabled = false; b.textContent = "🤖 חפש באינטרנט עם AI"; toast("נכשל: " + e.code); }
   };
   $("mkc").onchange = () => { cat = $("mkc").value; draw(); };
   $("mka").onchange = () => { area = $("mka").value; localStorage.setItem("mk_area", area); draw(); };
