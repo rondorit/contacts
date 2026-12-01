@@ -1,0 +1,374 @@
+package com.clientcaller.app;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.ContentResolver;
+import android.content.ContentUris;
+import android.content.ContentValues;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.location.Address;
+import android.location.Geocoder;
+import android.net.Uri;
+import android.os.Bundle;
+import android.provider.CalendarContract;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebChromeClient;
+import android.webkit.WebView;
+
+import com.google.android.gms.location.LocationServices;
+import com.google.android.gms.location.Priority;
+import com.google.firebase.firestore.DocumentSnapshot;
+import com.google.firebase.firestore.ListenerRegistration;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.TimeZone;
+
+/** Calendar of meetings: the shared web module (assets/calendar.js) in a WebView, synced to the team cloud
+ *  (orgs/{org}/meetings) and copied into the phone's calendar with a reminder. */
+public class MeetingsActivity extends Activity {
+    private WebView web;
+    private ListenerRegistration reg;
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        if (!Modules.gate(this, Modules.CALENDAR)) return;
+        Theme.applyWindow(this);
+        web = new WebView(this);
+        web.getSettings().setJavaScriptEnabled(true);
+        web.getSettings().setDomStorageEnabled(true);
+        web.setBackgroundColor(Theme.CANVAS);
+        web.setWebChromeClient(new WebChromeClient());
+        web.addJavascriptInterface(new Bridge(), "App");
+        setContentView(web);
+        String html = "<!DOCTYPE html><html dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\">"
+                + "<style>:root{--bg:" + css(Theme.CANVAS) + ";--surface:" + css(Theme.SURFACE) + ";--surface2:" + css(Theme.SURFACE_RAISED) + ";--line:" + css(Theme.HAIRLINE)
+                + ";--text:" + css(Theme.TEXT_PRIMARY) + ";--muted:" + css(Theme.TEXT_SECONDARY) + ";--mint:" + css(Theme.MINT) + ";--blue:" + css(Theme.CALL_FG)
+                + ";--orange:" + css(Theme.WARNING) + ";--red:" + css(Theme.DANGER) + "}"
+                + "html,body{margin:0;background:var(--bg);color:var(--text);font-family:sans-serif;font-size:15px}#m{padding:12px 10px 40px}a{color:var(--mint)}</style></head><body><div id=\"m\"></div>"
+                + "<script src=\"projects.js\"></script><script src=\"calendar.js\"></script><script>"
+                + "CAL.init({save:function(m){App.save(JSON.stringify(m))},remove:function(id){App.remove(id)},"
+                + "clients:function(){return JSON.parse(App.clients())},users:function(){return JSON.parse(App.users())},"
+                + "tickets:function(c){return []},openTicket:function(l){},me:App.me(),meId:App.meId(),tr:function(s){return App.t(s)},back:function(){App.close()},"
+                + "locate:function(cb){window.__loc=cb;App.locate()},geocode:function(a,cb){window.__geo=cb;App.geocode(a)},"
+                + (Sync.on() ? "places:function(r,cb){window.__pl=cb;App.places(JSON.stringify(r))}," : "")
+                + (Sync.on() && Modules.on(this, Modules.AI) ? "aiVenue:function(r,cb){window.__ai=cb;App.aiVenue(JSON.stringify(r))},aiAuto:function(){return App.aiAuto()}," : "")
+                + "x:0});"
+                + "CAL.setMeetings(JSON.parse(App.all()));CAL.render(document.getElementById('m'));"
+                + "</script></body></html>";
+        web.loadDataWithBaseURL("file:///android_asset/", html, "text/html", "utf-8", null);
+    }
+
+    private static String css(int c) { return String.format("#%06X", c & 0xFFFFFF); }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        reg = Store.listen(this, () -> runOnUiThread(this::reload));
+    }
+
+    @Override
+    protected void onStop() {
+        if (reg != null) reg.remove();
+        reg = null;
+        super.onStop();
+    }
+
+    private void reload() {
+        if (web != null) web.evaluateJavascript("window.CAL&&CAL.setMeetings(JSON.parse(App.all()))", null);
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (web == null) { super.onBackPressed(); return; }
+        web.evaluateJavascript("window.CAL?CAL.back():false", r -> { if (!"true".equals(r)) finish(); });
+    }
+
+    private void js(String code) { runOnUiThread(() -> { if (web != null) web.evaluateJavascript(code, null); }); }
+
+    private final class Bridge {
+        @JavascriptInterface public String all() { return Store.all(MeetingsActivity.this).toString(); }
+        @JavascriptInterface public void save(String json) { Store.save(MeetingsActivity.this, json); }
+        @JavascriptInterface public void remove(String id) { Store.remove(MeetingsActivity.this, id); }
+        @JavascriptInterface public String t(String s) { return T.t(s); }
+        @JavascriptInterface public String me() { return Cloud.user() == null ? "" : Sync.myName(); }
+        @JavascriptInterface public String meId() { return Cloud.user() == null ? "" : Cloud.user().getUid(); }
+        @JavascriptInterface public void close() { runOnUiThread(MeetingsActivity.this::finish); }
+        @JavascriptInterface public boolean aiAuto() { return "ai".equals(Market.mode(MeetingsActivity.this)); }
+
+        @JavascriptInterface public String clients() {
+            JSONArray a = new JSONArray();
+            try {
+                ClientStore s = Data.get(MeetingsActivity.this);
+                java.util.TreeSet<String> names = new java.util.TreeSet<>();
+                for (int r = 0; r < s.rows.size(); r++) { String n = s.name(r); if (n != null && !n.trim().isEmpty()) names.add(n.trim()); }
+                for (String n : names) a.put(n);
+            } catch (Exception ignored) { }
+            return a.toString();
+        }
+
+        @JavascriptInterface public String users() {
+            JSONArray a = new JSONArray();
+            try {
+                for (String[] u : Sync.users(MeetingsActivity.this))
+                    a.put(new JSONObject().put("id", u[0]).put("name", u[1].isEmpty() ? u[2] : u[1]));
+            } catch (Exception ignored) { }
+            return a.toString();
+        }
+
+        @JavascriptInterface public void locate() {
+            runOnUiThread(() -> {
+                if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, 71);
+                    js("window.__loc&&__loc(null)");
+                    return;
+                }
+                try {
+                    LocationServices.getFusedLocationProviderClient(MeetingsActivity.this).getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, null)
+                            .addOnSuccessListener(l -> js(l == null ? "window.__loc&&__loc(null)" : "window.__loc&&__loc(" + l.getLatitude() + "," + l.getLongitude() + ")"))
+                            .addOnFailureListener(e -> js("window.__loc&&__loc(null)"));
+                } catch (SecurityException e) {
+                    js("window.__loc&&__loc(null)");
+                }
+            });
+        }
+
+        @JavascriptInterface public void geocode(final String addr) {
+            new Thread(() -> {
+                double[] ll = Geo.findCoords(addr);
+                if (ll == null) {
+                    try {
+                        List<Address> r = new Geocoder(MeetingsActivity.this, new Locale("he", "IL")).getFromLocationName(addr, 1);
+                        if (r != null && !r.isEmpty()) ll = new double[]{r.get(0).getLatitude(), r.get(0).getLongitude()};
+                    } catch (Exception ignored) { }
+                }
+                js(ll == null ? "window.__geo&&__geo(null)" : "window.__geo&&__geo(" + ll[0] + "," + ll[1] + ")");
+            }).start();
+        }
+
+        /** Google Maps places nearby, through the server (the key stays there); answers {places:[...]} or {error}. */
+        @JavascriptInterface public void places(String json) {
+            try {
+                JSONObject r = new JSONObject(json);
+                Map<String, Object> m = new HashMap<>();
+                m.put("kind", "places");
+                m.put("text", r.optString("text"));
+                m.put("type", r.optString("type"));
+                m.put("lat", r.optDouble("lat"));
+                m.put("lng", r.optDouble("lng"));
+                m.put("radius", r.optInt("radius"));
+                m.put("by", Cloud.user().getUid());
+                m.put("at", System.currentTimeMillis());
+                Cloud.col("aiReq").add(m).addOnSuccessListener(ref -> {
+                    final ListenerRegistration[] l = new ListenerRegistration[1];
+                    l[0] = ref.addSnapshotListener((d, e) -> {
+                        if (d == null || d.getString("status") == null) return;
+                        if (l[0] != null) l[0].remove();
+                        JSONObject out = new JSONObject();
+                        try {
+                            if ("error".equals(d.getString("status"))) out.put("error", d.getString("error"));
+                            else out.put("places", JSONObject.wrap(d.get("places")));
+                        } catch (Exception ignored) { }
+                        js("window.__pl&&__pl(" + out + ")");
+                    });
+                }).addOnFailureListener(e -> js("window.__pl&&__pl({error:'failed'})"));
+            } catch (Exception e) {
+                js("window.__pl&&__pl({error:'failed'})");
+            }
+        }
+
+        /** The AI recommendation goes through the same server function as the supplier search (kind "venue"). */
+        @JavascriptInterface public void aiVenue(String json) {
+            try {
+                JSONObject r = new JSONObject(json);
+                Map<String, Object> m = new HashMap<>();
+                m.put("kind", "venue");
+                m.put("text", r.optString("text"));
+                m.put("type", r.optString("type"));
+                m.put("area", r.optString("area"));
+                m.put("cands", r.optString("cands"));
+                m.put("by", Cloud.user().getUid());
+                m.put("at", System.currentTimeMillis());
+                Cloud.col("aiReq").add(m).addOnSuccessListener(ref -> {
+                    final ListenerRegistration[] l = new ListenerRegistration[1];
+                    l[0] = ref.addSnapshotListener((d, e) -> {
+                        if (d == null || d.getString("status") == null) return;
+                        if (l[0] != null) l[0].remove();
+                        JSONObject out = new JSONObject();
+                        try {
+                            if ("error".equals(d.getString("status"))) out.put("error", d.getString("error"));
+                            else out.put("picks", JSONObject.wrap(d.get("picks")));
+                        } catch (Exception ignored) { }
+                        js("window.__ai&&__ai(" + out + ")");
+                    });
+                }).addOnFailureListener(e -> js("window.__ai&&__ai({error:'failed'})"));
+            } catch (Exception e) {
+                js("window.__ai&&__ai({error:'failed'})");
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ storage + phone calendar copy
+
+    static final class Store {
+        private static JSONObject cache;
+
+        private static File file(Context c) { return new File(c.getFilesDir(), "meetings.json"); }
+
+        static synchronized JSONObject map(Context c) {
+            if (cache != null) return cache;
+            try {
+                File f = file(c);
+                cache = f.exists() ? new JSONObject(new String(java.nio.file.Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8)) : new JSONObject();
+            } catch (Exception e) {
+                cache = new JSONObject();
+            }
+            return cache;
+        }
+
+        private static synchronized void write(Context c) {
+            try (FileOutputStream o = new FileOutputStream(file(c))) {
+                o.write(map(c).toString().getBytes(StandardCharsets.UTF_8));
+            } catch (Exception ignored) { }
+        }
+
+        static synchronized JSONArray all(Context c) {
+            JSONArray a = new JSONArray();
+            JSONObject m = map(c);
+            for (Iterator<String> it = m.keys(); it.hasNext(); ) {
+                JSONObject p = m.optJSONObject(it.next());
+                if (p != null && !p.optBoolean("deleted")) a.put(p);
+            }
+            return a;
+        }
+
+        static synchronized void save(Context c, String json) {
+            try {
+                JSONObject p = new JSONObject(json);
+                map(c).put(p.getString("id"), p);
+                write(c);
+                push(p);
+                phone(c, p);
+            } catch (Exception ignored) { }
+        }
+
+        static synchronized void remove(Context c, String id) {
+            try {
+                JSONObject p = new JSONObject().put("id", id).put("deleted", true).put("updated", System.currentTimeMillis());
+                map(c).put(id, p);
+                write(c);
+                push(p);
+                phone(c, p);
+            } catch (Exception ignored) { }
+        }
+
+        private static boolean cloud() { return Cloud.user() != null && !Cloud.org().isEmpty(); }
+
+        private static void push(JSONObject p) {
+            if (!cloud()) return;
+            try { Cloud.col("meetings").document(p.getString("id")).set(ProjectsActivity.Store.toMap(p)); } catch (Throwable ignored) { }
+        }
+
+        static ListenerRegistration listen(final Context c, final Runnable changed) {
+            if (!cloud()) return null;
+            try {
+                return Cloud.col("meetings").addSnapshotListener((qs, e) -> {
+                    if (qs == null) return;
+                    boolean any = false;
+                    Set<String> seen = new HashSet<>();
+                    synchronized (Store.class) {
+                        JSONObject m = map(c);
+                        for (DocumentSnapshot d : qs.getDocuments()) {
+                            seen.add(d.getId());
+                            Map<String, Object> data = d.getData();
+                            if (data == null) continue;
+                            JSONObject remote = (JSONObject) JSONObject.wrap(data);
+                            if (remote == null) continue;
+                            JSONObject local = m.optJSONObject(d.getId());
+                            long ru = remote.optLong("updated"), lu = local == null ? -1 : local.optLong("updated");
+                            if (ru > lu) {
+                                try { m.put(d.getId(), remote); any = true; phone(c, remote); } catch (Exception ignored) { }
+                            } else if (lu > ru) push(local);
+                        }
+                        for (Iterator<String> it = m.keys(); it.hasNext(); ) {
+                            String k = it.next();
+                            if (!seen.contains(k) && !qs.getMetadata().isFromCache()) push(m.optJSONObject(k));
+                        }
+                        if (any) write(c);
+                    }
+                    if (any) changed.run();
+                });
+            } catch (Throwable t) {
+                return null;
+            }
+        }
+
+        /** Copies the meeting into the phone's calendar (mine only: I made it or I take part), with its reminder. */
+        static void phone(Context c, JSONObject p) {
+            try {
+                if (c.checkSelfPermission(Manifest.permission.WRITE_CALENDAR) != PackageManager.PERMISSION_GRANTED) return;
+                String id = p.optString("id");
+                String key = "cal_meet_" + id;
+                long ev = CallLogger.prefs(c).getLong(key, 0);
+                ContentResolver cr = c.getContentResolver();
+                boolean mine = !cloud() || Cloud.user().getUid().equals(p.optString("by"));
+                JSONArray who = p.optJSONArray("who");
+                if (!mine && who != null && cloud())
+                    for (int i = 0; i < who.length(); i++) if (Cloud.user().getUid().equals(who.optJSONObject(i).optString("id"))) mine = true;
+                if (p.optBoolean("deleted") || !mine) {
+                    if (ev > 0) cr.delete(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, ev), null, null);
+                    CallLogger.prefs(c).edit().remove(key).apply();
+                    return;
+                }
+                ContentValues v = new ContentValues();
+                v.put(CalendarContract.Events.TITLE, "\uD83D\uDCC5 " + p.optString("title"));
+                v.put(CalendarContract.Events.DTSTART, p.optLong("start"));
+                v.put(CalendarContract.Events.DTEND, p.optLong("end"));
+                v.put(CalendarContract.Events.EVENT_TIMEZONE, TimeZone.getDefault().getID());
+                String loc = (p.optString("place") + (p.optString("address").isEmpty() || p.optString("address").equals(p.optString("place")) ? "" : ", " + p.optString("address"))).trim();
+                if (loc.startsWith(",")) loc = loc.substring(1).trim();
+                v.put(CalendarContract.Events.EVENT_LOCATION, loc);
+                StringBuilder desc = new StringBuilder();
+                if (!p.optString("client").isEmpty()) desc.append(T.t("\u05DC\u05E7\u05D5\u05D7: ")).append(p.optString("client")).append("\n");
+                if (!p.optString("guests").isEmpty()) desc.append(T.t("\u05DE\u05E9\u05EA\u05EA\u05E4\u05D9\u05DD: ")).append(p.optString("guests")).append("\n");
+                desc.append(p.optString("notes")).append("\n\nOn IT");
+                v.put(CalendarContract.Events.DESCRIPTION, desc.toString().trim());
+                v.put(CalendarContract.Events.HAS_ALARM, p.optInt("remind") > 0 ? 1 : 0);
+                if (ev > 0 && cr.update(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, ev), v, null, null) > 0) {
+                    cr.delete(CalendarContract.Reminders.CONTENT_URI, CalendarContract.Reminders.EVENT_ID + "=?", new String[]{String.valueOf(ev)});
+                } else {
+                    long calId = CallLogger.prefs(c).getLong(CallLogger.KEY_CAL_ID, 0);
+                    if (calId < 0) return;   // the user turned the calendar copy off
+                    if (calId == 0) calId = CallLogger.defaultCalendar(c);
+                    if (calId <= 0) return;
+                    v.put(CalendarContract.Events.CALENDAR_ID, calId);
+                    Uri u = cr.insert(CalendarContract.Events.CONTENT_URI, v);
+                    if (u == null) return;
+                    ev = ContentUris.parseId(u);
+                    CallLogger.prefs(c).edit().putLong(key, ev).apply();
+                }
+                if (p.optInt("remind") > 0) {
+                    ContentValues r = new ContentValues();
+                    r.put(CalendarContract.Reminders.EVENT_ID, ev);
+                    r.put(CalendarContract.Reminders.MINUTES, p.optInt("remind"));
+                    r.put(CalendarContract.Reminders.METHOD, CalendarContract.Reminders.METHOD_ALERT);
+                    cr.insert(CalendarContract.Reminders.CONTENT_URI, r);
+                }
+            } catch (Exception ignored) { }
+        }
+    }
+}

@@ -82,6 +82,7 @@
     <button class="tab on" data-v="tickets">🎫 קריאות</button>
     <button class="tab" data-v="tasks">✅ משימות</button>
     <button class="tab" data-v="projects">📐 פרויקטים</button>
+    <button class="tab" data-v="calendar">📅 יומן</button>
     <button class="tab" data-v="clients" style="display:none">👥 לקוחות</button>
     <button class="tab" data-v="dash" id="dashTab" style="display:none">📊 לוח ומפה</button>
     <button class="tab" data-v="me">👤 חשבון</button>
@@ -95,6 +96,7 @@
 
 <script src="pm/projects.js"></script>
 <script src="pm/market-data.js"></script>
+<script src="pm/calendar.js"></script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut }
@@ -125,8 +127,8 @@ let projects = [], orgMods = {}, orgOwner = "", clients = [], clientsCfg = {}, c
 const isOwner = () => !!me && orgOwner === me.uid;   // super user: above the managers
 // Modules the manager opens per role ("role_admin" / "role_tech") and per member ("u_<uid>", wins over the role).
 const MODS = [["tickets", "🎫 קריאות שירות"], ["tasks", "✅ משימות"], ["projects", "📐 פרויקטים וגאנט"], ["quotes", "💰 הצעות מחיר ומחירון"],
-  ["maint", "🔧 תחזוקה, ציוד והשאלות"], ["reports", "📊 דוחות, נתונים ומפת צוות"], ["clients", "👥 לקוחות בענן (מחשב / אייפון)"], ["ai", "🤖 חיפוש ספקים עם AI"]];
-const TAB_MOD = { tickets: "tickets", tasks: "tasks", projects: "projects", dash: "reports", clients: "clients" };
+  ["maint", "🔧 תחזוקה, ציוד והשאלות"], ["reports", "📊 דוחות, נתונים ומפת צוות"], ["clients", "👥 לקוחות בענן (מחשב / אייפון)"], ["ai", "🤖 חיפוש ספקים עם AI"], ["calendar", "📅 יומן פגישות"]];
+const TAB_MOD = { tickets: "tickets", tasks: "tasks", projects: "projects", dash: "reports", clients: "clients", calendar: "calendar" };
 const clientsReadable = () => !!clientsCfg.on && (isAdmin() || (clientsCfg.who || "all") === "all");
 function modOn(k) {
   if (isOwner()) return true;
@@ -244,6 +246,32 @@ function listen() {
     }, () => {});
     render();
   }, () => {}));
+  unsub.push(onSnapshot(col("meetings"), s => {
+    CAL.setMeetings(s.docs.map(d => ({ ...d.data(), id: d.id })).filter(m => !m.deleted));
+  }, () => {}));
+  // A request answered by the server function in the same document (AI recommendation / Google places).
+  const serverAsk = (data, done) => addDoc(col("aiReq"), { ...data, by: me.uid, at: Date.now() }).then(ref => {
+    const un = onSnapshot(ref, d => { const r = d.data() || {}; if (!r.status) return; un(); done(r.status === "error" ? { error: r.error } : r); });
+  }).catch(e => done({ error: e.code || "failed" }));
+  CAL.init({
+    save: m => setDoc(dref("meetings", m.id), m).catch(e => toast("השמירה נכשלה: " + e.code)),
+    remove: id => setDoc(dref("meetings", id), { id, deleted: true, updated: Date.now() }).catch(e => toast("המחיקה נכשלה: " + e.code)),
+    clients: () => [...new Set(clients.map(c => c.n).concat(tickets.map(t => t.clientName)).filter(Boolean))].sort(),
+    users: () => users.map(u => ({ id: u.uid, name: u.name || u.email })),
+    tickets: () => [], openTicket: () => {},
+    me: myName(), meId: me.uid,
+    locate: cb => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => cb(p.coords.latitude, p.coords.longitude), () => cb(null), { timeout: 15000 }) : cb(null),
+    geocode: (a, cb) => {
+      const c = clients.find(x => x.n === a), q = c && c.ad ? c.ad : a;
+      const m = String(q).match(/(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})/);
+      if (m) return cb(+m[1], +m[2]);
+      fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=il&q=" + encodeURIComponent(q))
+        .then(r => r.json()).then(j => j[0] ? cb(+j[0].lat, +j[0].lon) : cb(null)).catch(() => cb(null));
+    },
+    places: (r, cb) => serverAsk({ kind: "places", text: r.text, type: r.type, lat: r.lat, lng: r.lng, radius: r.radius }, x => cb(x.error ? x : { places: x.places || [] })),
+    aiVenue: modOn("ai") ? (r, cb) => serverAsk({ kind: "venue", text: r.text, type: r.type, area: r.area, cands: r.cands }, x => cb(x.error ? x : { picks: x.picks || [] })) : undefined,
+    aiAuto: () => mkAuto() === "ai"
+  });
   unsub.push(onSnapshot(col("projects"), s => {
     projects = s.docs.map(d => ({ ...d.data(), id: d.id })).filter(p => !p.deleted);
     PM.setProjects(projects);
@@ -281,9 +309,12 @@ function render() {
     document.querySelectorAll("#tabs .tab").forEach(x => x.classList.toggle("on", x.dataset.v === view));
   }
   $("fab").style.display = (view === "tickets" && isAdmin()) || view === "tasks" ? "block" : "none";
-  $("main").classList.toggle("wide", view === "dash" || view === "projects");
+  $("main").classList.toggle("wide", view === "dash" || view === "projects" || view === "calendar");
   if (view !== "projects") PM.detach();
-  if (view === "projects") { if (!$("main").querySelector(".pm")) PM.render($("main")); return; }
+  if (view !== "calendar") CAL.detach();
+  if (view === "calendar") { if ($("main").dataset.mod !== "calendar") { $("main").dataset.mod = "calendar"; CAL.render($("main")); } return; }
+  if (view === "projects") { if ($("main").dataset.mod !== "projects") { $("main").dataset.mod = "projects"; PM.render($("main")); } return; }
+  $("main").dataset.mod = "";
   if (view === "clients") { if (!$("cq")) renderClients(); return; }
   if (view === "tickets") renderTickets(); else if (view === "tasks") renderTasks(); else if (view === "dash") renderDash(); else renderMe();
   const ps = pushState();

@@ -113,6 +113,10 @@
             android:exported="false" />
 
         <activity
+            android:name=".MeetingsActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:exported="false" />
+        <activity
             android:name=".ProjectsActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:exported="false" />

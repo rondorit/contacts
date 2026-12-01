@@ -591,6 +591,10 @@
   window.PM = {
     init: function (store) {
       S = store;
+      window.PM.css();
+    },
+    /** The module's styles (also used by the calendar module). */
+    css: function () {
       if (!document.getElementById("pm-css")) { var st = document.createElement("style"); st.id = "pm-css"; st.textContent = CSS; document.head.appendChild(st); }
     },
     setProjects: function (list) {

@@ -207,8 +207,59 @@ function aiPrompt(d) {
 [{"name": "", "phone": "", "area": "", "website": "", "why": "משפט קצר בעברית למה זה מתאים", "source": "כתובת המקור"}]`;
 }
 
+// A meeting place: the app sends nearby places from OpenStreetMap; Claude checks them on the web and picks the best.
+function venuePrompt(d) {
+  return `אני מתכנן פגישת עבודה: "${String(d.text || "").slice(0, 300)}".
+סוג מקום: ${d.type || ""}. אזור: ${d.area || ""}.
+אלה מקומות אמיתיים בסביבה (n=שם, d=מרחק במטרים, a=כתובת, c=מטבח, h=שעות, k=כשרות, w=אתר):
+${String(d.cands || "[]").slice(0, 9000)}
+
+בדוק בקצרה באינטרנט (ביקורות, שקט, נוחות לפגישת עבודה, חניה, כשרות אם רלוונטי) ובחר עד 3 מקומות מהרשימה בלבד.
+החזר רק JSON בתוך <json></json>: [{"name": "השם בדיוק כמו ברשימה", "why": "משפט קצר בעברית למה מתאים לפגישה"}]`;
+}
+
+// Google Maps places nearby (Places API, Text Search), when the GOOGLE_MAPS_API_KEY secret is set.
+const PLACES_DAILY_LIMIT = 200;
+const PLACE_WORDS = { cafe: "בית קפה", restaurant: "מסעדה", bar: "בר פאב", hotel: "מלון לובי", cowork: "חלל עבודה משותף חדר ישיבות", parking: "חניון", fuel: "תחנת דלק" };
+async function googlePlaces(ref, d, org) {
+  const fail = (error) => ref.update({ status: "error", error, doneAt: Date.now() });
+  const key = process.env.GOOGLE_MAPS_API_KEY;
+  if (!key) return fail("not_configured");
+  const day = new Date().toISOString().slice(0, 10), cnt = db.doc(`orgs/${org}/meta/gp_${day}`);
+  const ok = await db.runTransaction(async (t) => {
+    const c = await t.get(cnt), n = (c.exists ? c.get("n") : 0) || 0;
+    if (n >= PLACES_DAILY_LIMIT) return false;
+    t.set(cnt, { n: n + 1, day }, { merge: true });
+    return true;
+  });
+  if (!ok) return fail("daily_limit");
+  const lat = Number(d.lat), lng = Number(d.lng), radius = Math.min(Math.max(Number(d.radius) || 1000, 100), 50000);
+  if (!isFinite(lat) || !isFinite(lng)) return fail("bad_location");
+  try {
+    const r = await fetch("https://places.googleapis.com/v1/places:searchText", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key,
+        "X-Goog-FieldMask": "places.displayName,places.formattedAddress,places.location,places.rating,places.userRatingCount,places.nationalPhoneNumber,places.websiteUri,places.currentOpeningHours.openNow,places.googleMapsUri" },
+      body: JSON.stringify({ textQuery: PLACE_WORDS[d.type] || String(d.type || "בית קפה"), languageCode: "he", regionCode: "IL", maxResultCount: 20,
+        locationBias: { circle: { center: { latitude: lat, longitude: lng }, radius } } })
+    });
+    const j = await r.json();
+    if (!r.ok) return fail("google_" + r.status + ": " + String((j.error && j.error.message) || "").slice(0, 200));
+    const places = (j.places || []).map((p) => ({
+      name: (p.displayName && p.displayName.text) || "", address: p.formattedAddress || "",
+      lat: p.location ? p.location.latitude : 0, lng: p.location ? p.location.longitude : 0,
+      rating: p.rating || 0, votes: p.userRatingCount || 0, phone: p.nationalPhoneNumber || "", site: p.websiteUri || "",
+      open: p.currentOpeningHours ? !!p.currentOpeningHours.openNow : null, maps: p.googleMapsUri || "", hours: "", cuisine: "", kosher: ""
+    })).filter((p) => p.name && p.lat);
+    await ref.update({ status: "done", places, doneAt: Date.now() });
+  } catch (err) {
+    await fail("exception: " + String(err.message || err).slice(0, 200));
+  }
+}
+
 exports.aiSupplierSearch = onDocumentCreated({ document: "orgs/{org}/aiReq/{id}", timeoutSeconds: 120, memory: "512MiB" }, async (e) => {
   const ref = e.data.ref, d = e.data.data() || {}, org = e.params.org;
+  if (d.kind === "places") return googlePlaces(ref, d, org);
   const fail = (error) => ref.update({ status: "error", error, doneAt: Date.now() });
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) return fail("not_configured");
@@ -229,8 +280,8 @@ exports.aiSupplierSearch = onDocumentCreated({ document: "orgs/{org}/aiReq/{id}"
       body: JSON.stringify({
         model: AI_MODEL,
         max_tokens: 2500,
-        messages: [{ role: "user", content: aiPrompt(d) }],
-        tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 4,
+        messages: [{ role: "user", content: d.kind === "venue" ? venuePrompt(d) : aiPrompt(d) }],
+        tools: [{ type: "web_search_20250305", name: "web_search", max_uses: d.kind === "venue" ? 3 : 4,
           user_location: { type: "approximate", country: "IL", timezone: "Asia/Jerusalem" } }]
       })
     });
@@ -241,6 +292,10 @@ exports.aiSupplierSearch = onDocumentCreated({ document: "orgs/{org}/aiReq/{id}"
     let list = [];
     try { list = JSON.parse(m ? m[1] : "[]"); } catch (x) { list = []; }
     const clean = (s, n) => String(s || "").trim().slice(0, n);
+    if (d.kind === "venue") {
+      const picks = (Array.isArray(list) ? list : []).slice(0, 3).map((x) => ({ name: clean(x.name, 120), why: clean(x.why, 300) })).filter((x) => x.name);
+      return ref.update({ status: "done", picks, doneAt: Date.now() });
+    }
     const results = (Array.isArray(list) ? list : []).slice(0, 6).map((x) => ({
       name: clean(x.name, 120), phone: clean(x.phone, 40), area: clean(x.area, 80),
       website: clean(x.website, 300), why: clean(x.why, 300), source: clean(x.source, 300)

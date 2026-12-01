@@ -101,9 +101,16 @@ service cloud.firestore {
       // AI supplier search requests: the server function answers in the same document.
       match /aiReq/{id} {
         allow create: if mem(o) && request.resource.data.by == request.auth.uid
-          && request.resource.data.keys().hasOnly(['text', 'cat', 'catName', 'area', 'areaName', 'by', 'at'])
-          && request.resource.data.text is string && request.resource.data.text.size() <= 1000;
+          && request.resource.data.keys().hasOnly(['text', 'cat', 'catName', 'area', 'areaName', 'by', 'at', 'kind', 'type', 'cands', 'lat', 'lng', 'radius'])
+          && request.resource.data.text is string && request.resource.data.text.size() <= 1000
+          && (!('cands' in request.resource.data) || (request.resource.data.cands is string && request.resource.data.cands.size() <= 12000));
         allow read: if mem(o) && resource.data.by == request.auth.uid;
+      }
+
+      // Calendar meetings: the team sees and edits them; the creator or a manager deletes.
+      match /meetings/{id} {
+        allow read, create, update: if mem(o);
+        allow delete: if admin(o) || (mem(o) && resource.data.by == request.auth.uid);
       }
 
       // Projects (Gantt): the whole team sees and edits them; only managers delete.
