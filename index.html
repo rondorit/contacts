@@ -257,7 +257,8 @@ function listen() {
     openTicket: l => { if (l.cid && tickets.some(t => t.id === l.cid)) openTicket(l.cid); else toast("הקריאה לא זמינה בחשבון הזה"); },
     users: () => users.map(u => u.name || u.email).filter(Boolean),
     me: myName(),
-    market: (text, onContact) => market(text, onContact)
+    market: (text, onContact) => market(text, onContact),
+    suggest: (text, onContact) => suggestNeed(text, onContact)
   });
   unsub.push(onSnapshot(col("members"), s => { users = s.docs.map(d => ({ uid: d.id, ...d.data() })); render(); }));
   if (isAdmin()) unsub.push(onSnapshot(query(col("locations"), where("active", "==", true)), s => {
@@ -468,15 +469,25 @@ function modsBox() {
 
 // ---------------------------------------------------------------- suppliers & purchasing (marketplace)
 let mkCache = null, mkAt = 0;
-async function market(text, onContact) {
+// Automatic suggestion after opening a ticket / task / project: "off" | "sup" (suppliers) | "ai" (suppliers + AI web search).
+const mkAuto = () => { const m = localStorage.getItem("mk_auto") || "sup"; return m === "ai" && !modOn("ai") ? "sup" : m; };
+function suggestNeed(text, onContact, then) {
+  const n = MKD.need(text);
+  if (!n || mkAuto() === "off") { if (then) then(); return; }
+  market(text, onContact, { reason: MKD.needText(n), autoAi: mkAuto() === "ai" });
+}
+async function market(text, onContact, opt = {}) {
   let cat = MKD.guess(text), area = localStorage.getItem("mk_area") || "all", q = "";
-  sheet("🔍 איש מקצוע / רכש", `<div class="sub">ספקים שנרשמו ל-On IT, לפי תחום ואזור. ⭐ מומלץ = ספק מקודם.</div>
+  const AUTO = { off: "כבויה", sup: "ספקים", ai: "ספקים + AI" };
+  sheet("🔍 איש מקצוע / רכש", `${opt.reason ? `<div class="field" style="border-color:var(--orange)"><b>💡 ${esc(opt.reason)}</b>הנה אפשרויות – או סגור ותמשיך.</div>` : ""}
+    <div class="sub">ספקים שנרשמו ל-On IT, לפי תחום ואזור. ⭐ מומלץ = ספק מקודם.</div>
     <label>תחום</label><select id="mkc"><option value="">כל התחומים</option>${MKD.CATS.map(c => `<option value="${c[0]}" ${c[0] === cat ? "selected" : ""}>${c[1]}</option>`).join("")}</select>
     <label>אזור</label><select id="mka">${MKD.AREAS.map(a => `<option value="${a[0]}" ${a[0] === area ? "selected" : ""}>${a[1]}</option>`).join("")}</select>
     <input id="mkq" placeholder="חיפוש חופשי (מוצר, מותג, שירות)" style="margin-top:8px">
     ${modOn("ai") ? `<button class="btn ghost" id="mkai" style="width:100%;margin-top:8px">🤖 חפש באינטרנט עם AI</button><div id="mkail"></div>` : ""}
     <div id="mkl" style="margin-top:8px"><div class="sub">טוען…</div></div>
-    <div class="sub" style="margin-top:14px">ספק או איש מקצוע? הרשמה: <a href="s.html" target="_blank">rondorit.github.io/contacts/s.html</a></div>`);
+    <div class="sub" style="margin-top:14px">⚙️ הצעה אוטומטית בפתיחת קריאה / משימה / פרויקט: <a href="#" id="mkauto">${AUTO[mkAuto()]}</a></div>
+    <div class="sub" style="margin-top:6px">ספק או איש מקצוע? הרשמה: <a href="s.html" target="_blank">rondorit.github.io/contacts/s.html</a></div>`);
   try {
     if (!mkCache || Date.now() - mkAt > 300000) {
       mkCache = (await getDocs(query(collection(db, "suppliers"), where("status", "==", "approved")))).docs.map(d => ({ id: d.id, ...d.data() }));
@@ -532,6 +543,12 @@ async function market(text, onContact) {
       });
     } catch (e) { b.disabled = false; b.textContent = "🤖 חפש באינטרנט עם AI"; toast("נכשל: " + e.code); }
   };
+  $("mkauto").onclick = e => {
+    e.preventDefault();
+    const order = modOn("ai") ? ["off", "sup", "ai"] : ["off", "sup"], nx = order[(order.indexOf(mkAuto()) + 1) % order.length];
+    localStorage.setItem("mk_auto", nx); $("mkauto").textContent = AUTO[nx];
+  };
+  if (opt.autoAi && $("mkai")) $("mkai").click();
   $("mkc").onchange = () => { cat = $("mkc").value; draw(); };
   $("mka").onchange = () => { area = $("mka").value; localStorage.setItem("mk_area", area); draw(); };
   $("mkq").oninput = () => { q = $("mkq").value; draw(); };
@@ -754,7 +771,10 @@ function newTicket(pre) {
     const d = { title, clientName: $("cn").value.trim(), clientPhone: $("cp").value.trim(), clientAddress: $("ca").value.trim(),
       description: $("de").value.trim(), priority: $("pr").value, status: "Open", category: "Other",
       assigneeUid: u ? u.uid : "", assigneeName: u ? u.name : "", created: Date.now(), updated: Date.now(), updatedBy: me.uid, src: "web" };
-    try { await setDoc(doc(col("tickets")), d); $("back").click(); toast("הקריאה נפתחה ✓"); }
+    try {
+      const ref = doc(col("tickets")); await setDoc(ref, d); $("back").click(); toast("הקריאה נפתחה ✓");
+      suggestNeed(d.title + " " + d.description, (sup, kind) => addNote(ref.id, "🧰 " + (kind === "quote" ? "בקשת הצעת מחיר מ" : "פנייה ל") + sup.biz + " (" + sup.phone + ")"));
+    }
     catch (e) { toast("נכשל: " + e.code); }
   };
 }
@@ -771,7 +791,10 @@ function newTask() {
     const u = isAdmin() ? users.find(x => x.uid === $("as").value) : { uid: me.uid, name: myName() };
     const d = { title, notes: $("no").value.trim(), dueAt: $("du").value ? new Date($("du").value).getTime() : 0, doneAt: 0, stage: 0,
       priority: $("pr").value, items: [], assigneeUid: u ? u.uid : "", assigneeName: u ? u.name : "", updated: Date.now(), updatedBy: me.uid, src: "web" };
-    try { await setDoc(doc(col("tasks")), d); $("back").click(); toast("המשימה נשמרה ✓"); }
+    try {
+      const ref = doc(col("tasks")); await setDoc(ref, d); $("back").click(); toast("המשימה נשמרה ✓");
+      suggestNeed(d.title + " " + (d.notes || ""), (sup, kind) => saveTask(ref.id, { notes: ((d.notes || "") + "\n🧰 " + (kind === "quote" ? "בקשת הצעת מחיר מ" : "פנייה ל") + sup.biz + " (" + sup.phone + ")").trim() }));
+    }
     catch (e) { toast("נכשל: " + e.code); }
   };
 }
