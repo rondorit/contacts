@@ -286,6 +286,7 @@ function listen() {
     },
     myPlaces: () => myPlacesList,
     saveMyPlaces: l => { myPlacesList = l; setDoc(doc(db, "users", me.uid), { myPlaces: l.map(p => ({ n: p.name, a: p.address || "", la: p.lat, lo: p.lng })), myPlacesAt: Date.now() }, { merge: true }).catch(e => toast("השמירה נכשלה: " + e.code)); },
+    eta: (r, cb) => serverAsk({ kind: "eta", text: String(r.to || "").slice(0, 300), lat: r.lat, lng: r.lng, tlat: r.tlat || 0, tlng: r.tlng || 0 }, x => cb(x.error ? x : { sec: x.sec, m: x.m, src: x.source })),
     mapLink: (text, cb) => serverAsk({ kind: "maplink", text: text.slice(0, 900), lang: "he" }, x => cb(x.error ? x : (x.place || { error: "none" }))),
     reverse: (lat, lng, cb) => fetch(`https://nominatim.openstreetmap.org/reverse?format=json&zoom=18&accept-language=he&lat=${lat}&lon=${lng}`)
       .then(r => r.json()).then(j => { const a = j.address || {};
