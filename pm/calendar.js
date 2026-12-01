@@ -182,6 +182,61 @@
     };
   }
 
+  // ------------------------------------------------------------------ Jewish holidays -> the next date (same table as JewishDates.java)
+  var JD = [
+    ["ערב ראש השנה", "Tishri", 1, -1, 9, ""], ["ראש השנה", "Tishri", 1, 0, 9, ""],
+    ["ערב (?:יום )?כיפור|ערב יום הכיפורים", "Tishri", 10, -1, 9, ""], ["יום הכיפורים|(?:יום )?כיפור", "Tishri", 10, 0, 9, ""],
+    ["ערב סוכות", "Tishri", 15, -1, 9, ""], ["הושענא רבה", "Tishri", 21, 0, 9, ""], ["שמחת תורה|שמיני עצרת", "Tishri", 22, 0, 9, ""], ["סוכות", "Tishri", 15, 0, 9, ""],
+    ["חנוכה", "Kislev", 25, 0, 9, ""], ["טו בשבט", "Shevat", 15, 0, 9, ""],
+    ["תענית אסתר", "Adar", 13, 0, 9, "esther"], ["שושן פורים", "Adar", 15, 0, 9, ""], ["פורים", "Adar", 14, 0, 9, ""],
+    ["ליל הסדר|סדר פסח|ערב פסח", "Nisan", 14, 0, 19, ""], ["שביעי של פסח", "Nisan", 21, 0, 9, ""], ["פסח", "Nisan", 15, 0, 9, ""],
+    ["יום השואה", "Nisan", 27, 0, 9, "shoah"], ["יום הזיכרון|יום הזכרון", "Iyar", 5, -1, 9, "atzmaut"], ["יום העצמאות", "Iyar", 5, 0, 9, "atzmaut"],
+    ["לג בעומר", "Iyar", 18, 0, 9, ""], ["יום ירושלים", "Iyar", 28, 0, 9, ""], ["ערב שבועות", "Sivan", 6, -1, 9, ""], ["שבועות", "Sivan", 6, 0, 9, ""],
+    ["יז בתמוז", "Tamuz", 17, 0, 9, "fast"], ["תשעה באב|ט באב", "Av", 9, 0, 9, "fast"], ["טו באב", "Av", 15, 0, 9, ""]];
+  var ORD = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שביעי", "שמיני"];
+  var hebFmt = null;
+  function hebOf(d) {
+    if (!hebFmt) hebFmt = new Intl.DateTimeFormat("en-u-ca-hebrew", { day: "numeric", month: "long" });
+    var p = hebFmt.formatToParts(d), r = {};
+    p.forEach(function (x) { if (x.type === "day") r.d = +x.value; if (x.type === "month") r.m = x.value; });
+    return r;
+  }
+  function hebDate(month, day, add, rule) {
+    var t = new Date(); t.setHours(0, 0, 0, 0);
+    for (var i = -40; i < 420; i++) {   // the base day may be before today when it moves / adds
+      var d = new Date(t.getFullYear(), t.getMonth(), t.getDate() + i), h = hebOf(d);
+      if (h.d !== day || !(h.m === month || (month === "Adar" && h.m === "Adar II"))) continue;
+      var dow = d.getDay(), sh = 0;
+      if (rule === "atzmaut") sh = dow === 5 ? -1 : dow === 6 ? -2 : dow === 1 ? 1 : 0;
+      else if (rule === "shoah") sh = dow === 5 ? -1 : dow === 0 ? 1 : 0;
+      else if (rule === "fast") sh = dow === 6 ? 1 : 0;
+      else if (rule === "esther") sh = dow === 6 ? -2 : 0;
+      var r = new Date(d.getFullYear(), d.getMonth(), d.getDate() + sh + add);
+      if (r.getTime() >= t.getTime()) return r;
+    }
+    return null;
+  }
+  /** {when (ms, default hour), label, iso} for the first holiday named in the text, else null. */
+  function jewish(text) {
+    var s = " " + String(text || "").replace(/["״'׳`]/g, "") + " ";
+    try {
+      var c = s.match(/נר\s+(\S+)(?:\s+של)?\s+חנוכה/);
+      if (c) {
+        var n = ORD.indexOf(c[1].replace(/^ה/, "")) + 1 || parseInt(c[1], 10) || 0;
+        if (n >= 1 && n <= 8) { var d0 = hebDate("Kislev", 24, n - 1, ""); if (d0) return out(d0, 17, "נר " + ORD[n - 1] + " של חנוכה"); }
+      }
+      for (var i = 0; i < JD.length; i++) {
+        var m = s.match(new RegExp("\\s(?:[בלוה]|ב-|ל-)?(?:" + JD[i][0] + ")\\s"));
+        if (m) { var d1 = hebDate(JD[i][1], JD[i][2], JD[i][3], JD[i][5]); if (d1) return out(d1, JD[i][4], m[0].trim()); }
+      }
+    } catch (e) { }
+    return null;
+    function out(d, hour, label) {
+      d.setHours(hour, 0, 0, 0);
+      return { when: d.getTime(), label: label, iso: d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) };
+    }
+  }
+
   // ------------------------------------------------------------------ quick meeting by voice (+ AI)
   function voice() {
     S.listen(function (text) {
@@ -196,6 +251,7 @@
       var local = function () {
         var pre = { title: text };
         if (S.when) { var w = S.when(text); if (w && w.when) { pre.start = w.when; pre.title = w.rest || text; } }
+        else { var jw = jewish(text); if (jw) pre.start = jw.when; }
         var m = text.match(/(?:קריאה|ticket|#)\s*(?:מס(?:פר)?['׳.]?\s*)?#?(\d{1,6})/i);
         if (m) items.forEach(function (x) { if (x.kind === "ticket" && String(x.lid || "") === m[1]) pre.link = x; });
         if (!pre.link) pre.link = best(text, items);
@@ -205,7 +261,10 @@
       if (!S.aiMeeting) { local(); return; }
       var d = new Date(), now = d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + " " + hm(d.getTime()) + " (" + DN()[d.getDay()] + ")";
       var list = items.slice(0, 80).map(function (x, i) { return i + "|" + (x.kind === "ticket" ? "T" : "K") + "|" + String(x.title).slice(0, 70) + (x.client ? "|" + String(x.client).slice(0, 40) : ""); }).join("\n");
-      S.aiMeeting({ text: text, now: now, items: list, lang: S.lang || "he" }, function (r) {
+      // a Jewish holiday in the text: give the AI its exact date
+      var hol = S.when ? (function () { var w = S.when(text); return w && w.holiday ? { label: w.holiday, iso: w.iso } : null; })() : jewish(text);
+      var said = hol ? text + "\n[" + hol.label + " = " + hol.iso + "]" : text;
+      S.aiMeeting({ text: said, now: now, items: list, lang: S.lang || "he" }, function (r) {
         if (!r || r.error) { $("#vst", ov).textContent = tr("ה-AI לא זמין – מנתח בטלפון"); setTimeout(local, 400); return; }
         var pre = { title: r.title || text, place: r.place || "", client: r.client || "", notes: r.notes || "" };
         if (r.date) {
@@ -543,6 +602,7 @@
     },
     voice: function () { if (S.listen) voice(); },
     back: function () { var o = document.querySelectorAll(".pm-ov"); if (o.length) { close(o[o.length - 1]); return true; } return false; },
-    typeOf: typeOf
+    typeOf: typeOf,
+    jewish: jewish
   };
 })();
