@@ -105,6 +105,7 @@ final class Geo {
 
     private static void add(final Context c, GeofencingClient gc, Tasks.Task t) {
         try {
+            watch(c);
             if (t.isDone() || !t.hasPlace()) return;
             if (!fineGranted(c)) { status(c, "no_fine"); return; }
             if (!backgroundGranted(c)) { status(c, "no_background"); return; }
@@ -127,19 +128,20 @@ final class Geo {
     }
 
     /** The last registration result (for the check screen). */
-    private static void status(Context c, String s) {
+    static void status(Context c, String s) {
         CallLogger.prefs(c).edit().putString("geo_status", s).putLong("geo_status_at", System.currentTimeMillis()).apply();
     }
 
     static void syncAll(final Context c) {
-        new Thread(() -> { try { for (Tasks.Task t : Tasks.all(c)) if (!t.isDone() && t.hasPlace()) sync(c, t); } catch (Throwable ignored) { } }).start();
+        new Thread(() -> { try { for (Tasks.Task t : Tasks.all(c)) if (!t.isDone() && t.hasPlace()) sync(c, t); } catch (Throwable ignored) { } watch(c); }).start();
     }
 
     // ------------------------------------------------------------------ check: why a place reminder does not come
 
     static void diagnose(final Activity a) {
-        int places = 0;
-        for (Tasks.Task t : Tasks.all(a)) if (!t.isDone() && t.hasPlace()) places += 1 + spots(t.places).size();
+        int places = targets(a).size();
+        long checked = CallLogger.prefs(a).getLong("geo_check_at", 0);
+        String near = CallLogger.prefs(a).getString("geo_check_near", "");
         android.location.LocationManager lm = a.getSystemService(android.location.LocationManager.class);
         boolean locOn = lm != null && (Build.VERSION.SDK_INT >= 28 ? lm.isLocationEnabled()
                 : lm.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER) || lm.isProviderEnabled(android.location.LocationManager.NETWORK_PROVIDER));
@@ -153,9 +155,11 @@ final class Geo {
         m.append(backgroundGranted(a) ? "\u2705 " : "\u274C ").append(T.t("\u05DE\u05D9\u05E7\u05D5\u05DD \u05D1\u05E8\u05E7\u05E2 \u2013 \"\u05D0\u05E4\u05E9\u05E8 \u05DB\u05DC \u05D4\u05D6\u05DE\u05DF\"")).append("\n");
         m.append(locOn ? "\u2705 " : "\u274C ").append(T.t("\u05E9\u05D9\u05E8\u05D5\u05EA\u05D9 \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF \u05E4\u05D5\u05E2\u05DC\u05D9\u05DD")).append("\n");
         m.append(battery ? "\u2705 " : "\u26A0\uFE0F ").append(T.t("\u05DC\u05DC\u05D0 \u05D4\u05D2\u05D1\u05DC\u05EA \u05E1\u05D5\u05DC\u05DC\u05D4 \u05DC\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4")).append("\n");
-        m.append("\uD83D\uDCCD ").append(places).append(T.t(" \u05DE\u05E7\u05D5\u05DE\u05D5\u05EA \u05E4\u05E2\u05D9\u05DC\u05D9\u05DD \u05D1\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA \u05E4\u05EA\u05D5\u05D7\u05D5\u05EA")).append("\n");
+        m.append("\uD83D\uDCCD ").append(places).append(T.t(" \u05DE\u05E7\u05D5\u05DE\u05D5\u05EA \u05E4\u05E2\u05D9\u05DC\u05D9\u05DD (\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA \u05D5\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA)")).append("\n");
         m.append(st.equals("ok") ? "\u2705 " : st.isEmpty() ? "\u2022 " : "\u274C ").append(T.t("\u05E8\u05D9\u05E9\u05D5\u05DD \u05D0\u05D7\u05E8\u05D5\u05DF: ")).append(statusText(st))
                 .append(at > 0 ? " (" + TicketDb.fmt(at) + ")" : "").append("\n");
+        m.append(checked > 0 && System.currentTimeMillis() - checked < 30 * 60_000L ? "\u2705 " : "\u26A0\uFE0F ").append(T.t("\u05D1\u05D3\u05D9\u05E7\u05EA \u05DE\u05D9\u05E7\u05D5\u05DD \u05D0\u05D7\u05E8\u05D5\u05E0\u05D4: "))
+                .append(checked > 0 ? TicketDb.fmt(checked) : T.t("\u05E2\u05D5\u05D3 \u05DC\u05D0")).append(near.isEmpty() ? "" : "\n   " + T.t("\u05D4\u05DB\u05D9 \u05E7\u05E8\u05D5\u05D1: ") + near).append("\n");
         if (fired > 0) m.append("\uD83D\uDD14 ").append(T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D0\u05D7\u05E8\u05D5\u05E0\u05D4 \u05E9\u05E7\u05E4\u05E6\u05D4: ")).append(TicketDb.fmt(fired)).append("\n");
         m.append("\n").append(T.t("\u05D8\u05D9\u05E4\u05D9\u05DD: \u05D4\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05E7\u05D5\u05E4\u05E6\u05EA \u05D1\u05DB\u05E0\u05D9\u05E1\u05D4 \u05DC\u05D0\u05D6\u05D5\u05E8 (\u05DC\u05D0 \u05DB\u05E9\u05DB\u05D1\u05E8 \u05E0\u05DE\u05E6\u05D0\u05D9\u05DD \u05D1\u05D5 \u05D1\u05D6\u05DE\u05DF \u05D4\u05E9\u05DE\u05D9\u05E8\u05D4). \u05D1\u05E1\u05DE\u05E1\u05D5\u05E0\u05D2: \u05D4\u05D2\u05D3\u05E8\u05D5\u05EA \u2190 \u05DE\u05D9\u05E7\u05D5\u05DD \u2190 \u05E9\u05D9\u05E8\u05D5\u05EA\u05D9 \u05DE\u05D9\u05E7\u05D5\u05DD \u2190 \"\u05D3\u05D9\u05D5\u05E7 \u05DE\u05D9\u05E7\u05D5\u05DD \u05E9\u05DC Google\" \u2013 \u05DC\u05D4\u05E4\u05E2\u05D9\u05DC."));
         android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(a).setTitle("\uD83D\uDCCD " + T.t("\u05D1\u05D3\u05D9\u05E7\u05EA \u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA \u05DE\u05D9\u05E7\u05D5\u05DD")).setMessage(m.toString())
@@ -210,22 +214,136 @@ final class Geo {
         } catch (Throwable ignored) { }
     }
 
+    // ------------------------------------------------------------------ second path: periodic location check
+    // Geofences alone are unreliable on some phones (Samsung battery limits, the fence registered while already
+    // inside, location toggled off and on). So while there are open place reminders the app also gets the phone's
+    // location every few minutes and checks the distance itself: outside -> inside = arrived.
+
+    private static final String LOC = "com.clientcaller.app.GEO_LOC";
+
+    private static PendingIntent locIntent(Context c) {
+        Intent i = new Intent(c, Receiver.class).setAction(LOC);
+        return PendingIntent.getBroadcast(c, 900001, i, PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    static final class Target {
+        String id, name;
+        double lat, lng;
+        int r;
+    }
+
+    static List<Target> targets(Context c) {
+        List<Target> out = new java.util.ArrayList<>();
+        try {
+            for (Tasks.Task t : Tasks.all(c)) {
+                if (t.isDone() || !t.hasPlace()) continue;
+                out.add(target("task_" + t.id, t.place, t.lat, t.lng, t.radius));
+                List<Spot> more = spots(t.places);
+                for (int i = 0; i < more.size() && i < MAX_SPOTS; i++) {
+                    Spot s = more.get(i);
+                    if (s.lat != 0 || s.lng != 0) out.add(target("task_" + t.id + "_" + i, s.name, s.lat, s.lng, s.r));
+                }
+            }
+        } catch (Throwable ignored) { }
+        try {
+            org.json.JSONArray a = Reminders.all(c);
+            for (int i = 0; i < a.length(); i++) {
+                org.json.JSONObject r = a.getJSONObject(i);
+                org.json.JSONObject p = r.optJSONObject("place");
+                if (p == null || r.optBoolean("done") || !Reminders.mine(r) || (p.optDouble("lat") == 0 && p.optDouble("lng") == 0)) continue;
+                out.add(target("rem_" + r.optString("id"), p.optString("name"), p.optDouble("lat"), p.optDouble("lng"), p.optInt("r", 200)));
+            }
+        } catch (Throwable ignored) { }
+        return out;
+    }
+
+    private static Target target(String id, String name, double lat, double lng, int r) {
+        Target t = new Target();
+        t.id = id; t.name = name; t.lat = lat; t.lng = lng; t.r = Math.max(100, r);
+        return t;
+    }
+
+    /** Starts the periodic location check while there are open place reminders, and stops it when there are none. */
+    static void watch(Context c0) {
+        final Context c = c0.getApplicationContext();
+        try {
+            com.google.android.gms.location.FusedLocationProviderClient f = LocationServices.getFusedLocationProviderClient(c);
+            if (!fineGranted(c) || !backgroundGranted(c) || targets(c).isEmpty()) { f.removeLocationUpdates(locIntent(c)); return; }
+            com.google.android.gms.location.LocationRequest lr = new com.google.android.gms.location.LocationRequest.Builder(
+                    Priority.PRIORITY_BALANCED_POWER_ACCURACY, 3 * 60_000L)
+                    .setMinUpdateIntervalMillis(30_000L)
+                    .setMaxUpdateDelayMillis(5 * 60_000L)
+                    .build();
+            f.requestLocationUpdates(lr, locIntent(c));
+        } catch (SecurityException e) {
+            status(c, "no_permission");
+        } catch (Throwable ignored) { }
+    }
+
+    /** A new location: fire the places entered since the last check. */
+    private static void check(Context c, android.location.Location loc) {
+        android.content.SharedPreferences sp = CallLogger.prefs(c);
+        java.util.Set<String> in = new java.util.HashSet<>(sp.getStringSet("geo_in", new java.util.HashSet<>()));
+        java.util.Set<String> known = new java.util.HashSet<>(sp.getStringSet("geo_known", new java.util.HashSet<>()));
+        java.util.Set<String> nowIn = new java.util.HashSet<>(), nowKnown = new java.util.HashSet<>();
+        float acc = loc.hasAccuracy() ? Math.min(loc.getAccuracy(), 300) : 100;
+        String near = "";
+        float best = Float.MAX_VALUE;
+        for (Target t : targets(c)) {
+            float[] d = new float[1];
+            android.location.Location.distanceBetween(loc.getLatitude(), loc.getLongitude(), t.lat, t.lng, d);
+            if (d[0] < best) { best = d[0]; near = t.name; }
+            boolean inside = d[0] <= t.r + acc / 2;
+            nowKnown.add(t.id);
+            if (inside) nowIn.add(t.id);
+            // a place seen for the first time (just saved - maybe while standing in it) does not fire
+            if (inside && known.contains(t.id) && !in.contains(t.id)) fire(c, t.id);
+        }
+        sp.edit().putStringSet("geo_in", nowIn).putStringSet("geo_known", nowKnown)
+                .putLong("geo_check_at", System.currentTimeMillis())
+                .putString("geo_check_near", best == Float.MAX_VALUE ? "" : near + " \u2013 " + Math.round(best) + " m").apply();
+    }
+
+    /** Shows the reminder of a place (once per arrival - the fence and the location check may both report it). */
+    private static void fire(Context c, String rid) {
+        android.content.SharedPreferences sp = CallLogger.prefs(c);
+        long last = sp.getLong("geo_last_" + rid, 0);
+        if (System.currentTimeMillis() - last < 20 * 60_000L) return;
+        sp.edit().putLong("geo_last_" + rid, System.currentTimeMillis()).apply();
+        if (rid.startsWith("rem_")) { Reminders.arrived(c, rid.substring(4)); sp.edit().putLong("geo_fired_at", System.currentTimeMillis()).apply(); return; }
+        fireTask(c, rid);
+    }
+
     /** Fires when entering a task's place. */
     public static class Receiver extends BroadcastReceiver {
         @Override
         public void onReceive(Context c, Intent intent) {
+            if (LOC.equals(intent.getAction())) {
+                com.google.android.gms.location.LocationResult lr = com.google.android.gms.location.LocationResult.extractResult(intent);
+                if (lr != null && lr.getLastLocation() != null) check(c, lr.getLastLocation());
+                return;
+            }
             GeofencingEvent ev = GeofencingEvent.fromIntent(intent);
-            if (ev == null || ev.hasError() || ev.getGeofenceTransition() != Geofence.GEOFENCE_TRANSITION_ENTER) return;
+            if (ev == null) return;
+            if (ev.hasError()) {
+                status(c, "error_" + ev.getErrorCode());
+                if (ev.getErrorCode() == 1000) return; // location off: re-registered when the app starts again
+                return;
+            }
+            if (ev.getGeofenceTransition() != Geofence.GEOFENCE_TRANSITION_ENTER) return;
             List<Geofence> list = ev.getTriggeringGeofences();
             if (list == null) return;
-            for (Geofence g : list) {
-                if (g.getRequestId().startsWith("rem_")) { Reminders.arrived(c, g.getRequestId().substring(4)); continue; }
+            for (Geofence g : list) fire(c, g.getRequestId());
+        }
+    }
+
+    private static void fireTask(Context c, String rid) {
                 try {
                     // "task_<id>" = the task's place, "task_<id>_<n>" = an extra place
-                    String[] p = g.getRequestId().split("_");
+                    String[] p = rid.split("_");
                     long id = Long.parseLong(p[1]);
                     Tasks.Task t = Tasks.load(c, id);
-                    if (t == null || t.isDone()) continue;
+                    if (t == null || t.isDone()) return;
                     String where = t.place;
                     if (p.length > 2) {
                         List<Spot> more = spots(t.places);
@@ -237,8 +355,6 @@ final class Geo {
                     Tasks.notify(c, shown);
                     CallLogger.prefs(c).edit().putLong("geo_fired_at", System.currentTimeMillis()).apply();
                 } catch (Exception ignored) { }
-            }
-        }
     }
 
     // ------------------------------------------------------------------ picking a place

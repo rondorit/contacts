@@ -69,7 +69,7 @@ final class Reminders {
 
     private static String me() { return Cloud.user() == null ? "" : Cloud.user().getUid(); }
 
-    private static boolean mine(JSONObject r) {
+    static boolean mine(JSONObject r) {
         String f = r.optString("for");
         return f.isEmpty() || f.equals(me());
     }
@@ -142,8 +142,9 @@ final class Reminders {
             String id = r.getString("id");
             AlarmManager am = c.getSystemService(AlarmManager.class);
             am.cancel(alarm(c, id));
-            LocationServices.getGeofencingClient(c).removeGeofences(Collections.singletonList("rem_" + id));
+            final com.google.android.gms.tasks.Task<Void> removed = LocationServices.getGeofencingClient(c).removeGeofences(Collections.singletonList("rem_" + id));
             if (r.optBoolean("deleted") || r.optBoolean("done") || !mine(r)) {
+                Geo.watch(c);
                 c.getSystemService(NotificationManager.class).cancel(nid(id));
                 return;
             }
@@ -157,8 +158,18 @@ final class Reminders {
                 Geofence g = new Geofence.Builder().setRequestId("rem_" + id)
                         .setCircularRegion(p.optDouble("lat"), p.optDouble("lng"), Math.max(100, p.optInt("r", 200)))
                         .setExpirationDuration(Geofence.NEVER_EXPIRE).setTransitionTypes(Geofence.GEOFENCE_TRANSITION_ENTER).build();
-                LocationServices.getGeofencingClient(c).addGeofences(new GeofencingRequest.Builder().setInitialTrigger(0).addGeofence(g).build(), Geo.pendingIntent(c));
+                final Context ac = c.getApplicationContext();
+                // add only after the removal finished - otherwise the late removal deletes the new fence
+                removed.addOnCompleteListener(x -> {
+                    try {
+                        LocationServices.getGeofencingClient(ac).addGeofences(new GeofencingRequest.Builder().setInitialTrigger(0).addGeofence(g).build(), Geo.pendingIntent(ac))
+                                .addOnSuccessListener(v -> Geo.status(ac, "ok"))
+                                .addOnFailureListener(e -> Geo.status(ac, e instanceof com.google.android.gms.common.api.ApiException
+                                        ? "error_" + ((com.google.android.gms.common.api.ApiException) e).getStatusCode() : "error: " + e.getMessage()));
+                    } catch (SecurityException ignored) { }
+                });
             }
+            Geo.watch(c);
         } catch (SecurityException ignored) {
         } catch (Exception ignored) { }
     }
