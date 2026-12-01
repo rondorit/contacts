@@ -417,10 +417,54 @@ async function mapLink(ref, d) {
   return ref.update({ status: "done", place: { name: name.slice(0, 120), address: address.slice(0, 200), lat: ll[0], lng: ll[1] }, doneAt: Date.now() });
 }
 
+// Driving time to a meeting: Google Routes (live traffic), else OSRM (route, no traffic).
+async function eta(ref, d, org) {
+  const fail = (error) => ref.update({ status: "error", error, doneAt: Date.now() });
+  const day = new Date().toISOString().slice(0, 10), cnt = db.doc(`orgs/${org}/meta/gp_${day}`);
+  const ok = await db.runTransaction(async (t) => {
+    const c = await t.get(cnt), n = (c.exists ? c.get("n") : 0) || 0;
+    if (n >= PLACES_DAILY_LIMIT) return false;
+    t.set(cnt, { n: n + 1, day }, { merge: true });
+    return true;
+  });
+  if (!ok) return fail("daily_limit");
+  const lat = Number(d.lat), lng = Number(d.lng);
+  let tlat = Number(d.tlat), tlng = Number(d.tlng);
+  if (!isFinite(lat) || !isFinite(lng)) return fail("bad_location");
+  if ((!isFinite(tlat) || !isFinite(tlng) || (!tlat && !tlng)) && typeof d.text === "string" && d.text.trim()) {
+    try {
+      const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=il&q=${encodeURIComponent(d.text.trim().slice(0, 200))}`, { headers: { "User-Agent": "OnIT/1.0 (firebase function)" } });
+      const j = await r.json();
+      if (j[0]) { tlat = Number(j[0].lat); tlng = Number(j[0].lon); }
+    } catch (x) { /* none */ }
+  }
+  if (!isFinite(tlat) || !isFinite(tlng) || (!tlat && !tlng)) return fail("no_target");
+  const key = process.env.GOOGLE_MAPS_API_KEY;
+  let gerr = "";
+  if (key) {
+    try {
+      const r = await fetch("https://routes.googleapis.com/directions/v2:computeRoutes", { method: "POST",
+        headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key, "X-Goog-FieldMask": "routes.duration,routes.distanceMeters" },
+        body: JSON.stringify({ origin: { location: { latLng: { latitude: lat, longitude: lng } } }, destination: { location: { latLng: { latitude: tlat, longitude: tlng } } },
+          travelMode: "DRIVE", routingPreference: "TRAFFIC_AWARE" }) });
+      const j = await r.json(), rt = (j.routes || [])[0];
+      if (r.ok && rt && rt.duration) return ref.update({ status: "done", sec: parseInt(rt.duration, 10) || 0, m: rt.distanceMeters || 0, source: "google", doneAt: Date.now() });
+      gerr = "google_" + r.status + ": " + String((j.error && j.error.message) || "").slice(0, 160);
+    } catch (x) { gerr = "google: " + String(x.message || x).slice(0, 160); }
+  }
+  try {
+    const r = await fetch(`https://router.project-osrm.org/route/v1/driving/${lng},${lat};${tlng},${tlat}?overview=false`, { headers: { "User-Agent": "OnIT/1.0 (firebase function)" } });
+    const j = await r.json(), rt = (j.routes || [])[0];
+    if (rt) return ref.update({ status: "done", sec: Math.round(rt.duration * 1.15), m: Math.round(rt.distance), source: "osrm", gerr, doneAt: Date.now() });
+  } catch (x) { /* none */ }
+  return fail(gerr || "no_route");
+}
+
 exports.aiSupplierSearch = onDocumentCreated({ document: "orgs/{org}/aiReq/{id}", timeoutSeconds: 120, memory: "512MiB" }, async (e) => {
   const ref = e.data.ref, d = e.data.data() || {}, org = e.params.org;
   if (d.kind === "places") return googlePlaces(ref, d, org);
   if (d.kind === "maplink") return mapLink(ref, d);
+  if (d.kind === "eta") return eta(ref, d, org);
   const fail = (error) => ref.update({ status: "error", error, doneAt: Date.now() });
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) return fail("not_configured");

@@ -26,6 +26,7 @@
  *   people(q)                    optional: clients / phone contacts matching q -> [{name, phone, src}] (WhatsApp invitations)
  *   phoneOf(name)                optional: the phone of a client by name, or ""
  *   wa(phone, text)              optional: open WhatsApp with the text (else wa.me in a new tab)
+ *   eta(req, cb)                 optional: driving time with traffic through the server – req {lat, lng, tlat, tlng, to} -> cb({sec, m, src} | {error})
  * A meeting may carry inv: [{name, phone, st: ""|"sent"|"yes"|"no", at, said, ans}] – WhatsApp invitations and the answers
  * (the phone app marks "yes" / "no" from the person's WhatsApp reply).
  * and pushes data with CAL.setMeetings(list). CAL.render(el) draws into el.
@@ -558,6 +559,98 @@
     return "https://waze.com/ul?q=" + encodeURIComponent(m.address || m.place) + "&navigate=yes";
   }
 
+  // ------------------------------------------------------------------ "I left for the meeting": arrival time to the participants
+  function km(a, b, c, d) {
+    var R = 6371, x = (c - a) * Math.PI / 180, y = (d - b) * Math.PI / 180;
+    var h = Math.sin(x / 2) * Math.sin(x / 2) + Math.cos(a * Math.PI / 180) * Math.cos(c * Math.PI / 180) * Math.sin(y / 2) * Math.sin(y / 2);
+    return 2 * R * Math.asin(Math.sqrt(h));
+  }
+  /** Who gets the arrival time: the invited people and the client (by phone). */
+  function leaveList(m) {
+    var l = invList(m).map(function (p) { return { name: p.name, phone: p.phone }; });
+    var cp = m.client && S.phoneOf ? S.phoneOf(m.client) || "" : "";
+    var d = function (x) { return String(x || "").replace(/\D/g, "").slice(-9); };
+    if (cp && !l.some(function (p) { return d(p.phone) === d(cp); })) l.unshift({ name: m.client, phone: cp });
+    return l;
+  }
+  function leaveText(m, p, r) {
+    var first = String(p.name || "").split(/\s+/)[0];
+    var late = r.arrive - m.start;
+    return tr("שלום") + " " + first + ",\n"
+      + tr("יצאתי לפגישה") + (m.title ? " (" + m.title + ")" : "") + ".\n"
+      + "🚗 " + tr("זמן הגעה משוער") + ": " + hm(r.arrive) + " (" + tr("עוד כ-") + Math.max(1, Math.round(r.sec / 60)) + tr(" דק'") + ")"
+      + (late > 3 * MIN ? "\n" + tr("מתנצל, אאחר בכ-") + Math.round(late / MIN) + tr(" דק'") + "." : "")
+      + (S.me ? "\n" + S.me : "");
+  }
+  function leave(m) {
+    if (!m) return;
+    var ov = sheet("<h3>🚗 " + tr("יצאתי לפגישה") + '</h3><div class="pm-sub">' + esc(m.title || "") + " · " + hm(m.start) + "</div><p>⏳ " + tr("מחשב זמן הגעה…") + "</p>");
+    var res = null, extra = [], sent = {};
+    var paint = function (err) {
+      var l = leaveList(m).concat(extra);
+      l.forEach(function (p) { p.sent = !!sent[p.phone]; });
+      var h = "<h3>🚗 " + tr("יצאתי לפגישה") + '</h3><div class="pm-sub">' + esc(m.title || "") + " · " + dayLabel(m.start) + " " + hm(m.start)
+        + (m.place || m.address ? " · 📍 " + esc(m.place || m.address) : "") + "</div>";
+      if (err) h += '<p style="color:var(--pm-r)">' + esc(err) + "</p>";
+      if (res) {
+        var late = res.arrive - m.start;
+        h += '<div style="font-size:28px;font-weight:700;margin:10px 0 2px">' + hm(res.arrive) + "</div>"
+          + '<div class="pm-sub">' + tr("עוד כ-") + Math.max(1, Math.round(res.sec / 60)) + tr(" דק'") + (res.m ? " · " + (res.m / 1000).toFixed(1) + tr(" ק\"מ") : "")
+          + " · " + (res.src === "google" ? tr("לפי Google עם תנועה בזמן אמת") : res.src === "osrm" ? tr("לפי מסלול, בלי תנועה – הערכה") : tr("הערכה גסה לפי מרחק")) + "</div>"
+          + (late > 3 * MIN ? '<div style="color:var(--pm-r);margin-top:4px">⏰ ' + tr("איחור של כ-") + Math.round(late / MIN) + tr(" דק'") + "</div>"
+            : '<div style="color:var(--pm-g,#3c9);margin-top:4px">✅ ' + tr("בזמן") + "</div>");
+        h += '<div class="pm-list" style="margin-top:10px">' + (l.length ? l.map(function (p, i) {
+          return '<div class="r"><div class="n"><b>' + esc(p.name) + '</b><div class="pm-sub">' + esc(prettyPh(p.phone)) + (p.sent ? " · ✓ " + tr("נשלח") : "") + "</div></div>"
+            + '<button class="pm-btn' + (p.sent ? "" : " pri") + '" data-s="' + i + '">📲 ' + (p.sent ? tr("שוב") : tr("שלח")) + "</button></div>";
+        }).join("") : '<div class="pm-empty">' + tr("אין למי לשלוח – הוסף איש קשר") + "</div>") + "</div>"
+          + '<button class="pm-btn" data-add="1" style="margin-top:6px">＋ ' + tr("איש קשר") + "</button>";
+      }
+      h += '<div class="pm-sub" style="margin-top:8px">' + tr("שעת הגעה חיה מ-Waze: בזמן הניווט ← \"שתף נסיעה\" – הנמען רואה את המיקום והשעה מתעדכנים.") + "</div>"
+        + '<div class="pm-acts" style="flex-wrap:wrap">' + (m.place || m.address ? '<a class="pm-btn" href="' + esc(navUrl(m)) + '" target="_blank" rel="noopener" style="text-decoration:none;text-align:center">🧭 Waze</a>' : "")
+        + '<button class="pm-btn" data-r="1">🔄 ' + tr("חשב שוב") + '</button><button class="pm-btn" data-c="1">' + tr("סגור") + "</button></div>";
+      ov.querySelector(".pm-sh").innerHTML = h;
+      ov.__l = l;
+    };
+    var calc = function () {
+      res = null;
+      ov.querySelector(".pm-sh").innerHTML = "<h3>🚗 " + tr("יצאתי לפגישה") + "</h3><p>⏳ " + tr("מחשב זמן הגעה…") + "</p>";
+      var withTarget = function (tl, tg) {
+        if (tl == null) { paint(tr("לא נמצא מיקום הפגישה")); return; }
+        S.locate(function (la, lo) {
+          if (la == null) { paint(tr("לא נמצא המיקום שלך – ודא שה-GPS פועל")); return; }
+          var guess = function () {
+            var d = km(la, lo, tl, tg) * 1.35;
+            res = { sec: Math.round(d / 45 * 3600) + 120, m: Math.round(d * 1000), src: "est" };
+            res.arrive = Date.now() + res.sec * 1000; paint();
+          };
+          if (!S.eta) { guess(); return; }
+          S.eta({ lat: la, lng: lo, tlat: tl, tlng: tg, to: m.address || m.place || "" }, function (x) {
+            if (!x || x.error || !x.sec) { guess(); return; }
+            res = { sec: x.sec, m: x.m || 0, src: x.src || "google" };
+            res.arrive = Date.now() + res.sec * 1000; paint();
+          });
+        });
+      };
+      if (m.lat && m.lng) withTarget(m.lat, m.lng);
+      else if (m.address || m.place) S.geocode(m.address || m.place, function (a, b) { withTarget(a, b); });
+      else paint(tr("לפגישה אין מקום או כתובת"));
+    };
+    ov.onclick = function (e) {
+      if (e.target === ov || e.target.closest("[data-c]")) { close(ov); return; }
+      if (e.target.closest("[data-r]")) { calc(); return; }
+      if (e.target.closest("[data-add]")) { pickPerson(function (p) { if (p && p.phone) { extra.push(p); paint(); } }); return; }
+      var b = e.target.closest("[data-s]");
+      if (b && res) {
+        var p = ov.__l[+b.dataset.s]; if (!p) return;
+        var text = leaveText(m, p, res);
+        if (S.wa) S.wa(p.phone, text); else window.open("https://wa.me/" + waNum(p.phone) + "?text=" + encodeURIComponent(text), "_blank");
+        sent[p.phone] = true;
+        paint();
+      }
+    };
+    calc();
+  }
+
   function show(m) {
     if (!m) return;
     var h = "<h3>📅 " + esc(m.title || tr("פגישה")) + "</h3>"
@@ -570,12 +663,14 @@
       + (m.notes ? "📝 " + esc(m.notes).replace(/\n/g, "<br>") : "") + "</div>"
       + '<div class="pm-acts" style="flex-wrap:wrap">' + (m.place || m.address ? '<a class="pm-btn" href="' + esc(navUrl(m)) + '" target="_blank" rel="noopener" style="text-decoration:none;text-align:center">🧭 ' + tr("ניווט") + "</a>" : "")
       + (m.phone ? '<a class="pm-btn" href="tel:' + esc(m.phone) + '" style="text-decoration:none;text-align:center">📞 ' + tr("חייג למקום") + "</a>" : "")
+      + (m.place || m.address || m.lat ? '<button class="pm-btn" data-lv="1">🚗 ' + tr("יצאתי – שעת הגעה") + "</button>" : "")
       + '<button class="pm-btn" data-inv="1">📲 ' + tr("הזמנות בוואטסאפ") + "</button>"
       + '<button class="pm-btn pri" data-e="1">✏️ ' + tr("עריכה") + '</button><button class="pm-btn" data-c="1">' + tr("סגור") + "</button></div>";
     var ov = sheet(h);
     ov.onclick = function (e) {
       if (e.target === ov || e.target.closest("[data-c]")) close(ov);
       else if (e.target.closest("[data-inv]")) { close(ov); if (invList(m).length) invites(m); else edit(m); }
+      else if (e.target.closest("[data-lv]")) { close(ov); leave(m); }
       else if (e.target.closest("[data-e]")) { close(ov); edit(m); }
       else if (e.target.closest("[data-tk]")) { e.preventDefault(); close(ov); S.openLink(m.link); }
     };
@@ -937,6 +1032,8 @@
       }, 30);
     },
     voice: function () { if (S.listen) voice(); },
+    /** "I left": the arrival time to the participants (from the notification before the meeting). */
+    leave: function (id) { for (var i = 0; i < meetings.length; i++) if (meetings[i].id === id) { leave(meetings[i]); return true; } return false; },
     back: function () { var o = document.querySelectorAll(".pm-ov"); if (o.length) { close(o[o.length - 1]); return true; } return false; },
     typeOf: typeOf,
     jewish: jewish,

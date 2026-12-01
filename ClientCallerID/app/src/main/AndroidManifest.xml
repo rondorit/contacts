@@ -210,6 +210,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".MeetLeave$Receiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".TasksWidget"
             android:exported="true"
             android:label="משימות">

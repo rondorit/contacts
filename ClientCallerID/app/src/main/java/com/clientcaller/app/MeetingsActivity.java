@@ -73,11 +73,13 @@ public class MeetingsActivity extends Activity {
                 + "locate:function(cb){window.__loc=cb;App.locate()},geocode:function(a,cb){window.__geo=cb;App.geocode(a)},"
                 + (Sync.on() ? "places:function(r,cb){window.__pl=cb;App.places(JSON.stringify(r))}," : "")
                 + (Sync.on() && Modules.on(this, Modules.AI) ? "aiVenue:function(r,cb){window.__ai=cb;App.aiVenue(JSON.stringify(r))},aiAuto:function(){return App.aiAuto()}," : "")
+                + (Sync.on() ? "eta:function(r,cb){window.__eta=cb;App.eta(JSON.stringify(r))}," : "")
                 + "people:function(q){return JSON.parse(App.people(q))},phoneOf:function(n){return App.phoneOf(n)},wa:function(p,t){App.wa(p,t)},"
                 + "x:0});"
                 + "CAL.setMeetings(JSON.parse(App.all()));CAL.render(document.getElementById('m'));"
                 + (getIntent().hasExtra("pre") ? "CAL.newMeeting(" + getIntent().getStringExtra("pre") + ");" : "")
                 + (getIntent().getBooleanExtra("voice", false) ? "setTimeout(function(){CAL.voice()},300);" : "")
+                + (getIntent().hasExtra("leave") ? "setTimeout(function(){CAL.leave(" + JSONObject.quote(getIntent().getStringExtra("leave")) + ")},300);" : "")
                 + "</script></body></html>";
         web.loadDataWithBaseURL("file:///android_asset/", html, "text/html", "utf-8", null);
     }
@@ -538,6 +540,42 @@ public class MeetingsActivity extends Activity {
             }
         }
 
+        /** Driving time with traffic, through the server (Google Routes, else OSRM): {sec, m, src} or {error}. */
+        @JavascriptInterface public void eta(String json) {
+            try {
+                JSONObject r = new JSONObject(json);
+                Map<String, Object> m = new HashMap<>();
+                m.put("kind", "eta");
+                m.put("text", r.optString("to"));
+                m.put("lat", r.optDouble("lat"));
+                m.put("lng", r.optDouble("lng"));
+                m.put("tlat", r.optDouble("tlat", 0));
+                m.put("tlng", r.optDouble("tlng", 0));
+                m.put("by", Cloud.user().getUid());
+                m.put("at", System.currentTimeMillis());
+                Cloud.col("aiReq").add(m).addOnSuccessListener(ref -> {
+                    final ListenerRegistration[] l = new ListenerRegistration[1];
+                    l[0] = ref.addSnapshotListener((d, e) -> {
+                        if (d == null || d.getString("status") == null) return;
+                        if (l[0] != null) l[0].remove();
+                        JSONObject out = new JSONObject();
+                        try {
+                            if ("error".equals(d.getString("status"))) out.put("error", d.getString("error"));
+                            else {
+                                Number sec = (Number) d.get("sec"), mm = (Number) d.get("m");
+                                out.put("sec", sec == null ? 0 : sec.longValue());
+                                out.put("m", mm == null ? 0 : mm.longValue());
+                                out.put("src", String.valueOf(d.getString("source")));
+                            }
+                        } catch (Exception ignored) { }
+                        js("window.__eta&&__eta(" + out + ")");
+                    });
+                }).addOnFailureListener(e -> js("window.__eta&&__eta({error:'failed'})"));
+            } catch (Exception e) {
+                js("window.__eta&&__eta({error:'failed'})");
+            }
+        }
+
         /** The AI recommendation goes through the same server function as the supplier search (kind "venue"). */
         @JavascriptInterface public void aiVenue(String json) {
             try {
@@ -667,6 +705,7 @@ public class MeetingsActivity extends Activity {
 
         /** Copies the meeting into the phone's calendar (mine only: I made it or I take part), with its reminder. */
         static void phone(Context c, JSONObject p) {
+            MeetLeave.schedule(c, p);
             try {
                 if (c.checkSelfPermission(Manifest.permission.WRITE_CALENDAR) != PackageManager.PERMISSION_GRANTED) return;
                 String id = p.optString("id");

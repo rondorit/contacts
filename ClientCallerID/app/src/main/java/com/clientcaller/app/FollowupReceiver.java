@@ -25,6 +25,7 @@ public class FollowupReceiver extends BroadcastReceiver {
             Daily.schedule(context);
             try { Tasks.rescheduleAll(context); } catch (Exception ignored) { }
             try { Reminders.rescheduleAll(context); } catch (Exception ignored) { }
+            try { MeetLeave.rescheduleAll(context); } catch (Exception ignored) { }
             try { Loans.rescheduleAll(context); } catch (Exception ignored) { }
             try { VoiceWidget.updateAll(context); } catch (Throwable ignored) { }
             try { TasksWidget.updateAll(context); } catch (Throwable ignored) { }
