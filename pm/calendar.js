@@ -12,6 +12,8 @@
  *   locate(cb)                   cb(lat, lng) or cb(null) – the device location
  *   geocode(addr, cb)            cb(lat, lng) or cb(null)
  *   reverse(lat, lng, cb)        optional: cb(address | "") – for places that came without an address
+ *   pickGoogle(cb)               optional: a place chosen in Google Maps (phone: Share -> On IT) – cb({name, address, lat, lng})
+ *   mapLink(text, cb)            optional: a pasted Google Maps link -> cb({name, address, lat, lng} | {error})
  *   places(req, cb)              optional: Google Maps places through the server – cb({places:[...]} | {error}); falls back to OpenStreetMap
  *   aiVenue(req, cb)             optional: cb({picks:[{name, why}]} | {error})
  *   aiAuto()                     optional: true = start the AI recommendation by itself
@@ -178,6 +180,25 @@
       if (mm) { var x = new Date(month); month = new Date(x.getFullYear(), x.getMonth() + (+mm.dataset.mm), 1).getTime(); dayPick = null; draw(); }
       else if (d) { dayPick = +d.dataset.d; draw(); }
       else if (c) show(byId(c.dataset.m));
+    };
+  }
+
+  /** Web: open Google Maps, copy the place's link, paste it here. */
+  function pasteMaps(cb) {
+    var h = "<h3>🧭 " + tr("מקום מ-Google Maps") + '</h3><div class="pm-sub" style="line-height:1.8">1. <a href="https://www.google.com/maps" target="_blank" rel="noopener">' + tr("פתח את Google Maps") + "</a><br>2. "
+      + tr("בחר את המקום ← שיתוף ← העתקת קישור") + "<br>3. " + tr("הדבק כאן:") + '</div><input id="gml" placeholder="https://maps.app.goo.gl/…" style="margin-top:8px" dir="ltr">'
+      + '<div class="pm-sub" id="gms" style="margin-top:6px"></div><div class="pm-acts"><button class="pm-btn pri" data-ok="1">' + tr("הוסף") + '</button><button class="pm-btn" data-c="1">' + tr("ביטול") + "</button></div>";
+    var ov = sheet(h);
+    ov.onclick = function (e) {
+      if (e.target === ov || e.target.closest("[data-c]")) { close(ov); return; }
+      if (!e.target.closest("[data-ok]")) return;
+      var t = $("#gml", ov).value.trim();
+      if (!t) return;
+      $("#gms", ov).textContent = tr("קורא את המיקום…");
+      S.mapLink(t, function (r) {
+        if (!r || r.error) { $("#gms", ov).textContent = tr("לא הצלחתי לקרוא מיקום מהקישור"); return; }
+        close(ov); cb(r);
+      });
     };
   }
 
@@ -378,7 +399,8 @@
         return '<option value="' + x[0] + '"' + (x[0] === (m.remind || 0) ? " selected" : "") + ">" + tr(x[1]) + "</option>"; }).join("") + "</select></div></div>"
       + "<label>" + tr("מקום") + '</label><input id="mp" value="' + esc(m.place) + '" placeholder="' + tr("שם המקום") + '">'
       + '<input id="ma" value="' + esc(m.address) + '" placeholder="' + tr("כתובת") + '" style="margin-top:6px">'
-      + '<button class="pm-btn" data-f="1" style="width:100%;margin-top:6px">🔍 ' + tr("מצא מקום בסביבה (בית קפה, מסעדה…)") + "</button>"
+      + '<div class="pm-bar" style="margin:6px 0 0"><button class="pm-btn" data-f="1" style="flex:1">🔍 ' + tr("מצא מקום בסביבה") + "</button>"
+      + (S.pickGoogle || S.mapLink ? '<button class="pm-btn" data-gm="1" style="flex:1">🧭 ' + tr("בחר מ-Google Maps") + "</button>" : "") + "</div>"
       + "<label>" + tr("קשור ל") + '</label><div id="mlk" class="pm-bar" style="margin:0"></div>'
       + "<label>" + tr("לקוח") + '</label><input id="mc" list="calcl" value="' + esc(m.client) + '" placeholder="' + tr("לא חובה") + '"><datalist id="calcl">' + cl.slice(0, 3000).map(function (c) { return '<option value="' + esc(c) + '">'; }).join("") + "</datalist>"
       + (us.length ? "<label>" + tr("משתתפים מהצוות") + '</label><div class="pm-deps">' + us.map(function (u) {
@@ -421,6 +443,19 @@
           if (!$("#mc", ov).value && x.client) $("#mc", ov).value = x.client;
           if (!$("#mt", ov).value) $("#mt", ov).value = tr("פגישה: ") + x.title;
         });
+        return;
+      }
+      if (e.target.closest("[data-gm]")) {
+        read();
+        var put = function (v) {
+          if (!v || v.error) return;
+          var set = function () {
+            $("#mp", ov).value = v.name || $("#mp", ov).value; $("#ma", ov).value = v.address || ""; picked = { lat: v.lat, lng: v.lng, phone: "" };
+            m.address = v.address || "";
+          };
+          if (!v.address && S.reverse) S.reverse(v.lat, v.lng, function (a) { v.address = a || ""; set(); }); else set();
+        };
+        if (S.pickGoogle) S.pickGoogle(put); else pasteMaps(put);
         return;
       }
       if (e.target.closest("[data-f]")) {
