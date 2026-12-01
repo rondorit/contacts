@@ -306,6 +306,11 @@ public class TicketActivity extends Activity {
             readForm();
             if (persist()) Ask.start(this, "t:" + t.id, Ask.about("t:" + t.id, t.title));
         });
+        LinearLayout scanRow = row(box);
+        rowButton(scanRow, "\uD83D\uDCF7 " + T.t("\u05D1\u05E7\u05E9 \u05DE\u05D4\u05DC\u05E7\u05D5\u05D7 \u05DC\u05E1\u05E8\u05D5\u05E7 MAC / \u05DE\u05E1\u05E4\u05E8 \u05E1\u05D9\u05D3\u05D5\u05E8\u05D9 (\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4)"), v -> {
+            readForm();
+            if (persist()) ScanRequest.send(this, t.id, t.clientName, t.clientPhone, t.equipment);
+        });
         LinearLayout mkRow = row(box);
         rowButton(mkRow, "\uD83D\uDD0D " + T.t("\u05D0\u05D9\u05E9 \u05DE\u05E7\u05E6\u05D5\u05E2 / \u05E8\u05DB\u05E9"), v -> {
             readForm();

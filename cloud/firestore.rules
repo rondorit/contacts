@@ -136,7 +136,7 @@ service cloud.firestore {
       allow get: if true;
       allow list: if signedIn() && resource.data.by == request.auth.uid;
       allow create: if signedIn() && request.resource.data.by == request.auth.uid
-        && request.resource.data.type in ['quote', 'client', 'locreq'] && mem(request.resource.data.org);
+        && request.resource.data.type in ['quote', 'client', 'locreq', 'scanreq'] && mem(request.resource.data.org);
       allow delete: if signedIn() && resource.data.by == request.auth.uid;
       allow update: if (signedIn() && resource.data.by == request.auth.uid && request.resource.data.by == request.auth.uid)
         || (resource.data.type == 'quote' && resource.data.status == 'Sent'
@@ -151,6 +151,14 @@ service cloud.firestore {
             && request.resource.data.lat >= -90 && request.resource.data.lat <= 90
             && request.resource.data.lng >= -180 && request.resource.data.lng <= 180
             && request.resource.data.note is string && request.resource.data.note.size() < 300
+            && request.resource.data.at is number)
+        // The client scanned the equipment's MAC / serial (and maybe a photo of the label).
+        || (resource.data.type == 'scanreq'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mac', 'serial', 'note', 'img', 'at'])
+            && request.resource.data.mac is string && request.resource.data.mac.size() < 40
+            && request.resource.data.serial is string && request.resource.data.serial.size() < 100
+            && request.resource.data.note is string && request.resource.data.note.size() < 300
+            && request.resource.data.img is string && request.resource.data.img.size() < 800000
             && request.resource.data.at is number);
     }
     // A client's problem report from the QR page; the server turns it into a ticket.

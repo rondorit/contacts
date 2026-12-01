@@ -126,6 +126,10 @@ final class Equipment {
             edit(a, it, () -> show(a, box, client, phone));
         });
         card.addView(add);
+        TextView scan = Ui.text(a, "\uD83D\uDCF7 " + T.t("\u05D1\u05E7\u05E9 \u05DE\u05D4\u05DC\u05E7\u05D5\u05D7 \u05DC\u05E1\u05E8\u05D5\u05E7 \u05E6\u05D9\u05D5\u05D3 (\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4)"), 15, Ui.PRIMARY, true);
+        scan.setPadding(0, Ui.dp(a, 8), 0, Ui.dp(a, 6));
+        scan.setOnClickListener(v -> ScanRequest.send(a, 0, client, phone, ""));
+        card.addView(scan);
         box.addView(card);
     }
 

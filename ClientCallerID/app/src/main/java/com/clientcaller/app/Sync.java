@@ -312,6 +312,39 @@ final class Sync {
         return "https://rondorit.github.io/contacts/p.html?k=" + k;
     }
 
+    /** Link the client opens to scan the equipment's MAC / serial (public/{token}, type "scanreq"); one per ticket / client. */
+    static String scanRequestLink(long ticketId, String client, String phone, String what, String equip) {
+        if (!on()) return null;
+        String c = client == null ? "" : client.trim();
+        String key = ticketId > 0 ? "spub_t" + ticketId : "spub_c" + c.toLowerCase(java.util.Locale.ROOT);
+        String k = p().getString(key, null);
+        Map<String, Object> m = new HashMap<>();
+        m.put("what", what);
+        m.put("equip", equip == null ? "" : equip);
+        m.put("lang", T.page(app, c, phone));
+        if (k == null) {
+            k = token();
+            p().edit().putString(key, k).apply();
+            m.put("type", "scanreq");
+            m.put("org", Cloud.org());
+            m.put("by", uid());
+            m.put("client", c);
+            m.put("ticket", ticketId);
+            m.put("orgName", p().getString("cloud_org_name", ""));
+            m.put("mac", "");
+            m.put("serial", "");
+            m.put("note", "");
+            m.put("img", "");
+            m.put("at", 0L);
+            m.put("created", System.currentTimeMillis());
+            Cloud.db().collection("public").document(k).set(m);
+        } else {
+            m.put("by", uid());
+            Cloud.db().collection("public").document(k).set(m, SetOptions.merge());
+        }
+        return "https://rondorit.github.io/contacts/p.html?k=" + k;
+    }
+
     /** Link the client opens to send back his location (public/{token}, type "locreq"). */
     static String locationRequestLink(String client, String phone) {
         if (!on()) return null;
@@ -514,6 +547,16 @@ final class Sync {
                             if (img != null && !img.isEmpty()) Place.savePhoto(app, pl.client, img, at);
                             if (pl.has()) Place.savedFromOutside(app, pl, T.t("\u05D4\u05DC\u05E7\u05D5\u05D7 \u05E9\u05DC\u05D7 \u05D0\u05EA \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D1\u05E7\u05D9\u05E9\u05D5\u05E8"));
                         } catch (Exception ignored) { }
+                    }
+                }));
+        regs.add(Cloud.db().collection("public").whereEqualTo("by", uid()).whereEqualTo("type", "scanreq")
+                .addSnapshotListener((snap, err) -> {
+                    if (snap == null) return;
+                    for (QueryDocumentSnapshot d : snap) {
+                        long at = num(d, "at");
+                        if (at == 0 || p().getLong("sans_" + d.getId(), 0) == at) continue;
+                        p().edit().putLong("sans_" + d.getId(), at).apply();
+                        try { ScanRequest.answered(app, d, at); } catch (Exception ignored) { }
                     }
                 }));
         regs.add(Cloud.db().collection("public").whereEqualTo("by", uid()).whereEqualTo("type", "quote")
