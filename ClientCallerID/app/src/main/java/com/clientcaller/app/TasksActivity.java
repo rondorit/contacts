@@ -579,6 +579,9 @@ public class TasksActivity extends Activity {
         final TextView plTv = link(lay, "");
         lay.addView(plBox);
         final Runnable[] drawPl = new Runnable[1];
+        final TextView plCheck = Ui.text(this, "\uD83E\uDE7A " + T.t("\u05D1\u05D3\u05D9\u05E7\u05EA \u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA \u05DE\u05D9\u05E7\u05D5\u05DD"), 13, Theme.TEXT_SECONDARY, false);
+        plCheck.setPadding(Ui.dp(this, 26), Ui.dp(this, 2), 0, Ui.dp(this, 6));
+        plCheck.setOnClickListener(v -> Geo.diagnose(this));
         drawPl[0] = () -> {
             plTv.setText(spots.isEmpty() ? "\uD83D\uDCCD " + T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D1\u05D4\u05D2\u05E2\u05D4 \u05DC\u05DE\u05E7\u05D5\u05DD") + " \u25BE"
                     : "\uD83D\uDCCD " + T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D1\u05D4\u05D2\u05E2\u05D4 \u05DC-") + spots.size() + T.t(" \u05DE\u05E7\u05D5\u05DE\u05D5\u05EA") + "  \u00B7  \u2795 " + T.t("\u05D4\u05D5\u05E1\u05E3"));
@@ -598,6 +601,7 @@ public class TasksActivity extends Activity {
                 r.addView(x);
                 plBox.addView(r);
             }
+            if (!spots.isEmpty()) plBox.addView(plCheck);
         };
         drawPl[0].run();
         plTv.setOnClickListener(v -> Geo.pick(this, client(lay), (name, lat, lng, r) -> {
@@ -818,6 +822,7 @@ public class TasksActivity extends Activity {
                     t.assignee = who[0];
                     final boolean wasNewTask = t.id == 0;
                     Tasks.save(this, t);
+                    if (t.hasPlace() && !Geo.backgroundGranted(this)) Geo.ensureBackground(this);
                     if (wasNewTask && !newAssignee) suggestNeed(t);
                     if (phPre.startsWith("kx")) { Media.rename(this, phPre, "k" + t.id); ExtraContacts.rename(this, phPre, "k" + t.id); }
                     Triggers.ensure(this);

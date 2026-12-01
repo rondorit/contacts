@@ -473,6 +473,7 @@ public class MainActivity extends Activity {
         List<View> perms = new ArrayList<>();
         boolean hp = hasPermissions();
         perms.add(Ui.tile(this, "\uD83E\uDDE9", T.t("\u05DE\u05D5\u05D3\u05D5\u05DC\u05D9\u05DD \u05D5\u05D4\u05E8\u05E9\u05D0\u05D5\u05EA"), Modules.summary(this), 0, v -> Modules.manage(this, () -> recreate())));
+        perms.add(Ui.tile(this, "\uD83D\uDCCD", T.t("\u05D1\u05D3\u05D9\u05E7\u05EA \u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA \u05DE\u05D9\u05E7\u05D5\u05DD"), "", 0, v -> Geo.diagnose(this)));
         perms.add(Ui.tile(this, "\uD83C\uDFA4", T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D1\u05E7\u05D5\u05DC \u2013 \u05DC\u05E7\u05D5\u05D7 \u05D1\u05E8\u05D9\u05E8\u05EA \u05DE\u05D7\u05D3\u05DC"), VoiceActivity.defaultClient(this), 0, v -> {
             final android.widget.EditText e = new android.widget.EditText(this);
             e.setText(VoiceActivity.defaultClient(this));

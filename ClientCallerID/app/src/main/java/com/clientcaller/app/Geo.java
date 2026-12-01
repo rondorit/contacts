@@ -89,12 +89,23 @@ final class Geo {
         return l;
     }
 
-    /** Adds, refreshes or removes the geofences of a task (its place and the extra places). */
-    static void sync(Context c, Tasks.Task t) {
+    /** Adds, refreshes or removes the geofences of a task (its place and the extra places).
+     *  The old ones are removed first and the new ones added only when that is done (both are asynchronous). */
+    static void sync(final Context c0, final Tasks.Task t) {
+        final Context c = c0.getApplicationContext();
         try {
-            GeofencingClient gc = LocationServices.getGeofencingClient(c);
-            gc.removeGeofences(ids(t.id));
-            if (t.isDone() || !t.hasPlace() || !fineGranted(c) || !backgroundGranted(c)) return;
+            final GeofencingClient gc = LocationServices.getGeofencingClient(c);
+            gc.removeGeofences(ids(t.id)).addOnCompleteListener(done -> add(c, gc, t));
+        } catch (Throwable e) {
+            status(c, "remove: " + e.getMessage());
+        }
+    }
+
+    private static void add(final Context c, GeofencingClient gc, Tasks.Task t) {
+        try {
+            if (t.isDone() || !t.hasPlace()) return;
+            if (!fineGranted(c)) { status(c, "no_fine"); return; }
+            if (!backgroundGranted(c)) { status(c, "no_background"); return; }
             GeofencingRequest.Builder rb = new GeofencingRequest.Builder().setInitialTrigger(0);
             rb.addGeofence(fence("task_" + t.id, t.lat, t.lng, t.radius));
             List<Spot> more = spots(t.places);
@@ -102,9 +113,83 @@ final class Geo {
                 Spot s = more.get(i);
                 if (s.lat != 0 || s.lng != 0) rb.addGeofence(fence("task_" + t.id + "_" + i, s.lat, s.lng, s.r));
             }
-            gc.addGeofences(rb.build(), intent(c));
-        } catch (SecurityException ignored) {
-        } catch (Throwable ignored) { }
+            gc.addGeofences(rb.build(), intent(c))
+                    .addOnSuccessListener(x -> status(c, "ok"))
+                    .addOnFailureListener(e -> status(c, e instanceof com.google.android.gms.common.api.ApiException
+                            ? "error_" + ((com.google.android.gms.common.api.ApiException) e).getStatusCode() : "error: " + e.getMessage()));
+        } catch (SecurityException e) {
+            status(c, "no_permission");
+        } catch (Throwable e) {
+            status(c, "error: " + e.getMessage());
+        }
+    }
+
+    /** The last registration result (for the check screen). */
+    private static void status(Context c, String s) {
+        CallLogger.prefs(c).edit().putString("geo_status", s).putLong("geo_status_at", System.currentTimeMillis()).apply();
+    }
+
+    static void syncAll(final Context c) {
+        new Thread(() -> { try { for (Tasks.Task t : Tasks.all(c)) if (!t.isDone() && t.hasPlace()) sync(c, t); } catch (Throwable ignored) { } }).start();
+    }
+
+    // ------------------------------------------------------------------ check: why a place reminder does not come
+
+    static void diagnose(final Activity a) {
+        int places = 0;
+        for (Tasks.Task t : Tasks.all(a)) if (!t.isDone() && t.hasPlace()) places += 1 + spots(t.places).size();
+        android.location.LocationManager lm = a.getSystemService(android.location.LocationManager.class);
+        boolean locOn = lm != null && (Build.VERSION.SDK_INT >= 28 ? lm.isLocationEnabled()
+                : lm.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER) || lm.isProviderEnabled(android.location.LocationManager.NETWORK_PROVIDER));
+        android.os.PowerManager pm = a.getSystemService(android.os.PowerManager.class);
+        boolean battery = pm != null && pm.isIgnoringBatteryOptimizations(a.getPackageName());
+        String st = CallLogger.prefs(a).getString("geo_status", "");
+        long at = CallLogger.prefs(a).getLong("geo_status_at", 0);
+        long fired = CallLogger.prefs(a).getLong("geo_fired_at", 0);
+        StringBuilder m = new StringBuilder();
+        m.append(fineGranted(a) ? "\u2705 " : "\u274C ").append(T.t("\u05D4\u05E8\u05E9\u05D0\u05EA \u05DE\u05D9\u05E7\u05D5\u05DD")).append("\n");
+        m.append(backgroundGranted(a) ? "\u2705 " : "\u274C ").append(T.t("\u05DE\u05D9\u05E7\u05D5\u05DD \u05D1\u05E8\u05E7\u05E2 \u2013 \"\u05D0\u05E4\u05E9\u05E8 \u05DB\u05DC \u05D4\u05D6\u05DE\u05DF\"")).append("\n");
+        m.append(locOn ? "\u2705 " : "\u274C ").append(T.t("\u05E9\u05D9\u05E8\u05D5\u05EA\u05D9 \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF \u05E4\u05D5\u05E2\u05DC\u05D9\u05DD")).append("\n");
+        m.append(battery ? "\u2705 " : "\u26A0\uFE0F ").append(T.t("\u05DC\u05DC\u05D0 \u05D4\u05D2\u05D1\u05DC\u05EA \u05E1\u05D5\u05DC\u05DC\u05D4 \u05DC\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4")).append("\n");
+        m.append("\uD83D\uDCCD ").append(places).append(T.t(" \u05DE\u05E7\u05D5\u05DE\u05D5\u05EA \u05E4\u05E2\u05D9\u05DC\u05D9\u05DD \u05D1\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA \u05E4\u05EA\u05D5\u05D7\u05D5\u05EA")).append("\n");
+        m.append(st.equals("ok") ? "\u2705 " : st.isEmpty() ? "\u2022 " : "\u274C ").append(T.t("\u05E8\u05D9\u05E9\u05D5\u05DD \u05D0\u05D7\u05E8\u05D5\u05DF: ")).append(statusText(st))
+                .append(at > 0 ? " (" + TicketDb.fmt(at) + ")" : "").append("\n");
+        if (fired > 0) m.append("\uD83D\uDD14 ").append(T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D0\u05D7\u05E8\u05D5\u05E0\u05D4 \u05E9\u05E7\u05E4\u05E6\u05D4: ")).append(TicketDb.fmt(fired)).append("\n");
+        m.append("\n").append(T.t("\u05D8\u05D9\u05E4\u05D9\u05DD: \u05D4\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05E7\u05D5\u05E4\u05E6\u05EA \u05D1\u05DB\u05E0\u05D9\u05E1\u05D4 \u05DC\u05D0\u05D6\u05D5\u05E8 (\u05DC\u05D0 \u05DB\u05E9\u05DB\u05D1\u05E8 \u05E0\u05DE\u05E6\u05D0\u05D9\u05DD \u05D1\u05D5 \u05D1\u05D6\u05DE\u05DF \u05D4\u05E9\u05DE\u05D9\u05E8\u05D4). \u05D1\u05E1\u05DE\u05E1\u05D5\u05E0\u05D2: \u05D4\u05D2\u05D3\u05E8\u05D5\u05EA \u2190 \u05DE\u05D9\u05E7\u05D5\u05DD \u2190 \u05E9\u05D9\u05E8\u05D5\u05EA\u05D9 \u05DE\u05D9\u05E7\u05D5\u05DD \u2190 \"\u05D3\u05D9\u05D5\u05E7 \u05DE\u05D9\u05E7\u05D5\u05DD \u05E9\u05DC Google\" \u2013 \u05DC\u05D4\u05E4\u05E2\u05D9\u05DC."));
+        android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(a).setTitle("\uD83D\uDCCD " + T.t("\u05D1\u05D3\u05D9\u05E7\u05EA \u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA \u05DE\u05D9\u05E7\u05D5\u05DD")).setMessage(m.toString())
+                .setNegativeButton(T.t("\u05E1\u05D2\u05D5\u05E8"), null)
+                .setNeutralButton(T.t("\uD83D\uDD14 \u05E0\u05E1\u05D4 \u05D4\u05EA\u05E8\u05D0\u05D4"), (d, w) -> {
+                    Tasks.Task test = new Tasks.Task();
+                    test.title = T.t("\u05D1\u05D3\u05D9\u05E7\u05D4 \u2013 \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05DE\u05D9\u05E7\u05D5\u05DD");
+                    test.notes = T.t("\uD83D\uDCCD \u05D4\u05D2\u05E2\u05EA \u05DC") + T.t("\u05DE\u05E7\u05D5\u05DD \u05DC\u05D3\u05D5\u05D2\u05DE\u05D4");
+                    Tasks.notify(a, test);
+                });
+        if (!fineGranted(a)) b.setPositiveButton(T.t("\u05D0\u05E9\u05E8 \u05DE\u05D9\u05E7\u05D5\u05DD"), (d, w) -> a.requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_FINE));
+        else if (!backgroundGranted(a)) b.setPositiveButton(T.t("\u05D0\u05E4\u05E9\u05E8 \u05DB\u05DC \u05D4\u05D6\u05DE\u05DF"), (d, w) -> ensureBackground(a));
+        else if (!locOn) b.setPositiveButton(T.t("\u05D4\u05E4\u05E2\u05DC \u05DE\u05D9\u05E7\u05D5\u05DD"), (d, w) -> a.startActivity(new Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)));
+        else if (!battery) b.setPositiveButton(T.t("\u05D1\u05D8\u05DC \u05D4\u05D2\u05D1\u05DC\u05EA \u05E1\u05D5\u05DC\u05DC\u05D4"), (d, w) -> {
+            try {
+                a.startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:" + a.getPackageName())));
+            } catch (Exception e) {
+                a.startActivity(new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+            }
+        });
+        else b.setPositiveButton(T.t("\u05E8\u05E9\u05D5\u05DD \u05DE\u05D7\u05D3\u05E9"), (d, w) -> { syncAll(a); Toast.makeText(a, T.t("\u05E0\u05E8\u05E9\u05DD \u05DE\u05D7\u05D3\u05E9"), Toast.LENGTH_SHORT).show(); });
+        b.show();
+    }
+
+    private static String statusText(String s) {
+        if (s.isEmpty()) return T.t("\u05E2\u05D5\u05D3 \u05DC\u05D0 \u05E0\u05E8\u05E9\u05DD");
+        switch (s) {
+            case "ok": return T.t("\u05EA\u05E7\u05D9\u05DF");
+            case "no_fine": return T.t("\u05D0\u05D9\u05DF \u05D4\u05E8\u05E9\u05D0\u05EA \u05DE\u05D9\u05E7\u05D5\u05DD");
+            case "no_background": return T.t("\u05D0\u05D9\u05DF \u05D4\u05E8\u05E9\u05D0\u05EA \u05DE\u05D9\u05E7\u05D5\u05DD \u05D1\u05E8\u05E7\u05E2");
+            case "no_permission": return T.t("\u05D0\u05D9\u05DF \u05D4\u05E8\u05E9\u05D0\u05D4");
+            case "error_1000": return T.t("\u05E9\u05D9\u05E8\u05D5\u05EA \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05E9\u05DC Google \u05DB\u05D1\u05D5\u05D9 (\u05D3\u05D9\u05D5\u05E7 \u05DE\u05D9\u05E7\u05D5\u05DD \u05E9\u05DC Google)");
+            case "error_1001": return T.t("\u05D9\u05D5\u05EA\u05E8 \u05DE\u05D3\u05D9 \u05DE\u05E7\u05D5\u05DE\u05D5\u05EA \u05E8\u05E9\u05D5\u05DE\u05D9\u05DD");
+            case "error_1004": return T.t("\u05D0\u05D9\u05DF \u05D4\u05E8\u05E9\u05D0\u05EA \u05DE\u05D9\u05E7\u05D5\u05DD \u05D1\u05E8\u05E7\u05E2");
+            default: return s;
+        }
     }
 
     private static Geofence fence(String id, double lat, double lng, int r) {
@@ -147,6 +232,7 @@ final class Geo {
                     Tasks.Task shown = t;
                     shown.notes = T.t("\uD83D\uDCCD \u05D4\u05D2\u05E2\u05EA \u05DC") + where + (t.notes.isEmpty() ? "" : "\n" + t.notes);
                     Tasks.notify(c, shown);
+                    CallLogger.prefs(c).edit().putLong("geo_fired_at", System.currentTimeMillis()).apply();
                 } catch (Exception ignored) { }
             }
         }
