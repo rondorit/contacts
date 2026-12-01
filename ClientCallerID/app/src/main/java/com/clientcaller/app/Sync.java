@@ -510,6 +510,7 @@ final class Sync {
             cacheUsers(us);
             uploadAll(app);
         });
+        Reminders.listen(app, regs);
         // The user's fixed places (home, work\u2026) \u2013 shared with his web app / other phone.
         regs.add(Cloud.db().collection("users").document(uid()).addSnapshotListener((d, err) -> {
             if (d != null && d.exists()) MyPlaces.fromCloud(app, d.get("myPlaces"), d.getLong("myPlacesAt"));

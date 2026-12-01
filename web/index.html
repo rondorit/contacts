@@ -83,6 +83,7 @@
     <button class="tab" data-v="tasks">✅ משימות</button>
     <button class="tab" data-v="projects">📐 פרויקטים</button>
     <button class="tab" data-v="calendar">📅 יומן</button>
+    <button class="tab" data-v="reminders">🔔 תזכורות</button>
     <button class="tab" data-v="clients" style="display:none">👥 לקוחות</button>
     <button class="tab" data-v="dash" id="dashTab" style="display:none">📊 לוח ומפה</button>
     <button class="tab" data-v="me">👤 חשבון</button>
@@ -97,6 +98,7 @@
 <script src="pm/projects.js"></script>
 <script src="pm/market-data.js"></script>
 <script src="pm/calendar.js"></script>
+<script src="pm/reminders.js"></script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut }
@@ -123,13 +125,13 @@ const STATUS = { "Open": ["פתוחה", "var(--blue)"], "In progress": ["בטי�
 const PRIO = { "Low": "נמוכה", "Normal": "רגילה", "High": "גבוהה", "Urgent": "דחופה" };
 const fmt = ms => ms ? new Date(ms).toLocaleString("he-IL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
 
-let myPlacesList = [];
+let myPlacesList = [], meetingsList = [], remFor = [], remBy = [];
 let projects = [], orgMods = {}, orgOwner = "", clients = [], clientsCfg = {}, clientsUnsub = null, cq = "";
 const isOwner = () => !!me && orgOwner === me.uid;   // super user: above the managers
 // Modules the manager opens per role ("role_admin" / "role_tech") and per member ("u_<uid>", wins over the role).
 const MODS = [["tickets", "🎫 קריאות שירות"], ["tasks", "✅ משימות"], ["projects", "📐 פרויקטים וגאנט"], ["quotes", "💰 הצעות מחיר ומחירון"],
-  ["maint", "🔧 תחזוקה, ציוד והשאלות"], ["reports", "📊 דוחות, נתונים ומפת צוות"], ["clients", "👥 לקוחות בענן (מחשב / אייפון)"], ["ai", "🤖 חיפוש ספקים עם AI"], ["calendar", "📅 יומן פגישות"]];
-const TAB_MOD = { tickets: "tickets", tasks: "tasks", projects: "projects", dash: "reports", clients: "clients", calendar: "calendar" };
+  ["maint", "🔧 תחזוקה, ציוד והשאלות"], ["reports", "📊 דוחות, נתונים ומפת צוות"], ["clients", "👥 לקוחות בענן (מחשב / אייפון)"], ["ai", "🤖 חיפוש ספקים עם AI"], ["calendar", "📅 יומן פגישות"], ["reminders", "🔔 תזכורות"]];
+const TAB_MOD = { tickets: "tickets", tasks: "tasks", projects: "projects", dash: "reports", clients: "clients", calendar: "calendar", reminders: "reminders" };
 const clientsReadable = () => !!clientsCfg.on && (isAdmin() || (clientsCfg.who || "all") === "all");
 function modOn(k) {
   if (isOwner()) return true;
@@ -251,7 +253,8 @@ function listen() {
     myPlacesList = ((d.data() || {}).myPlaces || []).map(p => ({ name: p.n, address: p.a || "", lat: +p.la, lng: +p.lo })).filter(p => p.name && (p.lat || p.lng));
   }, () => {}));
   unsub.push(onSnapshot(col("meetings"), s => {
-    CAL.setMeetings(s.docs.map(d => ({ ...d.data(), id: d.id })).filter(m => !m.deleted));
+    meetingsList = s.docs.map(d => ({ ...d.data(), id: d.id })).filter(m => !m.deleted);
+    CAL.setMeetings(meetingsList);
   }, () => {}));
   // A request answered by the server function in the same document (AI recommendation / Google places).
   const serverAsk = (data, done) => addDoc(col("aiReq"), { ...data, by: me.uid, at: Date.now() }).then(ref => {
@@ -302,6 +305,29 @@ function listen() {
     } : undefined,
     aiMeeting: modOn("ai") ? (r, cb) => serverAsk({ kind: "meeting", text: r.text, now: r.now, items: r.items, lang: r.lang || "he" }, x => cb(x.error ? x : (x.meeting || {}))) : undefined
   });
+  // Reminders: for me + the ones I sent
+  const remPush = () => { const m = new Map(); remFor.concat(remBy).forEach(r => m.set(r.id, r)); REM.setReminders([...m.values()]); };
+  unsub.push(onSnapshot(query(col("reminders"), where("for", "==", me.uid)), s => { remFor = s.docs.map(d => ({ ...d.data(), id: d.id })).filter(r => !r.deleted); remPush(); }, () => {}));
+  unsub.push(onSnapshot(query(col("reminders"), where("by", "==", me.uid)), s => { remBy = s.docs.map(d => ({ ...d.data(), id: d.id })).filter(r => !r.deleted); remPush(); }, () => {}));
+  REM.init({
+    save: r => setDoc(dref("reminders", r.id), r).catch(e => toast("השמירה נכשלה: " + e.code)),
+    remove: id => { const o = remFor.concat(remBy).find(r => r.id === id) || {}; setDoc(dref("reminders", id), { id, deleted: true, updated: Date.now(), for: o.for || me.uid, by: o.by || me.uid }).catch(e => toast("המחיקה נכשלה: " + e.code)); },
+    meId: me.uid, me: myName(),
+    users: () => users.map(u => ({ id: u.uid, name: u.name || u.email })),
+    hub: () => [].concat(
+      modOn("tickets") ? tickets.filter(t => t.status !== "Closed" && t.followupAt && (isAdmin() || t.assigneeUid === me.uid)).map(t => ({ kind: "ticket", id: t.id, title: t.title || "", when: t.followupAt, sub: t.clientName || "" })) : [],
+      modOn("tasks") ? tasks.filter(k => !k.doneAt && k.dueAt).map(k => ({ kind: "task", id: k.id, title: k.title || "", when: k.dueAt, sub: k.client || "" })) : [],
+      modOn("calendar") ? meetingsList.filter(m => m.end > Date.now() - 86400000).map(m => ({ kind: "meeting", id: m.id, title: m.title || "", when: m.start, sub: m.place || "" })) : []),
+    open: x => {
+      const go = v => { view = v; document.querySelectorAll("#tabs .tab").forEach(t => t.classList.toggle("on", t.dataset.v === v)); render(); };
+      if (x.kind === "ticket") openTicket(x.id); else if (x.kind === "task") go("tasks"); else if (x.kind === "meeting") go("calendar");
+    },
+    myPlaces: () => myPlacesList,
+    listen: (window.SpeechRecognition || window.webkitSpeechRecognition) ? cb => {
+      const R = new (window.SpeechRecognition || window.webkitSpeechRecognition)(); R.lang = "he-IL"; let got = false;
+      R.onresult = e => { got = true; cb(e.results[0][0].transcript); }; R.onend = () => { if (!got) cb(null); }; toast("🎤 דבר עכשיו"); R.start();
+    } : undefined
+  });
   unsub.push(onSnapshot(col("projects"), s => {
     projects = s.docs.map(d => ({ ...d.data(), id: d.id })).filter(p => !p.deleted);
     PM.setProjects(projects);
@@ -340,9 +366,11 @@ function render() {
     document.querySelectorAll("#tabs .tab").forEach(x => x.classList.toggle("on", x.dataset.v === view));
   }
   $("fab").style.display = (view === "tickets" && isAdmin()) || view === "tasks" ? "block" : "none";
-  $("main").classList.toggle("wide", view === "dash" || view === "projects" || view === "calendar");
+  $("main").classList.toggle("wide", view === "dash" || view === "projects" || view === "calendar" || view === "reminders");
   if (view !== "projects") PM.detach();
   if (view !== "calendar") CAL.detach();
+  if (view !== "reminders") REM.detach();
+  if (view === "reminders") { if ($("main").dataset.mod !== "reminders") { $("main").dataset.mod = "reminders"; REM.render($("main")); } return; }
   if (view === "calendar") { if ($("main").dataset.mod !== "calendar") { $("main").dataset.mod = "calendar"; CAL.render($("main")); } return; }
   if (view === "projects") { if ($("main").dataset.mod !== "projects") { $("main").dataset.mod = "projects"; PM.render($("main")); } return; }
   $("main").dataset.mod = "";

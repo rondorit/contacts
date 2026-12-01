@@ -1,0 +1,162 @@
+package com.clientcaller.app;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.os.Bundle;
+import android.speech.RecognizerIntent;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebChromeClient;
+import android.webkit.WebView;
+
+import com.google.firebase.firestore.ListenerRegistration;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** Reminders: the shared web module (assets/reminders.js) in a WebView; storage, alarms and sync in Reminders. */
+public class RemindersActivity extends Activity {
+    private WebView web;
+    private static final int REQ_VOICE = 82;
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        if (!Modules.gate(this, Modules.REMINDERS)) return;
+        Theme.applyWindow(this);
+        web = new WebView(this);
+        web.getSettings().setJavaScriptEnabled(true);
+        web.getSettings().setDomStorageEnabled(true);
+        web.setBackgroundColor(Theme.CANVAS);
+        web.setWebChromeClient(new WebChromeClient());
+        web.addJavascriptInterface(new Bridge(), "App");
+        setContentView(web);
+        String html = "<!DOCTYPE html><html dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\">"
+                + "<style>:root{--bg:" + css(Theme.CANVAS) + ";--surface:" + css(Theme.SURFACE) + ";--surface2:" + css(Theme.SURFACE_RAISED) + ";--line:" + css(Theme.HAIRLINE)
+                + ";--text:" + css(Theme.TEXT_PRIMARY) + ";--muted:" + css(Theme.TEXT_SECONDARY) + ";--mint:" + css(Theme.MINT) + ";--blue:" + css(Theme.CALL_FG)
+                + ";--orange:" + css(Theme.WARNING) + ";--red:" + css(Theme.DANGER) + "}"
+                + "html,body{margin:0;background:var(--bg);color:var(--text);font-family:sans-serif;font-size:15px}#m{padding:12px 10px 40px}a{color:var(--mint)}</style></head><body><div id=\"m\"></div>"
+                + "<script src=\"projects.js\"></script><script src=\"calendar.js\"></script><script src=\"reminders.js\"></script><script>"
+                + "REM.init({save:function(r){App.save(JSON.stringify(r))},remove:function(id){App.remove(id)},meId:App.meId(),me:App.me(),"
+                + "users:function(){return JSON.parse(App.users())},hub:function(){return JSON.parse(App.hub())},open:function(x){App.open(x.kind,String(x.id))},"
+                + "myPlaces:function(){return JSON.parse(App.myPlaces())},listen:function(cb){window.__vo=cb;App.listen()},when:function(t){return JSON.parse(App.when(t))},"
+                + "tr:function(s){return App.t(s)},back:function(){App.close()}});"
+                + "REM.setReminders(JSON.parse(App.all()));REM.render(document.getElementById('m'));"
+                + (getIntent().getBooleanExtra("voice", false) ? "setTimeout(function(){REM.voice()},300);" : "")
+                + "</script></body></html>";
+        web.loadDataWithBaseURL("file:///android_asset/", html, "text/html", "utf-8", null);
+    }
+
+    private static String css(int c) { return String.format("#%06X", c & 0xFFFFFF); }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (web != null) web.evaluateJavascript("window.REM&&REM.setReminders(JSON.parse(App.all()))", null);
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (web == null) { super.onBackPressed(); return; }
+        web.evaluateJavascript("window.REM?REM.back():false", r -> { if (!"true".equals(r)) finish(); });
+    }
+
+    private void js(String code) { runOnUiThread(() -> { if (web != null) web.evaluateJavascript(code, null); }); }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != REQ_VOICE) return;
+        ArrayList<String> r = data == null ? null : data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+        String text = r == null || r.isEmpty() ? null : r.get(0);
+        js("window.__vo&&__vo(" + (text == null ? "null" : JSONObject.quote(text)) + ")");
+    }
+
+    private final class Bridge {
+        @JavascriptInterface public String all() { return Reminders.all(RemindersActivity.this).toString(); }
+        @JavascriptInterface public void save(String json) { Reminders.save(RemindersActivity.this, json); }
+        @JavascriptInterface public void remove(String id) { Reminders.remove(RemindersActivity.this, id); }
+        @JavascriptInterface public String t(String s) { return T.t(s); }
+        @JavascriptInterface public String me() { return Cloud.user() == null ? "" : Sync.myName(); }
+        @JavascriptInterface public String meId() { return Cloud.user() == null ? "" : Cloud.user().getUid(); }
+        @JavascriptInterface public void close() { runOnUiThread(RemindersActivity.this::finish); }
+
+        @JavascriptInterface public String users() {
+            JSONArray a = new JSONArray();
+            try {
+                if (Sync.on()) for (String[] u : Sync.users(RemindersActivity.this))
+                    a.put(new JSONObject().put("id", u[0]).put("name", u[1].isEmpty() ? u[2] : u[1]));
+            } catch (Exception ignored) { }
+            return a.toString();
+        }
+
+        @JavascriptInterface public String myPlaces() {
+            JSONArray a = new JSONArray();
+            try {
+                for (MyPlaces.P p : MyPlaces.list(RemindersActivity.this))
+                    a.put(new JSONObject().put("name", p.name).put("address", p.address).put("lat", p.lat).put("lng", p.lng));
+            } catch (Exception ignored) { }
+            return a.toString();
+        }
+
+        /** Everything due elsewhere in the app: ticket follow-ups, tasks, meetings. */
+        @JavascriptInterface public String hub() {
+            JSONArray a = new JSONArray();
+            try {
+                if (Modules.on(RemindersActivity.this, Modules.TICKETS))
+                    for (TicketDb.Ticket k : TicketDb.get(RemindersActivity.this).all())
+                        if (k.isOpen() && k.followupAt > 0)
+                            a.put(new JSONObject().put("kind", "ticket").put("id", String.valueOf(k.id)).put("title", "#" + k.id + " " + k.title).put("when", k.followupAt).put("sub", k.clientName));
+                if (Modules.on(RemindersActivity.this, Modules.TASKS))
+                    for (Tasks.Task k : Tasks.all(RemindersActivity.this))
+                        if (!k.isDone() && k.dueAt > 0)
+                            a.put(new JSONObject().put("kind", "task").put("id", String.valueOf(k.id)).put("title", k.title).put("when", k.dueAt).put("sub", k.client));
+                if (Modules.on(RemindersActivity.this, Modules.CALENDAR)) {
+                    JSONArray ms = MeetingsActivity.Store.all(RemindersActivity.this);
+                    long from = System.currentTimeMillis() - 86_400_000L;
+                    for (int i = 0; i < ms.length(); i++) {
+                        JSONObject m = ms.getJSONObject(i);
+                        if (m.optLong("end") >= from)
+                            a.put(new JSONObject().put("kind", "meeting").put("id", m.optString("id")).put("title", m.optString("title")).put("when", m.optLong("start")).put("sub", m.optString("place")));
+                    }
+                }
+            } catch (Exception ignored) { }
+            return a.toString();
+        }
+
+        @JavascriptInterface public void open(String kind, String id) {
+            runOnUiThread(() -> {
+                try {
+                    if ("ticket".equals(kind)) startActivity(new Intent(RemindersActivity.this, TicketActivity.class).putExtra(TicketActivity.EXTRA_TICKET, Long.parseLong(id)));
+                    else if ("task".equals(kind)) startActivity(new Intent(RemindersActivity.this, TasksActivity.class).putExtra(Tasks.EXTRA_ID, Long.parseLong(id)));
+                    else if ("meeting".equals(kind)) startActivity(new Intent(RemindersActivity.this, MeetingsActivity.class));
+                } catch (Exception ignored) { }
+            });
+        }
+
+        @JavascriptInterface public void listen() {
+            runOnUiThread(() -> {
+                try {
+                    Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en".equals(T.lang()) ? "en-US" : "ru".equals(T.lang()) ? "ru-RU" : "he-IL")
+                            .putExtra(RecognizerIntent.EXTRA_PROMPT, "\uD83D\uDD14 " + T.t("\u05EA\u05D6\u05DB\u05D9\u05E8 \u05DC\u05D9\u2026"));
+                    startActivityForResult(i, REQ_VOICE);
+                } catch (Exception e) {
+                    js("window.__vo&&__vo(null)");
+                }
+            });
+        }
+
+        @JavascriptInterface public String when(String text) {
+            try {
+                HebrewWhen.Parsed p = HebrewWhen.parse(text);
+                return new JSONObject().put("when", p.when).put("rest", p.rest).put("holiday", p.holiday).put("iso", p.holidayIso).toString();
+            } catch (Exception e) {
+                return "{}";
+            }
+        }
+    }
+}

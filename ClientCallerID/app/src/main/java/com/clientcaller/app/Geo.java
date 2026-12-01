@@ -42,6 +42,8 @@ final class Geo {
                 || c.checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED;
     }
 
+    static PendingIntent pendingIntent(Context c) { return intent(c); }
+
     private static PendingIntent intent(Context c) {
         Intent i = new Intent(c, Receiver.class);
         return PendingIntent.getBroadcast(c, 900000, i, PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
@@ -217,6 +219,7 @@ final class Geo {
             List<Geofence> list = ev.getTriggeringGeofences();
             if (list == null) return;
             for (Geofence g : list) {
+                if (g.getRequestId().startsWith("rem_")) { Reminders.arrived(c, g.getRequestId().substring(4)); continue; }
                 try {
                     // "task_<id>" = the task's place, "task_<id>_<n>" = an extra place
                     String[] p = g.getRequestId().split("_");

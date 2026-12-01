@@ -122,6 +122,14 @@ exports.taskDue = onSchedule({ schedule: "every 5 minutes", timeZone: "Asia/Jeru
 });
 
 // Weekly summary for managers: Sunday 07:30.
+// A reminder a team member sent: push to the person it is for.
+exports.reminderPush = onDocumentCreated("orgs/{org}/reminders/{id}", async (ev) => {
+  const r = ev.data.data() || {};
+  if (!r.for || r.for === r.by || r.deleted) return;
+  const when = r.when ? new Date(r.when).toLocaleString("he-IL", { timeZone: "Asia/Jerusalem", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+  await send([r.for], "\uD83D\uDD14 " + "\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05DE" + (r.byName || ""), (r.text || "") + (when ? " \u2013 " + when : ""), { kind: "reminder", org: ev.params.org, doc: ev.params.id });
+});
+
 exports.weeklySummary = onSchedule({ schedule: "30 7 * * 0", timeZone: "Asia/Jerusalem" }, async () => {
   const now = Date.now(), week = now - 7 * 86400000;
   const orgs = await db.collection("orgs").get();

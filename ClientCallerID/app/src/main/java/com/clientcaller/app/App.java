@@ -13,6 +13,7 @@ public class App extends Application {
         Triggers.ensure(this);
         ClientCloud.soon(this);
         VoiceWidget.updateAll(this);
-        Geo.syncAll(this);   // place reminders: geofences are dropped by app updates, re-register them
+        Geo.syncAll(this);
+        new Thread(() -> Reminders.rescheduleAll(this)).start();   // place reminders: geofences are dropped by app updates, re-register them
     }
 }

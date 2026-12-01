@@ -114,6 +114,15 @@
             android:exported="false" />
 
         <activity
+            android:name=".RemindersActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:exported="false" />
+
+        <receiver
+            android:name=".Reminders$Receiver"
+            android:exported="false" />
+
+        <activity
             android:name=".MeetingsActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:exported="false" />

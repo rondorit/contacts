@@ -24,6 +24,7 @@ public class FollowupReceiver extends BroadcastReceiver {
             Backup.scheduleReminder(context);
             Daily.schedule(context);
             try { Tasks.rescheduleAll(context); } catch (Exception ignored) { }
+            try { Reminders.rescheduleAll(context); } catch (Exception ignored) { }
             try { Loans.rescheduleAll(context); } catch (Exception ignored) { }
             return;
         }

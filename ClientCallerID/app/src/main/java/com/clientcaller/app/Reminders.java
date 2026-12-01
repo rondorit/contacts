@@ -1,0 +1,276 @@
+package com.clientcaller.app;
+
+import android.app.AlarmManager;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+
+import com.google.android.gms.location.Geofence;
+import com.google.android.gms.location.GeofencingRequest;
+import com.google.android.gms.location.LocationServices;
+import com.google.firebase.firestore.DocumentSnapshot;
+import com.google.firebase.firestore.ListenerRegistration;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.Calendar;
+import java.util.Collections;
+import java.util.Iterator;
+import java.util.Map;
+
+/**
+ * Reminders: the phone's copy (files/reminders.json), synced with orgs/{org}/reminders (mine and the ones I sent),
+ * an alarm for each one due for me (and a geofence for a place), and the notification with \u2713 / snooze.
+ */
+final class Reminders {
+    private Reminders() { }
+
+    static final String ACTION_FIRE = "com.clientcaller.app.REM_FIRE", ACTION_DONE = "com.clientcaller.app.REM_DONE",
+            ACTION_SNOOZE = "com.clientcaller.app.REM_SNOOZE", ACTION_TOMORROW = "com.clientcaller.app.REM_TOMORROW";
+    private static JSONObject cache;
+
+    private static File file(Context c) { return new File(c.getFilesDir(), "reminders.json"); }
+
+    static synchronized JSONObject map(Context c) {
+        if (cache != null) return cache;
+        try {
+            File f = file(c);
+            cache = f.exists() ? new JSONObject(new String(java.nio.file.Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8)) : new JSONObject();
+        } catch (Exception e) {
+            cache = new JSONObject();
+        }
+        return cache;
+    }
+
+    private static synchronized void write(Context c) {
+        try (FileOutputStream o = new FileOutputStream(file(c))) {
+            o.write(map(c).toString().getBytes(StandardCharsets.UTF_8));
+        } catch (Exception ignored) { }
+    }
+
+    static synchronized JSONArray all(Context c) {
+        JSONArray a = new JSONArray();
+        for (Iterator<String> it = map(c).keys(); it.hasNext(); ) {
+            JSONObject r = map(c).optJSONObject(it.next());
+            if (r != null && !r.optBoolean("deleted")) a.put(r);
+        }
+        return a;
+    }
+
+    static synchronized JSONObject get(Context c, String id) { return map(c).optJSONObject(id); }
+
+    private static String me() { return Cloud.user() == null ? "" : Cloud.user().getUid(); }
+
+    private static boolean mine(JSONObject r) {
+        String f = r.optString("for");
+        return f.isEmpty() || f.equals(me());
+    }
+
+    static synchronized void save(Context c, String json) {
+        try { put(c, new JSONObject(json), true); } catch (Exception ignored) { }
+    }
+
+    static synchronized void put(Context c, JSONObject r, boolean push) {
+        try {
+            map(c).put(r.getString("id"), r);
+            write(c);
+            if (push) push(r);
+            schedule(c, r);
+        } catch (Exception ignored) { }
+    }
+
+    static synchronized void remove(Context c, String id) {
+        try {
+            JSONObject r = new JSONObject().put("id", id).put("deleted", true).put("updated", System.currentTimeMillis());
+            JSONObject old = map(c).optJSONObject(id);
+            if (old != null) { r.put("for", old.optString("for")); r.put("by", old.optString("by")); }
+            put(c, r, true);
+        } catch (Exception ignored) { }
+    }
+
+    private static boolean cloud() { return Cloud.user() != null && !Cloud.org().isEmpty(); }
+
+    private static void push(JSONObject r) {
+        if (!cloud()) return;
+        try { Cloud.col("reminders").document(r.getString("id")).set(ProjectsActivity.Store.toMap(r)); } catch (Throwable ignored) { }
+    }
+
+    /** Mine (for me) and the ones I sent: the newer copy wins on each side. */
+    static void listen(final Context c, final java.util.List<ListenerRegistration> regs) {
+        if (!cloud()) return;
+        for (String field : new String[]{"for", "by"}) {
+            regs.add(Cloud.col("reminders").whereEqualTo(field, me()).addSnapshotListener((qs, e) -> {
+                if (qs == null) return;
+                synchronized (Reminders.class) {
+                    for (DocumentSnapshot d : qs.getDocuments()) {
+                        Map<String, Object> data = d.getData();
+                        if (data == null) continue;
+                        JSONObject remote = (JSONObject) JSONObject.wrap(data);
+                        if (remote == null) continue;
+                        JSONObject local = map(c).optJSONObject(d.getId());
+                        long ru = remote.optLong("updated"), lu = local == null ? -1 : local.optLong("updated");
+                        if (ru > lu) {
+                            boolean isNew = local == null;
+                            put(c, remote, false);
+                            // a reminder a team member sent me: tell me now
+                            if (isNew && mine(remote) && !remote.optString("by").equals(me()) && !remote.optBoolean("done") && !remote.optBoolean("deleted"))
+                                show(c, remote, "\uD83D\uDCE8 " + T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05DE") + remote.optString("byName"));
+                        } else if (lu > ru) push(local);
+                    }
+                }
+            }));
+        }
+    }
+
+    // ------------------------------------------------------------------ alarms, places, notifications
+
+    private static PendingIntent alarm(Context c, String id) {
+        Intent i = new Intent(c, Receiver.class).setAction(ACTION_FIRE).putExtra("id", id);
+        return PendingIntent.getBroadcast(c, ("rem" + id).hashCode(), i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    static void schedule(Context c, JSONObject r) {
+        try {
+            String id = r.getString("id");
+            AlarmManager am = c.getSystemService(AlarmManager.class);
+            am.cancel(alarm(c, id));
+            LocationServices.getGeofencingClient(c).removeGeofences(Collections.singletonList("rem_" + id));
+            if (r.optBoolean("deleted") || r.optBoolean("done") || !mine(r)) {
+                c.getSystemService(NotificationManager.class).cancel(nid(id));
+                return;
+            }
+            long at = r.optLong("snooze") > 0 ? r.optLong("snooze") : r.optLong("when");
+            if (at > System.currentTimeMillis()) {
+                if (android.os.Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarm(c, id));
+                else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarm(c, id));
+            }
+            JSONObject p = r.optJSONObject("place");
+            if (p != null && (p.optDouble("lat") != 0 || p.optDouble("lng") != 0) && Geo.fineGranted(c) && Geo.backgroundGranted(c)) {
+                Geofence g = new Geofence.Builder().setRequestId("rem_" + id)
+                        .setCircularRegion(p.optDouble("lat"), p.optDouble("lng"), Math.max(100, p.optInt("r", 200)))
+                        .setExpirationDuration(Geofence.NEVER_EXPIRE).setTransitionTypes(Geofence.GEOFENCE_TRANSITION_ENTER).build();
+                LocationServices.getGeofencingClient(c).addGeofences(new GeofencingRequest.Builder().setInitialTrigger(0).addGeofence(g).build(), Geo.pendingIntent(c));
+            }
+        } catch (SecurityException ignored) {
+        } catch (Exception ignored) { }
+    }
+
+    static void rescheduleAll(Context c) {
+        try {
+            JSONArray a = all(c);
+            for (int i = 0; i < a.length(); i++) schedule(c, a.getJSONObject(i));
+        } catch (Exception ignored) { }
+    }
+
+    private static int nid(String id) { return 600000 + Math.abs(id.hashCode() % 100000); }
+
+    static void show(Context c, JSONObject r, String head) {
+        try {
+            String id = r.getString("id");
+            NotificationManager nm = c.getSystemService(NotificationManager.class);
+            nm.createNotificationChannel(new NotificationChannel("reminders", T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA"), NotificationManager.IMPORTANCE_HIGH));
+            int n = nid(id), flags = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
+            Intent open = new Intent(c, RemindersActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            String sub = (head == null ? "" : head + "\n") + r.optString("notes");
+            Notification.Builder b = new Notification.Builder(c, "reminders")
+                    .setSmallIcon(android.R.drawable.ic_popup_reminder)
+                    .setContentTitle("\uD83D\uDD14 " + r.optString("text"))
+                    .setContentText(sub.trim().isEmpty() ? T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA") : sub.trim())
+                    .setStyle(new Notification.BigTextStyle().bigText(sub.trim().isEmpty() ? T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA") : sub.trim()))
+                    .setContentIntent(PendingIntent.getActivity(c, n, open, flags))
+                    .setAutoCancel(true)
+                    .addAction(new Notification.Action.Builder(null, "\u2713 " + T.t("\u05D1\u05D5\u05E6\u05E2"),
+                            PendingIntent.getBroadcast(c, n + 1, new Intent(c, Receiver.class).setAction(ACTION_DONE).putExtra("id", id), flags)).build())
+                    .addAction(new Notification.Action.Builder(null, "\uD83D\uDCA4 " + T.t("\u05E9\u05E2\u05D4"),
+                            PendingIntent.getBroadcast(c, n + 2, new Intent(c, Receiver.class).setAction(ACTION_SNOOZE).putExtra("id", id), flags)).build())
+                    .addAction(new Notification.Action.Builder(null, "\uD83D\uDCA4 " + T.t("\u05DE\u05D7\u05E8 9:00"),
+                            PendingIntent.getBroadcast(c, n + 3, new Intent(c, Receiver.class).setAction(ACTION_TOMORROW).putExtra("id", id), flags)).build());
+            nm.notify(n, b.build());
+        } catch (Exception ignored) { }
+    }
+
+    /** The next time of a repeating reminder (Hebrew holidays move with the Hebrew calendar). */
+    static long next(JSONObject r) {
+        long now = System.currentTimeMillis(), w = r.optLong("when");
+        String rep = r.optString("repeat");
+        if (w == 0 || rep.isEmpty()) return 0;
+        if ("yearly".equals(rep) && !r.optString("heb").isEmpty()) {
+            JewishDates.Hit h = JewishDates.find(r.optString("heb"), Math.max(now, w) + 86_400_000L);
+            if (h != null) {
+                Calendar k = Calendar.getInstance();
+                k.setTimeInMillis(w);
+                Calendar n = Calendar.getInstance();
+                n.setTimeInMillis(h.day);
+                n.set(Calendar.HOUR_OF_DAY, k.get(Calendar.HOUR_OF_DAY));
+                n.set(Calendar.MINUTE, k.get(Calendar.MINUTE));
+                return n.getTimeInMillis();
+            }
+        }
+        Calendar k = Calendar.getInstance();
+        k.setTimeInMillis(w);
+        for (int guard = 0; guard < 1000 && k.getTimeInMillis() <= now; guard++) {
+            switch (rep) {
+                case "daily": k.add(Calendar.DAY_OF_MONTH, 1); break;
+                case "weekdays":
+                    do { k.add(Calendar.DAY_OF_MONTH, 1); } while (k.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY || k.get(Calendar.DAY_OF_WEEK) == Calendar.SATURDAY);
+                    break;
+                case "weekly": k.add(Calendar.DAY_OF_MONTH, 7); break;
+                case "monthly": k.add(Calendar.MONTH, 1); break;
+                case "yearly": k.add(Calendar.YEAR, 1); break;
+                default: return 0;
+            }
+        }
+        return k.getTimeInMillis();
+    }
+
+    /** From Geo's receiver: arrived at a reminder's place. */
+    static void arrived(Context c, String id) {
+        JSONObject r = get(c, id);
+        if (r == null || r.optBoolean("done") || r.optBoolean("deleted") || !mine(r)) return;
+        JSONObject p = r.optJSONObject("place");
+        show(c, r, "\uD83D\uDCCD " + T.t("\u05D4\u05D2\u05E2\u05EA \u05DC") + (p == null ? "" : p.optString("name")));
+    }
+
+    public static class Receiver extends BroadcastReceiver {
+        @Override
+        public void onReceive(Context c, Intent i) {
+            String id = i.getStringExtra("id");
+            if (id == null) return;
+            JSONObject r = get(c, id);
+            if (r == null) return;
+            try {
+                String a = i.getAction() == null ? "" : i.getAction();
+                c.getSystemService(NotificationManager.class).cancel(nid(id));
+                if (ACTION_FIRE.equals(a)) {
+                    if (!r.optBoolean("done") && !r.optBoolean("deleted") && mine(r)) show(c, r, r.optString("repeat").isEmpty() ? null : "\uD83D\uDD01");
+                    return;
+                }
+                JSONObject x = new JSONObject(r.toString());
+                if (ACTION_DONE.equals(a)) {
+                    long n = next(x);
+                    if (n > 0) { x.put("when", n); x.put("snooze", 0); }
+                    else { x.put("done", true); x.put("doneAt", System.currentTimeMillis()); }
+                } else if (ACTION_SNOOZE.equals(a)) {
+                    x.put("snooze", System.currentTimeMillis() + 3_600_000L);
+                } else if (ACTION_TOMORROW.equals(a)) {
+                    Calendar k = Calendar.getInstance();
+                    k.add(Calendar.DAY_OF_MONTH, 1);
+                    k.set(Calendar.HOUR_OF_DAY, 9);
+                    k.set(Calendar.MINUTE, 0);
+                    k.set(Calendar.SECOND, 0);
+                    x.put("snooze", k.getTimeInMillis());
+                }
+                x.put("updated", System.currentTimeMillis());
+                put(c, x, true);
+            } catch (Exception ignored) { }
+        }
+    }
+}

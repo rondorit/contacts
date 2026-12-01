@@ -61,7 +61,10 @@ final class JewishDates {
     }
 
     /** The first holiday named in the text, on its next date (today included), or null. */
-    static Hit find(String text) {
+    static Hit find(String text) { return find(text, 0); }
+
+    /** As find(text), on or after "from" (ms; 0 = today) \u2013 for yearly repeats. */
+    static Hit find(String text, long from) {
         String s = norm(text);
         // "\u05E0\u05E8 \u05E8\u05D0\u05E9\u05D5\u05DF / \u05E9\u05E0\u05D9 ... \u05E9\u05DC \u05D7\u05E0\u05D5\u05DB\u05D4", "\u05E0\u05E8 3 \u05E9\u05DC \u05D7\u05E0\u05D5\u05DB\u05D4": candle n is lit on the evening of 24 Kislev + n - 1
         Matcher c = Pattern.compile("\u05E0\u05E8\\s+(\\S+)(?:\\s+\u05E9\u05DC)?\\s+\u05D7\u05E0\u05D5\u05DB\u05D4").matcher(s);
@@ -70,22 +73,24 @@ final class JewishDates {
             String w = c.group(1);
             for (int i = 0; i < ORD.length; i++) if (w.equals(ORD[i]) || w.equals("\u05D4" + ORD[i])) n = i + 1;
             try { if (n == 0) n = Integer.parseInt(w); } catch (Exception ignored) { }
-            if (n >= 1 && n <= 8) return hit(KISLEV, 24, n - 1, 17, "", "\u05E0\u05E8 " + ORD[n - 1] + " \u05E9\u05DC \u05D7\u05E0\u05D5\u05DB\u05D4");
+            if (n >= 1 && n <= 8) return hit(KISLEV, 24, n - 1, 17, "", "\u05E0\u05E8 " + ORD[n - 1] + " \u05E9\u05DC \u05D7\u05E0\u05D5\u05DB\u05D4", from);
         }
         for (Object[] d : DAYS) {
             Matcher m = Pattern.compile("\\s(?:[\u05D1\u05DC\u05D5\u05D4]|\u05D1-|\u05DC-)?(?:" + d[0] + ")\\s").matcher(s);
-            if (m.find()) return hit((Integer) d[1], (Integer) d[2], (Integer) d[3], (Integer) d[4], (String) d[5], m.group().trim());
+            if (m.find()) return hit((Integer) d[1], (Integer) d[2], (Integer) d[3], (Integer) d[4], (String) d[5], m.group().trim(), from);
         }
         return null;
     }
 
-    private static Hit hit(int month, int day, int add, int hour, String rule, String label) {
+    private static Hit hit(int month, int day, int add, int hour, String rule, String label, long from) {
         Calendar today = Calendar.getInstance();
+        if (from > 0) today.setTimeInMillis(from);
         today.set(Calendar.HOUR_OF_DAY, 0);
         today.set(Calendar.MINUTE, 0);
         today.set(Calendar.SECOND, 0);
         today.set(Calendar.MILLISECOND, 0);
         HebrewCalendar now = new HebrewCalendar();
+        now.setTimeInMillis(today.getTimeInMillis());
         int year = now.get(HebrewCalendar.EXTENDED_YEAR);
         for (int y = year - 1; y <= year + 2; y++) {
             long t = date(y, month, day, add, rule);

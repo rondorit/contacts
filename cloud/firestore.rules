@@ -108,6 +108,14 @@ service cloud.firestore {
         allow read: if mem(o) && resource.data.by == request.auth.uid;
       }
 
+      // Reminders: mine (for me) and the ones I sent; nobody else sees them.
+      match /reminders/{id} {
+        allow read: if mem(o) && (resource.data.get('for', '') == request.auth.uid || resource.data.get('by', '') == request.auth.uid);
+        allow create: if mem(o) && request.resource.data.by == request.auth.uid;
+        allow update: if mem(o) && (resource.data.get('for', '') == request.auth.uid || resource.data.get('by', '') == request.auth.uid);
+        allow delete: if mem(o) && resource.data.get('by', '') == request.auth.uid;
+      }
+
       // Calendar meetings: the team sees and edits them; the creator or a manager deletes.
       match /meetings/{id} {
         allow read, create, update: if mem(o);
