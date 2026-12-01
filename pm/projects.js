@@ -9,6 +9,7 @@
  *   users()                 team member names (owners)
  *   me                      current user name
  *   tr(s)                   translation (optional; Hebrew is the source)
+ *   market(text, cb)        optional: supplier / purchasing search; cb(supplier, kind) after a contact
  * and pushes data with PM.setProjects(list). PM.render(el) draws into el.
  */
 (function () {
@@ -217,6 +218,7 @@
     var sp = span(p), pr = progress(p), m = money2(p);
     var late = items(p).filter(function (x) { return x.type !== "phase" && isLate(x); }).length;
     var h = '<div class="pm-bar"><button class="pm-btn" data-a="list">→</button><h2>' + esc(p.name || tr("ללא שם")) + "</h2>"
+      + (S.market ? '<button class="pm-btn" data-a="mk" title="' + tr("איש מקצוע / רכש") + '">🔍</button>' : "")
       + '<button class="pm-btn" data-a="edit">✏️</button></div>'
       + '<div class="pm-sub" style="margin:-4px 0 6px">' + (p.client ? "👤 " + esc(p.client) + " · " : "") + "📅 " + short(sp[0]) + " – " + short(sp[1]) + (p.notes ? " · " + esc(p.notes).slice(0, 80) : "") + "</div>"
       + '<div class="pm-stats"><div class="pm-stat"><b>' + pr + '%</b><span>' + tr("ביצוע") + '</span></div>'
@@ -243,6 +245,10 @@
       else if (t.dataset.add) editItem(p, null, t.dataset.add);
       else if (t.dataset.a === "list") { cur = null; draw(); }
       else if (t.dataset.a === "edit") editProject(p);
+      else if (t.dataset.a === "mk") S.market((p.name || "") + " " + (p.notes || ""), function (sup, kind) {
+        p.notes = ((p.notes || "") + "\n🧰 " + (kind === "quote" ? tr("בקשת הצעת מחיר מ") : tr("פנייה ל")) + sup.biz + " (" + sup.phone + ")").trim();
+        save(p); draw();
+      });
     };
   }
 

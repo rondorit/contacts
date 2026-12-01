@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0D1117">
+<link rel="icon" href="icon.svg">
+<title>On IT – ספקים ואנשי מקצוע</title>
+<style>
+  :root { --bg:#0D1117; --surface:#161B22; --surface2:#1C2128; --line:#30363D; --text:#E6EDF3; --muted:#8B949E;
+          --mint:#3FB68B; --blue:#58A6FF; --orange:#D29922; --red:#FF6B6B; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font-family: -apple-system, "Segoe UI", Arial, sans-serif; font-size: 16px; }
+  main { max-width: 720px; margin: 0 auto; padding: 18px 14px 60px; }
+  h1 { font-size: 24px; margin: 4px 0; } h2 { font-size: 18px; margin: 22px 0 8px; }
+  .sub { color: var(--muted); font-size: 14px; line-height: 1.6; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin: 10px 0; }
+  label { display: block; color: var(--muted); font-size: 13px; font-weight: 600; margin: 12px 0 4px; }
+  input, textarea, select { width: 100%; background: var(--surface2); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 10px; font-size: 15px; font-family: inherit; }
+  textarea { min-height: 80px; }
+  .btn { background: var(--mint); color: #0D1117; border: 0; border-radius: 10px; padding: 11px 16px; font-size: 15px; font-weight: 700; cursor: pointer; font-family: inherit; }
+  .btn.ghost { background: var(--surface2); color: var(--text); border: 1px solid var(--line); font-weight: 500; }
+  .btn.small { padding: 7px 11px; font-size: 13.5px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips label { margin: 0; display: flex; gap: 6px; align-items: center; background: var(--surface2); border: 1px solid var(--line); border-radius: 18px; padding: 6px 11px; color: var(--text); font-weight: 400; font-size: 14px; cursor: pointer; }
+  .chips input { width: auto; margin: 0; }
+  .st { display: inline-block; padding: 3px 10px; border-radius: 12px; font-size: 13px; font-weight: 700; }
+  .st.pending { background: #D2992233; color: var(--orange); } .st.approved { background: #3FB68B33; color: var(--mint); } .st.rejected { background: #FF6B6B33; color: var(--red); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .stat { background: var(--surface2); border-radius: 10px; padding: 10px; text-align: center; } .stat b { display: block; font-size: 22px; }
+  #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #000d; color: #fff; padding: 9px 16px; border-radius: 10px; display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🧰 ספקים ואנשי מקצוע ב-On IT</h1>
+  <div class="sub">On IT היא אפליקציה לניהול שירות, משימות ופרויקטים למנהלי מחשוב ותשתיות. כשמשתמש צריך איש מקצוע או רכש, האפליקציה מציעה לו ספקים מתאימים לפי תחום ואזור – ופונה אליכם בוואטסאפ, בטלפון או בבקשת הצעת מחיר.</div>
+  <div id="app"><div class="card">טוען…</div></div>
+</main>
+<div id="toast"></div>
+<script src="pm/market-data.js"></script>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, onAuthStateChanged, signOut }
+  from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, getDocs, serverTimestamp }
+  from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+const app = initializeApp({
+  apiKey: "AIzaSyBnunFF6hnO7QsvzHJSBqHGMpqLbxs5rG8",
+  authDomain: "bekis-e82cd.firebaseapp.com",
+  projectId: "bekis-e82cd",
+  storageBucket: "bekis-e82cd.firebasestorage.app",
+  messagingSenderId: "1065393018022",
+  appId: "1:1065393018022:web:8a128da0a08b5154919067"
+});
+const auth = getAuth(app), db = getFirestore(app);
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const toast = t => { $("toast").textContent = t; $("toast").style.display = "block"; setTimeout(() => $("toast").style.display = "none", 2600); };
+const ST = { pending: "ממתין לאישור", approved: "מאושר – מוצג למשתמשים", rejected: "לא אושר" };
+let me = null, mine = null, isPlatform = false;
+
+async function login() {
+  const p = new GoogleAuthProvider();
+  try { await signInWithPopup(auth, p); }
+  catch (e) { if (String(e.code).includes("popup")) await signInWithRedirect(auth, p); else toast("הכניסה נכשלה: " + e.message); }
+}
+
+onAuthStateChanged(auth, async u => {
+  me = u;
+  if (!u) {
+    $("app").innerHTML = `<div class="card"><b>הצטרפות חינם בשלב ההשקה</b>
+      <div class="sub">נרשמים עם חשבון Google, ממלאים תחומים, אזורי שירות ופרטי קשר. אחרי אישור – אתם מופיעים בחיפוש של משתמשי On IT, ורואים כאן כמה פניות קיבלתם.</div>
+      <div class="row"><button class="btn" id="in">🔑 כניסה / הרשמה עם Google</button></div></div>`;
+    $("in").onclick = login;
+    return;
+  }
+  try { const o = await getDoc(doc(db, "orgs", "beki")); isPlatform = o.exists() && o.data().owner === u.uid; } catch (e) { isPlatform = false; }
+  const d = await getDoc(doc(db, "suppliers", u.uid)).catch(() => null);
+  mine = d && d.exists() ? d.data() : null;
+  draw();
+});
+
+function chips(name, list, sel) {
+  return `<div class="chips">${list.filter(x => x[0] !== "other" || name === "cat").map(x => `<label><input type="checkbox" name="${name}" value="${x[0]}" ${sel.includes(x[0]) ? "checked" : ""}> ${esc(x[1])}</label>`).join("")}</div>`;
+}
+
+async function draw() {
+  const s = mine || { biz: "", contact: me.displayName || "", phone: "", email: me.email || "", site: "", cats: [], areas: [], desc: "", items: "" };
+  let h = "";
+  if (mine) {
+    let leads = [];
+    try { leads = (await getDocs(query(collection(db, "leads"), where("sup", "==", me.uid)))).docs.map(x => x.data()); } catch (e) { }
+    const month = Date.now() - 30 * 86400000;
+    h += `<div class="card"><b>${esc(mine.biz)}</b> <span class="st ${mine.status}">${ST[mine.status] || mine.status}</span>${mine.featured ? ' <span class="st approved">⭐ מומלץ</span>' : ""}
+      <div class="stats" style="margin-top:12px"><div class="stat"><b>${leads.filter(l => l.at > month).length}</b><span class="sub">פניות ב-30 יום</span></div>
+      <div class="stat"><b>${leads.length}</b><span class="sub">פניות סה"כ</span></div>
+      <div class="stat"><b>${leads.filter(l => l.kind === "quote").length}</b><span class="sub">בקשות הצעת מחיר</span></div></div></div>`;
+  }
+  h += `<h2>${mine ? "✏️ עדכון הפרטים" : "📝 הרשמה כספק"}</h2><div class="card">
+    <label>שם העסק *</label><input id="biz" value="${esc(s.biz)}">
+    <label>איש קשר</label><input id="contact" value="${esc(s.contact)}">
+    <label>טלפון / וואטסאפ *</label><input id="phone" type="tel" value="${esc(s.phone)}">
+    <label>מייל לבקשות הצעת מחיר</label><input id="email" type="email" value="${esc(s.email)}">
+    <label>אתר</label><input id="site" value="${esc(s.site)}" placeholder="https://">
+    <label>תחומים *</label>${chips("cat", MKD.CATS, s.cats || [])}
+    <label>אזורי שירות *</label>${chips("area", MKD.AREAS, s.areas || [])}
+    <label>תיאור קצר</label><textarea id="desc" placeholder="במה אתם מתמחים, זמינות, אחריות…">${esc(s.desc)}</textarea>
+    <label>מוצרים / שירותים עיקריים (לחיפוש)</label><textarea id="items" placeholder="למשל: פריסת רשתות, Ubiquiti, מצלמות Hikvision, תיקון מדפסות">${esc(s.items)}</textarea>
+    <label class="chips" style="margin-top:14px"><label><input type="checkbox" id="ok" ${mine ? "checked" : ""}> אני מאשר/ת שהפרטים יוצגו למשתמשי On IT ושפניות יגיעו אליי</label></label>
+    <div class="row"><button class="btn" id="save">${mine ? "שמור" : "שלח לאישור"}</button>
+      ${mine ? `<button class="btn ghost small" id="del">🗑 הסר אותי</button>` : ""}<span style="flex:1"></span>
+      <button class="btn ghost small" id="out">התנתקות (${esc(me.email)})</button></div></div>`;
+  if (isPlatform) h += `<h2>👑 ניהול ספקים</h2><div id="adm" class="sub">טוען…</div>`;
+  $("app").innerHTML = h;
+  $("out").onclick = () => signOut(auth);
+  if ($("del")) $("del").onclick = async () => { if (!confirm("להסיר את הרישום?")) return; await deleteDoc(doc(db, "suppliers", me.uid)); mine = null; draw(); };
+  $("save").onclick = async () => {
+    const v = id => $(id).value.trim(), sel = n => [...document.querySelectorAll(`input[name=${n}]:checked`)].map(x => x.value);
+    const d = { biz: v("biz"), contact: v("contact"), phone: v("phone"), email: v("email"), site: v("site"), cats: sel("cat"), areas: sel("area"),
+      desc: v("desc").slice(0, 600), items: v("items").slice(0, 600), uid: me.uid, updated: Date.now() };
+    if (!d.biz || !/\d{9,}/.test(d.phone.replace(/\D/g, "")) || !d.cats.length || !d.areas.length) { toast("חסר: שם, טלפון, תחום ואזור"); return; }
+    if (!$("ok").checked) { toast("יש לאשר את הצגת הפרטים"); return; }
+    try {
+      if (mine) await updateDoc(doc(db, "suppliers", me.uid), d);
+      else await setDoc(doc(db, "suppliers", me.uid), { ...d, status: "pending", featured: false, plan: "free", created: Date.now() });
+      mine = (await getDoc(doc(db, "suppliers", me.uid))).data();
+      toast(mine.status === "pending" ? "נשלח – נעדכן אחרי האישור" : "נשמר ✓");
+      draw();
+    } catch (e) { toast("נכשל: " + e.code); }
+  };
+  if (isPlatform) admin();
+}
+
+async function admin() {
+  const all = (await getDocs(collection(db, "suppliers"))).docs.map(x => ({ id: x.id, ...x.data() }));
+  let leads = [];
+  try { leads = (await getDocs(collection(db, "leads"))).docs.map(x => x.data()); } catch (e) { }
+  const order = { pending: 0, approved: 1, rejected: 2 };
+  all.sort((a, b) => (order[a.status] - order[b.status]) || String(a.biz).localeCompare(String(b.biz), "he"));
+  $("adm").innerHTML = `<div class="sub">${all.length} ספקים · ${all.filter(s => s.status === "pending").length} ממתינים · ${leads.length} פניות</div>` + all.map(s => `
+    <div class="card"><b>${esc(s.biz)}</b> <span class="st ${s.status}">${ST[s.status] || s.status}</span>${s.featured ? ' <span class="st approved">⭐ מומלץ</span>' : ""}
+      <div class="sub">${esc(s.contact)} · ${esc(s.phone)} · ${esc(s.email)}<br>${(s.cats || []).map(MKD.catName).join(" · ")}<br>📍 ${(s.areas || []).map(MKD.areaName).join(", ")}
+      ${s.desc ? "<br>" + esc(s.desc) : ""}<br>📈 ${leads.filter(l => l.sup === s.id).length} פניות</div>
+      <div class="row">${s.status !== "approved" ? `<button class="btn small" data-a="approved" data-id="${s.id}">✓ אשר</button>` : ""}
+        ${s.status !== "rejected" ? `<button class="btn ghost small" data-a="rejected" data-id="${s.id}">✕ דחה</button>` : ""}
+        <button class="btn ghost small" data-f="${s.featured ? 0 : 1}" data-id="${s.id}">${s.featured ? "הסר ⭐" : "⭐ סמן מומלץ"}</button></div></div>`).join("");
+  $("adm").querySelectorAll("[data-id]").forEach(b => b.onclick = async () => {
+    const ch = b.dataset.a ? { status: b.dataset.a } : { featured: b.dataset.f === "1" };
+    try { await updateDoc(doc(db, "suppliers", b.dataset.id), ch); admin(); } catch (e) { toast("נכשל: " + e.code); }
+  });
+}
+</script>
+</body>
+</html>
