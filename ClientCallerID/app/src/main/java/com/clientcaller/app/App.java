@@ -12,5 +12,6 @@ public class App extends Application {
         Car.apply(this);
         Triggers.ensure(this);
         ClientCloud.soon(this);
+        VoiceWidget.updateAll(this);
     }
 }
