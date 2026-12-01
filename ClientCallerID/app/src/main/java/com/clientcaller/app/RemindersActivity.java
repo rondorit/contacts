@@ -170,10 +170,7 @@ public class RemindersActivity extends Activity {
         @JavascriptInterface public void listen() {
             runOnUiThread(() -> {
                 try {
-                    Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en".equals(T.lang()) ? "en-US" : "ru".equals(T.lang()) ? "ru-RU" : "he-IL")
-                            .putExtra(RecognizerIntent.EXTRA_PROMPT, "\uD83D\uDD14 " + T.t("\u05EA\u05D6\u05DB\u05D9\u05E8 \u05DC\u05D9\u2026"));
+                    Intent i = ListenActivity.intent(RemindersActivity.this, "\uD83D\uDD14 " + T.t("\u05EA\u05D6\u05DB\u05D9\u05E8 \u05DC\u05D9\u2026"));
                     startActivityForResult(i, REQ_VOICE);
                 } catch (Exception e) {
                     js("window.__vo&&__vo(null)");

@@ -237,10 +237,7 @@ public class MeetingsActivity extends Activity {
         @JavascriptInterface public void listen() {
             runOnUiThread(() -> {
                 try {
-                    Intent i = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "en".equals(T.lang()) ? "en-US" : "ru".equals(T.lang()) ? "ru-RU" : "he-IL")
-                            .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, T.t("\u05D0\u05DE\u05D5\u05E8: \u05E2\u05DD \u05DE\u05D9, \u05DE\u05EA\u05D9, \u05D0\u05D9\u05E4\u05D4 \u05D5\u05D1\u05E7\u05E9\u05E8 \u05DC\u05DE\u05D4"));
+                    Intent i = ListenActivity.intent(MeetingsActivity.this, T.t("\u05D0\u05DE\u05D5\u05E8: \u05E2\u05DD \u05DE\u05D9, \u05DE\u05EA\u05D9, \u05D0\u05D9\u05E4\u05D4 \u05D5\u05D1\u05E7\u05E9\u05E8 \u05DC\u05DE\u05D4"));
                     startActivityForResult(i, REQ_VOICE);
                 } catch (Exception e) {
                     toastUi(T.t("\u05D6\u05D9\u05D4\u05D5\u05D9 \u05D3\u05D9\u05D1\u05D5\u05E8 \u05DC\u05D0 \u05D6\u05DE\u05D9\u05DF \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF"));

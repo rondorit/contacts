@@ -488,6 +488,7 @@ public class MainActivity extends Activity {
                     })
                     .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
         }));
+        perms.add(Ui.tile(this, "\u23F1", T.t("\u05D4\u05E9\u05D4\u05D9\u05D9\u05EA \u05DE\u05D9\u05E7\u05E8\u05D5\u05E4\u05D5\u05DF"), ListenActivity.pauseSec(this) + " " + T.t("\u05E9\u05E0\u05D9\u05D5\u05EA"), 0, v -> ListenActivity.choosePause(this, () -> recreate())));
         perms.add(Ui.tile(this, "\uD83D\uDCD6", T.t("\u05DE\u05D3\u05E8\u05D9\u05DA \u05DC\u05DE\u05E9\u05EA\u05DE\u05E9"), "", 0, v -> startActivity(new Intent(this, GuideActivity.class))));
         perms.add(Ui.tile(this, "\uD83D\uDE97", "Android Auto", Car.label(this), "off".equals(Car.mode(this)) ? 0 : ok, v -> Car.choose(this, this::refresh)));
         perms.add(Ui.tile(this, "\uD83C\uDF10", "\u05E9\u05E4\u05D4 / Language", T.NAMES[java.util.Arrays.asList(T.CODES).indexOf(T.lang())], 0, v -> T.choose(this)));

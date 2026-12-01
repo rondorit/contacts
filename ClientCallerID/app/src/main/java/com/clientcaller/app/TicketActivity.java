@@ -966,10 +966,7 @@ public class TicketActivity extends Activity {
 
     private void dictate(EditText target) {
         voiceTarget = target;
-        Intent i = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "he-IL")
-                .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, T.t("\u05D3\u05D1\u05E8 \u05E2\u05DB\u05E9\u05D9\u05D5\u2026"));
+        Intent i = ListenActivity.intent(this, T.t("\u05D3\u05D1\u05E8 \u05E2\u05DB\u05E9\u05D9\u05D5\u2026"));
         try {
             startActivityForResult(i, REQ_VOICE);
         } catch (Exception e) {

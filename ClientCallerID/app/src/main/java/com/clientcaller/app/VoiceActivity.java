@@ -35,10 +35,7 @@ public class VoiceActivity extends Activity {
         if (b != null) return;
         if (!Modules.on(this, Modules.TICKETS)) { Modules.gate(this, Modules.TICKETS); return; }
         try {
-            Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en".equals(T.lang()) ? "en-US" : "ru".equals(T.lang()) ? "ru-RU" : "he-IL")
-                    .putExtra(RecognizerIntent.EXTRA_PROMPT, "\uD83C\uDFAB " + T.t("\u05E7\u05E8\u05D9\u05D0\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA: \u05DE\u05D4 \u05D4\u05EA\u05E7\u05DC\u05D4, \u05D5\u05D0\u05E6\u05DC \u05DE\u05D9"));
+            Intent i = ListenActivity.intent(this, "\uD83C\uDFAB " + T.t("\u05E7\u05E8\u05D9\u05D0\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA: \u05DE\u05D4 \u05D4\u05EA\u05E7\u05DC\u05D4, \u05D5\u05D0\u05E6\u05DC \u05DE\u05D9"));
             startActivityForResult(i, REQ);
         } catch (Exception e) {
             Toast.makeText(this, T.t("\u05D6\u05D9\u05D4\u05D5\u05D9 \u05D3\u05D9\u05D1\u05D5\u05E8 \u05DC\u05D0 \u05D6\u05DE\u05D9\u05DF \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF"), Toast.LENGTH_LONG).show();

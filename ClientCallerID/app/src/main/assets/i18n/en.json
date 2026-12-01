@@ -2060,5 +2060,13 @@
 "הכי קרוב: ": "Nearest: ",
 "פתיחה בקול – לקוח ברירת מחדל": "Open by voice – default client",
 "קריאה, משימה או תזכורת בקול – כשהלקוח לא נמצא:": "Voice ticket, task or reminder – when the client is not found:",
-"אף אחד מהם": "None of them"
+"אף אחד מהם": "None of them",
+"השהיית מיקרופון": "Microphone pause",
+"שניות": "seconds",
+"המיקרופון נסגר אחרי שקט של:": "The microphone closes after a silence of:",
+"סיימתי": "Done",
+"נסגר בעוד ": "Closing in ",
+"מקשיב… סגירה אחרי שקט של ": "Listening… closes after a silence of ",
+" שנ׳": " s",
+" שנ׳ — אפשר להמשיך לדבר": " s — you can keep talking"
 }

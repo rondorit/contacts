@@ -26,6 +26,9 @@ public class FollowupReceiver extends BroadcastReceiver {
             try { Tasks.rescheduleAll(context); } catch (Exception ignored) { }
             try { Reminders.rescheduleAll(context); } catch (Exception ignored) { }
             try { Loans.rescheduleAll(context); } catch (Exception ignored) { }
+            try { VoiceWidget.updateAll(context); } catch (Throwable ignored) { }
+            try { TasksWidget.updateAll(context); } catch (Throwable ignored) { }
+            try { TicketsWidget.updateAll(context); } catch (Throwable ignored) { }
             return;
         }
         if (Tasks.ACTION_REMIND.equals(action) || Tasks.ACTION_DONE.equals(action) || Tasks.ACTION_SNOOZE.equals(action)) {
