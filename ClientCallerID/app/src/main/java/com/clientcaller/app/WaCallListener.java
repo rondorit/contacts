@@ -63,6 +63,7 @@ public class WaCallListener extends NotificationListenerService {
                 String q = Ask.fromWhatsApp(this, n, title);
                 if (q == null) q = Team.fromWhatsApp(this, n, title);
                 if (q == null) q = Outsource.fromWhatsApp(this, n, title);
+                if (q == null) q = MeetingInvites.fromWhatsApp(this, n, title);
                 if (q == null) q = WaTask.fromWhatsApp(this, n, title);
                 if (q == null) q = QuoteApprovals.fromWhatsApp(this, n, title);
                 if (q == null) q = Survey.fromWhatsApp(this, n, title);

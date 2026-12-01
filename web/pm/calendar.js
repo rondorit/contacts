@@ -23,6 +23,11 @@
  *   aiMeeting(req, cb)           optional: AI turns the spoken text into a meeting – cb({title, date, time, duration, place, client, link} | {error})
  *   when(text)                   optional: local date/time parsing – {when: ms, rest}
  *   back()                       optional: leave the module
+ *   people(q)                    optional: clients / phone contacts matching q -> [{name, phone, src}] (WhatsApp invitations)
+ *   phoneOf(name)                optional: the phone of a client by name, or ""
+ *   wa(phone, text)              optional: open WhatsApp with the text (else wa.me in a new tab)
+ * A meeting may carry inv: [{name, phone, st: ""|"sent"|"yes"|"no", at, said, ans}] – WhatsApp invitations and the answers
+ * (the phone app marks "yes" / "no" from the person's WhatsApp reply).
  * and pushes data with CAL.setMeetings(list). CAL.render(el) draws into el.
  */
 (function () {
@@ -137,7 +142,102 @@
       + '<div class="pm-sub">' + (m.place ? "📍 " + esc(m.place) + (m.address && m.address !== m.place ? ", " + esc(m.address) : "") + "<br>" : m.address ? "📍 " + esc(m.address) + "<br>" : "")
       + (m.link ? linkIcon(m.link) + " " + esc(m.link.title) + "<br>" : "")
       + (m.client ? "👤 " + esc(m.client) + " · " : "") + ((m.who || []).length ? "👥 " + esc((m.who || []).map(function (w) { return w.name; }).join(", ")) : "")
-      + (m.guests ? (m.who && m.who.length ? ", " : "👥 ") + esc(m.guests) : "") + "</div></div>";
+      + (m.guests ? (m.who && m.who.length ? ", " : "👥 ") + esc(m.guests) : "") + invSum(m) + "</div></div>";
+  }
+
+  // ------------------------------------------------------------------ WhatsApp invitations
+  var INV_ICON = { "": "▫️", sent: "⏳", yes: "✅", no: "❌" };
+  function invList(m) { return (m.inv || []).filter(function (p) { return p && p.phone; }); }
+  function invSum(m) {
+    var l = invList(m).filter(function (p) { return p.st; });
+    if (!l.length) return "";
+    var y = l.filter(function (p) { return p.st === "yes"; }).length, n = l.filter(function (p) { return p.st === "no"; }).length;
+    return " · 📲 ✅" + y + "/" + l.length + (n ? " ❌" + n : "");
+  }
+  function waNum(ph) {
+    var d = String(ph || "").replace(/[^\d+]/g, "");
+    if (d.charAt(0) === "+") return d.slice(1);
+    if (d.slice(0, 2) === "00") return d.slice(2);
+    if (d.charAt(0) === "0") return "972" + d.slice(1);
+    return d;
+  }
+  function invText(m, p) {
+    var where = [m.place, m.address && m.address !== m.place ? m.address : ""].filter(Boolean).join(", ");
+    return tr("שלום") + " " + p.name + ",\n"
+      + tr("נקבעה פגישה") + ": " + (m.title || tr("פגישה")) + "\n"
+      + "📅 " + dayLabel(m.start) + " " + tr("בשעה") + " " + hm(m.start) + "–" + hm(m.end) + "\n"
+      + (where ? "📍 " + where + "\n" + (m.lat || m.address ? "🧭 " + navUrl(m) + "\n" : "") : "")
+      + "\n" + tr("נא לאשר בתשובה להודעה זו") + ": ✅ " + tr("מאשר") + " / ❌ " + tr("לא מתאים")
+      + (S.me ? "\n" + S.me : "");
+  }
+  function sendInv(m, p) {
+    var text = invText(m, p);
+    if (S.wa) S.wa(p.phone, text);
+    else window.open("https://wa.me/" + waNum(p.phone) + "?text=" + encodeURIComponent(text), "_blank");
+    if (p.st !== "yes" && p.st !== "no") p.st = "sent";
+    p.at = Date.now();
+  }
+  function saveM(m) {
+    m.updated = Date.now();
+    for (var i = 0; i < meetings.length; i++) if (meetings[i].id === m.id) meetings[i] = m;
+    S.save(JSON.parse(JSON.stringify(m)));
+  }
+  /** The invitations of a meeting: send each one in WhatsApp, see and set the answers. */
+  function invites(m) {
+    var ov = sheet("");
+    var paint = function () {
+      var l = invList(m);
+      ov.querySelector(".pm-sh").innerHTML = "<h3>📲 " + tr("הזמנות בוואטסאפ") + '</h3><div class="pm-sub">' + esc(m.title || "") + " · " + dayLabel(m.start) + " " + hm(m.start) + "</div>"
+        + (l.length ? '<div class="pm-list">' + l.map(function (p, i) {
+          return '<div class="r"><div class="pm-chk" style="border:0;font-size:20px">' + INV_ICON[p.st || ""] + '</div><div class="n"><b>' + esc(p.name) + '</b><div class="pm-sub">' + esc(p.phone)
+            + (p.said ? " · 💬 " + esc(p.said) : p.st === "sent" ? " · " + tr("ממתין לתשובה") : "") + "</div></div>"
+            + '<button class="pm-btn' + (p.st ? "" : " pri") + '" data-send="' + i + '">📲 ' + (p.st ? tr("שוב") : tr("שלח")) + "</button>"
+            + '<button class="pm-btn" data-yes="' + i + '" title="' + tr("אישר") + '">✅</button><button class="pm-btn" data-no="' + i + '" title="' + tr("לא מתאים") + '">❌</button></div>';
+        }).join("") + "</div>" : '<div class="pm-empty">' + tr("אין אנשי קשר עם טלפון. הוסף בעריכת הפגישה.") + "</div>")
+        + '<div class="pm-sub" style="margin-top:8px">' + tr("כל לחיצה פותחת את הוואטסאפ עם ההודעה מוכנה – לוחצים שליחה וחוזרים לכאן. תשובה כמו \"מאשר\" או 👍 מסומנת כאן לבד.") + "</div>"
+        + '<div class="pm-acts"><button class="pm-btn" data-c="1">' + tr("סגור") + "</button></div>";
+    };
+    paint();
+    ov.onclick = function (e) {
+      if (e.target === ov || e.target.closest("[data-c]")) { close(ov); draw(); return; }
+      var b = e.target.closest("[data-send],[data-yes],[data-no]");
+      if (!b) return;
+      var l = invList(m), p;
+      if (b.dataset.send != null) { p = l[+b.dataset.send]; if (p) sendInv(m, p); }
+      else if (b.dataset.yes != null) { p = l[+b.dataset.yes]; if (p) { p.st = p.st === "yes" ? "sent" : "yes"; p.ans = Date.now(); p.said = p.st === "yes" ? tr("סומן ידנית") : ""; } }
+      else { p = l[+b.dataset.no]; if (p) { p.st = p.st === "no" ? "sent" : "no"; p.ans = Date.now(); p.said = p.st === "no" ? tr("סומן ידנית") : ""; } }
+      saveM(m); paint();
+    };
+  }
+  /** The time or the place changed (the invitations go out again). */
+  function changed(a, b) { return a.start !== b.start || a.end !== b.end || (a.place || "") !== (b.place || "") || (a.address || "") !== (b.address || ""); }
+  /** Choose a person to invite: search the clients and phone contacts, or type a name and number. */
+  function pickPerson(cb) {
+    var ov = sheet("<h3>👤 " + tr("הוסף משתתף להזמנה") + "</h3>"
+      + (S.people ? '<input id="pq" placeholder="' + tr("חיפוש: שם או טלפון") + '"><div id="pl" class="pm-list" style="max-height:40vh;overflow:auto"></div>' : "")
+      + '<div class="pm-sub" style="margin-top:8px">' + tr("או ידנית") + ':</div><div class="pm-two"><div><input id="pn" placeholder="' + tr("שם") + '"></div><div><input id="pp" type="tel" placeholder="' + tr("טלפון") + '"></div></div>'
+      + '<div class="pm-acts"><button class="pm-btn pri" data-add="1">＋ ' + tr("הוסף") + '</button><button class="pm-btn" data-c="1">' + tr("ביטול") + "</button></div>");
+    var found = [];
+    var q = $("#pq", ov);
+    if (q) {
+      setTimeout(function () { q.focus(); }, 50);
+      q.oninput = function () {
+        try { found = q.value.trim().length >= 2 ? S.people(q.value.trim()) || [] : []; } catch (e) { found = []; }
+        $("#pl", ov).innerHTML = found.map(function (p, i) {
+          return '<div class="r" data-p="' + i + '"><div class="n"><b>' + (p.src === "client" ? "👤 " : "📇 ") + esc(p.name) + '</b><div class="pm-sub">' + esc(p.phone) + "</div></div></div>";
+        }).join("");
+      };
+    }
+    ov.onclick = function (e) {
+      if (e.target === ov || e.target.closest("[data-c]")) { close(ov); return; }
+      var r = e.target.closest("[data-p]");
+      if (r) { var p = found[+r.dataset.p]; close(ov); cb({ name: p.name, phone: p.phone }); return; }
+      if (e.target.closest("[data-add]")) {
+        var n = $("#pn", ov).value.trim(), ph = $("#pp", ov).value.trim();
+        if (!ph) { $("#pp", ov).focus(); return; }
+        close(ov); cb({ name: n || ph, phone: ph });
+      }
+    };
   }
 
   function agenda(body, onlyDay) {
@@ -429,14 +529,17 @@
       + (m.place || m.address ? "📍 " + esc(m.place || "") + (m.address && m.address !== m.place ? (m.place ? ", " : "") + esc(m.address) : "") + "<br>" : "")
       + (m.client ? "👤 " + esc(m.client) + "<br>" : "")
       + ((m.who || []).length || m.guests ? "👥 " + esc((m.who || []).map(function (w) { return w.name; }).concat(m.guests ? [m.guests] : []).join(", ")) + "<br>" : "")
+      + (invList(m).length ? "📲 " + invList(m).map(function (p) { return INV_ICON[p.st || ""] + " " + esc(p.name); }).join(" · ") + "<br>" : "")
       + (m.link ? linkIcon(m.link) + ' <a href="#" data-tk="1">' + esc(m.link.title) + "</a><br>" : "")
       + (m.notes ? "📝 " + esc(m.notes).replace(/\n/g, "<br>") : "") + "</div>"
       + '<div class="pm-acts" style="flex-wrap:wrap">' + (m.place || m.address ? '<a class="pm-btn" href="' + esc(navUrl(m)) + '" target="_blank" rel="noopener" style="text-decoration:none;text-align:center">🧭 ' + tr("ניווט") + "</a>" : "")
       + (m.phone ? '<a class="pm-btn" href="tel:' + esc(m.phone) + '" style="text-decoration:none;text-align:center">📞 ' + tr("חייג למקום") + "</a>" : "")
+      + '<button class="pm-btn" data-inv="1">📲 ' + tr("הזמנות בוואטסאפ") + "</button>"
       + '<button class="pm-btn pri" data-e="1">✏️ ' + tr("עריכה") + '</button><button class="pm-btn" data-c="1">' + tr("סגור") + "</button></div>";
     var ov = sheet(h);
     ov.onclick = function (e) {
       if (e.target === ov || e.target.closest("[data-c]")) close(ov);
+      else if (e.target.closest("[data-inv]")) { close(ov); if (invList(m).length) invites(m); else edit(m); }
       else if (e.target.closest("[data-e]")) { close(ov); edit(m); }
       else if (e.target.closest("[data-tk]")) { e.preventDefault(); close(ov); S.openLink(m.link); }
     };
@@ -448,6 +551,7 @@
       var base = day != null ? day + 10 * 60 * MIN : Math.ceil((Date.now() + 30 * MIN) / (30 * MIN)) * 30 * MIN;
       m = { id: uid(), title: "", start: base, end: base + 60 * MIN, place: "", address: "", lat: 0, lng: 0, phone: "", client: "", who: [], guests: "", notes: "", remind: 30 };
     }
+    var m0 = { start: m.start, end: m.end, place: m.place, address: m.address };
     var cl = [], us = [];
     try { cl = S.clients() || []; } catch (e) { }
     try { us = S.users() || []; } catch (e) { }
@@ -474,12 +578,37 @@
       + (us.length ? "<label>" + tr("משתתפים מהצוות") + '</label><div class="pm-deps">' + us.map(function (u) {
         return '<label><input type="checkbox" value="' + esc(u.id) + '" data-n="' + esc(u.name) + '"' + (mine.indexOf(u.id) >= 0 ? " checked" : "") + "> " + esc(u.name) + "</label>"; }).join("") + "</div>" : "")
       + "<label>" + tr("משתתפים נוספים") + '</label><input id="mg" value="' + esc(m.guests) + '" placeholder="' + tr("שמות, טלפונים") + '">'
+      + "<label>📲 " + tr("הזמנה ואישור בוואטסאפ") + '</label><div id="minv"></div><button class="pm-btn" data-ia="1" style="width:100%;margin-top:4px">＋ ' + tr("איש קשר להזמנה") + "</button>"
       + "<label>" + tr("הערות") + '</label><textarea id="mn" rows="3">' + esc(m.notes) + "</textarea>"
       + '<div class="pm-acts"><button class="pm-btn pri" data-s="1">' + tr("שמור") + '</button><button class="pm-btn" data-c="1">' + tr("ביטול") + "</button>"
       + (isNew ? "" : '<button class="pm-btn dang" data-del="1">🗑</button>') + "</div>";
     var ov = sheet(h);
     if (isNew) setTimeout(function () { $("#mt", ov).focus(); }, 50);
     var picked = { lat: m.lat, lng: m.lng, phone: m.phone }, link = m.link || null;
+    var inv = (m.inv || []).map(function (p) { return JSON.parse(JSON.stringify(p)); });
+    var drawInv = function () {
+      $("#minv", ov).innerHTML = inv.map(function (p, i) {
+        return '<div class="pm-bar" style="margin:4px 0 0"><span style="flex:1">' + INV_ICON[p.st || ""] + " " + esc(p.name) + ' <span class="pm-sub">' + esc(p.phone) + "</span></span>"
+          + '<button class="pm-btn dang" data-ix="' + i + '">✕</button></div>';
+      }).join("");
+    };
+    var addInv = function (p) {
+      if (!p || !p.phone) return;
+      var k = waNum(p.phone);
+      if (inv.some(function (x) { return waNum(x.phone) === k; })) return;
+      inv.push({ name: p.name, phone: p.phone, st: "", at: 0, said: "", ans: 0 });
+      drawInv();
+    };
+    drawInv();
+    // the meeting's client goes on the list by itself (it can be removed)
+    var clientToInv = function () {
+      var c = $("#mc", ov).value.trim();
+      if (!c || !S.phoneOf || inv.some(function (x) { return x.name === c; })) return;
+      var ph = ""; try { ph = S.phoneOf(c) || ""; } catch (e) { }
+      if (ph) addInv({ name: c, phone: ph });
+    };
+    $("#mc", ov).addEventListener("change", clientToInv);
+    if (isNew) setTimeout(clientToInv, 0);
     var drawLink = function () {
       $("#mlk", ov).innerHTML = link ? '<span style="flex:1">' + linkIcon(link) + " " + esc(link.title) + '</span><button class="pm-btn dang" data-ul="1">✕</button>'
         : '<button class="pm-btn" data-lk="1" style="flex:1">🔗 ' + tr("קשר לקריאה / משימה / פרויקט") + "</button>";
@@ -506,6 +635,7 @@
       if (link) m.link = { kind: link.kind, id: link.id || "", lid: link.lid || "", cid: link.cid || "", title: link.title }; else delete m.link;
       m.who = [];
       ov.querySelectorAll(".pm-deps input:checked").forEach(function (c) { m.who.push({ id: c.value, name: c.dataset.n }); });
+      m.inv = inv;
     };
     ov.onclick = function (e) {
       if (e.target === ov || e.target.closest("[data-c]")) { close(ov); return; }
@@ -514,6 +644,9 @@
         return;
       }
       if (e.target.closest("[data-ul]")) { link = null; drawLink(); return; }
+      if (e.target.closest("[data-ia]")) { pickPerson(addInv); return; }
+      var ix = e.target.closest("[data-ix]");
+      if (ix) { inv.splice(+ix.dataset.ix, 1); drawInv(); return; }
       if (e.target.closest("[data-lk]")) {
         linkPicker(function (x) {
           link = x; drawLink();
@@ -557,6 +690,12 @@
       if (isNew) meetings.push(m);
       S.save(JSON.parse(JSON.stringify(m)));
       close(ov); draw();
+      // invitations not sent yet (or the time / place changed): send them in WhatsApp
+      if (invList(m).some(function (p) { return !p.st; }) || (!isNew && changed(m0, m) && invList(m).some(function (p) { return p.st; }))) {
+        if (!isNew && changed(m0, m)) invList(m).forEach(function (p) { if (p.st) { p.st = ""; p.said = ""; } });
+        invites(m);
+        return;
+      }
       // a meeting at a café / restaurant... without a chosen place: offer places nearby right away
       if (isNew && !m.lat && !m.address && typeOf(m.title + " " + m.notes + " " + m.place)) {
         finder(m, function (v) {

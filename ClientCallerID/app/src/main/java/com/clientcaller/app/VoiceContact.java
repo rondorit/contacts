@@ -265,7 +265,7 @@ final class VoiceContact {
     }
 
     /** Clients (Excel) and phone contacts by name; the client list wins on the same name. */
-    private static Map<String, Hit> people(Context c) {
+    static Map<String, Hit> people(Context c) {
         Map<String, Hit> people = new LinkedHashMap<>();
         ClientStore st = Data.get(c);
         for (int r = 0; r < st.rows.size(); r++) {

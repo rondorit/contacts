@@ -397,7 +397,12 @@ public class TicketActivity extends Activity {
 
         ScrollView sv = new ScrollView(this);
         sv.addView(Ui.wrapCard(this, box));
-        setContentView(sv);
+        sv.setClipToPadding(false);
+        sv.setPadding(0, 0, 0, dp(86));   // room for the floating bar
+        android.widget.FrameLayout frame = new android.widget.FrameLayout(this);
+        frame.addView(sv, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        frame.addView(floatingBar(), new android.widget.FrameLayout.LayoutParams(-1, -2, android.view.Gravity.BOTTOM));
+        setContentView(frame);
         // A new ticket that came with text (WhatsApp, share, voice): detect right away.
         if (t.id > 0) learnedKey = t.category + "|" + t.provider;
         if (!ticketText().trim().isEmpty()) sugTv.post(classifyRun);
@@ -409,6 +414,48 @@ public class TicketActivity extends Activity {
             getIntent().removeExtra(EXTRA_SUMMARY);
             sendClientSummary();
         }
+    }
+
+    /** Floating bar at the bottom of the ticket: \u2705 close the ticket / \uD83D\uDCBE save, always in reach. */
+    private View floatingBar() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        bar.setPadding(dp(14), dp(10), dp(14), dp(14));
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP, new int[]{Theme.CANVAS, Theme.CANVAS, 0x00000000});
+        bar.setBackground(bg);
+        bar.addView(floatBtn("\u2705 " + T.t("\u05E1\u05D2\u05D5\u05E8 \u05E7\u05E8\u05D9\u05D0\u05D4"), Theme.MINT, Theme.ON_MINT, v -> closeTicket()),
+                new LinearLayout.LayoutParams(0, dp(54), 1.3f));
+        View gap = new View(this);
+        bar.addView(gap, new LinearLayout.LayoutParams(dp(10), 1));
+        bar.addView(floatBtn("\uD83D\uDCBE " + T.t("\u05E9\u05DE\u05D5\u05E8"), Theme.SURFACE_RAISED, Theme.TEXT_PRIMARY, v -> save()),
+                new LinearLayout.LayoutParams(0, dp(54), 1f));
+        return bar;
+    }
+
+    private TextView floatBtn(String label, int bgc, int fg, View.OnClickListener l) {
+        TextView b = new TextView(this);
+        b.setText(label);
+        b.setTextColor(fg);
+        b.setTextSize(17);
+        b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setGravity(android.view.Gravity.CENTER);
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+        g.setColor(bgc);
+        g.setCornerRadius(dp(Theme.R_BUTTON));
+        g.setStroke(dp(1), Theme.HAIRLINE);
+        b.setBackground(g);
+        b.setElevation(dp(6));
+        b.setOnClickListener(l);
+        return b;
+    }
+
+    /** \u2705 from the floating bar: status Closed and save (then the usual "send a summary?" question). */
+    private void closeTicket() {
+        int i = java.util.Arrays.asList(TicketDb.STATUSES).indexOf("Closed");
+        if (i >= 0) sStatus.setSelection(i);
+        save();
     }
 
     private void readForm() {

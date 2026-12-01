@@ -73,6 +73,7 @@ public class MeetingsActivity extends Activity {
                 + "locate:function(cb){window.__loc=cb;App.locate()},geocode:function(a,cb){window.__geo=cb;App.geocode(a)},"
                 + (Sync.on() ? "places:function(r,cb){window.__pl=cb;App.places(JSON.stringify(r))}," : "")
                 + (Sync.on() && Modules.on(this, Modules.AI) ? "aiVenue:function(r,cb){window.__ai=cb;App.aiVenue(JSON.stringify(r))},aiAuto:function(){return App.aiAuto()}," : "")
+                + "people:function(q){return JSON.parse(App.people(q))},phoneOf:function(n){return App.phoneOf(n)},wa:function(p,t){App.wa(p,t)},"
                 + "x:0});"
                 + "CAL.setMeetings(JSON.parse(App.all()));CAL.render(document.getElementById('m'));"
                 + (getIntent().hasExtra("pre") ? "CAL.newMeeting(" + getIntent().getStringExtra("pre") + ");" : "")
@@ -209,6 +210,58 @@ public class MeetingsActivity extends Activity {
                     startActivity(new Intent(MeetingsActivity.this, ProjectsActivity.class).putExtra("id", l.optString("id")));
                 }
             } catch (Exception ignored) { }
+        }
+
+        /** Clients (Excel) and phone contacts matching the text (name or number): [{name, phone, src}]. */
+        @JavascriptInterface public String people(String q) {
+            JSONArray a = new JSONArray();
+            try {
+                String nq = VoiceContact.norm(q), dq = q == null ? "" : q.replaceAll("[^0-9]", "");
+                if (nq.isEmpty()) return "[]";
+                ClientStore st = Data.get(MeetingsActivity.this);
+                java.util.Set<String> excel = new java.util.HashSet<>();
+                for (int r = 0; r < st.rows.size(); r++) { String n = st.name(r); if (n != null) excel.add(n.trim()); }
+                java.util.List<VoiceContact.Hit> first = new java.util.ArrayList<>(), rest = new java.util.ArrayList<>();
+                for (VoiceContact.Hit h : VoiceContact.people(MeetingsActivity.this).values()) {
+                    if (h.phone.isEmpty()) continue;
+                    String nn = VoiceContact.norm(h.name);
+                    boolean hit = nn.contains(nq) || (dq.length() >= 3 && h.phone.replaceAll("[^0-9]", "").contains(dq));
+                    if (!hit) continue;
+                    (nn.startsWith(nq) ? first : rest).add(h);
+                }
+                first.addAll(rest);
+                for (int i = 0; i < first.size() && i < 30; i++) {
+                    VoiceContact.Hit h = first.get(i);
+                    a.put(new JSONObject().put("name", h.name).put("phone", h.phone).put("src", excel.contains(h.name) ? "client" : "contact"));
+                }
+            } catch (Exception ignored) { }
+            return a.toString();
+        }
+
+        /** The phone of a client (by the name in the meeting), or "". */
+        @JavascriptInterface public String phoneOf(String name) {
+            try {
+                if (name == null || name.trim().isEmpty()) return "";
+                ClientStore st = Data.get(MeetingsActivity.this);
+                int r = CallPopup.findClientRow(MeetingsActivity.this, name.trim());
+                if (r >= 0 && r < st.rows.size()) { String p = st.firstPhone(r); if (p != null && !p.isEmpty()) return p; }
+                VoiceContact.Hit h = VoiceContact.people(MeetingsActivity.this).get(name.trim());
+                return h == null ? "" : h.phone;
+            } catch (Exception e) {
+                return "";
+            }
+        }
+
+        /** Opens WhatsApp to the number with the text ready to send. */
+        @JavascriptInterface public void wa(String phone, String text) {
+            runOnUiThread(() -> {
+                try {
+                    startActivity(WaApp.view(Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(phone) + "?text=" + Uri.encode(text)))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                } catch (Exception e) {
+                    toastUi(T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0 \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF"));
+                }
+            });
         }
 
         @JavascriptInterface public String myPlaces() {
