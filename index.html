@@ -281,7 +281,7 @@ function listen() {
       .then(r => r.json()).then(j => { const a = j.address || {};
         cb([a.road ? a.road + (a.house_number ? " " + a.house_number : "") : "", a.city || a.town || a.village || a.suburb || ""].filter(Boolean).join(", ") || (j.display_name || "").split(",").slice(0, 3).join(",")); })
       .catch(() => cb("")),
-    places: (r, cb) => serverAsk({ kind: "places", text: r.text, type: r.type, lat: r.lat, lng: r.lng, radius: r.radius, lang: r.lang || "he" }, x => cb(x.error ? x : { places: x.places || [], source: x.source || "" })),
+    places: (r, cb) => serverAsk({ kind: "places", text: r.text, type: r.type, lat: r.lat, lng: r.lng, radius: r.radius, lang: r.lang || "he", q: r.q || "", osm: r.osm || "" }, x => cb(x.error ? x : { places: x.places || [], source: x.source || "" })),
     aiVenue: modOn("ai") ? (r, cb) => serverAsk({ kind: "venue", text: r.text, type: r.type, area: r.area, cands: r.cands, lang: r.lang || "he" }, x => cb(x.error ? x : { picks: x.picks || [] })) : undefined,
     aiAuto: () => mkAuto() === "ai",
     listen: (window.SpeechRecognition || window.webkitSpeechRecognition) ? cb => {
