@@ -406,6 +406,8 @@ public class MeetingsActivity extends Activity {
                 m.put("lng", r.optDouble("lng"));
                 m.put("radius", r.optInt("radius"));
                 m.put("lang", T.lang());
+                if (!r.optString("q").isEmpty()) m.put("q", r.optString("q"));
+                if (!r.optString("osm").isEmpty()) m.put("osm", r.optString("osm"));
                 m.put("by", Cloud.user().getUid());
                 m.put("at", System.currentTimeMillis());
                 Cloud.col("aiReq").add(m).addOnSuccessListener(ref -> {

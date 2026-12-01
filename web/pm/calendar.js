@@ -32,8 +32,34 @@
     ["hotel", "🏨 מלון / לובי", "tourism", "hotel", "מלון,לובי,hotel"],
     ["cowork", "💼 חלל עבודה / חדר ישיבות", "amenity", "coworking_space|conference_centre", "חלל עבודה,קו-וורקינג,cowork,חדר ישיבות,חדר פגישות"],
     ["parking", "🅿️ חניון", "amenity", "parking", "חניה,חניון,parking"],
-    ["fuel", "⛽ תחנת דלק", "amenity", "fuel", "דלק,תדלוק,fuel"]
+    ["fuel", "⛽ תחנת דלק", "amenity", "fuel", "דלק,תדלוק,fuel"],
+    ["bakery", "🥐 מאפייה", "shop", "bakery|pastry", "מאפייה,מאפה,לחם,bakery"],
+    ["icecream", "🍦 גלידריה", "amenity", "ice_cream", "גלידה,גלידריה,ice cream"],
+    ["pizza", "🍕 פיצה", "amenity", "restaurant|fast_food", "פיצה,פיצריה,pizza", '["cuisine"~"pizza"]', "פיצריה"],
+    ["kosher", "✡️ מסעדה כשרה", "amenity", "restaurant|fast_food|cafe", "כשר,כשרה,kosher", '["diet:kosher"~"yes|only"]', "מסעדה כשרה"],
+    ["computers", "💻 מחשבים ואלקטרוניקה", "shop", "computer|electronics|mobile_phone", "חנות מחשבים,אלקטרוניקה,סלולר,computer shop", "", "חנות מחשבים"],
+    ["hardware", "🔩 חומרי בניין / כלי עבודה", "shop", "hardware|doityourself|trade", "חומרי בניין,כלי עבודה,ברגים,hardware", "", "חנות כלי עבודה"],
+    ["supermarket", "🛒 סופרמרקט", "shop", "supermarket|convenience", "סופר,סופרמרקט,מכולת,supermarket"],
+    ["pharmacy", "💊 בית מרקחת", "amenity", "pharmacy", "בית מרקחת,פארם,תרופות,pharmacy"],
+    ["clinic", "🏥 מרפאה / בית חולים", "amenity", "clinic|hospital|doctors", "מרפאה,בית חולים,רופא,קופת חולים,clinic,hospital"],
+    ["bank", "🏦 בנק", "amenity", "bank", "בנק,bank"],
+    ["atm", "🏧 כספומט", "amenity", "atm", "כספומט,atm"],
+    ["post", "📮 דואר", "amenity", "post_office", "דואר,סניף דואר,post office"],
+    ["townhall", "🏛️ עירייה / מועצה", "amenity", "townhall", "עירייה,מועצה,townhall,municipality"],
+    ["school", "🏫 בית ספר", "amenity", "school|college", "בית ספר,תיכון,school"],
+    ["park", "🌳 פארק", "leisure", "park|garden", "פארק,גן,park"],
+    ["station", "🚉 תחנת רכבת", "railway", "station|halt", "רכבת,תחנת רכבת,train station"],
+    ["charging", "🔌 עמדת טעינה לרכב", "amenity", "charging_station", "טעינה,עמדת טעינה,charging"],
+    ["synagogue", "🕍 בית כנסת", "amenity", "place_of_worship", "בית כנסת,synagogue", '["religion"="jewish"]', "בית כנסת"],
+    ["free", "✍️ אחר – חיפוש חופשי…", "", "", ""]
   ];
+  // the words the place search sends to Google for a type (the label without its icon, unless given)
+  function gQuery(t, free) { return t[0] === "free" ? free : t[6] || String(t[1]).replace(/^\S+\s/, "").replace(/…$/, ""); }
+  // the OpenStreetMap filter for a type; free text = a name search
+  function oFilter(t, free) {
+    if (t[0] === "free") return '["name"~"' + String(free || "").replace(/["\\\[\]{}()|^$*+?.~;]/g, " ").replace(/\s+/g, " ").trim().slice(0, 40) + '",i]';
+    return '["' + t[2] + '"~"^(' + t[3] + ')$"]' + (t[5] || "");
+  }
   var RADII = [500, 1000, 3000, 10000, 20000];
 
   function tr(s) { return S && S.tr ? S.tr(s) : s; }
@@ -52,7 +78,7 @@
   }
   function typeOf(text) {
     var t = String(text || "").toLowerCase(), best = "", n = 0;
-    TYPES.forEach(function (x) { var h = 0; x[4].split(",").forEach(function (w) { if (w && t.indexOf(w) >= 0) h++; }); if (h > n) { n = h; best = x[0]; } });
+    TYPES.forEach(function (x) { var h = 0; if (!x[4]) return; x[4].split(",").forEach(function (w) { if (w && t.indexOf(w) >= 0) h++; }); if (h > n) { n = h; best = x[0]; } });
     return best;
   }
   function typeName(k) { for (var i = 0; i < TYPES.length; i++) if (TYPES[i][0] === k) return tr(TYPES[i][1]); return k; }
@@ -431,6 +457,7 @@
     var h = "<h3>🔍 " + tr("מקום לפגישה") + "</h3>"
       + (auto ? '<div class="pm-sub" style="color:var(--pm-o);font-weight:700;margin-bottom:6px">💡 ' + tr("נראה שהפגישה ב") + typeName(type) + tr(" – הנה מקומות בסביבה.") + "</div>" : "")
       + "<label>" + tr("סוג מקום") + '</label><select id="ft">' + TYPES.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === type ? " selected" : "") + ">" + tr(x[1]) + "</option>"; }).join("") + "</select>"
+      + '<input id="fq" placeholder="' + tr("מה מחפשים? (למשל: קופי בר, חומוס, צלם)") + '" style="margin-top:6px;display:none">'
       + "<label>" + tr("סביב") + '</label><select id="fc">'
       + (hasMeet ? '<option value="meet" selected>📅 ' + tr("מיקום הפגישה") + ": " + esc(m.place || m.address || "") + "</option>" : "")
       + (m.address && !hasMeet ? '<option value="addr" selected>📅 ' + tr("מיקום הפגישה") + ": " + esc(m.address) + "</option>" : "")
@@ -493,11 +520,15 @@
       }).join("");
     };
     var src = "", srcName = "";
+    var freeText = function () { var f = $("#fq", ov); return f ? f.value.trim() : ""; };
     var search = function (then) {
       setCenter(function () {
         fl.innerHTML = '<div class="pm-sub">' + tr("מחפש מקומות…") + "</div>";
         if (S.places && src !== "osm") {
-          S.places({ text: (m.title + " " + m.notes).trim().slice(0, 300), type: type, lat: center[0], lng: center[1], radius: radius, lang: S.lang || "he" }, function (r) {
+          var tt = TYPES.filter(function (x) { return x[0] === type; })[0];
+          if (type === "free" && !freeText()) { fl.innerHTML = '<div class="pm-sub">' + tr("כתוב מה מחפשים") + "</div>"; return; }
+          S.places({ text: (m.title + " " + m.notes).trim().slice(0, 300), type: type, lat: center[0], lng: center[1], radius: radius, lang: S.lang || "he",
+            q: gQuery(tt, freeText()), osm: oFilter(tt, freeText()) }, function (r) {
             if (!r || r.error) { src = "osm"; osm(then); return; }   // the server failed -> OpenStreetMap from here
             srcName = r.source === "osm" ? "OpenStreetMap" : "Google Maps";
             list = (r.places || []).map(function (v) { v.d = dist(center[0], center[1], v.lat, v.lng); return v; }).filter(function (v) { return v.d <= radius * 1.15; });
@@ -513,7 +544,8 @@
     var osm = function (then) {
       (function () {
         var t = TYPES.filter(function (x) { return x[0] === type; })[0];
-        var q = '[out:json][timeout:20];nwr["' + t[2] + '"~"^(' + t[3] + ')$"]["name"](around:' + radius + "," + center[0] + "," + center[1] + ");out center 120;";
+        if (type === "free" && !freeText()) { fl.innerHTML = '<div class="pm-sub">' + tr("כתוב מה מחפשים") + "</div>"; return; }
+        var q = "[out:json][timeout:20];nwr" + oFilter(t, freeText()) + '["name"](around:' + radius + "," + center[0] + "," + center[1] + ");out center 120;";
         overpass(q)
           .then(function (j) {
             list = (j.elements || []).map(function (e) {
@@ -562,7 +594,13 @@
         });
       }
     };
-    $("#ft", ov).onchange = function () { type = this.value; if (center) search(); };
+    $("#ft", ov).onchange = function () {
+      type = this.value;
+      $("#fq", ov).style.display = type === "free" ? "" : "none";
+      if (type === "free") { $("#fq", ov).focus(); return; }
+      if (center) search();
+    };
+    $("#fq", ov).onkeydown = function (e) { if (e.key === "Enter") { src = ""; widened = false; search(); } };
     if (auto) search(S.aiVenue && S.aiAuto && S.aiAuto() ? ai : null);
   }
 

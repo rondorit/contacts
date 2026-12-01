@@ -229,7 +229,10 @@ const OSM_TYPES = { cafe: ["amenity", "cafe"], restaurant: ["amenity", "restaura
   cowork: ["amenity", "coworking_space|conference_centre"], parking: ["amenity", "parking"], fuel: ["amenity", "fuel"] };
 async function osmPlaces(ref, d, lat, lng, radius) {
   const t = OSM_TYPES[d.type] || OSM_TYPES.cafe, lang = ["he", "en", "ru"].includes(d.lang) ? d.lang : "he";
-  const q = `[out:json][timeout:20];nwr["${t[0]}"~"^(${t[1]})$"]["name"](around:${radius},${lat},${lng});out center 120;`;
+  // the app sends its own filter for the newer types / free text; only simple tag filters are accepted
+  const okFilter = typeof d.osm === "string" && /^(\["[a-z_:]+"(?:~|=)"[^"\\\[\]]{1,80}"(?:,i)?\])+$/.test(d.osm);
+  const filter = okFilter ? d.osm : `["${t[0]}"~"^(${t[1]})$"]`;
+  const q = `[out:json][timeout:20];nwr${filter}["name"](around:${radius},${lat},${lng});out center 120;`;
   for (const u of ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter"]) {
     try {
       const r = await fetch(u, { method: "POST", body: "data=" + encodeURIComponent(q),
@@ -268,7 +271,7 @@ async function googlePlaces(ref, d, org) {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key,
         "X-Goog-FieldMask": "places.displayName,places.formattedAddress,places.location,places.rating,places.userRatingCount,places.nationalPhoneNumber,places.websiteUri,places.currentOpeningHours.openNow,places.googleMapsUri" },
-      body: JSON.stringify({ textQuery: PLACE_WORDS[d.type] || String(d.type || "בית קפה"), languageCode: ["he", "en", "ru"].includes(d.lang) ? d.lang : "he", regionCode: "IL", maxResultCount: 20,
+      body: JSON.stringify({ textQuery: (typeof d.q === "string" && d.q.trim() ? d.q.trim().slice(0, 80) : PLACE_WORDS[d.type]) || "בית קפה", languageCode: ["he", "en", "ru"].includes(d.lang) ? d.lang : "he", regionCode: "IL", maxResultCount: 20,
         locationBias: { circle: { center: { latitude: lat, longitude: lng }, radius } } })
     });
     const j = await r.json();
