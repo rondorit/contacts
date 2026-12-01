@@ -279,7 +279,17 @@ function listen() {
     },
     places: (r, cb) => serverAsk({ kind: "places", text: r.text, type: r.type, lat: r.lat, lng: r.lng, radius: r.radius, lang: r.lang || "he" }, x => cb(x.error ? x : { places: x.places || [] })),
     aiVenue: modOn("ai") ? (r, cb) => serverAsk({ kind: "venue", text: r.text, type: r.type, area: r.area, cands: r.cands, lang: r.lang || "he" }, x => cb(x.error ? x : { picks: x.picks || [] })) : undefined,
-    aiAuto: () => mkAuto() === "ai"
+    aiAuto: () => mkAuto() === "ai",
+    listen: (window.SpeechRecognition || window.webkitSpeechRecognition) ? cb => {
+      const R = new (window.SpeechRecognition || window.webkitSpeechRecognition)();
+      R.lang = { en: "en-US", ru: "ru-RU" }[(navigator.language || "he").slice(0, 2)] || "he-IL"; R.interimResults = false; R.maxAlternatives = 1;
+      let got = false;
+      R.onresult = e => { got = true; cb(e.results[0][0].transcript); };
+      R.onerror = () => { if (!got) { toast("לא נקלט דיבור – נסה שוב"); cb(null); } };
+      R.onend = () => { if (!got) cb(null); };
+      toast("🎤 דבר עכשיו: עם מי, מתי, איפה ובקשר למה"); R.start();
+    } : undefined,
+    aiMeeting: modOn("ai") ? (r, cb) => serverAsk({ kind: "meeting", text: r.text, now: r.now, items: r.items, lang: r.lang || "he" }, x => cb(x.error ? x : (x.meeting || {}))) : undefined
   });
   unsub.push(onSnapshot(col("projects"), s => {
     projects = s.docs.map(d => ({ ...d.data(), id: d.id })).filter(p => !p.deleted);

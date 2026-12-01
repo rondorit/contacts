@@ -14,6 +14,9 @@
  *   places(req, cb)              optional: Google Maps places through the server – cb({places:[...]} | {error}); falls back to OpenStreetMap
  *   aiVenue(req, cb)             optional: cb({picks:[{name, why}]} | {error})
  *   aiAuto()                     optional: true = start the AI recommendation by itself
+ *   listen(cb)                   optional: speech to text – cb(text | null)
+ *   aiMeeting(req, cb)           optional: AI turns the spoken text into a meeting – cb({title, date, time, duration, place, client, link} | {error})
+ *   when(text)                   optional: local date/time parsing – {when: ms, rest}
  *   back()                       optional: leave the module
  * and pushes data with CAL.setMeetings(list). CAL.render(el) draws into el.
  */
@@ -78,6 +81,7 @@
     box.className = "pm";
     root.appendChild(box);
     var h = '<div class="pm-bar"><h2>📅 ' + tr("יומן פגישות") + "</h2>" + (S.back ? '<button class="pm-btn" data-a="back">' + tr("חזרה") + "</button>" : "")
+      + (S.listen ? '<button class="pm-btn" data-a="mic" title="' + tr("פגישה מהירה בקול") + '">🎤</button>' : "")
       + '<button class="pm-btn pri" data-a="new">＋ ' + tr("פגישה") + "</button></div>"
       + '<div class="pm-seg">' + [["agenda", "📋 " + tr("קרובות")], ["month", "🗓️ " + tr("חודש")]].map(function (v) {
         return '<button data-v="' + v[0] + '" class="' + (view === v[0] ? "on" : "") + '">' + v[1] + "</button>"; }).join("") + "</div>";
@@ -90,6 +94,7 @@
       if (!t || body.contains(t)) return;
       if (t.dataset.v) { view = t.dataset.v; dayPick = null; draw(); }
       else if (t.dataset.a === "new") edit(null, dayPick);
+      else if (t.dataset.a === "mic") voice();
       else if (t.dataset.a === "back") S.back();
     };
   }
@@ -174,6 +179,57 @@
       var it = e.target.closest("[data-i]");
       if (it) { cb(all[+it.dataset.i]); close(ov); }
     };
+  }
+
+  // ------------------------------------------------------------------ quick meeting by voice (+ AI)
+  function voice() {
+    S.listen(function (text) {
+      if (!text) return;
+      var ov = sheet("<h3>🎤 " + tr("פגישה מהירה") + '</h3><div class="pm-sub" style="font-size:15px">«' + esc(text) + '»</div><div class="pm-sub" id="vst" style="margin-top:10px">🤖 ' + tr("מנתח…") + "</div>");
+      var items = [];
+      try {
+        (S.links("ticket") || []).forEach(function (x) { x.kind = "ticket"; items.push(x); });
+        (S.links("task") || []).forEach(function (x) { x.kind = "task"; items.push(x); });
+      } catch (e) { }
+      var finish = function (pre) { close(ov); CAL.newMeeting(pre); };
+      var local = function () {
+        var pre = { title: text };
+        if (S.when) { var w = S.when(text); if (w && w.when) { pre.start = w.when; pre.title = w.rest || text; } }
+        var m = text.match(/(?:קריאה|ticket|#)\s*(?:מס(?:פר)?['׳.]?\s*)?#?(\d{1,6})/i);
+        if (m) items.forEach(function (x) { if (x.kind === "ticket" && String(x.lid || "") === m[1]) pre.link = x; });
+        if (!pre.link) pre.link = best(text, items);
+        if (pre.link && pre.link.client) pre.client = pre.link.client;
+        finish(pre);
+      };
+      if (!S.aiMeeting) { local(); return; }
+      var d = new Date(), now = d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + " " + hm(d.getTime()) + " (" + DN()[d.getDay()] + ")";
+      var list = items.slice(0, 80).map(function (x, i) { return i + "|" + (x.kind === "ticket" ? "T" : "K") + "|" + String(x.title).slice(0, 70) + (x.client ? "|" + String(x.client).slice(0, 40) : ""); }).join("\n");
+      S.aiMeeting({ text: text, now: now, items: list, lang: S.lang || "he" }, function (r) {
+        if (!r || r.error) { $("#vst", ov).textContent = tr("ה-AI לא זמין – מנתח בטלפון"); setTimeout(local, 400); return; }
+        var pre = { title: r.title || text, place: r.place || "", client: r.client || "", notes: r.notes || "" };
+        if (r.date) {
+          var dt = String(r.date).split("-"), tm = String(r.time || "10:00").split(":");
+          var st = new Date(+dt[0], +dt[1] - 1, +dt[2], +tm[0] || 0, +tm[1] || 0).getTime();
+          if (!isNaN(st)) pre.start = st;
+        }
+        if (r.duration) pre.dur = +r.duration;
+        var li = parseInt(r.link, 10);
+        if (!isNaN(li) && li >= 0 && items[li]) { pre.link = items[li]; if (!pre.client && items[li].client) pre.client = items[li].client; }
+        finish(pre);
+      });
+    });
+  }
+
+  /** The open ticket / task whose title shares the most words with the text (at least two), else null. */
+  function best(text, items) {
+    var words = String(text).toLowerCase().split(/[\s,.;:!?"'()\-]+/).filter(function (w) { return w.length > 2; });
+    var top = null, n = 1;
+    items.forEach(function (x) {
+      var t = (x.title + " " + (x.client || "")).toLowerCase(), h = 0;
+      words.forEach(function (w) { if (t.indexOf(w) >= 0) h++; });
+      if (h > n) { n = h; top = x; }
+    });
+    return top;
   }
 
   function byId(id) { for (var i = 0; i < meetings.length; i++) if (meetings[i].id === id) return meetings[i]; return null; }
@@ -442,9 +498,21 @@
         if (pre.title) $("#mt", o).value = pre.title;
         if (pre.client) $("#mc", o).value = pre.client;
         if (pre.notes) $("#mn", o).value = pre.notes;
+        if (pre.place) $("#mp", o).value = pre.place;
+        if (pre.start) {
+          var d = new Date(pre.start);
+          $("#md", o).value = d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+          $("#mh", o).value = hm(pre.start);
+        }
+        if (pre.dur) {
+          var sel = $("#mu", o), v = String(pre.dur);
+          if (![].some.call(sel.options, function (x) { return x.value === v; })) { var op = document.createElement("option"); op.value = v; op.textContent = v + tr(" דק'"); sel.appendChild(op); }
+          sel.value = v;
+        }
         if (pre.link && o.__setLink) o.__setLink(pre.link);
       }, 30);
     },
+    voice: function () { if (S.listen) voice(); },
     back: function () { var o = document.querySelectorAll(".pm-ov"); if (o.length) { close(o[o.length - 1]); return true; } return false; },
     typeOf: typeOf
   };

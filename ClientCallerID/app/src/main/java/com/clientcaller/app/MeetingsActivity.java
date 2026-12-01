@@ -65,6 +65,8 @@ public class MeetingsActivity extends Activity {
                 + "clients:function(){return JSON.parse(App.clients())},users:function(){return JSON.parse(App.users())},"
                 + "links:function(k){return JSON.parse(App.links(k))},openLink:function(l){App.openLink(JSON.stringify(l))},lang:App.lang(),"
                 + "overpass:function(q,cb){window.__ov=cb;App.overpass(q)},"
+                + "listen:function(cb){window.__vo=cb;App.listen()},when:function(t){return JSON.parse(App.when(t))},"
+                + (Sync.on() && Modules.on(this, Modules.AI) ? "aiMeeting:function(r,cb){window.__am=cb;App.aiMeeting(JSON.stringify(r))}," : "")
                 + "me:App.me(),meId:App.meId(),tr:function(s){return App.t(s)},back:function(){App.close()},"
                 + "locate:function(cb){window.__loc=cb;App.locate()},geocode:function(a,cb){window.__geo=cb;App.geocode(a)},"
                 + (Sync.on() ? "places:function(r,cb){window.__pl=cb;App.places(JSON.stringify(r))}," : "")
@@ -72,6 +74,7 @@ public class MeetingsActivity extends Activity {
                 + "x:0});"
                 + "CAL.setMeetings(JSON.parse(App.all()));CAL.render(document.getElementById('m'));"
                 + (getIntent().hasExtra("pre") ? "CAL.newMeeting(" + getIntent().getStringExtra("pre") + ");" : "")
+                + (getIntent().getBooleanExtra("voice", false) ? "setTimeout(function(){CAL.voice()},300);" : "")
                 + "</script></body></html>";
         web.loadDataWithBaseURL("file:///android_asset/", html, "text/html", "utf-8", null);
     }
@@ -99,6 +102,17 @@ public class MeetingsActivity extends Activity {
     public void onBackPressed() {
         if (web == null) { super.onBackPressed(); return; }
         web.evaluateJavascript("window.CAL?CAL.back():false", r -> { if (!"true".equals(r)) finish(); });
+    }
+
+    private static final int REQ_VOICE = 81;
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != REQ_VOICE) return;
+        java.util.ArrayList<String> r = data == null ? null : data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
+        String text = r == null || r.isEmpty() ? null : r.get(0);
+        js("window.__vo&&__vo(" + (text == null ? "null" : JSONObject.quote(text)) + ")");
     }
 
     private void toastUi(String s) { runOnUiThread(() -> android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_SHORT).show()); }
@@ -187,6 +201,57 @@ public class MeetingsActivity extends Activity {
                     startActivity(new Intent(MeetingsActivity.this, ProjectsActivity.class).putExtra("id", l.optString("id")));
                 }
             } catch (Exception ignored) { }
+        }
+
+        @JavascriptInterface public void listen() {
+            runOnUiThread(() -> {
+                try {
+                    Intent i = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "en".equals(T.lang()) ? "en-US" : "ru".equals(T.lang()) ? "ru-RU" : "he-IL")
+                            .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, T.t("\u05D0\u05DE\u05D5\u05E8: \u05E2\u05DD \u05DE\u05D9, \u05DE\u05EA\u05D9, \u05D0\u05D9\u05E4\u05D4 \u05D5\u05D1\u05E7\u05E9\u05E8 \u05DC\u05DE\u05D4"));
+                    startActivityForResult(i, REQ_VOICE);
+                } catch (Exception e) {
+                    toastUi(T.t("\u05D6\u05D9\u05D4\u05D5\u05D9 \u05D3\u05D9\u05D1\u05D5\u05E8 \u05DC\u05D0 \u05D6\u05DE\u05D9\u05DF \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF"));
+                    js("window.__vo&&__vo(null)");
+                }
+            });
+        }
+
+        @JavascriptInterface public String when(String text) {
+            try {
+                HebrewWhen.Parsed p = HebrewWhen.parse(text);
+                return new JSONObject().put("when", p.when).put("rest", p.rest).toString();
+            } catch (Exception e) {
+                return "{}";
+            }
+        }
+
+        @JavascriptInterface public void aiMeeting(String json) {
+            try {
+                JSONObject r = new JSONObject(json);
+                Map<String, Object> m = new HashMap<>();
+                m.put("kind", "meeting");
+                m.put("text", r.optString("text"));
+                m.put("now", r.optString("now"));
+                m.put("items", r.optString("items"));
+                m.put("lang", T.lang());
+                m.put("by", Cloud.user().getUid());
+                m.put("at", System.currentTimeMillis());
+                Cloud.col("aiReq").add(m).addOnSuccessListener(ref -> {
+                    final ListenerRegistration[] l = new ListenerRegistration[1];
+                    l[0] = ref.addSnapshotListener((d, e) -> {
+                        if (d == null || d.getString("status") == null) return;
+                        if (l[0] != null) l[0].remove();
+                        Object out;
+                        if ("error".equals(d.getString("status"))) out = "{\"error\":" + JSONObject.quote(String.valueOf(d.getString("error"))) + "}";
+                        else out = JSONObject.wrap(d.get("meeting"));
+                        js("window.__am&&__am(" + out + ")");
+                    });
+                }).addOnFailureListener(e -> js("window.__am&&__am({error:'failed'})"));
+            } catch (Exception e) {
+                js("window.__am&&__am({error:'failed'})");
+            }
         }
 
         @JavascriptInterface public boolean aiAuto() { return "ai".equals(Market.mode(MeetingsActivity.this)); }

@@ -241,6 +241,7 @@ public class MainActivity extends Activity {
         if (Modules.on(this, Modules.TASKS)) quick.add(Ui.tile(this, "\u2705", T.t("\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA"), openTasks == 0 ? "" : openTasks + T.t(" \u05E4\u05EA\u05D5\u05D7\u05D5\u05EA"), 0, v -> startActivity(new Intent(this, TasksActivity.class))));
         if (Modules.on(this, Modules.PROJECTS)) quick.add(Ui.tile(this, "\uD83D\uDCD0", T.t("\u05E4\u05E8\u05D5\u05D9\u05E7\u05D8\u05D9\u05DD"), T.t("\u05D2\u05D0\u05E0\u05D8"), 0, v -> startActivity(new Intent(this, ProjectsActivity.class))));
         if (Modules.on(this, Modules.CALENDAR)) quick.add(Ui.tile(this, "\uD83D\uDCC5", T.t("\u05D9\u05D5\u05DE\u05DF"), T.t("\u05E4\u05D2\u05D9\u05E9\u05D5\u05EA"), 0, v -> startActivity(new Intent(this, MeetingsActivity.class))));
+        if (Modules.on(this, Modules.CALENDAR)) quick.add(Ui.tile(this, "\uD83C\uDFA4", T.t("\u05E4\u05D2\u05D9\u05E9\u05D4 \u05D1\u05E7\u05D5\u05DC"), T.t("\u05E2\u05DD AI"), 0, v -> startActivity(new Intent(this, MeetingsActivity.class).putExtra("voice", true))));
         if (Modules.on(this, Modules.REPORTS)) quick.add(Ui.tile(this, "\uD83D\uDCCA", T.t("\u05D3\u05D5\u05D7 \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA"), "", 0, v -> startActivity(new Intent(this, ReportActivity.class))));
         if (Modules.on(this, Modules.REPORTS)) quick.add(Ui.tile(this, "\uD83D\uDCC8", T.t("\u05DC\u05D5\u05D7 \u05E0\u05EA\u05D5\u05E0\u05D9\u05DD"), "", 0, v -> startActivity(new Intent(this, StatsActivity.class))));
         long lastBk = CallLogger.prefs(this).getLong(Backup.KEY_LAST, 0);

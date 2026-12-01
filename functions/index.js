@@ -260,6 +260,36 @@ async function googlePlaces(ref, d, org) {
   }
 }
 
+// A spoken note -> a calendar meeting (no web search): date, time, duration, place, client, linked ticket / task.
+async function aiMeeting(ref, d, key) {
+  const prompt = `Turn this spoken note into a calendar meeting for an IT services manager in Israel.
+Now (local time, Asia/Jerusalem): ${String(d.now || "").slice(0, 60)}
+Note: "${String(d.text || "").slice(0, 600)}"
+Open service tickets (T) and tasks (K) – index|kind|title|client:
+${String(d.items || "").slice(0, 7000)}
+
+Rules: resolve relative dates ("מחר", "ביום שלישי", "בעוד שבוע") from now; "בעשר" in a work context = 10:00; if no time, use 10:00.
+If the note refers to one of the tickets / tasks (by number, client or subject), give its index in "link", else -1.
+Title: short, without the date/time words. Write title/notes in ${LANGS[d.lang] || LANGS.he}.
+Return only JSON in <json></json>: {"title":"","date":"YYYY-MM-DD","time":"HH:MM","duration":60,"place":"","client":"","notes":"","link":-1}`;
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: AI_MODEL, max_tokens: 600, messages: [{ role: "user", content: prompt }] })
+  });
+  const j = await r.json();
+  if (!r.ok) return ref.update({ status: "error", error: "api_" + r.status, doneAt: Date.now() });
+  const text = (j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("\n");
+  const m = text.match(/<json>([\s\S]*?)<\/json>/) || text.match(/(\{[\s\S]*\})/);
+  let o = {};
+  try { o = JSON.parse(m ? m[1] : "{}"); } catch (x) { o = {}; }
+  const c = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
+  const meeting = { title: c(o.title, 150), date: /^\d{4}-\d{2}-\d{2}$/.test(o.date) ? o.date : "", time: /^\d{1,2}:\d{2}$/.test(o.time) ? o.time : "",
+    duration: Math.min(Math.max(parseInt(o.duration, 10) || 60, 5), 720), place: c(o.place, 150), client: c(o.client, 120), notes: c(o.notes, 400),
+    link: Number.isInteger(o.link) ? o.link : parseInt(o.link, 10) || -1 };
+  return ref.update({ status: "done", meeting, doneAt: Date.now() });
+}
+
 exports.aiSupplierSearch = onDocumentCreated({ document: "orgs/{org}/aiReq/{id}", timeoutSeconds: 120, memory: "512MiB" }, async (e) => {
   const ref = e.data.ref, d = e.data.data() || {}, org = e.params.org;
   if (d.kind === "places") return googlePlaces(ref, d, org);
@@ -276,6 +306,9 @@ exports.aiSupplierSearch = onDocumentCreated({ document: "orgs/{org}/aiReq/{id}"
     return true;
   });
   if (!ok) return fail("daily_limit");
+  if (d.kind === "meeting") {
+    try { return await aiMeeting(ref, d, key); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
+  }
   try {
     const r = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
