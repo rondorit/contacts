@@ -1094,8 +1094,9 @@ public class TasksActivity extends Activity {
             t.title = p.rest;
             t.dueAt = p.when;
             atPlace(t);
-            // "Call Yossi ..." -> look the name up in the clients and phone contacts.
-            VoiceContact.apply(this, p.rest, t, () -> edit(t));
+            // The client said first ("\u05DE\u05E9\u05D4 \u05DB\u05D4\u05DF \u05DC\u05D4\u05D7\u05DC\u05D9\u05E3 \u05D8\u05D5\u05E0\u05E8") or "Call Yossi ..." -> the clients and phone contacts;
+            // nobody found -> the default client.
+            VoiceContact.apply(this, p.rest, t, true, () -> edit(t));
             return;
         }
         if (Media.onResult(this, req, res, data)) {

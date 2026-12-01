@@ -51,15 +51,28 @@ public class VoiceActivity extends Activity {
         super.onActivityResult(req, res, data);
         ArrayList<String> r = data == null ? null : data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
         if (req != REQ || res != RESULT_OK || r == null || r.isEmpty()) { finish(); return; }
-        String said = r.get(0).trim();
-        String[] who = client(this, said);
+        final String said = r.get(0).trim();
+        // The client said first ("\u05DE\u05E9\u05D4 \u05DB\u05D4\u05DF \u05D4\u05DE\u05D3\u05E4\u05E1\u05EA \u05DC\u05D0 \u05DE\u05D3\u05E4\u05D9\u05E1\u05D4") -> the client list and the phone's contacts.
+        final VoiceContact.Lead lead = VoiceContact.leading(this, said);
+        VoiceContact.Hit one = lead.sure();
+        if (one != null) { open(said, new String[]{one.name, one.phone, lead.rest, "\uD83D\uDC64 " + one.name}); return; }
+        if (!lead.hits.isEmpty()) {
+            VoiceContact.choose(this, lead.hits, h -> open(said, h != null
+                    ? new String[]{h.name, h.phone, lead.rest, "\uD83D\uDC64 " + h.name}
+                    : client(this, said)));
+            return;
+        }
+        open(said, client(this, said));
+    }
+
+    private void open(String said, String[] who) {
         String title = who[2].isEmpty() ? said : who[2];
         if (title.length() > 0) title = title.substring(0, 1).toUpperCase(Locale.ROOT) + title.substring(1);
         Intent t = new Intent(this, TicketActivity.class)
                 .putExtra(TicketActivity.EXTRA_TITLE_NEW, title.length() > 80 ? title.substring(0, 80) + "\u2026" : title)
                 .putExtra(TicketActivity.EXTRA_DESC, said)
                 .putExtra(TicketActivity.EXTRA_NAME, who[0])
-                .putExtra(TicketActivity.EXTRA_PHONE, who[1])
+                .putExtra(TicketActivity.EXTRA_PHONE, who[1] == null ? "" : who[1])
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         startActivity(t);
         if (!who[3].isEmpty()) Toast.makeText(this, who[3], Toast.LENGTH_SHORT).show();

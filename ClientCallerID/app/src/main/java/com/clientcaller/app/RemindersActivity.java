@@ -41,7 +41,7 @@ public class RemindersActivity extends Activity {
                 + "<script src=\"projects.js\"></script><script src=\"calendar.js\"></script><script src=\"reminders.js\"></script><script>"
                 + "REM.init({save:function(r){App.save(JSON.stringify(r))},remove:function(id){App.remove(id)},meId:App.meId(),me:App.me(),"
                 + "users:function(){return JSON.parse(App.users())},hub:function(){return JSON.parse(App.hub())},open:function(x){App.open(x.kind,String(x.id))},"
-                + "myPlaces:function(){return JSON.parse(App.myPlaces())},listen:function(cb){window.__vo=cb;App.listen()},when:function(t){return JSON.parse(App.when(t))},"
+                + "myPlaces:function(){return JSON.parse(App.myPlaces())},client:function(t){return JSON.parse(App.client(t))},dfltClient:function(){return JSON.parse(App.dflt())},listen:function(cb){window.__vo=cb;App.listen()},when:function(t){return JSON.parse(App.when(t))},"
                 + "tr:function(s){return App.t(s)},back:function(){App.close()}});"
                 + "REM.setReminders(JSON.parse(App.all()));REM.render(document.getElementById('m'));"
                 + (getIntent().getBooleanExtra("voice", false) ? "setTimeout(function(){REM.voice()},300);" : "")
@@ -90,6 +90,37 @@ public class RemindersActivity extends Activity {
                     a.put(new JSONObject().put("id", u[0]).put("name", u[1].isEmpty() ? u[2] : u[1]));
             } catch (Exception ignored) { }
             return a.toString();
+        }
+
+        /**
+         * The client said first in a voice reminder ("\u05DE\u05E9\u05D4 \u05DB\u05D4\u05DF \u05DC\u05D4\u05D7\u05DC\u05D9\u05E3 \u05D8\u05D5\u05E0\u05E8"), from the client list and the phone's
+         * contacts: {name, phone, rest} or, when several match, {opts:[{name, phone}], rest}; nobody -> the default client.
+         */
+        @JavascriptInterface public String client(String text) {
+            JSONObject o = new JSONObject();
+            try {
+                VoiceContact.Lead lead = VoiceContact.leading(RemindersActivity.this, text);
+                VoiceContact.Hit one = lead.sure();
+                if (one != null) return o.put("name", one.name).put("phone", one.phone).put("rest", lead.rest).toString();
+                if (!lead.hits.isEmpty()) {
+                    JSONArray a = new JSONArray();
+                    for (VoiceContact.Hit h : lead.hits) a.put(new JSONObject().put("name", h.name).put("phone", h.phone));
+                    return o.put("opts", a).put("rest", lead.rest).toString();
+                }
+                return dflt();
+            } catch (Exception e) {
+                return "{}";
+            }
+        }
+
+        /** The default client ("\u05E8\u05D5\u05DF \u05E1\u05D5\u05DC\u05D5\u05DE\u05D5\u05DF" unless changed in Manage). */
+        @JavascriptInterface public String dflt() {
+            try {
+                VoiceContact.Hit h = VoiceContact.defaultHit(RemindersActivity.this);
+                return new JSONObject().put("name", h.name).put("phone", h.phone).put("dflt", true).toString();
+            } catch (Exception e) {
+                return "{}";
+            }
         }
 
         @JavascriptInterface public String myPlaces() {

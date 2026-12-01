@@ -476,11 +476,11 @@ public class MainActivity extends Activity {
         perms.add(Ui.tile(this, "\uD83E\uDDE9", T.t("\u05DE\u05D5\u05D3\u05D5\u05DC\u05D9\u05DD \u05D5\u05D4\u05E8\u05E9\u05D0\u05D5\u05EA"), Modules.summary(this), 0, v -> Modules.manage(this, () -> recreate())));
         perms.add(Ui.tile(this, "\uD83D\uDCCD", T.t("\u05D1\u05D3\u05D9\u05E7\u05EA \u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA \u05DE\u05D9\u05E7\u05D5\u05DD"), "", 0, v -> Geo.diagnose(this)));
         perms.add(Ui.tile(this, "\u2B50", T.t("\u05DE\u05E7\u05D5\u05DE\u05D5\u05EA \u05E7\u05D1\u05D5\u05E2\u05D9\u05DD"), MyPlaces.list(this).size() + T.t(" \u05E9\u05DE\u05D5\u05E8\u05D9\u05DD"), 0, v -> MyPlaces.manage(this, () -> recreate())));
-        perms.add(Ui.tile(this, "\uD83C\uDFA4", T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D1\u05E7\u05D5\u05DC \u2013 \u05DC\u05E7\u05D5\u05D7 \u05D1\u05E8\u05D9\u05E8\u05EA \u05DE\u05D7\u05D3\u05DC"), VoiceActivity.defaultClient(this), 0, v -> {
+        perms.add(Ui.tile(this, "\uD83C\uDFA4", T.t("\u05E4\u05EA\u05D9\u05D7\u05D4 \u05D1\u05E7\u05D5\u05DC \u2013 \u05DC\u05E7\u05D5\u05D7 \u05D1\u05E8\u05D9\u05E8\u05EA \u05DE\u05D7\u05D3\u05DC"), VoiceActivity.defaultClient(this), 0, v -> {
             final android.widget.EditText e = new android.widget.EditText(this);
             e.setText(VoiceActivity.defaultClient(this));
             e.setSingleLine(true);
-            new android.app.AlertDialog.Builder(this).setTitle("\uD83C\uDFA4 " + T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D1\u05E7\u05D5\u05DC \u05D1\u05DC\u05D9 \u05E9\u05DD \u05DC\u05E7\u05D5\u05D7 \u05E0\u05E4\u05EA\u05D7\u05EA \u05E2\u05DC:")).setView(e)
+            new android.app.AlertDialog.Builder(this).setTitle("\uD83C\uDFA4 " + T.t("\u05E7\u05E8\u05D9\u05D0\u05D4, \u05DE\u05E9\u05D9\u05DE\u05D4 \u05D0\u05D5 \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D1\u05E7\u05D5\u05DC \u2013 \u05DB\u05E9\u05D4\u05DC\u05E7\u05D5\u05D7 \u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0:")).setView(e)
                     .setPositiveButton(T.t("\u05E9\u05DE\u05D5\u05E8"), (d, w) -> {
                         String n = e.getText().toString().trim();
                         CallLogger.prefs(this).edit().putString("voice_ticket_client", n.isEmpty() ? VoiceActivity.DEFAULT_CLIENT : n).apply();

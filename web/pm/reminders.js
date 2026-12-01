@@ -9,6 +9,8 @@
  *   open(item)                  open a hub item
  *   myPlaces()                  optional: fixed places [{name, address, lat, lng}]
  *   listen(cb), when(text)      optional: voice + date parsing; CAL.jewish is used when there is no when()
+ *   client(text), dfltClient()  optional: the client said first in a voice reminder -> {name, phone, rest} | {opts:[{name, phone}], rest};
+ *                               nobody / the default client -> {name, phone, dflt:true}
  *   tr(s), back()               optional
  * and pushes data with REM.setReminders(list). REM.render(el) draws into el.
  */
@@ -111,6 +113,7 @@
         + '<div class="n"><b' + (r.done ? ' style="text-decoration:line-through;color:var(--pm-m)"' : "") + ">" + esc(r.text) + '</b><div class="pm-sub">'
         + (t ? (isLate ? '<span class="pm-late">⏰ ' + fmt(t) + "</span>" : "⏰ " + fmt(t)) : "")
         + (r.snooze ? " · 💤" : "") + (r.repeat ? " · 🔁 " + repName(r.repeat) : "") + (r.place && r.place.name ? " · 📍 " + esc(r.place.name) : "")
+        + (r.client ? " · 👤 " + esc(r.client) : "")
         + (sentView ? " · 👤 " + esc(r.forName || "") : r.by && r.by !== S.meId ? " · " + tr("מ") + esc(r.byName || "") : "") + "</div></div></div></div>";
     };
     h += open.map(row).join("");
@@ -161,7 +164,9 @@
   function actions(r) {
     if (!r) return;
     var h = "<h3>🔔 " + esc(r.text) + '</h3><div class="pm-sub">' + (r.when ? "⏰ " + fmt(r.snooze || r.when) : tr("ללא זמן")) + (r.repeat ? " · 🔁 " + repName(r.repeat) : "")
-      + (r.place && r.place.name ? " · 📍 " + esc(r.place.name) : "") + (r.notes ? "<br>" + esc(r.notes) : "") + "</div>"
+      + (r.place && r.place.name ? " · 📍 " + esc(r.place.name) : "")
+      + (r.client ? "<br>👤 " + esc(r.client) + (r.phone ? ' · <a href="tel:' + esc(String(r.phone).replace(/[^\d+]/g, "")) + '">📞 ' + esc(r.phone) + "</a>" : "") : "")
+      + (r.notes ? "<br>" + esc(r.notes) : "") + "</div>"
       + '<div class="pm-acts" style="flex-wrap:wrap">' + (r.done ? "" : '<button class="pm-btn pri" data-x="done">✓ ' + tr("בוצע") + "</button>")
       + (r.done ? "" : '<button class="pm-btn" data-x="10">💤 10 ' + tr("דק'") + '</button><button class="pm-btn" data-x="60">💤 ' + tr("שעה") + '</button><button class="pm-btn" data-x="tm">💤 ' + tr("מחר 9:00") + "</button>")
       + '<button class="pm-btn" data-x="edit">✏️</button><button class="pm-btn dang" data-x="del">🗑</button><button class="pm-btn" data-x="c">' + tr("סגור") + "</button></div>";
@@ -186,13 +191,15 @@
     if (isNew) {
       var w = pre.when || 0;
       r = { id: uid(), text: pre.text || "", notes: "", when: w, heb: pre.heb || "", repeat: "",
-        place: pre.place ? { name: pre.place.name, lat: pre.place.lat, lng: pre.place.lng, r: 200 } : null, done: false, by: S.meId || "", byName: S.me || "", for: S.meId || "", forName: S.me || "", created: Date.now() };
+        place: pre.place ? { name: pre.place.name, lat: pre.place.lat, lng: pre.place.lng, r: 200 } : null, done: false, by: S.meId || "", byName: S.me || "", for: S.meId || "", forName: S.me || "", created: Date.now(),
+        client: pre.client && pre.client.name ? pre.client.name : "", phone: pre.client && pre.client.phone ? pre.client.phone : "" };
     }
     var d = r.when ? new Date(r.when) : null;
     var us = []; try { us = S.users ? S.users() || [] : []; } catch (e) { }
     var mp = []; try { mp = S.myPlaces ? S.myPlaces() || [] : []; } catch (e) { }
     var h = "<h3>" + (isNew ? "＋ " + tr("תזכורת חדשה") : "✏️ " + tr("עריכת תזכורת")) + "</h3>"
       + "<label>" + tr("להזכיר…") + '</label><input id="rt" value="' + esc(r.text) + '" placeholder="' + tr("למשל: להחליף טונר במשרד") + '">'
+      + "<label>👤 " + tr("לקוח") + '</label><input id="rc" value="' + esc(r.client || "") + '" placeholder="' + tr("— ללא —") + '">'
       + '<div class="pm-two"><div><label>' + tr("תאריך") + '</label><input id="rd" type="date" value="' + (d ? d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) : "") + '"></div>'
       + "<div><label>" + tr("שעה") + '</label><input id="rh" type="time" value="' + (d ? pad(d.getHours()) + ":" + pad(d.getMinutes()) : "09:00") + '"></div></div>'
       + '<div class="pm-bar" style="margin:6px 0 0;flex-wrap:wrap">' + [["tod", "בעוד שעה"], ["eve", "הערב 18:00"], ["tm", "מחר 9:00"], ["wk", "בעוד שבוע"], ["no", "בלי זמן"]].map(function (q) {
@@ -226,6 +233,9 @@
       var t = $("#rt", ov).value.trim();
       if (!t) { $("#rt", ov).focus(); return; }
       r.text = t; r.notes = $("#rn", ov).value.trim(); r.repeat = $("#rr", ov).value;
+      var cv = $("#rc", ov).value.trim();
+      if (cv !== (r.client || "")) r.phone = "";
+      r.client = cv;
       if (!r.heb && window.CAL && CAL.jewish) { var jh = CAL.jewish(t); if (jh) r.heb = jh.label; }
       var dv = $("#rd", ov).value;
       if (dv) { var a = dv.split("-"), hh = ($("#rh", ov).value || "09:00").split(":"); r.when = new Date(+a[0], +a[1] - 1, +a[2], +hh[0] || 0, +hh[1] || 0).getTime(); }
@@ -245,19 +255,50 @@
   function voice() {
     S.listen(function (text) {
       if (!text) return;
-      var t = String(text).replace(/^\s*(תזכיר(?:י)?\s+לי|תזכורת|להזכיר\s+לי|remind me( to)?)\s*/i, "");
-      var when = 0, rest = t, heb = "";
-      if (S.when) { var w = S.when(t); if (w && w.when) { when = w.when; rest = w.rest || t; heb = w.holiday || ""; } }
-      if (window.CAL && CAL.jewish) { var j = CAL.jewish(t); if (j) { if (!when) when = j.when; heb = heb || j.label; } }
-      var rep = /כל יום|every day/.test(t) ? "daily" : /כל שבוע|every week/.test(t) ? "weekly" : /כל חודש|every month/.test(t) ? "monthly" : /כל שנה|every year/.test(t) ? "yearly" : "";
-      rest = rest.replace(/כל (יום|שבוע|חודש|שנה)/, "").replace(/\s+/g, " ").trim();
-      // "כשאגיע הביתה / בעבודה / למשרד" -> that fixed place
-      var mp = []; try { mp = S.myPlaces ? S.myPlaces() || [] : []; } catch (e) { }
-      var pl = window.CAL && CAL.placeIn ? CAL.placeIn(rest, mp) : null;
-      if (pl) rest = pl.rest;
-      edit(null, { text: rest.charAt(0).toUpperCase() + rest.slice(1), when: when, heb: heb, place: pl ? pl.place : null });
-      if (rep) setTimeout(function () { var s = document.querySelector("#rr"); if (s) s.value = rep; }, 30);
+      var strip = function (x) { return String(x).replace(/^\s*(תזכיר(?:י)?\s+לי|תזכורת|להזכיר\s+לי|remind me( to)?)\s*/i, ""); };
+      var t = strip(text);
+      if (!S.client) { fromVoice(t, null); return; }
+      // the client said first ("משה כהן להחליף טונר") -> the client list and the phone's contacts; nobody -> the default client
+      var c = {}; try { c = S.client(t) || {}; } catch (e) { }
+      var dflt = function () { var d = null; try { d = S.dfltClient ? S.dfltClient() : null; } catch (e) { } return d && d.name ? d : null; };
+      if (c.opts && c.opts.length) {
+        pick(c.opts, function (h) { if (h) fromVoice(strip(c.rest || t), h); else fromVoice(t, dflt()); });
+        return;
+      }
+      if (c.name && !c.dflt) fromVoice(strip(c.rest || t), c);
+      else fromVoice(t, c.name ? c : null);
     });
+  }
+
+  function fromVoice(t, cl) {
+    var when = 0, rest = t, heb = "";
+    if (S.when) { var w = S.when(t); if (w && w.when) { when = w.when; rest = w.rest || t; heb = w.holiday || ""; } }
+    if (window.CAL && CAL.jewish) { var j = CAL.jewish(t); if (j) { if (!when) when = j.when; heb = heb || j.label; } }
+    var rep = /כל יום|every day/.test(t) ? "daily" : /כל שבוע|every week/.test(t) ? "weekly" : /כל חודש|every month/.test(t) ? "monthly" : /כל שנה|every year/.test(t) ? "yearly" : "";
+    rest = rest.replace(/כל (יום|שבוע|חודש|שנה)/, "").replace(/\s+/g, " ").trim();
+    // "כשאגיע הביתה / בעבודה / למשרד" -> that fixed place
+    var mp = []; try { mp = S.myPlaces ? S.myPlaces() || [] : []; } catch (e) { }
+    var pl = window.CAL && CAL.placeIn ? CAL.placeIn(rest, mp) : null;
+    if (pl) rest = pl.rest;
+    edit(null, { text: rest.charAt(0).toUpperCase() + rest.slice(1), when: when, heb: heb, place: pl ? pl.place : null, client: cl });
+    if (rep) setTimeout(function () { var s = document.querySelector("#rr"); if (s) s.value = rep; }, 30);
+  }
+
+  /** Several people match the name: which one? ("none of them" -> null) */
+  function pick(opts, then) {
+    var ov = sheet("<h3>👤 " + tr("למי הכוונה?") + '</h3><div class="pm-list">' + opts.map(function (o, i) {
+      return '<div class="r" data-i="' + i + '"><div class="n"><b>' + esc(o.name) + '</b><div class="pm-sub">' + esc(o.phone || "") + "</div></div></div>";
+    }).join("") + '</div><div class="pm-acts"><button class="pm-btn" data-i="-1">✖ ' + tr("אף אחד מהם") + "</button></div>");
+    var fired = false;
+    ov.onclick = function (e) {
+      var x = e.target.closest("[data-i]");
+      if (!x && e.target !== ov) return;
+      if (fired) return;
+      fired = true;
+      close(ov);
+      var i = x ? +x.dataset.i : -1;
+      then(i >= 0 ? opts[i] : null);
+    };
   }
 
   window.REM = {

@@ -190,7 +190,9 @@ final class Reminders {
             nm.createNotificationChannel(new NotificationChannel("reminders", T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA"), NotificationManager.IMPORTANCE_HIGH));
             int n = nid(id), flags = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
             Intent open = new Intent(c, RemindersActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            String sub = (head == null ? "" : head + "\n") + r.optString("notes");
+            String who = r.optString("client");
+            if (!who.isEmpty() && !r.optString("phone").isEmpty()) who += " \u00B7 " + r.optString("phone");
+            String sub = (head == null ? "" : head + "\n") + (who.isEmpty() ? "" : "\uD83D\uDC64 " + who + "\n") + r.optString("notes");
             Notification.Builder b = new Notification.Builder(c, "reminders")
                     .setSmallIcon(android.R.drawable.ic_popup_reminder)
                     .setContentTitle("\uD83D\uDD14 " + r.optString("text"))

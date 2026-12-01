@@ -116,6 +116,153 @@ final class VoiceContact {
         return new ArrayList<>();
     }
 
+    /** Words said before the client's name that are not part of it. */
+    private static final String[] LEAD_SKIP = {"\u05DC\u05E7\u05D5\u05D7", "\u05D4\u05DC\u05E7\u05D5\u05D7", "\u05D0\u05E6\u05DC", "\u05E9\u05DC", "\u05E2\u05D1\u05D5\u05E8", "\u05D1\u05E9\u05D1\u05D9\u05DC", "\u05DC",
+            "client", "customer", "for", "at", "\u043A\u043B\u0438\u0435\u043D\u0442", "\u0434\u043B\u044F", "\u0443"};
+
+    /** The client named at the start of the text: who matches, and the text after the name. */
+    static final class Lead {
+        List<Hit> hits = new ArrayList<>();
+        String rest = "";
+        /** One clear match (a single one, or the only exact full name). */
+        Hit sure() {
+            if (hits.size() == 1) return hits.get(0);
+            if (hits.size() > 1 && hits.get(0).exact && !hits.get(1).exact) return hits.get(0);
+            return null;
+        }
+    }
+
+    /**
+     * The name said first ("\u05DE\u05E9\u05D4 \u05DB\u05D4\u05DF \u05D4\u05DE\u05D3\u05E4\u05E1\u05EA \u05DC\u05D0 \u05DE\u05D3\u05E4\u05D9\u05E1\u05D4", "\u05D3\u05E0\u05D9 \u05DC\u05D4\u05D7\u05DC\u05D9\u05E3 \u05D8\u05D5\u05E0\u05E8"), looked up in the client list (Excel)
+     * and the phone's contacts. Whole words only, longest first (3, 2, then 1 word); empty when nothing matches.
+     */
+    static Lead leading(Context c, String text) {
+        Lead out = new Lead();
+        if (text == null) return out;
+        String[] raw = text.trim().split("\\s+");
+        int from = 0;
+        while (from < raw.length && isLeadSkip(norm(raw[from]))) from++;
+        if (from >= raw.length) return out;
+        Map<String, Hit> people = people(c);
+        for (int k = Math.min(3, raw.length - from); k >= 1; k--) {
+            String[] said = new String[k];
+            boolean ok = true;
+            for (int i = 0; i < k; i++) {
+                said[i] = norm(raw[from + i]);
+                if (said[i].isEmpty() || said[i].contains(" ")) ok = false;
+            }
+            if (!ok) continue;
+            if (k == 1 && said[0].length() < 2) continue;
+            List<String[]> variants = new ArrayList<>();
+            variants.add(said);
+            if (said[0].length() > 2 && said[0].startsWith("\u05DC")) {   // "\u05DC\u05D3\u05E0\u05D9" -> "\u05D3\u05E0\u05D9"
+                String[] v = said.clone();
+                v[0] = v[0].substring(1);
+                variants.add(v);
+            }
+            List<Hit> exact = new ArrayList<>(), partial = new ArrayList<>();
+            for (Hit h : people.values()) {
+                String nn = norm(h.name);
+                if (nn.isEmpty()) continue;
+                String[] nw = nn.split(" ");
+                for (String[] v : variants) {
+                    if (nn.equals(String.join(" ", v))) { h.exact = true; if (!exact.contains(h)) exact.add(h); break; }
+                    if (wholeWords(v, nw)) { if (!partial.contains(h)) partial.add(h); break; }
+                }
+            }
+            if (exact.isEmpty() && partial.isEmpty()) continue;
+            for (Hit h : exact) out.hits.add(h);
+            for (Hit h : partial) if (!out.hits.contains(h)) out.hits.add(h);
+            if (out.hits.size() > 8) out.hits = new ArrayList<>(out.hits.subList(0, 8));
+            StringBuilder r = new StringBuilder();
+            for (int i = from + k; i < raw.length; i++) r.append(r.length() == 0 ? "" : " ").append(raw[i]);
+            out.rest = r.toString().replaceAll("^[\\s,\\-\u2013:]+", "").trim();
+            return out;
+        }
+        return out;
+    }
+
+    private static boolean isLeadSkip(String x) {
+        for (String s : LEAD_SKIP) if (s.equals(x)) return true;
+        return false;
+    }
+
+    /** Every spoken word is one of the name's words (whole words, any order). */
+    private static boolean wholeWords(String[] spoken, String[] nameWords) {
+        for (String s : spoken) {
+            boolean ok = false;
+            for (String n : nameWords) if (n.equals(s)) { ok = true; break; }
+            if (!ok) return false;
+        }
+        return true;
+    }
+
+    /** Clients (Excel) and phone contacts by name; the client list wins on the same name. */
+    private static Map<String, Hit> people(Context c) {
+        Map<String, Hit> people = new LinkedHashMap<>();
+        ClientStore st = Data.get(c);
+        for (int r = 0; r < st.rows.size(); r++) {
+            String n = st.name(r);
+            if (n == null || n.trim().isEmpty() || people.containsKey(n.trim())) continue;
+            Hit h = new Hit();
+            h.name = n.trim();
+            h.phone = st.firstPhone(r);
+            if (h.phone == null) h.phone = "";
+            h.email = TasksActivity.emailOf(st, r);
+            if (h.email == null) h.email = "";
+            people.put(h.name, h);
+        }
+        for (String[] cp : Loans.phoneContacts(c)) {
+            if (cp == null || cp.length < 2 || cp[0] == null || people.containsKey(cp[0])) continue;
+            Hit h = new Hit();
+            h.name = cp[0];
+            h.phone = cp[1] == null ? "" : cp[1];
+            people.put(h.name, h);
+        }
+        return people;
+    }
+
+    /** The default client (Manage \u2192 voice default client, "\u05E8\u05D5\u05DF \u05E1\u05D5\u05DC\u05D5\u05DE\u05D5\u05DF"), with its phone and e-mail from the client list. */
+    static Hit defaultHit(Context c) {
+        Hit h = new Hit();
+        h.name = VoiceActivity.defaultClient(c);
+        try {
+            ClientStore st = Data.get(c);
+            int r = CallPopup.findClientRow(c, h.name);
+            if (r >= 0 && r < st.rows.size()) {
+                h.name = st.name(r).trim();
+                String ph = st.firstPhone(r);
+                h.phone = ph == null ? "" : ph;
+                String em = TasksActivity.emailOf(st, r);
+                h.email = em == null ? "" : em;
+            }
+        } catch (Exception ignored) { }
+        if (h.phone.isEmpty()) {
+            for (Hit p : people(c).values()) if (norm(p.name).equals(norm(h.name))) { h.phone = p.phone; break; }
+        }
+        return h;
+    }
+
+    /** Several people match: asks which one ("none of them" -> null). */
+    static void choose(Activity a, List<Hit> hits, java.util.function.Consumer<Hit> then) {
+        String[] items = new String[hits.size() + 1];
+        for (int i = 0; i < hits.size(); i++) {
+            Hit h = hits.get(i);
+            items[i] = h.name + (h.phone.isEmpty() ? "" : "  \u2022  " + h.phone);
+        }
+        items[hits.size()] = T.t("\u2716 \u05D0\u05E3 \u05D0\u05D7\u05D3 \u05DE\u05D4\u05DD");
+        final boolean[] done = {false};
+        new AlertDialog.Builder(a)
+                .setTitle(T.t("\u05DC\u05DE\u05D9 \u05D4\u05DB\u05D5\u05D5\u05E0\u05D4?"))
+                .setItems(items, (d, which) -> {
+                    if (done[0]) return;
+                    done[0] = true;
+                    then.accept(which < hits.size() ? hits.get(which) : null);
+                })
+                .setOnCancelListener(d -> { if (!done[0]) { done[0] = true; then.accept(null); } })
+                .show();
+    }
+
     /** Every spoken word is a name word, or the start of one (at least 2 letters). */
     private static boolean allMatch(String[] spoken, String[] nameWords) {
         for (String s : spoken) {
@@ -129,10 +276,45 @@ final class VoiceContact {
     }
 
     /**
-     * Fills the task's contact from the spoken text, asking which one when several match,
-     * then runs {@code then}. Without a "call ..." phrase it just runs {@code then}.
+     * Fills the task's contact from the text: first the name said at the start ("\u05DE\u05E9\u05D4 \u05DB\u05D4\u05DF \u05DC\u05D4\u05D7\u05DC\u05D9\u05E3 \u05D8\u05D5\u05E0\u05E8" ->
+     * client \u05DE\u05E9\u05D4 \u05DB\u05D4\u05DF, title "\u05DC\u05D4\u05D7\u05DC\u05D9\u05E3 \u05D8\u05D5\u05E0\u05E8"), then a "call ..." phrase; asks which one when several match.
+     * With {@code useDefault} (voice) a task with no client found gets the default client. Then runs {@code then}.
      */
+    static void apply(final Activity a, String spoken, final Tasks.Task t, final boolean useDefault, final Runnable then) {
+        final Runnable fallback = () -> {
+            if (useDefault && t.client.isEmpty()) {
+                fill(a, t, defaultHit(a));
+                android.widget.Toast.makeText(a, "\uD83D\uDC64 " + t.client + " " + T.t("(\u05D1\u05E8\u05D9\u05E8\u05EA \u05DE\u05D7\u05D3\u05DC)"), android.widget.Toast.LENGTH_SHORT).show();
+            }
+            then.run();
+        };
+        final Lead lead = leading(a, spoken);
+        if (!lead.hits.isEmpty()) {
+            final Runnable named = () -> {
+                if (!lead.rest.isEmpty() && t.title != null && t.title.trim().equals(spoken == null ? "" : spoken.trim())) t.title = cap(lead.rest);
+                then.run();
+            };
+            Hit one = lead.sure();
+            if (one != null) { fill(a, t, one); named.run(); return; }
+            choose(a, lead.hits, h -> {
+                if (h != null) { fill(a, t, h); named.run(); }
+                else verb(a, spoken, t, fallback);
+            });
+            return;
+        }
+        verb(a, spoken, t, fallback);
+    }
+
     static void apply(final Activity a, String spoken, final Tasks.Task t, final Runnable then) {
+        apply(a, spoken, t, false, then);
+    }
+
+    private static String cap(String s) {
+        return s.isEmpty() ? s : s.substring(0, 1).toUpperCase(Locale.ROOT) + s.substring(1);
+    }
+
+    /** "Call Yossi ..." -> the person after the verb. */
+    private static void verb(final Activity a, String spoken, final Tasks.Task t, final Runnable then) {
         String[] w = nameWords(spoken);
         if (w == null) { then.run(); return; }
         final List<Hit> hits = find(a, w);
@@ -146,20 +328,10 @@ final class VoiceContact {
             then.run();
             return;
         }
-        String[] items = new String[hits.size() + 1];
-        for (int i = 0; i < hits.size(); i++) {
-            Hit h = hits.get(i);
-            items[i] = h.name + (h.phone.isEmpty() ? "" : "  \u2022  " + h.phone);
-        }
-        items[hits.size()] = T.t("\u2716 \u05D0\u05E3 \u05D0\u05D7\u05D3 \u05DE\u05D4\u05DD");
-        new AlertDialog.Builder(a)
-                .setTitle(T.t("\u05DC\u05DE\u05D9 \u05D4\u05DB\u05D5\u05D5\u05E0\u05D4?"))
-                .setItems(items, (d, which) -> {
-                    if (which < hits.size()) fill(a, t, hits.get(which));
-                    then.run();
-                })
-                .setOnCancelListener(d -> then.run())
-                .show();
+        choose(a, hits, h -> {
+            if (h != null) fill(a, t, h);
+            then.run();
+        });
     }
 
     private static void fill(Context c, Tasks.Task t, Hit h) {
