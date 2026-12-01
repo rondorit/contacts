@@ -222,7 +222,7 @@ public class MeetingsActivity extends Activity {
         @JavascriptInterface public String when(String text) {
             try {
                 HebrewWhen.Parsed p = HebrewWhen.parse(text);
-                return new JSONObject().put("when", p.when).put("rest", p.rest).toString();
+                return new JSONObject().put("when", p.when).put("rest", p.rest).put("holiday", p.holiday).put("iso", p.holidayIso).toString();
             } catch (Exception e) {
                 return "{}";
             }
