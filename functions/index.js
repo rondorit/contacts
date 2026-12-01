@@ -318,9 +318,74 @@ Return only JSON in <json></json>: {"title":"","date":"YYYY-MM-DD","time":"HH:MM
   return ref.update({ status: "done", meeting, doneAt: Date.now() });
 }
 
+// A Google Maps link / shared text -> {name, address, lat, lng}: follows the short link, reads coordinates from the
+// URLs and the page, else looks the name / address up (Google Places when the key is set, else OpenStreetMap).
+async function mapLink(ref, d) {
+  const text = String(d.text || "").slice(0, 1000);
+  const C = (a, b) => { const la = +a, lo = +b; return isFinite(la) && isFinite(lo) && Math.abs(la) <= 90 && Math.abs(lo) <= 180 && (la || lo) ? [la, lo] : null; };
+  const coords = (u) => {
+    const s = decodeURIComponent(String(u || "")), D = "(-?\\d{1,2}\\.\\d{3,})(?:,|%2C)\\s*\\+?(-?\\d{1,3}\\.\\d{3,})";
+    for (const p of ["!3d(-?\\d+\\.\\d+)!4d(-?\\d+\\.\\d+)", "@" + D, "[?&](?:q|ll|query|destination|daddr|center|sll)=(?:loc:)?" + D, "geo:" + D]) {
+      const m = s.match(new RegExp(p)); if (m) { const c = C(m[1], m[2]); if (c) return c; }
+    }
+    return null;
+  };
+  const urls = [];
+  let u = (text.match(/https?:\/\/\S+/) || [])[0], page = "";
+  for (let hop = 0; u && hop < 6; hop++) {
+    urls.push(u);
+    const cont = (u.match(/[?&]continue=([^&]+)/) || [])[1];
+    if (cont) { u = decodeURIComponent(cont); continue; }
+    try {
+      const r = await fetch(u, { redirect: "manual", headers: { "User-Agent": "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36", "Accept-Language": "he,en" } });
+      const loc = r.headers.get("location");
+      if (loc && r.status >= 300 && r.status < 400) { u = new URL(loc, u).toString(); continue; }
+      page = (await r.text()).slice(0, 400000);
+    } catch (x) { /* keep what we have */ }
+    break;
+  }
+  let ll = null;
+  for (const x of urls) { ll = coords(x); if (ll) break; }
+  if (!ll && page) {
+    const m = page.match(/APP_INITIALIZATION_STATE=\[\[\[[\d.]+,(-?\d+\.\d+),(-?\d+\.\d+)\]/);
+    if (m) ll = C(m[2], m[1]);
+    if (!ll) { const m2 = page.match(/(?:center|ll)=(-?\d{1,2}\.\d{4,})(?:%2C|,)(-?\d{1,3}\.\d{4,})/); if (m2) ll = C(m2[1], m2[2]); }
+  }
+  // the place's name / address: the shared text's lines, ?q=, /place/<name>/
+  const lines = text.split("\n").map((l) => l.replace(/https?:\/\/\S+/g, "").trim()).filter(Boolean);
+  let words = lines.join(", ");
+  for (const x of urls.slice().reverse()) {
+    if (words) break;
+    const q = (x.match(/[?&](?:q|query)=([^&]+)/) || [])[1] || (x.match(/\/place\/([^/@?]+)/) || [])[1];
+    if (q && !coords(q)) words = decodeURIComponent(q.replace(/\+/g, " "));
+  }
+  let name = lines[0] || words.split(",")[0] || "", address = lines.slice(1).join(", ");
+  const key = process.env.GOOGLE_MAPS_API_KEY;
+  if ((!ll || !address) && words && key) {
+    try {
+      const body = { textQuery: words.slice(0, 200), languageCode: ["he", "en", "ru"].includes(d.lang) ? d.lang : "he", regionCode: "IL", maxResultCount: 1 };
+      if (ll) body.locationBias = { circle: { center: { latitude: ll[0], longitude: ll[1] }, radius: 500 } };
+      const r = await fetch("https://places.googleapis.com/v1/places:searchText", { method: "POST",
+        headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key, "X-Goog-FieldMask": "places.displayName,places.formattedAddress,places.location" }, body: JSON.stringify(body) });
+      const j = await r.json(), p = (j.places || [])[0];
+      if (p) { if (!ll && p.location) ll = [p.location.latitude, p.location.longitude]; address = address || p.formattedAddress || ""; name = name || (p.displayName && p.displayName.text) || ""; }
+    } catch (x) { /* next */ }
+  }
+  if (!ll && words) {
+    try {
+      const r = await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=il&q=" + encodeURIComponent(words), { headers: { "User-Agent": "OnIT/1.0 (firebase function)" } });
+      const j = await r.json();
+      if (j[0]) { ll = [+j[0].lat, +j[0].lon]; address = address || String(j[0].display_name || "").split(",").slice(0, 3).join(","); }
+    } catch (x) { /* none */ }
+  }
+  if (!ll) return ref.update({ status: "error", error: "not_found", doneAt: Date.now() });
+  return ref.update({ status: "done", place: { name: name.slice(0, 120), address: address.slice(0, 200), lat: ll[0], lng: ll[1] }, doneAt: Date.now() });
+}
+
 exports.aiSupplierSearch = onDocumentCreated({ document: "orgs/{org}/aiReq/{id}", timeoutSeconds: 120, memory: "512MiB" }, async (e) => {
   const ref = e.data.ref, d = e.data.data() || {}, org = e.params.org;
   if (d.kind === "places") return googlePlaces(ref, d, org);
+  if (d.kind === "maplink") return mapLink(ref, d);
   const fail = (error) => ref.update({ status: "error", error, doneAt: Date.now() });
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) return fail("not_configured");

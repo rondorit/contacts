@@ -65,7 +65,7 @@ public class MeetingsActivity extends Activity {
                 + "clients:function(){return JSON.parse(App.clients())},users:function(){return JSON.parse(App.users())},"
                 + "links:function(k){return JSON.parse(App.links(k))},openLink:function(l){App.openLink(JSON.stringify(l))},lang:App.lang(),"
                 + "overpass:function(q,cb){window.__ov=cb;App.overpass(q)},"
-                + "reverse:function(a,b,cb){window.__rv=cb;App.reverse(a,b)},"
+                + "reverse:function(a,b,cb){window.__rv=cb;App.reverse(a,b)},pickGoogle:function(cb){window.__gp=cb;App.pickGoogle()},"
                 + "listen:function(cb){window.__vo=cb;App.listen()},when:function(t){return JSON.parse(App.when(t))},"
                 + (Sync.on() && Modules.on(this, Modules.AI) ? "aiMeeting:function(r,cb){window.__am=cb;App.aiMeeting(JSON.stringify(r))}," : "")
                 + "me:App.me(),meId:App.meId(),tr:function(s){return App.t(s)},back:function(){App.close()},"
@@ -93,6 +93,12 @@ public class MeetingsActivity extends Activity {
         if (reg != null) reg.remove();
         reg = null;
         super.onStop();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        Geo.resume(this);   // back from Google Maps with a place
     }
 
     private void reload() {
@@ -202,6 +208,16 @@ public class MeetingsActivity extends Activity {
                     startActivity(new Intent(MeetingsActivity.this, ProjectsActivity.class).putExtra("id", l.optString("id")));
                 }
             } catch (Exception ignored) { }
+        }
+
+        /** A place chosen in Google Maps (Share -> On IT, or a copied link). */
+        @JavascriptInterface public void pickGoogle() {
+            runOnUiThread(() -> Geo.gmapsPlace(MeetingsActivity.this, (n, addr, la, lo) -> {
+                try {
+                    JSONObject o = new JSONObject().put("name", n).put("address", addr).put("lat", la).put("lng", lo);
+                    js("window.__gp&&__gp(" + o + ")");
+                } catch (Exception ignored) { }
+            }));
         }
 
         @JavascriptInterface public void listen() {

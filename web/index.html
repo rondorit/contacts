@@ -277,6 +277,7 @@ function listen() {
       fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=il&q=" + encodeURIComponent(q))
         .then(r => r.json()).then(j => j[0] ? cb(+j[0].lat, +j[0].lon) : cb(null)).catch(() => cb(null));
     },
+    mapLink: (text, cb) => serverAsk({ kind: "maplink", text: text.slice(0, 900), lang: "he" }, x => cb(x.error ? x : (x.place || { error: "none" }))),
     reverse: (lat, lng, cb) => fetch(`https://nominatim.openstreetmap.org/reverse?format=json&zoom=18&accept-language=he&lat=${lat}&lon=${lng}`)
       .then(r => r.json()).then(j => { const a = j.address || {};
         cb([a.road ? a.road + (a.house_number ? " " + a.house_number : "") : "", a.city || a.town || a.village || a.suburb || ""].filter(Boolean).join(", ") || (j.display_name || "").split(",").slice(0, 3).join(",")); })

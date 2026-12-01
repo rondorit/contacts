@@ -406,38 +406,57 @@ final class Geo {
 
     static Picked pendingG;
     static String sharedG;
+    /** A place (name, address, point) for the calendar: from Google Maps without a reminder radius. */
+    interface PlaceCb { void on(String name, String address, double lat, double lng); }
+    static PlaceCb pendingPlace;
+    /** The screen that waits for the place (Share -> On IT brings it back to the front). */
+    static Class<?> returnTo;
 
     /** Opens Google Maps; the place comes back by "Share \u2192 On IT" or a copied link (see resume). */
     static void gmaps(final Activity a, final Picked cb) {
+        openMaps(a, () -> { pendingG = cb; pendingPlace = null; });
+    }
+
+    static void gmapsPlace(final Activity a, final PlaceCb cb) {
+        openMaps(a, () -> { pendingPlace = cb; pendingG = null; });
+    }
+
+    private static void openMaps(final Activity a, final Runnable arm) {
         new AlertDialog.Builder(a)
                 .setTitle("\uD83E\uDDED " + T.t("\u05DE\u05E7\u05D5\u05DD \u05DE\u05EA\u05D5\u05DA Google Maps"))
                 .setMessage(T.t("\u05D1-Google Maps: \u05D7\u05E4\u05E9 \u05D0\u05D5 \u05D1\u05D7\u05E8 \u05D0\u05EA \u05D4\u05DE\u05E7\u05D5\u05DD \u2190 \"\u05E9\u05D9\u05EA\u05D5\u05E3\" \u2190 On IT.\n\u05D0\u05E4\u05E9\u05E8 \u05D2\u05DD \"\u05D4\u05E2\u05EA\u05E7\u05EA \u05E7\u05D9\u05E9\u05D5\u05E8\" \u05D5\u05DC\u05D7\u05D6\u05D5\u05E8 \u05DC\u05DB\u05D0\u05DF \u2013 \u05D4\u05E7\u05D9\u05E9\u05D5\u05E8 \u05D9\u05D5\u05D3\u05D1\u05E7 \u05DC\u05D1\u05D3.\n\n\u05D0\u05E4\u05E9\u05E8 \u05DC\u05D7\u05D6\u05D5\u05E8 \u05E2\u05DC \u05D6\u05D4 \u05DB\u05D3\u05D9 \u05DC\u05D4\u05D5\u05E1\u05D9\u05E3 \u05E2\u05D5\u05D3 \u05DE\u05E7\u05D5\u05DE\u05D5\u05EA."))
                 .setPositiveButton(T.t("\u05E4\u05EA\u05D7 \u05D0\u05EA Google Maps"), (d, w) -> {
-                    pendingG = cb;
+                    arm.run();
                     sharedG = null;
+                    returnTo = a.getClass();
                     Intent i = a.getPackageManager().getLaunchIntentForPackage("com.google.android.apps.maps");
                     if (i == null) i = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com/maps"));
-                    try { a.startActivity(i); } catch (Exception e) { pendingG = null; Toast.makeText(a, T.t("Google Maps \u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0"), Toast.LENGTH_SHORT).show(); }
+                    try { a.startActivity(i); } catch (Exception e) { pendingG = null; pendingPlace = null; Toast.makeText(a, T.t("Google Maps \u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0"), Toast.LENGTH_SHORT).show(); }
                 })
                 .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null)
                 .show();
     }
 
+    static boolean waiting() { return pendingG != null || pendingPlace != null; }
+
     static boolean isMapsText(String s) {
         if (s == null) return false;
         String l = s.toLowerCase(Locale.ROOT);
-        return l.contains("maps.app.goo.gl") || l.contains("goo.gl/maps") || l.contains("google.com/maps") || l.contains("maps.google.") || l.contains("g.co/kgs");
+        return l.contains("maps.app.goo.gl") || l.contains("goo.gl/maps") || l.contains("google.com/maps") || l.contains("maps.google.") || l.contains("g.co/kgs")
+                || l.contains("google.co.il/maps") || l.contains("goo.gl/");
     }
 
-    /** From the task screen's onResume, after Google Maps: the shared text, else the copied link (or a field to paste it). */
+    /** From onResume, after Google Maps: the shared text, else the copied link (or a field to paste it). */
     static void resume(final Activity a) {
+        if (!waiting()) return;
         final Picked cb = pendingG;
-        if (cb == null) return;
+        final PlaceCb pc = pendingPlace;
         pendingG = null;
+        pendingPlace = null;
         if (sharedG != null) {
             String s = sharedG;
             sharedG = null;
-            fromMaps(a, s, cb);
+            deliver(a, s, cb, pc);
             return;
         }
         String clip = "";
@@ -448,44 +467,82 @@ final class Geo {
                 if (t != null) clip = t.toString();
             }
         } catch (Exception ignored) { }
-        if (isMapsText(clip)) { fromMaps(a, clip, cb); return; }
+        if (isMapsText(clip)) { deliver(a, clip, cb, pc); return; }
         final EditText e = new EditText(a);
         e.setHint(T.t("\u05D4\u05D3\u05D1\u05E7 \u05DB\u05D0\u05DF \u05D0\u05EA \u05D4\u05E7\u05D9\u05E9\u05D5\u05E8 \u05DE-Google Maps"));
         new AlertDialog.Builder(a).setTitle("\uD83E\uDDED " + T.t("\u05E7\u05D9\u05E9\u05D5\u05E8 \u05DE-Google Maps")).setView(e)
                 .setPositiveButton(T.t("\u05D4\u05D5\u05E1\u05E3"), (d, w) -> {
                     String s = e.getText().toString().trim();
-                    if (!s.isEmpty()) fromMaps(a, s, cb);
+                    if (!s.isEmpty()) deliver(a, s, cb, pc);
                 })
                 .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
     }
 
+    private static void deliver(Activity a, String text, Picked cb, PlaceCb pc) {
+        if (pc != null) resolve(a, text, pc);
+        else if (cb != null) fromMaps(a, text, cb);
+    }
+
     /** "Name\nAddress\nhttps://maps.app.goo.gl/\u2026": coordinates from the link, else the name/address is looked up. */
     static void fromMaps(final Activity a, final String text, final Picked cb) {
-        StringBuilder nm = new StringBuilder();
+        resolve(a, text, (name, address, lat, lng) ->
+                nameAndRadius(a, name.isEmpty() ? T.t("\u05DE\u05E7\u05D5\u05DD \u05DE-Google Maps") : name, lat, lng, cb));
+    }
+
+    /** The place in a Google Maps link / shared text: on the phone first (link + geocoder), then the team server
+     *  (follows the short link, reads the page, Google Places / OpenStreetMap). */
+    static void resolve(final Activity a, final String text, final PlaceCb cb) {
+        final List<String> lines = new java.util.ArrayList<>();
         for (String line : text.split("\n")) {
             String l = line.replaceAll("https?://\\S+", "").trim();
-            if (!l.isEmpty()) { if (nm.length() > 0) nm.append(", "); nm.append(l); }
+            if (!l.isEmpty()) lines.add(l);
         }
-        final String words = nm.toString();
-        final String name = text.split("\n")[0].replaceAll("https?://\\S+", "").trim();
+        final String name = lines.isEmpty() ? "" : lines.get(0);
+        final String address = lines.size() > 1 ? android.text.TextUtils.join(", ", lines.subList(1, lines.size())) : "";
         Toast.makeText(a, T.t("\u05E7\u05D5\u05E8\u05D0 \u05D0\u05EA \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD\u2026"), Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             double[] ll = Place.parse(text);
-            if (ll == null && !words.isEmpty()) {
+            if (ll == null && !lines.isEmpty() && !Sync.on()) {
                 try {
-                    List<Address> r = new Geocoder(a, new Locale("he", "IL")).getFromLocationName(words, 1);
+                    List<Address> r = new Geocoder(a, new Locale("he", "IL")).getFromLocationName(android.text.TextUtils.join(", ", lines), 1);
                     if (r != null && !r.isEmpty()) ll = new double[]{r.get(0).getLatitude(), r.get(0).getLongitude()};
                 } catch (Exception ignored) { }
             }
             final double[] f = ll;
             a.runOnUiThread(() -> {
-                if (f == null) {
-                    Toast.makeText(a, T.t("\u05DC\u05D0 \u05D4\u05E6\u05DC\u05D7\u05EA\u05D9 \u05DC\u05E7\u05E8\u05D5\u05D0 \u05DE\u05D9\u05E7\u05D5\u05DD \u05DE\u05D4\u05E7\u05D9\u05E9\u05D5\u05E8"), Toast.LENGTH_LONG).show();
-                    return;
-                }
-                nameAndRadius(a, name.isEmpty() ? T.t("\u05DE\u05E7\u05D5\u05DD \u05DE-Google Maps") : name, f[0], f[1], cb);
+                if (f != null) { cb.on(name, address, f[0], f[1]); return; }
+                if (!Sync.on()) { Toast.makeText(a, T.t("\u05DC\u05D0 \u05D4\u05E6\u05DC\u05D7\u05EA\u05D9 \u05DC\u05E7\u05E8\u05D5\u05D0 \u05DE\u05D9\u05E7\u05D5\u05DD \u05DE\u05D4\u05E7\u05D9\u05E9\u05D5\u05E8"), Toast.LENGTH_LONG).show(); return; }
+                server(a, text, cb);
             });
         }).start();
+    }
+
+    private static void server(final Activity a, String text, final PlaceCb cb) {
+        try {
+            java.util.Map<String, Object> m = new java.util.HashMap<>();
+            m.put("kind", "maplink");
+            m.put("text", text.length() > 900 ? text.substring(0, 900) : text);
+            m.put("lang", T.lang());
+            m.put("by", Cloud.user().getUid());
+            m.put("at", System.currentTimeMillis());
+            Cloud.col("aiReq").add(m).addOnSuccessListener(ref -> {
+                final com.google.firebase.firestore.ListenerRegistration[] l = new com.google.firebase.firestore.ListenerRegistration[1];
+                l[0] = ref.addSnapshotListener((d, e) -> {
+                    if (d == null || d.getString("status") == null) return;
+                    if (l[0] != null) l[0].remove();
+                    Object p = d.get("place");
+                    if (!"done".equals(d.getString("status")) || !(p instanceof java.util.Map)) {
+                        Toast.makeText(a, T.t("\u05DC\u05D0 \u05D4\u05E6\u05DC\u05D7\u05EA\u05D9 \u05DC\u05E7\u05E8\u05D5\u05D0 \u05DE\u05D9\u05E7\u05D5\u05DD \u05DE\u05D4\u05E7\u05D9\u05E9\u05D5\u05E8"), Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    java.util.Map<?, ?> x = (java.util.Map<?, ?>) p;
+                    double la = ((Number) x.get("lat")).doubleValue(), lo = ((Number) x.get("lng")).doubleValue();
+                    cb.on(String.valueOf(x.get("name") == null ? "" : x.get("name")), String.valueOf(x.get("address") == null ? "" : x.get("address")), la, lo);
+                });
+            }).addOnFailureListener(e -> Toast.makeText(a, T.t("\u05DC\u05D0 \u05D4\u05E6\u05DC\u05D7\u05EA\u05D9 \u05DC\u05E7\u05E8\u05D5\u05D0 \u05DE\u05D9\u05E7\u05D5\u05DD \u05DE\u05D4\u05E7\u05D9\u05E9\u05D5\u05E8"), Toast.LENGTH_LONG).show());
+        } catch (Exception e) {
+            Toast.makeText(a, T.t("\u05DC\u05D0 \u05D4\u05E6\u05DC\u05D7\u05EA\u05D9 \u05DC\u05E7\u05E8\u05D5\u05D0 \u05DE\u05D9\u05E7\u05D5\u05DD \u05DE\u05D4\u05E7\u05D9\u05E9\u05D5\u05E8"), Toast.LENGTH_LONG).show();
+        }
     }
 
     /** Android needs "Allow all the time" for reminders while the app is closed. */
