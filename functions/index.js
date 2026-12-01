@@ -187,3 +187,66 @@ exports.clientRequest = onDocumentCreated("requests/{r}", async (ev) => {
   await send(await admins(org, ""), "\uD83C\uDD95 \u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05DE\u05D4\u05DC\u05E7\u05D5\u05D7 \u2013 " + (p.get("client") || ""), text.slice(0, 150),
     { kind: "ticket", org, doc: ref.id });
 });
+
+// ---------------------------------------------------------------- AI supplier search (Claude + web search)
+// The app writes orgs/{org}/aiReq/{id} = {text, cat, area, by, at}; this function searches the web with Claude
+// and writes back {status: "done", results: [...]} or {status: "error", error}. The API key comes from the
+// ANTHROPIC_API_KEY GitHub secret (written to functions/.env at deploy) and never reaches the phones.
+const AI_DAILY_LIMIT = 30;
+const AI_MODEL = "claude-sonnet-5-5";
+
+function aiPrompt(d) {
+  return `אתה עוזר למנהל תשתיות מחשוב ותקשורת בישראל למצוא איש מקצוע או ספק.
+הצורך: ${String(d.text || "").slice(0, 600)}
+תחום: ${d.catName || d.cat || "לא צוין"}
+אזור: ${d.areaName || d.area || "כל הארץ"}
+
+חפש באינטרנט עסקים אמיתיים ופעילים בישראל שמתאימים לצורך ולאזור. העדף עסקים עם טלפון ואתר, ביקורות טובות וניסיון בעבודה עם עסקים / מוסדות.
+אל תמציא פרטים: כל טלפון ואתר חייבים להופיע במקורות שמצאת. אם לא מצאת טלפון – השאר ריק.
+החזר עד 6 תוצאות, מהמתאימה ביותר, רק כ-JSON בתוך <json></json>, במבנה:
+[{"name": "", "phone": "", "area": "", "website": "", "why": "משפט קצר בעברית למה זה מתאים", "source": "כתובת המקור"}]`;
+}
+
+exports.aiSupplierSearch = onDocumentCreated({ document: "orgs/{org}/aiReq/{id}", timeoutSeconds: 120, memory: "512MiB" }, async (e) => {
+  const ref = e.data.ref, d = e.data.data() || {}, org = e.params.org;
+  const fail = (error) => ref.update({ status: "error", error, doneAt: Date.now() });
+  const key = process.env.ANTHROPIC_API_KEY;
+  if (!key) return fail("not_configured");
+  // daily limit per organisation
+  const day = new Date().toISOString().slice(0, 10);
+  const cnt = db.doc(`orgs/${org}/meta/ai_${day}`);
+  const ok = await db.runTransaction(async (t) => {
+    const c = await t.get(cnt), n = (c.exists ? c.get("n") : 0) || 0;
+    if (n >= AI_DAILY_LIMIT) return false;
+    t.set(cnt, { n: n + 1, day }, { merge: true });
+    return true;
+  });
+  if (!ok) return fail("daily_limit");
+  try {
+    const r = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      body: JSON.stringify({
+        model: AI_MODEL,
+        max_tokens: 2500,
+        messages: [{ role: "user", content: aiPrompt(d) }],
+        tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 4,
+          user_location: { type: "approximate", country: "IL", timezone: "Asia/Jerusalem" } }]
+      })
+    });
+    const j = await r.json();
+    if (!r.ok) return fail("api_" + r.status + ": " + String((j.error && j.error.message) || "").slice(0, 200));
+    const text = (j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("\n");
+    const m = text.match(/<json>([\s\S]*?)<\/json>/) || text.match(/(\[[\s\S]*\])/);
+    let list = [];
+    try { list = JSON.parse(m ? m[1] : "[]"); } catch (x) { list = []; }
+    const clean = (s, n) => String(s || "").trim().slice(0, n);
+    const results = (Array.isArray(list) ? list : []).slice(0, 6).map((x) => ({
+      name: clean(x.name, 120), phone: clean(x.phone, 40), area: clean(x.area, 80),
+      website: clean(x.website, 300), why: clean(x.why, 300), source: clean(x.source, 300)
+    })).filter((x) => x.name);
+    await ref.update({ status: "done", results, doneAt: Date.now(), searches: (j.usage && j.usage.server_tool_use && j.usage.server_tool_use.web_search_requests) || 0 });
+  } catch (err) {
+    await fail("exception: " + String(err.message || err).slice(0, 200));
+  }
+});

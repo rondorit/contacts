@@ -98,6 +98,14 @@ service cloud.firestore {
         allow write: if owner(o);
       }
 
+      // AI supplier search requests: the server function answers in the same document.
+      match /aiReq/{id} {
+        allow create: if mem(o) && request.resource.data.by == request.auth.uid
+          && request.resource.data.keys().hasOnly(['text', 'cat', 'catName', 'area', 'areaName', 'by', 'at'])
+          && request.resource.data.text is string && request.resource.data.text.size() <= 1000;
+        allow read: if mem(o) && resource.data.by == request.auth.uid;
+      }
+
       // Projects (Gantt): the whole team sees and edits them; only managers delete.
       match /projects/{id} {
         allow read: if mem(o);

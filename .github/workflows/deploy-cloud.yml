@@ -24,6 +24,12 @@ jobs:
           service_account: github-deploy@bekis-e82cd.iam.gserviceaccount.com
       - name: Install
         run: cd functions && npm install --no-audit --no-fund
+      # Claude API key for the AI supplier search (GitHub secret ANTHROPIC_API_KEY; optional).
+      - name: Function settings
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -n "$ANTHROPIC_API_KEY" ]; then printf 'ANTHROPIC_API_KEY=%s\n' "$ANTHROPIC_API_KEY" > functions/.env; echo "AI key: set"; else echo "AI key: not set"; fi
       - name: Deploy
         run: |
           npx -y firebase-tools@latest deploy --only functions,firestore:rules --project bekis-e82cd --non-interactive --force > deploy.log 2>&1 \

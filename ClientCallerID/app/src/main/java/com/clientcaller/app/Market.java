@@ -110,6 +110,21 @@ final class Market {
         q.setHint(T.t("\u05D7\u05D9\u05E4\u05D5\u05E9 \u05D7\u05D5\u05E4\u05E9\u05D9 (\u05DE\u05D5\u05E6\u05E8, \u05DE\u05D5\u05EA\u05D2, \u05E9\u05D9\u05E8\u05D5\u05EA)"));
         q.setTextSize(15);
         box.addView(q);
+        final LinearLayout aiBox = new LinearLayout(a);
+        aiBox.setOrientation(LinearLayout.VERTICAL);
+        final TextView aiBtn = Ui.text(a, "\uD83E\uDD16 " + T.t("\u05D7\u05E4\u05E9 \u05D1\u05D0\u05D9\u05E0\u05D8\u05E8\u05E0\u05D8 \u05E2\u05DD AI"), 15, Theme.MINT, true);
+        aiBtn.setGravity(Gravity.CENTER);
+        aiBtn.setPadding(0, Ui.dp(a, 11), 0, Ui.dp(a, 11));
+        android.graphics.drawable.GradientDrawable aiBg = new android.graphics.drawable.GradientDrawable();
+        aiBg.setCornerRadius(Ui.dp(a, 10));
+        aiBg.setStroke(Ui.dp(a, 1), Theme.MINT);
+        aiBtn.setBackground(aiBg);
+        if (Sync.on() && Modules.on(a, Modules.AI)) {
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, -2);
+            blp.topMargin = Ui.dp(a, 8);
+            box.addView(aiBtn, blp);
+            box.addView(aiBox);
+        }
         final LinearLayout list = new LinearLayout(a);
         list.setOrientation(LinearLayout.VERTICAL);
         box.addView(list);
@@ -192,6 +207,8 @@ final class Market {
             public void onTextChanged(CharSequence s, int st, int b, int c) { }
             public void afterTextChanged(Editable e) { draw[0].run(); }
         });
+        aiBtn.setOnClickListener(v -> ai(a, (text + " " + q.getText()).trim(), cat[0], area[0], aiBtn, aiBox,
+                (b, ph, k) -> { if (cb != null) cb.on(b, ph, k); dlg.dismiss(); }));
         draw[0].run();
         dlg.show();
         if (Cloud.user() != null && (cache == null || System.currentTimeMillis() - cacheAt > 300_000)) {
@@ -205,6 +222,72 @@ final class Market {
                     })
                     .addOnFailureListener(e -> { cache = new ArrayList<>(); if (dlg.isShowing()) draw[0].run(); });
         }
+    }
+
+    /** Asks the server (Claude with web search) for businesses; answers come back in the same document. */
+    private static void ai(final Activity a, String text, String cat, String area, final TextView btn, final LinearLayout out, final Contacted cb) {
+        btn.setEnabled(false);
+        btn.setText("\uD83E\uDD16 " + T.t("\u05DE\u05D7\u05E4\u05E9 \u05D1\u05D0\u05D9\u05E0\u05D8\u05E8\u05E0\u05D8\u2026 (\u05E2\u05D3 \u05D3\u05E7\u05D4)"));
+        out.removeAllViews();
+        Map<String, Object> m = new HashMap<>();
+        m.put("text", text.length() > 900 ? text.substring(0, 900) : text);
+        m.put("cat", cat);
+        m.put("catName", cat.isEmpty() ? "" : catName(cat));
+        m.put("area", area);
+        m.put("areaName", areaName(area));
+        m.put("by", Cloud.user().getUid());
+        m.put("at", System.currentTimeMillis());
+        final String msg = T.t("\u05E9\u05DC\u05D5\u05DD, ") + (text.length() > 300 ? text.substring(0, 300) : text);
+        Cloud.col("aiReq").add(m).addOnSuccessListener(ref -> {
+            final com.google.firebase.firestore.ListenerRegistration[] reg = new com.google.firebase.firestore.ListenerRegistration[1];
+            reg[0] = ref.addSnapshotListener((d, e) -> {
+                if (d == null || d.getString("status") == null) return;
+                if (reg[0] != null) reg[0].remove();
+                btn.setEnabled(true);
+                btn.setText("\uD83E\uDD16 " + T.t("\u05D7\u05E4\u05E9 \u05E9\u05D5\u05D1"));
+                if ("error".equals(d.getString("status"))) {
+                    String er = String.valueOf(d.getString("error"));
+                    out.addView(Ui.text(a, "daily_limit".equals(er) ? T.t("\u05D4\u05D2\u05E2\u05EA\u05DD \u05DC\u05EA\u05E7\u05E8\u05EA \u05D4\u05D7\u05D9\u05E4\u05D5\u05E9\u05D9\u05DD \u05D4\u05D9\u05D5\u05DE\u05D9\u05EA") : "not_configured".equals(er)
+                            ? T.t("\u05D7\u05D9\u05E4\u05D5\u05E9 \u05D4-AI \u05E2\u05D5\u05D3 \u05DC\u05D0 \u05D4\u05D5\u05D2\u05D3\u05E8 (\u05D7\u05E1\u05E8 \u05DE\u05E4\u05EA\u05D7 API)") : T.t("\u05D4\u05D7\u05D9\u05E4\u05D5\u05E9 \u05E0\u05DB\u05E9\u05DC: ") + er, 14, Theme.TEXT_SECONDARY, false));
+                    return;
+                }
+                out.addView(Ui.text(a, "\uD83C\uDF10 " + T.t("\u05DE\u05D4\u05D0\u05D9\u05E0\u05D8\u05E8\u05E0\u05D8 \u2013 \u05DC\u05D0 \u05E0\u05D1\u05D3\u05E7. \u05D1\u05D3\u05D5\u05E7 \u05D0\u05EA \u05D4\u05E4\u05E8\u05D8\u05D9\u05DD \u05DC\u05E4\u05E0\u05D9 \u05E9\u05DE\u05D6\u05DE\u05D9\u05E0\u05D9\u05DD."), 13, Theme.WARNING, false));
+                Object rs = d.get("results");
+                if (!(rs instanceof List) || ((List<?>) rs).isEmpty()) { out.addView(Ui.text(a, T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D5 \u05EA\u05D5\u05E6\u05D0\u05D5\u05EA \u05DE\u05EA\u05D0\u05D9\u05DE\u05D5\u05EA."), 14, Theme.TEXT_SECONDARY, false)); return; }
+                for (Object o : (List<?>) rs) {
+                    if (!(o instanceof Map)) continue;
+                    final Map<?, ?> x = (Map<?, ?>) o;
+                    final String name = String.valueOf(x.get("name")), phone = x.get("phone") == null ? "" : String.valueOf(x.get("phone"));
+                    final String site = x.get("website") == null ? "" : String.valueOf(x.get("website"));
+                    String why = x.get("why") == null ? "" : String.valueOf(x.get("why")), ar = x.get("area") == null ? "" : String.valueOf(x.get("area"));
+                    TextView r = Ui.text(a, "\uD83C\uDF10 " + name + (phone.isEmpty() ? "" : "  \u00B7  " + phone) + (ar.isEmpty() ? "" : "\n\uD83D\uDCCD " + ar) + (why.isEmpty() ? "" : "\n" + why), 14, Theme.TEXT_PRIMARY, false);
+                    r.setPadding(0, Ui.dp(a, 9), 0, Ui.dp(a, 9));
+                    r.setOnClickListener(v -> {
+                        List<String> opts = new ArrayList<>();
+                        if (!phone.isEmpty()) { opts.add("\uD83D\uDCAC " + T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4")); opts.add("\uD83D\uDCDE " + T.t("\u05D7\u05D9\u05D9\u05D2")); }
+                        if (!site.isEmpty()) opts.add("\uD83C\uDF10 " + T.t("\u05D0\u05EA\u05E8"));
+                        if (opts.isEmpty()) return;
+                        new AlertDialog.Builder(a).setTitle(name).setItems(opts.toArray(new String[0]), (dd, w) -> {
+                            String pick = opts.get(w);
+                            try {
+                                if (pick.startsWith("\uD83D\uDCAC")) {
+                                    a.startActivity(WaApp.view(Uri.parse("https://wa.me/" + phone.replaceAll("\\D", "").replaceFirst("^0", "972") + "?text=" + Uri.encode(msg))));
+                                    cb.on(name + " (AI)", phone, "wa");
+                                } else if (pick.startsWith("\uD83D\uDCDE")) {
+                                    a.startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + phone.replaceAll("[^\\d+]", ""))));
+                                    cb.on(name + " (AI)", phone, "call");
+                                } else a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(site.matches("(?i)^https?://.*") ? site : "https://" + site)));
+                            } catch (Exception ex) { Toast.makeText(a, ex.getMessage(), Toast.LENGTH_SHORT).show(); }
+                        }).show();
+                    });
+                    out.addView(r);
+                }
+            });
+        }).addOnFailureListener(e -> {
+            btn.setEnabled(true);
+            btn.setText("\uD83E\uDD16 " + T.t("\u05D7\u05E4\u05E9 \u05D1\u05D0\u05D9\u05E0\u05D8\u05E8\u05E0\u05D8 \u05E2\u05DD AI"));
+            Toast.makeText(a, T.t("\u05D4\u05D7\u05D9\u05E4\u05D5\u05E9 \u05E0\u05DB\u05E9\u05DC: ") + e.getMessage(), Toast.LENGTH_LONG).show();
+        });
     }
 
     private static TextView chip(Activity a, String t) {
