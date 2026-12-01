@@ -450,7 +450,7 @@
         var put = function (v) {
           if (!v || v.error) return;
           var set = function () {
-            $("#mp", ov).value = v.name || $("#mp", ov).value; $("#ma", ov).value = v.address || ""; picked = { lat: v.lat, lng: v.lng, phone: "" };
+            $("#mp", ov).value = v.name || $("#mp", ov).value || v.address || ""; $("#ma", ov).value = v.address || ""; picked = { lat: v.lat, lng: v.lng, phone: "" };
             m.address = v.address || "";
           };
           if (!v.address && S.reverse) S.reverse(v.lat, v.lng, function (a) { v.address = a || ""; set(); }); else set();
