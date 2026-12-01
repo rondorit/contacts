@@ -397,10 +397,24 @@
         S.geocode(addr, function (a, b) { done(a, b, addr); });
       }
     };
+    var widened = false;
     var draw2 = function () {
-      if (!list.length) { fl.innerHTML = '<div class="pm-empty">' + tr("לא נמצאו מקומות ברדיוס הזה – נסה רדיוס גדול יותר.") + "</div>"; return; }
+      if (!list.length) {
+        var nx = RADII.filter(function (r) { return r > radius; })[0];
+        if (nx && !widened) {   // nothing close: widen once by itself
+          widened = true; radius = nx;
+          ov.querySelectorAll("#fr button").forEach(function (x) { x.classList.toggle("on", +x.dataset.r === radius); });
+          fl.innerHTML = '<div class="pm-sub">' + tr("לא נמצא קרוב – מרחיב ל-") + km(radius) + "…</div>";
+          search();
+          return;
+        }
+        fl.innerHTML = '<div class="pm-empty">' + tr("לא נמצאו מקומות ברדיוס הזה – נסה רדיוס גדול יותר או סוג מקום אחר.") + '<br><span class="pm-sub">' + tr("סביב: ") + esc(centerName)
+          + (center ? " (" + center[0].toFixed(4) + ", " + center[1].toFixed(4) + ")" : "") + "</span></div>";
+        return;
+      }
+      widened = false;
       var l = list.slice().sort(function (a, b) { return (picks[b.name] ? 1 : 0) - (picks[a.name] ? 1 : 0) || a.d - b.d; });
-      fl.innerHTML = '<div class="pm-sub">' + list.length + tr(" מקומות ב-") + km(radius) + tr(" סביב ") + esc(centerName) + " · " + (src === "google" ? "Google Maps" : "OpenStreetMap") + "</div>" + l.slice(0, 40).map(function (v) {
+      fl.innerHTML = '<div class="pm-sub">' + list.length + tr(" מקומות ב-") + km(radius) + tr(" סביב ") + esc(centerName) + " · " + (src === "osm" ? "OpenStreetMap" : srcName || "OpenStreetMap") + "</div>" + l.slice(0, 40).map(function (v) {
         var i = list.indexOf(v);
         return '<div class="pm-card" style="cursor:default;' + (picks[v.name] ? "border-right-color:var(--pm-o)" : "") + '"><div class="t">' + (picks[v.name] ? "⭐ " : "") + esc(v.name) + ' <span class="pm-sub">· ' + km(v.d) + "</span></div>"
           + '<div class="pm-sub">' + (v.rating ? "⭐ " + v.rating + (v.votes ? " (" + v.votes + ")" : "") + (v.open === true ? " · 🟢 " + tr("פתוח עכשיו") : v.open === false ? " · 🔴 " + tr("סגור עכשיו") : "") + "<br>" : "")
@@ -412,14 +426,14 @@
           + (v.site ? '<a class="pm-btn" href="' + esc(/^https?:/.test(v.site) ? v.site : "https://" + v.site) + '" target="_blank" rel="noopener" style="text-decoration:none">🌐</a>' : "") + "</div></div>";
       }).join("");
     };
-    var src = "";
+    var src = "", srcName = "";
     var search = function (then) {
       setCenter(function () {
         fl.innerHTML = '<div class="pm-sub">' + tr("מחפש מקומות…") + "</div>";
         if (S.places && src !== "osm") {
           S.places({ text: (m.title + " " + m.notes).trim().slice(0, 300), type: type, lat: center[0], lng: center[1], radius: radius, lang: S.lang || "he" }, function (r) {
-            if (!r || r.error) { src = "osm"; osm(then); return; }   // no Google key / failed -> OpenStreetMap
-            src = "google";
+            if (!r || r.error) { src = "osm"; osm(then); return; }   // the server failed -> OpenStreetMap from here
+            srcName = r.source === "osm" ? "OpenStreetMap" : "Google Maps";
             list = (r.places || []).map(function (v) { v.d = dist(center[0], center[1], v.lat, v.lng); return v; }).filter(function (v) { return v.d <= radius * 1.15; });
             picks = {};
             draw2();
@@ -468,8 +482,8 @@
     ov.onclick = function (e) {
       if (e.target === ov || e.target.closest("[data-c]")) { close(ov); return; }
       var r = e.target.closest("[data-r]");
-      if (r) { radius = +r.dataset.r; ov.querySelectorAll("#fr button").forEach(function (x) { x.classList.toggle("on", x === r); }); if (center) search(); return; }
-      if (e.target.closest("[data-go]")) { type = $("#ft", ov).value; if ($("#fc", ov).value === "typed") center = null; src = ""; search(); return; }
+      if (r) { radius = +r.dataset.r; widened = true; ov.querySelectorAll("#fr button").forEach(function (x) { x.classList.toggle("on", x === r); }); if (center) search(); return; }
+      if (e.target.closest("[data-go]")) { type = $("#ft", ov).value; if ($("#fc", ov).value === "typed") center = null; src = ""; widened = false; search(); return; }
       if (e.target.closest("[data-ai]")) { type = $("#ft", ov).value; ai(); return; }
       var p = e.target.closest("[data-pick]");
       if (p) { onPick(list[+p.dataset.pick]); close(ov); }

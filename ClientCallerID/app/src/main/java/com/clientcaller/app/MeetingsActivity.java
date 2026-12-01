@@ -293,17 +293,69 @@ public class MeetingsActivity extends Activity {
             });
         }
 
-        @JavascriptInterface public void geocode(final String addr) {
+        /** A client's name -> his saved place or the address in the client list; an address -> coordinates
+         *  (the phone's geocoder, then OpenStreetMap's). */
+        @JavascriptInterface public void geocode(final String addr0) {
             new Thread(() -> {
+                String addr = addr0 == null ? "" : addr0.trim();
                 double[] ll = Geo.findCoords(addr);
+                if (ll == null) {
+                    try {
+                        Place.P pl = Place.get(MeetingsActivity.this, addr);
+                        if (pl != null && pl.has()) ll = new double[]{pl.lat, pl.lng};
+                    } catch (Exception ignored) { }
+                }
+                if (ll == null) {
+                    String a = clientAddress(addr);
+                    if (!a.isEmpty()) { addr = a; ll = Geo.findCoords(a); }
+                }
                 if (ll == null) {
                     try {
                         List<Address> r = new Geocoder(MeetingsActivity.this, new Locale("he", "IL")).getFromLocationName(addr, 1);
                         if (r != null && !r.isEmpty()) ll = new double[]{r.get(0).getLatitude(), r.get(0).getLongitude()};
                     } catch (Exception ignored) { }
                 }
+                if (ll == null) ll = nominatim(addr);
                 js(ll == null ? "window.__geo&&__geo(null)" : "window.__geo&&__geo(" + ll[0] + "," + ll[1] + ")");
             }).start();
+        }
+
+        /** The address columns of a client's row in the list ("" when the name is not a client). */
+        private String clientAddress(String name) {
+            try {
+                ClientStore st = Data.get(MeetingsActivity.this);
+                for (int r = 0; r < st.rows.size(); r++) {
+                    String n = st.name(r);
+                    if (n == null || !n.trim().equalsIgnoreCase(name)) continue;
+                    StringBuilder sb = new StringBuilder();
+                    List<String> row = st.rows.get(r);
+                    for (int i = 0; i < st.headers.size() && i < row.size(); i++) {
+                        String h = st.headers.get(i).toLowerCase(Locale.ROOT), v = row.get(i) == null ? "" : row.get(i).trim();
+                        if (v.isEmpty()) continue;
+                        if (h.contains("\u05DB\u05EA\u05D5\u05D1\u05EA") || h.contains("address") || h.contains("\u05E8\u05D7\u05D5\u05D1") || h.contains("\u05D9\u05E9\u05D5\u05D1") || h.contains("\u05D9\u05D9\u05E9\u05D5\u05D1") || h.contains("\u05E2\u05D9\u05E8") || h.contains("\u05DE\u05D9\u05E7\u05D5\u05DD"))
+                            sb.append(sb.length() == 0 ? "" : ", ").append(v);
+                    }
+                    return sb.toString();
+                }
+            } catch (Exception ignored) { }
+            return "";
+        }
+
+        private double[] nominatim(String q) {
+            if (q == null || q.isEmpty()) return null;
+            try {
+                java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL("https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=il&q=" + Uri.encode(q)).openConnection();
+                c.setConnectTimeout(10000);
+                c.setReadTimeout(15000);
+                c.setRequestProperty("User-Agent", "OnIT-app/1.0 (Android)");
+                if (c.getResponseCode() != 200) return null;
+                JSONArray a = new JSONArray(new String(ClientStore.readAll(c.getInputStream()), StandardCharsets.UTF_8));
+                c.disconnect();
+                if (a.length() == 0) return null;
+                return new double[]{a.getJSONObject(0).getDouble("lat"), a.getJSONObject(0).getDouble("lon")};
+            } catch (Exception e) {
+                return null;
+            }
         }
 
         /** Google Maps places nearby, through the server (the key stays there); answers {places:[...]} or {error}. */
@@ -328,7 +380,7 @@ public class MeetingsActivity extends Activity {
                         JSONObject out = new JSONObject();
                         try {
                             if ("error".equals(d.getString("status"))) out.put("error", d.getString("error"));
-                            else out.put("places", JSONObject.wrap(d.get("places")));
+                            else { out.put("places", JSONObject.wrap(d.get("places"))); out.put("source", String.valueOf(d.getString("source"))); }
                         } catch (Exception ignored) { }
                         js("window.__pl&&__pl(" + out + ")");
                     });

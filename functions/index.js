@@ -224,10 +224,34 @@ ${String(d.cands || "[]").slice(0, 9000)}
 // Google Maps places nearby (Places API, Text Search), when the GOOGLE_MAPS_API_KEY secret is set.
 const PLACES_DAILY_LIMIT = 200;
 const PLACE_WORDS = { cafe: "בית קפה", restaurant: "מסעדה", bar: "בר פאב", hotel: "מלון לובי", cowork: "חלל עבודה משותף חדר ישיבות", parking: "חניון", fuel: "תחנת דלק" };
+// Without a Google key: OpenStreetMap (Overpass) from the server, trying a few public servers.
+const OSM_TYPES = { cafe: ["amenity", "cafe"], restaurant: ["amenity", "restaurant|fast_food"], bar: ["amenity", "bar|pub"], hotel: ["tourism", "hotel"],
+  cowork: ["amenity", "coworking_space|conference_centre"], parking: ["amenity", "parking"], fuel: ["amenity", "fuel"] };
+async function osmPlaces(ref, d, lat, lng, radius) {
+  const t = OSM_TYPES[d.type] || OSM_TYPES.cafe, lang = ["he", "en", "ru"].includes(d.lang) ? d.lang : "he";
+  const q = `[out:json][timeout:20];nwr["${t[0]}"~"^(${t[1]})$"]["name"](around:${radius},${lat},${lng});out center 80;`;
+  for (const u of ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter"]) {
+    try {
+      const r = await fetch(u, { method: "POST", body: "data=" + encodeURIComponent(q),
+        headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "OnIT/1.0 (firebase function)" } });
+      if (!r.ok) continue;
+      const j = await r.json();
+      const places = (j.elements || []).map((e) => {
+        const g = e.tags || {}, la = e.lat || (e.center && e.center.lat), lo = e.lon || (e.center && e.center.lon);
+        const addr = [g["addr:street"] ? g["addr:street"] + (g["addr:housenumber"] ? " " + g["addr:housenumber"] : "") : "", g["addr:city"] || ""].filter(Boolean).join(", ");
+        return { name: g["name:" + lang] || g.name || "", lat: la || 0, lng: lo || 0, address: addr, phone: g.phone || g["contact:phone"] || "",
+          site: g.website || g["contact:website"] || "", hours: g.opening_hours || "", cuisine: g.cuisine ? g.cuisine.replace(/;/g, ", ") : "",
+          kosher: g["diet:kosher"] || "", rating: 0, votes: 0, open: null, maps: "" };
+      }).filter((p) => p.name && p.lat);
+      return ref.update({ status: "done", places, source: "osm", doneAt: Date.now() });
+    } catch (x) { /* next server */ }
+  }
+  return ref.update({ status: "error", error: "osm_failed", doneAt: Date.now() });
+}
+
 async function googlePlaces(ref, d, org) {
   const fail = (error) => ref.update({ status: "error", error, doneAt: Date.now() });
   const key = process.env.GOOGLE_MAPS_API_KEY;
-  if (!key) return fail("not_configured");
   const day = new Date().toISOString().slice(0, 10), cnt = db.doc(`orgs/${org}/meta/gp_${day}`);
   const ok = await db.runTransaction(async (t) => {
     const c = await t.get(cnt), n = (c.exists ? c.get("n") : 0) || 0;
@@ -238,6 +262,7 @@ async function googlePlaces(ref, d, org) {
   if (!ok) return fail("daily_limit");
   const lat = Number(d.lat), lng = Number(d.lng), radius = Math.min(Math.max(Number(d.radius) || 1000, 100), 50000);
   if (!isFinite(lat) || !isFinite(lng)) return fail("bad_location");
+  if (!key) return osmPlaces(ref, d, lat, lng, radius);
   try {
     const r = await fetch("https://places.googleapis.com/v1/places:searchText", {
       method: "POST",
@@ -254,7 +279,7 @@ async function googlePlaces(ref, d, org) {
       rating: p.rating || 0, votes: p.userRatingCount || 0, phone: p.nationalPhoneNumber || "", site: p.websiteUri || "",
       open: p.currentOpeningHours ? !!p.currentOpeningHours.openNow : null, maps: p.googleMapsUri || "", hours: "", cuisine: "", kosher: ""
     })).filter((p) => p.name && p.lat);
-    await ref.update({ status: "done", places, doneAt: Date.now() });
+    await ref.update({ status: "done", places, source: "google", doneAt: Date.now() });
   } catch (err) {
     await fail("exception: " + String(err.message || err).slice(0, 200));
   }
