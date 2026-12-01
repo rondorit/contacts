@@ -11,5 +11,6 @@ public class App extends Application {
         T.init(this);
         Car.apply(this);
         Triggers.ensure(this);
+        ClientCloud.soon(this);
     }
 }

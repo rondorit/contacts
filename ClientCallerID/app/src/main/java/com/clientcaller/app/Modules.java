@@ -22,10 +22,10 @@ import java.util.Map;
  * Without the team cloud only the phone's own choice counts.
  */
 final class Modules {
-    static final String TICKETS = "tickets", TASKS = "tasks", PROJECTS = "projects", QUOTES = "quotes", MAINT = "maint", REPORTS = "reports";
-    static final String[] KEYS = {TICKETS, TASKS, PROJECTS, QUOTES, MAINT, REPORTS};
-    static final String[] ICONS = {"\uD83C\uDFAB", "\u2705", "\uD83D\uDCD0", "\uD83D\uDCB0", "\uD83D\uDD27", "\uD83D\uDCCA"};
-    static final String[] NAMES = {"\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA", "\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA", "\u05E4\u05E8\u05D5\u05D9\u05E7\u05D8\u05D9\u05DD \u05D5\u05D2\u05D0\u05E0\u05D8", "\u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8 \u05D5\u05DE\u05D7\u05D9\u05E8\u05D5\u05DF", "\u05EA\u05D7\u05D6\u05D5\u05E7\u05D4, \u05E6\u05D9\u05D5\u05D3 \u05D5\u05D4\u05E9\u05D0\u05DC\u05D5\u05EA", "\u05D3\u05D5\u05D7\u05D5\u05EA, \u05E0\u05EA\u05D5\u05E0\u05D9\u05DD \u05D5\u05DE\u05E4\u05EA \u05E6\u05D5\u05D5\u05EA"};
+    static final String TICKETS = "tickets", TASKS = "tasks", PROJECTS = "projects", QUOTES = "quotes", MAINT = "maint", REPORTS = "reports", CLIENTS = "clients";
+    static final String[] KEYS = {TICKETS, TASKS, PROJECTS, QUOTES, MAINT, REPORTS, CLIENTS};
+    static final String[] ICONS = {"\uD83C\uDFAB", "\u2705", "\uD83D\uDCD0", "\uD83D\uDCB0", "\uD83D\uDD27", "\uD83D\uDCCA", "\uD83D\uDC65"};
+    static final String[] NAMES = {"\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA", "\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA", "\u05E4\u05E8\u05D5\u05D9\u05E7\u05D8\u05D9\u05DD \u05D5\u05D2\u05D0\u05E0\u05D8", "\u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8 \u05D5\u05DE\u05D7\u05D9\u05E8\u05D5\u05DF", "\u05EA\u05D7\u05D6\u05D5\u05E7\u05D4, \u05E6\u05D9\u05D5\u05D3 \u05D5\u05D4\u05E9\u05D0\u05DC\u05D5\u05EA", "\u05D3\u05D5\u05D7\u05D5\u05EA, \u05E0\u05EA\u05D5\u05E0\u05D9\u05DD \u05D5\u05DE\u05E4\u05EA \u05E6\u05D5\u05D5\u05EA", "\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u05D1\u05E2\u05E0\u05DF (\u05DE\u05D7\u05E9\u05D1 / \u05D0\u05D9\u05D9\u05E4\u05D5\u05DF)"};
 
     private Modules() { }
 
@@ -76,8 +76,8 @@ final class Modules {
 
     static String summary(Context c) {
         int n = 0;
-        for (String k : KEYS) if (on(c, k)) n++;
-        return n + "/" + KEYS.length + T.t(" \u05E4\u05E2\u05D9\u05DC\u05D9\u05DD");
+        for (String k : KEYS) if (!CLIENTS.equals(k) && on(c, k)) n++;
+        return n + "/" + (KEYS.length - 1) + T.t(" \u05E4\u05E2\u05D9\u05DC\u05D9\u05DD");
     }
 
     // ------------------------------------------------------------------ settings
@@ -99,7 +99,7 @@ final class Modules {
 
     private static void mine(final Activity a, final Runnable done) {
         final java.util.List<String> keys = new java.util.ArrayList<>();
-        for (String k : KEYS) if (allowed(a, k)) keys.add(k);
+        for (String k : KEYS) if (allowed(a, k) && !CLIENTS.equals(k)) keys.add(k);   // the phone's own list is always there
         final String[] labels = new String[keys.size()];
         final boolean[] checked = new boolean[keys.size()];
         for (int i = 0; i < keys.size(); i++) {
@@ -107,7 +107,7 @@ final class Modules {
             checked[i] = !CallLogger.prefs(a).getBoolean("mod_off_" + keys.get(i), false);
         }
         StringBuilder locked = new StringBuilder();
-        for (String k : KEYS) if (!allowed(a, k)) locked.append(locked.length() == 0 ? "" : ", ").append(name(k));
+        for (String k : KEYS) if (!allowed(a, k) && !CLIENTS.equals(k)) locked.append(locked.length() == 0 ? "" : ", ").append(name(k));
         AlertDialog.Builder b = new AlertDialog.Builder(a).setTitle("\uD83D\uDE4B " + T.t("\u05DE\u05D4 \u05DC\u05D4\u05E6\u05D9\u05D2 \u05D0\u05E6\u05DC\u05D9"))
                 .setMultiChoiceItems(labels, checked, (d, w, on) -> checked[w] = on)
                 .setPositiveButton(T.t("\u05E9\u05DE\u05D5\u05E8"), (d, w) -> {

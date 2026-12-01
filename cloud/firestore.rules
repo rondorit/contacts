@@ -35,7 +35,8 @@ service cloud.firestore {
       // Managers may change only the technicians' module settings; the owner changes everything.
       allow update: if owner(o) || (admin(o) && request.resource.data.owner == resource.data.owner
         && request.resource.data.get('name', '') == resource.data.get('name', '')
-        && request.resource.data.get('modules', {}).get('role_admin', null) == resource.data.get('modules', {}).get('role_admin', null));
+        && request.resource.data.get('modules', {}).get('role_admin', null) == resource.data.get('modules', {}).get('role_admin', null)
+        && request.resource.data.get('clients', null) == resource.data.get('clients', null));
 
       match /members/{m} {
         allow read: if mem(o);
@@ -69,6 +70,12 @@ service cloud.firestore {
       match /locations/{u} {
         allow read: if admin(o) || (mem(o) && u == request.auth.uid);
         allow write: if mem(o) && u == request.auth.uid;
+      }
+
+      // Client list in the cloud: only the super user uploads; readers per orgs/{o}.clients.who.
+      match /clients/{id} {
+        allow read: if admin(o) || (mem(o) && get(/databases/$(database)/documents/orgs/$(o)).data.get('clients', {}).get('who', 'all') == 'all');
+        allow write: if owner(o);
       }
 
       // Projects (Gantt): the whole team sees and edits them; only managers delete.

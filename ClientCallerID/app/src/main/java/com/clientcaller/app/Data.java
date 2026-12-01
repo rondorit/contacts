@@ -33,6 +33,7 @@ final class Data {
     static synchronized void saveEdits(Context ctx) throws java.io.IOException {
         ClientStore s = get(ctx);
         s.saveFile(new File(ctx.getApplicationContext().getFilesDir(), FILE));
+        ClientCloud.soon(ctx);
         CallLogger.prefs(ctx).edit().putBoolean(KEY_EDITED, true).apply();
     }
 
@@ -106,6 +107,7 @@ final class Data {
     static synchronized void set(Context ctx, ClientStore s) {
         applyPhoneColumns(ctx, s);
         cache = s;
+        ClientCloud.soon(ctx);
     }
 
     /** If the user chose the phone columns by hand, use those (matched by column title). */
