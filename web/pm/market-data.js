@@ -40,6 +40,16 @@ window.MKD = (function () {
       return true;
     }).sort(function (a, b) { return (b.featured ? 1 : 0) - (a.featured ? 1 : 0) || String(a.biz).localeCompare(String(b.biz), "he"); });
   }
+  var BUY = "לקנות,לרכוש,רכישה,רכש,להזמין,הזמנה,הזמנת,הצעת מחיר,הצעות מחיר,להחליף,החלפת,חסר,נגמר,נגמרו,טונר,דיו,רישיון,רשיון,מנוי,לחדש".split(",");
+  var OUT = "טכנאי,איש מקצוע,בעל מקצוע,מיקור חוץ,קבלן,חשמלאי,אינסטלטור,מתקין,נגר,מנעולן,הדברה,ספק חיצוני,מעבדה,להזמין טכנאי".split(",");
+  /** Does the text show a need to buy something or bring in an outside professional? -> {kind:"buy"|"out", cat} or null */
+  function need(text) {
+    var t = String(text || "").toLowerCase(), cat = guess(t);
+    var b = BUY.some(function (w) { return t.indexOf(w) >= 0; }), o = OUT.some(function (w) { return t.indexOf(w) >= 0; });
+    if (!b && !o) return null;
+    return { kind: o && !b ? "out" : "buy", cat: cat };
+  }
+  function needText(n) { return (n.kind === "buy" ? "🛒 נראה שצריך רכש" : "🧑‍🔧 נראה שצריך איש מקצוע חיצוני") + (n.cat ? ": " + catName(n.cat) : ""); }
   function wa(phone) { var d = String(phone || "").replace(/\D/g, ""); return d.replace(/^0/, "972"); }
-  return { CATS: CATS, AREAS: AREAS, catName: catName, areaName: areaName, guess: guess, match: match, wa: wa };
+  return { CATS: CATS, AREAS: AREAS, catName: catName, areaName: areaName, guess: guess, match: match, wa: wa, need: need, needText: needText };
 })();

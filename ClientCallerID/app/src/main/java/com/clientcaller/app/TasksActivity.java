@@ -237,6 +237,17 @@ public class TasksActivity extends Activity {
     }
 
     /** Saves a task from the quick line (date / time / contact understood), without opening the form. */
+    /** New task whose text shows a purchase / outsourcing need: offer suppliers right away. */
+    private void suggestNeed(final Tasks.Task t) {
+        Market.suggest(this, t.title + " " + t.notes, (biz, ph, kind) -> {
+            Tasks.Task cur = Tasks.load(this, t.id);
+            if (cur == null) return;
+            cur.notes = (cur.notes + "\n" + Market.note(biz, ph, kind)).trim();
+            Tasks.save(this, cur);
+            refresh();
+        }, null);
+    }
+
     private void quickAdd() {
         String txt = quick.getText().toString().trim();
         if (txt.isEmpty()) { Tasks.Task nt = new Tasks.Task(); nt.list = listFilter; edit(nt); return; }
@@ -249,6 +260,7 @@ public class TasksActivity extends Activity {
         VoiceContact.apply(this, t.title, t, () -> {
             Tasks.save(this, t);
             refresh();
+            suggestNeed(t);
             android.widget.Toast.makeText(this, T.t("\u2714 \u05E0\u05E9\u05DE\u05E8\u05D4: ") + t.title
                     + (t.dueAt > 0 ? " \u00B7 " + TicketDb.fmt(t.dueAt) : "") + (t.client.isEmpty() ? "" : " \u00B7 " + t.client), android.widget.Toast.LENGTH_SHORT).show();
         });
@@ -804,7 +816,9 @@ public class TasksActivity extends Activity {
                     t.trig = trig[0];
                     boolean newAssignee = !who[0].isEmpty() && !who[0].equals(t.assignee);
                     t.assignee = who[0];
+                    final boolean wasNewTask = t.id == 0;
                     Tasks.save(this, t);
+                    if (wasNewTask && !newAssignee) suggestNeed(t);
                     if (phPre.startsWith("kx")) { Media.rename(this, phPre, "k" + t.id); ExtraContacts.rename(this, phPre, "k" + t.id); }
                     Triggers.ensure(this);
                     refresh();

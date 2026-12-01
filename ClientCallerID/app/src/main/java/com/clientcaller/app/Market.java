@@ -62,6 +62,37 @@ final class Market {
         return best;
     }
 
+    private static final String[] BUY = "\u05DC\u05E7\u05E0\u05D5\u05EA,\u05DC\u05E8\u05DB\u05D5\u05E9,\u05E8\u05DB\u05D9\u05E9\u05D4,\u05E8\u05DB\u05E9,\u05DC\u05D4\u05D6\u05DE\u05D9\u05DF,\u05D4\u05D6\u05DE\u05E0\u05D4,\u05D4\u05D6\u05DE\u05E0\u05EA,\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8,\u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8,\u05DC\u05D4\u05D7\u05DC\u05D9\u05E3,\u05D4\u05D7\u05DC\u05E4\u05EA,\u05D7\u05E1\u05E8,\u05E0\u05D2\u05DE\u05E8,\u05E0\u05D2\u05DE\u05E8\u05D5,\u05D8\u05D5\u05E0\u05E8,\u05D3\u05D9\u05D5,\u05E8\u05D9\u05E9\u05D9\u05D5\u05DF,\u05E8\u05E9\u05D9\u05D5\u05DF,\u05DE\u05E0\u05D5\u05D9,\u05DC\u05D7\u05D3\u05E9".split(",");
+    private static final String[] OUT = "\u05D8\u05DB\u05E0\u05D0\u05D9,\u05D0\u05D9\u05E9 \u05DE\u05E7\u05E6\u05D5\u05E2,\u05D1\u05E2\u05DC \u05DE\u05E7\u05E6\u05D5\u05E2,\u05DE\u05D9\u05E7\u05D5\u05E8 \u05D7\u05D5\u05E5,\u05E7\u05D1\u05DC\u05DF,\u05D7\u05E9\u05DE\u05DC\u05D0\u05D9,\u05D0\u05D9\u05E0\u05E1\u05D8\u05DC\u05D8\u05D5\u05E8,\u05DE\u05EA\u05E7\u05D9\u05DF,\u05E0\u05D2\u05E8,\u05DE\u05E0\u05E2\u05D5\u05DC\u05DF,\u05D4\u05D3\u05D1\u05E8\u05D4,\u05E1\u05E4\u05E7 \u05D7\u05D9\u05E6\u05D5\u05E0\u05D9,\u05DE\u05E2\u05D1\u05D3\u05D4,\u05DC\u05D4\u05D6\u05DE\u05D9\u05DF \u05D8\u05DB\u05E0\u05D0\u05D9".split(",");
+
+    /** "buy" / "out" when the text shows a purchase or an outside professional, else null. Same words as market-data.js. */
+    static String need(String text) {
+        String t = text == null ? "" : text.toLowerCase(Locale.ROOT);
+        boolean b = false, o = false;
+        for (String w : BUY) if (t.contains(w)) { b = true; break; }
+        for (String w : OUT) if (t.contains(w)) { o = true; break; }
+        return !b && !o ? null : o && !b ? "out" : "buy";
+    }
+
+    /** Automatic suggestion when a ticket / task / project opens: "off", "sup" (suppliers) or "ai" (suppliers + AI web search). */
+    static String mode(android.content.Context c) {
+        String m = CallLogger.prefs(c).getString("mk_auto", "sup");
+        return "ai".equals(m) && !(Sync.on() && Modules.on(c, Modules.AI)) ? "sup" : m;
+    }
+
+    private static String modeName(String m) {
+        return "off".equals(m) ? T.t("\u05DB\u05D1\u05D5\u05D9\u05D4") : "ai".equals(m) ? T.t("\u05E1\u05E4\u05E7\u05D9\u05DD + AI") : T.t("\u05E1\u05E4\u05E7\u05D9\u05DD");
+    }
+
+    /** Pops the supplier window by itself when the new item's text shows a need; then runs "after" (also when nothing pops). */
+    static void suggest(Activity a, String text, Contacted cb, Runnable after) {
+        String n = need(text);
+        if (n == null || "off".equals(mode(a))) { if (after != null) after.run(); return; }
+        String cat = guess(text);
+        String reason = ("buy".equals(n) ? "\uD83D\uDED2 " + T.t("\u05E0\u05E8\u05D0\u05D4 \u05E9\u05E6\u05E8\u05D9\u05DA \u05E8\u05DB\u05E9") : "\uD83E\uDDD1\u200D\uD83D\uDD27 " + T.t("\u05E0\u05E8\u05D0\u05D4 \u05E9\u05E6\u05E8\u05D9\u05DA \u05D0\u05D9\u05E9 \u05DE\u05E7\u05E6\u05D5\u05E2 \u05D7\u05D9\u05E6\u05D5\u05E0\u05D9")) + (cat.isEmpty() ? "" : ": " + catName(cat));
+        open(a, text, cb, reason, "ai".equals(mode(a)), after);
+    }
+
     private static String catName(String k) { for (String[] c : CATS) if (c[0].equals(k)) return T.t(c[1]); return k; }
     private static String areaName(String k) { for (String[] c : AREAS) if (c[0].equals(k)) return T.t(c[1]); return k; }
 
@@ -95,11 +126,20 @@ final class Market {
     private static String str(String s) { return s == null ? "" : s; }
 
     static void open(final Activity a, final String text, final Contacted cb) {
+        open(a, text, cb, null, false, null);
+    }
+
+    static void open(final Activity a, final String text, final Contacted cb, String reason, boolean autoAi, final Runnable onClose) {
         final String[] cat = {guess(text)};
         final String[] area = {CallLogger.prefs(a).getString("mk_area", "all")};
         LinearLayout box = new LinearLayout(a);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(Ui.dp(a, 16), Ui.dp(a, 6), Ui.dp(a, 16), Ui.dp(a, 10));
+        if (reason != null) {
+            TextView rs = Ui.text(a, "\uD83D\uDCA1 " + reason + "\n" + T.t("\u05D4\u05E0\u05D4 \u05D0\u05E4\u05E9\u05E8\u05D5\u05D9\u05D5\u05EA \u2013 \u05D0\u05D5 \u05E1\u05D2\u05D5\u05E8 \u05D5\u05EA\u05DE\u05E9\u05D9\u05DA."), 15, Theme.WARNING, true);
+            rs.setPadding(0, 0, 0, Ui.dp(a, 8));
+            box.addView(rs);
+        }
         LinearLayout filt = new LinearLayout(a);
         final TextView catTv = chip(a, ""), areaTv = chip(a, "");
         filt.addView(catTv, new LinearLayout.LayoutParams(0, -2, 1.3f));
@@ -128,6 +168,16 @@ final class Market {
         final LinearLayout list = new LinearLayout(a);
         list.setOrientation(LinearLayout.VERTICAL);
         box.addView(list);
+        final TextView autoTv = Ui.text(a, "", 13, Theme.TEXT_SECONDARY, false);
+        autoTv.setPadding(0, Ui.dp(a, 16), 0, Ui.dp(a, 4));
+        autoTv.setText("\u2699\uFE0F " + T.t("\u05D4\u05E6\u05E2\u05D4 \u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9\u05EA \u05D1\u05E4\u05EA\u05D9\u05D7\u05EA \u05E7\u05E8\u05D9\u05D0\u05D4 / \u05DE\u05E9\u05D9\u05DE\u05D4 / \u05E4\u05E8\u05D5\u05D9\u05E7\u05D8: ") + modeName(mode(a)));
+        autoTv.setOnClickListener(v -> {
+            boolean ai = Sync.on() && Modules.on(a, Modules.AI);
+            String cur = mode(a), nx = "off".equals(cur) ? "sup" : "sup".equals(cur) ? (ai ? "ai" : "off") : "off";
+            CallLogger.prefs(a).edit().putString("mk_auto", nx).apply();
+            autoTv.setText("\u2699\uFE0F " + T.t("\u05D4\u05E6\u05E2\u05D4 \u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9\u05EA \u05D1\u05E4\u05EA\u05D9\u05D7\u05EA \u05E7\u05E8\u05D9\u05D0\u05D4 / \u05DE\u05E9\u05D9\u05DE\u05D4 / \u05E4\u05E8\u05D5\u05D9\u05E7\u05D8: ") + modeName(nx));
+        });
+        box.addView(autoTv);
         ScrollView sv = new ScrollView(a);
         sv.addView(box);
         final AlertDialog dlg = new AlertDialog.Builder(a).setTitle("\uD83D\uDD0D " + T.t("\u05D0\u05D9\u05E9 \u05DE\u05E7\u05E6\u05D5\u05E2 / \u05E8\u05DB\u05E9")).setView(sv)
@@ -210,7 +260,9 @@ final class Market {
         aiBtn.setOnClickListener(v -> ai(a, (text + " " + q.getText()).trim(), cat[0], area[0], aiBtn, aiBox,
                 (b, ph, k) -> { if (cb != null) cb.on(b, ph, k); dlg.dismiss(); }));
         draw[0].run();
+        if (onClose != null) dlg.setOnDismissListener(d -> onClose.run());
         dlg.show();
+        if (autoAi && aiBtn.getParent() != null) aiBtn.performClick();
         if (Cloud.user() != null && (cache == null || System.currentTimeMillis() - cacheAt > 300_000)) {
             Cloud.db().collection("suppliers").whereEqualTo("status", "approved").get()
                     .addOnSuccessListener(qs -> {

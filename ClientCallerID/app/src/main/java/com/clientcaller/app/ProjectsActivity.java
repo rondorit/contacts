@@ -49,7 +49,7 @@ public class ProjectsActivity extends Activity {
                 + "clients:function(){return JSON.parse(App.clients())},tickets:function(c){return JSON.parse(App.tickets(c||''))},"
                 + "openTicket:function(l){App.openTicket(String(l.lid||''),String(l.cid||''))},users:function(){return JSON.parse(App.users())},"
                 + "me:App.me(),tr:function(s){return App.t(s)},back:function(){App.close()},"
-                + "market:function(t,cb){window.__mk=cb;App.market(t)}});"
+                + "market:function(t,cb){window.__mk=cb;App.market(t,false)},suggest:function(t,cb){window.__mk=cb;App.market(t,true)}});"
                 + "PM.setProjects(JSON.parse(App.all()));PM.render(document.getElementById('m'));"
                 + (getIntent().hasExtra("id") ? "PM.open(" + JSONObject.quote(getIntent().getStringExtra("id")) + ");" : "")
                 + "</script></body></html>";
@@ -96,9 +96,13 @@ public class ProjectsActivity extends Activity {
         @JavascriptInterface public String me() { return Cloud.user() == null ? "" : Sync.myName(); }
         @JavascriptInterface public void close() { runOnUiThread(ProjectsActivity.this::finish); }
 
-        @JavascriptInterface public void market(final String text) {
-            runOnUiThread(() -> Market.open(ProjectsActivity.this, text, (biz, ph, kind) -> web.evaluateJavascript(
-                    "window.__mk&&__mk({biz:" + JSONObject.quote(biz) + ",phone:" + JSONObject.quote(ph) + "}," + JSONObject.quote(kind) + ")", null)));
+        @JavascriptInterface public void market(final String text, final boolean auto) {
+            final Market.Contacted cb = (biz, ph, kind) -> web.evaluateJavascript(
+                    "window.__mk&&__mk({biz:" + JSONObject.quote(biz) + ",phone:" + JSONObject.quote(ph) + "}," + JSONObject.quote(kind) + ")", null);
+            runOnUiThread(() -> {
+                if (auto) Market.suggest(ProjectsActivity.this, text, cb, null);
+                else Market.open(ProjectsActivity.this, text, cb);
+            });
         }
 
         @JavascriptInterface public String clients() {

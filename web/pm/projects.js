@@ -10,6 +10,7 @@
  *   me                      current user name
  *   tr(s)                   translation (optional; Hebrew is the source)
  *   market(text, cb)        optional: supplier / purchasing search; cb(supplier, kind) after a contact
+ *   suggest(text, cb)       optional: pops the search by itself when the text shows a purchase / outsourcing need
  * and pushes data with PM.setProjects(list). PM.render(el) draws into el.
  */
 (function () {
@@ -245,10 +246,7 @@
       else if (t.dataset.add) editItem(p, null, t.dataset.add);
       else if (t.dataset.a === "list") { cur = null; draw(); }
       else if (t.dataset.a === "edit") editProject(p);
-      else if (t.dataset.a === "mk") S.market((p.name || "") + " " + (p.notes || ""), function (sup, kind) {
-        p.notes = ((p.notes || "") + "\n🧰 " + (kind === "quote" ? tr("בקשת הצעת מחיר מ") : tr("פנייה ל")) + sup.biz + " (" + sup.phone + ")").trim();
-        save(p); draw();
-      });
+      else if (t.dataset.a === "mk") S.market((p.name || "") + " " + (p.notes || ""), contactNote(p));
     };
   }
 
@@ -418,6 +416,13 @@
     };
   }
 
+  function contactNote(p) {
+    return function (sup, kind) {
+      p.notes = ((p.notes || "") + "\n🧰 " + (kind === "quote" ? tr("בקשת הצעת מחיר מ") : tr("פנייה ל")) + sup.biz + " (" + sup.phone + ")").trim();
+      save(p); draw();
+    };
+  }
+
   function statusName(s) {
     return tr({ "Open": "פתוחה", "In progress": "בטיפול", "Waiting for client": "ממתין ללקוח", "Waiting for outsourcing": "ממתין למיקור חוץ", "Closed": "סגורה" }[s] || s);
   }
@@ -504,6 +509,7 @@
       }
       if (isNew) projects.push(p);
       save(p); close(ov); cur = p.id; draw();
+      if (isNew && S.suggest) S.suggest(p.name + " " + p.notes, contactNote(p));
     };
   }
 
@@ -574,6 +580,10 @@
       it.deps = deps;
       if (isNew) { it.order = items(p).length; items(p).push(it); }
       save(p); close(ov); draw();
+      if (isNew && S.suggest) S.suggest(it.name + " " + (it.notes || ""), function (sup, kind) {
+        it.notes = ((it.notes || "") + "\n🧰 " + (kind === "quote" ? tr("בקשת הצעת מחיר מ") : tr("פנייה ל")) + sup.biz + " (" + sup.phone + ")").trim();
+        save(p); draw();
+      });
     };
   }
 

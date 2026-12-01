@@ -1241,7 +1241,14 @@ public class TicketActivity extends Activity {
     private void save() {
         readForm();
         boolean closing = "Closed".equals(t.status) && !"Closed".equals(oldStatus);
+        final boolean wasNew = t.id == 0;
         if (!persist()) return;
+        if (wasNew && !closing && Market.need(t.title + " " + t.description) != null && !"off".equals(Market.mode(this))) {
+            toast(T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 #") + t.id + T.t(" \u05E0\u05E9\u05DE\u05E8\u05D4"));
+            final long id = t.id;
+            Market.suggest(this, t.title + " " + t.description, (biz, ph, kind) -> TicketDb.get(this).addNote(id, Market.note(biz, ph, kind)), this::finish);
+            return;
+        }
         toast(T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 #") + t.id + T.t(" \u05E0\u05E9\u05DE\u05E8\u05D4"));
         if (closing && !t.clientPhone.trim().isEmpty()) {
             new AlertDialog.Builder(this)
