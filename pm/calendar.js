@@ -331,6 +331,21 @@
     }
   }
 
+  // ------------------------------------------------------------------ a fixed place said in the text: "הביתה", "בבית", "אל הבית", "לעבודה", "כשאגיע למשרד"…
+  var COMPOUND = "ספר|חולים|כנסת|קפה|מרקחת|משפט|דין|מלון|חרושת|עלמין|אבות|ספורט|הארחה";
+  function placeIn(text, places) {
+    var s = " " + String(text || "") + " ";
+    var l = (places || []).map(function (p) { return { p: p, base: String(p.name).replace(/^[^A-Za-z\u0590-\u05FF\u0400-\u04FF]+/, "").trim() }; })
+      .filter(function (x) { return x.base.length > 1; }).sort(function (a, b) { return b.base.length - a.base.length; });
+    for (var i = 0; i < l.length; i++) {
+      var b = l[i].base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      var re = new RegExp("\\s(?:כש(?:אגיע|אני מגיע|אני אגיע|אהיה|אצא)\\s+|when (?:i )?(?:get|arrive|am)\\s+)?(?:(?:אל|עד|ליד|at|to|in|near)\\s+)?(?:the\\s+)?(?:[בלמ]|כש|ש)?ה?" + b + "(?:ה)?(?!\\s+(?:" + COMPOUND + "))(?=\\s)", "i");
+      var m = s.match(re);
+      if (m) return { place: l[i].p, rest: (s.slice(0, m.index) + " " + s.slice(m.index + m[0].length)).replace(/\s+/g, " ").trim() };
+    }
+    return null;
+  }
+
   // ------------------------------------------------------------------ quick meeting by voice (+ AI)
   function voice() {
     S.listen(function (text) {
@@ -341,7 +356,12 @@
         (S.links("ticket") || []).forEach(function (x) { x.kind = "ticket"; items.push(x); });
         (S.links("task") || []).forEach(function (x) { x.kind = "task"; items.push(x); });
       } catch (e) { }
-      var finish = function (pre) { close(ov); CAL.newMeeting(pre); };
+      var mine = []; try { mine = S.myPlaces ? S.myPlaces() || [] : []; } catch (e) { }
+      var said = placeIn(text, mine);
+      var finish = function (pre) {
+        if (said && !pre.lat) { pre.place = said.place.name.replace(/^\S+\s/, ""); pre.address = said.place.address || ""; pre.lat = said.place.lat; pre.lng = said.place.lng; }
+        close(ov); CAL.newMeeting(pre);
+      };
       var local = function () {
         var pre = { title: text };
         if (S.when) { var w = S.when(text); if (w && w.when) { pre.start = w.when; pre.title = w.rest || text; } }
@@ -474,6 +494,7 @@
     };
     drawMine();
     ov.__setLink = function (x) { link = x; drawLink(); };
+    ov.__setPoint = function (la, lo, ad) { picked = { lat: la, lng: lo, phone: "" }; m.address = ad; };
     var read = function () {
       var t = $("#mh", ov).value.split(":"), dt = $("#md", ov).value.split("-");
       var st = new Date(+dt[0], +dt[1] - 1, +dt[2], +t[0] || 0, +t[1] || 0).getTime();
@@ -725,6 +746,8 @@
         if (pre.client) $("#mc", o).value = pre.client;
         if (pre.notes) $("#mn", o).value = pre.notes;
         if (pre.place) $("#mp", o).value = pre.place;
+        if (pre.address) $("#ma", o).value = pre.address;
+        if (pre.lat && o.__setPoint) o.__setPoint(pre.lat, pre.lng, pre.address || "");
         if (pre.start) {
           var d = new Date(pre.start);
           $("#md", o).value = d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
@@ -741,6 +764,7 @@
     voice: function () { if (S.listen) voice(); },
     back: function () { var o = document.querySelectorAll(".pm-ov"); if (o.length) { close(o[o.length - 1]); return true; } return false; },
     typeOf: typeOf,
-    jewish: jewish
+    jewish: jewish,
+    placeIn: placeIn
   };
 })();

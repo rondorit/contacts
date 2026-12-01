@@ -185,7 +185,8 @@
     pre = pre || {};
     if (isNew) {
       var w = pre.when || 0;
-      r = { id: uid(), text: pre.text || "", notes: "", when: w, heb: pre.heb || "", repeat: "", place: null, done: false, by: S.meId || "", byName: S.me || "", for: S.meId || "", forName: S.me || "", created: Date.now() };
+      r = { id: uid(), text: pre.text || "", notes: "", when: w, heb: pre.heb || "", repeat: "",
+        place: pre.place ? { name: pre.place.name, lat: pre.place.lat, lng: pre.place.lng, r: 200 } : null, done: false, by: S.meId || "", byName: S.me || "", for: S.meId || "", forName: S.me || "", created: Date.now() };
     }
     var d = r.when ? new Date(r.when) : null;
     var us = []; try { us = S.users ? S.users() || [] : []; } catch (e) { }
@@ -250,7 +251,11 @@
       if (window.CAL && CAL.jewish) { var j = CAL.jewish(t); if (j) { if (!when) when = j.when; heb = heb || j.label; } }
       var rep = /כל יום|every day/.test(t) ? "daily" : /כל שבוע|every week/.test(t) ? "weekly" : /כל חודש|every month/.test(t) ? "monthly" : /כל שנה|every year/.test(t) ? "yearly" : "";
       rest = rest.replace(/כל (יום|שבוע|חודש|שנה)/, "").replace(/\s+/g, " ").trim();
-      edit(null, { text: rest.charAt(0).toUpperCase() + rest.slice(1), when: when, heb: heb });
+      // "כשאגיע הביתה / בעבודה / למשרד" -> that fixed place
+      var mp = []; try { mp = S.myPlaces ? S.myPlaces() || [] : []; } catch (e) { }
+      var pl = window.CAL && CAL.placeIn ? CAL.placeIn(rest, mp) : null;
+      if (pl) rest = pl.rest;
+      edit(null, { text: rest.charAt(0).toUpperCase() + rest.slice(1), when: when, heb: heb, place: pl ? pl.place : null });
       if (rep) setTimeout(function () { var s = document.querySelector("#rr"); if (s) s.value = rep; }, 30);
     });
   }
