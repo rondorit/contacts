@@ -109,6 +109,13 @@ public class ShareActivity extends Activity {
                 } catch (Exception ignored) { }
             }
         }
+        // An e-mail (Gmail / Outlook / Samsung Email): the client by the sender, the subject as the title.
+        String mailHow = "";
+        if (wa == null && MailClient.looksLikeMail(text, subject)) {
+            MailClient.Hit mh = MailClient.find(this, text, subject);
+            if (!mh.name.isEmpty()) { waName = mh.name; waPhone = mh.phone; mailHow = mh.how; }
+            if (!mh.subject.isEmpty()) waTitle = mh.subject.length() > 80 ? mh.subject.substring(0, 80) + "\u2026" : mh.subject;
+        }
         setTitle(T.t("\u05E6\u05D9\u05E8\u05D5\u05E3 \u05DC\u05E7\u05E8\u05D9\u05D0\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA"));
 
         LinearLayout box = new LinearLayout(this);
@@ -155,6 +162,12 @@ public class ShareActivity extends Activity {
             box.addView(seg, slp);
         }
         box.addView(preview, Ui.cardParams(this));
+        if (!mailHow.isEmpty()) {
+            LinearLayout who = Ui.card(this);
+            who.addView(Ui.text(this, "\uD83D\uDC64 " + T.t("\u05DC\u05E7\u05D5\u05D7: ") + waName + (waPhone.isEmpty() ? "" : " \u00B7 " + waPhone), 15, Ui.TEXT, true));
+            who.addView(Ui.text(this, mailHow + (waTitle.isEmpty() ? "" : "\n" + T.t("\u05E0\u05D5\u05E9\u05D0: ") + waTitle), 12, Ui.MUTED, false));
+            box.addView(who, Ui.cardParams(this));
+        }
 
         box.addView(Ui.rowCard(this, T.t("\uD83D\uDCDD  \u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05E2\u05DD \u05D4\u05D8\u05E7\u05E1\u05D8"), T.t("\u05D4\u05D8\u05E7\u05E1\u05D8 \u05D9\u05D9\u05DB\u05E0\u05E1 \u05DC\u05EA\u05D9\u05D0\u05D5\u05E8 \u05D4\u05EA\u05E7\u05DC\u05D4"), "", 0, v -> {
             Intent ni = new Intent(this, TicketActivity.class).putExtra(TicketActivity.EXTRA_DESC, text);

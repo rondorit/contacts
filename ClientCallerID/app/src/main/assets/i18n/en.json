@@ -2095,5 +2095,11 @@
 "סגור קריאה": "Close ticket",
 "וואטסאפ לא נמצא בטלפון": "WhatsApp is not installed",
 "קווי – בלי וואטסאפ": "landline – no WhatsApp",
-"מספר לא תקין": "invalid number"
+"מספר לא תקין": "invalid number",
+"לפי כתובת המייל": "by the e-mail address",
+"לפי שם השולח": "by the sender's name",
+"לפי אנשי הקשר בטלפון": "by the phone's contacts",
+"לפי הדומיין ": "by the domain ",
+"לפי מספר הטלפון במייל": "by the phone number in the e-mail",
+"שם השולח (לא ברשימת הלקוחות)": "the sender's name (not in the client list)"
 }
