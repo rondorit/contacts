@@ -169,6 +169,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        Geo.resume(this);   // a place chosen in Google Maps (fixed places)
         refresh();
     }
 

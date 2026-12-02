@@ -6,6 +6,7 @@ import android.content.Context;
 import android.location.Address;
 import android.location.Geocoder;
 import android.widget.EditText;
+import android.widget.LinearLayout;
 import android.widget.Toast;
 
 import com.google.android.gms.location.LocationServices;
@@ -178,8 +179,14 @@ final class MyPlaces {
 
     /** Where it is: here, a typed address, or a Google Maps link. */
     private static void where(final Activity a, final String name, final Geo.PlaceCb cb) {
-        String[] opts = {"\uD83D\uDCCD " + T.t("\u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D4\u05E0\u05D5\u05DB\u05D7\u05D9 \u05E9\u05DC\u05D9"), "\u2328\uFE0F " + T.t("\u05D4\u05E7\u05DC\u05D3 \u05DB\u05EA\u05D5\u05D1\u05EA"), "\uD83E\uDDED " + T.t("\u05D4\u05D3\u05D1\u05E7 \u05E7\u05D9\u05E9\u05D5\u05E8 \u05DE-Google Maps")};
+        String[] opts = {"\uD83D\uDCCD " + T.t("\u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D4\u05E0\u05D5\u05DB\u05D7\u05D9 \u05E9\u05DC\u05D9"), "\u2328\uFE0F " + T.t("\u05D4\u05E7\u05DC\u05D3 \u05DB\u05EA\u05D5\u05D1\u05EA"), "\uD83E\uDDED " + T.t("\u05D4\u05D3\u05D1\u05E7 \u05E7\u05D9\u05E9\u05D5\u05E8 \u05DE-Google Maps"),
+                "\uD83D\uDD0D " + T.t("\u05D7\u05D9\u05E4\u05D5\u05E9 \u05DE\u05E7\u05D5\u05DD \u05DC\u05E4\u05D9 \u05E9\u05DD (\u05E2\u05E1\u05E7, \u05DE\u05D5\u05E1\u05D3)"),
+                "\uD83D\uDDFA\uFE0F " + T.t("\u05D1\u05D7\u05D9\u05E8\u05D4 \u05D1-Google Maps"),
+                "\uD83D\uDC64 " + T.t("\u05DB\u05EA\u05D5\u05D1\u05EA \u05E9\u05DC \u05DC\u05E7\u05D5\u05D7")};
         new AlertDialog.Builder(a).setTitle(name + " \u2013 " + T.t("\u05D0\u05D9\u05E4\u05D4?")).setItems(opts, (d, w) -> {
+            if (w == 3) { byName(a, name, cb); return; }
+            if (w == 4) { Geo.gmapsPlace(a, (n2, ad, la, lo) -> cb.on(name, ad.isEmpty() ? n2 : ad, la, lo)); return; }
+            if (w == 5) { fromClient(a, name, cb); return; }
             if (w == 0) {
                 try {
                     Toast.makeText(a, T.t("\u05DE\u05D0\u05EA\u05E8 \u05DE\u05D9\u05E7\u05D5\u05DD\u2026"), Toast.LENGTH_SHORT).show();
@@ -215,6 +222,91 @@ final class MyPlaces {
                 }).setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
             }
         }).show();
+    }
+
+    /** A business / institution by name ("\u05E9\u05D5\u05E4\u05E8\u05E1\u05DC \u05E8\u05E2\u05E0\u05E0\u05D4", "\u05D1\u05D9\u05EA \u05D7\u05D5\u05DC\u05D9\u05DD \u05DE\u05D0\u05D9\u05E8") -> the nearest match, confirmed before saving. */
+    private static void byName(final Activity a, final String name, final Geo.PlaceCb cb) {
+        final EditText e = new EditText(a);
+        e.setSingleLine(true);
+        e.setHint(T.t("\u05DC\u05DE\u05E9\u05DC: \u05E9\u05D5\u05E4\u05E8\u05E1\u05DC \u05E8\u05E2\u05E0\u05E0\u05D4, \u05D1\u05D9\u05EA \u05D7\u05D5\u05DC\u05D9\u05DD \u05DE\u05D0\u05D9\u05E8"));
+        new AlertDialog.Builder(a).setTitle("\uD83D\uDD0D " + name).setView(e).setPositiveButton(T.t("\u05D7\u05E4\u05E9"), (d, w) -> {
+            final String q = e.getText().toString().trim();
+            if (q.isEmpty()) return;
+            Toast.makeText(a, T.t("\u05DE\u05D7\u05E4\u05E9\u2026"), Toast.LENGTH_SHORT).show();
+            PlaceFind.find(a, q, p -> {
+                if (a.isFinishing()) return;
+                if (p == null || !p.has("lat")) {
+                    Toast.makeText(a, T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0 \u05DE\u05E7\u05D5\u05DD \u05D1\u05E9\u05DD \u05D4\u05D6\u05D4 \u2013 \u05E0\u05E1\u05D4 \u05DB\u05EA\u05D5\u05D1\u05EA \u05D0\u05D5 Google Maps"), Toast.LENGTH_LONG).show();
+                    return;
+                }
+                final String pn = p.optString("name"), pa = p.optString("address");
+                final double la = p.optDouble("lat"), lo = p.optDouble("lng");
+                new AlertDialog.Builder(a).setTitle("\uD83D\uDCCD " + (pn.isEmpty() ? q : pn))
+                        .setMessage(pa.isEmpty() ? String.format(Locale.ROOT, "%.5f, %.5f", la, lo) : pa)
+                        .setPositiveButton(T.t("\u05D6\u05D4 \u05D4\u05DE\u05E7\u05D5\u05DD"), (d2, w2) -> cb.on(name, pa.isEmpty() ? (pn.isEmpty() ? q : pn) : (pn.isEmpty() ? pa : pn + ", " + pa), la, lo))
+                        .setNeutralButton(T.t("\u05D7\u05D9\u05E4\u05D5\u05E9 \u05D0\u05D7\u05E8"), (d2, w2) -> byName(a, name, cb))
+                        .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null)
+                        .show();
+            });
+        }).setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
+    }
+
+    /** The address of a client from the list (Excel): search by name, then find it on the map. */
+    private static void fromClient(final Activity a, final String name, final Geo.PlaceCb cb) {
+        final ClientStore st = Data.get(a);
+        final List<String> names = new ArrayList<>();
+        for (int r = 0; r < st.rows.size(); r++) {
+            String n = st.name(r);
+            if (n == null || n.trim().isEmpty() || names.contains(n.trim())) continue;
+            if (!Nav.address(a, st, r).trim().isEmpty()) names.add(n.trim());
+        }
+        if (names.isEmpty()) { Toast.makeText(a, T.t("\u05D0\u05D9\u05DF \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u05E2\u05DD \u05DB\u05EA\u05D5\u05D1\u05EA \u05D1\u05E8\u05E9\u05D9\u05DE\u05D4"), Toast.LENGTH_LONG).show(); return; }
+        java.util.Collections.sort(names);
+        LinearLayout box = new LinearLayout(a);
+        box.setOrientation(LinearLayout.VERTICAL);
+        final EditText q = new EditText(a);
+        q.setSingleLine(true);
+        q.setHint(T.t("\uD83D\uDD0D \u05E9\u05DD \u05D4\u05DC\u05E7\u05D5\u05D7"));
+        box.addView(q);
+        final android.widget.ListView lv = new android.widget.ListView(a);
+        final List<String> shown = new ArrayList<>(names);
+        final android.widget.ArrayAdapter<String> ad = new android.widget.ArrayAdapter<>(a, android.R.layout.simple_list_item_1, shown);
+        lv.setAdapter(ad);
+        box.addView(lv, new LinearLayout.LayoutParams(-1, (int) (a.getResources().getDisplayMetrics().density * 320)));
+        final AlertDialog dlg = new AlertDialog.Builder(a).setTitle("\uD83D\uDC64 " + name + " \u2013 " + T.t("\u05DB\u05EA\u05D5\u05D1\u05EA \u05E9\u05DC \u05DC\u05E7\u05D5\u05D7"))
+                .setView(box).setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).create();
+        q.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence x, int s1, int c1, int a1) { }
+            @Override public void onTextChanged(CharSequence x, int s1, int b1, int c1) { }
+            @Override public void afterTextChanged(android.text.Editable x) {
+                String f = x.toString().trim().toLowerCase(Locale.ROOT);
+                shown.clear();
+                for (String n : names) if (f.isEmpty() || n.toLowerCase(Locale.ROOT).contains(f)) shown.add(n);
+                ad.notifyDataSetChanged();
+            }
+        });
+        lv.setOnItemClickListener((parent, v, pos, id) -> {
+            dlg.dismiss();
+            final String client = shown.get(pos);
+            final String addr = Geo.clientAddress(a, client);
+            if (addr.isEmpty()) return;
+            Toast.makeText(a, T.t("\u05DE\u05D0\u05EA\u05E8 \u05D0\u05EA \u05D4\u05DB\u05EA\u05D5\u05D1\u05EA\u2026"), Toast.LENGTH_SHORT).show();
+            new Thread(() -> {
+                double[] ll = Geo.findCoords(addr);
+                try {
+                    if (ll == null) {
+                        List<Address> r = new Geocoder(a, new Locale("he", "IL")).getFromLocationName(addr, 1);
+                        if (r != null && !r.isEmpty()) ll = new double[]{r.get(0).getLatitude(), r.get(0).getLongitude()};
+                    }
+                } catch (Exception ignored) { }
+                final double[] f = ll;
+                a.runOnUiThread(() -> {
+                    if (f == null) { Toast.makeText(a, T.t("\u05D4\u05DB\u05EA\u05D5\u05D1\u05EA \u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4 \u05E2\u05DC \u05D4\u05DE\u05E4\u05D4: ") + addr, Toast.LENGTH_LONG).show(); return; }
+                    cb.on(name, client + " \u2013 " + addr, f[0], f[1]);
+                });
+            }).start();
+        });
+        dlg.show();
     }
 
     static final class Said {
