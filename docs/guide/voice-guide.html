@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>On IT – מדריך פקודות קוליות</title>
+<style>
+  :root { --mint:#2E9E74; --ink:#1F2937; --muted:#6B7280; --line:#E5E7EB; --soft:#F3F7F5; --blue:#1565C0; }
+  * { box-sizing: border-box; }
+  body { font-family: "Open Sans", "Segoe UI", Arial, "Noto Color Emoji", sans-serif; color: var(--ink);
+         line-height: 1.65; margin: 0; background: #fff; font-size: 15px; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 24px 20px 60px; }
+  header.cover { background: linear-gradient(135deg,#0D1117,#1C2128); color: #E6EDF3; padding: 36px 24px; border-radius: 16px; }
+  header.cover h1 { margin: 0 0 6px; font-size: 30px; }
+  header.cover p { margin: 4px 0; color: #8B949E; }
+  header.cover .badge { display:inline-block; background: var(--mint); color:#0D1117; font-weight:700; padding: 3px 12px; border-radius: 20px; margin-top: 10px; }
+  h2 { font-size: 22px; border-bottom: 3px solid var(--mint); padding-bottom: 4px; margin-top: 38px; }
+  h3 { font-size: 17px; margin: 22px 0 6px; color: var(--blue); }
+  p, li { margin: 4px 0; }
+  ul, ol { padding-right: 22px; margin: 6px 0; }
+  .path { background: var(--soft); border: 1px solid #D5E8DF; border-radius: 8px; padding: 2px 8px; font-weight: 600; white-space: nowrap; }
+  .tip { background: #FFF8E6; border-right: 4px solid #D29922; padding: 8px 12px; border-radius: 6px; margin: 10px 0; }
+  .note { background: #EEF5FF; border-right: 4px solid var(--blue); padding: 8px 12px; border-radius: 6px; margin: 10px 0; }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0; font-size: 14px; }
+  th, td { border: 1px solid var(--line); padding: 6px 8px; text-align: right; vertical-align: top; }
+  th { background: var(--soft); }
+  nav.toc { background: var(--soft); border-radius: 12px; padding: 12px 18px; margin: 20px 0; }
+  nav.toc ol { columns: 2; column-gap: 30px; }
+  nav.toc a { color: var(--ink); text-decoration: none; }
+  nav.toc a:hover { text-decoration: underline; }
+  footer { color: var(--muted); font-size: 13px; margin-top: 40px; border-top: 1px solid var(--line); padding-top: 10px; }
+  @page { size: A4; margin: 16mm 14mm; }
+  @media print {
+    body { font-size: 12.5px; }
+    .wrap { padding: 0; max-width: none; }
+    h2 { page-break-after: avoid; }
+    h3 { page-break-after: avoid; }
+    section { page-break-inside: auto; }
+    nav.toc ol { columns: 2; }
+    a { color: inherit; text-decoration: none; }
+  }
+  @media (max-width: 600px) { nav.toc ol { columns: 1; } header.cover h1 { font-size: 24px; } }
+  .say { background:#0D1117; color:#E6EDF3; border-radius:10px; padding:2px 10px; font-weight:600; white-space:nowrap; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(230px,1fr)); gap:10px; margin:10px 0; }
+  .card { border:1px solid var(--line); border-radius:12px; padding:10px 14px; background:#fff; }
+  .card b.t { display:block; font-size:16px; margin-bottom:4px; }
+  .formula { background: var(--soft); border:2px dashed var(--mint); border-radius:12px; padding:12px; text-align:center; font-size:17px; font-weight:700; margin:12px 0; }
+  .formula span { display:inline-block; background:#fff; border:1px solid #D5E8DF; border-radius:8px; padding:3px 10px; margin:3px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="cover">
+  <h1>🎤 On IT – מדריך פקודות קוליות</h1>
+  <p>פותחים קריאות שירות, משימות, תזכורות ופגישות בדיבור – בלי להקליד</p>
+  <span class="badge">גרסה 10.90 (ענן – ניסיון)</span>
+</header>
+
+<nav class="toc"><b>תוכן</b>
+<ol>
+  <li><a href="#where">איפה מדברים</a></li>
+  <li><a href="#listen">מסך ההכתבה</a></li>
+  <li><a href="#formula">הנוסחה: מי · מה · מתי · איפה</a></li>
+  <li><a href="#client">לקוח ואיש קשר</a></li>
+  <li><a href="#when">זמנים ותאריכים</a></li>
+  <li><a href="#holidays">חגים ומועדים</a></li>
+  <li><a href="#ticket">🎫 קריאת שירות</a></li>
+  <li><a href="#task">✅ משימה</a></li>
+  <li><a href="#reminder">🔔 תזכורת</a></li>
+  <li><a href="#meeting">📅 פגישה</a></li>
+  <li><a href="#car">🚗 ברכב</a></li>
+  <li><a href="#tips">טיפים ופתרון בעיות</a></li>
+</ol>
+</nav>
+
+<section id="where">
+<h2>1. איפה מדברים</h2>
+<div class="grid">
+  <div class="card"><b class="t">🎤 ווידג'ט "פתיחה בקול"</b>ארבעה כפתורים במסך הבית: 🎫 קריאה (הגדול), ✅ משימה, 📅 פגישה, 🔔 תזכורת. לוחצים – ומדברים מיד.</div>
+  <div class="card"><b class="t">📋 ווידג'ט תזכורות ומשימות</b>🔔🎤 – תזכורת חדשה בקול, ✅🎤 – משימה חדשה בקול.</div>
+  <div class="card"><b class="t">✅ ווידג'ט משימות</b>כפתור 🎤 – משימה חדשה בהכתבה.</div>
+  <div class="card"><b class="t">⚡ אריח מהיר</b>בהגדרות המהירות של הטלפון: "+ משימה". <b>לחיצה ארוכה</b> – משימה בקול.</div>
+  <div class="card"><b class="t">בתוך האפליקציה</b>🎤 במסך המשימות, התזכורות והיומן; האריח "🎤 פגישה בקול" במסך הראשי; "🎤 הכתבה לתיאור" בקריאת שירות.</div>
+  <div class="card"><b class="t">🚗 Android Auto</b>מענה בדיבור להתראות ברכב (ראה פרק 11).</div>
+</div>
+<div class="tip">מוסיפים ווידג'ט: לחיצה ארוכה על מסך הבית ← ווידג'טים ← On IT. אם אחרי עדכון חסר כפתור – מסירים את הווידג'ט ומוסיפים מחדש.</div>
+</section>
+
+<section id="listen">
+<h2>2. מסך ההכתבה</h2>
+<ul>
+  <li>הטקסט מופיע <b>תוך כדי דיבור</b>. אפשר לעצור לחשוב – המיקרופון ממשיך להקשיב.</li>
+  <li>המיקרופון נסגר רק אחרי <b>שקט של 8 שניות</b> (ספירה לאחור למטה). משנים ב-<span class="path">⚙️ ניהול ← ⏱ השהיית מיקרופון</span>: 3 / 5 / 8 / 12 / 20 שניות.</li>
+  <li><b>✓ סיימתי</b> – סוגר מיד וממשיך. <b>✖ ביטול</b> – בלי לשמור.</li>
+  <li>בפעם הראשונה – מאשרים <b>הרשאת מיקרופון</b>. ההכתבה בשפת האפליקציה (עברית / אנגלית / רוסית).</li>
+  <li>אחרי ההכתבה תמיד נפתח <b>טופס ממולא</b> – בודקים, מתקנים ושומרים. שום דבר לא נשמר בלי שראית.</li>
+</ul>
+</section>
+
+<section id="formula">
+<h2>3. הנוסחה: מי · מה · מתי · איפה</h2>
+<div class="formula"><span>👤 לקוח</span> + <span>📝 מה לעשות</span> + <span>🕐 מתי</span> + <span>📍 איפה</span></div>
+<p>לא חייבים את כולם, והסדר גמיש – אבל <b>שם הלקוח בהתחלה</b> מזוהה הכי טוב.</p>
+<table>
+<tr><th>אומרים</th><th>מה יוצא</th></tr>
+<tr><td><span class="say">משה כהן המדפסת לא מדפיסה</span></td><td>🎫 קריאה ללקוח משה כהן, נושא "המדפסת לא מדפיסה", קטגוריה מזוהה לבד</td></tr>
+<tr><td><span class="say">דני להחליף טונר מחר בעשר</span></td><td>✅ משימה ללקוח דני, "להחליף טונר", מחר 10:00</td></tr>
+<tr><td><span class="say">תזכיר לי כשאגיע למשרד לחתום על הטפסים</span></td><td>🔔 תזכורת שקופצת בהגעה למשרד</td></tr>
+<tr><td><span class="say">פגישה עם גולן ביום שלישי בעשר בקפה גרג לגבי קריאה 12</span></td><td>📅 פגישה ביום שלישי 10:00, מקום קפה גרג, משויכת לקריאה 12</td></tr>
+</table>
+</section>
+
+<section id="client">
+<h2>4. לקוח ואיש קשר</h2>
+<p>השם נבדק ב<b>רשימת הלקוחות (אקסל)</b> ובאנשי הקשר בטלפון. לקוח מהאקסל קודם לאיש קשר.</p>
+<ul>
+  <li><b>בהתחלה:</b> <span class="say">משה כהן …</span> או רק שם פרטי <span class="say">דני …</span>. השם יורד מהכותרת.</li>
+  <li><b>באמצע:</b> <span class="say">להתקין למינימרקט טרמינל סרבר</span> – גם עם אות צמודה (למינימרקט, במינימרקט, המינימרקט), גם כשההכתבה פיצלה ("מיני מרקט"), וגם לפי מילה אחת מהשם שיש רק ללקוח אחד.</li>
+  <li><b>אחרי פועל:</b> <span class="say">להתקשר ליוסי כהן</span>, <span class="say">לחזור לדני</span>, <span class="say">לשלוח מייל לשמעון</span> – האיש נוסף עם טלפון ומייל.</li>
+  <li><b>כמה מתאימים?</b> מופיעה רשימה "למי הכוונה?". "אף אחד מהם" – ממשיך בלי.</li>
+  <li><b>לא נמצא?</b> הקריאה / המשימה / התזכורת נפתחת על <b>רון סולומון</b> (לקוח ברירת המחדל). משנים ב-<span class="path">⚙️ ניהול ← 🎤 פתיחה בקול – לקוח ברירת מחדל</span>.</li>
+  <li>לאיש קשר עם כמה מספרים – נבחר ה<b>נייד</b>.</li>
+</ul>
+<div class="note">מילה רגילה שהיא גם שם (למשל "אור", "טל") עלולה להיתפס כלקוח – רואים את זה מיד בטופס ומתקנים.</div>
+</section>
+
+<section id="when">
+<h2>5. זמנים ותאריכים</h2>
+<table>
+<tr><th>סוג</th><th>דוגמאות שמובנות</th></tr>
+<tr><td>יום</td><td><span class="say">היום</span> <span class="say">מחר</span> <span class="say">מחרתיים</span> <span class="say">ביום שלישי</span> <span class="say">בשבת</span> <span class="say">15/12</span></td></tr>
+<tr><td>שעה</td><td><span class="say">ב-14:30</span> <span class="say">בעשר</span> <span class="say">בעשר וחצי</span> <span class="say">בשמונה</span> <span class="say">בשתים עשרה</span></td></tr>
+<tr><td>חלק ביום</td><td><span class="say">בבוקר</span> <span class="say">בצהריים</span> <span class="say">אחר הצהריים</span> <span class="say">בערב</span></td></tr>
+<tr><td>בעוד…</td><td><span class="say">בעוד חצי שעה</span> <span class="say">בעוד רבע שעה</span> <span class="say">בעוד שעתיים</span> <span class="say">בעוד יומיים</span> <span class="say">בעוד שבוע</span></td></tr>
+<tr><td>חזרה (תזכורות)</td><td><span class="say">כל יום</span> <span class="say">כל שבוע</span> <span class="say">כל חודש</span> <span class="say">כל שנה</span></td></tr>
+</table>
+<div class="tip">שעה בלי "בבוקר / בערב" – בעבודה "בעשר" = 10:00. לשעת ערב או לילה הכי בטוח לומר את השעה המלאה: <span class="say">ב-22:30</span>. בלי שעה – 10:00.</div>
+</section>
+
+<section id="holidays">
+<h2>6. חגים ומועדים</h2>
+<p>אפשר לומר חג במקום תאריך – התאריך מחושב לפי הלוח העברי, ובתזכורת שנתית הוא זז כל שנה עם החג:</p>
+<p>ראש השנה · ערב ראש השנה · יום הכיפורים · ערב יום הכיפורים · סוכות · ערב סוכות · הושענא רבה · שמיני עצרת / שמחת תורה · חנוכה (<span class="say">נר ראשון של חנוכה</span>, <span class="say">נר שני…</span>) · טו בשבט · תענית אסתר · פורים · שושן פורים · פסח · ערב פסח / ליל הסדר · שביעי של פסח · יום השואה · יום הזיכרון · יום העצמאות · לג בעומר · יום ירושלים · שבועות · ערב שבועות · יז בתמוז · תשעה באב · טו באב.</p>
+<p><span class="say">תזכיר לי כל שנה בנר ראשון של חנוכה להדליק נרות</span></p>
+</section>
+
+<section id="ticket">
+<h2>7. 🎫 קריאת שירות</h2>
+<ul>
+  <li>מהווידג'ט "פתיחה בקול" ← 🎫 קריאה. אומרים לקוח + מה התקלה.</li>
+  <li><span class="say">המחשב של רינה לא נדלק</span> · <span class="say">אצל מינימרקט אין אינטרנט</span> · <span class="say">משה כהן להחליף מקלדת</span></li>
+  <li>נפתח חלון קריאה חדשה ממולא: לקוח, טלפון, נושא (קצר), תיאור (כל מה שנאמר) ו<b>קטגוריה מזוהה</b> (💡 "זוהה מהתיאור").</li>
+  <li>בתוך קריאה – <b>🎤 הכתבה לתיאור</b> מוסיפה טקסט לתיאור.</li>
+  <li>בתחתית הקריאה – <b>✅ סגור קריאה</b> ו-<b>💾 שמור</b> צפים, תמיד בהישג יד.</li>
+</ul>
+</section>
+
+<section id="task">
+<h2>8. ✅ משימה</h2>
+<ul>
+  <li><span class="say">להתקשר לספק מחר בעשר</span> – כותרת ומועד מתמלאים.</li>
+  <li><span class="say">דני להחליף טונר ביום חמישי בבוקר</span> – לקוח דני, כותרת "להחליף טונר".</li>
+  <li><span class="say">להתקשר ליוסי כהן בעוד שעתיים</span> – יוסי נוסף כאיש קשר עם טלפון ומייל.</li>
+  <li>אותו משפט עובד גם בהקלדה בשורת המשימה המהירה.</li>
+</ul>
+</section>
+
+<section id="reminder">
+<h2>9. 🔔 תזכורת</h2>
+<h3>בזמן</h3>
+<p><span class="say">תזכיר לי מחר בשמונה להחליף טונר</span> · <span class="say">תזכיר לי כל יום בתשע לבדוק גיבויים</span></p>
+<h3>בהגעה למקום</h3>
+<ul>
+  <li>מקום קבוע: <span class="say">כשאגיע הביתה להתקשר לדני</span> · <span class="say">כשאגיע לעבודה…</span> (מגדירים ב-<span class="path">⚙️ ניהול ← ⭐ מקומות קבועים</span>).</li>
+  <li>מקום לפי שם או סוג – נמצא הקרוב אליך: <span class="say">כשאגיע לסופר לקנות חלב</span> · <span class="say">כשאגיע לשופרסל ברעננה…</span></li>
+  <li>גם אחרי פועל: <span class="say">לאסוף חבילה מהדואר</span> · <span class="say">להביא מחשב למשרד של משה</span> · <span class="say">להחזיר את הראוטר לבזק</span>.</li>
+</ul>
+<h3>🚗 זמן לצאת</h3>
+<p>תזכורת עם שעה <b>וגם</b> מקום (<span class="say">לאסוף את יוסי מבית הספר בארבע</span>) – מקפיצה "זמן לצאת" לפי זמן הנסיעה מהמקום שלך, כדי להגיע 10 דקות לפני.</p>
+<h3>📞 / 💬 להתקשר או לשלוח וואטסאפ</h3>
+<ul>
+  <li><span class="say">תזכיר לי מחר בעשר להתקשר למשה כהן</span></li>
+  <li><span class="say">בחמש לשלוח וואטסאפ לדנה לוי שאני מאחר בעשר דקות</span></li>
+  <li><span class="say">כשאגיע הביתה לשלוח הודעה לאבא שהגעתי</span></li>
+</ul>
+<p>בזמן התזכורת – כפתור אחד לאישור: השיחה יוצאת, או שהוואטסאפ נפתח עם ההודעה מוכנה (רק "שלח").</p>
+<h3>לקוח</h3>
+<p><span class="say">משה כהן תזכיר לי מחר להחליף טונר</span> – הלקוח נשמר בתזכורת עם טלפון לחיוג.</p>
+</section>
+
+<section id="meeting">
+<h2>10. 📅 פגישה</h2>
+<ul>
+  <li><span class="say">פגישה עם גולן מחר בעשר בקפה גרג לגבי קריאה 12</span></li>
+  <li><span class="say">ביום שני של חנוכה ב-22:30 פגישה עם יובי ודורה בקשר להדלקת נרות</span></li>
+  <li>ה-AI מבין נושא, תאריך, שעה, משך, מקום ולקוח, ומשייך לקריאה / משימה פתוחה (לפי מספר – <span class="say">קריאה 12</span>, לקוח או נושא).</li>
+  <li>בחלון "פגישה מהירה": <b>⚡ המשך בלי AI</b> – ניתוח מיידי בטלפון. אם ה-AI לא עונה תוך 15 שניות – עובר לבד לניתוח בטלפון.</li>
+  <li>אחרי השמירה – <b>📲 הזמנות בוואטסאפ</b> למשתתפים, ותשובה "מאשר" / 👍 / "לא מתאים" מסומנת ✅/❌ לבד.</li>
+</ul>
+</section>
+
+<section id="car">
+<h2>11. 🚗 ברכב (Android Auto)</h2>
+<ul>
+  <li>קריאה חדשה, מעקב, משימה שהגיע זמנה והודעת וואטסאפ מלקוח – מוקראות בקול, עם <b>🎤 תשובה</b>.</li>
+  <li>תשובה לקריאה נרשמת כהערה ("🚗 מהרכב: …").</li>
+  <li>במשימה: <span class="say">בוצע</span> / <span class="say">done</span> – מסמן כבוצעה; כל תשובה אחרת נשמרת בהערות.</li>
+  <li>תשובה להודעת וואטסאפ או לעדכון כללי – נשמרת כמשימה חדשה.</li>
+</ul>
+</section>
+
+<section id="tips">
+<h2>12. טיפים ופתרון בעיות</h2>
+<table>
+<tr><th>קורה</th><th>מה עושים</th></tr>
+<tr><td>המיקרופון נסגר מהר מדי</td><td><span class="path">⚙️ ניהול ← ⏱ השהיית מיקרופון</span> – 12 או 20 שניות.</td></tr>
+<tr><td>הלקוח לא זוהה</td><td>אומרים את השם <b>בהתחלה</b>, כמו שהוא כתוב באקסל. אחרת – בוחרים בטופס (לחיצה על שדה הלקוח).</td></tr>
+<tr><td>נבחר האיש הלא נכון</td><td>משנים בשדה הלקוח בטופס לפני השמירה.</td></tr>
+<tr><td>השעה לא נכונה</td><td>אומרים שעה מלאה: <span class="say">ב-22:30</span>, <span class="say">ב-7:15</span>.</td></tr>
+<tr><td>אין 🎤 / לא מזהה דיבור</td><td>מאשרים הרשאת מיקרופון; בודקים שזיהוי הדיבור של Google מותקן ושיש אינטרנט.</td></tr>
+<tr><td>חסר כפתור בווידג'ט</td><td>מעדכנים את האפליקציה, מסירים את הווידג'ט ומוסיפים מחדש.</td></tr>
+<tr><td>פגישה נתקעת על "מנתח…"</td><td>⚡ המשך בלי AI.</td></tr>
+</table>
+<div class="tip">משפט קצר וברור עובד הכי טוב: <b>לקוח, מה, מתי</b>. אחר כך מוסיפים פרטים בטופס.</div>
+</section>
+
+<footer>
+  On IT · מדריך פקודות קוליות · Beki Projects · גרסה 10.90 · עודכן 02/12/2026<br>
+  המדריך המלא: 📖 מדריך למשתמש באפליקציה, או user-guide.pdf בדף ההורדות. מדריך זה: voice-guide.pdf / voice-guide.html, ובאפליקציה: <span class="path">⚙️ ניהול ← 🎤 מדריך פקודות קוליות</span>.
+</footer>
+
+</div>
+</body>
+</html>

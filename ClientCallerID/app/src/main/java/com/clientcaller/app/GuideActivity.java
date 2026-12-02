@@ -8,12 +8,14 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
-/** The user guide, bundled with the app (assets/user-guide.html). */
+/** The user guide, bundled with the app (assets/user-guide.html); extra "page" opens another bundled guide (voice-guide.html). */
 public class GuideActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setTitle(T.t("\u05DE\u05D3\u05E8\u05D9\u05DA \u05DC\u05DE\u05E9\u05EA\u05DE\u05E9"));
+        String page = getIntent().getStringExtra("page");
+        if (page == null || !page.matches("[a-z-]+\\.html")) page = "user-guide.html";
+        setTitle("voice-guide.html".equals(page) ? T.t("\u05DE\u05D3\u05E8\u05D9\u05DA \u05E4\u05E7\u05D5\u05D3\u05D5\u05EA \u05E7\u05D5\u05DC\u05D9\u05D5\u05EA") : T.t("\u05DE\u05D3\u05E8\u05D9\u05DA \u05DC\u05DE\u05E9\u05EA\u05DE\u05E9"));
         WebView w = new WebView(this);
         w.setWebViewClient(new WebViewClient() {
             @Override
@@ -24,7 +26,7 @@ public class GuideActivity extends Activity {
                 return true;
             }
         });
-        w.loadUrl("file:///android_asset/user-guide.html");
+        w.loadUrl("file:///android_asset/" + page);
         setContentView(w);
     }
 }
