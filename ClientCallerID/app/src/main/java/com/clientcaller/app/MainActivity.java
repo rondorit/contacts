@@ -310,9 +310,84 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------------------ Manage
 
+    private EditText manageSearch;
+    private LinearLayout manageBody;
+    private ClientStore manageStore;
+    private String manageQuery = "";
+    private int manageHits;
+
+    /** Manage: a search box (stays while typing) above the tiles, which it filters. */
     private void buildManage(ClientStore s) {
-        LinearLayout p = pages[3];
+        LinearLayout outer = pages[3];
+        outer.removeAllViews();
+        manageStore = s;
+        if (manageSearch == null) {
+            manageSearch = new EditText(this);
+            manageSearch.setHint(T.t("\uD83D\uDD0D  \u05D7\u05D9\u05E4\u05D5\u05E9 \u05D1\u05E0\u05D9\u05D4\u05D5\u05DC: \u05D2\u05D9\u05D1\u05D5\u05D9, \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4, \u05DE\u05D9\u05E7\u05E8\u05D5\u05E4\u05D5\u05DF\u2026"));
+            manageSearch.setSingleLine(true);
+            manageSearch.setBackground(Theme.fieldBg(this));
+            manageSearch.setPadding(dp(16), dp(12), dp(16), dp(12));
+            manageSearch.setTextColor(Theme.TEXT_PRIMARY);
+            manageSearch.setHintTextColor(Theme.TEXT_TERTIARY);
+            manageSearch.addTextChangedListener(new TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence q, int a, int b, int c) { }
+                @Override public void onTextChanged(CharSequence q, int a, int b, int c) { }
+                @Override public void afterTextChanged(Editable e) {
+                    manageQuery = e.toString().trim();
+                    if (manageStore != null && manageBody != null) fillManage(manageStore);
+                }
+            });
+        }
+        if (manageSearch.getParent() != null) ((android.view.ViewGroup) manageSearch.getParent()).removeView(manageSearch);
+        LinearLayout.LayoutParams slp = Ui.cardParams(this);
+        slp.topMargin = dp(12);
+        outer.addView(manageSearch, slp);
+        manageBody = new LinearLayout(this);
+        manageBody.setOrientation(LinearLayout.VERTICAL);
+        outer.addView(manageBody, new LinearLayout.LayoutParams(-1, -2));
+        fillManage(s);
+    }
+
+    /** Lays out a section's tiles; while searching, only the matching ones (and no title for an empty section). */
+    private void mgrid(LinearLayout p, List<View> tiles) {
+        List<View> shown = tiles;
+        if (!manageQuery.isEmpty()) {
+            shown = new ArrayList<>();
+            String[] words = norm(manageQuery).split(" ");
+            for (View t : tiles) {
+                String hay = norm(textOf(t));
+                boolean all = true;
+                for (String w : words) if (!w.isEmpty() && !hay.contains(w)) { all = false; break; }
+                if (all) shown.add(t);
+            }
+            if (shown.isEmpty()) {   // drop the section title added just before
+                int last = p.getChildCount() - 1;
+                if (last >= 0 && p.getChildAt(last) instanceof TextView) p.removeViewAt(last);
+                return;
+            }
+        }
+        manageHits += shown.size();
+        Ui.grid(this, p, shown, 3);
+    }
+
+    private static String textOf(View v) {
+        if (v instanceof TextView) return ((TextView) v).getText() + " ";
+        StringBuilder b = new StringBuilder();
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup g = (android.view.ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) b.append(textOf(g.getChildAt(i)));
+        }
+        return b.toString();
+    }
+
+    private static String norm(String x) {
+        return x == null ? "" : x.toLowerCase(java.util.Locale.ROOT).replaceAll("[\"'\u05F3\u05F4\\-\u2013\u2014.,:()/]", " ").replaceAll("\\s+", " ").trim();
+    }
+
+    private void fillManage(ClientStore s) {
+        LinearLayout p = manageBody;
         p.removeAllViews();
+        manageHits = 0;
         SharedPreferences sp = CallLogger.prefs(this);
         final int ok = Ui.GREEN, need = Ui.RED, info = Ui.MUTED;
 
@@ -327,7 +402,7 @@ public class MainActivity extends Activity {
             status.addView(Ui.text(this, T.t("\u05E2\u05DE\u05D5\u05D3\u05EA \u05E9\u05DD: ") + s.headers.get(s.nameCol)
                     + T.t("   \u2022   \u05E2\u05DE\u05D5\u05D3\u05D5\u05EA \u05D8\u05DC\u05E4\u05D5\u05DF: ") + (cols.length() == 0 ? T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D5") : cols), 13, Ui.MUTED, false));
         }
-        p.addView(status, Ui.cardParams(this));
+        if (manageQuery.isEmpty()) p.addView(status, Ui.cardParams(this));
 
         p.addView(Ui.sectionTitle(this, T.t("\u05D2\u05D9\u05D1\u05D5\u05D9")));
         long lastBk = sp.getLong(Backup.KEY_LAST, 0);
@@ -352,7 +427,7 @@ public class MainActivity extends Activity {
                 }))
                 .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null)
                 .show()));
-        Ui.grid(this, p, bk, 3);
+        mgrid(p, bk);
 
         p.addView(Ui.sectionTitle(this, T.t("\u05E0\u05EA\u05D5\u05E0\u05D9 \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA")));
         List<View> data = new ArrayList<>();
@@ -383,7 +458,7 @@ public class MainActivity extends Activity {
         List<String> hiddenCols = Data.hiddenColumns(this);
         data.add(Ui.tile(this, "\uD83D\uDE48", T.t("\u05E9\u05D3\u05D5\u05EA \u05DE\u05D5\u05E1\u05EA\u05E8\u05D9\u05DD"), hiddenCols.isEmpty() ? T.t("\u05D0\u05D9\u05DF") : String.join(", ", hiddenCols),
                 info, v -> chooseHiddenColumns()));
-        Ui.grid(this, p, data, 3);
+        mgrid(p, data);
 
         p.addView(Ui.sectionTitle(this, T.t("\u05E9\u05D9\u05E8\u05D5\u05EA \u05D5\u05DE\u05D9\u05E7\u05D5\u05E8 \u05D7\u05D5\u05E5")));
         List<View> svc = new ArrayList<>();
@@ -408,7 +483,7 @@ public class MainActivity extends Activity {
         int teamSize = Team.list(this).size();
         svc.add(Ui.tile(this, "\uD83D\uDC77", T.t("\u05D0\u05E0\u05E9\u05D9 \u05E6\u05D5\u05D5\u05EA"), teamSize == 0 ? "" : teamSize + T.t(" \u05D0\u05E0\u05E9\u05D9\u05DD"), 0, v -> Team.manage(this)));
         svc.add(Ui.tile(this, "\uD83C\uDFF7\uFE0F", T.t("\u05E7\u05D8\u05D2\u05D5\u05E8\u05D9\u05D5\u05EA"), "", 0, v -> startActivity(new Intent(this, CategoriesActivity.class))));
-        Ui.grid(this, p, svc, 3);
+        mgrid(p, svc);
 
         p.addView(Ui.sectionTitle(this, T.t("\u05E9\u05D9\u05D7\u05D5\u05EA \u05D5\u05D9\u05D5\u05DE\u05DF")));
         long calId = sp.getLong(CallLogger.KEY_CAL_ID, 0);
@@ -468,7 +543,7 @@ public class MainActivity extends Activity {
                 waTask ? ok : info, v -> WaTask.settings(this, this::refresh)));
         calls.add(Ui.tile(this, "\uD83D\uDCF2", T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC\u05E9\u05DC\u05D9\u05D7\u05D4"), WaApp.label(), ok, v -> WaApp.choose(this, this::refresh)));
         calls.add(Ui.tile(this, "\uD83D\uDCAC", T.t("\u05D6\u05D9\u05D4\u05D5\u05D9 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), waOn ? T.t("\u2713 \u05E4\u05E2\u05D9\u05DC") : T.t("\u05DC\u05D0 \u05DE\u05D5\u05E4\u05E2\u05DC"), waOn ? ok : info, v -> whatsAppSetup(waOn)));
-        Ui.grid(this, p, calls, 3);
+        mgrid(p, calls);
 
         p.addView(Ui.sectionTitle(this, T.t("\u05D4\u05E8\u05E9\u05D0\u05D5\u05EA")));
         List<View> perms = new ArrayList<>();
@@ -508,8 +583,13 @@ public class MainActivity extends Activity {
                     sp.edit().putBoolean(Auth.KEY_ENABLED, !authOn).apply();
                     refresh();
                 })));
-        Ui.grid(this, p, perms, 3);
+        mgrid(p, perms);
 
+        if (!manageQuery.isEmpty() && manageHits == 0) {
+            TextView none = Ui.text(this, T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0 \u05D1\u05E0\u05D9\u05D4\u05D5\u05DC: ") + manageQuery, 14, Ui.MUTED, false);
+            none.setPadding(dp(16), dp(24), dp(16), dp(24));
+            p.addView(none);
+        }
     }
 
     // ------------------------------------------------------------------ Clients list
