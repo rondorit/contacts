@@ -591,12 +591,39 @@ public class TicketActivity extends Activity {
     private void showHistory() {
         history.removeAllViews();
         java.util.List<TicketDb.Note> notes = t.id > 0 ? db.notes(t.id) : new java.util.ArrayList<>();
+        // Linked tasks / meetings / reminders / files show in the history too, by their time (tap = open).
+        java.util.List<Related.Item> rel = Related.forTicket(this, t);
+        if (!rel.isEmpty()) {
+            TextView head = Theme.body(this, "\uD83D\uDD17 " + T.t("\u05DE\u05E7\u05D5\u05E9\u05E8 \u05DC\u05E7\u05E8\u05D9\u05D0\u05D4: ") + rel.size(), Theme.TEXT_SECONDARY);
+            history.addView(head);
+            java.util.Collections.reverse(rel);
+            int ni = 0;
+            java.util.List<Object> merged = new java.util.ArrayList<>();
+            for (Related.Item it : rel) {
+                while (ni < notes.size() && notes.get(ni).time <= it.at) merged.add(notes.get(ni++));
+                merged.add(it);
+            }
+            while (ni < notes.size()) merged.add(notes.get(ni++));
+            for (Object o : merged) {
+                if (o instanceof Related.Item) {
+                    history.addView(Related.row(this, (Related.Item) o));
+                    android.view.View line = new android.view.View(this);
+                    line.setBackgroundColor(Theme.HAIRLINE);
+                    history.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1) / 2 + 1)));
+                } else noteRow((TicketDb.Note) o);
+            }
+            return;
+        }
         if (notes.isEmpty()) {
             TextView none = Theme.body(this, T.t("\u05D0\u05D9\u05DF \u05D4\u05E2\u05E8\u05D5\u05EA \u05E2\u05D3\u05D9\u05D9\u05DF."), Theme.TEXT_SECONDARY);
             history.addView(none);
             return;
         }
-        for (final TicketDb.Note n : notes) {
+        for (final TicketDb.Note n : notes) noteRow(n);
+    }
+
+    private void noteRow(final TicketDb.Note n) {
+        {
             TextView tv = new TextView(this);
             tv.setText(TicketDb.fmt(n.time) + "\n" + n.text);
             tv.setTextSize(Theme.BODY);

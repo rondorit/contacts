@@ -2128,5 +2128,10 @@
 "משימה: ": "Task: ",
 "לצרף את ": "Attach ",
 "אחר…": "Other…",
-"קבצים מצורפים": "Attached files"
+"קבצים מצורפים": "Attached files",
+"קובץ מצורף": "Attached file",
+"פרויקט": "Project",
+"הצג הכל": "Show all",
+"מקושר לקריאה: ": "Linked to the ticket: ",
+"משימות, פגישות ותזכורות": "Tasks, meetings and reminders"
 }

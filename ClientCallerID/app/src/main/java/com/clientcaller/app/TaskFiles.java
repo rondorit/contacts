@@ -150,6 +150,24 @@ final class TaskFiles {
         return m == null ? "application/octet-stream" : m;
     }
 
+    /** Opens an attached file in the phone's viewer (a copy with its original name). */
+    static void open(Activity a, File f) {
+        try {
+            File share = new File(a.getCacheDir(), "share");
+            share.mkdirs();
+            File dst = new File(share, shownName(f));
+            try (InputStream in = new java.io.FileInputStream(f); OutputStream os = new FileOutputStream(dst)) {
+                byte[] buf = new byte[64 * 1024];
+                int n;
+                while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
+            }
+            a.startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(FilesProvider.uriFor(dst), mime(dst.getName()))
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+        } catch (Exception e) {
+            Toast.makeText(a, T.t("\u05D0\u05D9\u05DF \u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05E9\u05E4\u05D5\u05EA\u05D7\u05EA \u05D0\u05EA \u05D4\u05E7\u05D5\u05D1\u05E5"), Toast.LENGTH_SHORT).show();
+        }
+    }
+
     /** Opens / deletes the attached files. */
     static void manage(final Activity a, final String prefix, final Runnable changed) {
         final List<File> fs = list(a, prefix);

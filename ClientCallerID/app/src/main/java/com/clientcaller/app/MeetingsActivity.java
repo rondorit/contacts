@@ -79,6 +79,7 @@ public class MeetingsActivity extends Activity {
                 + "CAL.setMeetings(JSON.parse(App.all()));CAL.render(document.getElementById('m'));"
                 + (getIntent().hasExtra("pre") ? "CAL.newMeeting(" + getIntent().getStringExtra("pre") + ");" : "")
                 + (getIntent().getBooleanExtra("voice", false) ? "setTimeout(function(){CAL.voice()},300);" : "")
+                + (getIntent().hasExtra("show") ? "setTimeout(function(){CAL.open(" + JSONObject.quote(getIntent().getStringExtra("show")) + ")},200);" : "")
                 + (getIntent().hasExtra("leave") ? "setTimeout(function(){CAL.leave(" + JSONObject.quote(getIntent().getStringExtra("leave")) + ")},300);" : "")
                 + "</script></body></html>";
         web.loadDataWithBaseURL("file:///android_asset/", html, "text/html", "utf-8", null);

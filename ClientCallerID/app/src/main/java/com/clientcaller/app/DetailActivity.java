@@ -112,6 +112,10 @@ public class DetailActivity extends Activity {
         ticketBox.setOrientation(LinearLayout.VERTICAL);
         box.addView(ticketBox);
 
+        relBox = new LinearLayout(this);
+        relBox.setOrientation(LinearLayout.VERTICAL);
+        box.addView(relBox);
+
         equipBox = new LinearLayout(this);
         equipBox.setOrientation(LinearLayout.VERTICAL);
         box.addView(equipBox);
@@ -281,6 +285,7 @@ public class DetailActivity extends Activity {
     }
 
     private LinearLayout ticketBox, calBox, sentBox;
+    private LinearLayout relBox;
     private int row = -1;
     private LinearLayout equipBox, loanBox, placeBox;
     private long shownAt;
@@ -306,6 +311,8 @@ public class DetailActivity extends Activity {
         refreshTickets();
         refreshSent();
         refreshCalendar();
+        if (relBox != null && row >= 0 && row < Data.get(this).rows.size())
+            Related.section(this, relBox, "\uD83D\uDDC2\uFE0F " + T.t("\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA, \u05E4\u05D2\u05D9\u05E9\u05D5\u05EA \u05D5\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA"), Related.forClient(this, Data.get(this).name(row), false), 6);
         if (equipBox != null && row >= 0) {
             ClientStore st = Data.get(this);
             String ph = "";
