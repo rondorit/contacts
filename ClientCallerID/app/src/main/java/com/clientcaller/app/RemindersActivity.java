@@ -77,7 +77,12 @@ public class RemindersActivity extends Activity {
 
     private final class Bridge {
         @JavascriptInterface public String all() { return Reminders.all(RemindersActivity.this).toString(); }
-        @JavascriptInterface public void save(String json) { Reminders.save(RemindersActivity.this, json); }
+        @JavascriptInterface public void save(String json) {
+            Reminders.save(RemindersActivity.this, json);
+            // a "call …" reminder: allow the call to start from the notification with one tap
+            if (json.contains("\"act\":\"call\"") && checkSelfPermission(android.Manifest.permission.CALL_PHONE) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                runOnUiThread(() -> requestPermissions(new String[]{android.Manifest.permission.CALL_PHONE}, 77));
+        }
         @JavascriptInterface public void remove(String id) { Reminders.remove(RemindersActivity.this, id); }
         @JavascriptInterface public String t(String s) { return T.t(s); }
         @JavascriptInterface public String me() { return Cloud.user() == null ? "" : Sync.myName(); }

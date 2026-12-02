@@ -186,7 +186,7 @@ final class Reminders {
         } catch (Exception ignored) { }
     }
 
-    private static int nid(String id) { return 600000 + Math.abs(id.hashCode() % 100000); }
+    static int nid(String id) { return 600000 + Math.abs(id.hashCode() % 100000); }
 
     static void show(Context c, JSONObject r, String head) {
         try {
@@ -197,19 +197,31 @@ final class Reminders {
             Intent open = new Intent(c, RemindersActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             String who = r.optString("client");
             if (!who.isEmpty() && !r.optString("phone").isEmpty()) who += " \u00B7 " + r.optString("phone");
-            String sub = (head == null ? "" : head + "\n") + (who.isEmpty() ? "" : "\uD83D\uDC64 " + who + "\n") + r.optString("notes");
+            String act = r.optString("act"), ph = r.optString("phone");
+            boolean doIt = ("call".equals(act) || "wa".equals(act)) && !ph.isEmpty();
+            String sub = (head == null ? "" : head + "\n") + (who.isEmpty() ? "" : "\uD83D\uDC64 " + who + "\n")
+                    + (doIt && "wa".equals(act) && !r.optString("msg").isEmpty() ? "\uD83D\uDCAC \"" + r.optString("msg") + "\"\n" : "") + r.optString("notes");
             Notification.Builder b = new Notification.Builder(c, "reminders")
                     .setSmallIcon(android.R.drawable.ic_popup_reminder)
                     .setContentTitle("\uD83D\uDD14 " + r.optString("text"))
                     .setContentText(sub.trim().isEmpty() ? T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA") : sub.trim())
                     .setStyle(new Notification.BigTextStyle().bigText(sub.trim().isEmpty() ? T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA") : sub.trim()))
                     .setContentIntent(PendingIntent.getActivity(c, n, open, flags))
-                    .setAutoCancel(true)
-                    .addAction(new Notification.Action.Builder(null, "\u2713 " + T.t("\u05D1\u05D5\u05E6\u05E2"),
-                            PendingIntent.getBroadcast(c, n + 1, new Intent(c, Receiver.class).setAction(ACTION_DONE).putExtra("id", id), flags)).build())
-                    .addAction(new Notification.Action.Builder(null, "\uD83D\uDCA4 " + T.t("\u05E9\u05E2\u05D4"),
-                            PendingIntent.getBroadcast(c, n + 2, new Intent(c, Receiver.class).setAction(ACTION_SNOOZE).putExtra("id", id), flags)).build())
-                    .addAction(new Notification.Action.Builder(null, "\uD83D\uDCA4 " + T.t("\u05DE\u05D7\u05E8 9:00"),
+                    .setAutoCancel(true);
+            if (doIt) {
+                // "\u05DC\u05D4\u05EA\u05E7\u05E9\u05E8 \u05DC\u2026" / "\u05DC\u05E9\u05DC\u05D5\u05D7 \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC\u2026": one tap = approve the call / the message (opened ready to send)
+                Intent go = new Intent(c, ReminderGo.class).putExtra(ReminderGo.EXTRA_ID, id).putExtra(ReminderGo.EXTRA_ACT, act).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                PendingIntent goPi = PendingIntent.getActivity(c, n + 4, go, flags);
+                String name = r.optString("client").isEmpty() ? ph : r.optString("client");
+                b.addAction(new Notification.Action.Builder(null, ("call".equals(act) ? "\uD83D\uDCDE " + T.t("\u05D4\u05EA\u05E7\u05E9\u05E8 \u05DC-") : "\uD83D\uDCAC " + T.t("\u05E9\u05DC\u05D7 \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC-")) + name, goPi).build());
+                b.setContentIntent(goPi);
+                b.setCategory(Notification.CATEGORY_REMINDER);
+            }
+            b.addAction(new Notification.Action.Builder(null, "\u2713 " + T.t("\u05D1\u05D5\u05E6\u05E2"),
+                            PendingIntent.getBroadcast(c, n + 1, new Intent(c, Receiver.class).setAction(ACTION_DONE).putExtra("id", id), flags)).build());
+            if (!doIt) b.addAction(new Notification.Action.Builder(null, "\uD83D\uDCA4 " + T.t("\u05E9\u05E2\u05D4"),
+                            PendingIntent.getBroadcast(c, n + 2, new Intent(c, Receiver.class).setAction(ACTION_SNOOZE).putExtra("id", id), flags)).build());
+            b.addAction(new Notification.Action.Builder(null, "\uD83D\uDCA4 " + T.t("\u05DE\u05D7\u05E8 9:00"),
                             PendingIntent.getBroadcast(c, n + 3, new Intent(c, Receiver.class).setAction(ACTION_TOMORROW).putExtra("id", id), flags)).build());
             nm.notify(n, b.build());
         } catch (Exception ignored) { }
@@ -257,6 +269,20 @@ final class Reminders {
         show(c, r, "\uD83D\uDCCD " + T.t("\u05D4\u05D2\u05E2\u05EA \u05DC") + (p == null ? "" : p.optString("name")));
     }
 
+    /** Done (a repeating one moves to its next time). */
+    static void markDone(Context c, String id) {
+        try {
+            JSONObject r = get(c, id);
+            if (r == null) return;
+            JSONObject x = new JSONObject(r.toString());
+            long n = next(x);
+            if (n > 0) { x.put("when", n); x.put("snooze", 0); }
+            else { x.put("done", true); x.put("doneAt", System.currentTimeMillis()); }
+            x.put("updated", System.currentTimeMillis());
+            put(c, x, true);
+        } catch (Exception ignored) { }
+    }
+
     public static class Receiver extends BroadcastReceiver {
         @Override
         public void onReceive(Context c, Intent i) {
@@ -276,7 +302,11 @@ final class Reminders {
                     long n = next(x);
                     if (n > 0) { x.put("when", n); x.put("snooze", 0); }
                     else { x.put("done", true); x.put("doneAt", System.currentTimeMillis()); }
-                } else if (ACTION_SNOOZE.equals(a)) {
+                    x.put("updated", System.currentTimeMillis());
+                    put(c, x, true);
+                    return;
+                }
+                if (ACTION_SNOOZE.equals(a)) {
                     x.put("snooze", System.currentTimeMillis() + 3_600_000L);
                 } else if (ACTION_TOMORROW.equals(a)) {
                     Calendar k = Calendar.getInstance();

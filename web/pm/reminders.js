@@ -188,6 +188,9 @@
       + (r.client ? "<br>👤 " + esc(r.client) + (r.phone ? ' · <a href="tel:' + esc(String(r.phone).replace(/[^\d+]/g, "")) + '">📞 ' + esc(r.phone) + "</a>" : "") : "")
       + (r.notes ? "<br>" + esc(r.notes) : "") + "</div>"
       + (r.place && (r.place.lat || r.place.address) ? '<div class="pm-bar" style="margin:8px 0 0;flex-wrap:wrap">' + placeBtns() + "</div>" : "")
+      + (r.act && r.phone ? '<div class="pm-bar" style="margin:8px 0 0;flex-wrap:wrap">' + (r.act === "call" ? '<button class="pm-btn pri" data-go="call">📞 ' + tr("התקשר ל-") + esc(r.client || r.phone) + "</button>"
+        : '<button class="pm-btn pri" data-go="wa">💬 ' + tr("שלח וואטסאפ ל-") + esc(r.client || r.phone) + "</button>") + "</div>"
+        + (r.act === "wa" && r.msg ? '<div class="pm-sub">💬 "' + esc(r.msg) + '"</div>' : "") : "")
       + '<div class="pm-acts" style="flex-wrap:wrap">' + (r.done ? "" : '<button class="pm-btn pri" data-x="done">✓ ' + tr("בוצע") + "</button>")
       + (r.done ? "" : '<button class="pm-btn" data-x="10">💤 10 ' + tr("דק'") + '</button><button class="pm-btn" data-x="60">💤 ' + tr("שעה") + '</button><button class="pm-btn" data-x="tm">💤 ' + tr("מחר 9:00") + "</button>")
       + '<button class="pm-btn" data-x="edit">✏️</button><button class="pm-btn dang" data-x="del">🗑</button><button class="pm-btn" data-x="c">' + tr("סגור") + "</button></div>";
@@ -195,6 +198,13 @@
     ov.onclick = function (e) {
       var pb = e.target.closest("[data-pl]");
       if (pb) { if (pb.dataset.pl === "see") seePlace(r.place); else sharePlace(r.place, "🔔 " + r.text); return; }
+      var gb = e.target.closest("[data-go]");
+      if (gb) {
+        var num = String(r.phone).replace(/[^\d+]/g, ""), u = gb.dataset.go === "call" ? "tel:" + num
+          : "https://wa.me/" + num.replace(/^\+/, "").replace(/^0/, "972") + "?text=" + encodeURIComponent(r.msg || r.text);
+        if (S.openUrl) S.openUrl(u); else window.open(u, "_blank");
+        done(r); close(ov); return;
+      }
       var b = e.target.closest("[data-x]");
       if (e.target === ov || (b && b.dataset.x === "c")) { close(ov); return; }
       if (!b) return;
@@ -215,7 +225,8 @@
       var w = pre.when || 0;
       r = { id: uid(), text: pre.text || "", notes: "", when: w, heb: pre.heb || "", repeat: "",
         place: pre.place ? { name: pre.place.name, address: pre.place.address || "", lat: pre.place.lat, lng: pre.place.lng, r: 200 } : null, done: false, by: S.meId || "", byName: S.me || "", for: S.meId || "", forName: S.me || "", created: Date.now(),
-        client: pre.client && pre.client.name ? pre.client.name : "", phone: pre.client && pre.client.phone ? pre.client.phone : "" };
+        client: pre.client && pre.client.name ? pre.client.name : "", phone: pre.client && pre.client.phone ? pre.client.phone : "",
+        act: pre.act || "", msg: pre.msg || "" };
     }
     var d = r.when ? new Date(r.when) : null;
     var us = []; try { us = S.users ? S.users() || [] : []; } catch (e) { }
@@ -223,6 +234,9 @@
     var h = "<h3>" + (isNew ? "＋ " + tr("תזכורת חדשה") : "✏️ " + tr("עריכת תזכורת")) + "</h3>"
       + "<label>" + tr("להזכיר…") + '</label><input id="rt" value="' + esc(r.text) + '" placeholder="' + tr("למשל: להחליף טונר במשרד") + '">'
       + "<label>👤 " + tr("לקוח") + '</label><input id="rc" value="' + esc(r.client || "") + '" placeholder="' + tr("— ללא —") + '">'
+      + '<div class="pm-two"><div><label>' + tr("בזמן התזכורת") + '</label><select id="ra"><option value="">' + tr("רק להזכיר") + '</option><option value="call"' + (r.act === "call" ? " selected" : "") + ">📞 " + tr("להתקשר") + '</option><option value="wa"' + (r.act === "wa" ? " selected" : "") + ">💬 " + tr("לשלוח וואטסאפ") + "</option></select></div>"
+      + "<div><label>📞 " + tr("טלפון") + '</label><input id="rph" type="tel" value="' + esc(r.phone || "") + '"></div></div>'
+      + '<div id="rmw"' + (r.act === "wa" ? "" : ' style="display:none"') + "><label>💬 " + tr("ההודעה") + '</label><textarea id="rm" rows="2">' + esc(r.msg || "") + "</textarea></div>"
       + '<div class="pm-two"><div><label>' + tr("תאריך") + '</label><input id="rd" type="date" value="' + (d ? d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) : "") + '"></div>'
       + "<div><label>" + tr("שעה") + '</label><input id="rh" type="time" value="' + (d ? pad(d.getHours()) + ":" + pad(d.getMinutes()) : "09:00") + '"></div></div>'
       + '<div class="pm-bar" style="margin:6px 0 0;flex-wrap:wrap">' + [["tod", "בעוד שעה"], ["eve", "הערב 18:00"], ["tm", "מחר 9:00"], ["wk", "בעוד שבוע"], ["no", "בלי זמן"]].map(function (q) {
@@ -257,6 +271,7 @@
       });
     };
     drawPlaces(r.place ? r.place.name : "");
+    $("#ra", ov).onchange = function () { $("#rmw", ov).style.display = this.value === "wa" ? "" : "none"; if (this.value === "wa" && !$("#rm", ov).value) $("#rm", ov).value = $("#rt", ov).value; };
     if ($("#rp", ov)) $("#rp", ov).onchange = function () {
       if (this.value === "find") { var q = prompt(tr("איזה מקום? (שם או סוג – למשל \"סופר\", \"שופרסל רעננה\")"), ""); if (q && q.trim()) find(q.trim()); else drawPlaces(r.place ? r.place.name : ""); return; }
       var c = opts[+this.value]; $("#rpa", ov).textContent = c && c.address && c.address !== c.name ? c.address : "";
@@ -287,8 +302,10 @@
       if (!t) { $("#rt", ov).focus(); return; }
       r.text = t; r.notes = $("#rn", ov).value.trim(); r.repeat = $("#rr", ov).value;
       var cv = $("#rc", ov).value.trim();
-      if (cv !== (r.client || "")) r.phone = "";
       r.client = cv;
+      r.phone = $("#rph", ov).value.trim();
+      r.act = $("#ra", ov).value; r.msg = $("#rm", ov).value.trim();
+      if (r.act && !r.phone) { alert(tr("להתקשר / לשלוח וואטסאפ – צריך מספר טלפון")); $("#rph", ov).focus(); return; }
       if (!r.heb && window.CAL && CAL.jewish) { var jh = CAL.jewish(t); if (jh) r.heb = jh.label; }
       var dv = $("#rd", ov).value;
       if (dv) { var a = dv.split("-"), hh = ($("#rh", ov).value || "09:00").split(":"); r.when = new Date(+a[0], +a[1] - 1, +a[2], +hh[0] || 0, +hh[1] || 0).getTime(); }
@@ -338,8 +355,25 @@
     // "לאסוף חבילה מהדואר", "להביא מחשב למשרד של משה", "לקנות חלב בסופר" -> that place too (the text stays as said)
     if (!pl && !said) { var vp = verbPlace(rest); if (vp) said = { q: vp, rest: rest }; }
     if (said) rest = said.rest.replace(/^\s*(תזכיר(?:י)?\s+לי|להזכיר\s+לי|remind me( to)?)\s*/i, "");
-    edit(null, { text: rest.charAt(0).toUpperCase() + rest.slice(1), when: when, heb: heb, place: pl ? pl.place : null, client: cl, findPlace: said ? said.q : "" });
+    var ac = cl && cl.phone && !cl.dflt ? action(t, cl.name) : null;
+    edit(null, { text: rest.charAt(0).toUpperCase() + rest.slice(1), when: when, heb: heb, place: pl ? pl.place : null, client: cl, findPlace: said ? said.q : "",
+      act: ac ? ac.act : "", msg: ac ? ac.msg : "" });
     if (rep) setTimeout(function () { var s = document.querySelector("#rr"); if (s) s.value = rep; }, 30);
+  }
+
+  /** "להתקשר למשה" -> call; "לשלוח וואטסאפ למשה שאני מאחר" -> WhatsApp with "אני מאחר". */
+  function action(text, name) {
+    var t = " " + String(text) + " ";
+    var wa = /(וו?אטסא?פ|ווטסאפ|whats\s?app|לכתוב\s+ל|לשלוח\s+הודעה|הודעה\s+ל|לסמס|sms|text\s)/i.test(t);
+    var call = /(להתקשר|לחייג|לטלפן|להרים\s+טלפון|\bcall\b|\bphone\b)/i.test(t);
+    if (!wa && !call) return null;
+    if (!wa) return { act: "call", msg: "" };
+    // the message: what comes after the name ("…למשה כהן שאני מאחר בעשר דקות")
+    var msg = "", words = String(name || "").trim().split(/\s+/), last = words[words.length - 1] || "";
+    var i = last ? t.lastIndexOf(last) : -1;
+    if (i >= 0) msg = t.slice(i + last.length);
+    msg = msg.replace(/^\s*(?:ב?וו?אטסא?פ|on whatsapp)\s*/i, "").replace(/^\s*(?:ולהגיד|ולכתוב|לגבי|ש|:|that|to say)\s*/i, "").replace(/^ש(?=[\u05D0-\u05EA])/, "").trim();
+    return { act: "wa", msg: msg };
   }
 
   /** "כשאגיע ל…" / "when I get to …": the place said (a name or a kind) and the text without it. */
