@@ -144,6 +144,7 @@ final class Reminders {
             am.cancel(alarm(c, id));
             final com.google.android.gms.tasks.Task<Void> removed = LocationServices.getGeofencingClient(c).removeGeofences(Collections.singletonList("rem_" + id));
             if (r.optBoolean("deleted") || r.optBoolean("done") || !mine(r)) {
+                LeaveAlert.cancel(c, "rem_" + id);
                 Geo.watch(c);
                 c.getSystemService(NotificationManager.class).cancel(nid(id));
                 return;
@@ -154,6 +155,9 @@ final class Reminders {
                 else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarm(c, id));
             }
             JSONObject p = r.optJSONObject("place");
+            // a time and a place ("\u05DC\u05D0\u05E1\u05D5\u05E3 \u05D0\u05EA \u05D9\u05D5\u05E1\u05D9 \u05DE\u05D1\u05D9\u05EA \u05D4\u05E1\u05E4\u05E8 \u05D1-16:00"): when to leave, by the driving time from where I am
+            if (p != null && at > 0) LeaveAlert.set(c, "rem_" + id, at, p.optDouble("lat", 0), p.optDouble("lng", 0), p.optString("name"), p.optString("address"), r.optString("text"));
+            else LeaveAlert.cancel(c, "rem_" + id);
             if (p != null && (p.optDouble("lat") != 0 || p.optDouble("lng") != 0) && Geo.fineGranted(c) && Geo.backgroundGranted(c)) {
                 Geofence g = new Geofence.Builder().setRequestId("rem_" + id)
                         .setCircularRegion(p.optDouble("lat"), p.optDouble("lng"), Math.max(100, p.optInt("r", 200)))

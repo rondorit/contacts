@@ -38,7 +38,12 @@ final class MeetLeave {
             AlarmManager am = c.getSystemService(AlarmManager.class);
             am.cancel(alarm(c, id));
             boolean where = !p.optString("place").isEmpty() || !p.optString("address").isEmpty() || p.optDouble("lat", 0) != 0;
-            if (p.optBoolean("deleted") || !where || !mine(p)) return;
+            if (p.optBoolean("deleted") || !where || !mine(p)) { LeaveAlert.cancel(c, "meet_" + id); return; }
+            // with a point or an address: "time to leave" by the driving time from where I am (instead of a fixed time)
+            if (p.optDouble("lat", 0) != 0 || !p.optString("address").isEmpty()) {
+                LeaveAlert.set(c, "meet_" + id, p.optLong("start"), p.optDouble("lat", 0), p.optDouble("lng", 0), p.optString("place"), p.optString("address"), p.optString("title"));
+                return;
+            }
             long lead = Math.max(30, p.optInt("remind", 30)) * 60_000L;
             long at = p.optLong("start") - lead;
             if (at <= System.currentTimeMillis()) return;
