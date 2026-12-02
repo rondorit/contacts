@@ -14,6 +14,8 @@ public class App extends Application {
         ClientCloud.soon(this);
         VoiceWidget.updateAll(this);
         Geo.syncAll(this);
+        OutlookMail.schedule(this);
+        new Thread(() -> OutlookMail.sync(this, false)).start();
         new Thread(() -> Reminders.rescheduleAll(this)).start();   // place reminders: geofences are dropped by app updates, re-register them
     }
 }

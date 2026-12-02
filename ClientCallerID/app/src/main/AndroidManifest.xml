@@ -217,6 +217,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".OutlookMail$Receiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".TasksWidget"
             android:exported="true"
             android:label="משימות">

@@ -32,6 +32,10 @@ public class WaCallListener extends NotificationListenerService {
                     || "com.microsoft.office.outlook".equals(pkg)) {
                 Notification gn = sbn.getNotification();
                 if ((gn.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return;
+                if ("com.microsoft.office.outlook".equals(pkg) && OutlookMail.on(this)) {
+                    if (QuoteApprovals.fromGmail(this, gn) == null) OutlookMail.soon(this);
+                    return;
+                }
                 String r = QuoteApprovals.fromGmail(this, gn);
                 // Not about a quote: maybe a reply to an e-mail sent from a ticket / task.
                 if (r == null) r = MailReplies.fromMail(this, gn);

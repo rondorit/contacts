@@ -147,7 +147,7 @@ final class MailReplies {
         return r.length() > 500 ? r.substring(0, 497) + "\u2026" : r;
     }
 
-    private static void notifyReply(Context c, String target, String who, String text) {
+    static void notifyReply(Context c, String target, String who, String text) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel(CHANNEL, T.t("\u05EA\u05E9\u05D5\u05D1\u05D5\u05EA \u05DC\u05E9\u05D0\u05DC\u05D5\u05EA"), NotificationManager.IMPORTANCE_DEFAULT));
         long id = Long.parseLong(target.substring(2));
