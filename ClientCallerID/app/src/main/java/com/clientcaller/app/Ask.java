@@ -175,7 +175,6 @@ final class Ask {
         if ((n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return null;
         if (ex.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false)) return null;
         JSONArray all = load(c);
-        if (all.length() == 0) return null;
         String sender = title;
         CharSequence tx = ex.getCharSequence(Notification.EXTRA_TEXT);
         String text = tx == null ? "" : tx.toString();
@@ -207,7 +206,7 @@ final class Ask {
             boolean byPhone = k.length() >= 7 && keys.contains(k);
             if ((byName || byPhone) && (hit == null || o.optLong("at") > hit.optLong("at"))) hit = o;
         }
-        if (hit == null) return null;
+        if (hit == null) return tagged(c, name, text);
 
         // WhatsApp shows the same message again when the notification is updated.
         String h = Integer.toHexString(text.hashCode());
@@ -222,10 +221,47 @@ final class Ask {
         save(c, all);
 
         String target = hit.optString("t");
-        String who = hit.optString("n");
-        log(c, target, "\uD83D\uDCAC " + who + T.t(" \u05E2\u05E0\u05D4: ") + text);
+        String who = hit.optString("n").isEmpty() ? name : hit.optString("n");
+        log(c, target, "\uD83D\uDCAC " + who + T.t(" \u05E2\u05E0\u05D4: ") + text + media(text));
+        lastChat(c, target, who);
         notifyAnswer(c, target, who, text);
         return T.t("\u05EA\u05E9\u05D5\u05D1\u05D4 \u05DC\u05E9\u05D0\u05DC\u05D4 \u05DE") + who + " \u2192 " + (target.startsWith("t:") ? T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 #") + target.substring(2) : T.t("\u05DE\u05E9\u05D9\u05DE\u05D4"));
+    }
+
+    /** A WhatsApp message that names a ticket / task ("#T12", "[#K19]", "\u05E7\u05E8\u05D9\u05D0\u05D4 #12"): into its history. */
+    private static String tagged(Context c, String who, String text) {
+        String target = MailReplies.target(text.replaceAll("(?i)#([TK])(\\d+)", "[#$1$2]"));
+        if (target == null) return null;
+        long id = Long.parseLong(target.substring(2));
+        if (target.startsWith("t:") ? TicketDb.get(c).load(id) == null : Tasks.load(c, id) == null) return null;
+        String h = "tag" + Integer.toHexString((who + text).hashCode());
+        android.content.SharedPreferences sp = CallLogger.prefs(c);
+        if (sp.getString("wa_tag_seen", "").contains(h)) return null;
+        String seen = sp.getString("wa_tag_seen", "");
+        sp.edit().putString("wa_tag_seen", (seen.length() > 3000 ? seen.substring(seen.length() - 3000) : seen) + " " + h).apply();
+        log(c, target, "\uD83D\uDCAC " + who + T.t(" \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4: ") + text);
+        lastChat(c, target, who);
+        notifyAnswer(c, target, who, text);
+        return T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DE") + who + " \u2192 " + (target.startsWith("t:") ? T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 #") + id : T.t("\u05DE\u05E9\u05D9\u05DE\u05D4"));
+    }
+
+    /** A photo / file in WhatsApp shows only as "\uD83D\uDCF7 Photo" in the notification: how to bring the file. */
+    private static String media(String text) {
+        String l = text.toLowerCase(java.util.Locale.ROOT);
+        boolean m = l.contains("\uD83D\uDCF7") || l.contains("\uD83D\uDCC4") || l.contains("\uD83C\uDFA5") || l.contains("photo") || l.contains("document")
+                || l.contains("\u05EA\u05DE\u05D5\u05E0\u05D4") || l.contains("\u05DE\u05E1\u05DE\u05DA") || l.contains("\u05E1\u05E8\u05D8\u05D5\u05DF") || l.contains("video");
+        return m ? "\n" + T.t("(\u05E7\u05D5\u05D1\u05E5 \u2013 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4: \u05DC\u05D7\u05D9\u05E6\u05D4 \u05D0\u05E8\u05D5\u05DB\u05D4 \u05E2\u05DC\u05D9\u05D5 \u2190 \u05E9\u05EA\u05E3 \u2190 \"\u05E6\u05E8\u05E3 \u05DC\u05E7\u05E8\u05D9\u05D0\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA\" \u2013 \u05D9\u05D5\u05E6\u05E2 \u05DC\u05E6\u05E8\u05E3 \u05DC\u05DB\u05D0\u05DF)") : "";
+    }
+
+    /** The ticket / task of the last WhatsApp message linked \u2013 a file shared from WhatsApp soon after goes there. */
+    static void lastChat(Context c, String target, String who) {
+        CallLogger.prefs(c).edit().putString("wa_last_t", target).putString("wa_last_n", who).putLong("wa_last_at", System.currentTimeMillis()).apply();
+    }
+
+    /** The target of a WhatsApp conversation linked in the last hour, or null. */
+    static String recentChat(Context c) {
+        android.content.SharedPreferences sp = CallLogger.prefs(c);
+        return System.currentTimeMillis() - sp.getLong("wa_last_at", 0) < 60 * 60_000L ? sp.getString("wa_last_t", null) : null;
     }
 
     private static void notifyAnswer(Context c, String target, String who, String text) {

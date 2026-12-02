@@ -735,6 +735,7 @@ public class TicketActivity extends Activity {
         String subject = tpl == null || tpl.subject.trim().isEmpty()
                 ? T.t("\u05E7\u05E8\u05D9\u05D0\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA #") + t.id + " - " + t.title : Templates.fill(this, t, tpl.subject);
         if (whatsapp) {
+            Ask.register(this, "t:" + t.id, "", phone);
             open(WaApp.view(Uri.parse("https://wa.me/"
                     + DetailActivity.whatsAppNumber(phone) + "?text=" + Uri.encode(text))));
         } else {
@@ -1367,6 +1368,7 @@ public class TicketActivity extends Activity {
         }
         if (CallLogger.prefs(this).getBoolean("survey_on", true)) Survey.asked(this, t);
         db.addNote(t.id, T.t("\u05E1\u05D9\u05DB\u05D5\u05DD \u05E0\u05E9\u05DC\u05D7 \u05DC\u05DC\u05E7\u05D5\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"));
+        Ask.register(this, "t:" + t.id, t.clientName, phone);
         open(WaApp.view(Uri.parse("https://wa.me/"
                 + DetailActivity.whatsAppNumber(phone) + "?text=" + Uri.encode(text))));
     }
@@ -1468,8 +1470,10 @@ public class TicketActivity extends Activity {
         } finally {
             T.end(prevLang);
         }
-        if (!t.clientPhone.isEmpty())
+        if (!t.clientPhone.isEmpty()) {
+            Ask.register(this, "t:" + t.id, t.clientName, t.clientPhone);
             open(WaApp.view(Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(t.clientPhone) + "?text=" + Uri.encode(msg))));
+        }
         else open(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, msg), T.t("\u05E9\u05DC\u05D9\u05D7\u05D4")));
     }
 

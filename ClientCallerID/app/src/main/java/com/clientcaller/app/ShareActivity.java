@@ -287,7 +287,11 @@ public class ShareActivity extends Activity {
         final String n = uris.size() == 1 ? (images ? T.t("\u05D4\u05EA\u05DE\u05D5\u05E0\u05D4") : T.t("\u05D4\u05E7\u05D5\u05D1\u05E5")) : uris.size() + " " + (images ? T.t("\u05EA\u05DE\u05D5\u05E0\u05D5\u05EA") : T.t("\u05E7\u05D1\u05E6\u05D9\u05DD"));
         // E-mail subject with the tag "[#K19]" / "[#T12]" (an e-mail sent from the app): straight to that task / ticket.
         String hint = String.valueOf(in.getStringExtra(Intent.EXTRA_SUBJECT)) + " " + String.valueOf(in.getCharSequenceExtra(Intent.EXTRA_TEXT));
-        final String tg = MailReplies.target(hint);
+        String tg0 = MailReplies.target(hint);
+        boolean fromWa = false;
+        try { android.net.Uri ref = getReferrer(); fromWa = ref != null && String.valueOf(ref.getHost()).startsWith("com.whatsapp"); } catch (Exception ignored) { }
+        if (tg0 == null && fromWa) tg0 = Ask.recentChat(this);
+        final String tg = tg0;
         if (tg != null) {
             final long id = Long.parseLong(tg.substring(2));
             final boolean ticket = tg.startsWith("t:");

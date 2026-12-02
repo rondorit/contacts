@@ -923,6 +923,7 @@ public class TasksActivity extends Activity {
             } else if (which == 1) {
                 if (phone.isEmpty()) { toast(T.t("\u05D0\u05D9\u05DF \u05D8\u05DC\u05E4\u05D5\u05DF")); return; }
                 String text = (name.isEmpty() ? "" : T.t("\u05E9\u05DC\u05D5\u05DD ") + name + ",\n") + title + (notes.isEmpty() ? "" : "\n" + notes);
+                if (filesPrefix != null && filesPrefix.matches("[tk]\\d+")) Ask.register(this, filesPrefix.charAt(0) + ":" + filesPrefix.substring(1), name, phone);
                 startActivity(WaApp.view(android.net.Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(phone)
                         + "?text=" + android.net.Uri.encode(text))));
             } else {
@@ -978,8 +979,10 @@ public class TasksActivity extends Activity {
             T.end(prev);
         }
         try {
-            if (!t.phone.isEmpty())
+            if (!t.phone.isEmpty()) {
+                if (t.id > 0) Ask.register(this, "k:" + t.id, t.client, t.phone);
                 startActivity(WaApp.view(android.net.Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(t.phone) + "?text=" + android.net.Uri.encode(msg))));
+            }
             else
                 startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, msg), T.t("\u05E9\u05DC\u05D9\u05D7\u05D4")));
         } catch (Exception e) {

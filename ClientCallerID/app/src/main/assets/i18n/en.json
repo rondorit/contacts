@@ -2158,5 +2158,8 @@
 "נשלח במייל": "Sent by e-mail",
 "נתק": "Disconnect",
 "2. בדף של Microsoft – הדבק, והתחבר לחשבון של Outlook.\n3. חזור לכאן – החיבור יסתיים לבד.": "2. On Microsoft's page – paste it and sign in to the Outlook account.\n3. Come back here – the connection finishes by itself.",
-"מזהה האפליקציה (Application / client ID) מהרישום ב-Azure – פעם אחת. ההסבר במדריך: \"חיבור Outlook\".": "The Application (client) ID from the Azure registration – once. See the guide: \"Connect Outlook\"."
+"מזהה האפליקציה (Application / client ID) מהרישום ב-Azure – פעם אחת. ההסבר במדריך: \"חיבור Outlook\".": "The Application (client) ID from the Azure registration – once. See the guide: \"Connect Outlook\".",
+" בוואטסאפ: ": " on WhatsApp: ",
+"וואטסאפ מ": "WhatsApp from ",
+"(קובץ – בוואטסאפ: לחיצה ארוכה עליו ← שתף ← \"צרף לקריאת שירות\" – יוצע לצרף לכאן)": "(a file – in WhatsApp: long-press it → Share → \"Attach to ticket\" – it will be offered here)"
 }
