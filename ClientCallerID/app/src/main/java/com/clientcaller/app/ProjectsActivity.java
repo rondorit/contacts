@@ -37,6 +37,7 @@ public class ProjectsActivity extends Activity {
         web.getSettings().setDomStorageEnabled(true);
         web.setBackgroundColor(Theme.CANVAS);
         web.setWebChromeClient(new WebChromeClient());   // confirm() dialogs
+        WebLinks.attach(this, web);
         web.addJavascriptInterface(new Bridge(), "App");
         setContentView(web);
         String html = "<!DOCTYPE html><html dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\">"

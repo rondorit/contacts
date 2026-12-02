@@ -554,6 +554,16 @@
   }
   function close(ov) { if (ov && ov.parentNode) ov.parentNode.removeChild(ov); }
 
+  function gmapUrl(m) {
+    return "https://www.google.com/maps/search/?api=1&query=" + (m.lat || m.lng ? m.lat + "," + m.lng : encodeURIComponent(m.address || m.place || ""));
+  }
+  function sharePlace(m) {
+    var t = "📅 " + (m.title || "") + " · " + dayLabel(m.start) + " " + hm(m.start) + "\n📍 " + (m.place || "") + (m.address && m.address !== m.place ? "\n" + m.address : "")
+      + "\n🗺️ " + gmapUrl(m) + "\n🧭 Waze: " + navUrl(m);
+    if (S.share) { S.share(t); return; }
+    if (navigator.share) { navigator.share({ text: t }).catch(function () { }); return; }
+    window.open("https://wa.me/?text=" + encodeURIComponent(t), "_blank");
+  }
   function navUrl(m) {
     if (m.lat && m.lng) return "https://waze.com/ul?ll=" + m.lat + "," + m.lng + "&navigate=yes";
     return "https://waze.com/ul?q=" + encodeURIComponent(m.address || m.place) + "&navigate=yes";
@@ -661,7 +671,9 @@
       + (invList(m).length ? "📲 " + invList(m).map(function (p) { return INV_ICON[p.st || ""] + " " + esc(p.name); }).join(" · ") + "<br>" : "")
       + (m.link ? linkIcon(m.link) + ' <a href="#" data-tk="1">' + esc(m.link.title) + "</a><br>" : "")
       + (m.notes ? "📝 " + esc(m.notes).replace(/\n/g, "<br>") : "") + "</div>"
-      + '<div class="pm-acts" style="flex-wrap:wrap">' + (m.place || m.address ? '<a class="pm-btn" href="' + esc(navUrl(m)) + '" target="_blank" rel="noopener" style="text-decoration:none;text-align:center">🧭 ' + tr("ניווט") + "</a>" : "")
+      + '<div class="pm-acts" style="flex-wrap:wrap">' + (m.place || m.address ? '<a class="pm-btn" href="' + esc(navUrl(m)) + '" target="_blank" rel="noopener" style="text-decoration:none;text-align:center">🧭 ' + tr("ניווט") + "</a>"
+        + '<a class="pm-btn" href="' + esc(gmapUrl(m)) + '" target="_blank" rel="noopener" style="text-decoration:none;text-align:center">🗺️ ' + tr("ראה מיקום") + "</a>"
+        + '<button class="pm-btn" data-shp="1">📤 ' + tr("שתף מיקום") + "</button>" : "")
       + (m.phone ? '<a class="pm-btn" href="tel:' + esc(m.phone) + '" style="text-decoration:none;text-align:center">📞 ' + tr("חייג למקום") + "</a>" : "")
       + (m.place || m.address || m.lat ? '<button class="pm-btn" data-lv="1">🚗 ' + tr("יצאתי – שעת הגעה") + "</button>" : "")
       + '<button class="pm-btn" data-inv="1">📲 ' + tr("הזמנות בוואטסאפ") + "</button>"
@@ -671,6 +683,7 @@
       if (e.target === ov || e.target.closest("[data-c]")) close(ov);
       else if (e.target.closest("[data-inv]")) { close(ov); if (invList(m).length) invites(m); else edit(m); }
       else if (e.target.closest("[data-lv]")) { close(ov); leave(m); }
+      else if (e.target.closest("[data-shp]")) { sharePlace(m); }
       else if (e.target.closest("[data-e]")) { close(ov); edit(m); }
       else if (e.target.closest("[data-tk]")) { e.preventDefault(); close(ov); S.openLink(m.link); }
     };

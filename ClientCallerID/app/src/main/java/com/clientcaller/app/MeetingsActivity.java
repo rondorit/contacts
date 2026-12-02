@@ -53,6 +53,7 @@ public class MeetingsActivity extends Activity {
         web.getSettings().setDomStorageEnabled(true);
         web.setBackgroundColor(Theme.CANVAS);
         web.setWebChromeClient(new WebChromeClient());
+        WebLinks.attach(this, web);
         web.addJavascriptInterface(new Bridge(), "App");
         setContentView(web);
         String html = "<!DOCTYPE html><html dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\">"
@@ -63,7 +64,7 @@ public class MeetingsActivity extends Activity {
                 + "<script src=\"projects.js\"></script><script src=\"calendar.js\"></script><script>"
                 + "CAL.init({save:function(m){App.save(JSON.stringify(m))},remove:function(id){App.remove(id)},"
                 + "clients:function(){return JSON.parse(App.clients())},users:function(){return JSON.parse(App.users())},"
-                + "links:function(k){return JSON.parse(App.links(k))},openLink:function(l){App.openLink(JSON.stringify(l))},lang:App.lang(),"
+                + "links:function(k){return JSON.parse(App.links(k))},openLink:function(l){App.openLink(JSON.stringify(l))},share:function(t){App.share(t)},openUrl:function(u){App.openUrl(u)},lang:App.lang(),"
                 + "overpass:function(q,cb){window.__ov=cb;App.overpass(q)},"
                 + "reverse:function(a,b,cb){window.__rv=cb;App.reverse(a,b)},pickGoogle:function(cb){window.__gp=cb;App.pickGoogle()},"
                 + "myPlaces:function(){return JSON.parse(App.myPlaces())},manageMyPlaces:function(cb){window.__mm=cb;App.manageMyPlaces()},"
@@ -194,6 +195,8 @@ public class MeetingsActivity extends Activity {
             return a.toString();
         }
 
+        @JavascriptInterface public void share(String text) { runOnUiThread(() -> WebLinks.share(MeetingsActivity.this, text)); }
+        @JavascriptInterface public void openUrl(String url) { runOnUiThread(() -> WebLinks.open(MeetingsActivity.this, url)); }
         @JavascriptInterface public void openLink(String json) {
             try {
                 JSONObject l = new JSONObject(json);
