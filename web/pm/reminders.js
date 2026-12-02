@@ -335,6 +335,8 @@
     if (pl) rest = pl.rest;
     // "כשאגיע לסופר / לשופרסל ברעננה / למשרד של משה" -> search that place near me
     var said = !pl ? arrival(rest) : null;
+    // "לאסוף חבילה מהדואר", "להביא מחשב למשרד של משה", "לקנות חלב בסופר" -> that place too (the text stays as said)
+    if (!pl && !said) { var vp = verbPlace(rest); if (vp) said = { q: vp, rest: rest }; }
     if (said) rest = said.rest.replace(/^\s*(תזכיר(?:י)?\s+לי|להזכיר\s+לי|remind me( to)?)\s*/i, "");
     edit(null, { text: rest.charAt(0).toUpperCase() + rest.slice(1), when: when, heb: heb, place: pl ? pl.place : null, client: cl, findPlace: said ? said.q : "" });
     if (rep) setTimeout(function () { var s = document.querySelector("#rr"); if (s) s.value = rep; }, 30);
@@ -360,6 +362,41 @@
     var start = m.index + m[1].length - 1, used = m[0].length - m[1].length - (m[2].length - words.slice(0, out.length).join(" ").length);
     var full = " " + text, rest = (full.slice(0, Math.max(0, start + 1)) + " " + full.slice(start + 1 + used)).replace(/\s+/g, " ").trim();
     return { q: q, rest: rest };
+  }
+
+  /** A verb and then a place: "לאסוף X מהדואר", "לקחת מהמחסן", "לתת/להביא X למשרד של משה", "לקנות חלב בסופר" -> "דואר" / "מחסן" / … */
+  var VERBS = /^(?:לאסוף|לקחת|לתת|להביא|להחזיר|למסור|לשלוח|להעביר|להוריד|להעלות|לקנות|לשלם|לבקר|לפגוש|להתקין|לתקן|לבדוק|להחליף|לסדר|לנקות|להזמין|לאסוף|לפנות|לפרוק|לטעון|לשים|להשאיר|לגשת|לעבור|לקפוץ|pick|take|give|bring|return|deliver|send|buy|get|drop|visit|fix|install|check)$/i;
+  var NOT_PLACE = /^(?:לי|לו|לה|לנו|להם|להן|לך|לכם|ממני|ממנו|ממנה|מהם|ממך|בו|בה|בהם|בזה|לזה|מזה|לפני|אחרי|בעוד|בשעה|ביום|בבוקר|בצהריים|בערב|בלילה|בסוף|בתחילת|מחר|מחרתיים|היום|לעוד|למחר|ליום|לשבוע|לחודש|בזמן|במקום|ביחד|בבקשה|לגבי|לפי|כמה|מה|מי|me|him|her|them|it|tomorrow|today|tonight|at|on|by)$/i;
+  var PREP_EN = /^(?:from|to|at|in|near)$/i;
+  function verbPlace(text) {
+    var w = String(text).split(/\s+/).map(function (x) { return x.replace(/[.,!?]+$/, ""); });
+    for (var i = 0; i < w.length; i++) {
+      if (!VERBS.test(w[i])) continue;
+      // candidates after the verb: strong = "מה/לה/בה…", "אל/אצל/ליד", from/to/at; weak = one-letter prefix after the object
+      var best = null;
+      for (var j = i + 1; j < w.length && j <= i + 6; j++) {
+        var x = w[j], base = "", at = j, strong = false;
+        if (NOT_PLACE.test(x) || (j > i + 1 && VERBS.test(x))) { if (VERBS.test(x)) break; continue; }
+        if (PREP_EN.test(x) && j + 1 < w.length) { at = j + 1; base = w[at]; if (/^the$/i.test(base) && at + 1 < w.length) base = w[++at]; strong = true; }
+        else if (/^(?:אל|אצל|ליד|עד)$/.test(x) && j + 1 < w.length) { at = j + 1; base = w[at].replace(/^ה(?=[\u05D0-\u05EA]{2,})/, ""); strong = true; }
+        else if (/^(?:מה|לה|בה)[\u05D0-\u05EA]{2,}$/.test(x)) { base = x.slice(2); strong = true; }
+        else if (j > i + 1 && /^[מלב][\u05D0-\u05EA]{2,}$/.test(x)) base = x.slice(1);
+        if (!base || base.length < 2) continue;
+        var c = { at: at, base: base };
+        if (strong) { best = c; break; }
+        if (!best) best = c;
+      }
+      if (!best) continue;
+      var out = [best.base];
+      for (var k = best.at + 1; k < w.length && out.length < 4; k++) {
+        var y = w[k];
+        if (VERBS.test(y) || NOT_PLACE.test(y) || /^(?:את|ו|ש|כש|ואז|אז|and|to|then)$/i.test(y) || /^\d/.test(y)) break;
+        if (/^ל[\u05D0-\u05EA]{3,}$/.test(y)) break;
+        out.push(y);
+      }
+      return out.join(" ");
+    }
+    return "";
   }
 
   /** Several people match the name: which one? ("none of them" -> null) */
