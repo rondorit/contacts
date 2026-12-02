@@ -93,6 +93,8 @@
                 <data android:mimeType="application/x-zip-compressed" />
                 <!-- Screenshots and photos -->
                 <data android:mimeType="image/*" />
+                <!-- Any document (PDF, Excel, … – e-mail attachments) -->
+                <data android:mimeType="application/*" />
             </intent-filter>
             <intent-filter>
                 <!-- WhatsApp "Export chat" can send the chat as several files -->
@@ -103,6 +105,7 @@
                 <data android:mimeType="application/x-zip-compressed" />
                 <data android:mimeType="application/octet-stream" />
                 <data android:mimeType="image/*" />
+                <data android:mimeType="application/*" />
             </intent-filter>
         </activity>
 

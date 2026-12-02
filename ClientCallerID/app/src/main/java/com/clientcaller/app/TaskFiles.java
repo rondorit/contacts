@@ -84,6 +84,11 @@ final class TaskFiles {
         return true;
     }
 
+    /** A shared file (e.g. an e-mail attachment) attached to "t12" / "k5"; false when too big or unreadable. */
+    static boolean addShared(Context c, Uri u, String prefix) {
+        try { return copy(c, u, prefix); } catch (Exception e) { return false; }
+    }
+
     private static boolean copy(Context c, Uri u, String prefix) throws Exception {
         String name = "file";
         long size = -1;

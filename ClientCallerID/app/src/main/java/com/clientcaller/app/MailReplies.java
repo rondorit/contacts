@@ -63,6 +63,15 @@ final class MailReplies {
         } catch (Exception ignored) { }
     }
 
+    /** "t:12" / "k:5" from a "[#T12]" / "[#K5]" tag (or "\u05E7\u05E8\u05D9\u05D0\u05D4 #12") in the text; null when none. */
+    static String target(String text) {
+        if (text == null) return null;
+        Matcher m = TAG.matcher(text);
+        if (m.find()) return ("T".equals(m.group(1)) ? "t:" : "k:") + m.group(2);
+        Matcher tk = TICKET.matcher(text);
+        return tk.find() ? "t:" + tk.group(2) : null;
+    }
+
     // ------------------------------------------------------------------ receiving
 
     /** An e-mail notification. Returns a log line when it was added to a ticket / task, else null. */

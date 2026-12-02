@@ -44,6 +44,11 @@ public class ShareActivity extends Activity {
             imageShare(in);
             return;
         }
+        // Other files (PDF, Excel, \u2026 \u2013 e.g. an e-mail attachment from Outlook / Gmail): attach them as files.
+        if (attachable(in)) {
+            imageShare(in);
+            return;
+        }
         CharSequence body = in.getCharSequenceExtra(Intent.EXTRA_TEXT);
         String subject = in.getStringExtra(Intent.EXTRA_SUBJECT);
         // A shared file wins over the text that comes with it: WhatsApp "Export chat" sends the chat as a file
@@ -235,6 +240,36 @@ public class ShareActivity extends Activity {
     /** Text of a shared .txt or .docx file; null if it can't be read as text. */
     // ------------------------------------------------------------------ images (screenshots)
 
+    /** A shared file that is not text to read (not .txt / .docx / a WhatsApp export). */
+    private boolean attachable(Intent in) {
+        String ty = in.getType() == null ? "" : in.getType().toLowerCase(java.util.Locale.ROOT);
+        boolean stream = in.getParcelableExtra(Intent.EXTRA_STREAM) != null
+                || (Intent.ACTION_SEND_MULTIPLE.equals(in.getAction()) && in.getParcelableArrayListExtra(Intent.EXTRA_STREAM) != null);
+        if (!stream) return false;
+        if (ty.startsWith("text/") || ty.contains("wordprocessingml") || ty.contains("zip")) return false;
+        if (ty.equals("application/octet-stream")) {
+            android.net.Uri u = in.getParcelableExtra(Intent.EXTRA_STREAM);
+            String n = u == null ? "" : String.valueOf(u.getLastPathSegment()).toLowerCase(java.util.Locale.ROOT);
+            if (n.endsWith(".txt") || n.endsWith(".docx") || n.endsWith(".zip")) return false;
+        }
+        return true;
+    }
+
+    /** Images to the photos, other files to the attached files \u2013 of "t12" / "k5". */
+    private int store(java.util.List<android.net.Uri> uris, String prefix) {
+        java.util.List<android.net.Uri> img = new java.util.ArrayList<>();
+        int added = 0;
+        for (android.net.Uri u : uris) {
+            String ty = getContentResolver().getType(u);
+            if (ty != null && ty.startsWith("image/")) img.add(u);
+            else if (TaskFiles.addShared(this, u, prefix)) added++;
+        }
+        if (!img.isEmpty()) added += Media.storeShared(this, img, prefix);
+        return added;
+    }
+
+    private String newTitle = "";
+
     private void imageShare(Intent in) {
         final java.util.List<android.net.Uri> uris = new java.util.ArrayList<>();
         if (Intent.ACTION_SEND_MULTIPLE.equals(in.getAction())) {
@@ -245,24 +280,58 @@ public class ShareActivity extends Activity {
             if (u != null) uris.add(u);
         }
         if (uris.isEmpty()) { finish(); return; }
-        final String n = uris.size() == 1 ? T.t("\u05D4\u05EA\u05DE\u05D5\u05E0\u05D4") : uris.size() + " " + T.t("\u05EA\u05DE\u05D5\u05E0\u05D5\u05EA");
+        boolean images = in.getType() != null && in.getType().startsWith("image/");
+        String subj = in.getStringExtra(Intent.EXTRA_SUBJECT);
+        subj = subj == null ? "" : subj.replaceAll("(?i)^((re|fw|fwd|\u05D4\u05E9\u05D1|\u05D4\u05D5\u05E2\u05D1\u05E8)\\s*:\\s*)+", "").replaceAll("\\s*\\[#[TK]\\d+\\]", "").trim();
+        newTitle = !subj.isEmpty() ? (images ? "\uD83D\uDCF7 " : "\uD83D\uDCCE ") + subj : images ? T.t("\uD83D\uDCF7 \u05DE\u05E6\u05D9\u05DC\u05D5\u05DD \u05DE\u05E1\u05DA") : "\uD83D\uDCCE " + T.t("\u05E7\u05D1\u05E6\u05D9\u05DD \u05DE\u05E6\u05D5\u05E8\u05E4\u05D9\u05DD");
+        final String n = uris.size() == 1 ? (images ? T.t("\u05D4\u05EA\u05DE\u05D5\u05E0\u05D4") : T.t("\u05D4\u05E7\u05D5\u05D1\u05E5")) : uris.size() + " " + (images ? T.t("\u05EA\u05DE\u05D5\u05E0\u05D5\u05EA") : T.t("\u05E7\u05D1\u05E6\u05D9\u05DD"));
+        // E-mail subject with the tag "[#K19]" / "[#T12]" (an e-mail sent from the app): straight to that task / ticket.
+        String hint = String.valueOf(in.getStringExtra(Intent.EXTRA_SUBJECT)) + " " + String.valueOf(in.getCharSequenceExtra(Intent.EXTRA_TEXT));
+        final String tg = MailReplies.target(hint);
+        if (tg != null) {
+            final long id = Long.parseLong(tg.substring(2));
+            final boolean ticket = tg.startsWith("t:");
+            TicketDb.Ticket tk = ticket ? TicketDb.get(this).load(id) : null;
+            Tasks.Task ts = ticket ? null : Tasks.load(this, id);
+            if (tk != null || ts != null) {
+                String name = ticket ? T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 #") + id + " " + tk.title : T.t("\u05DE\u05E9\u05D9\u05DE\u05D4: ") + ts.title;
+                new AlertDialog.Builder(this)
+                        .setTitle("\uD83D\uDCCE " + T.t("\u05DC\u05E6\u05E8\u05E3 \u05D0\u05EA ") + n + "?")
+                        .setMessage(name)
+                        .setPositiveButton(T.t("\u05E6\u05E8\u05E3"), (d, w) -> {
+                            int added = store(uris, (ticket ? "t" : "k") + id);
+                            Toast.makeText(this, "\uD83D\uDCCE " + added + " \u2192 " + name, Toast.LENGTH_SHORT).show();
+                            if (ticket) startActivity(new Intent(this, TicketActivity.class).putExtra(TicketActivity.EXTRA_TICKET, id));
+                            else startActivity(new Intent(this, TasksActivity.class).putExtra(Tasks.EXTRA_ID, id));
+                            finish();
+                        })
+                        .setNeutralButton(T.t("\u05D0\u05D7\u05E8\u2026"), (d, w) -> chooseTarget(uris, n, images))
+                        .setOnCancelListener(d -> finish())
+                        .show();
+                return;
+            }
+        }
+        chooseTarget(uris, n, images);
+    }
+
+    private void chooseTarget(final java.util.List<android.net.Uri> uris, final String n, final boolean images) {
         String[] items = {"\uD83C\uDFAB " + T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 \u05E7\u05D9\u05D9\u05DE\u05EA"), "\uD83D\uDCDD " + T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4"), "\u2705 " + T.t("\u05DE\u05E9\u05D9\u05DE\u05D4 \u05D7\u05D3\u05E9\u05D4"), "\uD83D\uDCCC " + T.t("\u05DE\u05E9\u05D9\u05DE\u05D4 \u05E7\u05D9\u05D9\u05DE\u05EA")};
         new AlertDialog.Builder(this)
-                .setTitle("\uD83D\uDCF7 " + T.t("\u05DC\u05D0\u05DF \u05DC\u05E6\u05E8\u05E3 \u05D0\u05EA ") + n + "?")
+                .setTitle((images ? "\uD83D\uDCF7 " : "\uD83D\uDCCE ") + T.t("\u05DC\u05D0\u05DF \u05DC\u05E6\u05E8\u05E3 \u05D0\u05EA ") + n + "?")
                 .setItems(items, (d, w) -> {
                     if (w == 0) pickTicket(uris);
                     else if (w == 1) {
                         TicketDb.Ticket k = new TicketDb.Ticket();
-                        k.title = T.t("\uD83D\uDCF7 \u05DE\u05E6\u05D9\u05DC\u05D5\u05DD \u05DE\u05E1\u05DA");
+                        k.title = newTitle;
                         TicketDb.get(this).save(k);
-                        Media.storeShared(this, uris, "t" + k.id);
+                        store(uris, "t" + k.id);
                         startActivity(new Intent(this, TicketActivity.class).putExtra(TicketActivity.EXTRA_TICKET, k.id));
                         finish();
                     } else if (w == 2) {
                         Tasks.Task t = new Tasks.Task();
-                        t.title = T.t("\uD83D\uDCF7 \u05DE\u05E6\u05D9\u05DC\u05D5\u05DD \u05DE\u05E1\u05DA");
+                        t.title = newTitle;
                         Tasks.save(this, t);
-                        Media.storeShared(this, uris, "k" + t.id);
+                        store(uris, "k" + t.id);
                         startActivity(new Intent(this, TasksActivity.class).putExtra(Tasks.EXTRA_ID, t.id));
                         finish();
                     } else pickTask(uris);
@@ -283,7 +352,7 @@ public class ShareActivity extends Activity {
         }
         new AlertDialog.Builder(this).setTitle("\uD83C\uDFAB " + T.t("\u05DC\u05D0\u05D9\u05D6\u05D5 \u05E7\u05E8\u05D9\u05D0\u05D4?")).setItems(items, (d, w) -> {
             TicketDb.Ticket t = open.get(w);
-            int added = Media.storeShared(this, uris, "t" + t.id);
+            int added = store(uris, "t" + t.id);
             Toast.makeText(this, "\uD83D\uDCF7 " + added + " \u2192 #" + t.id, Toast.LENGTH_SHORT).show();
             startActivity(new Intent(this, TicketActivity.class).putExtra(TicketActivity.EXTRA_TICKET, t.id));
             finish();
@@ -301,7 +370,7 @@ public class ShareActivity extends Activity {
         }
         new AlertDialog.Builder(this).setTitle("\uD83D\uDCCC " + T.t("\u05DC\u05D0\u05D9\u05D6\u05D5 \u05DE\u05E9\u05D9\u05DE\u05D4 \u05DC\u05E6\u05E8\u05E3?")).setItems(items, (d, w) -> {
             Tasks.Task k = open.get(w);
-            int added = Media.storeShared(this, uris, "k" + k.id);
+            int added = store(uris, "k" + k.id);
             Toast.makeText(this, "\uD83D\uDCF7 " + added + " \u2192 " + k.title, Toast.LENGTH_SHORT).show();
             finish();
         }).setOnCancelListener(d -> finish()).show();
