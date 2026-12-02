@@ -237,6 +237,18 @@
         </receiver>
 
         <receiver
+            android:name=".PlanWidget"
+            android:exported="true"
+            android:label="תזכורות ומשימות">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_plan_info" />
+        </receiver>
+
+        <receiver
             android:name=".VoiceWidget"
             android:exported="true"
             android:label="פתיחה בקול">

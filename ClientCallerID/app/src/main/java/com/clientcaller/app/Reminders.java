@@ -84,6 +84,7 @@ final class Reminders {
             write(c);
             if (push) push(r);
             schedule(c, r);
+            PlanWidget.updateAll(c);
         } catch (Exception ignored) { }
     }
 

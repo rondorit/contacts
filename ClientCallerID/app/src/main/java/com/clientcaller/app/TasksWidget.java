@@ -25,6 +25,7 @@ public class TasksWidget extends AppWidgetProvider {
     }
 
     static void updateAll(Context c) {
+        PlanWidget.updateAll(c);
         try {
             AppWidgetManager m = AppWidgetManager.getInstance(c);
             int[] ids = m.getAppWidgetIds(new ComponentName(c, TasksWidget.class));
