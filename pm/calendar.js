@@ -1033,6 +1033,8 @@
     },
     voice: function () { if (S.listen) voice(); },
     /** "I left": the arrival time to the participants (from the notification before the meeting). */
+    /** Opens one meeting (from a ticket's / client's linked list). */
+    open: function (id) { for (var i = 0; i < meetings.length; i++) if (meetings[i].id === id) { show(meetings[i]); return true; } return false; },
     leave: function (id) { for (var i = 0; i < meetings.length; i++) if (meetings[i].id === id) { leave(meetings[i]); return true; } return false; },
     back: function () { var o = document.querySelectorAll(".pm-ov"); if (o.length) { close(o[o.length - 1]); return true; } return false; },
     typeOf: typeOf,
