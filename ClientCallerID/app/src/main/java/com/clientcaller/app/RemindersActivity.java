@@ -41,7 +41,7 @@ public class RemindersActivity extends Activity {
                 + "<script src=\"projects.js\"></script><script src=\"calendar.js\"></script><script src=\"reminders.js\"></script><script>"
                 + "REM.init({save:function(r){App.save(JSON.stringify(r))},remove:function(id){App.remove(id)},meId:App.meId(),me:App.me(),"
                 + "users:function(){return JSON.parse(App.users())},hub:function(){return JSON.parse(App.hub())},open:function(x){App.open(x.kind,String(x.id))},"
-                + "myPlaces:function(){return JSON.parse(App.myPlaces())},client:function(t){return JSON.parse(App.client(t))},dfltClient:function(){return JSON.parse(App.dflt())},listen:function(cb){window.__vo=cb;App.listen()},when:function(t){return JSON.parse(App.when(t))},"
+                + "myPlaces:function(){return JSON.parse(App.myPlaces())},findPlace:function(q,cb){window.__fp=cb;App.findPlace(q)},client:function(t){return JSON.parse(App.client(t))},dfltClient:function(){return JSON.parse(App.dflt())},listen:function(cb){window.__vo=cb;App.listen()},when:function(t){return JSON.parse(App.when(t))},"
                 + "tr:function(s){return App.t(s)},back:function(){App.close()}});"
                 + "REM.setReminders(JSON.parse(App.all()));REM.render(document.getElementById('m'));"
                 + (getIntent().getBooleanExtra("voice", false) ? "setTimeout(function(){REM.voice()},300);" : "")
@@ -129,6 +129,11 @@ public class RemindersActivity extends Activity {
             } catch (Exception e) {
                 return "{}";
             }
+        }
+
+        /** A place said by name / kind -> the nearest match (Google Places through the server, else the phone's geocoder / OSM). */
+        @JavascriptInterface public void findPlace(String q) {
+            PlaceFind.find(RemindersActivity.this, q, p -> js("window.__fp&&__fp(" + (p == null ? "null" : p.toString()) + ")"));
         }
 
         @JavascriptInterface public String myPlaces() {

@@ -8,6 +8,7 @@
  *   hub()                       [{kind: "ticket"|"task"|"meeting"|"loan"|"maint", id, title, when, sub}] due items elsewhere in the app
  *   open(item)                  open a hub item
  *   myPlaces()                  optional: fixed places [{name, address, lat, lng}]
+ *   findPlace(q, cb)            optional: a place by name / kind near me ("סופר", "שופרסל רעננה") -> cb({name, address, lat, lng} | null)
  *   listen(cb), when(text)      optional: voice + date parsing; CAL.jewish is used when there is no when()
  *   client(text), dfltClient()  optional: the client said first in a voice reminder -> {name, phone, rest} | {opts:[{name, phone}], rest};
  *                               nobody / the default client -> {name, phone, dflt:true}
@@ -191,7 +192,7 @@
     if (isNew) {
       var w = pre.when || 0;
       r = { id: uid(), text: pre.text || "", notes: "", when: w, heb: pre.heb || "", repeat: "",
-        place: pre.place ? { name: pre.place.name, lat: pre.place.lat, lng: pre.place.lng, r: 200 } : null, done: false, by: S.meId || "", byName: S.me || "", for: S.meId || "", forName: S.me || "", created: Date.now(),
+        place: pre.place ? { name: pre.place.name, address: pre.place.address || "", lat: pre.place.lat, lng: pre.place.lng, r: 200 } : null, done: false, by: S.meId || "", byName: S.me || "", for: S.meId || "", forName: S.me || "", created: Date.now(),
         client: pre.client && pre.client.name ? pre.client.name : "", phone: pre.client && pre.client.phone ? pre.client.phone : "" };
     }
     var d = r.when ? new Date(r.when) : null;
@@ -205,13 +206,38 @@
       + '<div class="pm-bar" style="margin:6px 0 0;flex-wrap:wrap">' + [["tod", "בעוד שעה"], ["eve", "הערב 18:00"], ["tm", "מחר 9:00"], ["wk", "בעוד שבוע"], ["no", "בלי זמן"]].map(function (q) {
         return '<button class="pm-btn" data-q="' + q[0] + '" style="padding:5px 9px;font-size:13px">' + tr(q[1]) + "</button>"; }).join("") + "</div>"
       + "<label>" + tr("חזרה") + '</label><select id="rr">' + REPEAT.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === (r.repeat || "") ? " selected" : "") + ">" + tr(x[1]) + "</option>"; }).join("") + "</select>"
-      + (mp.length ? "<label>" + tr("גם בהגעה למקום") + '</label><select id="rp"><option value="">' + tr("— ללא —") + "</option>" + mp.map(function (p, i) {
-        return '<option value="' + i + '"' + (r.place && r.place.name === p.name ? " selected" : "") + ">⭐ " + esc(p.name) + "</option>"; }).join("") + "</select>" : "")
+      + (mp.length || S.findPlace || r.place ? "<label>" + tr("גם בהגעה למקום") + '</label><select id="rp"></select><div class="pm-sub" id="rpa"></div>' : "")
       + (us.length && isNew ? "<label>" + tr("למי") + '</label><select id="rf"><option value="">🙋 ' + tr("לעצמי") + "</option>" + us.filter(function (u) { return u.id !== S.meId; }).map(function (u) {
         return '<option value="' + esc(u.id) + '" data-n="' + esc(u.name) + '">👤 ' + esc(u.name) + "</option>"; }).join("") + "</select>" : "")
       + "<label>" + tr("הערות") + '</label><textarea id="rn" rows="2">' + esc(r.notes || "") + "</textarea>"
       + '<div class="pm-acts"><button class="pm-btn pri" data-s="1">' + tr("שמור") + '</button><button class="pm-btn" data-c="1">' + tr("ביטול") + "</button></div>";
     var ov = sheet(h);
+    // the place list: the fixed places, a place found by name (voice / search), and "search…"
+    var opts = mp.map(function (p) { return { name: p.name, address: p.address || "", lat: p.lat, lng: p.lng, fixed: true }; });
+    if (r.place && r.place.name && !opts.some(function (p) { return p.name === r.place.name; })) opts.push({ name: r.place.name, address: r.place.address || "", lat: r.place.lat, lng: r.place.lng });
+    var drawPlaces = function (sel) {
+      var el = $("#rp", ov); if (!el) return;
+      el.innerHTML = '<option value="">' + tr("— ללא —") + "</option>" + opts.map(function (p, i) {
+        return '<option value="' + i + '"' + (sel === p.name ? " selected" : "") + ">" + (p.fixed ? "⭐ " : "📍 ") + esc(p.name) + "</option>"; }).join("")
+        + (S.findPlace ? '<option value="find">🔍 ' + tr("חיפוש מקום…") + "</option>" : "");
+      var cur = opts.filter(function (p) { return p.name === sel; })[0];
+      $("#rpa", ov).textContent = cur && cur.address && cur.address !== cur.name ? cur.address : "";
+    };
+    var find = function (q) {
+      $("#rpa", ov).textContent = "⏳ " + tr("מחפש: ") + q + "…";
+      S.findPlace(q, function (x) {
+        if (!x || x.lat == null) { $("#rpa", ov).textContent = "⚠️ " + tr("לא נמצא: ") + q; drawPlaces(r.place ? r.place.name : ""); return; }
+        opts = opts.filter(function (p) { return p.fixed || p.name !== x.name; });
+        opts.push({ name: x.name, address: x.address || "", lat: x.lat, lng: x.lng });
+        drawPlaces(x.name);
+      });
+    };
+    drawPlaces(r.place ? r.place.name : "");
+    if ($("#rp", ov)) $("#rp", ov).onchange = function () {
+      if (this.value === "find") { var q = prompt(tr("איזה מקום? (שם או סוג – למשל \"סופר\", \"שופרסל רעננה\")"), ""); if (q && q.trim()) find(q.trim()); else drawPlaces(r.place ? r.place.name : ""); return; }
+      var c = opts[+this.value]; $("#rpa", ov).textContent = c && c.address && c.address !== c.name ? c.address : "";
+    };
+    if (pre.findPlace && S.findPlace) find(pre.findPlace);
     if (isNew) setTimeout(function () { $("#rt", ov).focus(); }, 50);
     var setDT = function (ms) {
       if (!ms) { $("#rd", ov).value = ""; return; }
@@ -241,7 +267,7 @@
       if (dv) { var a = dv.split("-"), hh = ($("#rh", ov).value || "09:00").split(":"); r.when = new Date(+a[0], +a[1] - 1, +a[2], +hh[0] || 0, +hh[1] || 0).getTime(); }
       else r.when = 0;
       r.snooze = 0;
-      if ($("#rp", ov)) { var pi = $("#rp", ov).value; r.place = pi === "" ? null : { name: mp[+pi].name, lat: mp[+pi].lat, lng: mp[+pi].lng, r: 200 }; }
+      if ($("#rp", ov)) { var pi = $("#rp", ov).value, po = opts[+pi]; r.place = pi === "" || pi === "find" || !po ? null : { name: po.name, address: po.address || "", lat: po.lat, lng: po.lng, r: 200 }; }
       if ($("#rf", ov) && $("#rf", ov).value) { var o = $("#rf", ov).selectedOptions[0]; r.for = o.value; r.forName = o.dataset.n; }
       if (!r.when && !r.place) { if (!confirm(tr("בלי זמן ובלי מקום – התזכורת רק תופיע ברשימה. לשמור?"))) return; }
       if (isNew) list.push(r);
@@ -280,8 +306,33 @@
     var mp = []; try { mp = S.myPlaces ? S.myPlaces() || [] : []; } catch (e) { }
     var pl = window.CAL && CAL.placeIn ? CAL.placeIn(rest, mp) : null;
     if (pl) rest = pl.rest;
-    edit(null, { text: rest.charAt(0).toUpperCase() + rest.slice(1), when: when, heb: heb, place: pl ? pl.place : null, client: cl });
+    // "כשאגיע לסופר / לשופרסל ברעננה / למשרד של משה" -> search that place near me
+    var said = !pl ? arrival(rest) : null;
+    if (said) rest = said.rest.replace(/^\s*(תזכיר(?:י)?\s+לי|להזכיר\s+לי|remind me( to)?)\s*/i, "");
+    edit(null, { text: rest.charAt(0).toUpperCase() + rest.slice(1), when: when, heb: heb, place: pl ? pl.place : null, client: cl, findPlace: said ? said.q : "" });
     if (rep) setTimeout(function () { var s = document.querySelector("#rr"); if (s) s.value = rep; }, 30);
+  }
+
+  /** "כשאגיע ל…" / "when I get to …": the place said (a name or a kind) and the text without it. */
+  var ARRIVE = /(^|\s)(?:כש(?:אני\s+)?(?:אגיע|מגיע|אהיה|אכנס|אעבור|אצא|אסע)|כשנגיע|בהגעה|בכניסה|when\s+(?:i\s+)?(?:get|arrive|am|reach)(?:\s+(?:to|at|in))?)\s+(?:(?:אל|ליד|עד|באזור)\s+)?(.+)$/i;
+  var STOP = /^(?:תזכיר|תזכירי|להזכיר|תזכורת|את|ש|ואז|אז|remind|to|and|please)$/i;
+  function arrival(text) {
+    var m = ARRIVE.exec(" " + text);
+    if (!m) return null;
+    var words = m[2].split(/\s+/), out = [];
+    for (var i = 0; i < words.length && out.length < 5; i++) {
+      var w = words[i];
+      if (STOP.test(w)) break;
+      if (i > 0 && /^ל[\u05D0-\u05EA]{3,}$/.test(w)) break;   // the next verb: "לקנות", "להחליף"
+      if (i > 0 && /^(?:to|buy|get|call|take)$/i.test(w)) break;
+      out.push(w);
+    }
+    if (!out.length) return null;
+    var q = out.join(" ").replace(/^[לבה](?=[\u05D0-\u05EA]{2,})/, "").replace(/^ה(?=[\u05D0-\u05EA]{2,})/, "").replace(/^the\s+/i, "").replace(/[.,!?]+$/, "").trim();
+    if (q.length < 2) return null;
+    var start = m.index + m[1].length - 1, used = m[0].length - m[1].length - (m[2].length - words.slice(0, out.length).join(" ").length);
+    var full = " " + text, rest = (full.slice(0, Math.max(0, start + 1)) + " " + full.slice(start + 1 + used)).replace(/\s+/g, " ").trim();
+    return { q: q, rest: rest };
   }
 
   /** Several people match the name: which one? ("none of them" -> null) */

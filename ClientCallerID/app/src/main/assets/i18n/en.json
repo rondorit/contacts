@@ -2162,5 +2162,9 @@
 " בוואטסאפ: ": " on WhatsApp: ",
 "וואטסאפ מ": "WhatsApp from ",
 "(קובץ – בוואטסאפ: לחיצה ארוכה עליו ← שתף ← \"צרף לקריאת שירות\" – יוצע לצרף לכאן)": "(a file – in WhatsApp: long-press it → Share → \"Attach to ticket\" – it will be offered here)",
-"היסטוריה": "History"
+"היסטוריה": "History",
+"חיפוש מקום…": "Search a place…",
+"מחפש: ": "Searching: ",
+"לא נמצא: ": "Not found: ",
+"איזה מקום? (שם או סוג – למשל \"סופר\", \"שופרסל רעננה\")": "Which place? (name or kind – e.g. \"supermarket\", \"Shufersal Raanana\")"
 }

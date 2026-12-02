@@ -324,6 +324,16 @@ function listen() {
       if (x.kind === "ticket") openTicket(x.id); else if (x.kind === "task") go("tasks"); else if (x.kind === "meeting") go("calendar");
     },
     myPlaces: () => myPlacesList,
+    findPlace: (q, cb) => {
+      const ask = (lat, lng) => serverAsk({ kind: "places", text: q, q, type: "", lat, lng, radius: 15000, lang: "he", osm: "" }, x => {
+        const ps = (x && !x.error && x.places) || [];
+        const d = p => (p.lat - lat) ** 2 + ((p.lng - lng) * Math.cos(lat * Math.PI / 180)) ** 2;
+        const best = ps.filter(p => p.lat || p.lng).sort((a, b) => d(a) - d(b))[0];
+        cb(best ? { name: best.name, address: best.address || "", lat: best.lat, lng: best.lng } : null);
+      });
+      if (navigator.geolocation) navigator.geolocation.getCurrentPosition(p => ask(p.coords.latitude, p.coords.longitude), () => ask(32.08, 34.78), { timeout: 8000 });
+      else ask(32.08, 34.78);
+    },
     listen: (window.SpeechRecognition || window.webkitSpeechRecognition) ? cb => {
       const R = new (window.SpeechRecognition || window.webkitSpeechRecognition)(); R.lang = "he-IL"; let got = false;
       R.onresult = e => { got = true; cb(e.results[0][0].transcript); }; R.onend = () => { if (!got) cb(null); }; toast("🎤 דבר עכשיו"); R.start();
