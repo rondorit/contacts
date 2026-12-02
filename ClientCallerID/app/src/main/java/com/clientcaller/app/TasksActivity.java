@@ -504,7 +504,45 @@ public class TasksActivity extends Activity {
 
     // ------------------------------------------------------------------ editor
 
+    /** The task's history in the editor: e-mails / WhatsApp / answers logged in the notes, and the attached files (tap = open). */
+    private void history(LinearLayout lay, final Tasks.Task t) {
+        java.util.List<String> lines = new java.util.ArrayList<>();
+        StringBuilder cur = null;
+        for (String l : t.notes.split("\n")) {
+            if (l.matches("^\\d\\d/\\d\\d \\d\\d:\\d\\d  .*")) {
+                if (cur != null) lines.add(cur.toString());
+                cur = new StringBuilder(l);
+            } else if (cur != null) cur.append('\n').append(l);
+        }
+        if (cur != null) lines.add(cur.toString());
+        java.util.List<java.io.File> files = TaskFiles.list(this, "k" + t.id);
+        if (lines.isEmpty() && files.isEmpty()) return;
+        lay.addView(Ui.text(this, "\uD83D\uDCDC " + T.t("\u05D4\u05D9\u05E1\u05D8\u05D5\u05E8\u05D9\u05D4") + " (" + (lines.size() + files.size()) + ")", 13, Ui.MUTED, true));
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(Ui.dp(this, 8), Ui.dp(this, 4), Ui.dp(this, 8), Ui.dp(this, 4));
+        box.setBackgroundColor(0x14FFFFFF);
+        for (int i = lines.size() - 1; i >= 0; i--) {
+            TextView v = Ui.text(this, lines.get(i), 13, Ui.TEXT, false);
+            v.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 4));
+            box.addView(v);
+        }
+        for (final java.io.File f : files) {
+            TextView v = Ui.text(this, "\uD83D\uDCCE " + TaskFiles.shownName(f) + "  \u00B7 " + TicketDb.fmt(f.lastModified()), 13, Theme.MINT, false);
+            v.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 6));
+            v.setOnClickListener(x -> TaskFiles.open(this, f));
+            box.addView(v);
+        }
+        lay.addView(box);
+    }
+
     private void edit(final Tasks.Task t) {
+        // The list's copy may be older than the database: an e-mail / WhatsApp answer may have been added since.
+        if (t.id > 0) {
+            Tasks.Task fresh = Tasks.load(this, t.id);
+            if (fresh != null) t.notes = fresh.notes;
+        }
+        final String notesAtOpen = t.notes;
         LinearLayout lay = new LinearLayout(this);
         lay.setOrientation(LinearLayout.VERTICAL);
         lay.setPadding(Ui.dp(this, 16), Ui.dp(this, 8), Ui.dp(this, 16), 0);
@@ -519,6 +557,7 @@ public class TasksActivity extends Activity {
         notes.setText(t.notes);
         notes.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         lay.addView(notes);
+        if (t.id > 0) history(lay, t);
 
         // ---- to-do list
         final List<Tasks.Check> work = new java.util.ArrayList<>();
@@ -804,6 +843,14 @@ public class TasksActivity extends Activity {
                     if (t.title.isEmpty() && !work.isEmpty()) t.title = work.get(0).text;
                     if (t.title.isEmpty()) return;
                     t.notes = notes.getText().toString().trim();
+                    // lines added while the editor was open (an e-mail / WhatsApp answer) are kept
+                    if (t.id > 0) {
+                        Tasks.Task now = Tasks.load(this, t.id);
+                        if (now != null && !now.notes.equals(notesAtOpen) && now.notes.startsWith(notesAtOpen)) {
+                            String added = now.notes.substring(notesAtOpen.length()).trim();
+                            if (!added.isEmpty() && !t.notes.contains(added)) t.notes = (t.notes + "\n" + added).trim();
+                        }
+                    }
                     String pending = newItem.getText().toString().trim();
                     if (!pending.isEmpty()) work.add(new Tasks.Check(pending, false));
                     t.items.clear();
