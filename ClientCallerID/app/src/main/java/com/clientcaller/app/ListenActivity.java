@@ -208,7 +208,7 @@ public class ListenActivity extends Activity {
         try {
             if (sr != null) sr.destroy();
         } catch (Exception ignored) { }
-        sr = SpeechRecognizer.createSpeechRecognizer(this);
+        sr = createRecognizer(this);
         sr.setRecognitionListener(new RecognitionListener() {
             @Override public void onReadyForSpeech(Bundle p) { listening = true; }
             @Override public void onBeginningOfSpeech() { lastVoice = System.currentTimeMillis(); }
@@ -245,6 +245,10 @@ public class ListenActivity extends Activity {
                     if (said.length() > 0) finishWith(true); else system();
                     return;
                 }
+                if (e == 10 || e == 11 || e == 12 || e == 13) {   // too many requests / service gone / language not supported or not downloaded
+                    if (said.length() > 0) finishWith(true); else system();
+                    return;
+                }
                 again();   // a pause (no match / speech timeout) or a busy recognizer: keep listening
             }
         });
@@ -261,6 +265,19 @@ public class ListenActivity extends Activity {
         } catch (Exception e) {
             if (said.length() > 0) finishWith(true); else system();
         }
+    }
+
+    private static final android.content.ComponentName GOOGLE = new android.content.ComponentName(
+            "com.google.android.googlequicksearchbox", "com.google.android.voicesearch.serviceapi.GoogleRecognitionService");
+
+    /** Google's recognition service when installed and enabled, else the phone's default. */
+    static SpeechRecognizer createRecognizer(Context c) {
+        try {
+            for (android.content.pm.ResolveInfo ri : c.getPackageManager().queryIntentServices(new Intent(android.speech.RecognitionService.SERVICE_INTERFACE), 0))
+                if (ri.serviceInfo != null && GOOGLE.getPackageName().equals(ri.serviceInfo.packageName) && GOOGLE.getClassName().equals(ri.serviceInfo.name))
+                    return SpeechRecognizer.createSpeechRecognizer(c, GOOGLE);
+        } catch (Exception ignored) { }
+        return SpeechRecognizer.createSpeechRecognizer(c);
     }
 
     private void again() {

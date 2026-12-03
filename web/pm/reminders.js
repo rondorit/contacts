@@ -584,11 +584,13 @@
     return -1;
   }
 
-  var V_NEW = /^(?:תיצור|תיצרי|תצור|צור|צרי|ליצור|לייצר|תייצר|תפתח|פתח|לפתוח|תכין|הכן|להכין|תעשה|create|make|start|new|open|создай|создать|сделай|открой|начни|заведи)$/i;
+  var V_NEW = /^(?:תיצור|תיצרי|תצור|צור|צרי|ליצור|לייצר|תייצר|תפתח|תפתחי|פתח|פתחי|לפתוח|תכין|הכן|להכין|תעשה|create|make|start|new|open|создай|создать|сделай|открой|начни|заведи)$/i;
   var V_ADD = /^(?:תוסיף|תוסיפי|הוסף|הוסיפי|להוסיף|תכניס|הכנס|להכניס|תרשום|תרשמי|רשום|לרשום|תשים|שים|לשים|add|put|добавь|добавить|запиши|внеси|положи)$/i;
   var V_DEL = /^(?:תמחק|תמחקי|מחק|מחקי|למחוק|תוריד|הורד|להוריד|תסיר|הסר|להסיר|תוציא|הוצא|להוציא|remove|delete|erase|удали|удалить|убери|убрать|вычеркни)$/i;
-  var V_SHOW = /^(?:תראה|תראי|הראה|תציג|הצג|להציג|תקריא|show|read|покажи|показать|прочитай)$/i;
+  var V_SHOW = /^(?:תראה|תראי|הראה|הראי|תציג|תציגי|הצג|הציגי|להציג|תקריא|תקריאי|show|read|покажи|показать|прочитай)$/i;
   var LIST_W = /^(?:ל|מ|אל|ב|של|ו)?(?:ה)?(?:רשימת|רשימה|list|список|списка|списке|списку|списком)$/i;
+  var LISTS_W = /^(?:ל|מ|אל|ב|של|ו)?(?:ה)?(?:רשימות|lists|списки|списков)$/i;   // "תפתח את הרשימות" -> the lists tab
+  var ME_W = /^(?:לי|לנו|me|us|мне|нам)$/i;
   var TASK_W = /^(?:ל|מ|אל|ב|של)?(?:ה)?(?:משימה|משימת|task|задача|задачу|задачи|задаче)$/i;
   var LINKW = /^(?:של|for|of|to|משימות|מטלות|tasks|to-?do|todo|для|к|задач)$/i;
   var PREP = /^(?:to|from|on|in|into|onto|в|во|из|на|с|со|ל|מ)$/i;
@@ -606,6 +608,11 @@
       if (op) { vi = i; break; }
     }
     var li = -1, ti = -1;
+    // "תפתח לי את הרשימות" / "הרשימות שלי": all the lists (only when no list / task is named after it)
+    for (j = vi + 1; j < w.length; j++) if (LISTS_W.test(w[j].replace(/[,:]+$/, ""))) {
+      if ((vi >= 0 || j === 0) && !matchList(w.slice(j + 1)) && w.slice(j + 1).every(function (z) { return ME_W.test(z) || /^(?:שלי|שלנו|כל|all|my|the|open|פתוחות)$/i.test(z); })) return { op: "all" };
+      break;
+    }
     for (j = vi + 1; j < w.length; j++) {
       var y = w[j].replace(/[,:]+$/, "");
       if (li < 0 && LIST_W.test(y)) li = j;
@@ -616,7 +623,7 @@
     var useTask = ti >= 0 && (op === "add" || op === "del" || li >= 0) && (li < 0 || (ti > li && w.slice(li + 1, ti).every(function (z) { return LINKW.test(z); })));
     if (!useTask && li < 0) return null;
     var mi = useTask ? ti : li, start = useTask && li >= 0 && li < ti ? li : mi;
-    var before = w.slice(vi + 1, start).filter(function (z) { return !/^(?:את|the)$/i.test(z); });
+    var before = w.slice(vi + 1, start).filter(function (z) { return !/^(?:את|the)$/i.test(z) && !ME_W.test(z); });
     var after = w.slice(mi + 1);
     if (!useTask && /^list$/i.test(w[li])) {   // "add milk to the shopping list": the name is before "list"
       var pi = -1;
@@ -686,6 +693,7 @@
   function voiceList(said) {
     var c = listCmd(said);
     if (!c) return false;
+    if (c.op === "all") { tab = "lists"; if (root) draw(); if (!openLists().length && !list.some(isList)) openList(newList(""), {}, true); return true; }
     if (c.task !== undefined) {
       var go = function (t) {
         if (!t) return;

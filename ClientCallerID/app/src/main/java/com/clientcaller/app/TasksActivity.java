@@ -1148,6 +1148,7 @@ public class TasksActivity extends Activity {
         if (req == REQ_VOICE && res == RESULT_OK && data != null) {
             java.util.ArrayList<String> r = data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
             if (r == null || r.isEmpty()) return;
+            if (ListVoice.route(this, r.get(0))) return;   // a list command -> the lists
             Tasks.Task t = new Tasks.Task();
             t.list = listFilter;
             HebrewWhen.Parsed p = HebrewWhen.parse(r.get(0));

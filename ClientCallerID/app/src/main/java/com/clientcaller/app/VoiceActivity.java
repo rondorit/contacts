@@ -49,6 +49,7 @@ public class VoiceActivity extends Activity {
         ArrayList<String> r = data == null ? null : data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
         if (req != REQ || res != RESULT_OK || r == null || r.isEmpty()) { finish(); return; }
         final String said = r.get(0).trim();
+        if (ListVoice.route(this, said)) { finish(); return; }   // "\u05EA\u05E4\u05EA\u05D7 \u05D0\u05EA \u05E8\u05E9\u05D9\u05DE\u05EA \u05D4\u05E7\u05E0\u05D9\u05D5\u05EA" -> the lists
         // The client said first ("\u05DE\u05E9\u05D4 \u05DB\u05D4\u05DF \u05D4\u05DE\u05D3\u05E4\u05E1\u05EA \u05DC\u05D0 \u05DE\u05D3\u05E4\u05D9\u05E1\u05D4") -> the client list and the phone's contacts.
         final VoiceContact.Lead lead = VoiceContact.leading(this, said);
         VoiceContact.Hit one = lead.sure();

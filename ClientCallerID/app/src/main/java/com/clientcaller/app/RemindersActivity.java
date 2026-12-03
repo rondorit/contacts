@@ -47,6 +47,7 @@ public class RemindersActivity extends Activity {
                 + "tr:function(s){return App.t(s)},back:function(){App.close()}});"
                 + "REM.setReminders(JSON.parse(App.all()));REM.render(document.getElementById('m'));"
                 + (getIntent().getBooleanExtra("voice", false) ? "setTimeout(function(){REM.voice()},300);" : "")
+                + (getIntent().hasExtra("say") ? "setTimeout(function(){var t=" + JSONObject.quote(getIntent().getStringExtra("say")) + ";if(!REM.listCommand(t))REM.newReminder({text:t})},300);" : "")
                 + (getIntent().hasExtra("rem_new") ? "setTimeout(function(){REM.newFor(" + getIntent().getStringExtra("rem_new") + ")},300);" : "")
                 + "</script></body></html>";
         web.loadDataWithBaseURL("file:///android_asset/", html, "text/html", "utf-8", null);
