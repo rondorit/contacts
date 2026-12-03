@@ -44,6 +44,7 @@
         android:theme="@style/AppTheme">
 
         <activity
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode"
             android:name=".MainActivity"
             android:exported="true"
             android:theme="@style/AppTheme.NoActionBar"
@@ -55,30 +56,36 @@
         </activity>
 
         <activity
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode"
             android:name=".DetailActivity"
             android:exported="false" />
 
         <activity
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode"
             android:name=".TicketsActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode"
             android:name=".CategoriesActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode"
             android:name=".ClientEditActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode"
             android:name=".GroupSendActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode"
             android:name=".ShareActivity"
             android:exported="true"
             android:label="צרף לקריאת שירות"
@@ -111,10 +118,12 @@
         </activity>
 
         <activity
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode"
             android:name=".ReportActivity"
             android:exported="false" />
 
         <activity
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode"
             android:name=".StatsActivity"
             android:exported="false" />
 
@@ -136,6 +145,7 @@
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:exported="false" />
         <activity
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode"
             android:name=".TasksActivity"
             android:exported="false" />
 
@@ -144,9 +154,12 @@
             android:exported="false"
             android:foregroundServiceType="location" />
 
-        <activity android:name=".TeamMapActivity" android:exported="false" />
-        <activity android:name=".LoansActivity" android:exported="false" />
-        <activity android:name=".PlacePickerActivity" android:exported="false" />
+        <activity
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode" android:name=".TeamMapActivity" android:exported="false" />
+        <activity
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode" android:name=".LoansActivity" android:exported="false" />
+        <activity
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode" android:name=".PlacePickerActivity" android:exported="false" />
 
         <!-- Android Auto: car notifications + car screen (CarService, switched on in the settings). -->
         <meta-data
@@ -156,6 +169,7 @@
             android:name="androidx.car.app.minCarApiLevel"
             android:value="1" />
         <activity
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode"
             android:name=".ScanActivity"
             android:exported="false"
             android:screenOrientation="portrait"
@@ -194,18 +208,22 @@
         </service>
 
         <activity
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode"
             android:name=".TasksBoardActivity"
             android:exported="false" />
 
         <activity
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode"
             android:name=".TodayActivity"
             android:exported="false" />
 
         <activity
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode"
             android:name=".GuideActivity"
             android:exported="false" />
 
         <activity
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode"
             android:name=".CloudActivity"
             android:exported="false" />
 
@@ -218,6 +236,7 @@
             android:exported="false" />
 
         <activity
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode"
             android:name=".ReminderGo"
             android:exported="false"
             android:excludeFromRecents="true"
@@ -269,10 +288,12 @@
         </receiver>
 
         <activity
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode"
             android:name=".ListenActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <activity
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode"
             android:name=".VoiceActivity"
             android:excludeFromRecents="true"
             android:exported="false"
@@ -292,15 +313,18 @@
         </receiver>
 
         <activity
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode"
             android:name=".QuotesActivity"
             android:exported="false" />
 
         <activity
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode"
             android:name=".QuoteActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode"
             android:name=".CatalogActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
@@ -312,16 +336,19 @@
             android:grantUriPermissions="true" />
 
         <activity
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode"
             android:name=".TemplatesActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode"
             android:name=".ProvidersActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode"
             android:name=".TicketActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
