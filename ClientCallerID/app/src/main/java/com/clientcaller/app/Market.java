@@ -317,12 +317,20 @@ final class Market {
                     r.setPadding(0, Ui.dp(a, 9), 0, Ui.dp(a, 9));
                     r.setOnClickListener(v -> {
                         List<String> opts = new ArrayList<>();
+                        opts.add("\u2B50 " + T.t("\u05D1\u05D7\u05E8 \u2013 \u05D4\u05D5\u05E1\u05E3 \u05DC\u05E1\u05E4\u05E7\u05D9\u05DD \u05E9\u05DC\u05D9"));
                         if (!phone.isEmpty()) { opts.add("\uD83D\uDCAC " + T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4")); opts.add("\uD83D\uDCDE " + T.t("\u05D7\u05D9\u05D9\u05D2")); }
                         if (!site.isEmpty()) opts.add("\uD83C\uDF10 " + T.t("\u05D0\u05EA\u05E8"));
-                        if (opts.isEmpty()) return;
                         new AlertDialog.Builder(a).setTitle(name).setItems(opts.toArray(new String[0]), (dd, w) -> {
                             String pick = opts.get(w);
                             try {
+                                if (pick.startsWith("\u2B50")) {
+                                    // the chosen supplier: into "my suppliers" (the ticket's supplier list) and onto this ticket / task
+                                    addProvider(a, name, phone, "");
+                                    Toast.makeText(a, "\u2B50 " + name + " " + T.t("\u05E0\u05D5\u05E1\u05E3 \u05DC\u05E1\u05E4\u05E7\u05D9\u05DD \u05E9\u05DC\u05D9"), Toast.LENGTH_SHORT).show();
+                                    cb.on(name, phone, "pick");
+                                    return;
+                                }
+                                addProvider(a, name, phone, "");   // contacted = one of my suppliers from now on
                                 if (pick.startsWith("\uD83D\uDCAC")) {
                                     a.startActivity(WaApp.view(Uri.parse("https://wa.me/" + phone.replaceAll("\\D", "").replaceFirst("^0", "972") + "?text=" + Uri.encode(msg))));
                                     cb.on(name + " (AI)", phone, "wa");
@@ -412,7 +420,25 @@ final class Market {
     }
 
     /** The line added to the ticket / task / project after a contact. */
+    /** Adds a supplier to "my suppliers" (the list on the ticket), or fills the phone of the one with that name. */
+    static void addProvider(android.content.Context c, String name, String phone, String email) {
+        if (name == null || name.trim().isEmpty()) return;
+        TicketDb db = TicketDb.get(c);
+        for (TicketDb.Provider p : db.providers()) {
+            if (p.name.trim().equalsIgnoreCase(name.trim())) {
+                if (p.phone.isEmpty() && phone != null && !phone.isEmpty()) { p.phone = phone; db.saveProvider(p); }
+                return;
+            }
+        }
+        TicketDb.Provider p = new TicketDb.Provider();
+        p.name = name.trim();
+        p.phone = phone == null ? "" : phone;
+        p.email = email == null ? "" : email;
+        db.saveProvider(p);
+    }
+
     static String note(String biz, String phone, String kind) {
+        if ("pick".equals(kind)) return "\uD83E\uDDF0 " + T.t("\u05E0\u05D1\u05D7\u05E8 \u05E1\u05E4\u05E7: ") + biz + (phone.isEmpty() ? "" : " (" + phone + ")");
         return "\uD83E\uDDF0 " + ("quote".equals(kind) ? T.t("\u05D1\u05E7\u05E9\u05EA \u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 \u05DE") : T.t("\u05E4\u05E0\u05D9\u05D9\u05D4 \u05DC")) + biz + (phone.isEmpty() ? "" : " (" + phone + ")");
     }
 }

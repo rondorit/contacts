@@ -315,6 +315,11 @@ public class TicketActivity extends Activity {
         rowButton(mkRow, "\uD83D\uDD0D " + T.t("\u05D0\u05D9\u05E9 \u05DE\u05E7\u05E6\u05D5\u05E2 / \u05E8\u05DB\u05E9"), v -> {
             readForm();
             Market.open(this, t.title + " " + t.description, (biz, ph, kind) -> {
+                if ("pick".equals(kind) || !"quote".equals(kind)) {
+                    String plain = biz.replace(" (AI)", "");
+                    if ("pick".equals(kind)) { loadProviders(plain); t.provider = plain; }
+                    else loadProviders(t.provider == null ? "" : t.provider);
+                }
                 if (persist()) TicketDb.get(this).addNote(t.id, Market.note(biz, ph, kind));
             });
         });
