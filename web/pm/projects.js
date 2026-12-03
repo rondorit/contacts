@@ -214,6 +214,15 @@
     };
   }
 
+  /** The lists attached to the project (shopping / equipment…), when the host keeps lists. */
+  function listsRow(p) {
+    if (!S.lists || !S.listFor) return "";
+    var ls = []; try { ls = (S.lists(p) || []).filter(function (l) { return !l.done; }); } catch (e) { }
+    return '<div class="pm-bar" style="flex-wrap:wrap;margin:0 0 6px">' + ls.map(function (l) {
+      return '<button class="pm-btn" data-a="olist" data-id="' + esc(l.id) + '" style="padding:5px 9px;font-size:13px">📝 ' + esc(l.text) + " · " + (l.total - l.left) + "/" + l.total + "</button>";
+    }).join("") + '<button class="pm-btn" data-a="lists" style="padding:5px 9px;font-size:13px">📝 ' + (ls.length ? "＋" : tr("רשימה לפרויקט")) + "</button></div>";
+  }
+
   function project(box, p, keepX) {
     rollup(p);
     var sp = span(p), pr = progress(p), m = money2(p);
@@ -227,6 +236,7 @@
       + '<div class="pm-stat"><b' + (late ? ' class="pm-late"' : "") + ">" + late + "</b><span>" + tr("באיחור") + "</span></div>"
       + '<div class="pm-stat"><b>' + (sp[1] - sp[0] + 1) + "</b><span>" + tr("ימים") + "</span></div>"
       + '<div class="pm-stat"><b' + (m.budget && m.act > m.budget ? ' class="pm-late"' : "") + ">" + (m.budget ? Math.round(m.act * 100 / m.budget) + "%" : money(m.act)) + "</b><span>" + (m.budget ? tr("מהתקציב") : tr("הוצאה")) + "</span></div></div>"
+      + listsRow(p)
       + '<div class="pm-seg">' + [["gantt", "📊 " + tr("גאנט")], ["items", "📋 " + tr("משימות")], ["budget", "💰 " + tr("תקציב")], ["tickets", "🎫 " + tr("קריאות") + ((p.tickets || []).length ? " (" + p.tickets.length + ")" : "")]].map(function (t) {
         return '<button data-t="' + t[0] + '" class="' + (tab === t[0] ? "on" : "") + '">' + t[1] + "</button>"; }).join("") + "</div>";
     if (tab === "gantt" || tab === "items") h += '<div class="pm-bar" style="flex-wrap:wrap"><button class="pm-btn pri" data-add="task">＋ ' + tr("משימה") + '</button><button class="pm-btn" data-add="phase">＋ ' + tr("שלב") + '</button><button class="pm-btn" data-add="milestone">◆ ' + tr("אבן דרך") + "</button>"
@@ -248,6 +258,8 @@
       else if (t.dataset.a === "list") { cur = null; draw(); }
       else if (t.dataset.a === "edit") editProject(p);
       else if (t.dataset.a === "meet") S.meeting(p);
+      else if (t.dataset.a === "lists") S.listFor(p);
+      else if (t.dataset.a === "olist") S.openList(t.dataset.id);
       else if (t.dataset.a === "mk") S.market((p.name || "") + " " + (p.notes || ""), contactNote(p));
     };
   }

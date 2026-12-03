@@ -164,6 +164,20 @@ final class Related {
     }
 
     private static Item reminder(final Activity a, final JSONObject r) {
+        final JSONArray items = r.optJSONArray("items");
+        if (items != null) {   // a list attached here
+            Item it = new Item();
+            int done = 0;
+            for (int i = 0; i < items.length(); i++) if (items.optJSONObject(i) != null && items.optJSONObject(i).optBoolean("d")) done++;
+            it.at = r.optLong("updated", r.optLong("created"));
+            it.icon = "\uD83D\uDCDD";
+            it.text = r.optString("text");
+            it.done = r.optBoolean("done");
+            it.sub = T.t("\u05E8\u05E9\u05D9\u05DE\u05D4") + " \u00B7 \u2611 " + done + "/" + items.length();
+            final String id = r.optString("id");
+            it.open = () -> RemindersActivity.openId(a, id);
+            return it;
+        }
         Item it = new Item();
         it.at = r.optLong("when", r.optLong("at"));
         it.icon = "\u23F0";

@@ -51,6 +51,7 @@ public class ProjectsActivity extends Activity {
                 + "openTicket:function(l){App.openTicket(String(l.lid||''),String(l.cid||''))},users:function(){return JSON.parse(App.users())},"
                 + "me:App.me(),tr:function(s){return App.t(s)},back:function(){App.close()},"
                 + "market:function(t,cb){window.__mk=cb;App.market(t,false)},suggest:function(t,cb){window.__mk=cb;App.market(t,true)},"
+                + "lists:function(p){return JSON.parse(App.lists(p.id))},listFor:function(p){App.listFor(p.id,p.name||'',p.client||'')},openList:function(id){App.openList(id)},"
                 + "meeting:function(p){App.meeting(p.id,p.name||'',p.client||'')}});"
                 + "PM.setProjects(JSON.parse(App.all()));PM.render(document.getElementById('m'));"
                 + (getIntent().hasExtra("id") ? "PM.open(" + JSONObject.quote(getIntent().getStringExtra("id")) + ");" : "")
@@ -92,6 +93,23 @@ public class ProjectsActivity extends Activity {
 
     private final class Bridge {
         @JavascriptInterface public String all() { return Store.all(ProjectsActivity.this).toString(); }
+        /** The lists attached to a project: [{id, text, done, total, left}]. */
+        @JavascriptInterface public String lists(String pid) {
+            org.json.JSONArray a = new org.json.JSONArray();
+            try {
+                for (JSONObject r : RemindersActivity.listsFor(ProjectsActivity.this, "project", pid)) {
+                    org.json.JSONArray it = r.optJSONArray("items");
+                    int left = 0;
+                    for (int i = 0; i < it.length(); i++) if (!it.optJSONObject(i).optBoolean("d")) left++;
+                    a.put(new JSONObject().put("id", r.optString("id")).put("text", r.optString("text")).put("done", r.optBoolean("done")).put("total", it.length()).put("left", left));
+                }
+            } catch (Exception ignored) { }
+            return a.toString();
+        }
+        @JavascriptInterface public void listFor(String pid, String name, String client) {
+            runOnUiThread(() -> RemindersActivity.listFor(ProjectsActivity.this, "project", pid, 0, "", name, client));
+        }
+        @JavascriptInterface public void openList(String id) { runOnUiThread(() -> RemindersActivity.openId(ProjectsActivity.this, id)); }
         @JavascriptInterface public void save(String json) { Store.save(ProjectsActivity.this, json); }
         @JavascriptInterface public void remove(String id) { Store.remove(ProjectsActivity.this, id); }
         @JavascriptInterface public String t(String s) { return T.t(s); }

@@ -307,7 +307,7 @@ function listen() {
     aiMeeting: modOn("ai") ? (r, cb) => serverAsk({ kind: "meeting", text: r.text, now: r.now, items: r.items, lang: r.lang || "he" }, x => cb(x.error ? x : (x.meeting || {}))) : undefined
   });
   // Reminders: for me + the ones I sent
-  const remPush = () => { const m = new Map(); remFor.concat(remBy).forEach(r => m.set(r.id, r)); REM.setReminders([...m.values()]); };
+  const remPush = () => { const m = new Map(); remFor.concat(remBy).forEach(r => m.set(r.id, r)); REM.setReminders([...m.values()]); if (view === "projects" && !document.querySelector(".pm-ov")) PM.setProjects(projects); };
   unsub.push(onSnapshot(query(col("reminders"), where("for", "==", me.uid)), s => { remFor = s.docs.map(d => ({ ...d.data(), id: d.id })).filter(r => !r.deleted); remPush(); }, () => {}));
   unsub.push(onSnapshot(query(col("reminders"), where("by", "==", me.uid)), s => { remBy = s.docs.map(d => ({ ...d.data(), id: d.id })).filter(r => !r.deleted); remPush(); }, () => {}));
   REM.init({
@@ -360,7 +360,10 @@ function listen() {
     me: myName(),
     market: (text, onContact) => market(text, onContact),
     suggest: (text, onContact) => suggestNeed(text, onContact),
-    meeting: p => meetingFor({ kind: "project", id: p.id, title: p.name || "" }, p.client || "")
+    meeting: p => meetingFor({ kind: "project", id: p.id, title: p.name || "" }, p.client || ""),
+    lists: p => REM.listsFor({ kind: "project", id: p.id }),
+    listFor: p => REM.listFor({ kind: "project", id: p.id, title: p.name || "", client: p.client || "" }),
+    openList: id => REM.openId(id)
   });
   unsub.push(onSnapshot(col("members"), s => { users = s.docs.map(d => ({ uid: d.id, ...d.data() })); render(); }));
   if (isAdmin()) unsub.push(onSnapshot(query(col("locations"), where("active", "==", true)), s => {

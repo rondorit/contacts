@@ -222,7 +222,7 @@
   /** Choose a ticket / task to link (search by number, subject or client). */
   function pickLink(kind, cb) {
     var all = []; try { all = S.links(kind) || []; } catch (x) { }
-    var ov = sheet("<h3>" + (kind === "task" ? "✅ " + tr("שיוך למשימה") : "🎫 " + tr("שיוך לקריאה")) + '</h3><input id="lq" placeholder="🔍 ' + tr("חיפוש") + '"><div class="pm-list" id="ll" style="max-height:55vh;overflow:auto"></div><div class="pm-acts"><button class="pm-btn" data-c="1">' + tr("ביטול") + "</button></div>");
+    var ov = sheet("<h3>" + (kind === "task" ? "✅ " + tr("שיוך למשימה") : kind === "project" ? "📊 " + tr("שיוך לפרויקט") : "🎫 " + tr("שיוך לקריאה")) + '</h3><input id="lq" placeholder="🔍 ' + tr("חיפוש") + '"><div class="pm-list" id="ll" style="max-height:55vh;overflow:auto"></div><div class="pm-acts"><button class="pm-btn" data-c="1">' + tr("ביטול") + "</button></div>");
     var shown = [];
     var draw = function () {
       var q = $("#lq", ov).value.trim().toLowerCase();
@@ -235,7 +235,7 @@
     ov.onclick = function (e) {
       if (e.target === ov || e.target.closest("[data-c]")) { close(ov); return; }
       var it = e.target.closest("[data-i]");
-      if (it) { var x = shown[+it.dataset.i]; close(ov); cb({ kind: kind, lid: x.lid || "", cid: x.cid || "", title: x.title, client: x.client || "" }); }
+      if (it) { var x = shown[+it.dataset.i]; close(ov); cb({ kind: kind, id: x.id || "", lid: x.lid || "", cid: x.cid || "", title: x.title, client: x.client || "" }); }
     };
   }
 
@@ -814,6 +814,44 @@
     return true;
   }
 
+  // ------------------------------------------------------------------ a list attached to a project / task / ticket
+  var LINK_ICON = { project: "📊", task: "✅", ticket: "🎫" };
+  /** Same project / task / ticket (by any of its ids: cloud doc, phone id, project id). */
+  function sameLink(a, b) {
+    if (!a || !b || a.kind !== b.kind) return false;
+    var ka = [a.id, a.lid, a.cid].filter(Boolean), kb = [b.id, b.lid, b.cid].filter(Boolean);
+    return ka.some(function (x) { return kb.indexOf(x) >= 0; });
+  }
+  function listsFor(link) { return list.filter(function (r) { return isList(r) && !r.deleted && sameLink(r.link, link); }); }
+  function linkChip(l) { return l && l.title ? (LINK_ICON[l.kind] || "🔗") + " " + esc(l.title) : ""; }
+  /** From a project / task / ticket screen: its lists (choose) or a new one already attached. */
+  function listFor(link) {
+    var ls = listsFor(link).filter(function (r) { return !r.done; });
+    var fresh = function () { var r = newList(""); r.link = link; if (link.client) r.client = link.client; openList(r, {}, true); };
+    if (!ls.length) { fresh(); return; }
+    var ov = sheet("<h3>📝 " + tr("רשימות של") + " " + esc(link.title || "") + '</h3><div class="pm-list">' + ls.map(function (r, i) {
+      return '<div class="r" data-i="' + i + '"><div class="n"><b>' + esc(r.text) + '</b><div class="pm-sub">☑️ ' + r.items.filter(function (x) { return x.d; }).length + "/" + r.items.length + "</div></div></div>";
+    }).join("") + '</div><div class="pm-acts"><button class="pm-btn pri" data-i="-1">＋ ' + tr("רשימה חדשה") + "</button></div>");
+    ov.onclick = function (e) {
+      var x = e.target.closest("[data-i]");
+      if (!x) { if (e.target === ov) close(ov); return; }
+      close(ov);
+      if (+x.dataset.i >= 0) openList(ls[+x.dataset.i]); else fresh();
+    };
+  }
+  /** Choose what to attach the list to. */
+  function chooseLink(cb) {
+    var kinds = [["project", "📊 " + tr("פרויקט")], ["task", "✅ " + tr("משימה")], ["ticket", "🎫 " + tr("קריאת שירות")]];
+    var ov = sheet("<h3>🔗 " + tr("לצרף את הרשימה ל…") + '</h3><div class="pm-list">' + kinds.map(function (k) {
+      return '<div class="r" data-k="' + k[0] + '"><div class="n"><b>' + k[1] + "</b></div></div>"; }).join("")
+      + '</div><div class="pm-acts"><button class="pm-btn" data-c="1">' + tr("ביטול") + "</button></div>");
+    ov.onclick = function (e) {
+      if (e.target === ov || e.target.closest("[data-c]")) { close(ov); return; }
+      var k = e.target.closest("[data-k]");
+      if (k) { close(ov); pickLink(k.dataset.k, cb); }
+    };
+  }
+
   function pickList(then) {
     var ls = openLists();
     var ov = sheet("<h3>📝 " + tr("לאיזו רשימה?") + '</h3><div class="pm-list">' + ls.map(function (r, i) {
@@ -831,9 +869,10 @@
   function openList(r, pre, isNew) {
     var exists = !!byId(r.id);
     listSheet({ icon: "📝", title: exists ? r.text : "＋ " + tr("רשימה חדשה"), name: listName(r), named: true, items: r.items || [], pre: pre || {},
-      remindable: true, r: r,
-      onSave: function (items, name) {
+      remindable: true, r: r, link: r.link || null, linkable: !!S.links,
+      onSave: function (items, name, link) {
         r.items = items; r.list = name; r.text = listTitle(name);
+        if (link !== undefined) { r.link = link; if (link && link.client && !r.client) r.client = link.client; }
         if (!byId(r.id)) list.push(r);
         save(r); draw();
       },
@@ -903,6 +942,7 @@
     addAll(cfg.pre.add || []);
     var ov = sheet("<h3>" + cfg.icon + " " + esc(cfg.title) + "</h3>"
       + (cfg.named ? "<label>" + tr("שם הרשימה") + '</label><input id="lnm" value="' + esc(cfg.name || "") + '" placeholder="' + tr("למשל: קניות") + '">' : "")
+      + (cfg.linkable ? '<div class="pm-bar" style="margin:6px 0 0;flex-wrap:wrap" id="llk"></div>' : "")
       + '<div class="pm-sub" id="lmsg"' + (missing.length ? ' style="color:var(--pm-r)"' : "") + ">" + (missing.length ? "⚠️ " + tr("לא נמצא ברשימה: ") + esc(missing.join(", ")) : "") + "</div>"
       + '<div class="pm-list" id="lit" style="max-height:48vh;overflow:auto"></div>'
       + '<div class="pm-bar" style="margin:6px 0 0"><input id="lad" placeholder="' + tr("פריט חדש, למשל: 2 ליטר חלב, קילו עגבניות") + '" style="flex:1;min-width:0">'
@@ -923,6 +963,16 @@
       }).join("") : '<div class="pm-empty" style="padding:16px">' + tr("הרשימה ריקה – מוסיפים למטה, או בקול.") + "</div>";
     };
     drawItems();
+    var link = cfg.link || null;
+    var drawLink = function () {
+      var el = $("#llk", ov);
+      if (!el) return;
+      el.innerHTML = link && link.title
+        ? '<button class="pm-btn" data-l="lko" style="padding:5px 9px;font-size:13px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">🔗 ' + linkChip(link) + " ›</button>"
+          + '<button class="pm-btn" data-l="lkc" style="padding:5px 9px;font-size:13px">✏️</button><button class="pm-btn" data-l="lkx" style="padding:5px 9px;font-size:13px">✕</button>'
+        : '<button class="pm-btn" data-l="lkc" style="padding:5px 9px;font-size:13px">🔗 ' + tr("צרף לפרויקט / משימה / קריאה") + "</button>";
+    };
+    drawLink();
     var addTyped = function () {
       var v = $("#lad", ov).value.trim();
       if (!v) return;
@@ -932,7 +982,7 @@
     $("#lad", ov).onkeydown = function (e) { if (e.key === "Enter") { e.preventDefault(); addTyped(); } };
     var clean = function () { return items.filter(function (x) { return !x.x; }).map(function (x) { var o = { t: x.t, d: !!x.d }; if (x.q) o.q = x.q; return o; }); };
     var name = function () { return cfg.named ? $("#lnm", ov).value.trim() : ""; };
-    var commit = function () { cfg.onSave(clean(), name()); };
+    var commit = function () { cfg.onSave(clean(), name(), cfg.linkable ? link : undefined); };
     ov.onclick = function (e) {
       if (e.target === ov) { close(ov); return; }
       var k = e.target.closest("[data-k]");
@@ -946,6 +996,9 @@
       var a = b.dataset.l;
       if (a === "c") close(ov);
       else if (a === "add") addTyped();
+      else if (a === "lkc") chooseLink(function (l) { link = l; drawLink(); });
+      else if (a === "lkx") { link = null; drawLink(); }
+      else if (a === "lko") { if (S.openLink) { commit(); close(ov); S.openLink(link); } }
       else if (a === "mic") S.listen(function (t) {
         if (!t) return;
         // "תמחק חלב" inside the list removes; anything else is added
@@ -978,7 +1031,7 @@
       var its = r.items || [], left = its.filter(function (x) { return !x.d; });
       return '<div class="pm-list"><div class="r" data-l="' + esc(r.id) + '"><div class="pm-chk" style="border:0;font-size:20px">📝</div><div class="n"><b' + (r.done ? ' style="text-decoration:line-through;color:var(--pm-m)"' : "") + ">" + esc(r.text) + '</b><div class="pm-sub">'
         + "☑️ " + (its.length - left.length) + "/" + its.length + (left.length ? " · " + esc(left.slice(0, 4).map(function (x) { return x.t + (x.q ? " " + x.q : ""); }).join(", ")) + (left.length > 4 ? "…" : "") : "")
-        + (r.when ? " · ⏰ " + fmt(r.snooze || r.when) : "") + (r.place && r.place.name ? " · 📍 " + esc(r.place.name) : "") + "</div></div></div></div>";
+        + (r.when ? " · ⏰ " + fmt(r.snooze || r.when) : "") + (r.place && r.place.name ? " · 📍 " + esc(r.place.name) : "") + (r.link && r.link.title ? " · " + linkChip(r.link) : "") + "</div></div></div></div>";
     };
     var h = '<div class="pm-bar" style="margin:6px 0"><span class="pm-sub" style="flex:1">' + tr("קניות, ציוד, כל רשימה – וגם רשימה בתוך משימה.") + '</span><button class="pm-btn pri" data-nl="1">＋ ' + tr("רשימה") + "</button></div>";
     if (!open.length) h += '<div class="pm-empty">📝<br>' + tr("אין רשימות עדיין.") + "<br>" + tr("אפשר בקול: \"צור רשימת קניות חלב, ביצים ולחם\", \"תוסיף סוללות לרשימת הקניות\", \"תמחק חלב מרשימת הקניות\".") + "</div>";
@@ -1005,6 +1058,12 @@
     parseList: function (text) { return listCmd(String(text || "").trim()); },
     splitItems: splitItems,
     qtyOf: qtyOf,
+    /** Lists attached to a project / task / ticket: [{id, text, done, left, total}]. */
+    listsFor: function (link) { return listsFor(link).map(function (r) { return { id: r.id, text: r.text, done: !!r.done, total: r.items.length, left: r.items.filter(function (x) { return !x.d; }).length }; }); },
+    /** From a project / task / ticket screen: its lists, or a new one attached to it. */
+    listFor: function (link) { listFor(link); },
+    /** Open one reminder / list by id. */
+    openId: function (id) { var r = byId(id); if (r) { if (isList(r)) openList(r); else actions(r); } },
     /** A new reminder for a ticket / task (from its screen): {text, link, client, phone}. */
     newFor: function (pre) { edit(null, { text: pre.text || "", link: pre.link || null, client: pre.client ? { name: pre.client, phone: pre.phone || "" } : null }); },
     next: next,

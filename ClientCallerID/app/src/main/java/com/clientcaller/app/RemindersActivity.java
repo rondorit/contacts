@@ -47,10 +47,43 @@ public class RemindersActivity extends Activity {
                 + "tr:function(s){return App.t(s)},back:function(){App.close()}});"
                 + "REM.setReminders(JSON.parse(App.all()));REM.render(document.getElementById('m'));"
                 + (getIntent().getBooleanExtra("voice", false) ? "setTimeout(function(){REM.voice()},300);" : "")
+                + (getIntent().hasExtra("list_for") ? "setTimeout(function(){REM.listFor(" + getIntent().getStringExtra("list_for") + ");__back()},300);" : "")
+                + (getIntent().hasExtra("open_rem") ? "setTimeout(function(){REM.openId(" + JSONObject.quote(getIntent().getStringExtra("open_rem")) + ");__back()},300);" : "")
+                // opened from a project / task / ticket for its list: back there when the list is closed
+                + "function __back(){var t=setInterval(function(){if(!document.querySelector('.pm-ov')){clearInterval(t);App.close()}},400)}"
                 + (getIntent().hasExtra("say") ? "setTimeout(function(){var t=" + JSONObject.quote(getIntent().getStringExtra("say")) + ";if(!REM.listCommand(t))REM.newReminder({text:t})},300);" : "")
                 + (getIntent().hasExtra("rem_new") ? "setTimeout(function(){REM.newFor(" + getIntent().getStringExtra("rem_new") + ")},300);" : "")
                 + "</script></body></html>";
         web.loadDataWithBaseURL("file:///android_asset/", html, "text/html", "utf-8", null);
+    }
+
+    /** The lists of a project ("project", id) / task / ticket: choose one, or a new list already attached to it. */
+    static void listFor(android.app.Activity a, String kind, String id, long lid, String cid, String title, String client) {
+        try {
+            org.json.JSONObject l = new org.json.JSONObject().put("kind", kind).put("id", id == null ? "" : id).put("lid", lid > 0 ? String.valueOf(lid) : "")
+                    .put("cid", cid == null ? "" : cid).put("title", title == null ? "" : title).put("client", client == null ? "" : client);
+            a.startActivity(new Intent(a, RemindersActivity.class).putExtra("list_for", l.toString()));
+        } catch (Exception ignored) { }
+    }
+
+    /** Opens one reminder / list. */
+    static void openId(android.app.Activity a, String id) {
+        a.startActivity(new Intent(a, RemindersActivity.class).putExtra("open_rem", id));
+    }
+
+    /** Lists attached to a project / task / ticket (by any of its ids). */
+    static java.util.List<JSONObject> listsFor(android.content.Context c, String kind, String... ids) {
+        java.util.List<JSONObject> out = new java.util.ArrayList<>();
+        try {
+            org.json.JSONArray a = Reminders.all(c);
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject r = a.getJSONObject(i), l = r.optJSONObject("link");
+                if (r.optBoolean("deleted") || r.optJSONArray("items") == null || l == null || !kind.equals(l.optString("kind"))) continue;
+                for (String id : ids)
+                    if (id != null && !id.isEmpty() && (id.equals(l.optString("id")) || id.equals(l.optString("lid")) || id.equals(l.optString("cid")))) { out.add(r); break; }
+            }
+        } catch (Exception ignored) { }
+        return out;
     }
 
     /** A new reminder linked to a ticket ("ticket") / task ("task"), opened from its screen. */
@@ -104,7 +137,13 @@ public class RemindersActivity extends Activity {
         @JavascriptInterface public String links(String kind) {
             org.json.JSONArray a = new org.json.JSONArray();
             try {
-                if ("ticket".equals(kind)) {
+                if ("project".equals(kind)) {
+                    org.json.JSONArray ps = ProjectsActivity.Store.all(RemindersActivity.this);
+                    for (int i = 0; i < ps.length(); i++) {
+                        org.json.JSONObject p = ps.getJSONObject(i);
+                        if (!p.optBoolean("deleted")) a.put(new org.json.JSONObject().put("id", p.optString("id")).put("title", p.optString("name")).put("client", p.optString("client")));
+                    }
+                } else if ("ticket".equals(kind)) {
                     for (TicketDb.Ticket k : TicketDb.get(RemindersActivity.this).all())
                         if (k.isOpen()) a.put(new org.json.JSONObject().put("lid", String.valueOf(k.id)).put("cid", Sync.cloudDoc("t", k.id)).put("title", "#" + k.id + " " + k.title).put("client", k.clientName));
                 } else {
@@ -118,6 +157,10 @@ public class RemindersActivity extends Activity {
         @JavascriptInterface public void openLink(String json) {
             try {
                 org.json.JSONObject l = new org.json.JSONObject(json);
+                if ("project".equals(l.optString("kind"))) {
+                    startActivity(new Intent(RemindersActivity.this, ProjectsActivity.class).putExtra("id", l.optString("id")));
+                    return;
+                }
                 long lid = 0;
                 try { lid = Long.parseLong(l.optString("lid")); } catch (Exception ignored) { }
                 if ("ticket".equals(l.optString("kind"))) {

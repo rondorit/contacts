@@ -525,11 +525,13 @@ public class TasksActivity extends Activity {
                 if (!r.optBoolean("deleted") && l != null && "task".equals(l.optString("kind")) && String.valueOf(t.id).equals(l.optString("lid"))) rems.add(r);
             }
         } catch (Exception ignored) { }
+        final java.util.List<org.json.JSONObject> lists = new java.util.ArrayList<>();
+        for (java.util.Iterator<org.json.JSONObject> it = rems.iterator(); it.hasNext(); ) { org.json.JSONObject r = it.next(); if (r.optJSONArray("items") != null) { lists.add(r); it.remove(); } }
         for (org.json.JSONObject r : rems) {
             long at = r.optLong("snooze") > 0 ? r.optLong("snooze") : r.optLong("when");
             lines.add("\u23F0 " + r.optString("text") + (at > 0 ? "  \u00B7 " + TicketDb.fmt(at) : "") + (r.optBoolean("done") ? "  \u2713" : ""));
         }
-        if (lines.isEmpty() && files.isEmpty()) return;
+        if (lines.isEmpty() && files.isEmpty() && lists.isEmpty()) return;
         lay.addView(Ui.text(this, "\uD83D\uDCDC " + T.t("\u05D4\u05D9\u05E1\u05D8\u05D5\u05E8\u05D9\u05D4") + " (" + (lines.size() + files.size()) + ")", 13, Ui.MUTED, true));
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -538,6 +540,16 @@ public class TasksActivity extends Activity {
         for (int i = lines.size() - 1; i >= 0; i--) {
             TextView v = Ui.text(this, lines.get(i), 13, Ui.TEXT, false);
             v.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 4));
+            box.addView(v);
+        }
+        for (final org.json.JSONObject r : lists) {
+            org.json.JSONArray its = r.optJSONArray("items");
+            int dn = 0;
+            for (int i = 0; i < its.length(); i++) if (its.optJSONObject(i) != null && its.optJSONObject(i).optBoolean("d")) dn++;
+            TextView v = Ui.text(this, "\uD83D\uDCDD " + r.optString("text") + "  \u00B7 \u2611 " + dn + "/" + its.length(), 13, Theme.MINT, false);
+            v.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 6));
+            final String rid = r.optString("id");
+            v.setOnClickListener(x -> RemindersActivity.openId(this, rid));
             box.addView(v);
         }
         for (final java.io.File f : files) {
@@ -1225,7 +1237,8 @@ public class TasksActivity extends Activity {
                 "\uD83D\uDCCD " + T.t("\u05D1\u05E7\u05E9 \u05DE\u05D9\u05E7\u05D5\u05DD \u05DE\u05D0\u05D9\u05E9 \u05D4\u05E7\u05E9\u05E8 (\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4)"),
                 "\uD83D\uDD0D " + T.t("\u05D0\u05D9\u05E9 \u05DE\u05E7\u05E6\u05D5\u05E2 / \u05E8\u05DB\u05E9"),
                 "\uD83D\uDCC5 " + T.t("\u05E7\u05D1\u05E2 \u05E4\u05D2\u05D9\u05E9\u05D4"),
-                "\u23F0 " + T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05DC\u05DE\u05E9\u05D9\u05DE\u05D4")};
+                "\u23F0 " + T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05DC\u05DE\u05E9\u05D9\u05DE\u05D4"),
+                "\uD83D\uDCDD " + T.t("\u05E8\u05E9\u05D9\u05DE\u05D5\u05EA \u05E9\u05DC \u05D4\u05DE\u05E9\u05D9\u05DE\u05D4") + " (" + RemindersActivity.listsFor(this, "task", String.valueOf(t.id), Sync.cloudDoc("k", t.id)).size() + ")"};
         new AlertDialog.Builder(this).setItems(opts, (d, w) -> {
             if (w == 0) {
                 Tasks.setDone(this, t.id, !t.isDone());
@@ -1259,6 +1272,8 @@ public class TasksActivity extends Activity {
                 t.stage = t.stage == 1 ? 0 : 1;
                 Tasks.save(this, t);
                 refresh();
+            } else if (w == 18) {
+                RemindersActivity.listFor(this, "task", "", t.id, Sync.cloudDoc("k", t.id), t.title, t.client);
             } else if (w == 17) {
                 RemindersActivity.newFor(this, "task", t.id, Sync.cloudDoc("k", t.id), t.title, t.client, t.phone);
             } else if (w == 16) {
