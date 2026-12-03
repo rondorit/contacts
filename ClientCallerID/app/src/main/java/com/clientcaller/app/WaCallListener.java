@@ -71,6 +71,8 @@ public class WaCallListener extends NotificationListenerService {
                 if (q == null) q = WaTask.fromWhatsApp(this, n, title);
                 if (q == null) q = QuoteApprovals.fromWhatsApp(this, n, title);
                 if (q == null) q = Survey.fromWhatsApp(this, n, title);
+                // the bot answers the client by itself (asks, opens a ticket, sends its number)
+                if (q == null) q = WaBot.onMessage(this, pkg, n, title);
                 result = q != null ? q : WaMessages.onNotification(this, n, title);
             } else {
                 List<String> names = new ArrayList<>();
