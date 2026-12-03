@@ -248,7 +248,7 @@ final class Reminders {
         for (int i = 0; i < a.length(); i++) {
             JSONObject x = a.optJSONObject(i);
             if (x == null || x.optBoolean("d")) continue;
-            if (left++ < 15) b.append("\u2610 ").append(x.optString("t")).append("\n");
+            if (left++ < 15) b.append("\u2610 ").append(x.optString("t")).append(x.optString("q").isEmpty() ? "" : " \u2013 " + x.optString("q")).append("\n");
         }
         if (left > 15) b.append("+").append(left - 15).append("\n");
         return left == 0 ? "\u2611 " + T.t("\u05D4\u05DB\u05DC \u05E1\u05D5\u05DE\u05DF") + "\n" : b.toString();
