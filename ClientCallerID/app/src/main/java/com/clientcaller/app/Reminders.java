@@ -211,6 +211,7 @@ final class Reminders {
             boolean doIt = ("call".equals(act) || "wa".equals(act)) && !ph.isEmpty();
             String sub = (head == null ? "" : head + "\n") + (lk != null && !lk.optString("title").isEmpty() ? "\uD83D\uDD17 " + lk.optString("title") + "\n" : "")
                     + (who.isEmpty() ? "" : "\uD83D\uDC64 " + who + "\n")
+                    + listLines(r)
                     + (doIt && "wa".equals(act) && !r.optString("msg").isEmpty() ? "\uD83D\uDCAC \"" + r.optString("msg") + "\"\n" : "") + r.optString("notes");
             Notification.Builder b = new Notification.Builder(c, "reminders")
                     .setSmallIcon(android.R.drawable.ic_popup_reminder)
@@ -236,6 +237,21 @@ final class Reminders {
                             PendingIntent.getBroadcast(c, n + 3, new Intent(c, Receiver.class).setAction(ACTION_TOMORROW).putExtra("id", id), flags)).build());
             nm.notify(n, b.build());
         } catch (Exception ignored) { }
+    }
+
+    /** A list (a reminder with items): what is still to get / do, one per line. */
+    static String listLines(JSONObject r) {
+        JSONArray a = r.optJSONArray("items");
+        if (a == null || a.length() == 0) return "";
+        StringBuilder b = new StringBuilder();
+        int left = 0;
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject x = a.optJSONObject(i);
+            if (x == null || x.optBoolean("d")) continue;
+            if (left++ < 15) b.append("\u2610 ").append(x.optString("t")).append("\n");
+        }
+        if (left > 15) b.append("+").append(left - 15).append("\n");
+        return left == 0 ? "\u2611 " + T.t("\u05D4\u05DB\u05DC \u05E1\u05D5\u05DE\u05DF") + "\n" : b.toString();
     }
 
     /** The next time of a repeating reminder (Hebrew holidays move with the Hebrew calendar). */

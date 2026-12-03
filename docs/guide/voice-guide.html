@@ -28,6 +28,7 @@
   nav.toc ol { columns: 2; column-gap: 30px; }
   nav.toc a { color: var(--ink); text-decoration: none; }
   nav.toc a:hover { text-decoration: underline; }
+  #lists .say { white-space: normal; display: inline-block; margin: 2px 0; line-height: 1.5; }
   footer { color: var(--muted); font-size: 13px; margin-top: 40px; border-top: 1px solid var(--line); padding-top: 10px; }
   @page { size: A4; margin: 16mm 14mm; }
   @media print {
@@ -54,7 +55,7 @@
 <header class="cover">
   <h1>🎤 On IT – מדריך פקודות קוליות</h1>
   <p>פותחים קריאות שירות, משימות, תזכורות ופגישות בדיבור – בלי להקליד</p>
-  <span class="badge">גרסה 10.90 (ענן – ניסיון)</span>
+  <span class="badge">גרסה 10.104 (ענן – ניסיון)</span>
 </header>
 
 <nav class="toc"><b>תוכן</b>
@@ -68,6 +69,7 @@
   <li><a href="#ticket">🎫 קריאת שירות</a></li>
   <li><a href="#task">✅ משימה</a></li>
   <li><a href="#reminder">🔔 תזכורת</a></li>
+  <li><a href="#lists">📝 רשימות</a></li>
   <li><a href="#meeting">📅 פגישה</a></li>
   <li><a href="#car">🚗 ברכב</a></li>
   <li><a href="#tips">טיפים ופתרון בעיות</a></li>
@@ -189,6 +191,28 @@
 <p><span class="say">משה כהן תזכיר לי מחר להחליף טונר</span> – הלקוח נשמר בתזכורת עם טלפון לחיוג.</p>
 </section>
 
+<section id="lists">
+<h2>9א. 📝 רשימות – קניות, ציוד, וגם רשימה בתוך משימה</h2>
+<p>אומרים במיקרופון של התזכורות (🔔🎤 בווידג'ט, או 🎤 במסך התזכורות). <b>בלי "תזכיר לי"</b> בהתחלה – "תזכיר לי להוסיף…" נשאר תזכורת רגילה.</p>
+<table>
+<tr><th>רוצים</th><th>אומרים</th></tr>
+<tr><td>רשימה חדשה</td><td><span class="say">צור רשימת קניות חלב, ביצים ולחם</span> · <span class="say">תיצור רשימה חדשה בשם ציוד לטיול</span> · <span class="say">לייצר רשימת קניות לשבת</span></td></tr>
+<tr><td>להוסיף</td><td><span class="say">תוסיף סוללות לרשימת הקניות</span> · <span class="say">תוסיף לרשימת הקניות נייר טואלט וסבון כלים</span></td></tr>
+<tr><td>למחוק פריט</td><td><span class="say">תמחק חלב מרשימת הקניות</span> · <span class="say">תוריד את הביצים מהרשימה של הקניות</span></td></tr>
+<tr><td>למחוק רשימה שלמה</td><td><span class="say">תמחק את רשימת הקניות</span> (מאשרים)</td></tr>
+<tr><td>לפתוח רשימה</td><td><span class="say">תראה את רשימת הקניות</span></td></tr>
+<tr><td>רשימה בתוך משימה</td><td><span class="say">תוסיף למשימה החלפת שרת לגבות את השרת ולהתקין מערכת הפעלה</span> · <span class="say">צור רשימת משימות למשימה התקנת מצלמות: לקנות כבלים, לבדוק חשמל</span> · <span class="say">תמחק מהמשימה להחליף טונר לקנות טונר</span></td></tr>
+</table>
+<ul>
+  <li><b>כמה פריטים:</b> מפרידים ב"ו" או בהפסקה קצרה – "חלב, ביצים ולחם". צירוף של שתי מילים נשאר פריט אחד כשיש "ו" ביניהם: "נייר טואלט וסבון כלים".</li>
+  <li><b>שם הרשימה:</b> המילה אחרי "רשימת" ("קניות", "הקניות" – אותה רשימה). שם ארוך – עם "בשם": <span class="say">רשימה בשם ציוד לטיול</span>, או עם "ל…": "ציוד לטיול".</li>
+  <li><b>משימה:</b> שם המשימה אחרי "למשימה" – מספיק חלק מהנושא; הפריטים נכנסים לרשימת ה"לעשות" שבתוך המשימה. לא נמצאה – בוחרים מהרשימה.</li>
+  <li>תמיד נפתח חלון לבדיקה: פריט חדש מסומן "＋ חדש", פריט למחיקה – קו חוצה ו"יימחק בשמירה" (↩ מבטל). שום דבר לא נשמר לפני "שמור".</li>
+  <li>בתוך חלון הרשימה – 🎤 מוסיף פריטים בקול (<span class="say">חלב וקפה</span>), ו<span class="say">תמחק קפה</span> מוחק.</li>
+  <li>גם באנגלית וברוסית: <span class="say">add milk to the shopping list</span> · <span class="say">добавь молоко в список покупок</span>.</li>
+</ul>
+</section>
+
 <section id="meeting">
 <h2>10. 📅 פגישה</h2>
 <ul>
@@ -226,7 +250,7 @@
 </section>
 
 <footer>
-  On IT · מדריך פקודות קוליות · Beki Projects · גרסה 10.90 · עודכן 02/12/2026<br>
+  On IT · מדריך פקודות קוליות · Beki Projects · גרסה 10.104 · עודכן 03/12/2026<br>
   המדריך המלא: 📖 מדריך למשתמש באפליקציה, או user-guide.pdf בדף ההורדות. מדריך זה: voice-guide.pdf / voice-guide.html, ובאפליקציה: <span class="path">⚙️ ניהול ← 🎤 מדריך פקודות קוליות</span>.
 </footer>
 

@@ -43,6 +43,7 @@ public class RemindersActivity extends Activity {
                 + "REM.init({save:function(r){App.save(JSON.stringify(r))},remove:function(id){App.remove(id)},meId:App.meId(),me:App.me(),"
                 + "users:function(){return JSON.parse(App.users())},hub:function(){return JSON.parse(App.hub())},open:function(x){App.open(x.kind,String(x.id))},"
                 + "myPlaces:function(){return JSON.parse(App.myPlaces())},findPlace:function(q,cb){window.__fp=cb;App.findPlace(q)},share:function(t){App.share(t)},openUrl:function(u){App.openUrl(u)},links:function(k){return JSON.parse(App.links(k))},openLink:function(l){App.openLink(JSON.stringify(l))},client:function(t){return JSON.parse(App.client(t))},dfltClient:function(){return JSON.parse(App.dflt())},listen:function(cb){window.__vo=cb;App.listen()},when:function(t){return JSON.parse(App.when(t))},"
+                + "taskItems:function(l){return JSON.parse(App.taskItems(JSON.stringify(l)))},setTaskItems:function(l,i){return App.setTaskItems(JSON.stringify(l),JSON.stringify(i))},"
                 + "tr:function(s){return App.t(s)},back:function(){App.close()}});"
                 + "REM.setReminders(JSON.parse(App.all()));REM.render(document.getElementById('m'));"
                 + (getIntent().getBooleanExtra("voice", false) ? "setTimeout(function(){REM.voice()},300);" : "")
@@ -125,6 +126,31 @@ public class RemindersActivity extends Activity {
                 } else if (lid > 0 && Tasks.load(RemindersActivity.this, lid) != null)
                     startActivity(new Intent(RemindersActivity.this, TasksActivity.class).putExtra(Tasks.EXTRA_ID, lid));
             } catch (Exception ignored) { }
+        }
+
+        /** A task's checklist, for a voice list ("add to the task X ..."): [{t, d}], or null when the task is not on this phone. */
+        @JavascriptInterface public String taskItems(String link) {
+            Tasks.Task t = taskOf(link);
+            return t == null ? "null" : t.checklistJson();
+        }
+
+        @JavascriptInterface public boolean setTaskItems(String link, String items) {
+            Tasks.Task t = taskOf(link);
+            if (t == null) return false;
+            t.setChecklist(items);
+            Tasks.save(RemindersActivity.this, t);
+            return true;
+        }
+
+        private Tasks.Task taskOf(String link) {
+            try {
+                org.json.JSONObject l = new org.json.JSONObject(link);
+                long lid = 0;
+                try { lid = Long.parseLong(l.optString("lid")); } catch (Exception ignored) { }
+                return lid > 0 ? Tasks.load(RemindersActivity.this, lid) : null;
+            } catch (Exception e) {
+                return null;
+            }
         }
 
         @JavascriptInterface public void share(String text) { runOnUiThread(() -> WebLinks.share(RemindersActivity.this, text)); }
