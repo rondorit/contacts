@@ -711,6 +711,7 @@ public class TicketActivity extends Activity {
             eClient.setText(n);
             if (ph != null && !ph.isEmpty()) ePhone.setText(ph);
             String em = clientEmail(n, ph);
+            if (em.isEmpty()) em = ClientPick.contactEmail(this, n, ph);   // picked from the phone's contacts
             if (!em.isEmpty()) eEmail.setText(em);
             if (stepSum[0] != null) openStep(0, true);
         });
