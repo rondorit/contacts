@@ -32,6 +32,9 @@
         <package android:name="com.whatsapp" />
         <package android:name="com.google.android.apps.maps" />
         <package android:name="com.whatsapp.w4b" />
+        <package android:name="org.telegram.messenger" />
+        <package android:name="org.telegram.messenger.web" />
+        <package android:name="org.thunderdog.challegram" />
         <!-- Android 11+: without these the phone's speech recognition is invisible and the microphone fails -->
         <intent>
             <action android:name="android.speech.RecognitionService" />

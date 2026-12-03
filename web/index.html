@@ -702,7 +702,7 @@ function openClient(c) {
   const mine = tickets.filter(t => (t.clientName || "").trim() === c.n.trim());
   sheet("👤 " + c.n, `<div class="field">${(c.f || []).map(x => `<b>${esc(x.h)}</b>${esc(x.v)}`).join("<br>") || "—"}</div>
     <div class="row" style="flex-wrap:wrap">
-      ${tel ? `<a class="btn small" href="tel:${esc(tel)}">📞 חייג</a><a class="btn small ghost" href="https://wa.me/${esc(wa)}">💬 וואטסאפ</a>` : ""}
+      ${tel ? `<a class="btn small" href="tel:${esc(tel)}">📞 חייג</a><a class="btn small ghost" href="https://wa.me/${esc(wa)}">💬 וואטסאפ</a><a class="btn small ghost" href="https://t.me/+${esc(wa)}">✈️ טלגרם</a>` : ""}
       ${c.ad ? `<a class="btn small ghost" href="https://waze.com/ul?q=${encodeURIComponent(c.ad)}&navigate=yes">🧭 Waze</a>` : ""}
       ${isAdmin() && modOn("tickets") ? `<button class="btn small" id="cnew">🎫 קריאה חדשה</button>` : ""}
     </div>
@@ -723,7 +723,7 @@ function openTicket(id) {
   let h = `<h2 style="margin:4px 0">${esc(t.title || "(ללא נושא)")}</h2>
     <div class="sub">${sl} • ${PRIO[t.priority] || ""} ${t.followupAt ? "• 📅 " + fmt(t.followupAt) : ""}</div>
     <div class="field"><b>לקוח</b>${esc(t.clientName || "-")}
-      ${t.clientPhone ? `<br><a href="tel:${esc(t.clientPhone)}">📞 ${esc(t.clientPhone)}</a> · <a href="https://wa.me/972${esc(String(t.clientPhone).replace(/\D/g, "").replace(/^0/, ""))}">💬 וואטסאפ</a>` : ""}
+      ${t.clientPhone ? `<br><a href="tel:${esc(t.clientPhone)}">📞 ${esc(t.clientPhone)}</a> · <a href="https://wa.me/972${esc(String(t.clientPhone).replace(/\D/g, "").replace(/^0/, ""))}">💬 וואטסאפ</a> · <a href="https://t.me/+972${esc(String(t.clientPhone).replace(/\D/g, "").replace(/^0/, ""))}">✈️ טלגרם</a>` : ""}
       ${addr ? `<br>${isPin(addr) ? "📌 נקודת GPS" : "📍 " + esc(addr)}${t.placeNote ? `<br>🧭 ${esc(t.placeNote)}` : ""}<br><a href="${isPin(addr) ? `https://waze.com/ul?ll=${addr.replace(/\s/g, "")}&navigate=yes` : `https://waze.com/ul?q=${encodeURIComponent(addr)}&navigate=yes`}">🧭 ניווט ב-Waze</a> · <a href="https://maps.google.com/?q=${encodeURIComponent(addr.replace(/\s/g, ""))}">Google Maps</a>` : ""}
       <br><a href="#" id="pinHere">📍 אני אצל הלקוח – שמור את המיקום</a></div>
     ${t.description ? `<div class="field"><b>תיאור</b>${esc(t.description).replace(/\n/g, "<br>")}</div>` : ""}
