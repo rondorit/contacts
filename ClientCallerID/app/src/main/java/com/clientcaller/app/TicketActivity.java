@@ -104,11 +104,9 @@ public class TicketActivity extends Activity {
         });
         ePhone = field(box, "\uD83D\uDCDE " + T.t("\u05D8\u05DC\u05E4\u05D5\u05DF \u05D4\u05DC\u05E7\u05D5\u05D7"), t.clientPhone, InputType.TYPE_CLASS_PHONE);
         eTitle = field(box, "\uD83D\uDCCC " + T.t("\u05E0\u05D5\u05E9\u05D0 (\u05E7\u05E6\u05E8)"), t.title, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        eDesc = field(box, "\uD83D\uDCDD " + T.t("\u05EA\u05D9\u05D0\u05D5\u05E8 \u05D4\u05EA\u05E7\u05DC\u05D4"), t.description,
-                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        descBox(box);
         LinearLayout vdRow = row(box);
-        rowButton(vdRow, T.t("\uD83C\uDFA4 \u05D4\u05DB\u05EA\u05D1\u05D4 \u05DC\u05EA\u05D9\u05D0\u05D5\u05E8"), v -> dictate(eDesc));
-        eDesc.setMinLines(3);
+        rowButton(vdRow, T.t("\uD83C\uDFA4 \u05D4\u05DB\u05EA\u05D1\u05D4 \u05DC\u05EA\u05D9\u05D0\u05D5\u05E8"), v -> { descOpen(true); dictate(eDesc); });
         // ---- auto-detect category / urgency / provider from the text
         sugTv = Ui.text(this, "", 13, Theme.MINT, true);
         sugTv.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 2));
@@ -1422,6 +1420,44 @@ public class TicketActivity extends Activity {
     }
 
     // ------------------------------------------------------------------ small UI helpers
+
+    // ------------------------------------------------------------------ the description: closed by default, \u25BE opens it
+    private TextView descPreview, descArrow;
+
+    private void descBox(LinearLayout box) {
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        head.setPadding(0, dp(16), 0, dp(2));
+        TextView l = Theme.label(this, "\uD83D\uDCDD " + T.t("\u05EA\u05D9\u05D0\u05D5\u05E8 \u05D4\u05EA\u05E7\u05DC\u05D4"), Theme.TEXT_SECONDARY);
+        head.addView(l, new LinearLayout.LayoutParams(0, -2, 1f));
+        descArrow = Ui.text(this, "", 14, Theme.MINT, true);
+        descArrow.setPadding(dp(10), dp(4), dp(4), dp(4));
+        head.addView(descArrow);
+        box.addView(head);
+        descPreview = Ui.text(this, "", 14, Theme.TEXT_PRIMARY, false);
+        descPreview.setMaxLines(2);
+        descPreview.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        descPreview.setPadding(dp(4), dp(6), dp(4), dp(8));
+        box.addView(descPreview);
+        eDesc = new EditText(this);
+        eDesc.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        eDesc.setText(t.description);
+        eDesc.setMinLines(3);
+        box.addView(eDesc);
+        head.setOnClickListener(v -> descOpen(eDesc.getVisibility() != View.VISIBLE));
+        descPreview.setOnClickListener(v -> descOpen(true));
+        // a new / empty description is open for typing; a written one starts closed
+        descOpen(t.description == null || t.description.trim().isEmpty());
+    }
+
+    private void descOpen(boolean open) {
+        String d = eDesc.getText().toString().trim();
+        int lines = d.isEmpty() ? 0 : d.split("\n").length;
+        eDesc.setVisibility(open ? View.VISIBLE : View.GONE);
+        descPreview.setVisibility(open || d.isEmpty() ? View.GONE : View.VISIBLE);
+        descPreview.setText(d);
+        descArrow.setText(open ? "\u25B4 " + T.t("\u05E1\u05D2\u05D5\u05E8") : d.isEmpty() ? "\u25BE " + T.t("\u05DB\u05EA\u05D5\u05D1") : "\u25BE " + T.t("\u05D4\u05E6\u05D2 \u05D4\u05DB\u05DC") + (lines > 2 ? " (" + lines + ")" : ""));
+    }
 
     private void label(LinearLayout box, String text) {
         TextView l = Theme.label(this, text, Theme.TEXT_SECONDARY);
