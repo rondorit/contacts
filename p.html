@@ -233,13 +233,19 @@ function scanReq(p) {
       ${wMac ? "כתובת MAC נראית כך: 00:1A:2B:3C:4D:5E. " : ""}${wSer ? "מספר סידורי מסומן S/N או SN." : ""}</div>${done}
     <button class="btn yes" id="cam">📷 פתח מצלמה וסרוק</button>
     <div id="camBox" style="display:none;position:relative;margin:8px 0">
-      <video id="vid" playsinline muted style="width:100%;border-radius:12px;background:#000"></video>
-      <div style="position:absolute;left:12%;right:12%;top:38%;height:24%;border:3px solid #1F883D;border-radius:10px;pointer-events:none"></div>
+      <div style="position:relative"><video id="vid" playsinline muted style="width:100%;border-radius:12px;background:#000;display:block"></video>
+        <div id="aimBox" style="position:absolute;left:8%;right:8%;top:42%;height:16%;border:2px solid rgba(255,255,255,.7);border-radius:8px;pointer-events:none"></div>
+        <div id="aim" style="position:absolute;left:8%;right:8%;top:50%;height:2px;background:#ff2d2d;box-shadow:0 0 8px #ff2d2d;pointer-events:none"></div></div>
+      <div class="sub" id="aimTip" style="margin:6px 0">🎯 כמו סורק לייזר: מכוונים את <b>הקו האדום</b> על הברקוד הרצוי בלבד – רק הוא נקרא (גם כשיש כמה ברקודים על המדבקה).</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">
+        <button class="btn no" id="narrow" style="flex:1;margin:0;color:var(--blue);border-color:var(--blue)">🎯 אלומה צרה</button>
+        <button class="btn no" id="torch" style="flex:1;margin:0;display:none;color:var(--blue);border-color:var(--blue)">🔦 פנס</button></div>
+      <div id="zoomRow" style="display:none;align-items:center;gap:8px;margin:4px 0"><span class="sub">🔍 זום</span><input type="range" id="zoom" style="flex:1"></div>
       <button class="btn no" id="stop" style="color:var(--blue);border-color:var(--blue)">סגור מצלמה</button></div>
     <div class="card">
       ${wMac ? `<label class="sub">כתובת MAC</label><input id="mac" dir="ltr" placeholder="00:1A:2B:3C:4D:5E" autocapitalize="characters">` : ""}
       ${wSer ? `<label class="sub">מספר סידורי (S/N)</label><input id="ser" dir="ltr" placeholder="S/N" autocapitalize="characters">` : ""}
-      <div class="sub" id="hint" style="margin-top:4px">אפשר גם להקליד ידנית.</div>
+      <div class="sub" id="hint" style="margin-top:4px">אפשר גם להקליד ידנית, או עם <b>סורק ברקוד חיצוני</b> (Bluetooth / USB): לוחצים על השדה וסורקים.</div>
       <textarea id="nt" placeholder="הערה (לא חובה): איזה מכשיר, איפה הוא נמצא" style="min-height:60px"></textarea>
       <label class="btn no" style="color:var(--blue);border-color:var(--blue);text-align:center" id="phl">📷 צרף תמונה של המדבקה (לא חובה)
         <input type="file" id="ph" accept="image/*" capture="environment" style="display:none"></label>
@@ -257,6 +263,15 @@ function scanReq(p) {
     if (full && scanStop) scanStop();
   };
   $("cam").onclick = () => startScan(put);
+  // a hardware scanner types the code and Enter: tidy it and go to the next field
+  ["mac", "ser"].forEach(id => { const el = $(id); if (!el) return; el.addEventListener("keydown", e => {
+    if (e.key !== "Enter") return; e.preventDefault();
+    const v = el.value.trim();
+    if (id === "mac" && isMac(v)) el.value = fmtMac(v);
+    if (id === "ser") el.value = v.replace(/^(S\/?N|SN)[:\s]*/i, "");
+    const nx = id === "mac" ? $("ser") : null; if (nx && !nx.value) nx.focus(); else el.blur();
+    if (navigator.vibrate) navigator.vibrate(60);
+  }); });
   $("stop").onclick = () => scanStop && scanStop();
   $("ph").onchange = async () => {
     const f = $("ph").files[0]; if (!f) return;
@@ -278,29 +293,87 @@ function scanReq(p) {
 async function startScan(onCode) {
   const box = $("camBox"), vid = $("vid");
   let stream;
-  try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 } }, audio: false }); }
+  try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }); }
   catch (e) { return alert("צריך לאשר גישה למצלמה. אפשר גם להקליד ידנית או לצרף תמונה."); }
   box.style.display = "block"; $("cam").style.display = "none";
   vid.srcObject = stream; await vid.play().catch(() => {});
-  let live = true, last = "", zx = null;
-  scanStop = () => { live = false; stream.getTracks().forEach(t => t.stop()); box.style.display = "none"; $("cam").style.display = "block"; scanStop = null; if (zx) try { zx.reset(); } catch (e) {} };
+  let live = true, last = "", narrow = true;
+  const track = stream.getVideoTracks()[0];
+  scanStop = () => { live = false; stream.getTracks().forEach(t => t.stop()); box.style.display = "none"; $("cam").style.display = "block"; scanStop = null; };
   const got = v => { if (v && v !== last) { last = v; onCode(v); } };
+  // zoom (small labels from a distance) and torch, where the camera has them
+  try {
+    const caps = track.getCapabilities ? track.getCapabilities() : {};
+    if (caps.zoom && caps.zoom.max > caps.zoom.min) {
+      const z = $("zoom"); z.min = caps.zoom.min; z.max = caps.zoom.max; z.step = caps.zoom.step || 0.1;
+      z.value = Math.min(caps.zoom.max, Math.max(caps.zoom.min, 2));
+      track.applyConstraints({ advanced: [{ zoom: +z.value }] }).catch(() => {});
+      z.oninput = () => track.applyConstraints({ advanced: [{ zoom: +z.value }] }).catch(() => {});
+      $("zoomRow").style.display = "flex";
+    }
+    if (caps.torch) {
+      let on = false; $("torch").style.display = "block";
+      $("torch").onclick = () => { on = !on; track.applyConstraints({ advanced: [{ torch: on }] }).catch(() => {}); $("torch").textContent = on ? "🔦 כבה פנס" : "🔦 פנס"; };
+    }
+  } catch (e) {}
+  const paintMode = () => {
+    $("aim").style.display = narrow ? "block" : "none";
+    $("aimBox").style.cssText = narrow ? "position:absolute;left:8%;right:8%;top:42%;height:16%;border:2px solid rgba(255,255,255,.7);border-radius:8px;pointer-events:none"
+      : "position:absolute;left:6%;right:6%;top:20%;height:60%;border:3px solid #1F883D;border-radius:10px;pointer-events:none";
+    $("narrow").textContent = narrow ? "🎯 אלומה צרה (פעיל)" : "🎯 אלומה צרה";
+    $("aimTip").style.display = narrow ? "block" : "none";
+  };
+  $("narrow").onclick = () => { narrow = !narrow; paintMode(); };
+  paintMode();
+  // each frame: only the strip around the red line (narrow) or the big box is read; of several codes, the one on the line
+  const cv = document.createElement("canvas"), cx = cv.getContext("2d", { willReadFrequently: true });
+  const strip = () => {
+    const w = vid.videoWidth, h = vid.videoHeight; if (!w || !h) return null;
+    const sx = w * (narrow ? 0.08 : 0.06), sw = w * (narrow ? 0.84 : 0.88), sy = h * (narrow ? 0.42 : 0.2), sh = h * (narrow ? 0.16 : 0.6);
+    cv.width = Math.round(sw); cv.height = Math.round(sh);
+    cx.drawImage(vid, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
+    return cv;
+  };
+  const pick = list => {
+    if (!list.length) return "";
+    const mid = cv.height / 2;
+    list.sort((a, b) => Math.abs((a.boundingBox ? a.boundingBox.y + a.boundingBox.height / 2 : mid) - mid) - Math.abs((b.boundingBox ? b.boundingBox.y + b.boundingBox.height / 2 : mid) - mid));
+    const r = list[0], bb = r.boundingBox;
+    // narrow: the line must cross the code
+    if (narrow && bb && (bb.y > mid || bb.y + bb.height < mid)) return "";
+    return r.rawValue;
+  };
   if ("BarcodeDetector" in window) {
-    const bd = new BarcodeDetector({ formats: ["code_128", "code_39", "qr_code", "data_matrix", "ean_13", "upc_a"] });
+    const bd = new BarcodeDetector({ formats: ["code_128", "code_39", "code_93", "qr_code", "data_matrix", "ean_13", "upc_a", "itf"] });
     const tick = async () => {
       if (!live) return;
-      try { const r = await bd.detect(vid); if (r.length) got(r[0].rawValue); } catch (e) {}
-      setTimeout(tick, 250);
+      try { const c = strip(); if (c) got(pick(await bd.detect(c))); } catch (e) {}
+      setTimeout(tick, 200);
     };
     tick();
     return;
   }
-  // iPhone / older browsers: ZXing
+  // iPhone / older browsers: ZXing on the same strip
   try {
     await new Promise((ok, bad) => { if (window.ZXing) return ok(); const s = document.createElement("script"); s.src = "https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
-    zx = new ZXing.BrowserMultiFormatReader();
-    zx.decodeFromStream(stream, vid, (res) => { if (res && live) got(res.getText()); });
-  } catch (e) { $("hint").textContent = "הסריקה לא נתמכת בדפדפן הזה – אפשר להקליד ידנית או לצרף תמונה."; }
+    const rd = new ZXing.MultiFormatReader();
+    const hints = new Map(); hints.set(ZXing.DecodeHintType.TRY_HARDER, true); rd.setHints(hints);
+    const tick = () => {
+      if (!live) return;
+      try {
+        const c = strip();
+        if (c) {
+          const res = rd.decode(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(c))));
+          const pts = res.getResultPoints ? res.getResultPoints() : [];
+          const ys = pts.map(p => p.getY()), mid = c.height / 2;
+          const onLine = !narrow || !ys.length || (Math.min(...ys) - c.height * 0.25 <= mid && Math.max(...ys) + c.height * 0.25 >= mid);
+          if (onLine) got(res.getText());
+        }
+      } catch (e) { /* nothing in the strip */ }
+      setTimeout(tick, 220);
+    };
+    tick();
+  } catch (e) { $("hint").textContent = "הסריקה לא נתמכת בדפדפן הזה – אפשר להקליד ידנית, לסרוק עם סורק חיצוני או לצרף תמונה."; }
 }
 
 // Photo -> JPEG max 1024px, base64 (< ~550KB).
