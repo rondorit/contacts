@@ -39,6 +39,9 @@ public class TicketActivity extends Activity {
     private TicketDb.Ticket t;
     private String oldStatus;
     private EditText eClient, ePhone, eTitle, eDesc, eEquip, eMac, eOutsource, eNote;
+    // the form's landmarks for the jump bar, and the folded "more actions"
+    private View jHistory, jPhotos, jWork, jActions;
+    private ScrollView formScroll;
     private Spinner sStatus, sPriority, sCategory;
     private TextView tFollow;
     private LinearLayout history;
@@ -96,6 +99,12 @@ public class TicketActivity extends Activity {
 
         TextView head = Theme.title(this, "\uD83D\uDEE0\uFE0F " + (t.id > 0 ? T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 #") + t.id + T.t("  \u00B7  \u05E0\u05E4\u05EA\u05D7\u05D4 ") + TicketDb.fmt(t.created) : T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4")), Theme.TEXT_PRIMARY);
         box.addView(head);
+        final LinearLayout jumps = new LinearLayout(this);
+        jumps.setPadding(0, dp(8), 0, dp(2));
+        android.widget.HorizontalScrollView jsv = new android.widget.HorizontalScrollView(this);
+        jsv.setHorizontalScrollBarEnabled(false);
+        jsv.addView(jumps);
+        box.addView(jsv);
 
         eClient = field(box, "\uD83D\uDC64 " + T.t("\u05DC\u05E7\u05D5\u05D7 (\u05DC\u05D7\u05D9\u05E6\u05D4 \u05D0\u05E8\u05D5\u05DB\u05D4 - \u05E2\u05E8\u05D9\u05DB\u05EA \u05DB\u05E8\u05D8\u05D9\u05E1 \u05D4\u05DC\u05E7\u05D5\u05D7)"), t.clientName, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         eClient.setOnLongClickListener(v -> {
@@ -129,8 +138,15 @@ public class TicketActivity extends Activity {
         };
         eTitle.addTextChangedListener(tw);
         eDesc.addTextChangedListener(tw);
-        sStatus = spinner(box, "\uD83D\uDEA6 " + T.t("\u05E1\u05D8\u05D8\u05D5\u05E1"), TicketDb.STATUSES, He.STATUS, t.status);
-        sPriority = spinner(box, "\u26A1 " + T.t("\u05D3\u05D7\u05D9\u05E4\u05D5\u05EA"), TicketDb.PRIORITIES, He.PRIORITY, t.priority);
+        LinearLayout spRow = new LinearLayout(this);
+        LinearLayout spA = new LinearLayout(this), spB = new LinearLayout(this);
+        spA.setOrientation(LinearLayout.VERTICAL);
+        spB.setOrientation(LinearLayout.VERTICAL);
+        spRow.addView(spA, new LinearLayout.LayoutParams(0, -2, 1.2f));
+        spRow.addView(spB, new LinearLayout.LayoutParams(0, -2, 1f));
+        box.addView(spRow);
+        sStatus = spinner(spA, "\uD83D\uDEA6 " + T.t("\u05E1\u05D8\u05D8\u05D5\u05E1"), TicketDb.STATUSES, He.STATUS, t.status);
+        sPriority = spinner(spB, "\u26A1 " + T.t("\u05D3\u05D7\u05D9\u05E4\u05D5\u05EA"), TicketDb.PRIORITIES, He.PRIORITY, t.priority);
         label(box, "\uD83C\uDFF7\uFE0F " + T.t("\u05E7\u05D8\u05D2\u05D5\u05E8\u05D9\u05D4"));
         LinearLayout cRow = row(box);
         sCategory = new Spinner(this);
@@ -229,6 +245,7 @@ public class TicketActivity extends Activity {
 
         sec("follow", box, m3);
         label(box, "\uD83D\uDDD2\uFE0F " + T.t("\u05D4\u05D9\u05E1\u05D8\u05D5\u05E8\u05D9\u05D9\u05EA \u05D4\u05E2\u05E8\u05D5\u05EA"));
+        jHistory = box.getChildAt(box.getChildCount() - 1);
         history = new LinearLayout(this);
         history.setOrientation(LinearLayout.VERTICAL);
         showHistory();
@@ -236,6 +253,7 @@ public class TicketActivity extends Activity {
         // ---- photos
         int m4 = box.getChildCount();
         label(box, T.t("\uD83D\uDCF7 \u05EA\u05DE\u05D5\u05E0\u05D5\u05EA"));
+        jPhotos = box.getChildAt(box.getChildCount() - 1);
         android.widget.HorizontalScrollView phScroll = new android.widget.HorizontalScrollView(this);
         photoStrip = new LinearLayout(this);
         phScroll.addView(photoStrip);
@@ -255,6 +273,7 @@ public class TicketActivity extends Activity {
         // ---- work time & materials
         int m5 = box.getChildCount();
         label(box, T.t("\u23F1\uFE0F \u05E9\u05E2\u05D5\u05EA \u05E2\u05D1\u05D5\u05D3\u05D4 \u05D5\u05D7\u05D5\u05DE\u05E8\u05D9\u05DD"));
+        jWork = box.getChildAt(box.getChildCount() - 1);
         itemsBox = new LinearLayout(this);
         itemsBox.setOrientation(LinearLayout.VERTICAL);
         box.addView(itemsBox);
@@ -286,11 +305,8 @@ public class TicketActivity extends Activity {
         showSigned();
 
         sec("sign", box, m6);
-        eNote = field(box, T.t("\u05D4\u05D5\u05E1\u05E3 \u05D4\u05E2\u05E8\u05D4 (\u05DE\u05D4 \u05D1\u05D5\u05E6\u05E2, \u05DE\u05D4 \u05D4\u05DC\u05D0\u05D4)"), "",
-                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        LinearLayout vnRow = row(box);
-        rowButton(vnRow, T.t("\uD83C\uDFA4 \u05D4\u05DB\u05EA\u05D1\u05D4 \u05DC\u05D4\u05E2\u05E8\u05D4"), v -> dictate(eNote));
-        eNote.setMinLines(2);
+        // the note field is in the bar at the bottom of the screen (always at hand)
+        eNote = new EditText(this);
         // More contacts on this ticket + files to send them.
         int m7 = box.getChildCount();
         ExtraContacts.section(this, box, t.id > 0 ? "t" + t.id : null,
@@ -299,6 +315,7 @@ public class TicketActivity extends Activity {
                         T.t("\u05DC\u05D2\u05D1\u05D9 \u05E7\u05E8\u05D9\u05D0\u05D4 #") + t.id + (t.title.isEmpty() ? "" : " \u2013 " + t.title)
                                 + (t.clientName.isEmpty() ? "" : "\n" + T.t("\u05DC\u05E7\u05D5\u05D7: ") + t.clientName)
                                 + (t.description.isEmpty() ? "" : "\n" + t.description)});
+        final int actFrom = box.getChildCount();
         LinearLayout askRow = row(box);
         rowButton(askRow, "\u2753 " + T.t("\u05E9\u05D0\u05DC\u05D4 \u05DC\u05D0\u05D9\u05E9 \u05E7\u05E9\u05E8 \u05E0\u05D5\u05E1\u05E3 (\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4)"), v -> {
             readForm();
@@ -350,6 +367,7 @@ public class TicketActivity extends Activity {
         moreTv = Ui.text(this, "", 14, Theme.MINT, true);
         moreTv.setPadding(0, dp(10), 0, dp(4));
         moreTv.setOnClickListener(v -> { showAll = !showAll; applyFields(); });
+        final int actTo = box.getChildCount();
         box.addView(moreTv);
 
         Button save = new Button(this);
@@ -360,7 +378,8 @@ public class TicketActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(16);
-        box.addView(save, lp);
+        // (saving is in the bottom bar)
+        final int act2From = box.getChildCount();
 
         LinearLayout aRow = row(box);
         rowButton(aRow, "\uD83D\uDCDE " + T.t("\u05D4\u05EA\u05E7\u05E9\u05E8 \u05DC\u05DC\u05E7\u05D5\u05D7"), v -> {
@@ -398,10 +417,13 @@ public class TicketActivity extends Activity {
                     .show());
         }
 
+        foldActions(box, actFrom, actTo, act2From);
         ScrollView sv = new ScrollView(this);
+        formScroll = sv;
+        jumpChips(jumps);
         sv.addView(Ui.wrapCard(this, box));
         sv.setClipToPadding(false);
-        sv.setPadding(0, 0, 0, dp(86));   // room for the floating bar
+        sv.setPadding(0, 0, 0, dp(150));   // room for the bottom bar (note + buttons)
         android.widget.FrameLayout frame = new android.widget.FrameLayout(this);
         frame.addView(sv, new android.widget.FrameLayout.LayoutParams(-1, -1));
         frame.addView(floatingBar(), new android.widget.FrameLayout.LayoutParams(-1, -2, android.view.Gravity.BOTTOM));
@@ -421,20 +443,144 @@ public class TicketActivity extends Activity {
 
     /** Floating bar at the bottom of the ticket: \u2705 close the ticket / \uD83D\uDCBE save, always in reach. */
     private View floatingBar() {
+        LinearLayout outer = new LinearLayout(this);
+        outer.setOrientation(LinearLayout.VERTICAL);
+        outer.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        outer.setPadding(dp(12), dp(14), dp(12), dp(12));
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP, new int[]{Theme.CANVAS, Theme.CANVAS, Theme.CANVAS, 0x00000000});
+        outer.setBackground(bg);
+        // ---- a note: always here \u2013 type or dictate, \u2795 adds it to the history at once
+        LinearLayout nb = new LinearLayout(this);
+        nb.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        android.graphics.drawable.GradientDrawable nbg = new android.graphics.drawable.GradientDrawable();
+        nbg.setColor(Theme.SURFACE_RAISED);
+        nbg.setCornerRadius(dp(22));
+        nbg.setStroke(dp(1), Theme.HAIRLINE);
+        nb.setBackground(nbg);
+        nb.setPadding(dp(6), 0, dp(4), 0);
+        eNote.setHint(T.t("\u05D4\u05D5\u05E1\u05E3 \u05D4\u05E2\u05E8\u05D4 (\u05DE\u05D4 \u05D1\u05D5\u05E6\u05E2, \u05DE\u05D4 \u05D4\u05DC\u05D0\u05D4)\u2026"));
+        eNote.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        eNote.setMaxLines(4);
+        eNote.setTextSize(15);
+        eNote.setBackground(null);
+        eNote.setPadding(dp(10), dp(10), dp(6), dp(10));
+        TextView mic = Ui.text(this, "\uD83C\uDFA4", 20, Theme.TEXT_PRIMARY, false);
+        mic.setPadding(dp(8), dp(8), dp(8), dp(8));
+        mic.setOnClickListener(v -> dictate(eNote));
+        TextView add = Ui.text(this, "\u2795", 18, Theme.MINT, true);
+        add.setGravity(android.view.Gravity.CENTER);
+        android.graphics.drawable.GradientDrawable ag = new android.graphics.drawable.GradientDrawable();
+        ag.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        ag.setColor(0x223FB68B);
+        add.setBackground(ag);
+        add.setOnClickListener(v -> addNoteNow());
+        nb.addView(eNote, new LinearLayout.LayoutParams(0, -2, 1f));
+        nb.addView(mic);
+        nb.addView(add, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(-1, -2);
+        nlp.bottomMargin = dp(8);
+        outer.addView(nb, nlp);
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
-        bar.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        bar.setPadding(dp(14), dp(10), dp(14), dp(14));
-        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP, new int[]{Theme.CANVAS, Theme.CANVAS, 0x00000000});
-        bar.setBackground(bg);
+        outer.addView(bar);
         bar.addView(floatBtn("\u2705 " + T.t("\u05E1\u05D2\u05D5\u05E8 \u05E7\u05E8\u05D9\u05D0\u05D4"), Theme.MINT, Theme.ON_MINT, v -> closeTicket()),
                 new LinearLayout.LayoutParams(0, dp(54), 1.3f));
         View gap = new View(this);
         bar.addView(gap, new LinearLayout.LayoutParams(dp(10), 1));
         bar.addView(floatBtn("\uD83D\uDCBE " + T.t("\u05E9\u05DE\u05D5\u05E8"), Theme.SURFACE_RAISED, Theme.TEXT_PRIMARY, v -> save()),
-                new LinearLayout.LayoutParams(0, dp(54), 1f));
-        return bar;
+                new LinearLayout.LayoutParams(0, dp(50), 1f));
+        return outer;
+    }
+
+    /** \u2795 in the note bar: the note goes into the history now (a new ticket is saved first); the screen stays open. */
+    private void addNoteNow() {
+        if (eNote.getText().toString().trim().isEmpty()) { eNote.requestFocus(); return; }
+        readForm();
+        if (!persist()) return;
+        setTitle(T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 #") + t.id);
+        showHistory();
+        try { ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(eNote.getWindowToken(), 0); } catch (Exception ignored) { }
+        toast("\u2713 " + T.t("\u05D4\u05D4\u05E2\u05E8\u05D4 \u05E0\u05D5\u05E1\u05E4\u05D4"));
+        if (jHistory != null) scrollToView(jHistory);
+    }
+
+    // ------------------------------------------------------------------ a shorter form: jump bar + folded actions
+
+    private void jumpChips(LinearLayout jumps) {
+        Object[][] js = {
+                {"\uD83D\uDCDD " + T.t("\u05D4\u05E2\u05E8\u05D4"), null},
+                {"\uD83D\uDDD2\uFE0F " + T.t("\u05D4\u05D9\u05E1\u05D8\u05D5\u05E8\u05D9\u05D4"), jHistory},
+                {"\uD83D\uDCF7 " + T.t("\u05EA\u05DE\u05D5\u05E0\u05D5\u05EA"), jPhotos},
+                {"\u23F1\uFE0F " + T.t("\u05E9\u05E2\u05D5\u05EA \u05D5\u05D7\u05D5\u05DE\u05E8\u05D9\u05DD"), jWork},
+                {"\u2699\uFE0F " + T.t("\u05E4\u05E2\u05D5\u05DC\u05D5\u05EA"), jActions}};
+        for (Object[] j : js) {
+            final View target = (View) j[1];
+            if (j[1] == null && !((String) j[0]).startsWith("\uD83D\uDCDD")) continue;
+            TextView c = Ui.text(this, (String) j[0], 13, Theme.TEXT_PRIMARY, true);
+            c.setPadding(dp(12), dp(7), dp(12), dp(7));
+            android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+            g.setColor(Theme.SURFACE_RAISED);
+            g.setCornerRadius(dp(16));
+            g.setStroke(dp(1), Theme.HAIRLINE);
+            c.setBackground(g);
+            c.setOnClickListener(v -> {
+                if (target == null) {
+                    eNote.requestFocus();
+                    try { ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(eNote, 0); } catch (Exception ignored) { }
+                    return;
+                }
+                if (target.getVisibility() != View.VISIBLE) { showAll = true; applyFields(); }
+                if (target == jActions && actionsBody != null && actionsBody.getVisibility() != View.VISIBLE) toggleActions();
+                target.post(() -> scrollToView(target));
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+            lp.setMarginEnd(dp(8));
+            jumps.addView(c, lp);
+        }
+    }
+
+    private void scrollToView(View v) {
+        if (formScroll == null || v == null) return;
+        int y = 0;
+        View p = v;
+        while (p != null && p != formScroll) { y += p.getTop(); p = p.getParent() instanceof View ? (View) p.getParent() : null; }
+        formScroll.smoothScrollTo(0, Math.max(0, y - dp(10)));
+    }
+
+    private LinearLayout actionsBody;
+    private TextView actionsHead;
+
+    /** The many action buttons (ask, scan, suppliers, meeting, paste, call, share, task, quote, summary, delete): folded under one header. */
+    private void foldActions(LinearLayout box, int from, int to, int from2) {
+        java.util.List<View> vs = new java.util.ArrayList<>();
+        for (int i = from2; i < box.getChildCount(); i++) vs.add(0, box.getChildAt(i));   // call / share / task / quote / summary first
+        java.util.List<View> first = new java.util.ArrayList<>();
+        for (int i = from; i < to; i++) first.add(box.getChildAt(i));
+        java.util.List<View> all = new java.util.ArrayList<>();
+        for (int i = vs.size() - 1; i >= 0; i--) all.add(vs.get(i));
+        all.addAll(first);
+        for (View v : all) box.removeView(v);
+        actionsHead = Ui.text(this, "", 15, Theme.MINT, true);
+        actionsHead.setPadding(0, dp(18), 0, dp(6));
+        actionsHead.setOnClickListener(v -> toggleActions());
+        actionsBody = new LinearLayout(this);
+        actionsBody.setOrientation(LinearLayout.VERTICAL);
+        for (View v : all) actionsBody.addView(v);
+        int at = Math.min(from, box.getChildCount());
+        box.addView(actionsHead, at);
+        box.addView(actionsBody, at + 1);
+        jActions = actionsHead;
+        boolean open = CallLogger.prefs(this).getBoolean("t_actions_open", false);
+        actionsBody.setVisibility(open ? View.VISIBLE : View.GONE);
+        actionsHead.setText((open ? "\u25B4 " : "\u25BE ") + "\u2699\uFE0F " + T.t("\u05E4\u05E2\u05D5\u05DC\u05D5\u05EA: \u05D4\u05EA\u05E7\u05E9\u05E8, \u05E9\u05EA\u05E3, \u05E1\u05D9\u05DB\u05D5\u05DD \u05DC\u05DC\u05E7\u05D5\u05D7, \u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8, \u05DE\u05E9\u05D9\u05DE\u05D4, \u05E1\u05E4\u05E7\u05D9\u05DD, \u05E4\u05D2\u05D9\u05E9\u05D4\u2026"));
+    }
+
+    private void toggleActions() {
+        boolean open = actionsBody.getVisibility() != View.VISIBLE;
+        actionsBody.setVisibility(open ? View.VISIBLE : View.GONE);
+        CallLogger.prefs(this).edit().putBoolean("t_actions_open", open).apply();
+        actionsHead.setText((open ? "\u25B4 " : "\u25BE ") + "\u2699\uFE0F " + T.t("\u05E4\u05E2\u05D5\u05DC\u05D5\u05EA: \u05D4\u05EA\u05E7\u05E9\u05E8, \u05E9\u05EA\u05E3, \u05E1\u05D9\u05DB\u05D5\u05DD \u05DC\u05DC\u05E7\u05D5\u05D7, \u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8, \u05DE\u05E9\u05D9\u05DE\u05D4, \u05E1\u05E4\u05E7\u05D9\u05DD, \u05E4\u05D2\u05D9\u05E9\u05D4\u2026"));
     }
 
     private TextView floatBtn(String label, int bgc, int fg, View.OnClickListener l) {
