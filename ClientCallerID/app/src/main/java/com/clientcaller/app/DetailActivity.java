@@ -65,6 +65,8 @@ public class DetailActivity extends Activity {
                 v -> open(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(phone1))))), phone1.isEmpty()));
         acts.add(dim(Ui.tile(this, "\uD83D\uDCAC", T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), "", 0,
                 v -> open(WaApp.view(Uri.parse("https://wa.me/" + whatsAppNumber(phone1))))), phone1.isEmpty()));
+        acts.add(dim(Ui.tile(this, "\u2708\uFE0F", T.t("\u05D8\u05DC\u05D2\u05E8\u05DD"), "", 0,
+                v -> { WaApp.telegramNext(); open(WaApp.view(Uri.parse("https://wa.me/" + whatsAppNumber(phone1)))); }), phone1.isEmpty()));
         acts.add(dim(Ui.tile(this, "\u2709\uFE0F", T.t("\u05DE\u05D9\u05D9\u05DC"), email1.isEmpty() ? T.t("\u05D0\u05D9\u05DF \u05DB\u05EA\u05D5\u05D1\u05EA") : "", Ui.MUTED,
                 v -> open(new Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:" + email1)))), email1.isEmpty()));
         acts.add(Ui.tile(this, "\uD83D\uDCDD", T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4"), "", 0, v -> startActivity(new Intent(this, TicketActivity.class)
@@ -172,6 +174,11 @@ public class DetailActivity extends Activity {
                     wa.setOnClickListener(v -> open(WaApp.view(Uri.parse("https://wa.me/" + whatsAppNumber(number)))));
                     line.addView(call, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 3f));
                     line.addView(wa, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 2f));
+                    Button tg = new Button(this);
+                    tg.setAllCaps(false);
+                    tg.setText("\u2708\uFE0F");
+                    tg.setOnClickListener(v -> { WaApp.telegramNext(); open(WaApp.view(Uri.parse("https://wa.me/" + whatsAppNumber(number)))); });
+                    line.addView(tg, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
                     details.addView(line);
                 }
             }

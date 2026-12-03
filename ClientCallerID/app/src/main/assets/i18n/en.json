@@ -2302,5 +2302,12 @@
 "רשימות של המשימה": "Task lists",
 "לשלוח באיזו אפליקציה?": "Send with which app?",
 "באיזו אפליקציה לשלוח?": "Which app to send with?",
-"וואטסאפ / טלגרם לשליחה": "WhatsApp / Telegram for sending"
+"וואטסאפ / טלגרם לשליחה": "WhatsApp / Telegram for sending",
+"טלגרם": "Telegram",
+"טלגרם ללקוח": "Telegram to client",
+"PDF בטלגרם": "PDF on Telegram",
+"טקסט בטלגרם": "Text on Telegram",
+"קישור לאישור": "Approval link",
+"אין טלפון לטלגרם": "No phone for Telegram",
+"טלגרם ל": "Telegram to "
 }

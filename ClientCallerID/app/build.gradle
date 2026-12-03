@@ -18,8 +18,8 @@ android {
         applicationId 'com.clientcaller.app'
         minSdk 26
         targetSdk 34
-        versionCode 217
-        versionName '10.110-cloud-preview'
+        versionCode 218
+        versionName '10.111-cloud-preview'
     }
 
     // Fixed signing key so new versions install over old ones (your imported data is kept).

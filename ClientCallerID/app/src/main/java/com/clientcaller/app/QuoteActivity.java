@@ -202,6 +202,11 @@ public class QuoteActivity extends Activity {
         rowButton(s4, T.t("\uD83D\uDD17 \u05E7\u05D9\u05E9\u05D5\u05E8 \u05DC\u05D0\u05D9\u05E9\u05D5\u05E8 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), v -> approvalLink(true));
         rowButton(s4, T.t("\uD83D\uDD17 \u05D4\u05E2\u05EA\u05E7 \u05E7\u05D9\u05E9\u05D5\u05E8"), v -> approvalLink(false));
         box.addView(s4);
+        LinearLayout s5 = new LinearLayout(this);
+        rowButton(s5, "\u2708\uFE0F " + T.t("PDF \u05D1\u05D8\u05DC\u05D2\u05E8\u05DD"), v -> { WaApp.telegramNext(); send(true, true); });
+        rowButton(s5, "\u2708\uFE0F " + T.t("\u05D8\u05E7\u05E1\u05D8 \u05D1\u05D8\u05DC\u05D2\u05E8\u05DD"), v -> { WaApp.telegramNext(); send(false, true); });
+        rowButton(s5, "\u2708\uFE0F " + T.t("\u05E7\u05D9\u05E9\u05D5\u05E8 \u05DC\u05D0\u05D9\u05E9\u05D5\u05E8"), v -> { WaApp.telegramNext(); approvalLink(true); });
+        box.addView(s5);
         LinearLayout s3 = new LinearLayout(this);
         rowButton(s3, T.t("\uD83D\uDC41\uFE0F \u05EA\u05E6\u05D5\u05D2\u05EA PDF"), v -> previewPdf());
         if (q.id > 0) rowButton(s3, T.t("\uD83D\uDDD1\uFE0F \u05DE\u05D7\u05E7 \u05D4\u05E6\u05E2\u05D4"), v -> new AlertDialog.Builder(this)

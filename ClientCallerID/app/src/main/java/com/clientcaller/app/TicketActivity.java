@@ -696,6 +696,7 @@ public class TicketActivity extends Activity {
         jumps.removeAllViews();
         Object[][] js = {
                 {"\uD83D\uDCAC " + T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC\u05DC\u05E7\u05D5\u05D7"), -4},
+                {"\u2708\uFE0F " + T.t("\u05D8\u05DC\u05D2\u05E8\u05DD \u05DC\u05DC\u05E7\u05D5\u05D7"), -6},
                 {"\uD83D\uDCF7 " + T.t("\u05EA\u05DE\u05D5\u05E0\u05D5\u05EA"), 0},
                 {"\u23F1\uFE0F " + T.t("\u05E9\u05E2\u05D5\u05EA \u05D5\u05D7\u05D5\u05DE\u05E8\u05D9\u05DD"), 1},
                 {"\u270D\uFE0F " + T.t("\u05E1\u05D9\u05D5\u05DD \u05D5\u05D3\u05D5\u05D7 \u05E2\u05D1\u05D5\u05D3\u05D4"), 2},
@@ -714,7 +715,8 @@ public class TicketActivity extends Activity {
             g.setStroke(dp(1), Theme.HAIRLINE);
             c.setBackground(g);
             c.setOnClickListener(v -> {
-                if (k == -4) { waClient(); return; }
+                if (k == -4) { WaApp.clearNext(); waClient(); return; }
+                if (k == -6) { WaApp.telegramNext(); waClient(); return; }
                 if (k == -3) {   // a reminder linked to this ticket
                     readForm();
                     if (!persist()) return;

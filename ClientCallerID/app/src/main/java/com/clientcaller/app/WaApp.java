@@ -20,6 +20,12 @@ final class WaApp {
 
     private WaApp() { }
 
+    /** The next send (within a minute or two) goes to this app: a "Telegram" button on a screen. */
+    private static String once;
+    private static long onceAt;
+    static void telegramNext() { once = "telegram"; onceAt = System.currentTimeMillis(); }
+    static void clearNext() { once = null; }
+
     static String mode() {
         return app == null ? "ask" : CallLogger.prefs(app).getString(KEY, "ask");
     }
@@ -83,6 +89,10 @@ final class WaApp {
         boolean b = installed(BUSINESS), p = installed(PERSONAL);
         String tg = telegram();
         String m = mode();
+        if (once != null && System.currentTimeMillis() - onceAt < 120000) m = once;
+        once = null;
+        if ("telegram".equals(m) && tg == null)   // no Telegram on the phone: its page in Play
+            return new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=org.telegram.messenger"));
         if ("business".equals(m) && b) return i.setPackage(BUSINESS);
         if ("personal".equals(m) && p) return i.setPackage(PERSONAL);
         if ("telegram".equals(m) && tg != null) return toTelegram(i, tg);
