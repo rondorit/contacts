@@ -8,6 +8,7 @@
  *   hub()                       [{kind: "ticket"|"task"|"meeting"|"loan"|"maint", id, title, when, sub}] due items elsewhere in the app
  *   open(item)                  open a hub item
  *   myPlaces()                  optional: fixed places [{name, address, lat, lng}]
+ *   links(kind), openLink(l)   optional: open tickets ("ticket") / tasks ("task") to link [{lid?, cid?, title, client}]; open a linked one
  *   share(text), openUrl(url)  optional: the phone's share sheet / open a link outside (else navigator.share / window.open)
  *   findPlace(q, cb)            optional: a place by name / kind near me ("סופר", "שופרסל רעננה") -> cb({name, address, lat, lng} | null)
  *   listen(cb), when(text)      optional: voice + date parsing; CAL.jewish is used when there is no when()
@@ -116,6 +117,7 @@
         + (t ? (isLate ? '<span class="pm-late">⏰ ' + fmt(t) + "</span>" : "⏰ " + fmt(t)) : "")
         + (r.snooze ? " · 💤" : "") + (r.repeat ? " · 🔁 " + repName(r.repeat) : "") + (r.place && r.place.name ? " · 📍 " + esc(r.place.name) : "")
         + (r.client ? " · 👤 " + esc(r.client) : "")
+        + (r.link && r.link.title ? " · 🔗 " + esc(r.link.title) : "")
         + (sentView ? " · 👤 " + esc(r.forName || "") : r.by && r.by !== S.meId ? " · " + tr("מ") + esc(r.byName || "") : "") + "</div></div></div></div>";
     };
     h += open.map(row).join("");
@@ -179,6 +181,26 @@
   var PLACE_BTNS = '<button class="pm-btn" data-pl="see" style="padding:5px 9px;font-size:13px">🗺️ ' + "%SEE%" + '</button><button class="pm-btn" data-pl="share" style="padding:5px 9px;font-size:13px">📤 ' + "%SHARE%" + "</button>";
   function placeBtns() { return PLACE_BTNS.replace("%SEE%", tr("ראה מיקום")).replace("%SHARE%", tr("שתף מיקום")); }
 
+  /** Choose a ticket / task to link (search by number, subject or client). */
+  function pickLink(kind, cb) {
+    var all = []; try { all = S.links(kind) || []; } catch (x) { }
+    var ov = sheet("<h3>" + (kind === "task" ? "✅ " + tr("שיוך למשימה") : "🎫 " + tr("שיוך לקריאה")) + '</h3><input id="lq" placeholder="🔍 ' + tr("חיפוש") + '"><div class="pm-list" id="ll" style="max-height:55vh;overflow:auto"></div><div class="pm-acts"><button class="pm-btn" data-c="1">' + tr("ביטול") + "</button></div>");
+    var shown = [];
+    var draw = function () {
+      var q = $("#lq", ov).value.trim().toLowerCase();
+      shown = all.filter(function (x) { return !q || (x.title + " " + (x.client || "")).toLowerCase().indexOf(q) >= 0; }).slice(0, 150);
+      $("#ll", ov).innerHTML = shown.length ? shown.map(function (x, i) { return '<div class="r" data-i="' + i + '"><div class="n"><b>' + esc(x.title) + '</b><div class="pm-sub">' + esc(x.client || "") + "</div></div></div>"; }).join("")
+        : '<div class="pm-empty">' + tr("אין פתוחות") + "</div>";
+    };
+    $("#lq", ov).oninput = draw;
+    draw();
+    ov.onclick = function (e) {
+      if (e.target === ov || e.target.closest("[data-c]")) { close(ov); return; }
+      var it = e.target.closest("[data-i]");
+      if (it) { var x = shown[+it.dataset.i]; close(ov); cb({ kind: kind, lid: x.lid || "", cid: x.cid || "", title: x.title, client: x.client || "" }); }
+    };
+  }
+
   function byId(id) { for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i]; return null; }
 
   function actions(r) {
@@ -187,6 +209,7 @@
       + (r.place && r.place.name ? " · 📍 " + esc(r.place.name) + (r.place.address ? '<br><span style="opacity:.8">' + esc(r.place.address) + "</span>" : "") : "")
       + (r.client ? "<br>👤 " + esc(r.client) + (r.phone ? ' · <a href="tel:' + esc(String(r.phone).replace(/[^\d+]/g, "")) + '">📞 ' + esc(r.phone) + "</a>" : "") : "")
       + (r.notes ? "<br>" + esc(r.notes) : "") + "</div>"
+      + (r.link && r.link.title ? '<div class="pm-bar" style="margin:8px 0 0"><button class="pm-btn" data-lk="1">' + (r.link.kind === "task" ? "✅ " : "🎫 ") + esc(r.link.title) + " ›</button></div>" : "")
       + (r.place && (r.place.lat || r.place.address) ? '<div class="pm-bar" style="margin:8px 0 0;flex-wrap:wrap">' + placeBtns() + "</div>" : "")
       + (r.act && r.phone ? '<div class="pm-bar" style="margin:8px 0 0;flex-wrap:wrap">' + (r.act === "call" ? '<button class="pm-btn pri" data-go="call">📞 ' + tr("התקשר ל-") + esc(r.client || r.phone) + "</button>"
         : '<button class="pm-btn pri" data-go="wa">💬 ' + tr("שלח וואטסאפ ל-") + esc(r.client || r.phone) + "</button>") + "</div>"
@@ -196,6 +219,7 @@
       + '<button class="pm-btn" data-x="edit">✏️</button><button class="pm-btn dang" data-x="del">🗑</button><button class="pm-btn" data-x="c">' + tr("סגור") + "</button></div>";
     var ov = sheet(h);
     ov.onclick = function (e) {
+      if (e.target.closest("[data-lk]")) { if (S.openLink) S.openLink(r.link); return; }
       var pb = e.target.closest("[data-pl]");
       if (pb) { if (pb.dataset.pl === "see") seePlace(r.place); else sharePlace(r.place, "🔔 " + r.text); return; }
       var gb = e.target.closest("[data-go]");
@@ -226,13 +250,15 @@
       r = { id: uid(), text: pre.text || "", notes: "", when: w, heb: pre.heb || "", repeat: "",
         place: pre.place ? { name: pre.place.name, address: pre.place.address || "", lat: pre.place.lat, lng: pre.place.lng, r: 200 } : null, done: false, by: S.meId || "", byName: S.me || "", for: S.meId || "", forName: S.me || "", created: Date.now(),
         client: pre.client && pre.client.name ? pre.client.name : "", phone: pre.client && pre.client.phone ? pre.client.phone : "",
-        act: pre.act || "", msg: pre.msg || "" };
+        act: pre.act || "", msg: pre.msg || "", link: pre.link || null };
     }
     var d = r.when ? new Date(r.when) : null;
     var us = []; try { us = S.users ? S.users() || [] : []; } catch (e) { }
     var mp = []; try { mp = S.myPlaces ? S.myPlaces() || [] : []; } catch (e) { }
     var h = "<h3>" + (isNew ? "＋ " + tr("תזכורת חדשה") : "✏️ " + tr("עריכת תזכורת")) + "</h3>"
       + "<label>" + tr("להזכיר…") + '</label><input id="rt" value="' + esc(r.text) + '" placeholder="' + tr("למשל: להחליף טונר במשרד") + '">'
+      + (S.links ? "<label>🔗 " + tr("שיוך לקריאה / משימה") + '</label><div class="pm-bar" style="margin:0;flex-wrap:wrap"><span id="rl" class="pm-sub" style="flex:1"></span>'
+        + '<button class="pm-btn" data-lnk="ticket">🎫 ' + tr("קריאה") + '</button><button class="pm-btn" data-lnk="task">✅ ' + tr("משימה") + '</button><button class="pm-btn" data-lnk="x" id="rlx">✕</button></div>' : "")
       + "<label>👤 " + tr("לקוח") + '</label><input id="rc" value="' + esc(r.client || "") + '" placeholder="' + tr("— ללא —") + '">'
       + '<div class="pm-two"><div><label>' + tr("בזמן התזכורת") + '</label><select id="ra"><option value="">' + tr("רק להזכיר") + '</option><option value="call"' + (r.act === "call" ? " selected" : "") + ">📞 " + tr("להתקשר") + '</option><option value="wa"' + (r.act === "wa" ? " selected" : "") + ">💬 " + tr("לשלוח וואטסאפ") + "</option></select></div>"
       + "<div><label>📞 " + tr("טלפון") + '</label><input id="rph" type="tel" value="' + esc(r.phone || "") + '"></div></div>'
@@ -271,6 +297,13 @@
       });
     };
     drawPlaces(r.place ? r.place.name : "");
+    var link = r.link || null;
+    var drawLink = function () {
+      if (!$("#rl", ov)) return;
+      $("#rl", ov).textContent = link ? (link.kind === "task" ? "✅ " : "🎫 ") + link.title : tr("— ללא —");
+      $("#rlx", ov).style.display = link ? "" : "none";
+    };
+    drawLink();
     $("#ra", ov).onchange = function () { $("#rmw", ov).style.display = this.value === "wa" ? "" : "none"; if (this.value === "wa" && !$("#rm", ov).value) $("#rm", ov).value = $("#rt", ov).value; };
     if ($("#rp", ov)) $("#rp", ov).onchange = function () {
       if (this.value === "find") { var q = prompt(tr("איזה מקום? (שם או סוג – למשל \"סופר\", \"שופרסל רעננה\")"), ""); if (q && q.trim()) find(q.trim()); else drawPlaces(r.place ? r.place.name : ""); return; }
@@ -285,6 +318,16 @@
     };
     ov.onclick = function (e) {
       if (e.target === ov || e.target.closest("[data-c]")) { close(ov); return; }
+      var lb = e.target.closest("[data-lnk]");
+      if (lb) {
+        if (lb.dataset.lnk === "x") { link = null; drawLink(); return; }
+        pickLink(lb.dataset.lnk, function (l) {
+          link = l; drawLink();
+          // the client of the ticket / task, when the reminder has none
+          if (l.client && !$("#rc", ov).value.trim()) $("#rc", ov).value = l.client;
+        });
+        return;
+      }
       var pb = e.target.closest("[data-pl]");
       if (pb) { var cp = curPlace(); if (cp) { if (pb.dataset.pl === "see") seePlace(cp); else sharePlace(cp, $("#rt", ov).value.trim() ? "🔔 " + $("#rt", ov).value.trim() : ""); } return; }
       var q = e.target.closest("[data-q]");
@@ -305,6 +348,7 @@
       r.client = cv;
       r.phone = $("#rph", ov).value.trim();
       r.act = $("#ra", ov).value; r.msg = $("#rm", ov).value.trim();
+      r.link = link;
       if (r.act && !r.phone) { alert(tr("להתקשר / לשלוח וואטסאפ – צריך מספר טלפון")); $("#rph", ov).focus(); return; }
       if (!r.heb && window.CAL && CAL.jewish) { var jh = CAL.jewish(t); if (jh) r.heb = jh.label; }
       var dv = $("#rd", ov).value;
@@ -457,6 +501,8 @@
     detach: function () { root = null; },
     newReminder: function (pre) { edit(null, pre); },
     voice: function () { if (S.listen) voice(); },
+    /** A new reminder for a ticket / task (from its screen): {text, link, client, phone}. */
+    newFor: function (pre) { edit(null, { text: pre.text || "", link: pre.link || null, client: pre.client ? { name: pre.client, phone: pre.phone || "" } : null }); },
     next: next,
     back: function () { var o = document.querySelectorAll(".pm-ov"); if (o.length) { close(o[o.length - 1]); return true; } return false; }
   };

@@ -516,6 +516,19 @@ public class TasksActivity extends Activity {
         }
         if (cur != null) lines.add(cur.toString());
         java.util.List<java.io.File> files = TaskFiles.list(this, "k" + t.id);
+        // reminders linked to this task
+        java.util.List<org.json.JSONObject> rems = new java.util.ArrayList<>();
+        try {
+            org.json.JSONArray ra = Reminders.all(this);
+            for (int i = 0; i < ra.length(); i++) {
+                org.json.JSONObject r = ra.getJSONObject(i), l = r.optJSONObject("link");
+                if (!r.optBoolean("deleted") && l != null && "task".equals(l.optString("kind")) && String.valueOf(t.id).equals(l.optString("lid"))) rems.add(r);
+            }
+        } catch (Exception ignored) { }
+        for (org.json.JSONObject r : rems) {
+            long at = r.optLong("snooze") > 0 ? r.optLong("snooze") : r.optLong("when");
+            lines.add("\u23F0 " + r.optString("text") + (at > 0 ? "  \u00B7 " + TicketDb.fmt(at) : "") + (r.optBoolean("done") ? "  \u2713" : ""));
+        }
         if (lines.isEmpty() && files.isEmpty()) return;
         lay.addView(Ui.text(this, "\uD83D\uDCDC " + T.t("\u05D4\u05D9\u05E1\u05D8\u05D5\u05E8\u05D9\u05D4") + " (" + (lines.size() + files.size()) + ")", 13, Ui.MUTED, true));
         LinearLayout box = new LinearLayout(this);
@@ -1210,7 +1223,8 @@ public class TasksActivity extends Activity {
                 "\u2753 " + T.t("\u05E9\u05D0\u05DC\u05D4 \u05DC\u05D0\u05D9\u05E9 \u05E7\u05E9\u05E8 \u05E0\u05D5\u05E1\u05E3 (\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4)"),
                 "\uD83D\uDCCD " + T.t("\u05D1\u05E7\u05E9 \u05DE\u05D9\u05E7\u05D5\u05DD \u05DE\u05D0\u05D9\u05E9 \u05D4\u05E7\u05E9\u05E8 (\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4)"),
                 "\uD83D\uDD0D " + T.t("\u05D0\u05D9\u05E9 \u05DE\u05E7\u05E6\u05D5\u05E2 / \u05E8\u05DB\u05E9"),
-                "\uD83D\uDCC5 " + T.t("\u05E7\u05D1\u05E2 \u05E4\u05D2\u05D9\u05E9\u05D4")};
+                "\uD83D\uDCC5 " + T.t("\u05E7\u05D1\u05E2 \u05E4\u05D2\u05D9\u05E9\u05D4"),
+                "\u23F0 " + T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05DC\u05DE\u05E9\u05D9\u05DE\u05D4")};
         new AlertDialog.Builder(this).setItems(opts, (d, w) -> {
             if (w == 0) {
                 Tasks.setDone(this, t.id, !t.isDone());
@@ -1244,6 +1258,8 @@ public class TasksActivity extends Activity {
                 t.stage = t.stage == 1 ? 0 : 1;
                 Tasks.save(this, t);
                 refresh();
+            } else if (w == 17) {
+                RemindersActivity.newFor(this, "task", t.id, Sync.cloudDoc("k", t.id), t.title, t.client, t.phone);
             } else if (w == 16) {
                 MeetingsActivity.newFor(this, "task", "", String.valueOf(t.id), Sync.cloudDoc("k", t.id), t.title, t.client);
             } else if (w == 15) {

@@ -669,6 +669,7 @@ public class TicketActivity extends Activity {
                 {"\uD83D\uDCF7 " + T.t("\u05EA\u05DE\u05D5\u05E0\u05D5\u05EA"), 0},
                 {"\u23F1\uFE0F " + T.t("\u05E9\u05E2\u05D5\u05EA \u05D5\u05D7\u05D5\u05DE\u05E8\u05D9\u05DD"), 1},
                 {"\u270D\uFE0F " + T.t("\u05E1\u05D9\u05D5\u05DD \u05D5\u05D3\u05D5\u05D7 \u05E2\u05D1\u05D5\u05D3\u05D4"), 2},
+                {"\u23F0 " + T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA"), -3},
                 {"\uD83D\uDCB0 " + T.t("\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8"), -2},
                 {"\uD83D\uDC65 " + T.t("\u05D0\u05E0\u05E9\u05D9 \u05E7\u05E9\u05E8"), 3},
                 {"\u2699\uFE0F " + T.t("\u05E4\u05E2\u05D5\u05DC\u05D5\u05EA"), -1}};
@@ -682,6 +683,12 @@ public class TicketActivity extends Activity {
             g.setStroke(dp(1), Theme.HAIRLINE);
             c.setBackground(g);
             c.setOnClickListener(v -> {
+                if (k == -3) {   // a reminder linked to this ticket
+                    readForm();
+                    if (!persist()) return;
+                    RemindersActivity.newFor(this, "ticket", t.id, Sync.cloudDoc("t", t.id), "#" + t.id + " " + t.title, t.clientName, t.clientPhone);
+                    return;
+                }
                 if (k == -2) {   // a quote only when asked for
                     readForm();
                     if (!persist()) return;

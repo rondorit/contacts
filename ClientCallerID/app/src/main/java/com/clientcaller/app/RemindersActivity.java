@@ -42,12 +42,23 @@ public class RemindersActivity extends Activity {
                 + "<script src=\"projects.js\"></script><script src=\"calendar.js\"></script><script src=\"reminders.js\"></script><script>"
                 + "REM.init({save:function(r){App.save(JSON.stringify(r))},remove:function(id){App.remove(id)},meId:App.meId(),me:App.me(),"
                 + "users:function(){return JSON.parse(App.users())},hub:function(){return JSON.parse(App.hub())},open:function(x){App.open(x.kind,String(x.id))},"
-                + "myPlaces:function(){return JSON.parse(App.myPlaces())},findPlace:function(q,cb){window.__fp=cb;App.findPlace(q)},share:function(t){App.share(t)},openUrl:function(u){App.openUrl(u)},client:function(t){return JSON.parse(App.client(t))},dfltClient:function(){return JSON.parse(App.dflt())},listen:function(cb){window.__vo=cb;App.listen()},when:function(t){return JSON.parse(App.when(t))},"
+                + "myPlaces:function(){return JSON.parse(App.myPlaces())},findPlace:function(q,cb){window.__fp=cb;App.findPlace(q)},share:function(t){App.share(t)},openUrl:function(u){App.openUrl(u)},links:function(k){return JSON.parse(App.links(k))},openLink:function(l){App.openLink(JSON.stringify(l))},client:function(t){return JSON.parse(App.client(t))},dfltClient:function(){return JSON.parse(App.dflt())},listen:function(cb){window.__vo=cb;App.listen()},when:function(t){return JSON.parse(App.when(t))},"
                 + "tr:function(s){return App.t(s)},back:function(){App.close()}});"
                 + "REM.setReminders(JSON.parse(App.all()));REM.render(document.getElementById('m'));"
                 + (getIntent().getBooleanExtra("voice", false) ? "setTimeout(function(){REM.voice()},300);" : "")
+                + (getIntent().hasExtra("rem_new") ? "setTimeout(function(){REM.newFor(" + getIntent().getStringExtra("rem_new") + ")},300);" : "")
                 + "</script></body></html>";
         web.loadDataWithBaseURL("file:///android_asset/", html, "text/html", "utf-8", null);
+    }
+
+    /** A new reminder linked to a ticket ("ticket") / task ("task"), opened from its screen. */
+    static void newFor(android.app.Activity a, String kind, long lid, String cid, String title, String client, String phone) {
+        try {
+            org.json.JSONObject l = new org.json.JSONObject().put("kind", kind).put("lid", String.valueOf(lid)).put("cid", cid == null ? "" : cid)
+                    .put("title", title).put("client", client == null ? "" : client);
+            org.json.JSONObject pre = new org.json.JSONObject().put("text", "").put("link", l).put("client", client == null ? "" : client).put("phone", phone == null ? "" : phone);
+            a.startActivity(new Intent(a, RemindersActivity.class).putExtra("rem_new", pre.toString()));
+        } catch (Exception ignored) { }
     }
 
     private static String css(int c) { return String.format("#%06X", c & 0xFFFFFF); }
@@ -79,7 +90,7 @@ public class RemindersActivity extends Activity {
         @JavascriptInterface public String all() { return Reminders.all(RemindersActivity.this).toString(); }
         @JavascriptInterface public void save(String json) {
             Reminders.save(RemindersActivity.this, json);
-            // a "call …" reminder: allow the call to start from the notification with one tap
+            // a "call ..." reminder: allow the call to start from the notification with one tap
             if (json.contains("\"act\":\"call\"") && checkSelfPermission(android.Manifest.permission.CALL_PHONE) != android.content.pm.PackageManager.PERMISSION_GRANTED)
                 runOnUiThread(() -> requestPermissions(new String[]{android.Manifest.permission.CALL_PHONE}, 77));
         }
@@ -87,6 +98,35 @@ public class RemindersActivity extends Activity {
         @JavascriptInterface public String t(String s) { return T.t(s); }
         @JavascriptInterface public String me() { return Cloud.user() == null ? "" : Sync.myName(); }
         @JavascriptInterface public String meId() { return Cloud.user() == null ? "" : Cloud.user().getUid(); }
+        /** Open tickets / tasks to link a reminder to. */
+        @JavascriptInterface public String links(String kind) {
+            org.json.JSONArray a = new org.json.JSONArray();
+            try {
+                if ("ticket".equals(kind)) {
+                    for (TicketDb.Ticket k : TicketDb.get(RemindersActivity.this).all())
+                        if (k.isOpen()) a.put(new org.json.JSONObject().put("lid", String.valueOf(k.id)).put("cid", Sync.cloudDoc("t", k.id)).put("title", "#" + k.id + " " + k.title).put("client", k.clientName));
+                } else {
+                    for (Tasks.Task k : Tasks.all(RemindersActivity.this))
+                        if (!k.isDone()) a.put(new org.json.JSONObject().put("lid", String.valueOf(k.id)).put("cid", Sync.cloudDoc("k", k.id)).put("title", k.title).put("client", k.client));
+                }
+            } catch (Exception ignored) { }
+            return a.toString();
+        }
+
+        @JavascriptInterface public void openLink(String json) {
+            try {
+                org.json.JSONObject l = new org.json.JSONObject(json);
+                long lid = 0;
+                try { lid = Long.parseLong(l.optString("lid")); } catch (Exception ignored) { }
+                if ("ticket".equals(l.optString("kind"))) {
+                    if (lid <= 0 && !l.optString("cid").isEmpty()) lid = Sync.localTicket(l.optString("cid"));
+                    if (lid > 0 && TicketDb.get(RemindersActivity.this).load(lid) != null)
+                        startActivity(new Intent(RemindersActivity.this, TicketActivity.class).putExtra(TicketActivity.EXTRA_TICKET, lid));
+                } else if (lid > 0 && Tasks.load(RemindersActivity.this, lid) != null)
+                    startActivity(new Intent(RemindersActivity.this, TasksActivity.class).putExtra(Tasks.EXTRA_ID, lid));
+            } catch (Exception ignored) { }
+        }
+
         @JavascriptInterface public void share(String text) { runOnUiThread(() -> WebLinks.share(RemindersActivity.this, text)); }
         @JavascriptInterface public void openUrl(String url) { runOnUiThread(() -> WebLinks.open(RemindersActivity.this, url)); }
         @JavascriptInterface public void close() { runOnUiThread(RemindersActivity.this::finish); }

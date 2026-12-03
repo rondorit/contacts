@@ -195,11 +195,22 @@ final class Reminders {
             nm.createNotificationChannel(new NotificationChannel("reminders", T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA"), NotificationManager.IMPORTANCE_HIGH));
             int n = nid(id), flags = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
             Intent open = new Intent(c, RemindersActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            // linked to a ticket / task: the notification opens it
+            JSONObject lk = r.optJSONObject("link");
+            long llid = 0;
+            if (lk != null) try { llid = Long.parseLong(lk.optString("lid")); } catch (Exception ignored) { }
+            if (lk != null && "ticket".equals(lk.optString("kind"))) {
+                if (llid <= 0 && !lk.optString("cid").isEmpty()) llid = Sync.localTicket(lk.optString("cid"));
+                if (llid > 0 && TicketDb.get(c).load(llid) != null)
+                    open = new Intent(c, TicketActivity.class).putExtra(TicketActivity.EXTRA_TICKET, llid).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            } else if (lk != null && "task".equals(lk.optString("kind")) && llid > 0 && Tasks.load(c, llid) != null)
+                open = new Intent(c, TasksActivity.class).putExtra(Tasks.EXTRA_ID, llid).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             String who = r.optString("client");
             if (!who.isEmpty() && !r.optString("phone").isEmpty()) who += " \u00B7 " + r.optString("phone");
             String act = r.optString("act"), ph = r.optString("phone");
             boolean doIt = ("call".equals(act) || "wa".equals(act)) && !ph.isEmpty();
-            String sub = (head == null ? "" : head + "\n") + (who.isEmpty() ? "" : "\uD83D\uDC64 " + who + "\n")
+            String sub = (head == null ? "" : head + "\n") + (lk != null && !lk.optString("title").isEmpty() ? "\uD83D\uDD17 " + lk.optString("title") + "\n" : "")
+                    + (who.isEmpty() ? "" : "\uD83D\uDC64 " + who + "\n")
                     + (doIt && "wa".equals(act) && !r.optString("msg").isEmpty() ? "\uD83D\uDCAC \"" + r.optString("msg") + "\"\n" : "") + r.optString("notes");
             Notification.Builder b = new Notification.Builder(c, "reminders")
                     .setSmallIcon(android.R.drawable.ic_popup_reminder)
