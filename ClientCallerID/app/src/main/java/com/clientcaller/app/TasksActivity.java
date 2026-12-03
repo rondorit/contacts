@@ -92,6 +92,8 @@ public class TasksActivity extends Activity {
         if (id > 0) {
             Tasks.Task t = Tasks.load(this, id);
             if (t != null) edit(t);
+        } else if ("android.service.quicksettings.action.QS_TILE_PREFERENCES".equals(getIntent().getAction())) {
+            voice(); // long press on the "new task" tile
         } else if (getIntent().getBooleanExtra("new", false)) {
             Tasks.Task t = new Tasks.Task();
             t.client = str(getIntent().getStringExtra(TicketActivity.EXTRA_NAME));
@@ -521,40 +523,28 @@ public class TasksActivity extends Activity {
 
     // ------------------------------------------------------------------ voice
 
-    private static final int REQ_VOICE = 95;
-
     private void voice() {
-        Intent i = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "he-IL")
-                .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "\u05DC\u05DE\u05E9\u05DC: \u05DC\u05D4\u05EA\u05E7\u05E9\u05E8 \u05DC\u05E1\u05E4\u05E7 \u05DE\u05D7\u05E8 \u05D1\u05E2\u05E9\u05E8");
-        try {
-            startActivityForResult(i, REQ_VOICE);
-        } catch (Exception e) {
-            android.widget.Toast.makeText(this, "\u05D6\u05D9\u05D4\u05D5\u05D9 \u05D3\u05D9\u05D1\u05D5\u05E8 \u05DC\u05D0 \u05D6\u05DE\u05D9\u05DF \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF", android.widget.Toast.LENGTH_LONG).show();
-        }
+        Voice.listen(this, "\u05DC\u05DE\u05E9\u05DC: \u05DC\u05D4\u05EA\u05E7\u05E9\u05E8 \u05DC\u05E1\u05E4\u05E7 \u05DE\u05D7\u05E8 \u05D1\u05E2\u05E9\u05E8", text -> {
+            Tasks.Task t = new Tasks.Task();
+            t.list = listFilter;
+            HebrewWhen.Parsed p = HebrewWhen.parse(text);
+            t.title = p.rest;
+            t.dueAt = p.when;
+            edit(t);
+        });
     }
 
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
-        if (req == REQ_VOICE && res == RESULT_OK && data != null) {
-            java.util.ArrayList<String> r = data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
-            if (r == null || r.isEmpty()) return;
-            Tasks.Task t = new Tasks.Task();
-            t.list = listFilter;
-            HebrewWhen.Parsed p = HebrewWhen.parse(r.get(0));
-            t.title = p.rest;
-            t.dueAt = p.when;
-            edit(t);
-            return;
-        }
+        if (Voice.onResult(this, req, res, data)) return;
         if (Media.onResult(this, req, res, data)) refresh();
     }
 
     @Override
     public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
         super.onRequestPermissionsResult(req, perms, res);
+        if (Voice.onPermission(this, req, res)) return;
         if (req == Geo.REQ_FINE) {
             android.widget.Toast.makeText(this, Geo.fineGranted(this) ? "\u05D4\u05D4\u05E8\u05E9\u05D0\u05D4 \u05D0\u05D5\u05E9\u05E8\u05D4 \u2013 \u05D1\u05D7\u05E8 \u05E9\u05D5\u05D1 \u05DE\u05E7\u05D5\u05DD" : "\u05D1\u05DC\u05D9 \u05D4\u05E8\u05E9\u05D0\u05EA \u05DE\u05D9\u05E7\u05D5\u05DD \u05D0\u05D9\u05DF \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05DC\u05E4\u05D9 \u05DE\u05E7\u05D5\u05DD",
                     android.widget.Toast.LENGTH_LONG).show();
