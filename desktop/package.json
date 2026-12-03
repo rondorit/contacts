@@ -1,0 +1,34 @@
+{
+  "name": "on-it-desktop",
+  "productName": "On IT",
+  "version": "1.0.0",
+  "description": "On IT – the team app on the PC (tickets, tasks, projects, calendar, reminders, clients)",
+  "author": "Ron Solomon",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis --publish never"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "il.org.kmetzer.onit",
+    "productName": "On IT",
+    "artifactName": "OnIT-Setup-${version}.${ext}",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["main.js", "offline.html", "build/icon.png"],
+    "win": { "target": "nsis", "icon": "build/icon.ico" },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "On IT",
+      "installerLanguages": ["he_IL", "en_US"],
+      "language": "1037"
+    }
+  }
+}

@@ -1,0 +1,36 @@
+name: Build Windows app
+on:
+  push:
+    paths:
+      - 'desktop/**'
+      - '.github/workflows/build-desktop.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Build installer
+        run: |
+          npm install --no-audit --no-fund
+          npm run dist
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          EXE=$(ls dist/*.exe | head -1)
+          cp "$EXE" OnIT-Setup.exe
+          gh release delete desktop --yes --cleanup-tag || true
+          gh release create desktop OnIT-Setup.exe --target "${{ github.sha }}" --title "On IT for Windows" --prerelease \
+            --notes "Download OnIT-Setup.exe and run it. Windows may show 'Windows protected your PC' (the installer is not code-signed): More info → Run anyway. Sign in with the same Google account as the team cloud."
