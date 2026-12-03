@@ -119,13 +119,7 @@ public class TicketActivity extends Activity {
         LinearLayout clRow = row(box);
         rowButton(clRow, "\uD83D\uDCCB " + T.t("\u05D1\u05D7\u05E8 \u05DE\u05D4\u05E8\u05E9\u05D9\u05DE\u05D4"), v -> pickClient());
         rowButton(clRow, "\u270F\uFE0F " + T.t("\u05DB\u05E8\u05D8\u05D9\u05E1 \u05D4\u05DC\u05E7\u05D5\u05D7"), v -> openClientForEdit());
-        LinearLayout clRow2 = row(box);
-        rowButton(clRow2, "\uD83D\uDCAC " + T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC\u05DC\u05E7\u05D5\u05D7"), v -> waClient());
-        rowButton(clRow2, "\uD83D\uDCDE " + T.t("\u05D4\u05EA\u05E7\u05E9\u05E8"), v -> {
-            String ph = ePhone.getText().toString().trim();
-            if (ph.isEmpty()) { toast(T.t("\u05D0\u05D9\u05DF \u05DE\u05E1\u05E4\u05E8 \u05D8\u05DC\u05E4\u05D5\u05DF")); return; }
-            open(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + ph)));
-        });
+
         okButton(box, 0);
         final int stDesc = box.getChildCount();
         descBox(box);
@@ -641,6 +635,21 @@ public class TicketActivity extends Activity {
             sm.setOnClickListener(tg);
             card.addView(h);
             card.addView(sm);
+            if (i == 0) {
+                LinearLayout qa = new LinearLayout(this);
+                qa.setPadding(0, dp(2), 0, dp(6));
+                TextView wa = quick("\uD83D\uDCAC " + T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC\u05DC\u05E7\u05D5\u05D7"), v -> waClient());
+                TextView cl = quick("\uD83D\uDCDE " + T.t("\u05D4\u05EA\u05E7\u05E9\u05E8"), v -> {
+                    String ph = ePhone.getText().toString().trim();
+                    if (ph.isEmpty()) { toast(T.t("\u05D0\u05D9\u05DF \u05DE\u05E1\u05E4\u05E8 \u05D8\u05DC\u05E4\u05D5\u05DF")); return; }
+                    open(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + ph)));
+                });
+                LinearLayout.LayoutParams ql = new LinearLayout.LayoutParams(0, -2, 1f);
+                ql.setMarginEnd(dp(8));
+                qa.addView(wa, ql);
+                qa.addView(cl, new LinearLayout.LayoutParams(0, -2, 1f));
+                card.addView(qa);
+            }
             card.addView(body);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
             lp.topMargin = dp(10);
@@ -655,6 +664,19 @@ public class TicketActivity extends Activity {
         if (t.id == 0) first = eClient.getText().toString().trim().isEmpty() ? 0 : (eDesc.getText().toString().trim().isEmpty() && eTitle.getText().toString().trim().isEmpty()) ? 1 : -1;
         for (int k = 0; k < 5; k++) openStep(k, k == first);
         if (t.id == 0 && first < 0) openStep(1, true);
+    }
+
+    private TextView quick(String text, View.OnClickListener l) {
+        TextView b = Ui.text(this, text, 14, Theme.MINT, true);
+        b.setGravity(android.view.Gravity.CENTER);
+        b.setPadding(dp(8), dp(9), dp(8), dp(9));
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+        g.setColor(0x1A3FB68B);
+        g.setCornerRadius(dp(10));
+        g.setStroke(dp(1), 0x553FB68B);
+        b.setBackground(g);
+        b.setOnClickListener(l);
+        return b;
     }
 
     /** Moves box's children [from, to) into a new vertical container placed where they were. */
@@ -673,10 +695,10 @@ public class TicketActivity extends Activity {
     private void jumpChips(LinearLayout jumps) {
         jumps.removeAllViews();
         Object[][] js = {
+                {"\uD83D\uDCAC " + T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC\u05DC\u05E7\u05D5\u05D7"), -4},
                 {"\uD83D\uDCF7 " + T.t("\u05EA\u05DE\u05D5\u05E0\u05D5\u05EA"), 0},
                 {"\u23F1\uFE0F " + T.t("\u05E9\u05E2\u05D5\u05EA \u05D5\u05D7\u05D5\u05DE\u05E8\u05D9\u05DD"), 1},
                 {"\u270D\uFE0F " + T.t("\u05E1\u05D9\u05D5\u05DD \u05D5\u05D3\u05D5\u05D7 \u05E2\u05D1\u05D5\u05D3\u05D4"), 2},
-                {"\uD83D\uDCAC " + T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC\u05DC\u05E7\u05D5\u05D7"), -4},
                 {"\u23F0 " + T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA"), -3},
                 {"\uD83D\uDCB0 " + T.t("\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8"), -2},
                 {"\uD83D\uDC65 " + T.t("\u05D0\u05E0\u05E9\u05D9 \u05E7\u05E9\u05E8"), 3},
