@@ -181,6 +181,42 @@
   var PLACE_BTNS = '<button class="pm-btn" data-pl="see" style="padding:5px 9px;font-size:13px">🗺️ ' + "%SEE%" + '</button><button class="pm-btn" data-pl="share" style="padding:5px 9px;font-size:13px">📤 ' + "%SHARE%" + "</button>";
   function placeBtns() { return PLACE_BTNS.replace("%SEE%", tr("ראה מיקום")).replace("%SHARE%", tr("שתף מיקום")); }
 
+  /** A ticket / task named in the spoken text -> {link, rest}. */
+  function voiceLink(text, client) {
+    if (!S.links) return null;
+    var T0 = String(text), m, all;
+    var mk = function (kind, x) { return { kind: kind, lid: x.lid || "", cid: x.cid || "", title: x.title, client: x.client || "" }; };
+    var cut = function (re) { return T0.replace(re, " ").replace(/\s+/g, " ").trim(); };
+    // a ticket by its number
+    var reT = /(?:^|\s)(?:ל|של |עבור |ב)?(?:ה)?(?:קריאה|קריאת שירות|ticket)\s*(?:מספר|מס'|no\.?|#)?\s*#?(\d{1,6})(?=\s|$|[.,])/i;
+    if ((m = reT.exec(T0))) {
+      try { all = S.links("ticket") || []; } catch (x) { all = []; }
+      var n = m[1];
+      var hit = all.filter(function (x) { return String(x.lid) === n || new RegExp("^#" + n + "\\b").test(x.title); })[0];
+      if (hit) return { link: mk("ticket", hit), rest: cut(reT) };
+    }
+    // "הקריאה של משה" / "לגבי הקריאה" with a known client -> his latest open ticket
+    if (/(?:^|\s)(?:ל|של |לגבי |בקשר ל|עבור )?(?:ה)?קריאה(?:\s+של\s+\S+)?(?=\s|$)/.test(T0) && client) {
+      try { all = S.links("ticket") || []; } catch (x) { all = []; }
+      var mine = all.filter(function (x) { return String(x.client || "").trim().toLowerCase() === client.trim().toLowerCase(); });
+      if (mine.length) return { link: mk("ticket", mine[mine.length - 1]), rest: T0 };
+    }
+    // a task by its subject: "למשימה להחליף טונר" / "של המשימה …"
+    var reK = /(?:^|\s)(?:ל|של |עבור |לגבי |ב)?(?:ה)?משימה\s+(.{3,60})$/;
+    if ((m = reK.exec(T0))) {
+      try { all = S.links("task") || []; } catch (x) { all = []; }
+      var words = m[1].toLowerCase().split(/\s+/).filter(function (w) { return w.length > 1; });
+      var best = null, bs = 0;
+      all.forEach(function (x) {
+        var tl = String(x.title).toLowerCase(), sc = 0;
+        words.forEach(function (w) { if (tl.indexOf(w) >= 0 || tl.indexOf(w.replace(/^[להבמו]/, "")) >= 0) sc++; });
+        if (sc > bs) { bs = sc; best = x; }
+      });
+      if (best && bs >= Math.max(1, Math.ceil(words.length / 2))) return { link: mk("task", best), rest: cut(reK).replace(/\s+(?:את|על|ב)$/, "") };
+    }
+    return null;
+  }
+
   /** Choose a ticket / task to link (search by number, subject or client). */
   function pickLink(kind, cb) {
     var all = []; try { all = S.links(kind) || []; } catch (x) { }
@@ -400,8 +436,11 @@
     if (!pl && !said) { var vp = verbPlace(rest); if (vp) said = { q: vp, rest: rest }; }
     if (said) rest = said.rest.replace(/^\s*(תזכיר(?:י)?\s+לי|להזכיר\s+לי|remind me( to)?)\s*/i, "");
     var ac = cl && cl.phone && !cl.dflt ? action(t, cl.name) : null;
+    // "…לקריאה 12", "קריאה מספר 57", "למשימה להחליף טונר", "לגבי הקריאה של משה" -> linked
+    var vl = voiceLink(rest, cl && !cl.dflt ? cl.name : "");
+    if (vl) rest = vl.rest || rest;
     edit(null, { text: rest.charAt(0).toUpperCase() + rest.slice(1), when: when, heb: heb, place: pl ? pl.place : null, client: cl, findPlace: said ? said.q : "",
-      act: ac ? ac.act : "", msg: ac ? ac.msg : "" });
+      act: ac ? ac.act : "", msg: ac ? ac.msg : "", link: vl ? vl.link : null });
     if (rep) setTimeout(function () { var s = document.querySelector("#rr"); if (s) s.value = rep; }, 30);
   }
 
