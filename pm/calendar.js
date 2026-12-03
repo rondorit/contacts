@@ -1052,6 +1052,8 @@
     back: function () { var o = document.querySelectorAll(".pm-ov"); if (o.length) { close(o[o.length - 1]); return true; } return false; },
     typeOf: typeOf,
     jewish: jewish,
+    /** The host's functions (links / openLink are shared with the reminders). */
+    host: function () { return S; },
     placeIn: placeIn
   };
 })();
