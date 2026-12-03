@@ -119,6 +119,13 @@ public class TicketActivity extends Activity {
         LinearLayout clRow = row(box);
         rowButton(clRow, "\uD83D\uDCCB " + T.t("\u05D1\u05D7\u05E8 \u05DE\u05D4\u05E8\u05E9\u05D9\u05DE\u05D4"), v -> pickClient());
         rowButton(clRow, "\u270F\uFE0F " + T.t("\u05DB\u05E8\u05D8\u05D9\u05E1 \u05D4\u05DC\u05E7\u05D5\u05D7"), v -> openClientForEdit());
+        LinearLayout clRow2 = row(box);
+        rowButton(clRow2, "\uD83D\uDCAC " + T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC\u05DC\u05E7\u05D5\u05D7"), v -> waClient());
+        rowButton(clRow2, "\uD83D\uDCDE " + T.t("\u05D4\u05EA\u05E7\u05E9\u05E8"), v -> {
+            String ph = ePhone.getText().toString().trim();
+            if (ph.isEmpty()) { toast(T.t("\u05D0\u05D9\u05DF \u05DE\u05E1\u05E4\u05E8 \u05D8\u05DC\u05E4\u05D5\u05DF")); return; }
+            open(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + ph)));
+        });
         okButton(box, 0);
         final int stDesc = box.getChildCount();
         descBox(box);
@@ -669,6 +676,7 @@ public class TicketActivity extends Activity {
                 {"\uD83D\uDCF7 " + T.t("\u05EA\u05DE\u05D5\u05E0\u05D5\u05EA"), 0},
                 {"\u23F1\uFE0F " + T.t("\u05E9\u05E2\u05D5\u05EA \u05D5\u05D7\u05D5\u05DE\u05E8\u05D9\u05DD"), 1},
                 {"\u270D\uFE0F " + T.t("\u05E1\u05D9\u05D5\u05DD \u05D5\u05D3\u05D5\u05D7 \u05E2\u05D1\u05D5\u05D3\u05D4"), 2},
+                {"\uD83D\uDCAC " + T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC\u05DC\u05E7\u05D5\u05D7"), -4},
                 {"\u23F0 " + T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA"), -3},
                 {"\uD83D\uDCB0 " + T.t("\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8"), -2},
                 {"\uD83D\uDC65 " + T.t("\u05D0\u05E0\u05E9\u05D9 \u05E7\u05E9\u05E8"), 3},
@@ -683,6 +691,7 @@ public class TicketActivity extends Activity {
             g.setStroke(dp(1), Theme.HAIRLINE);
             c.setBackground(g);
             c.setOnClickListener(v -> {
+                if (k == -4) { waClient(); return; }
                 if (k == -3) {   // a reminder linked to this ticket
                     readForm();
                     if (!persist()) return;
@@ -1797,6 +1806,66 @@ public class TicketActivity extends Activity {
         Ask.register(this, "t:" + t.id, t.clientName, phone);
         open(WaApp.view(Uri.parse("https://wa.me/"
                 + DetailActivity.whatsAppNumber(phone) + "?text=" + Uri.encode(text))));
+    }
+
+    /** A WhatsApp message to the client: a ready line or free text; noted in the history, the reply comes back to the ticket. */
+    private void waClient() {
+        readForm();
+        final String phone = ePhone.getText().toString().trim();
+        if (phone.isEmpty()) { toast(T.t("\u05D0\u05D9\u05DF \u05DE\u05E1\u05E4\u05E8 \u05D8\u05DC\u05E4\u05D5\u05DF \u05DC\u05DC\u05E7\u05D5\u05D7 \u2013 \u05D4\u05D5\u05E1\u05E3 \u05D1\u05E9\u05DC\u05D1 1")); return; }
+        if (!persist()) return;
+        final String[] opts = {
+                "\uD83D\uDE97 " + T.t("\u05D0\u05E0\u05D9 \u05D1\u05D3\u05E8\u05DA \u05D0\u05DC\u05D9\u05DA"),
+                "\uD83D\uDCCD " + T.t("\u05D4\u05D2\u05E2\u05EA\u05D9"),
+                "\uD83D\uDD27 " + T.t("\u05D4\u05EA\u05D7\u05DC\u05EA\u05D9 \u05DC\u05D8\u05E4\u05DC \u05D1\u05EA\u05E7\u05DC\u05D4"),
+                "\u2753 " + T.t("\u05E6\u05E8\u05D9\u05DA \u05E2\u05D5\u05D3 \u05E4\u05E8\u05D8\u05D9\u05DD \u05E2\u05DC \u05D4\u05EA\u05E7\u05DC\u05D4"),
+                "\uD83D\uDCC5 " + T.t("\u05DE\u05EA\u05D9 \u05E0\u05D5\u05D7 \u05DC\u05DA \u05E9\u05D0\u05D2\u05D9\u05E2?"),
+                "\u23F3 " + T.t("\u05DE\u05DE\u05EA\u05D9\u05DF \u05DC\u05D7\u05DC\u05E7 / \u05DC\u05E1\u05E4\u05E7 \u2013 \u05D0\u05E2\u05D3\u05DB\u05DF"),
+                "\u2705 " + T.t("\u05D4\u05EA\u05E7\u05DC\u05D4 \u05D8\u05D5\u05E4\u05DC\u05D4 \u2013 \u05D4\u05DB\u05D5\u05DC \u05EA\u05E7\u05D9\u05DF \u05D0\u05E6\u05DC\u05DA?"),
+                "\u270F\uFE0F " + T.t("\u05D4\u05D5\u05D3\u05E2\u05D4 \u05D7\u05D5\u05E4\u05E9\u05D9\u05EA\u2026")};
+        new AlertDialog.Builder(this).setTitle("\uD83D\uDCAC " + T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC") + (t.clientName.isEmpty() ? phone : t.clientName))
+                .setItems(opts, (d, w) -> {
+                    String prev = T.begin(T.ofClient(this, t.clientName, phone));
+                    String body;
+                    try {
+                        switch (w) {
+                            case 0: body = T.t("\u05D0\u05E0\u05D9 \u05D1\u05D3\u05E8\u05DA \u05D0\u05DC\u05D9\u05DA, \u05D0\u05D2\u05D9\u05E2 \u05D1\u05E7\u05E8\u05D5\u05D1."); break;
+                            case 1: body = T.t("\u05D4\u05D2\u05E2\u05EA\u05D9."); break;
+                            case 2: body = T.t("\u05D4\u05EA\u05D7\u05DC\u05EA\u05D9 \u05DC\u05D8\u05E4\u05DC \u05D1\u05EA\u05E7\u05DC\u05D4, \u05D0\u05E2\u05D3\u05DB\u05DF."); break;
+                            case 3: body = T.t("\u05DB\u05D3\u05D9 \u05DC\u05D4\u05EA\u05E7\u05D3\u05DD \u05D0\u05E0\u05D9 \u05E6\u05E8\u05D9\u05DA \u05E2\u05D5\u05D3 \u05DB\u05DE\u05D4 \u05E4\u05E8\u05D8\u05D9\u05DD \u05E2\u05DC \u05D4\u05EA\u05E7\u05DC\u05D4: "); break;
+                            case 4: body = T.t("\u05DE\u05EA\u05D9 \u05E0\u05D5\u05D7 \u05DC\u05DA \u05E9\u05D0\u05D2\u05D9\u05E2?"); break;
+                            case 5: body = T.t("\u05DE\u05DE\u05EA\u05D9\u05DF \u05DC\u05D7\u05DC\u05E7 / \u05DC\u05E1\u05E4\u05E7 \u2013 \u05D0\u05E2\u05D3\u05DB\u05DF \u05D1\u05E8\u05D2\u05E2 \u05E9\u05D9\u05D4\u05D9\u05D4 \u05D7\u05D3\u05E9."); break;
+                            case 6: body = T.t("\u05D4\u05EA\u05E7\u05DC\u05D4 \u05D8\u05D5\u05E4\u05DC\u05D4. \u05D0\u05E9\u05DE\u05D7 \u05DC\u05E9\u05DE\u05D5\u05E2 \u05E9\u05D4\u05DB\u05D5\u05DC \u05EA\u05E7\u05D9\u05DF \u05D0\u05E6\u05DC\u05DA."); break;
+                            default: body = ""; break;
+                        }
+                        String first = t.clientName.trim().isEmpty() ? "" : " " + t.clientName.trim().split("\\s+")[0];
+                        body = T.t("\u05E9\u05DC\u05D5\u05DD") + first + ",\n" + body;
+                    } finally { T.end(prev); }
+                    final String text0 = body;
+                    final EditText ed = new EditText(this);
+                    ed.setText(text0);
+                    ed.setSelection(ed.getText().length());
+                    ed.setMinLines(3);
+                    int pd = dp(18);
+                    LinearLayout wrap = new LinearLayout(this);
+                    wrap.setPadding(pd, pd / 2, pd, 0);
+                    wrap.addView(ed, new LinearLayout.LayoutParams(-1, -2));
+                    new AlertDialog.Builder(this).setTitle("\uD83D\uDCAC " + T.t("\u05D4\u05D4\u05D5\u05D3\u05E2\u05D4"))
+                            .setView(wrap)
+                            .setPositiveButton(T.t("\u05E9\u05DC\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), (x, y) -> {
+                                String msg = ed.getText().toString().trim();
+                                if (msg.isEmpty()) return;
+                                db.addNote(t.id, "\uD83D\uDCAC " + T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC\u05DC\u05E7\u05D5\u05D7: ") + msg.replace('\n', ' '));
+                                Ask.register(this, "t:" + t.id, t.clientName, phone);
+                                open(WaApp.view(Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(phone) + "?text=" + Uri.encode(msg))));
+                                showHistory();
+                            })
+                            .setNeutralButton("\uD83C\uDFA4", (x, y) -> { })
+                            .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null)
+                            .show()
+                            .getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> dictate(ed));
+                })
+                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
     }
 
     private void share() {
