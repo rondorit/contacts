@@ -326,6 +326,33 @@ Return only JSON in <json></json>: {"title":"","date":"YYYY-MM-DD","time":"HH:MM
   return ref.update({ status: "done", meeting, doneAt: Date.now() });
 }
 
+// A service ticket's description -> a short subject, the category (from the list or a new one) and the urgency.
+async function aiTicket(ref, d, key) {
+  const prompt = `You help an IT services technician in Israel file a service ticket.
+Problem description (may be dictated, informal): "${String(d.text || "").slice(0, 900)}"
+Categories in use: ${String(d.items || "").slice(0, 2000)}
+
+Return only JSON in <json></json>: {"title":"","category":"","priority":"Normal","equipment":""}
+- title: a short subject for the ticket, 2-6 words, in ${LANGS[d.lang] || LANGS.he}, no client name, no dates.
+- category: exactly one of the categories in use if any fits; otherwise a new short category name (1-2 words, same language).
+- priority: "Urgent" only if work is stopped / security / many users affected; "Low" if cosmetic or "when you can"; else "Normal".
+- equipment: the device named (model / computer name / serial), else "".`;
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: AI_MODEL, max_tokens: 300, messages: [{ role: "user", content: prompt }] })
+  });
+  const j = await r.json();
+  if (!r.ok) return ref.update({ status: "error", error: "api_" + r.status, doneAt: Date.now() });
+  const text = (j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("\n");
+  const m = text.match(/<json>([\s\S]*?)<\/json>/) || text.match(/(\{[\s\S]*\})/);
+  let o = {};
+  try { o = JSON.parse(m ? m[1] : "{}"); } catch (x) { o = {}; }
+  const c = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
+  const ticket = { title: c(o.title, 80), category: c(o.category, 40), priority: ["Urgent", "Normal", "Low"].includes(o.priority) ? o.priority : "Normal", equipment: c(o.equipment, 120) };
+  return ref.update({ status: "done", ticket, doneAt: Date.now() });
+}
+
 // A Google Maps link / shared text -> {name, address, lat, lng}: follows the short link, reads coordinates from the
 // URLs and the page, else looks the name / address up (Google Places when the key is set, else OpenStreetMap).
 async function mapLink(ref, d) {
@@ -480,6 +507,9 @@ exports.aiSupplierSearch = onDocumentCreated({ document: "orgs/{org}/aiReq/{id}"
   if (!ok) return fail("daily_limit");
   if (d.kind === "meeting") {
     try { return await aiMeeting(ref, d, key); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
+  }
+  if (d.kind === "ticket") {
+    try { return await aiTicket(ref, d, key); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
   }
   try {
     const r = await fetch("https://api.anthropic.com/v1/messages", {

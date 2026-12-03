@@ -42,6 +42,7 @@ public class TicketActivity extends Activity {
     // the form's landmarks for the jump bar, and the folded "more actions"
     private View jHistory, jPhotos, jWork, jActions;
     private ScrollView formScroll;
+    private EditText eEmail;
     private Spinner sStatus, sPriority, sCategory;
     private TextView tFollow;
     private LinearLayout history;
@@ -106,16 +107,29 @@ public class TicketActivity extends Activity {
         jsv.addView(jumps);
         box.addView(jsv);
 
-        eClient = field(box, "\uD83D\uDC64 " + T.t("\u05DC\u05E7\u05D5\u05D7 (\u05DC\u05D7\u05D9\u05E6\u05D4 \u05D0\u05E8\u05D5\u05DB\u05D4 - \u05E2\u05E8\u05D9\u05DB\u05EA \u05DB\u05E8\u05D8\u05D9\u05E1 \u05D4\u05DC\u05E7\u05D5\u05D7)"), t.clientName, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        final int stClient = box.getChildCount();
+        eClient = field(box, "\uD83D\uDC64 " + T.t("\u05DC\u05E7\u05D5\u05D7 (\u05DC\u05D7\u05D9\u05E6\u05D4 \u05D0\u05E8\u05D5\u05DB\u05D4 \u2013 \u05D1\u05D7\u05D9\u05E8\u05D4 \u05DE\u05D4\u05E8\u05E9\u05D9\u05DE\u05D4)"), t.clientName, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         eClient.setOnLongClickListener(v -> {
-            openClientForEdit();
+            pickClient();
             return true;
         });
         ePhone = field(box, "\uD83D\uDCDE " + T.t("\u05D8\u05DC\u05E4\u05D5\u05DF \u05D4\u05DC\u05E7\u05D5\u05D7"), t.clientPhone, InputType.TYPE_CLASS_PHONE);
-        eTitle = field(box, "\uD83D\uDCCC " + T.t("\u05E0\u05D5\u05E9\u05D0 (\u05E7\u05E6\u05E8)"), t.title, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        eEmail = field(box, "\u2709\uFE0F " + T.t("\u05D0\u05D9\u05DE\u05D9\u05D9\u05DC"), ticketEmail(), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        eEmail.setTextDirection(View.TEXT_DIRECTION_LTR);
+        LinearLayout clRow = row(box);
+        rowButton(clRow, "\uD83D\uDCCB " + T.t("\u05D1\u05D7\u05E8 \u05DE\u05D4\u05E8\u05E9\u05D9\u05DE\u05D4"), v -> pickClient());
+        rowButton(clRow, "\u270F\uFE0F " + T.t("\u05DB\u05E8\u05D8\u05D9\u05E1 \u05D4\u05DC\u05E7\u05D5\u05D7"), v -> openClientForEdit());
+        okButton(box, 0);
+        final int stDesc = box.getChildCount();
         descBox(box);
         LinearLayout vdRow = row(box);
-        rowButton(vdRow, T.t("\uD83C\uDFA4 \u05D4\u05DB\u05EA\u05D1\u05D4 \u05DC\u05EA\u05D9\u05D0\u05D5\u05E8"), v -> { descOpen(true); dictate(eDesc); });
+        rowButton(vdRow, T.t("\uD83C\uDFA4 \u05D4\u05DB\u05EA\u05D1\u05D4"), v -> { descOpen(true); dictate(eDesc); });
+        rowButton(vdRow, "\u2328\uFE0F " + T.t("\u05D4\u05E7\u05DC\u05D3\u05D4"), v -> {
+            descOpen(true);
+            eDesc.requestFocus();
+            try { ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(eDesc, 0); } catch (Exception ignored) { }
+        });
+        eTitle = field(box, "\uD83D\uDCCC " + T.t("\u05E0\u05D5\u05E9\u05D0 (\u05E7\u05E6\u05E8) \u2013 AI \u05DE\u05DE\u05DC\u05D0 \u05DE\u05D4\u05EA\u05D9\u05D0\u05D5\u05E8"), t.title, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         // ---- auto-detect category / urgency / provider from the text
         sugTv = Ui.text(this, "", 13, Theme.MINT, true);
         sugTv.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 2));
@@ -127,6 +141,8 @@ public class TicketActivity extends Activity {
         newCatTv.setVisibility(View.GONE);
         newCatTv.setOnClickListener(v -> newCategory());
         box.addView(newCatTv);
+        okButton(box, 1);
+        final int stClass = box.getChildCount();
         autoOn = t.id == 0;
         android.text.TextWatcher tw = new android.text.TextWatcher() {
             public void beforeTextChanged(CharSequence x, int a, int b, int c) { }
@@ -158,6 +174,7 @@ public class TicketActivity extends Activity {
             public void onItemSelected(android.widget.AdapterView<?> p, View v, int pos, long id) { applyFields(); }
             public void onNothingSelected(android.widget.AdapterView<?> p) { }
         });
+        okButton(box, 2);
         int m0 = box.getChildCount();
         eEquip = field(box, T.t("\u05E6\u05D9\u05D5\u05D3 (\u05E9\u05DD \u05DE\u05D7\u05E9\u05D1, \u05D3\u05D2\u05DD, \u05DE\u05E1\u05E4\u05E8 \u05E1\u05D9\u05D3\u05D5\u05E8\u05D9)"), t.equipment,
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
@@ -176,10 +193,14 @@ public class TicketActivity extends Activity {
         rowButton(mRow, "\uD83D\uDD0D " + T.t("\u05D1\u05D7\u05E8"), v -> chooseMac());
         rowButton(mRow, "\uD83D\uDCF7", v -> Scanner.scan(this, code -> eMac.setText(TicketDb.formatMac(code))));
         LinearLayout eqScan = row(box);
-        rowButton(eqScan, T.t("\uD83D\uDCF7 \u05E1\u05E8\u05D5\u05E7 \u05DE\u05E1\u05E4\u05E8 \u05E1\u05D9\u05D3\u05D5\u05E8\u05D9 \u05DC\u05E6\u05D9\u05D5\u05D3"), v -> Scanner.scan(this, code -> {
+        rowButton(eqScan, T.t("\uD83D\uDCF7 \u05E1\u05E8\u05D5\u05E7 \u05DE\u05E1\u05E4\u05E8 \u05E1\u05D9\u05D3\u05D5\u05E8\u05D9"), v -> Scanner.scan(this, code -> {
             String cur = eEquip.getText().toString().trim();
             eEquip.setText(cur.isEmpty() ? "S/N " + code : cur + " S/N " + code);
         }));
+        rowButton(eqScan, "\uD83D\uDD17 " + T.t("\u05D4\u05DC\u05E7\u05D5\u05D7 \u05D9\u05E1\u05E8\u05D5\u05E7 (S/N / MAC)"), v -> {
+            readForm();
+            if (persist()) ScanRequest.send(this, t.id, t.clientName, t.clientPhone, t.equipment);
+        });
         sec("equip", box, m0);
         int m1 = box.getChildCount();
         label(box, T.t("\uD83D\uDC77 \u05D0\u05D7\u05E8\u05D0\u05D9 \u05D1\u05D9\u05E6\u05D5\u05E2 (\u05D0\u05D9\u05E9 \u05E6\u05D5\u05D5\u05EA)"));
@@ -195,6 +216,7 @@ public class TicketActivity extends Activity {
             if (persist()) Team.send(this, t);
         });
         showAssignee();
+        okButton(box, 3);
         sec("assign", box, m1);
         int m2 = box.getChildCount();
         label(box, "\uD83E\uDD1D " + T.t("\u05E0\u05D5\u05EA\u05DF \u05E9\u05D9\u05E8\u05D5\u05EA (\u05DE\u05D9\u05E7\u05D5\u05E8 \u05D7\u05D5\u05E5)"));
@@ -242,8 +264,10 @@ public class TicketActivity extends Activity {
         });
         rowButton(fRow2, "\uD83D\uDD15 " + T.t("\u05DC\u05DC\u05D0 \u05DE\u05E2\u05E7\u05D1"), v -> setFollowup(0));
         showFollowup();
+        okButton(box, 4);
 
         sec("follow", box, m3);
+        final int stHist = box.getChildCount();
         label(box, "\uD83D\uDDD2\uFE0F " + T.t("\u05D4\u05D9\u05E1\u05D8\u05D5\u05E8\u05D9\u05D9\u05EA \u05D4\u05E2\u05E8\u05D5\u05EA"));
         jHistory = box.getChildAt(box.getChildCount() - 1);
         history = new LinearLayout(this);
@@ -320,11 +344,6 @@ public class TicketActivity extends Activity {
         rowButton(askRow, "\u2753 " + T.t("\u05E9\u05D0\u05DC\u05D4 \u05DC\u05D0\u05D9\u05E9 \u05E7\u05E9\u05E8 \u05E0\u05D5\u05E1\u05E3 (\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4)"), v -> {
             readForm();
             if (persist()) Ask.start(this, "t:" + t.id, Ask.about("t:" + t.id, t.title));
-        });
-        LinearLayout scanRow = row(box);
-        rowButton(scanRow, "\uD83D\uDCF7 " + T.t("\u05D1\u05E7\u05E9 \u05DE\u05D4\u05DC\u05E7\u05D5\u05D7 \u05DC\u05E1\u05E8\u05D5\u05E7 MAC / \u05DE\u05E1\u05E4\u05E8 \u05E1\u05D9\u05D3\u05D5\u05E8\u05D9 (\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4)"), v -> {
-            readForm();
-            if (persist()) ScanRequest.send(this, t.id, t.clientName, t.clientPhone, t.equipment);
         });
         LinearLayout mkRow = row(box);
         rowButton(mkRow, "\uD83D\uDD0D " + T.t("\u05D0\u05D9\u05E9 \u05DE\u05E7\u05E6\u05D5\u05E2 / \u05E8\u05DB\u05E9"), v -> {
@@ -418,6 +437,7 @@ public class TicketActivity extends Activity {
         }
 
         foldActions(box, actFrom, actTo, act2From);
+        arrange(box, new int[]{stClient, stDesc, stClass, m0, m2, stHist}, new int[]{m4, m5, m6, m7, actFrom});
         ScrollView sv = new ScrollView(this);
         formScroll = sv;
         jumpChips(jumps);
@@ -432,7 +452,7 @@ public class TicketActivity extends Activity {
         if (t.id > 0) learnedKey = t.category + "|" + t.provider;
         if (!ticketText().trim().isEmpty()) sugTv.post(classifyRun);
         // A new ticket opens in quick mode: only what is needed to open it.
-        quick = t.id == 0;
+        quick = false;   // the steps replace the old "quick mode"
         applyFields();
         He.rtl(this);
         if (getIntent().getBooleanExtra(EXTRA_SUMMARY, false) && t.id > 0) {
@@ -507,37 +527,278 @@ public class TicketActivity extends Activity {
 
     // ------------------------------------------------------------------ a shorter form: jump bar + folded actions
 
-    private void jumpChips(LinearLayout jumps) {
-        Object[][] js = {
-                {"\uD83D\uDCDD " + T.t("\u05D4\u05E2\u05E8\u05D4"), null},
-                {"\uD83D\uDDD2\uFE0F " + T.t("\u05D4\u05D9\u05E1\u05D8\u05D5\u05E8\u05D9\u05D4"), jHistory},
-                {"\uD83D\uDCF7 " + T.t("\u05EA\u05DE\u05D5\u05E0\u05D5\u05EA"), jPhotos},
-                {"\u23F1\uFE0F " + T.t("\u05E9\u05E2\u05D5\u05EA \u05D5\u05D7\u05D5\u05DE\u05E8\u05D9\u05DD"), jWork},
-                {"\u2699\uFE0F " + T.t("\u05E4\u05E2\u05D5\u05DC\u05D5\u05EA"), jActions}};
-        for (Object[] j : js) {
-            final View target = (View) j[1];
-            if (j[1] == null && !((String) j[0]).startsWith("\uD83D\uDCDD")) continue;
-            TextView c = Ui.text(this, (String) j[0], 13, Theme.TEXT_PRIMARY, true);
-            c.setPadding(dp(12), dp(7), dp(12), dp(7));
+    // ------------------------------------------------------------------ the form in steps + a separate tools bar
+
+    private final LinearLayout[] stepBody = new LinearLayout[5];
+    private final LinearLayout[] stepCard = new LinearLayout[5];
+    private final TextView[] stepHead = new TextView[5], stepSum = new TextView[5];
+    private final String[] STEP_T = {"\uD83D\uDC64 " + "\u05DC\u05E7\u05D5\u05D7", "\uD83D\uDCDD " + "\u05EA\u05D9\u05D0\u05D5\u05E8 \u05D4\u05EA\u05E7\u05DC\u05D4", "\uD83D\uDEA6 " + "\u05E1\u05D8\u05D8\u05D5\u05E1, \u05D3\u05D7\u05D9\u05E4\u05D5\u05EA \u05D5\u05E7\u05D8\u05D2\u05D5\u05E8\u05D9\u05D4", "\uD83D\uDDA5\uFE0F " + "\u05E6\u05D9\u05D5\u05D3 \u05D5\u05D0\u05D7\u05E8\u05D0\u05D9 \u05D1\u05D9\u05E6\u05D5\u05E2", "\uD83E\uDD1D " + "\u05E0\u05D5\u05EA\u05DF \u05E9\u05D9\u05E8\u05D5\u05EA \u05D5\u05DE\u05E2\u05E7\u05D1"};
+    private LinearLayout[] tools;          // photos, work, sign/report, contacts
+    private boolean aiBusy;
+
+    /** "\u2713 \u05D0\u05D9\u05E9\u05D5\u05E8" at the end of a step: closes it and opens the next one. */
+    private void okButton(LinearLayout box, final int step) {
+        TextView ok = Ui.text(this, "\u2713 " + T.t(step == 4 ? "\u05E1\u05D9\u05D5\u05DD" : "\u05D0\u05D9\u05E9\u05D5\u05E8 \u2013 \u05DC\u05E9\u05DC\u05D1 \u05D4\u05D1\u05D0"), 15, Theme.ON_MINT, true);
+        ok.setGravity(android.view.Gravity.CENTER);
+        ok.setPadding(dp(14), dp(10), dp(14), dp(10));
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+        g.setColor(Theme.MINT);
+        g.setCornerRadius(dp(Theme.R_BUTTON));
+        ok.setBackground(g);
+        ok.setOnClickListener(v -> confirmStep(step));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(12);
+        lp.bottomMargin = dp(4);
+        box.addView(ok, lp);
+    }
+
+    private void confirmStep(int step) {
+        if (step == 0 && eClient.getText().toString().trim().isEmpty()) { toast(T.t("\u05D1\u05D7\u05E8 \u05DC\u05E7\u05D5\u05D7 (\u05DC\u05D7\u05D9\u05E6\u05D4 \u05D0\u05E8\u05D5\u05DB\u05D4 \u05E2\u05DC \u05D4\u05E9\u05D3\u05D4 \u05D0\u05D5 \"\u05D1\u05D7\u05E8 \u05DE\u05D4\u05E8\u05E9\u05D9\u05DE\u05D4\")")); return; }
+        if (step == 1) {
+            if (eDesc.getText().toString().trim().isEmpty() && eTitle.getText().toString().trim().isEmpty()) { toast(T.t("\u05EA\u05D0\u05E8 \u05D0\u05EA \u05D4\u05EA\u05E7\u05DC\u05D4 \u2013 \uD83C\uDFA4 \u05D0\u05D5 \u2328\uFE0F")); return; }
+            aiTicket(() -> { descOpen(false); openStep(2, false); openStep(1, false); openStep(3, true); });
+            return;
+        }
+        openStep(step, false);
+        if (step + 1 < 5 && stepCard[step + 1] != null && stepCard[step + 1].getVisibility() == View.VISIBLE) openStep(step + 1, true);
+    }
+
+    private void openStep(int i, boolean open) {
+        if (stepBody[i] == null) return;
+        stepBody[i].setVisibility(open ? View.VISIBLE : View.GONE);
+        stepHead[i].setText((open ? "\u25B4  " : "\u25BE  ") + STEP_T[i].substring(0, STEP_T[i].indexOf(' ') + 1) + T.t(STEP_T[i].substring(STEP_T[i].indexOf(' ') + 1)));
+        String sum = open ? "" : summary(i);
+        stepSum[i].setText(sum);
+        stepSum[i].setVisibility(sum.isEmpty() ? View.GONE : View.VISIBLE);
+        if (open && formScroll != null) stepCard[i].post(() -> scrollToView(stepCard[i]));
+    }
+
+    private String summary(int i) {
+        switch (i) {
+            case 0: {
+                String n = eClient.getText().toString().trim(), ph = ePhone.getText().toString().trim(), em = eEmail.getText().toString().trim();
+                return n.isEmpty() ? T.t("\u05DC\u05D0 \u05E0\u05D1\u05D7\u05E8 \u05DC\u05E7\u05D5\u05D7") : n + (ph.isEmpty() ? "" : "  \u00B7  " + ph) + (em.isEmpty() ? "" : "  \u00B7  " + em);
+            }
+            case 1: {
+                String ti = eTitle.getText().toString().trim(), d = eDesc.getText().toString().trim().replace('\n', ' ');
+                if (aiBusy) return "\u23F3 " + T.t("AI \u05DE\u05E1\u05DB\u05DD \u05D0\u05EA \u05D4\u05EA\u05E7\u05DC\u05D4\u2026");
+                return ti.isEmpty() && d.isEmpty() ? T.t("\u05E2\u05D5\u05D3 \u05DC\u05D0 \u05EA\u05D5\u05D0\u05E8\u05D4") : (ti.isEmpty() ? "" : "\uD83D\uDCCC " + ti) + (d.isEmpty() ? "" : (ti.isEmpty() ? "" : "\n") + (d.length() > 90 ? d.substring(0, 90) + "\u2026" : d));
+            }
+            case 2:
+                return He.status(TicketDb.STATUSES[sStatus.getSelectedItemPosition()]) + "  \u00B7  " + He.priority(TicketDb.PRIORITIES[sPriority.getSelectedItemPosition()])
+                        + "  \u00B7  \uD83C\uDFF7\uFE0F " + sCategory.getSelectedItem();
+            case 3: {
+                String e = eEquip.getText().toString().trim(), mac = eMac.getText().toString().trim();
+                String a = t.assignee == null || t.assignee.isEmpty() ? "" : "\uD83D\uDC77 " + tAssignee.getText();
+                String r = (e.isEmpty() ? "" : e) + (mac.isEmpty() ? "" : (e.isEmpty() ? "" : "  \u00B7  ") + "MAC " + mac) + (a.isEmpty() ? "" : ((e + mac).isEmpty() ? "" : "  \u00B7  ") + a);
+                return r.isEmpty() ? T.t("\u05DC\u05D0 \u05DE\u05D5\u05DC\u05D0") : r;
+            }
+            default: {
+                int pi = sProvider.getSelectedItemPosition();
+                String pr = pi <= 0 || pi > providerNames.size() ? "" : "\uD83E\uDD1D " + providerNames.get(pi - 1) + "  \u00B7  " + sOutStatus.getSelectedItem();
+                String f = followupAt > 0 ? "\uD83D\uDD14 " + TicketDb.fmt(followupAt) : "";
+                String r = pr + (f.isEmpty() ? "" : (pr.isEmpty() ? "" : "  \u00B7  ") + f);
+                return r.isEmpty() ? T.t("\u05DC\u05DC\u05D0 \u05E0\u05D5\u05EA\u05DF \u05E9\u05D9\u05E8\u05D5\u05EA \u05D5\u05DC\u05DC\u05D0 \u05DE\u05E2\u05E7\u05D1") : r;
+            }
+        }
+    }
+
+    /** Groups the form: five steps (cards with a header and a one-line summary), the history, and the tools bar's sections. */
+    private void arrange(LinearLayout box, int[] st, int[] tl) {
+        // tools sections (photos, work, sign / report, contacts) \u2013 from the last, so the indexes stay right
+        tools = new LinearLayout[tl.length - 1];
+        for (int k = tl.length - 2; k >= 0; k--) {
+            LinearLayout c = wrap(box, tl[k], tl[k + 1]);
+            c.setVisibility(View.GONE);
+            tools[k] = c;
+        }
+        for (int k = 4; k >= 0; k--) {
+            final int i = k;
+            LinearLayout body = wrap(box, st[k], st[k + 1]);
+            int at = box.indexOfChild(body);
+            box.removeView(body);
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
             android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+            g.setColor(Theme.SURFACE_RAISED);
+            g.setCornerRadius(dp(14));
+            g.setStroke(dp(1), Theme.HAIRLINE);
+            card.setBackground(g);
+            card.setPadding(dp(12), dp(4), dp(12), dp(8));
+            TextView h = Ui.text(this, "", 16, Theme.TEXT_PRIMARY, true);
+            h.setPadding(0, dp(10), 0, dp(2));
+            TextView sm = Ui.text(this, "", 13, Theme.TEXT_SECONDARY, false);
+            sm.setPadding(0, 0, 0, dp(4));
+            View.OnClickListener tg = v -> openStep(i, stepBody[i].getVisibility() != View.VISIBLE);
+            h.setOnClickListener(tg);
+            sm.setOnClickListener(tg);
+            card.addView(h);
+            card.addView(sm);
+            card.addView(body);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.topMargin = dp(10);
+            box.addView(card, at, lp);
+            stepBody[i] = body;
+            stepCard[i] = card;
+            stepHead[i] = h;
+            stepSum[i] = sm;
+        }
+        // which step is open: a new ticket goes step by step, an existing one shows the summaries
+        int first = -1;
+        if (t.id == 0) first = eClient.getText().toString().trim().isEmpty() ? 0 : (eDesc.getText().toString().trim().isEmpty() && eTitle.getText().toString().trim().isEmpty()) ? 1 : -1;
+        for (int k = 0; k < 5; k++) openStep(k, k == first);
+        if (t.id == 0 && first < 0) openStep(1, true);
+    }
+
+    /** Moves box's children [from, to) into a new vertical container placed where they were. */
+    private LinearLayout wrap(LinearLayout box, int from, int to) {
+        java.util.List<View> vs = new java.util.ArrayList<>();
+        for (int i = from; i < to && i < box.getChildCount(); i++) vs.add(box.getChildAt(i));
+        for (View v : vs) box.removeView(v);
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        for (View v : vs) c.addView(v);
+        box.addView(c, Math.min(from, box.getChildCount()));
+        return c;
+    }
+
+    /** The tools bar: the sections outside the steps open from here; the note field stays in the bottom bar. */
+    private void jumpChips(LinearLayout jumps) {
+        jumps.removeAllViews();
+        Object[][] js = {
+                {"\uD83D\uDCF7 " + T.t("\u05EA\u05DE\u05D5\u05E0\u05D5\u05EA"), 0},
+                {"\u23F1\uFE0F " + T.t("\u05E9\u05E2\u05D5\u05EA \u05D5\u05D7\u05D5\u05DE\u05E8\u05D9\u05DD"), 1},
+                {"\u270D\uFE0F " + T.t("\u05E1\u05D9\u05D5\u05DD \u05D5\u05D3\u05D5\u05D7 \u05E2\u05D1\u05D5\u05D3\u05D4"), 2},
+                {"\uD83D\uDCB0 " + T.t("\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8"), -2},
+                {"\uD83D\uDC65 " + T.t("\u05D0\u05E0\u05E9\u05D9 \u05E7\u05E9\u05E8"), 3},
+                {"\u2699\uFE0F " + T.t("\u05E4\u05E2\u05D5\u05DC\u05D5\u05EA"), -1}};
+        for (Object[] j : js) {
+            final int k = (Integer) j[1];
+            final TextView c = Ui.text(this, (String) j[0], 13, Theme.TEXT_PRIMARY, true);
+            c.setPadding(dp(12), dp(7), dp(12), dp(7));
+            final android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
             g.setColor(Theme.SURFACE_RAISED);
             g.setCornerRadius(dp(16));
             g.setStroke(dp(1), Theme.HAIRLINE);
             c.setBackground(g);
             c.setOnClickListener(v -> {
-                if (target == null) {
-                    eNote.requestFocus();
-                    try { ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(eNote, 0); } catch (Exception ignored) { }
+                if (k == -2) {   // a quote only when asked for
+                    readForm();
+                    if (!persist()) return;
+                    startActivity(new Intent(this, QuoteActivity.class).putExtra(QuoteActivity.EXTRA_TICKET, t.id));
                     return;
                 }
-                if (target.getVisibility() != View.VISIBLE) { showAll = true; applyFields(); }
-                if (target == jActions && actionsBody != null && actionsBody.getVisibility() != View.VISIBLE) toggleActions();
-                target.post(() -> scrollToView(target));
+                View sec = k == -1 ? actionsBody : tools[k];
+                if (sec == null) return;
+                boolean open = sec.getVisibility() != View.VISIBLE;
+                if (k == -1) { toggleActions(); open = actionsBody.getVisibility() == View.VISIBLE; }
+                else sec.setVisibility(open ? View.VISIBLE : View.GONE);
+                if (open) { showAll = true; applyFields(); }
+                g.setStroke(dp(open ? 2 : 1), open ? Theme.MINT : Theme.HAIRLINE);
+                final View target = k == -1 ? actionsBody : sec;
+                if (open) target.post(() -> scrollToView(target));
             });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
             lp.setMarginEnd(dp(8));
             jumps.addView(c, lp);
         }
+    }
+
+    // ------------------------------------------------------------------ client: pick from the list, e-mail
+
+    private void pickClient() {
+        ClientPick.show(this, eClient.getText().toString().trim(), (n, ph) -> {
+            eClient.setText(n);
+            if (ph != null && !ph.isEmpty()) ePhone.setText(ph);
+            String em = clientEmail(n, ph);
+            if (!em.isEmpty()) eEmail.setText(em);
+            if (stepSum[0] != null) openStep(0, true);
+        });
+    }
+
+    private String clientEmail(String name, String phone) {
+        try {
+            ClientStore st = Data.get(this);
+            int row = phone == null || phone.isEmpty() ? -1 : st.find(phone);
+            if (row < 0) for (int r = 0; r < st.rows.size(); r++) if (st.name(r).equalsIgnoreCase(name)) { row = r; break; }
+            return row < 0 ? "" : TasksActivity.emailOf(st, row);
+        } catch (Exception e) { return ""; }
+    }
+
+    private String ticketEmail() {
+        String e = t.id > 0 ? CallLogger.prefs(this).getString("tmail_" + t.id, "") : "";
+        return e.isEmpty() && !t.clientName.isEmpty() ? clientEmail(t.clientName, t.clientPhone) : e;
+    }
+
+    // ------------------------------------------------------------------ AI: the subject, category and urgency from the description
+
+    private void aiTicket(final Runnable then) {
+        final String d = eDesc.getText().toString().trim();
+        if (d.isEmpty() || !Sync.on() || Cloud.user() == null) {
+            if (eTitle.getText().toString().trim().isEmpty() && !d.isEmpty()) eTitle.setText(localTitle(d));
+            classifyNow(true);
+            then.run();
+            return;
+        }
+        aiBusy = true;
+        stepSum[1].setText(summary(1));
+        then.run();
+        java.util.Map<String, Object> m = new java.util.HashMap<>();
+        m.put("kind", "ticket");
+        m.put("text", d.length() > 900 ? d.substring(0, 900) : d);
+        m.put("items", String.join(" | ", Categories.list(this)));
+        m.put("lang", T.lang());
+        m.put("by", Cloud.user().getUid());
+        m.put("at", System.currentTimeMillis());
+        final String titleBefore = eTitle.getText().toString().trim();
+        Cloud.col("aiReq").add(m).addOnSuccessListener(ref -> {
+            final com.google.firebase.firestore.ListenerRegistration[] l = new com.google.firebase.firestore.ListenerRegistration[1];
+            l[0] = ref.addSnapshotListener((doc, e) -> {
+                if (doc == null || doc.getString("status") == null) return;
+                if (l[0] != null) l[0].remove();
+                aiBusy = false;
+                Object o = doc.get("ticket");
+                if (o instanceof java.util.Map) {
+                    java.util.Map<?, ?> r = (java.util.Map<?, ?>) o;
+                    String ti = String.valueOf(r.get("title") == null ? "" : r.get("title")).trim();
+                    String cat = String.valueOf(r.get("category") == null ? "" : r.get("category")).trim();
+                    String pr = String.valueOf(r.get("priority") == null ? "" : r.get("priority"));
+                    String eq = String.valueOf(r.get("equipment") == null ? "" : r.get("equipment")).trim();
+                    // the subject: unless typed by hand meanwhile
+                    if (!ti.isEmpty() && eTitle.getText().toString().trim().equals(titleBefore) && (titleBefore.isEmpty() || t.id == 0)) eTitle.setText(ti);
+                    if (!cat.isEmpty()) {
+                        if (Categories.list(this).contains(cat)) { loadCategories(cat); autoCat = cat; }
+                        else {
+                            suggestedCat = cat;
+                            newCatTv.setText("\u2795 " + T.t("AI \u05DE\u05E6\u05D9\u05E2 \u05E7\u05D8\u05D2\u05D5\u05E8\u05D9\u05D4 \u05D7\u05D3\u05E9\u05D4: ") + cat + " \u2013 " + T.t("\u05DC\u05D4\u05D5\u05E1\u05D9\u05E3 \u05DC\u05E8\u05E9\u05D9\u05DE\u05D4?"));
+                            newCatTv.setVisibility(View.VISIBLE);
+                            openStep(2, true);
+                        }
+                    }
+                    int pi = java.util.Arrays.asList(TicketDb.PRIORITIES).indexOf(pr);
+                    if (pi >= 0 && sPriority.getSelectedItemPosition() == java.util.Arrays.asList(TicketDb.PRIORITIES).indexOf("Normal")) sPriority.setSelection(pi);
+                    if (!eq.isEmpty() && eEquip.getText().toString().trim().isEmpty()) eEquip.setText(eq);
+                } else {
+                    if (eTitle.getText().toString().trim().isEmpty()) eTitle.setText(localTitle(d));
+                    classifyNow(true);
+                }
+                for (int k = 1; k <= 3; k++) if (stepBody[k] != null && stepBody[k].getVisibility() != View.VISIBLE) openStep(k, false);
+            });
+        }).addOnFailureListener(e -> {
+            aiBusy = false;
+            if (eTitle.getText().toString().trim().isEmpty()) eTitle.setText(localTitle(d));
+            classifyNow(true);
+            openStep(1, false);
+        });
+    }
+
+    /** Without AI: the first words of the description. */
+    private static String localTitle(String d) {
+        String one = d.replace('\n', ' ').trim().split("[.!?\u060C;]")[0].trim();
+        String[] w = one.split("\\s+");
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < w.length && i < 6; i++) b.append(i == 0 ? "" : " ").append(w[i]);
+        return b.toString();
     }
 
     private void scrollToView(View v) {
@@ -571,6 +832,7 @@ public class TicketActivity extends Activity {
         box.addView(actionsHead, at);
         box.addView(actionsBody, at + 1);
         jActions = actionsHead;
+        actionsHead.setVisibility(View.GONE);   // opened from the tools bar
         boolean open = CallLogger.prefs(this).getBoolean("t_actions_open", false);
         actionsBody.setVisibility(open ? View.VISIBLE : View.GONE);
         actionsHead.setText((open ? "\u25B4 " : "\u25BE ") + "\u2699\uFE0F " + T.t("\u05E4\u05E2\u05D5\u05DC\u05D5\u05EA: \u05D4\u05EA\u05E7\u05E9\u05E8, \u05E9\u05EA\u05E3, \u05E1\u05D9\u05DB\u05D5\u05DD \u05DC\u05DC\u05E7\u05D5\u05D7, \u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8, \u05DE\u05E9\u05D9\u05DE\u05D4, \u05E1\u05E4\u05E7\u05D9\u05DD, \u05E4\u05D2\u05D9\u05E9\u05D4\u2026"));
@@ -1270,6 +1532,12 @@ public class TicketActivity extends Activity {
             if (!show) nHidden++;
             for (View v : e.getValue()) v.setVisibility(show ? View.VISIBLE : View.GONE);
         }
+        if (stepCard[3] != null) {
+            boolean eq = showAll || !(hidden.contains("equip") && hidden.contains("assign"));
+            boolean ou = showAll || !(hidden.contains("out") && hidden.contains("follow"));
+            stepCard[3].setVisibility(eq ? View.VISIBLE : View.GONE);
+            stepCard[4].setVisibility(ou ? View.VISIBLE : View.GONE);
+        }
         if (nHidden == 0 && !showAll) {
             moreTv.setVisibility(View.GONE);
         } else {
@@ -1458,6 +1726,7 @@ public class TicketActivity extends Activity {
         oldStatus = t.status;
         String note = eNote.getText().toString().trim();
         if (!note.isEmpty()) db.addNote(t.id, note);
+        if (eEmail != null) CallLogger.prefs(this).edit().putString("tmail_" + t.id, eEmail.getText().toString().trim()).apply();
         eNote.setText("");
         Followups.schedule(this, t);
         Followups.syncCalendar(this, t);
