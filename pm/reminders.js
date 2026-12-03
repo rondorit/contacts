@@ -14,6 +14,7 @@
  *   listen(cb), when(text)      optional: voice + date parsing; CAL.jewish is used when there is no when()
  *   client(text), dfltClient()  optional: the client said first in a voice reminder -> {name, phone, rest} | {opts:[{name, phone}], rest};
  *                               nobody / the default client -> {name, phone, dflt:true}
+ *   taskItems(link), setTaskItems(link, items)  optional: a task's checklist [{t, d}] (link = {lid?, cid?, title}) for voice lists
  *   tr(s), back()               optional
  * and pushes data with REM.setReminders(list). REM.render(el) draws into el.
  */
@@ -81,23 +82,23 @@
     box.className = "pm";
     root.appendChild(box);
     var me = S.meId || "";
-    var mine = list.filter(function (r) { return !r.for || r.for === me; });
-    var sent = list.filter(function (r) { return r.for && r.for !== me && r.by === me; });
+    var mine = list.filter(function (r) { return (!r.for || r.for === me) && (!isList(r) || r.when || r.place); });
+    var sent = list.filter(function (r) { return r.for && r.for !== me && r.by === me && !isList(r); });
     var now = Date.now(), late = mine.filter(function (r) { return !r.done && r.when && (r.snooze || r.when) < now; }).length;
     var h = '<div class="pm-bar"><h2>🔔 ' + tr("תזכורות") + "</h2>" + (S.back ? '<button class="pm-btn" data-a="back">' + tr("חזרה") + "</button>" : "")
       + (S.listen ? '<button class="pm-btn" data-a="mic">🎤</button>' : "") + '<button class="pm-btn pri" data-a="new">＋ ' + tr("תזכורת") + "</button></div>"
-      + '<div class="pm-seg">' + [["mine", "🔔 " + tr("שלי") + (late ? " (" + late + ")" : "")], ["hub", "📋 " + tr("הכל באפליקציה")], ["sent", "📤 " + tr("ששלחתי")]]
+      + '<div class="pm-seg">' + [["mine", "🔔 " + tr("שלי") + (late ? " (" + late + ")" : "")], ["lists", "📝 " + tr("רשימות")], ["hub", "📋 " + tr("הכל באפליקציה")], ["sent", "📤 " + tr("ששלחתי")]]
         .filter(function (t) { return t[0] !== "sent" || (S.users && (S.users() || []).length); })
         .map(function (t) { return '<button data-t="' + t[0] + '" class="' + (tab === t[0] ? "on" : "") + '">' + t[1] + "</button>"; }).join("") + "</div>";
     box.innerHTML = h;
     var body = document.createElement("div");
     box.appendChild(body);
-    if (tab === "hub") hub(body); else rems(body, tab === "sent" ? sent : mine, tab === "sent");
+    if (tab === "hub") hub(body); else if (tab === "lists") listsView(body); else rems(body, tab === "sent" ? sent : mine, tab === "sent");
     box.onclick = function (e) {
       var t = e.target.closest("[data-a],[data-t]");
       if (!t || body.contains(t)) return;
       if (t.dataset.t) { tab = t.dataset.t; draw(); }
-      else if (t.dataset.a === "new") edit(null);
+      else if (t.dataset.a === "new") { if (tab === "lists") openList(newList(""), {}, true); else edit(null); }
       else if (t.dataset.a === "mic") voice();
       else if (t.dataset.a === "back") S.back();
     };
@@ -118,6 +119,7 @@
         + (r.snooze ? " · 💤" : "") + (r.repeat ? " · 🔁 " + repName(r.repeat) : "") + (r.place && r.place.name ? " · 📍 " + esc(r.place.name) : "")
         + (r.client ? " · 👤 " + esc(r.client) : "")
         + (r.link && r.link.title ? " · 🔗 " + esc(r.link.title) : "")
+        + (isList(r) ? " · 📝 " + r.items.filter(function (x) { return !x.d; }).length + " " + tr("פריטים") : "")
         + (sentView ? " · 👤 " + esc(r.forName || "") : r.by && r.by !== S.meId ? " · " + tr("מ") + esc(r.byName || "") : "") + "</div></div></div></div>";
     };
     h += open.map(row).join("");
@@ -241,6 +243,7 @@
 
   function actions(r) {
     if (!r) return;
+    if (isList(r)) { openList(r); return; }
     var h = "<h3>🔔 " + esc(r.text) + '</h3><div class="pm-sub">' + (r.when ? "⏰ " + fmt(r.snooze || r.when) : tr("ללא זמן")) + (r.repeat ? " · 🔁 " + repName(r.repeat) : "")
       + (r.place && r.place.name ? " · 📍 " + esc(r.place.name) + (r.place.address ? '<br><span style="opacity:.8">' + esc(r.place.address) + "</span>" : "") : "")
       + (r.client ? "<br>👤 " + esc(r.client) + (r.phone ? ' · <a href="tel:' + esc(String(r.phone).replace(/[^\d+]/g, "")) + '">📞 ' + esc(r.phone) + "</a>" : "") : "")
@@ -405,6 +408,7 @@
   function voice() {
     S.listen(function (text) {
       if (!text) return;
+      if (voiceList(text.trim())) return;
       var strip = function (x) { return String(x).replace(/^\s*(תזכיר(?:י)?\s+לי|תזכורת|להזכיר\s+לי|remind me( to)?)\s*/i, ""); };
       var t = strip(text);
       if (!S.client) { fromVoice(t, null); return; }
@@ -533,6 +537,317 @@
     };
   }
 
+  // ------------------------------------------------------------------ lists: a shopping list, any named list, a task's checklist – by voice too
+  // A list is a reminder with items [{t, d}] (it can still carry a time / place: "כשאגיע לסופר").
+  // Voice: "צור רשימת קניות חלב, ביצים ולחם" · "תוסיף סוללות לרשימת הקניות" · "תמחק חלב מרשימת הקניות"
+  //        "תוסיף למשימה החלפת שרת לגבות ולהתקין" (the task's checklist) · "תמחק את רשימת הקניות" · "תראה את רשימת הקניות"
+  function isList(r) { return !!(r && Object.prototype.toString.call(r.items) === "[object Array]"); }
+  function wnorm(w) {
+    return String(w || "").toLowerCase().replace(/[.,!?:;"״׳'()]+/g, "")
+      .replace(/^ו(?!ו)(?=[א-ת]{2,})/, "").replace(/^ה(?=[א-ת]{2,})/, "").replace(/^the$/, "");
+  }
+  function lkey(s) {
+    return String(s || "").split(/\s+/).map(wnorm).filter(function (w) { return w && !/^(?:רשימת|רשימה|list|of)$/i.test(w); }).join(" ");
+  }
+  function listName(r) { return r.list != null && r.list !== "" ? r.list : String(r.text || "").replace(/^\s*רשימ(?:ת|ה)\s*/, ""); }
+  function listTitle(name) { name = String(name || "").trim(); return name ? tr("רשימת") + " " + name : tr("רשימה"); }
+  function openLists() { var me = S.meId || ""; return list.filter(function (r) { return isList(r) && !r.done && (!r.for || r.for === me || r.by === me); }); }
+  function newList(name) {
+    return { id: uid(), text: listTitle(name), list: String(name || "").trim(), items: [], notes: "", when: 0, heb: "", repeat: "", place: null, done: false,
+      by: S.meId || "", byName: S.me || "", for: S.meId || "", forName: S.me || "", created: Date.now(), client: "", phone: "", act: "", msg: "", link: null };
+  }
+
+  /** "חלב, ביצים ולחם" / "חלב ביצים ולחם" / "נייר טואלט וסבון כלים" -> the items. */
+  function splitItems(text) {
+    var t = String(text || "").replace(/[.!?]+$/, "").replace(/\s+(?:בבקשה|please|גם)\s*$/i, "").trim();
+    if (!t) return [];
+    var AND = /\s+(?:וגם|and|и|ו-)\s+|\s+(?=ו(?!ו)[א-ת]{2,})/i;
+    var parts = [];
+    if (/[,،;]/.test(t)) t.split(/\s*[,،;]\s*/).forEach(function (p) { p.split(AND).forEach(function (x) { parts.push(x); }); });
+    else {
+      parts = t.split(AND);
+      // "חלב ביצים ולחם": the items before the last were said without commas – one word each
+      if (parts.length > 1 && parts.slice(1).every(function (p) { return p.trim().split(/\s+/).length === 1; }) && parts[0].trim().split(/\s+/).length > 1)
+        parts = parts[0].trim().split(/\s+/).concat(parts.slice(1));
+    }
+    return parts.map(function (p) {
+      return p.trim().replace(/^(?:את|גם|also|the|my|some|a|an)\s+/i, "").replace(/^ו(?!ו)(?=[א-ת]{2,})/, "").replace(/^ו-/, "").replace(/[.,!?:]+$/, "").trim();
+    }).filter(function (p) { return p && !/^(?:את|גם|ו|and)$/i.test(p); });
+  }
+
+  /** The item a spoken word means: same words first, then one containing the other. */
+  function findItem(items, q) {
+    var k = lkey(q);
+    if (!k) return -1;
+    for (var i = 0; i < items.length; i++) if (lkey(items[i].t) === k) return i;
+    for (i = 0; i < items.length; i++) { var x = lkey(items[i].t); if (x.indexOf(k) >= 0 || k.indexOf(x) >= 0) return i; }
+    return -1;
+  }
+
+  var V_NEW = /^(?:תיצור|תיצרי|תצור|צור|צרי|ליצור|לייצר|תייצר|תפתח|פתח|לפתוח|תכין|הכן|להכין|תעשה|create|make|start|new|open|создай|создать|сделай|открой|начни|заведи)$/i;
+  var V_ADD = /^(?:תוסיף|תוסיפי|הוסף|הוסיפי|להוסיף|תכניס|הכנס|להכניס|תרשום|תרשמי|רשום|לרשום|תשים|שים|לשים|add|put|добавь|добавить|запиши|внеси|положи)$/i;
+  var V_DEL = /^(?:תמחק|תמחקי|מחק|מחקי|למחוק|תוריד|הורד|להוריד|תסיר|הסר|להסיר|תוציא|הוצא|להוציא|remove|delete|erase|удали|удалить|убери|убрать|вычеркни)$/i;
+  var V_SHOW = /^(?:תראה|תראי|הראה|תציג|הצג|להציג|תקריא|show|read|покажи|показать|прочитай)$/i;
+  var LIST_W = /^(?:ל|מ|אל|ב|של|ו)?(?:ה)?(?:רשימת|רשימה|list|список|списка|списке|списку|списком)$/i;
+  var TASK_W = /^(?:ל|מ|אל|ב|של)?(?:ה)?(?:משימה|משימת|task|задача|задачу|задачи|задаче)$/i;
+  var LINKW = /^(?:של|for|of|to|משימות|מטלות|tasks|to-?do|todo|для|к|задач)$/i;
+  var PREP = /^(?:to|from|on|in|into|onto|в|во|из|на|с|со|ל|מ)$/i;
+  var NAME_END = /^(?:עם|ובה|ובתוכה|שבה|with|containing)$/i;
+
+  /** A list command said in a voice reminder -> {op, items, list | name | task | taskQuery} or null. */
+  function listCmd(said) {
+    if (/^\s*(?:תזכיר|תזכירי|להזכיר|remind|напомни)/i.test(said)) return null;   // "תזכיר לי להוסיף…" is a reminder
+    var w = String(said).replace(/[.!?]+$/, "").trim().split(/\s+/).filter(Boolean);
+    if (!w.length) return null;
+    var vi = -1, op = "", i, j;
+    for (i = 0; i < Math.min(3, w.length); i++) {
+      var x = w[i].replace(/[,:]+$/, "");
+      op = V_NEW.test(x) ? "new" : V_ADD.test(x) ? "add" : V_DEL.test(x) ? "del" : V_SHOW.test(x) ? "show" : "";
+      if (op) { vi = i; break; }
+    }
+    var li = -1, ti = -1;
+    for (j = vi + 1; j < w.length; j++) {
+      var y = w[j].replace(/[,:]+$/, "");
+      if (li < 0 && LIST_W.test(y)) li = j;
+      if (ti < 0 && TASK_W.test(y)) ti = j;
+    }
+    if (vi < 0) { if (li === 0) { op = "new"; vi = -1; } else return null; }   // "רשימת קניות חלב ביצים"
+    // a task's checklist: "למשימה X", "לרשימה של המשימה X", "לרשימת המשימה X"
+    var useTask = ti >= 0 && (op === "add" || op === "del" || li >= 0) && (li < 0 || (ti > li && w.slice(li + 1, ti).every(function (z) { return LINKW.test(z); })));
+    if (!useTask && li < 0) return null;
+    var mi = useTask ? ti : li, start = useTask && li >= 0 && li < ti ? li : mi;
+    var before = w.slice(vi + 1, start).filter(function (z) { return !/^(?:את|the)$/i.test(z); });
+    var after = w.slice(mi + 1);
+    if (!useTask && /^list$/i.test(w[li])) {   // "add milk to the shopping list": the name is before "list"
+      var pi = -1;
+      for (j = li - 1; j > vi; j--) if (PREP.test(w[j])) { pi = j; break; }
+      var pre0 = pi >= 0 ? w.slice(pi + 1, li) : w.slice(vi + 1, li);
+      before = pi >= 0 ? w.slice(vi + 1, pi) : [];
+      after = pre0.filter(function (z) { return !/^(?:the|my|a|an|our)$/i.test(z); }).concat(after);
+    }
+    while (before.length && PREP.test(before[before.length - 1])) before = before.slice(0, -1);   // "добавь молоко в список"
+    if (useTask) {
+      var mt = matchTask(after);
+      return { op: op === "new" || op === "show" ? "add" : op, task: mt ? mt.task : null, taskQuery: after.join(" "),
+        items: splitItems((before.length ? before : mt ? mt.rest : []).join(" ")) };
+    }
+    // the list's name: an existing list said, or the new name ("בשם …", "של …", one word)
+    var named = false;
+    while (after.length && /^(?:חדשה|חדש|new|בשם|שנקראת|שתיקרא|שנקרא|called|named|של|for|of)$/i.test(after[0])) { if (!/^(?:חדשה|חדש|new)$/i.test(after[0])) named = true; after = after.slice(1); }
+    var ml = matchList(after);
+    // "צור רשימת קניות לשבת": a new name that starts like an existing list
+    if (ml && op === "new" && !before.length && ml.rest.length && ml.rest.every(function (z) { return /^ל[א-ת]{3,}$/.test(z); })) ml = null;
+    if (ml) return { op: op, list: ml.r, name: ml.name, items: splitItems((before.length ? before : ml.rest).join(" ")) };
+    var name = [], rest = [];
+    var cut = -1;
+    for (j = 0; j < after.length; j++) { if (NAME_END.test(after[j])) { cut = j; break; } if (/:$/.test(after[j])) { cut = j + 1; break; } }
+    if (cut >= 0) { name = after.slice(0, cut); rest = after.slice(cut).filter(function (z, k) { return !(k === 0 && NAME_END.test(z)); }); }
+    else if (before.length || named || op === "show") name = after;
+    else {
+      var n = 1;
+      while (n < after.length && /^(?:ל[א-ת]{3,}|של|for|для)$/i.test(after[n])) n++;
+      if (n > 1 && after.length - n === 1 && !/[,،;]/.test(after.join(" "))) n = after.length;   // "…לפרויקט מצר"
+      name = after.slice(0, n); rest = after.slice(n);
+    }
+    name = name.join(" ").replace(/:$/, "").trim();
+    // "תוסיף חלב לרשימה" with one open list -> that list
+    if (!name) { var ls = openLists(); if (ls.length === 1 && op !== "new") return { op: op, list: ls[0], name: listName(ls[0]), items: splitItems((before.length ? before : rest).join(" ")) }; }
+    return { op: op, list: null, name: name, items: splitItems((before.length ? before : rest).join(" ")), any: !name };
+  }
+
+  function matchList(a) {
+    var ls = openLists();
+    if (!ls.length || !a.length) return null;
+    for (var k = Math.min(4, a.length); k >= 1; k--) {
+      var key = lkey(a.slice(0, k).join(" "));
+      if (!key) continue;
+      var hit = ls.filter(function (r) { return lkey(listName(r)) === key; })[0];
+      if (hit) return { r: hit, name: listName(hit), rest: a.slice(k) };
+    }
+    return null;
+  }
+
+  /** The open task named by the words that follow "משימה" (the longest run that fits a title); the rest are items. */
+  function matchTask(a) {
+    var all = []; try { all = S.links ? S.links("task") || [] : []; } catch (e) { }
+    for (var k = Math.min(8, a.length); k >= 1; k--) {
+      var ws = a.slice(0, k).map(wnorm).filter(function (x) { return x.length > 1; });
+      if (!ws.length) continue;
+      var c = all.filter(function (x) {
+        var tl = " " + String(x.title || "").split(/\s+/).map(wnorm).join(" ") + " ";
+        return ws.every(function (q) { return tl.indexOf(" " + q) >= 0; });
+      }).sort(function (p, q) { return String(p.title).length - String(q.title).length; });
+      if (c.length) return { task: c[0], rest: a.slice(k) };
+    }
+    return null;
+  }
+
+  /** Run a voice list command (true = it was one). */
+  function voiceList(said) {
+    var c = listCmd(said);
+    if (!c) return false;
+    if (c.task !== undefined) {
+      var go = function (t) {
+        if (!t) return;
+        var link = { kind: "task", lid: t.lid || "", cid: t.cid || "", title: t.title, client: t.client || "" };
+        if (!S.taskItems) { alert(tr("רשימה בתוך משימה – פותחים את המשימה ומוסיפים שם.")); return; }
+        taskList(link, c.op === "del" ? { del: c.items } : { add: c.items });
+      };
+      if (c.task) go(c.task); else pickLink("task", go);
+      return true;
+    }
+    var pre = c.op === "del" ? { del: c.items } : { add: c.items };
+    if (c.list) {
+      if (c.op === "del" && !c.items.length) {
+        if (confirm(tr("למחוק את") + " " + c.list.text + "?")) { S.remove(c.list.id); list = list.filter(function (y) { return y.id !== c.list.id; }); draw(); }
+        return true;
+      }
+      openList(c.list, pre);
+      return true;
+    }
+    if (c.any && openLists().length) { pickList(function (r) { openList(r || newList(""), pre); }); return true; }
+    if (c.op === "del") { alert("⚠️ " + tr("לא נמצאה רשימה בשם") + " \"" + c.name + "\""); return true; }
+    openList(newList(c.name), pre, true);
+    return true;
+  }
+
+  function pickList(then) {
+    var ls = openLists();
+    var ov = sheet("<h3>📝 " + tr("לאיזו רשימה?") + '</h3><div class="pm-list">' + ls.map(function (r, i) {
+      return '<div class="r" data-i="' + i + '"><div class="n"><b>' + esc(r.text) + '</b><div class="pm-sub">' + r.items.length + " " + tr("פריטים") + "</div></div></div>";
+    }).join("") + '</div><div class="pm-acts"><button class="pm-btn" data-i="-1">＋ ' + tr("רשימה חדשה") + "</button></div>");
+    ov.onclick = function (e) {
+      var x = e.target.closest("[data-i]");
+      if (!x) { if (e.target === ov) close(ov); return; }
+      close(ov);
+      then(+x.dataset.i >= 0 ? ls[+x.dataset.i] : null);
+    };
+  }
+
+  /** A list (a reminder with items): open / edit; pre = {add:[], del:[]} from voice, shown before saving. */
+  function openList(r, pre, isNew) {
+    var exists = !!byId(r.id);
+    listSheet({ icon: "📝", title: exists ? r.text : "＋ " + tr("רשימה חדשה"), name: listName(r), named: true, items: r.items || [], pre: pre || {},
+      remindable: true, r: r,
+      onSave: function (items, name) {
+        r.items = items; r.list = name; r.text = listTitle(name);
+        if (!byId(r.id)) list.push(r);
+        save(r); draw();
+      },
+      onDelete: exists ? function () { S.remove(r.id); list = list.filter(function (y) { return y.id !== r.id; }); draw(); } : null });
+  }
+
+  /** A task's checklist (Android: the task's "to-do" items; web: the task's items). */
+  function taskList(link, pre) {
+    var items = null;
+    try { items = S.taskItems(link); } catch (e) { }
+    if (!items) { alert("⚠️ " + tr("המשימה לא נמצאה")); return; }
+    listSheet({ icon: "✅", title: link.title, items: items, pre: pre || {},
+      onSave: function (its) { try { S.setTaskItems(link, its); } catch (e) { } },
+      open: S.openLink ? function () { S.openLink(link); } : null });
+  }
+
+  function listSheet(cfg) {
+    var items = (cfg.items || []).map(function (x) { return { t: String(x.t || ""), d: !!x.d }; });
+    var missing = [];
+    var addAll = function (arr) {
+      arr.forEach(function (t) {
+        var i = findItem(items, t);
+        if (i >= 0 && lkey(items[i].t) === lkey(t)) { items[i].d = false; items[i].x = false; items[i].n = true; }   // already there (maybe ticked): back on the list
+        else items.push({ t: t, d: false, n: true });
+      });
+    };
+    (cfg.pre.del || []).forEach(function (q) { var i = findItem(items, q); if (i >= 0) items[i].x = true; else missing.push(q); });
+    addAll(cfg.pre.add || []);
+    var ov = sheet("<h3>" + cfg.icon + " " + esc(cfg.title) + "</h3>"
+      + (cfg.named ? "<label>" + tr("שם הרשימה") + '</label><input id="lnm" value="' + esc(cfg.name || "") + '" placeholder="' + tr("למשל: קניות") + '">' : "")
+      + '<div class="pm-sub" id="lmsg"' + (missing.length ? ' style="color:var(--pm-r)"' : "") + ">" + (missing.length ? "⚠️ " + tr("לא נמצא ברשימה: ") + esc(missing.join(", ")) : "") + "</div>"
+      + '<div class="pm-list" id="lit" style="max-height:48vh;overflow:auto"></div>'
+      + '<div class="pm-bar" style="margin:6px 0 0"><input id="lad" placeholder="' + tr("פריט חדש (כמה – בפסיקים)") + '" style="flex:1;min-width:0">'
+      + '<button class="pm-btn pri" data-l="add">＋</button>' + (S.listen ? '<button class="pm-btn" data-l="mic">🎤</button>' : "") + "</div>"
+      + '<div class="pm-bar" style="margin:8px 0 0;flex-wrap:wrap"><button class="pm-btn" data-l="clr" style="padding:5px 9px;font-size:13px">🧹 ' + tr("הסר שסומנו") + "</button>"
+      + '<button class="pm-btn" data-l="share" style="padding:5px 9px;font-size:13px">📤 ' + tr("שתף") + "</button>"
+      + (cfg.remindable ? '<button class="pm-btn" data-l="rem" style="padding:5px 9px;font-size:13px">⏰ ' + tr("זמן / מקום") + "</button>" : "")
+      + (cfg.open ? '<button class="pm-btn" data-l="open" style="padding:5px 9px;font-size:13px">✅ ' + tr("פתח משימה") + "</button>" : "")
+      + (cfg.onDelete ? '<button class="pm-btn dang" data-l="del" style="padding:5px 9px;font-size:13px">🗑</button>' : "") + "</div>"
+      + '<div class="pm-acts"><button class="pm-btn pri" data-l="save">' + tr("שמור") + '</button><button class="pm-btn" data-l="c">' + tr("ביטול") + "</button></div>");
+    var drawItems = function () {
+      $("#lit", ov).innerHTML = items.length ? items.map(function (x, i) {
+        return '<div class="r" style="cursor:default' + (x.n ? ";border-color:var(--pm-a)" : "") + '"><div class="pm-chk' + (x.d ? " on" : "") + '" data-k="' + i + '" style="cursor:pointer">' + (x.d ? "✓" : "") + "</div>"
+          + '<div class="n"><b style="white-space:normal' + (x.d || x.x ? ";text-decoration:line-through;color:var(--pm-m)" : "") + '">' + esc(x.t) + "</b>"
+          + (x.n ? '<div class="pm-sub" style="color:var(--pm-a)">＋ ' + tr("חדש") + "</div>" : x.x ? '<div class="pm-sub" style="color:var(--pm-r)">🗑 ' + tr("יימחק בשמירה") + "</div>" : "") + "</div>"
+          + '<button class="pm-btn" data-x="' + i + '" style="padding:4px 9px">' + (x.x ? "↩" : "✕") + "</button></div>";
+      }).join("") : '<div class="pm-empty" style="padding:16px">' + tr("הרשימה ריקה – מוסיפים למטה, או בקול.") + "</div>";
+    };
+    drawItems();
+    var addTyped = function () {
+      var v = $("#lad", ov).value.trim();
+      if (!v) return;
+      addAll(splitItems(v).length ? splitItems(v) : [v]);
+      $("#lad", ov).value = ""; drawItems(); $("#lad", ov).focus();
+    };
+    $("#lad", ov).onkeydown = function (e) { if (e.key === "Enter") { e.preventDefault(); addTyped(); } };
+    var clean = function () { return items.filter(function (x) { return !x.x; }).map(function (x) { return { t: x.t, d: !!x.d }; }); };
+    var name = function () { return cfg.named ? $("#lnm", ov).value.trim() : ""; };
+    var commit = function () { cfg.onSave(clean(), name()); };
+    ov.onclick = function (e) {
+      if (e.target === ov) { close(ov); return; }
+      var k = e.target.closest("[data-k]");
+      if (k) { var it = items[+k.dataset.k]; it.d = !it.d; drawItems(); return; }
+      var xb = e.target.closest("[data-x]");
+      if (xb) { var y = items[+xb.dataset.x]; if (y.n) items.splice(+xb.dataset.x, 1); else y.x = !y.x; drawItems(); return; }
+      var b = e.target.closest("[data-l]");
+      if (!b) return;
+      var a = b.dataset.l;
+      if (a === "c") close(ov);
+      else if (a === "add") addTyped();
+      else if (a === "mic") S.listen(function (t) {
+        if (!t) return;
+        // "תמחק חלב" inside the list removes; anything else is added
+        var m = /^\s*(\S+)\s+(.+)$/.exec(t);
+        if (m && V_DEL.test(m[1])) splitItems(m[2]).forEach(function (q) { var i = findItem(items, q); if (i >= 0) items[i].x = true; });
+        else addAll(splitItems(m && V_ADD.test(m[1]) ? m[2] : t));
+        drawItems();
+      });
+      else if (a === "clr") { items.forEach(function (x) { if (x.d) x.x = true; }); drawItems(); }
+      else if (a === "share") {
+        var txt = (cfg.named ? listTitle(name()) : cfg.title) + "\n" + clean().map(function (x) { return (x.d ? "☑ " : "☐ ") + x.t; }).join("\n");
+        if (S.share) S.share(txt); else if (navigator.share) navigator.share({ text: txt }).catch(function () { }); else window.open("https://wa.me/?text=" + encodeURIComponent(txt), "_blank");
+      }
+      else if (a === "open") { commit(); close(ov); cfg.open(); }
+      else if (a === "rem") { commit(); close(ov); edit(cfg.r); }
+      else if (a === "del") { if (confirm(tr("למחוק את הרשימה?"))) { close(ov); cfg.onDelete(); } }
+      else if (a === "save") {
+        if (cfg.named && !name() && !clean().length) { $("#lnm", ov).focus(); return; }
+        commit(); close(ov);
+      }
+    };
+  }
+
+  function listsView(body) {
+    var me = S.meId || "";
+    var ls = list.filter(function (r) { return isList(r) && (!r.for || r.for === me || r.by === me); });
+    var open = ls.filter(function (r) { return !r.done; }).sort(function (a, b) { return (b.updated || 0) - (a.updated || 0); });
+    var doneL = ls.filter(function (r) { return r.done; });
+    var row = function (r) {
+      var its = r.items || [], left = its.filter(function (x) { return !x.d; });
+      return '<div class="pm-list"><div class="r" data-l="' + esc(r.id) + '"><div class="pm-chk" style="border:0;font-size:20px">📝</div><div class="n"><b' + (r.done ? ' style="text-decoration:line-through;color:var(--pm-m)"' : "") + ">" + esc(r.text) + '</b><div class="pm-sub">'
+        + "☑️ " + (its.length - left.length) + "/" + its.length + (left.length ? " · " + esc(left.slice(0, 4).map(function (x) { return x.t; }).join(", ")) + (left.length > 4 ? "…" : "") : "")
+        + (r.when ? " · ⏰ " + fmt(r.snooze || r.when) : "") + (r.place && r.place.name ? " · 📍 " + esc(r.place.name) : "") + "</div></div></div></div>";
+    };
+    var h = '<div class="pm-bar" style="margin:6px 0"><span class="pm-sub" style="flex:1">' + tr("קניות, ציוד, כל רשימה – וגם רשימה בתוך משימה.") + '</span><button class="pm-btn pri" data-nl="1">＋ ' + tr("רשימה") + "</button></div>";
+    if (!open.length) h += '<div class="pm-empty">📝<br>' + tr("אין רשימות עדיין.") + "<br>" + tr("אפשר בקול: \"צור רשימת קניות חלב, ביצים ולחם\", \"תוסיף סוללות לרשימת הקניות\", \"תמחק חלב מרשימת הקניות\".") + "</div>";
+    h += open.map(row).join("");
+    if (doneL.length) h += '<div class="pm-sub" style="margin:12px 2px 4px"><a href="#" data-sd="1">' + (showDone ? tr("הסתר שבוצעו") : tr("הצג שבוצעו") + " (" + doneL.length + ")") + "</a></div>" + (showDone ? doneL.map(row).join("") : "");
+    body.innerHTML = h;
+    body.onclick = function (e) {
+      if (e.target.closest("[data-sd]")) { e.preventDefault(); showDone = !showDone; draw(); return; }
+      if (e.target.closest("[data-nl]")) { openList(newList(""), {}, true); return; }
+      var x = e.target.closest("[data-l]");
+      if (x) { var r = byId(x.dataset.l); if (r) { if (r.done) { r.done = false; save(r); } openList(r); } }
+    };
+  }
+
   window.REM = {
     init: function (store) { S = store; if (window.PM) PM.css(); },
     setReminders: function (l) { list = (l || []).filter(function (r) { return r && r.id && !r.deleted; }); if (root && root.isConnected && !document.querySelector(".pm-ov")) draw(); },
@@ -540,6 +855,10 @@
     detach: function () { root = null; },
     newReminder: function (pre) { edit(null, pre); },
     voice: function () { if (S.listen) voice(); },
+    /** Lists by voice / text without the screen's mic (tests, other screens): true = it was a list command. */
+    listCommand: function (text) { return voiceList(String(text || "").trim()); },
+    parseList: function (text) { return listCmd(String(text || "").trim()); },
+    splitItems: splitItems,
     /** A new reminder for a ticket / task (from its screen): {text, link, client, phone}. */
     newFor: function (pre) { edit(null, { text: pre.text || "", link: pre.link || null, client: pre.client ? { name: pre.client, phone: pre.phone || "" } : null }); },
     next: next,
