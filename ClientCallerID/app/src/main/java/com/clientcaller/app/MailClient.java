@@ -13,6 +13,39 @@ final class MailClient {
 
     static final class Hit {
         String name = "", phone = "", how = "", subject = "";
+        String addr = "", sender = "";   // the sender as found in the text (for learning / the picker's search)
+    }
+
+    // ------------------------------------------------------------------ learned: this address = this client
+
+    /** The client chosen for a sender's address \u2013 the next e-mail from it gets that client at once. */
+    static void learn(Context c, String addr, String name, String phone) {
+        if (addr == null || addr.isEmpty() || name == null || name.isEmpty()) return;
+        try {
+            org.json.JSONObject m = new org.json.JSONObject(CallLogger.prefs(c).getString("mail_map", "{}"));
+            m.put(addr.toLowerCase(Locale.ROOT), new org.json.JSONObject().put("n", name).put("p", phone == null ? "" : phone));
+            String d = addr.substring(addr.indexOf('@') + 1).toLowerCase(Locale.ROOT);
+            if (!d.matches("(?i)(" + FREE + ")")) m.put("@" + d, new org.json.JSONObject().put("n", name).put("p", phone == null ? "" : phone));
+            CallLogger.prefs(c).edit().putString("mail_map", m.toString()).apply();
+        } catch (Exception ignored) { }
+    }
+
+    private static org.json.JSONObject learned(Context c, String addr) {
+        try {
+            org.json.JSONObject m = new org.json.JSONObject(CallLogger.prefs(c).getString("mail_map", "{}"));
+            org.json.JSONObject x = m.optJSONObject(addr);
+            if (x == null) x = m.optJSONObject("@" + addr.substring(addr.indexOf('@') + 1));
+            return x;
+        } catch (Exception e) { return null; }
+    }
+
+    /** Find by a sender known from elsewhere (the Outlook mailbox): name + address. */
+    static Hit bySender(Context c, String name, String addr) {
+        String t = "From: " + (name == null ? "" : name) + (addr == null || addr.isEmpty() ? "" : " <" + addr + ">");
+        Hit h = find(c, t, "");
+        if (h.addr.isEmpty() && addr != null) h.addr = addr.toLowerCase(Locale.ROOT);
+        if (h.sender.isEmpty() && name != null) h.sender = name;
+        return h;
     }
 
     private static final Pattern ADDR = Pattern.compile("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}");
@@ -57,6 +90,13 @@ final class MailClient {
             if (!addrs.contains(a)) addrs.add(a);
         }
 
+        if (!addrs.isEmpty()) h.addr = addrs.get(0);
+        if (!names.isEmpty()) h.sender = names.get(0);
+        // 0. learned: the client chosen before for this address / company domain
+        for (String a : addrs) {
+            org.json.JSONObject x = learned(c, a);
+            if (x != null) { h.name = x.optString("n"); h.phone = x.optString("p"); h.how = T.t("\u05DC\u05E4\u05D9 \u05D1\u05D7\u05D9\u05E8\u05D4 \u05E7\u05D5\u05D3\u05DE\u05EA \u05DC\u05E9\u05D5\u05DC\u05D7 \u05D4\u05D6\u05D4"); return h; }
+        }
         ClientStore st;
         try { st = Data.get(c); } catch (Exception e) { st = null; }
         if (st != null) {
@@ -96,6 +136,17 @@ final class MailClient {
                 int r = st.find(p.group().replaceAll("[^+0-9]", ""));
                 if (r >= 0) return fill(h, st, r, T.t("\u05DC\u05E4\u05D9 \u05DE\u05E1\u05E4\u05E8 \u05D4\u05D8\u05DC\u05E4\u05D5\u05DF \u05D1\u05DE\u05D9\u05D9\u05DC"));
             }
+            // 6. a client's full name written in the text (signature, greeting)
+            String low = " " + text.toLowerCase(Locale.ROOT).replaceAll("[\\s,.;:()\"'\\-]+", " ") + " ";
+            int best = -1, bl = 0;
+            for (int r = 0; r < st.rows.size(); r++) {
+                String n = st.name(r);
+                if (n == null) continue;
+                String k = n.toLowerCase(Locale.ROOT).replaceAll("[\\s,.;:()\"'\\-]+", " ").trim();
+                if (k.length() < 5 || !k.contains(" ") || k.length() <= bl) continue;
+                if (low.contains(" " + k + " ")) { best = r; bl = k.length(); }
+            }
+            if (best >= 0) return fill(h, st, best, T.t("\u05DC\u05E4\u05D9 \u05D4\u05E9\u05DD \u05E9\u05DE\u05D5\u05E4\u05D9\u05E2 \u05D1\u05DE\u05D9\u05D9\u05DC"));
         }
         // nothing in the list: the sender's name as written
         if (!names.isEmpty()) { h.name = names.get(0); h.how = T.t("\u05E9\u05DD \u05D4\u05E9\u05D5\u05DC\u05D7 (\u05DC\u05D0 \u05D1\u05E8\u05E9\u05D9\u05DE\u05EA \u05D4\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA)"); }

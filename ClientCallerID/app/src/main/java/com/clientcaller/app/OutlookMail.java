@@ -304,6 +304,26 @@ final class OutlookMail {
         } catch (Exception e) { return 0; }
     }
 
+    /** The sender {name, address} of the latest message with this subject (a shared e-mail without its headers); null if none. Off the UI thread. */
+    static String[] senderOf(Context c, String subject) {
+        if (!on(c) || subject == null || subject.trim().length() < 3) return null;
+        String sub = subject.trim().replaceAll("^(?i)((re|fw|fwd)\\s*:\\s*)+", "");
+        try {
+            String q = sub.replace("\"", " ").replace("\\", " ");
+            JSONObject r = get(c, GRAPH + "/me/messages?$top=5&$select=from,subject,receivedDateTime&$search=" + enc("\"" + q + "\""));
+            JSONArray v = r.optJSONArray("value");
+            if (v == null) return null;
+            String me = sp(c).getString("ol_user", "");
+            for (int i = 0; i < v.length(); i++) {
+                JSONObject f = v.getJSONObject(i).optJSONObject("from");
+                JSONObject e = f == null ? null : f.optJSONObject("emailAddress");
+                if (e == null || e.optString("address").equalsIgnoreCase(me)) continue;
+                return new String[]{e.optString("name"), e.optString("address")};
+            }
+        } catch (Exception ignored) { }
+        return null;
+    }
+
     // ------------------------------------------------------------------ every half hour, and on an Outlook notification
 
     static void schedule(Context c) {

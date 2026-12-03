@@ -25,6 +25,22 @@ public class ShareActivity extends Activity {
     /** From a WhatsApp chat export: the chat name (client), its phone, and a subject. */
     private String waName = "", waPhone = "", waTitle = "";
     private WaExport.Parsed waParsed;
+    /** The e-mail's sender as found (for "this address = this client" learning). */
+    private MailClient.Hit mailHit;
+    private TextView whoName, whoHow;
+
+    private void showWho(String how) {
+        if (whoName == null) return;
+        if (waName.isEmpty()) {
+            whoName.setText("\uD83D\uDC64 " + T.t("\u05DC\u05D0 \u05D6\u05D5\u05D4\u05D4 \u05DC\u05E7\u05D5\u05D7"));
+            String s = mailHit != null && !mailHit.sender.isEmpty() ? T.t("\u05D4\u05E9\u05D5\u05DC\u05D7: ") + mailHit.sender + (mailHit.addr.isEmpty() ? "" : " <" + mailHit.addr + ">")
+                    : mailHit != null && !mailHit.addr.isEmpty() ? T.t("\u05D4\u05E9\u05D5\u05DC\u05D7: ") + mailHit.addr : "";
+            whoHow.setText((s.isEmpty() ? "" : s + "\n") + T.t("\u05D1\u05D7\u05E8 \u05DC\u05E7\u05D5\u05D7 \u05DB\u05D3\u05D9 \u05E9\u05D4\u05E7\u05E8\u05D9\u05D0\u05D4 / \u05D4\u05DE\u05E9\u05D9\u05DE\u05D4 \u05EA\u05D9\u05E4\u05EA\u05D7 \u05E2\u05DC\u05D9\u05D5"));
+            return;
+        }
+        whoName.setText("\uD83D\uDC64 " + T.t("\u05DC\u05E7\u05D5\u05D7: ") + waName + (waPhone.isEmpty() ? "" : " \u00B7 " + waPhone));
+        whoHow.setText(how + (waTitle.isEmpty() ? "" : (how.isEmpty() ? "" : "\n") + T.t("\u05E0\u05D5\u05E9\u05D0: ") + waTitle));
+    }
 
     /** 0 = last message, 1 = last day, 2 = whole chat. */
     private String pickWa(int k) {
@@ -116,8 +132,13 @@ public class ShareActivity extends Activity {
         }
         // An e-mail (Gmail / Outlook / Samsung Email): the client by the sender, the subject as the title.
         String mailHow = "";
-        if (wa == null && MailClient.looksLikeMail(text, subject)) {
+        String refPkg = "";
+        try { android.net.Uri ref = getReferrer(); refPkg = ref == null ? "" : String.valueOf(ref.getHost()); } catch (Exception ignored) { }
+        boolean mailApp = refPkg.startsWith("com.microsoft.office.outlook") || refPkg.startsWith("com.google.android.gm") || refPkg.contains("email");
+        final String shareSubject = subject == null ? "" : subject;
+        if (wa == null && (mailApp || MailClient.looksLikeMail(text, subject))) {
             MailClient.Hit mh = MailClient.find(this, text, subject);
+            mailHit = mh;
             if (!mh.name.isEmpty()) { waName = mh.name; waPhone = mh.phone; mailHow = mh.how; }
             if (!mh.subject.isEmpty()) waTitle = mh.subject.length() > 80 ? mh.subject.substring(0, 80) + "\u2026" : mh.subject;
         }
@@ -167,11 +188,42 @@ public class ShareActivity extends Activity {
             box.addView(seg, slp);
         }
         box.addView(preview, Ui.cardParams(this));
-        if (!mailHow.isEmpty()) {
+        if (wa == null) {
+            // The client of the new ticket / task: as found, or picked here (one tap) \u2013 remembered for this sender.
             LinearLayout who = Ui.card(this);
-            who.addView(Ui.text(this, "\uD83D\uDC64 " + T.t("\u05DC\u05E7\u05D5\u05D7: ") + waName + (waPhone.isEmpty() ? "" : " \u00B7 " + waPhone), 15, Ui.TEXT, true));
-            who.addView(Ui.text(this, mailHow + (waTitle.isEmpty() ? "" : "\n" + T.t("\u05E0\u05D5\u05E9\u05D0: ") + waTitle), 12, Ui.MUTED, false));
+            whoName = Ui.text(this, "", 15, Ui.TEXT, true);
+            whoHow = Ui.text(this, "", 12, Ui.MUTED, false);
+            who.addView(whoName);
+            who.addView(whoHow);
+            TextView pick = Ui.text(this, "\uD83D\uDC64 " + T.t("\u05D1\u05D7\u05E8 / \u05D4\u05D7\u05DC\u05E3 \u05DC\u05E7\u05D5\u05D7"), 14, Theme.MINT, true);
+            pick.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 2));
+            pick.setOnClickListener(v -> ClientPick.show(this, !waName.isEmpty() ? waName : mailHit != null ? mailHit.sender : "", (n, ph) -> {
+                waName = n;
+                waPhone = ph;
+                if (mailHit != null && !mailHit.addr.isEmpty()) {
+                    MailClient.learn(this, mailHit.addr, n, ph);
+                    showWho(T.t("\u05E0\u05D1\u05D7\u05E8 \u2013 \u05D9\u05D6\u05D5\u05D4\u05D4 \u05DB\u05DA \u05D1\u05E4\u05E2\u05DD \u05D4\u05D1\u05D0\u05D4 \u05DE\u05DE\u05D9 \u05E9\u05E9\u05DC\u05D7 (") + mailHit.addr + ")");
+                } else showWho(T.t("\u05E0\u05D1\u05D7\u05E8"));
+            }));
+            who.addView(pick);
             box.addView(who, Ui.cardParams(this));
+            showWho(mailHow);
+            // a shared e-mail without its headers (Outlook): the sender from the mailbox by the subject
+            if (waName.isEmpty() && mailHit != null && OutlookMail.on(this)) {
+                final String subj = !shareSubject.isEmpty() ? shareSubject : text.split("\n")[0];
+                whoHow.setText("\u23F3 " + T.t("\u05DE\u05D7\u05E4\u05E9 \u05D0\u05EA \u05D4\u05E9\u05D5\u05DC\u05D7 \u05D1\u05EA\u05D9\u05D1\u05EA Outlook\u2026"));
+                new Thread(() -> {
+                    String[] snd = OutlookMail.senderOf(this, subj);
+                    final MailClient.Hit h = snd == null ? null : MailClient.bySender(this, snd[0], snd[1]);
+                    runOnUiThread(() -> {
+                        if (h == null) { showWho(""); return; }
+                        mailHit.addr = h.addr;
+                        mailHit.sender = h.sender;
+                        if (!h.name.isEmpty() && waName.isEmpty()) { waName = h.name; waPhone = h.phone; showWho(h.how + " (Outlook)"); }
+                        else showWho("");
+                    });
+                }).start();
+            }
         }
 
         box.addView(Ui.rowCard(this, T.t("\uD83D\uDCDD  \u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05E2\u05DD \u05D4\u05D8\u05E7\u05E1\u05D8"), T.t("\u05D4\u05D8\u05E7\u05E1\u05D8 \u05D9\u05D9\u05DB\u05E0\u05E1 \u05DC\u05EA\u05D9\u05D0\u05D5\u05E8 \u05D4\u05EA\u05E7\u05DC\u05D4"), "", 0, v -> {

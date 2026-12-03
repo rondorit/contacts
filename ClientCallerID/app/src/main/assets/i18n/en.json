@@ -2196,5 +2196,15 @@
 "זה המקום": "That's the place",
 "חיפוש אחר": "Search again",
 "אין לקוחות עם כתובת ברשימה": "No clients with an address in the list",
-"🔍 שם הלקוח": "🔍 Client name"
+"🔍 שם הלקוח": "🔍 Client name",
+"🔍 חיפוש לפי שם, טלפון או כל שדה": "🔍 Search by name, phone or any field",
+"בחר / החלף לקוח": "Choose / change client",
+"נבחר – יזוהה כך בפעם הבאה ממי ששלח (": "Chosen – next time from this sender it is set automatically (",
+"נבחר": "Chosen",
+"מחפש את השולח בתיבת Outlook…": "Looking up the sender in Outlook…",
+"לא זוהה לקוח": "No client found",
+"השולח: ": "Sender: ",
+"בחר לקוח כדי שהקריאה / המשימה תיפתח עליו": "Choose a client for the new ticket / task",
+"לפי בחירה קודמת לשולח הזה": "by an earlier choice for this sender",
+"לפי השם שמופיע במייל": "by the name in the e-mail"
 }
