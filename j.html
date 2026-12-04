@@ -58,7 +58,8 @@
 </main>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-import { getFirestore, addDoc, collection } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app-check.js";
+import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-functions.js";
 const app = initializeApp({
   apiKey: "AIzaSyBnunFF6hnO7QsvzHJSBqHGMpqLbxs5rG8",
   authDomain: "bekis-e82cd.firebaseapp.com",
@@ -67,7 +68,10 @@ const app = initializeApp({
   messagingSenderId: "1065393018022",
   appId: "1:1065393018022:web:8a128da0a08b5154919067"
 });
-const db = getFirestore(app), $ = id => document.getElementById(id);
+// App Check: reCAPTCHA Enterprise (invisible) proves the form is sent from this page; the server rejects anything else.
+initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider("6Le4MD8uAAAAAIUD7E5e3S8cjVkLZnI4l_JwnLZE"), isTokenAutoRefreshEnabled: true });
+const submitLead = httpsCallable(getFunctions(app, "europe-west1"), "submitLead");
+const $ = id => document.getElementById(id);
 // The partner's code: from the link (?ref=CODE), kept for 60 days on this device.
 let ref = (new URLSearchParams(location.search).get("ref") || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 20);
 try {
@@ -81,8 +85,8 @@ $("go").onclick = async () => {
   if ($("hp").value) return;   // filled only by bots
   $("go").disabled = true; $("go").textContent = "שולח…";
   try {
-    await addDoc(collection(db, "salesLeads"), { ref, name: name.slice(0, 90), phone: phone.slice(0, 30), email: $("em").value.trim().slice(0, 110),
-      biz: $("bz").value.trim().slice(0, 140), note: $("nt").value.trim().slice(0, 1400), at: Date.now(), src: "link" });
+    await submitLead({ ref, name: name.slice(0, 90), phone: phone.slice(0, 30), email: $("em").value.trim().slice(0, 110),
+      biz: $("bz").value.trim().slice(0, 140), note: $("nt").value.trim().slice(0, 1400) });
     $("box").innerHTML = '<div style="font-size:40px">✅</div><h2 style="margin-top:6px">תודה! קיבלנו את הפרטים</h2><div class="sub">נחזור אליכם בהקדם.</div>';
   } catch (e) {
     $("go").disabled = false; $("go").textContent = "📩 שלחו לי פרטים";
