@@ -26,6 +26,7 @@
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
 
     <!-- To know which WhatsApp apps are installed (Business / personal). -->
     <queries>
@@ -64,6 +65,20 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Meeting recording: the "meeting started" notification, the start screen and the recording service. -->
+        <receiver
+            android:name=".MeetRec$Receiver"
+            android:exported="false" />
+        <activity
+            android:name=".MeetRec$Start"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <service
+            android:name=".MeetRec$Service"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
 
         <!-- Watches the phone's calendar for new meeting invitations (Gmail / Outlook) -> On IT meetings. -->
         <service

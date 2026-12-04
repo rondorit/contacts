@@ -677,6 +677,8 @@
       + (m.phone ? '<a class="pm-btn" href="tel:' + esc(m.phone) + '" style="text-decoration:none;text-align:center">📞 ' + tr("חייג למקום") + "</a>" : "")
       + (m.place || m.address || m.lat ? '<button class="pm-btn" data-lv="1">🚗 ' + tr("יצאתי – שעת הגעה") + "</button>" : "")
       + '<button class="pm-btn" data-inv="1">📲 ' + tr("הזמנות בוואטסאפ") + "</button>"
+      + recBtn(m)
+      + ((m.rec || []).length || m.transcript ? '<button class="pm-btn" data-tr="1">📄 ' + tr("תמלול") + "</button>" : "")
       + '<button class="pm-btn pri" data-e="1">✏️ ' + tr("עריכה") + '</button><button class="pm-btn" data-c="1">' + tr("סגור") + "</button></div>";
     var ov = sheet(h);
     ov.onclick = function (e) {
@@ -686,6 +688,28 @@
       else if (e.target.closest("[data-shp]")) { sharePlace(m); }
       else if (e.target.closest("[data-e]")) { close(ov); edit(m); }
       else if (e.target.closest("[data-tk]")) { e.preventDefault(); close(ov); S.openLink(m.link); }
+      else if (e.target.closest("[data-rec]")) { var a = e.target.closest("[data-rec]").dataset.rec; if (a === "busy") return; close(ov); S.rec(a, m.id); }
+      else if (e.target.closest("[data-tr]")) { if (S.openTranscript) S.openTranscript(m.id); else transcript(m); }
+    };
+  }
+
+  /** Recording the meeting (phone only): start / end / retry, by the recording's state. */
+  function recBtn(m) {
+    if (!S.rec || !S.recState) return "";
+    var st = ""; try { st = S.recState(m.id) || ""; } catch (e) { }
+    return st === "rec" ? '<button class="pm-btn dang" data-rec="stop">⏹ ' + tr("סיום הפגישה והתמלול") + "</button>"
+      : st === "busy" ? '<button class="pm-btn" data-rec="busy" disabled>⏳ ' + tr("מתמלל…") + "</button>"
+      : st === "fail" ? '<button class="pm-btn" data-rec="retry">🔁 ' + tr("נסה שוב לתמלל") + "</button>"
+      : '<button class="pm-btn" data-rec="start">🎙️ ' + tr("הפגישה החלה – הקלט ותמלל") + "</button>";
+  }
+
+  /** The transcript (web: from the meeting itself). */
+  function transcript(m) {
+    var ov = sheet("<h3>📄 " + tr("תמלול") + " · " + esc(m.title || "") + '</h3><div class="pm-sub" style="white-space:pre-wrap;max-height:60vh;overflow:auto;font-size:14px;line-height:1.6">' + esc(m.transcript || "") + "</div>"
+      + '<div class="pm-acts"><button class="pm-btn" data-s="1">📤 ' + tr("שתף") + '</button><button class="pm-btn" data-c="1">' + tr("סגור") + "</button></div>");
+    ov.onclick = function (e) {
+      if (e.target === ov || e.target.closest("[data-c]")) close(ov);
+      else if (e.target.closest("[data-s]")) { var t = "📄 " + (m.title || "") + "\n\n" + (m.transcript || ""); if (S.share) S.share(t); else if (navigator.share) navigator.share({ text: t }).catch(function () { }); }
     };
   }
 

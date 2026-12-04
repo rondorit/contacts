@@ -32,6 +32,7 @@ final class MeetLeave {
     }
 
     static void schedule(Context c, JSONObject p) {
+        MeetRec.schedule(c, p);   // "🎙️ the meeting started – record" at its start
         try {
             String id = p.optString("id");
             if (id.isEmpty()) return;

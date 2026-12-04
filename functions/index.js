@@ -428,6 +428,94 @@ Return only JSON in <json></json>: {"title":"","category":"","priority":"Normal"
   return ref.update({ status: "done", ticket, doneAt: Date.now() });
 }
 
+// ------------------------------------------------------------------ meeting recordings
+// The phone records a meeting in segments (AAC, mono, ~24 kbps, up to 30 minutes each) and sends each one in parts
+// under the request (like a quote file). Gemini on Vertex AI (this Google Cloud project, no key) writes the transcript;
+// Claude then writes the summary, notes, decisions and follow-up tasks.
+const GEMINI_MODELS = (process.env.GEMINI_MODEL ? [process.env.GEMINI_MODEL] : []).concat(["gemini-3.5-flash", "gemini-2.5-flash"]);
+const GEM_IN = 1 / 1e6, GEM_OUT = 2.5 / 1e6;   // rough audio-in / text-out prices of a Flash model, USD per token
+async function gcpToken() {
+  const { GoogleAuth } = require("google-auth-library");
+  const auth = new GoogleAuth({ scopes: ["https://www.googleapis.com/auth/cloud-platform"] });
+  const client = await auth.getClient();
+  const project = process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT || (await auth.getProjectId());
+  const t = await client.getAccessToken();
+  return { token: t.token || t, project };
+}
+
+async function aiTranscribe(ref, d) {
+  const snap = await ref.collection("parts").get();
+  const parts = snap.docs.map((x) => x.data()).filter((x) => x.by === d.by).sort((a, b) => (a.i || 0) - (b.i || 0));
+  const data = parts.map((x) => String(x.b || "")).join("");
+  const cleanup = () => Promise.all(snap.docs.map((x) => x.ref.delete())).catch(() => {});
+  if (!data) { await cleanup(); return ref.update({ status: "error", error: "no_file", doneAt: Date.now() }); }
+  let info = {};
+  try { info = JSON.parse(String(d.q || "{}")); } catch (e) { info = {}; }
+  const lang = LANGS[d.lang] || LANGS.he;
+  const prompt = `Transcribe this meeting recording${info.of > 1 ? ` (part ${info.seg} of ${info.of})` : ""} word for word, in the language(s) actually spoken (mostly Hebrew; keep English technical terms as spoken).
+${info.title ? `Meeting: "${String(info.title).slice(0, 200)}". ` : ""}${info.guests ? `Participants may include: ${String(info.guests).slice(0, 400)}. ` : ""}
+Label the speakers (use their names when they are said in the meeting, else "${d.lang === "he" || !d.lang ? "דובר א', דובר ב'" : "Speaker A, Speaker B"}"…), start a new paragraph at each change of speaker, and put the time [mm:ss] at the start of each paragraph.
+Write only the transcript, with no introduction. Mark unclear words as [לא ברור]. If there is no speech, answer only: [אין דיבור].`;
+  let lastErr = "", j = null, used = "";
+  try {
+    const { token, project } = await gcpToken();
+    for (const model of GEMINI_MODELS) {
+      const r = await fetch(`https://aiplatform.googleapis.com/v1/projects/${project}/locations/global/publishers/google/models/${model}:generateContent`, {
+        method: "POST",
+        headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+        body: JSON.stringify({ contents: [{ role: "user", parts: [{ inlineData: { mimeType: String(d.mime || "audio/aac"), data } }, { text: prompt }] }],
+          generationConfig: { audioTimestamp: true, maxOutputTokens: 65536, temperature: 0.1 } })
+      });
+      j = await r.json();
+      if (r.ok) { used = model; break; }
+      lastErr = "vertex_" + r.status + ": " + String((j.error && j.error.message) || "").slice(0, 200);
+      if (r.status !== 404 && r.status !== 400) break;   // another model only when this one is not there
+    }
+  } catch (err) {
+    lastErr = "vertex: " + String(err.message || err).slice(0, 200);
+  }
+  await cleanup();
+  if (!used) return ref.update({ status: "error", error: /SERVICE_DISABLED|has not been used|is disabled/i.test(lastErr) ? "vertex_disabled" : lastErr || "vertex", doneAt: Date.now() });
+  const text = ((j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts) || []).map((x) => x.text || "").join("").trim();
+  const u = j.usageMetadata || {};
+  const usd = (u.promptTokenCount || 0) * GEM_IN + (u.candidatesTokenCount || 0) * GEM_OUT;
+  return ref.update({ status: "done", transcript: text.slice(0, 900000), model: used, doneAt: Date.now(),
+    costUsd: Math.round(usd * 10000) / 10000, costIls: Math.round(usd * USD_ILS * 100) / 100 });
+}
+
+// The transcript -> {summary, notes[], decisions[], tasks[{who, what, due}]} for the meeting's notes.
+async function aiMeetSum(ref, d, key) {
+  let info = {};
+  try { info = JSON.parse(String(d.q || "{}")); } catch (e) { info = {}; }
+  const tr = String(info.transcript || "").slice(0, 300000);
+  if (!tr) return ref.update({ status: "error", error: "no_text", doneAt: Date.now() });
+  const prompt = `This is the transcript of a work meeting of an IT & communications infrastructure manager in Israel.
+${info.title ? `Meeting: "${String(info.title).slice(0, 200)}"\n` : ""}${info.guests ? `Participants: ${String(info.guests).slice(0, 400)}\n` : ""}${info.agenda ? `Agenda from the invitation: ${String(info.agenda).slice(0, 1500)}\n` : ""}
+Write in ${LANGS[d.lang] || LANGS.he}, short and concrete, only what was really said:
+- summary: 2-4 sentences.
+- notes: the main points discussed.
+- decisions: what was decided.
+- tasks: follow-up tasks with who (a name if said, else ""), what, and due (as said, e.g. "עד יום ראשון", else "").
+Return only JSON in <json></json>: {"summary":"","notes":[""],"decisions":[""],"tasks":[{"who":"","what":"","due":""}]}
+Transcript:
+"""${tr}"""`;
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: AI_MODEL, max_tokens: 4000, messages: [{ role: "user", content: prompt }] })
+  });
+  const j = await r.json();
+  const cost = costOf(j);
+  if (!r.ok) return ref.update({ status: "error", error: "api_" + r.status, doneAt: Date.now(), ...cost });
+  const o = readJson((j.content || []).filter((b) => b.type === "text").map((b) => b.text).join(""));
+  if (!o || typeof o !== "object") return ref.update({ status: "error", error: "not_read", doneAt: Date.now(), ...cost });
+  const c = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
+  const strs = (a) => (Array.isArray(a) ? a : []).slice(0, 30).map((x) => c(x, 400)).filter(Boolean);
+  const out = { summary: c(o.summary, 1500), notes: strs(o.notes), decisions: strs(o.decisions),
+    tasks: (Array.isArray(o.tasks) ? o.tasks : []).slice(0, 30).map((x) => ({ who: c(x && x.who, 80), what: c(x && x.what, 300), due: c(x && x.due, 60) })).filter((x) => x.what) };
+  return ref.update({ status: "done", summaryJson: JSON.stringify(out), doneAt: Date.now(), ...cost });
+}
+
 // A quote's own texts (title, notes, client, issuer, line names) in the client's language: d.q = {"to":"ru","texts":[...]}.
 async function aiTranslate(ref, d, key) {
   let req = {};
@@ -754,7 +842,7 @@ async function eta(ref, d, org) {
   return fail(gerr || "no_route");
 }
 
-exports.aiSupplierSearch = onDocumentCreated({ document: "orgs/{org}/aiReq/{id}", timeoutSeconds: 300, memory: "1GiB" }, async (e) => {
+exports.aiSupplierSearch = onDocumentCreated({ document: "orgs/{org}/aiReq/{id}", timeoutSeconds: 540, memory: "1GiB" }, async (e) => {
   const ref = e.data.ref, d = e.data.data() || {}, org = e.params.org;
   if (d.kind === "places") return googlePlaces(ref, d, org);
   if (d.kind === "maplink") return mapLink(ref, d);
@@ -774,6 +862,12 @@ exports.aiSupplierSearch = onDocumentCreated({ document: "orgs/{org}/aiReq/{id}"
   if (!ok) return fail("daily_limit");
   if (d.kind === "meeting") {
     try { return await aiMeeting(ref, d, key); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
+  }
+  if (d.kind === "transcribe") {
+    try { return await aiTranscribe(ref, d); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
+  }
+  if (d.kind === "meetsum") {
+    try { return await aiMeetSum(ref, d, key); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
   }
   if (d.kind === "translate") {
     try { return await aiTranslate(ref, d, key); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }

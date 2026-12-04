@@ -245,15 +245,20 @@ final class CalendarInvites {
                 (on(a) ? "\u2705 " : "\u2B1C ") + T.t("\u05D6\u05D9\u05DE\u05D5\u05DF \u05D7\u05D3\u05E9 \u05DE-Gmail / Outlook \u05E0\u05E4\u05EA\u05D7 \u05DB\u05E4\u05D2\u05D9\u05E9\u05D4 \u05E2\u05DD \u05D4\u05E2\u05E8\u05D5\u05EA"),
                 (pr.getBoolean(SHARE, false) ? "\u2705 " : "\u2B1C ") + T.t("\u05DC\u05E9\u05EA\u05E3 \u05D0\u05EA \u05D4\u05E4\u05D2\u05D9\u05E9\u05D5\u05EA \u05D4\u05D0\u05DC\u05D4 \u05E2\u05DD \u05D4\u05E6\u05D5\u05D5\u05EA \u05D1\u05E2\u05E0\u05DF (\u05D0\u05D7\u05E8\u05EA \u2013 \u05E8\u05E7 \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF \u05D4\u05D6\u05D4)"),
                 "\uD83D\uDD04 " + T.t("\u05DC\u05D1\u05D3\u05D5\u05E7 \u05E2\u05DB\u05E9\u05D9\u05D5"),
-                "\uD83D\uDCE5 " + T.t("\u05DC\u05E4\u05EA\u05D5\u05D7 \u05D2\u05DD \u05D0\u05EA \u05D4\u05D6\u05D9\u05DE\u05D5\u05E0\u05D9\u05DD \u05E9\u05DB\u05D1\u05E8 \u05D1\u05D9\u05D5\u05DE\u05DF \u05DC\u05E9\u05D1\u05D5\u05E2 \u05D4\u05E7\u05E8\u05D5\u05D1")};
-        new AlertDialog.Builder(a).setTitle("\uD83D\uDCE8 " + T.t("\u05D6\u05D9\u05DE\u05D5\u05E0\u05D9\u05DD \u05DE\u05D4\u05D9\u05D5\u05DE\u05DF"))
+                "\uD83D\uDCE5 " + T.t("\u05DC\u05E4\u05EA\u05D5\u05D7 \u05D2\u05DD \u05D0\u05EA \u05D4\u05D6\u05D9\u05DE\u05D5\u05E0\u05D9\u05DD \u05E9\u05DB\u05D1\u05E8 \u05D1\u05D9\u05D5\u05DE\u05DF \u05DC\u05E9\u05D1\u05D5\u05E2 \u05D4\u05E7\u05E8\u05D5\u05D1"),
+                (MeetRec.prompt(a) ? "\u2705 " : "\u2B1C ") + T.t("\u05D1\u05EA\u05D7\u05D9\u05DC\u05EA \u05DB\u05DC \u05E4\u05D2\u05D9\u05E9\u05D4: \u05D4\u05EA\u05E8\u05D0\u05D4 \"\uD83C\uDF99\uFE0F \u05D4\u05E4\u05D2\u05D9\u05E9\u05D4 \u05D4\u05D7\u05DC\u05D4 \u2013 \u05D4\u05E7\u05DC\u05D8\" (\u05D4\u05E7\u05DC\u05D8\u05D4, \u05EA\u05DE\u05DC\u05D5\u05DC \u05D5\u05E1\u05D9\u05DB\u05D5\u05DD)")};
+        new AlertDialog.Builder(a).setTitle("\uD83D\uDCE8 " + T.t("\u05D6\u05D9\u05DE\u05D5\u05E0\u05D9\u05DD \u05D5\u05D4\u05E7\u05DC\u05D8\u05EA \u05E4\u05D2\u05D9\u05E9\u05D5\u05EA"))
                 .setMessage(allowed(a) ? T.t("\u05D4\u05D6\u05D9\u05DE\u05D5\u05E0\u05D9\u05DD \u05DE\u05D2\u05D9\u05E2\u05D9\u05DD \u05DE\u05D4\u05D9\u05D5\u05DE\u05DF \u05E9\u05DC \u05D4\u05D8\u05DC\u05E4\u05D5\u05DF: \u05D1-Outlook \u05E6\u05E8\u05D9\u05DA \u05DC\u05D4\u05E4\u05E2\u05D9\u05DC \"\u05E1\u05E0\u05DB\u05E8\u05D5\u05DF \u05D9\u05D5\u05DE\u05E0\u05D9\u05DD\", \u05D5\u05D1-Gmail \u05D4\u05DD \u05E0\u05DB\u05E0\u05E1\u05D9\u05DD \u05DC\u05D9\u05D5\u05DE\u05DF Google \u05DC\u05D1\u05D3.")
                         : "\u26A0\uFE0F " + T.t("\u05E6\u05E8\u05D9\u05DA \u05D4\u05E8\u05E9\u05D0\u05EA \u05E7\u05E8\u05D9\u05D0\u05EA \u05D9\u05D5\u05DE\u05DF \u2013 \u05D4\u05D9\u05D0 \u05EA\u05EA\u05D1\u05E7\u05E9 \u05E2\u05DB\u05E9\u05D9\u05D5."))
                 .setItems(items, (d, w) -> {
                     if (w == 0) pr.edit().putBoolean(ON, !on(a)).apply();
                     else if (w == 1) pr.edit().putBoolean(SHARE, !pr.getBoolean(SHARE, false)).apply();
                     else if (w == 2) new Thread(() -> scan(a.getApplicationContext())).start();
-                    else new Thread(() -> openExisting(a.getApplicationContext(), 7)).start();
+                    else if (w == 3) new Thread(() -> openExisting(a.getApplicationContext(), 7)).start();
+                    else {
+                        pr.edit().putBoolean(MeetRec.PROMPT, !MeetRec.prompt(a)).apply();
+                        MeetLeave.rescheduleAll(a);
+                    }
                     if (!allowed(a)) a.requestPermissions(new String[]{Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR}, 4711);
                     schedule(a);
                     if (done != null) done.run();

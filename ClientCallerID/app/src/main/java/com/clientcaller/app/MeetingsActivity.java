@@ -75,6 +75,7 @@ public class MeetingsActivity extends Activity {
                 + (Sync.on() ? "places:function(r,cb){window.__pl=cb;App.places(JSON.stringify(r))}," : "")
                 + (Sync.on() && Modules.on(this, Modules.AI) ? "aiVenue:function(r,cb){window.__ai=cb;App.aiVenue(JSON.stringify(r))},aiAuto:function(){return App.aiAuto()}," : "")
                 + (Sync.on() ? "eta:function(r,cb){window.__eta=cb;App.eta(JSON.stringify(r))}," : "")
+                + "rec:function(a,id){App.rec(a,id)},recState:function(id){return App.recState(id)},openTranscript:function(id){App.openTranscript(id)},"
                 + "people:function(q){return JSON.parse(App.people(q))},phoneOf:function(n){return App.phoneOf(n)},wa:function(p,t){App.wa(p,t)},"
                 + "x:0});"
                 + "CAL.setMeetings(JSON.parse(App.all()));CAL.render(document.getElementById('m'));"
@@ -150,6 +151,48 @@ public class MeetingsActivity extends Activity {
         @JavascriptInterface public String meId() { return Cloud.user() == null ? "" : Cloud.user().getUid(); }
         @JavascriptInterface public void close() { runOnUiThread(MeetingsActivity.this::finish); }
         @JavascriptInterface public String lang() { return T.lang(); }
+        /** Recording: "start" / "stop" / "retry". */
+        @JavascriptInterface public void rec(String a, String id) {
+            runOnUiThread(() -> {
+                if ("start".equals(a)) startActivity(new Intent(MeetingsActivity.this, MeetRec.Start.class).putExtra("id", id));
+                else if ("stop".equals(a)) MeetRec.stop(MeetingsActivity.this);
+                else if ("retry".equals(a)) {
+                    Intent i = new Intent(MeetingsActivity.this, MeetRec.Service.class).setAction("retry").putExtra("id", id);
+                    if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
+                }
+            });
+        }
+        @JavascriptInterface public String recState(String id) { return MeetRec.state(MeetingsActivity.this, id); }
+        /** The last transcript file of the meeting: open it / share it. */
+        @JavascriptInterface public void openTranscript(String id) {
+            runOnUiThread(() -> {
+                try {
+                    JSONObject m = MeetRec.meeting(MeetingsActivity.this, id);
+                    JSONArray r = m == null ? null : m.optJSONArray("rec");
+                    java.io.File f = r == null || r.length() == 0 ? null : new java.io.File(r.getJSONObject(r.length() - 1).optString("file"));
+                    if (f == null || !f.exists()) {
+                        if (m != null && !m.optString("transcript").isEmpty()) WebLinks.share(MeetingsActivity.this, "\uD83D\uDCC4 " + m.optString("title") + "\n\n" + m.optString("transcript"));
+                        return;
+                    }
+                    java.io.File dir = new java.io.File(getCacheDir(), "share");
+                    dir.mkdirs();
+                    java.io.File out = new java.io.File(dir, f.getName());
+                    try (java.io.InputStream in = new java.io.FileInputStream(f); java.io.OutputStream os = new java.io.FileOutputStream(out)) {
+                        byte[] buf = new byte[16384];
+                        for (int n; (n = in.read(buf)) > 0; ) os.write(buf, 0, n);
+                    }
+                    android.net.Uri u = FilesProvider.uriFor(out);
+                    Intent v = new Intent(Intent.ACTION_VIEW).setDataAndType(u, "text/plain").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    Intent s = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, u).putExtra(Intent.EXTRA_SUBJECT, m.optString("title"))
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    Intent ch = Intent.createChooser(s, T.t("\u05E7\u05D5\u05D1\u05E5 \u05D4\u05EA\u05DE\u05DC\u05D5\u05DC"));
+                    ch.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[]{v});
+                    startActivity(ch);
+                } catch (Exception e) {
+                    android.widget.Toast.makeText(MeetingsActivity.this, String.valueOf(e.getMessage()), android.widget.Toast.LENGTH_LONG).show();
+                }
+            });
+        }
 
         /** OpenStreetMap query from the app itself (no browser limits), trying a few public servers. */
         @JavascriptInterface public void overpass(final String q) {
