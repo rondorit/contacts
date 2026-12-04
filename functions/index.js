@@ -459,6 +459,15 @@ Write only the transcript, with no introduction. Mark unclear words as [לא ב�
   let lastErr = "", j = null, used = "";
   try {
     const { token, project } = await gcpToken();
+    for (let attempt = 0; attempt < 2 && !used; attempt++) {
+    if (attempt === 1) {
+      // Vertex AI was off: turn it on from here (the functions' own account may), then wait for it to spread
+      if (!/SERVICE_DISABLED|has not been used|is disabled/i.test(lastErr)) break;
+      const en = await fetch(`https://serviceusage.googleapis.com/v1/projects/${project}/services/aiplatform.googleapis.com:enable`, {
+        method: "POST", headers: { authorization: "Bearer " + token, "content-type": "application/json" }, body: "{}" });
+      if (!en.ok) { lastErr += " | enable_" + en.status; break; }
+      await new Promise((ok) => setTimeout(ok, 90000));
+    }
     for (const model of GEMINI_MODELS) {
       const r = await fetch(`https://aiplatform.googleapis.com/v1/projects/${project}/locations/global/publishers/google/models/${model}:generateContent`, {
         method: "POST",
@@ -470,6 +479,7 @@ Write only the transcript, with no introduction. Mark unclear words as [לא ב�
       if (r.ok) { used = model; break; }
       lastErr = "vertex_" + r.status + ": " + String((j.error && j.error.message) || "").slice(0, 200);
       if (r.status !== 404 && r.status !== 400) break;   // another model only when this one is not there
+    }
     }
   } catch (err) {
     lastErr = "vertex: " + String(err.message || err).slice(0, 200);

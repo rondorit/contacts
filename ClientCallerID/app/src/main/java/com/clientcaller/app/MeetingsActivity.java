@@ -75,7 +75,7 @@ public class MeetingsActivity extends Activity {
                 + (Sync.on() ? "places:function(r,cb){window.__pl=cb;App.places(JSON.stringify(r))}," : "")
                 + (Sync.on() && Modules.on(this, Modules.AI) ? "aiVenue:function(r,cb){window.__ai=cb;App.aiVenue(JSON.stringify(r))},aiAuto:function(){return App.aiAuto()}," : "")
                 + (Sync.on() ? "eta:function(r,cb){window.__eta=cb;App.eta(JSON.stringify(r))}," : "")
-                + "rec:function(a,id){App.rec(a,id)},recState:function(id){return App.recState(id)},openTranscript:function(id){App.openTranscript(id)},"
+                + "rec:function(a,id){App.rec(a,id)},recState:function(id){return App.recState(id)},recErr:function(id){return App.recErr(id)},openTranscript:function(id){App.openTranscript(id)},"
                 + "people:function(q){return JSON.parse(App.people(q))},phoneOf:function(n){return App.phoneOf(n)},wa:function(p,t){App.wa(p,t)},"
                 + "x:0});"
                 + "CAL.setMeetings(JSON.parse(App.all()));CAL.render(document.getElementById('m'));"
@@ -163,6 +163,9 @@ public class MeetingsActivity extends Activity {
             });
         }
         @JavascriptInterface public String recState(String id) { return MeetRec.state(MeetingsActivity.this, id); }
+        @JavascriptInterface public String recErr(String id) {
+            try { return new JSONObject(CallLogger.prefs(MeetingsActivity.this).getString(MeetRec.FAIL + id, "{}")).optString("err"); } catch (Exception e) { return ""; }
+        }
         /** The last transcript file of the meeting: open it / share it. */
         @JavascriptInterface public void openTranscript(String id) {
             runOnUiThread(() -> {
