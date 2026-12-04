@@ -200,6 +200,13 @@ public class HubActivity extends Activity {
         for (int i = 0; i < 5; i++) if (n[i] > 0 || filter.equals(ks[i])) addChip(lb[i] + " " + n[i], ks[i]);
         list.removeAllViews();
         int shown = 0;
+        // recipes (lists): a dish name -> the recipe and its shopping list
+        if (Modules.on(this, Modules.REMINDERS) && (filter.isEmpty() || HubData.LIST.equals(filter))) {
+            for (final String[] rc : recipes(this, q)) {
+                list.addView(recipeRow(rc[0], rc[1]));
+                shown++;
+            }
+        }
         for (HubData.Item it : allItems) {
             if (!filter.isEmpty() && !filter.equals(it.kind)) continue;
             if (++shown > 200) break;
@@ -243,6 +250,67 @@ public class HubActivity extends Activity {
             r.addView(s);
         }
         r.setOnClickListener(v -> go(HubData.open(this, it.kind, it.id)));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(8);
+        r.setLayoutParams(lp);
+        return r;
+    }
+
+    private static java.util.List<String[]> recipeIdx;
+
+    /** The built-in recipe book (assets/recipes.js): [name, search words]. */
+    private static synchronized java.util.List<String[]> recipeIndex(android.content.Context c) {
+        if (recipeIdx != null) return recipeIdx;
+        recipeIdx = new java.util.ArrayList<>();
+        try (java.io.InputStream in = c.getAssets().open("recipes.js")) {
+            java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[16384];
+            for (int n; (n = in.read(buf)) > 0; ) b.write(buf, 0, n);
+            String js = b.toString("UTF-8");
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("n: \"([^\"]+)\", k: \\[([^\\]]*)\\]").matcher(js);
+            while (m.find()) recipeIdx.add(new String[]{m.group(1), m.group(2).replace("\"", " ")});
+        } catch (Exception ignored) { }
+        return recipeIdx;
+    }
+
+    private static String rnorm(String s) {
+        return s.toLowerCase(java.util.Locale.ROOT).replaceAll("[\u05F3'\"\u05F4`.,!?:;()\\-\u2013]+", " ").replaceAll("\\s+", " ").trim();
+    }
+
+    /** What to show for the search: [title, query] rows (max 3); "\u05DE\u05EA\u05DB\u05D5\u05DF ..." always gets a row. */
+    static java.util.List<String[]> recipes(android.content.Context c, String q) {
+        java.util.List<String[]> out = new java.util.ArrayList<>();
+        String t = rnorm(q == null ? "" : q);
+        if (t.length() < 2) return out;
+        boolean asked = t.matches("^(?:\u05DE\u05EA\u05DB\u05D5\u05DF|\u05DE\u05EA\u05DB\u05D5\u05E0\u05D9\u05DD|recipe)(?:\\s.*|$)") || t.contains(" \u05DE\u05EA\u05DB\u05D5\u05DF");
+        java.util.List<String> ws = new java.util.ArrayList<>();
+        for (String w : t.split(" ")) if (!w.isEmpty() && !w.matches("\u05DE\u05EA\u05DB\u05D5\u05DF|\u05DE\u05EA\u05DB\u05D5\u05E0\u05D9\u05DD|\u05DC\u05DE\u05EA\u05DB\u05D5\u05DF|\u05E9\u05DC|\u05D0\u05D9\u05DA|\u05DC\u05D4\u05DB\u05D9\u05DF|\u05DE\u05DB\u05D9\u05E0\u05D9\u05DD|recipe|for")) ws.add(w);
+        if (ws.isEmpty()) return out;
+        for (String[] r : recipeIndex(c)) {
+            String hay = " " + rnorm(r[0] + " " + r[1]) + " ";
+            boolean all = true;
+            for (String w : ws) {
+                String bare = w.length() > 3 ? w.replaceFirst("^[\u05DC\u05D1\u05DE\u05E9\u05D4\u05D5\u05DB]", "") : w;
+                if (!hay.contains(" " + w) && !hay.contains(" " + bare)) { all = false; break; }
+            }
+            if (all && out.size() < 3) out.add(new String[]{r[0], r[0]});
+        }
+        if (out.isEmpty() && asked) out.add(new String[]{String.join(" ", ws), String.join(" ", ws)});
+        return out;
+    }
+
+    private View recipeRow(String title, final String query) {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.VERTICAL);
+        r.setPadding(dp(12), dp(10), dp(12), dp(10));
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(Theme.SURFACE_RAISED);
+        g.setCornerRadius(dp(12));
+        g.setStroke(dp(1), Theme.MINT);
+        r.setBackground(g);
+        r.addView(Ui.text(this, "\uD83C\uDF72 " + T.t("\u05DE\u05EA\u05DB\u05D5\u05DF:") + " " + title, 15, Theme.TEXT_PRIMARY, true));
+        r.addView(Ui.text(this, T.t("\u05DE\u05E6\u05E8\u05DB\u05D9\u05DD, \u05D0\u05D5\u05E4\u05DF \u05D4\u05DB\u05E0\u05D4 \u05D5\u05E8\u05E9\u05D9\u05DE\u05EA \u05E7\u05E0\u05D9\u05D5\u05EA \u05D1\u05DC\u05D7\u05D9\u05E6\u05D4"), 12, Theme.TEXT_SECONDARY, false));
+        r.setOnClickListener(v -> go(new Intent(this, RemindersActivity.class).putExtra("recipe", query)));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.topMargin = dp(8);
         r.setLayoutParams(lp);

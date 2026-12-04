@@ -52,6 +52,7 @@ public class RemindersActivity extends Activity {
                 // opened from a project / task / ticket for its list: back there when the list is closed
                 + "function __back(){var t=setInterval(function(){if(!document.querySelector('.pm-ov')){clearInterval(t);App.close()}},400)}"
                 + (getIntent().hasExtra("say") ? "setTimeout(function(){var t=" + JSONObject.quote(getIntent().getStringExtra("say")) + ";if(!REM.listCommand(t))REM.newReminder({text:t})},300);" : "")
+                + (getIntent().hasExtra("recipe") ? "setTimeout(function(){REM.recipe(" + JSONObject.quote(getIntent().getStringExtra("recipe")) + ")},300);" : "")
                 + (getIntent().getBooleanExtra("new_list", false) ? "setTimeout(function(){REM.newList()},300);" : "")
                 + (getIntent().getBooleanExtra("new_rem", false) ? "setTimeout(function(){REM.newReminder({})},300);" : "")
                 + (getIntent().hasExtra("rem_new") ? "setTimeout(function(){REM.newFor(" + getIntent().getStringExtra("rem_new") + ")},300);" : "")

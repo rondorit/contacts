@@ -1242,7 +1242,7 @@
     /** A new empty list (from the hub). */
     newList: function () { openList(newList(""), {}, true); },
     /** "מרק עוף": the recipe (built-in book, else AI / web) and its shopping list. */
-    recipe: function (q) { recipeSearch(q); },
+    recipe: function (q) { tab = "lists"; lq = String(q || ""); if (root) draw(); recipeSearch(q); },
     findRecipes: function (q) { return findRecipes(q).map(function (x) { return { n: x.rec.n, full: x.full }; }); },
     voice: function () { if (S.listen) voice(); },
     /** Lists by voice / text without the screen's mic (tests, other screens): true = it was a list command. */
