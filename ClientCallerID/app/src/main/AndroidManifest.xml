@@ -65,6 +65,13 @@
             </intent-filter>
         </activity>
 
+        <!-- A project described in words -> AI work plan + priced bill of quantities -> quote / Gantt project. -->
+        <activity
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode"
+            android:name=".ProjectQuoteActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- A quote received from a supplier (PDF / Word / photo): AI price check. Also a share target. -->
         <activity
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode"

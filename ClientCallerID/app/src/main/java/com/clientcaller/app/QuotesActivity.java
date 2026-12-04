@@ -57,6 +57,9 @@ public class QuotesActivity extends Activity {
                 v -> startActivity(new Intent(this, CatalogActivity.class))));
         tools.add(Ui.tile(this, "\uD83E\uDDFE", T.t("\u05E4\u05E8\u05D8\u05D9 \u05D4\u05DE\u05E6\u05D9\u05E2"), Issuer.list(this).size() > 1 ? Issuer.list(this).size() + T.t(" \u05DE\u05E6\u05D9\u05E2\u05D9\u05DD") : Issuer.get(this, 0), Ui.MUTED, v -> Issuer.manage(this, this::refresh)));
         if (Sync.on() && Modules.on(this, Modules.AI))
+            tools.add(Ui.tile(this, "\uD83E\uDD16", T.t("\u05D4\u05E6\u05E2\u05D4 \u05DE\u05EA\u05D9\u05D0\u05D5\u05E8 \u05E4\u05E8\u05D5\u05D9\u05E7\u05D8"), ProjectQuoteActivity.history(this).length() > 0 ? ProjectQuoteActivity.history(this).length() + T.t(" \u05EA\u05DE\u05D7\u05D5\u05E8\u05D9\u05DD") : "AI", Ui.MUTED,
+                    v -> startActivity(new Intent(this, ProjectQuoteActivity.class))));
+        if (Sync.on() && Modules.on(this, Modules.AI))
             tools.add(Ui.tile(this, "\uD83D\uDD0D", T.t("\u05D1\u05D3\u05D9\u05E7\u05EA \u05D4\u05E6\u05E2\u05D4 \u05E9\u05E7\u05D9\u05D1\u05DC\u05EA\u05D9"), QuoteCheckActivity.history(this).length() > 0 ? QuoteCheckActivity.history(this).length() + T.t(" \u05D1\u05D3\u05D9\u05E7\u05D5\u05EA") : "AI", Ui.MUTED,
                     v -> startActivity(new Intent(this, QuoteCheckActivity.class))));
         Ui.grid(this, page, tools, 3);

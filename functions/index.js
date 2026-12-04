@@ -353,6 +353,53 @@ Return only JSON in <json></json>: {"title":"","category":"","priority":"Normal"
   return ref.update({ status: "done", ticket, doneAt: Date.now() });
 }
 
+// A project described in words ("30 data points in an office building, ~20 m apart, with a cabinet and a switch")
+// -> a work plan and a priced bill of quantities, for the user to check and turn into a quote / a Gantt project.
+// d.text = the description, d.q = title / client / extra notes, d.items = the user's price list ("name | unit | price" per line).
+async function aiProjPlan(ref, d, key) {
+  const desc = String(d.text || "").slice(0, 1000), extra = String(d.q || "").slice(0, 1500), cat = String(d.items || "").slice(0, 9000);
+  const prompt = `You are a senior estimator for an IT & communications infrastructure contractor in Israel (structured cabling, networks, Wi-Fi, CCTV, servers, telephony).
+Build a realistic work plan and a priced bill of quantities (כתב כמויות) for this project:
+"""${desc}"""
+${extra ? `More details from the user: """${extra}"""\n` : ""}${cat ? `The user's own price list (prices before VAT, ILS). When an item fits, use its name and price and set "cat":1:\n${cat}\n` : ""}
+Rules:
+- Quantities must follow from the description with explicit, stated assumptions (e.g. cable = points × average run × 1.1 waste, rounded up to 305 m boxes; patch panels with ~20% spare ports; a switch with room to grow). Respect standards (e.g. 90 m permanent link for copper Ethernet; solid copper, not CCA) and say when the description is ambiguous.
+- Include everything a professional would: materials, equipment, small parts, labor per unit, installation, configuration, testing/certification, documentation, and items usually done by others (e.g. an electrician) as separate lines.
+- Prices: ILS before VAT, realistic for Israel today. For equipment and materials not in the price list, use web search for current Israeli prices (zap.co.il, KSP, Ivory, Bug, importers) and put the store / site in "source". Labor at typical Israeli contractor rates.
+- Work plan: sequential phases with working days and crew, sized to the quantities.
+Write all texts in ${LANGS[d.lang] || LANGS.he}.
+Return only JSON in <json></json>:
+{"title":"short project title","summary":"2-3 sentences","assumptions":["..."],
+ "lines":[{"name":"","qty":1,"unit":"","price":0,"kind":"material|labor","source":"","cat":0}],
+ "phases":[{"name":"","days":1,"crew":"","work":"what is done"}],
+ "questions":["what to clarify with the client"],"risks":["..."]}
+Numbers are plain numbers.`;
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: AI_MODEL, max_tokens: 8000, messages: [{ role: "user", content: prompt }],
+      tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 5 }] })
+  });
+  const j = await r.json();
+  if (!r.ok) return ref.update({ status: "error", error: "api_" + r.status + ": " + String((j.error && j.error.message) || "").slice(0, 200), doneAt: Date.now() });
+  const text = (j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("\n");
+  const m = text.match(/<json>([\s\S]*?)<\/json>/) || text.match(/(\{[\s\S]*\})/);
+  let o = null;
+  try { o = JSON.parse(m ? m[1] : "null"); } catch (x) { o = null; }
+  if (!o || !Array.isArray(o.lines) || !o.lines.length) return ref.update({ status: "error", error: "not_built", doneAt: Date.now() });
+  const c = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
+  const num = (v) => { const x = parseFloat(String(v == null ? "" : v).replace(/[^\d.\-]/g, "")); return isFinite(x) ? x : 0; };
+  const strs = (a, k, n) => (Array.isArray(a) ? a : []).slice(0, k).map((x) => c(x, n)).filter(Boolean);
+  const plan = {
+    title: c(o.title, 120), summary: c(o.summary, 800), assumptions: strs(o.assumptions, 15, 300),
+    lines: o.lines.slice(0, 60).map((x) => ({ name: c(x.name, 200), qty: num(x.qty) || 1, unit: c(x.unit, 20), price: num(x.price),
+      kind: x.kind === "labor" ? "labor" : "material", source: c(x.source, 200), cat: x.cat ? 1 : 0 })).filter((x) => x.name),
+    phases: (Array.isArray(o.phases) ? o.phases : []).slice(0, 20).map((x) => ({ name: c(x.name, 120), days: Math.max(0.5, num(x.days) || 1), crew: c(x.crew, 80), work: c(x.work, 400) })).filter((x) => x.name),
+    questions: strs(o.questions, 10, 300), risks: strs(o.risks, 10, 300)
+  };
+  return ref.update({ status: "done", planJson: JSON.stringify(plan), doneAt: Date.now(), searches: (j.usage && j.usage.server_tool_use && j.usage.server_tool_use.web_search_requests) || 0 });
+}
+
 // A quote received from a supplier (PDF / photo / Word text, uploaded in parts under the request): are the prices reasonable?
 // Claude reads the file, checks the market with web search, and answers {supplier, items[], totals, overall, summary, tips, missing}.
 async function aiQuote(ref, d, key) {
@@ -604,6 +651,9 @@ exports.aiSupplierSearch = onDocumentCreated({ document: "orgs/{org}/aiReq/{id}"
   if (!ok) return fail("daily_limit");
   if (d.kind === "meeting") {
     try { return await aiMeeting(ref, d, key); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
+  }
+  if (d.kind === "projplan") {
+    try { return await aiProjPlan(ref, d, key); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
   }
   if (d.kind === "quote") {
     try { return await aiQuote(ref, d, key); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
