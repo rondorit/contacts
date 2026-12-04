@@ -260,6 +260,7 @@ public class MainActivity extends Activity {
         long lastBk = CallLogger.prefs(this).getLong(Backup.KEY_LAST, 0);
         boolean oldBk = System.currentTimeMillis() - lastBk > 7L * 24 * 3600 * 1000;
         quick.add(Ui.tile(this, "\uD83D\uDCD6", T.t("\u05DE\u05D3\u05E8\u05D9\u05DA \u05DC\u05DE\u05E9\u05EA\u05DE\u05E9"), "", 0, v -> startActivity(new Intent(this, GuideActivity.class))));
+        if (Links.allowed()) quick.add(Ui.tile(this, "\uD83D\uDD17", T.t("\u05E7\u05D9\u05E9\u05D5\u05E8\u05D9\u05DD \u05D7\u05E9\u05D5\u05D1\u05D9\u05DD"), T.t("\u05EA\u05D7\u05D6\u05D5\u05E7\u05EA \u05D4\u05DE\u05E2\u05E8\u05DB\u05EA"), 0, v -> Links.show(this)));
         quick.add(Ui.tile(this, "\u2601\uFE0F", T.t("\u05E2\u05E0\u05DF \u2013 \u05E6\u05D5\u05D5\u05EA"), T.t("\u05E0\u05D9\u05E1\u05D9\u05D5\u05E0\u05D9"), 0, v -> startActivity(new Intent(this, CloudActivity.class))));
         quick.add(Ui.tile(this, "\uD83D\uDCBE", T.t("\u05D2\u05D9\u05D1\u05D5\u05D9"), lastBk == 0 ? T.t("\u05DC\u05D0 \u05D1\u05D5\u05E6\u05E2") : TicketDb.fmt(lastBk).substring(0, 10),
                 oldBk ? Ui.RED : Ui.GREEN, v -> startBackup()));

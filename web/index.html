@@ -531,6 +531,7 @@ function renderMe() {
       <div class="sub" id="aiuse" style="margin-top:4px">בשימוש היום: …</div>
       ${isOwner() ? `<div class="row" style="margin-top:6px"><input id="ailim" type="number" min="1" max="5000" value="${aiLimit || AI_DEFAULT}" style="width:110px">
       <button class="btn small" id="aisave">שמור</button></div><div class="sub">ברירת מחדל ${AI_DEFAULT}. העלות בפועל מופיעה ב-Claude Console.</div>` : `<div class="sub">התקרה: ${aiLimit || AI_DEFAULT} (רק מנהל-העל משנה)</div>`}</div>` : ""}
+    ${isOwner() ? `<div class="field"><b>🔗 קישורים חשובים – תחזוקת המערכת</b><div id="links" class="sub">טוען…</div></div>` : ""}
     <div class="field"><b>📍 שיתוף מיקום עם המנהל</b>${watchId !== null ? "פועל – כל עוד האפליקציה פתוחה" : "כבוי"}
       <div class="row"><button class="btn small ${watchId !== null ? "ghost" : ""}" id="loc">${watchId !== null ? "⏹ הפסק שיתוף" : "▶️ שתף מיקום"}</button></div>
       <div class="sub">באייפון המיקום נשלח רק כשהאפליקציה פתוחה על המסך. נשמר רק המיקום האחרון.</div></div>
@@ -543,6 +544,10 @@ function renderMe() {
   };
   $("loc").onclick = () => { if (watchId !== null) stopShare(); else startShare(); renderMe(); };
   if ($("push")) $("push").onclick = async () => { if (await enablePush(true)) toast("🔔 ההתראות הופעלו"); renderMe(); };
+  if ($("links")) fetch("pm/links.json", { cache: "no-cache" }).then(r => r.json()).then(j => {
+    $("links").innerHTML = (j.groups || []).map(g => `<div style="margin-top:10px;font-weight:bold;color:var(--text,inherit)">${esc(g.title)}</div>`
+      + (g.links || []).map(l => `<div style="margin:6px 0"><a href="${esc(l.u)}" target="_blank" rel="noopener">🔗 ${esc(l.t)}</a></div>`).join("")).join("");
+  }).catch(() => { $("links").textContent = "לא נטען"; });
   if (!isAdmin()) return;
   const day = new Date().toISOString().slice(0, 10);
   getDoc(doc(db, "orgs", ORG, "meta", "ai_" + day)).then(d => {
