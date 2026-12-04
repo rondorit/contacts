@@ -353,6 +353,73 @@ Return only JSON in <json></json>: {"title":"","category":"","priority":"Normal"
   return ref.update({ status: "done", ticket, doneAt: Date.now() });
 }
 
+// A quote received from a supplier (PDF / photo / Word text, uploaded in parts under the request): are the prices reasonable?
+// Claude reads the file, checks the market with web search, and answers {supplier, items[], totals, overall, summary, tips, missing}.
+async function aiQuote(ref, d, key) {
+  const snap = await ref.collection("parts").get();
+  const parts = snap.docs.map((x) => x.data()).filter((x) => x.by === d.by).sort((a, b) => (a.i || 0) - (b.i || 0));
+  const data = parts.map((x) => String(x.b || "")).join("");
+  const cleanup = () => Promise.all(snap.docs.map((x) => x.ref.delete())).catch(() => {});
+  if (!data) { await cleanup(); return ref.update({ status: "error", error: "no_file", doneAt: Date.now() }); }
+  const mime = String(d.mime || "");
+  let file;
+  if (mime === "application/pdf") file = { type: "document", source: { type: "base64", media_type: "application/pdf", data } };
+  else if (/^image\/(jpeg|png|webp|gif)$/.test(mime)) file = { type: "image", source: { type: "base64", media_type: mime, data } };
+  else file = { type: "text", text: "Quote text:\n" + Buffer.from(data, "base64").toString("utf8").slice(0, 60000) };
+  const note = String(d.q || "").slice(0, 500);
+  const prompt = `You help an IT & communications infrastructure manager in Israel decide whether a price quote (הצעת מחיר) he RECEIVED from a supplier is reasonable.
+The quote is attached${note ? `. His note: "${note}"` : ""}.
+1. Read every line item: name / model, quantity, unit price, line total. Note the currency and whether prices include VAT (Israel VAT is 18%).
+2. Check the arithmetic: line totals, subtotal, VAT and grand total.
+3. Use web search to find current Israeli market prices (zap.co.il, KSP, Ivory, Bug, official importers, or typical labor rates for installation / service work) for the main items. Compare per unit, before VAT.
+4. For each item give a reasonable price range per unit before VAT in ILS and a verdict: "ok" (within the range), "high" (clearly above), "low" (suspiciously below), "unclear" (cannot tell: vague description, custom work).
+Write every text in ${LANGS[d.lang] || LANGS.he}. Be concrete and short.
+Return only JSON in <json></json>:
+{"supplier":"","date":"","currency":"ILS","vat":"included|excluded|unclear",
+ "items":[{"name":"","qty":1,"unit":0,"total":0,"low":0,"high":0,"verdict":"ok","note":"","source":""}],
+ "totals":{"items_sum":0,"stated_total":0,"math_ok":true,"note":""},
+ "overall":"ok|high|mixed|low","summary":"2-3 sentences: is this a fair quote, and by roughly how much is it high or low overall",
+ "tips":["what to ask the supplier / negotiate"],"missing":["things a good quote should state but this one doesn't: warranty, installation, delivery, validity…"]}
+Numbers are plain numbers (no currency signs). source = the store / site the range is based on.`;
+  try {
+    const r = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      body: JSON.stringify({
+        model: AI_MODEL,
+        max_tokens: 6000,
+        messages: [{ role: "user", content: [file, { type: "text", text: prompt }] }],
+        tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 6 }]
+      })
+    });
+    const j = await r.json();
+    await cleanup();
+    if (!r.ok) return ref.update({ status: "error", error: "api_" + r.status + ": " + String((j.error && j.error.message) || "").slice(0, 200), doneAt: Date.now() });
+    const text = (j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("\n");
+    const m = text.match(/<json>([\s\S]*?)<\/json>/) || text.match(/(\{[\s\S]*\})/);
+    let o = null;
+    try { o = JSON.parse(m ? m[1] : "null"); } catch (x) { o = null; }
+    if (!o || !Array.isArray(o.items)) return ref.update({ status: "error", error: "not_read", doneAt: Date.now() });
+    const c = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
+    const num = (v) => { const x = parseFloat(String(v == null ? "" : v).replace(/[^\d.\-]/g, "")); return isFinite(x) ? x : 0; };
+    const V = ["ok", "high", "low", "unclear"];
+    const out = {
+      supplier: c(o.supplier, 120), date: c(o.date, 40), currency: c(o.currency, 10) || "ILS", vat: c(o.vat, 20),
+      items: o.items.slice(0, 80).map((x) => ({ name: c(x.name, 200), qty: num(x.qty) || 1, unit: num(x.unit), total: num(x.total), low: num(x.low), high: num(x.high),
+        verdict: V.includes(x.verdict) ? x.verdict : "unclear", note: c(x.note, 300), source: c(x.source, 200) })).filter((x) => x.name),
+      totals: { items_sum: num(o.totals && o.totals.items_sum), stated_total: num(o.totals && o.totals.stated_total), math_ok: !(o.totals && o.totals.math_ok === false), note: c(o.totals && o.totals.note, 300) },
+      overall: ["ok", "high", "mixed", "low"].includes(o.overall) ? o.overall : "mixed",
+      summary: c(o.summary, 800),
+      tips: (Array.isArray(o.tips) ? o.tips : []).slice(0, 8).map((x) => c(x, 300)).filter(Boolean),
+      missing: (Array.isArray(o.missing) ? o.missing : []).slice(0, 8).map((x) => c(x, 200)).filter(Boolean)
+    };
+    return ref.update({ status: "done", quoteJson: JSON.stringify(out), doneAt: Date.now(), searches: (j.usage && j.usage.server_tool_use && j.usage.server_tool_use.web_search_requests) || 0 });
+  } catch (err) {
+    await cleanup();
+    return ref.update({ status: "error", error: "exception: " + String(err.message || err).slice(0, 200), doneAt: Date.now() });
+  }
+}
+
 // A recipe by name ("מרק עוף") -> {n, s, m, i: [[ingredient, quantity, pantry]], st: [steps]} for the lists' shopping list.
 async function aiRecipe(ref, d, key) {
   const prompt = `Give a good, standard home recipe for: "${String(d.text || "").slice(0, 200)}" (Israeli home cooking style when it fits).
@@ -517,7 +584,7 @@ async function eta(ref, d, org) {
   return fail(gerr || "no_route");
 }
 
-exports.aiSupplierSearch = onDocumentCreated({ document: "orgs/{org}/aiReq/{id}", timeoutSeconds: 120, memory: "512MiB" }, async (e) => {
+exports.aiSupplierSearch = onDocumentCreated({ document: "orgs/{org}/aiReq/{id}", timeoutSeconds: 300, memory: "1GiB" }, async (e) => {
   const ref = e.data.ref, d = e.data.data() || {}, org = e.params.org;
   if (d.kind === "places") return googlePlaces(ref, d, org);
   if (d.kind === "maplink") return mapLink(ref, d);
@@ -537,6 +604,9 @@ exports.aiSupplierSearch = onDocumentCreated({ document: "orgs/{org}/aiReq/{id}"
   if (!ok) return fail("daily_limit");
   if (d.kind === "meeting") {
     try { return await aiMeeting(ref, d, key); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
+  }
+  if (d.kind === "quote") {
+    try { return await aiQuote(ref, d, key); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
   }
   if (d.kind === "recipe") {
     try { return await aiRecipe(ref, d, key); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
