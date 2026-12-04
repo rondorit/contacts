@@ -53,7 +53,7 @@ public class HubWidget extends AppWidgetProvider {
                     String k = (String) x[0];
                     boolean on = Modules.on(c, (String) x[4]);
                     v.setViewVisibility((Integer) x[1], on ? View.VISIBLE : View.GONE);
-                    v.setTextViewText((Integer) x[2], x[5] + "\n" + T.t((String) x[6]));
+                    v.setTextViewText((Integer) x[2], x[5] + " " + T.t((String) x[6]));
                     v.setOnClickPendingIntent((Integer) x[2], PendingIntent.getActivity(c, rc++, HubData.create(c, k, false).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), fl));
                     v.setOnClickPendingIntent((Integer) x[3], PendingIntent.getActivity(c, rc++, HubData.create(c, k, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), fl));
                 }
@@ -96,6 +96,7 @@ public class HubWidget extends AppWidgetProvider {
             r.setTextViewText(R.id.whi_sub, (it.late ? "\u23F0 " : "") + it.sub);
             r.setTextColor(R.id.whi_sub, it.late || it.urgent ? 0xFFFF6B6B : 0xFF8B949E);
             r.setViewVisibility(R.id.whi_sub, it.sub.isEmpty() ? View.GONE : View.VISIBLE);
+            r.setInt(R.id.whi_bar, "setBackgroundColor", it.late || it.urgent ? 0xFFFF6B6B : 0xFF3FB68B);
             r.setOnClickFillInIntent(R.id.whi_row, new Intent().putExtra("open_kind", it.kind).putExtra("open_id", it.id));
             return r;
         }
