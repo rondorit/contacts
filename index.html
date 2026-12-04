@@ -127,7 +127,8 @@ const PRIO = { "Low": "נמוכה", "Normal": "רגילה", "High": "גבוהה"
 const fmt = ms => ms ? new Date(ms).toLocaleString("he-IL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
 
 let myPlacesList = [], meetingsList = [], remFor = [], remBy = [];
-let projects = [], orgMods = {}, orgOwner = "", clients = [], clientsCfg = {}, clientsUnsub = null, cq = "";
+let projects = [], orgMods = {}, orgOwner = "", aiLimit = 0, clients = [], clientsCfg = {}, clientsUnsub = null, cq = "";
+const AI_DEFAULT = 200;   // same as AI_DAILY_LIMIT in functions/index.js
 const isOwner = () => !!me && orgOwner === me.uid;   // super user: above the managers
 // Modules the manager opens per role ("role_admin" / "role_tech") and per member ("u_<uid>", wins over the role).
 const MODS = [["tickets", "🎫 קריאות שירות"], ["tasks", "✅ משימות"], ["projects", "📐 פרויקטים וגאנט"], ["quotes", "💰 הצעות מחיר ומחירון"],
@@ -241,6 +242,7 @@ function listen() {
   unsub.push(onSnapshot(kq, s => { tasks = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, e => toast("שגיאה במשימות: " + e.code)));
   unsub.push(onSnapshot(doc(db, "orgs", ORG), d => {
     orgMods = (d.data() || {}).modules || {}; orgOwner = (d.data() || {}).owner || "";
+    aiLimit = Number((d.data() || {}).aiDailyLimit) || 0;
     clientsCfg = (d.data() || {}).clients || {};
     if (clientsUnsub) { clientsUnsub(); clientsUnsub = null; }
     clients = [];
@@ -308,7 +310,7 @@ function listen() {
     aiMeeting: modOn("ai") ? (r, cb) => serverAsk({ kind: "meeting", text: r.text, now: r.now, items: r.items, lang: r.lang || "he" }, x => cb(x.error ? x : (x.meeting || {}))) : undefined
   });
   // Reminders: for me + the ones I sent
-  const remPush = () => { const m = new Map(); remFor.concat(remBy).forEach(r => m.set(r.id, r)); REM.setReminders([...m.values()]); };
+  const remPush = () => { const m = new Map(); remFor.concat(remBy).forEach(r => m.set(r.id, r)); REM.setReminders([...m.values()]); if (view === "projects" && !document.querySelector(".pm-ov")) PM.setProjects(projects); };
   unsub.push(onSnapshot(query(col("reminders"), where("for", "==", me.uid)), s => { remFor = s.docs.map(d => ({ ...d.data(), id: d.id })).filter(r => !r.deleted); remPush(); }, () => {}));
   unsub.push(onSnapshot(query(col("reminders"), where("by", "==", me.uid)), s => { remBy = s.docs.map(d => ({ ...d.data(), id: d.id })).filter(r => !r.deleted); remPush(); }, () => {}));
   REM.init({
@@ -363,7 +365,10 @@ function listen() {
     me: myName(),
     market: (text, onContact) => market(text, onContact),
     suggest: (text, onContact) => suggestNeed(text, onContact),
-    meeting: p => meetingFor({ kind: "project", id: p.id, title: p.name || "" }, p.client || "")
+    meeting: p => meetingFor({ kind: "project", id: p.id, title: p.name || "" }, p.client || ""),
+    lists: p => REM.listsFor({ kind: "project", id: p.id }),
+    listFor: p => REM.listFor({ kind: "project", id: p.id, title: p.name || "", client: p.client || "" }),
+    openList: id => REM.openId(id)
   });
   unsub.push(onSnapshot(col("members"), s => { users = s.docs.map(d => ({ uid: d.id, ...d.data() })); render(); }));
   if (isAdmin()) unsub.push(onSnapshot(query(col("locations"), where("active", "==", true)), s => {
@@ -522,6 +527,10 @@ function renderMe() {
       ${isOwner() ? `<label class="check"><input type="checkbox" id="iadm"> מנהל</label>` : ""}<button class="btn small" id="inv">שלח הזמנה</button>
       <div id="pend" class="sub" style="margin-top:8px"></div></div>` : ""}
     ${isAdmin() ? modsBox() : ""}
+    ${isAdmin() ? `<div class="field"><b>🤖 תקרת AI יומית</b>תמלולים, סיכומי פגישות, הצעות מחיר וחיפושי AI – לכל הארגון ביחד.
+      <div class="sub" id="aiuse" style="margin-top:4px">בשימוש היום: …</div>
+      ${isOwner() ? `<div class="row" style="margin-top:6px"><input id="ailim" type="number" min="1" max="5000" value="${aiLimit || AI_DEFAULT}" style="width:110px">
+      <button class="btn small" id="aisave">שמור</button></div><div class="sub">ברירת מחדל ${AI_DEFAULT}. העלות בפועל מופיעה ב-Claude Console.</div>` : `<div class="sub">התקרה: ${aiLimit || AI_DEFAULT} (רק מנהל-העל משנה)</div>`}</div>` : ""}
     <div class="field"><b>📍 שיתוף מיקום עם המנהל</b>${watchId !== null ? "פועל – כל עוד האפליקציה פתוחה" : "כבוי"}
       <div class="row"><button class="btn small ${watchId !== null ? "ghost" : ""}" id="loc">${watchId !== null ? "⏹ הפסק שיתוף" : "▶️ שתף מיקום"}</button></div>
       <div class="sub">באייפון המיקום נשלח רק כשהאפליקציה פתוחה על המסך. נשמר רק המיקום האחרון.</div></div>
@@ -535,6 +544,15 @@ function renderMe() {
   $("loc").onclick = () => { if (watchId !== null) stopShare(); else startShare(); renderMe(); };
   if ($("push")) $("push").onclick = async () => { if (await enablePush(true)) toast("🔔 ההתראות הופעלו"); renderMe(); };
   if (!isAdmin()) return;
+  const day = new Date().toISOString().slice(0, 10);
+  getDoc(doc(db, "orgs", ORG, "meta", "ai_" + day)).then(d => {
+    if ($("aiuse")) $("aiuse").textContent = `בשימוש היום: ${(d.exists() && d.data().n) || 0} מתוך ${aiLimit || AI_DEFAULT}`;
+  }).catch(() => { if ($("aiuse")) $("aiuse").textContent = ""; });
+  if ($("aisave")) $("aisave").onclick = async () => {
+    const v = Math.round(Number($("ailim").value));
+    if (!(v >= 1 && v <= 5000)) { toast("מספר בין 1 ל-5000"); return; }
+    try { await updateDoc(doc(db, "orgs", ORG), { aiDailyLimit: v }); aiLimit = v; toast("התקרה נשמרה: " + v + " ביום"); renderMe(); } catch (e) { toast("השמירה נכשלה: " + e.code); }
+  };
   document.querySelectorAll("[data-mod]").forEach(el => el.onchange = async () => {
     const [who, k] = el.dataset.mod.split("|"), m = JSON.parse(JSON.stringify(orgMods));
     const v = el.type === "checkbox" ? el.checked : el.value;
@@ -702,7 +720,7 @@ function openClient(c) {
   const mine = tickets.filter(t => (t.clientName || "").trim() === c.n.trim());
   sheet("👤 " + c.n, `<div class="field">${(c.f || []).map(x => `<b>${esc(x.h)}</b>${esc(x.v)}`).join("<br>") || "—"}</div>
     <div class="row" style="flex-wrap:wrap">
-      ${tel ? `<a class="btn small" href="tel:${esc(tel)}">📞 חייג</a><a class="btn small ghost" href="https://wa.me/${esc(wa)}">💬 וואטסאפ</a>` : ""}
+      ${tel ? `<a class="btn small" href="tel:${esc(tel)}">📞 חייג</a><a class="btn small ghost" href="https://wa.me/${esc(wa)}">💬 וואטסאפ</a><a class="btn small ghost" href="https://t.me/+${esc(wa)}">✈️ טלגרם</a>` : ""}
       ${c.ad ? `<a class="btn small ghost" href="https://waze.com/ul?q=${encodeURIComponent(c.ad)}&navigate=yes">🧭 Waze</a>` : ""}
       ${isAdmin() && modOn("tickets") ? `<button class="btn small" id="cnew">🎫 קריאה חדשה</button>` : ""}
     </div>
@@ -723,7 +741,7 @@ function openTicket(id) {
   let h = `<h2 style="margin:4px 0">${esc(t.title || "(ללא נושא)")}</h2>
     <div class="sub">${sl} • ${PRIO[t.priority] || ""} ${t.followupAt ? "• 📅 " + fmt(t.followupAt) : ""}</div>
     <div class="field"><b>לקוח</b>${esc(t.clientName || "-")}
-      ${t.clientPhone ? `<br><a href="tel:${esc(t.clientPhone)}">📞 ${esc(t.clientPhone)}</a> · <a href="https://wa.me/972${esc(String(t.clientPhone).replace(/\D/g, "").replace(/^0/, ""))}">💬 וואטסאפ</a>` : ""}
+      ${t.clientPhone ? `<br><a href="tel:${esc(t.clientPhone)}">📞 ${esc(t.clientPhone)}</a> · <a href="https://wa.me/972${esc(String(t.clientPhone).replace(/\D/g, "").replace(/^0/, ""))}">💬 וואטסאפ</a> · <a href="https://t.me/+972${esc(String(t.clientPhone).replace(/\D/g, "").replace(/^0/, ""))}">✈️ טלגרם</a>` : ""}
       ${addr ? `<br>${isPin(addr) ? "📌 נקודת GPS" : "📍 " + esc(addr)}${t.placeNote ? `<br>🧭 ${esc(t.placeNote)}` : ""}<br><a href="${isPin(addr) ? `https://waze.com/ul?ll=${addr.replace(/\s/g, "")}&navigate=yes` : `https://waze.com/ul?q=${encodeURIComponent(addr)}&navigate=yes`}">🧭 ניווט ב-Waze</a> · <a href="https://maps.google.com/?q=${encodeURIComponent(addr.replace(/\s/g, ""))}">Google Maps</a>` : ""}
       <br><a href="#" id="pinHere">📍 אני אצל הלקוח – שמור את המיקום</a></div>
     ${t.description ? `<div class="field"><b>תיאור</b>${esc(t.description).replace(/\n/g, "<br>")}</div>` : ""}

@@ -139,11 +139,28 @@
   function card(m) {
     var now = Date.now(), live = m.start <= now && m.end >= now;
     return '<div class="pm-card" data-m="' + esc(m.id) + '" style="border-right-color:' + (live ? "var(--pm-a)" : m.end < now ? "var(--pm-m)" : "var(--pm-b)") + '">'
+      + recChip(m)
       + '<div class="t">' + hm(m.start) + "–" + hm(m.end) + " · " + esc(m.title || tr("פגישה")) + "</div>"
       + '<div class="pm-sub">' + (m.place ? "📍 " + esc(m.place) + (m.address && m.address !== m.place ? ", " + esc(m.address) : "") + "<br>" : m.address ? "📍 " + esc(m.address) + "<br>" : "")
       + (m.link ? linkIcon(m.link) + " " + esc(m.link.title) + "<br>" : "")
       + (m.client ? "👤 " + esc(m.client) + " · " : "") + ((m.who || []).length ? "👥 " + esc((m.who || []).map(function (w) { return w.name; }).join(", ")) : "")
       + (m.guests ? (m.who && m.who.length ? ", " : "👥 ") + esc(m.guests) : "") + invSum(m) + "</div></div>";
+  }
+
+  /** 🎙️ on each meeting in the list: record now / stop / (📄) the transcript is ready. */
+  function recChip(m) {
+    if (!S.rec || !S.recState) return "";
+    var st = ""; try { st = S.recState(m.id) || ""; } catch (e) { }
+    var ic = st === "rec" ? "⏹" : st === "busy" ? "⏳" : st === "fail" ? "🔁" : "🎙️";
+    return '<button class="pm-btn" data-rq="' + esc(m.id) + '" title="' + esc(tr("הקלטה ותמלול")) + '" style="float:left;min-width:0;padding:4px 10px;margin:0 0 0 4px;font-size:18px'
+      + (st === "rec" ? ";background:var(--pm-r,#c0392b);color:#fff" : "") + '">' + ic + "</button>"
+      + ((m.rec || []).length || m.transcript ? '<span style="float:left;font-size:16px;margin:4px">📄</span>' : "");
+  }
+  function recTap(id) {
+    var st = ""; try { st = S.recState(id) || ""; } catch (e) { }
+    if (st === "busy") return;
+    S.rec(st === "rec" ? "stop" : st === "fail" ? "retry" : "start", id);
+    setTimeout(draw, 1500);
   }
 
   // ------------------------------------------------------------------ WhatsApp invitations
@@ -275,6 +292,8 @@
     body.innerHTML = h;
     body.onclick = function (e) {
       if (e.target.closest("[data-p]")) { e.preventDefault(); showPast = !showPast; draw(); return; }
+      var rq = e.target.closest("[data-rq]");
+      if (rq) { e.stopPropagation(); recTap(rq.dataset.rq); return; }
       var c = e.target.closest("[data-m]");
       if (c) show(byId(c.dataset.m));
     };
@@ -298,8 +317,9 @@
     body.innerHTML = h;
     if (dayPick != null) { var cd = $("#cday", body); cd.innerHTML = '<div class="pm-sub" style="font-weight:700;color:var(--pm-t)">' + dayLabel(dayPick) + "</div>"; var inner = document.createElement("div"); cd.appendChild(inner); agenda(inner, dayPick); }
     body.onclick = function (e) {
-      var mm = e.target.closest("[data-mm]"), d = e.target.closest("[data-d]"), c = e.target.closest("[data-m]");
-      if (mm) { var x = new Date(month); month = new Date(x.getFullYear(), x.getMonth() + (+mm.dataset.mm), 1).getTime(); dayPick = null; draw(); }
+      var mm = e.target.closest("[data-mm]"), d = e.target.closest("[data-d]"), c = e.target.closest("[data-m]"), rq = e.target.closest("[data-rq]");
+      if (rq) recTap(rq.dataset.rq);
+      else if (mm) { var x = new Date(month); month = new Date(x.getFullYear(), x.getMonth() + (+mm.dataset.mm), 1).getTime(); dayPick = null; draw(); }
       else if (d) { dayPick = +d.dataset.d; draw(); }
       else if (c) show(byId(c.dataset.m));
     };
@@ -664,19 +684,23 @@
   function show(m) {
     if (!m) return;
     var h = "<h3>📅 " + esc(m.title || tr("פגישה")) + "</h3>"
+      + (S.rec ? '<div class="pm-acts" style="flex-wrap:wrap;margin:0 0 8px">' + recBtn(m)
+        + ((m.rec || []).length || m.transcript ? '<button class="pm-btn" data-tr="1">📄 ' + tr("תמלול") + "</button>" : "")
+        + (m.transcript ? '<button class="pm-btn" data-sha="1">📤 ' + tr("שתף תמלול + ניתוח AI") + "</button>" : "") + "</div>" + recErr(m) : "")
       + '<div class="pm-sub" style="font-size:15px;line-height:1.8">🕒 ' + dayLabel(m.start) + " · " + hm(m.start) + "–" + hm(m.end) + "<br>"
       + (m.place || m.address ? "📍 " + esc(m.place || "") + (m.address && m.address !== m.place ? (m.place ? ", " : "") + esc(m.address) : "") + "<br>" : "")
       + (m.client ? "👤 " + esc(m.client) + "<br>" : "")
       + ((m.who || []).length || m.guests ? "👥 " + esc((m.who || []).map(function (w) { return w.name; }).concat(m.guests ? [m.guests] : []).join(", ")) + "<br>" : "")
       + (invList(m).length ? "📲 " + invList(m).map(function (p) { return INV_ICON[p.st || ""] + " " + esc(p.name); }).join(" · ") + "<br>" : "")
       + (m.link ? linkIcon(m.link) + ' <a href="#" data-tk="1">' + esc(m.link.title) + "</a><br>" : "")
-      + (m.notes ? "📝 " + esc(m.notes).replace(/\n/g, "<br>") : "") + "</div>"
+      + (m.notes ? '<div style="max-height:40vh;overflow:auto">📝 ' + esc(m.notes).replace(/\n/g, "<br>") + "</div>" : "") + "</div>"
       + '<div class="pm-acts" style="flex-wrap:wrap">' + (m.place || m.address ? '<a class="pm-btn" href="' + esc(navUrl(m)) + '" target="_blank" rel="noopener" style="text-decoration:none;text-align:center">🧭 ' + tr("ניווט") + "</a>"
         + '<a class="pm-btn" href="' + esc(gmapUrl(m)) + '" target="_blank" rel="noopener" style="text-decoration:none;text-align:center">🗺️ ' + tr("ראה מיקום") + "</a>"
         + '<button class="pm-btn" data-shp="1">📤 ' + tr("שתף מיקום") + "</button>" : "")
       + (m.phone ? '<a class="pm-btn" href="tel:' + esc(m.phone) + '" style="text-decoration:none;text-align:center">📞 ' + tr("חייג למקום") + "</a>" : "")
       + (m.place || m.address || m.lat ? '<button class="pm-btn" data-lv="1">🚗 ' + tr("יצאתי – שעת הגעה") + "</button>" : "")
       + '<button class="pm-btn" data-inv="1">📲 ' + tr("הזמנות בוואטסאפ") + "</button>"
+      + (!S.rec && m.transcript ? '<button class="pm-btn" data-tr="1">📄 ' + tr("תמלול") + '</button><button class="pm-btn" data-sha="1">📤 ' + tr("שתף תמלול + ניתוח AI") + "</button>" : "")
       + '<button class="pm-btn pri" data-e="1">✏️ ' + tr("עריכה") + '</button><button class="pm-btn" data-c="1">' + tr("סגור") + "</button></div>";
     var ov = sheet(h);
     ov.onclick = function (e) {
@@ -686,7 +710,78 @@
       else if (e.target.closest("[data-shp]")) { sharePlace(m); }
       else if (e.target.closest("[data-e]")) { close(ov); edit(m); }
       else if (e.target.closest("[data-tk]")) { e.preventDefault(); close(ov); S.openLink(m.link); }
+      else if (e.target.closest("[data-rec]")) { var a = e.target.closest("[data-rec]").dataset.rec; if (a === "busy") return; close(ov); S.rec(a, m.id); }
+      else if (e.target.closest("[data-tr]")) { if (S.openTranscript) S.openTranscript(m.id); else transcript(m); }
+      else if (e.target.closest("[data-sha]")) { shareFull(m); }
     };
+  }
+
+  /** Recording the meeting (phone only): start / end / retry, by the recording's state. */
+  function recBtn(m) {
+    if (!S.rec || !S.recState) return "";
+    var st = ""; try { st = S.recState(m.id) || ""; } catch (e) { }
+    return st === "rec" ? '<button class="pm-btn dang" data-rec="stop">⏹ ' + tr("סיום הפגישה והתמלול") + "</button>"
+      : st === "busy" ? '<button class="pm-btn" data-rec="busy" disabled>⏳ ' + tr("מתמלל…") + "</button>"
+      : st === "fail" ? '<button class="pm-btn" data-rec="retry">🔁 ' + tr("נסה שוב לתמלל") + "</button>"
+      : '<button class="pm-btn" data-rec="start">🎙️ ' + tr("הפגישה החלה – הקלט ותמלל") + "</button>";
+  }
+
+  function recErr(m) {
+    var er = ""; try { er = S.recErr ? S.recErr(m.id) || "" : ""; } catch (e) { }
+    return er ? '<div class="pm-sub" style="color:var(--pm-r,#e74c3c);margin:0 0 8px">⚠️ ' + tr("התמלול נכשל:") + " " + esc(er) + "</div>" : "";
+  }
+
+  /** The transcript (web: from the meeting itself). */
+  function transcript(m) {
+    var ov = sheet("<h3>📄 " + tr("תמלול") + " · " + esc(m.title || "") + '</h3><div class="pm-sub" style="white-space:pre-wrap;max-height:60vh;overflow:auto;font-size:14px;line-height:1.6">' + esc(m.transcript || "") + "</div>"
+      + '<div class="pm-acts" style="flex-wrap:wrap"><button class="pm-btn pri" data-sha="1">📤 ' + tr("שתף תמלול + ניתוח AI") + '</button><button class="pm-btn" data-s="1">📤 ' + tr("שתף תמלול בלבד") + '</button><button class="pm-btn" data-c="1">' + tr("סגור") + "</button></div>");
+    ov.onclick = function (e) {
+      if (e.target === ov || e.target.closest("[data-c]")) close(ov);
+      else if (e.target.closest("[data-sha]")) { shareFull(m); }
+      else if (e.target.closest("[data-s]")) { var t = "📄 " + (m.title || "") + "\n\n" + (m.transcript || ""); if (S.share) S.share(t); else if (navigator.share) navigator.share({ text: t }).catch(function () { }); }
+    };
+  }
+
+  /** The AI analysis of a recorded meeting: the saved summary (m.aiSum), else the meeting's notes (where it was filled in). */
+  function aiAnalysis(m) {
+    var a = m.aiSum, out = [];
+    var list = function (head, arr, fn) {
+      arr = (arr || []).filter(Boolean);
+      if (arr.length) out.push(head + "\n" + arr.map(function (x) { return "• " + fn(x); }).join("\n"));
+    };
+    if (a && typeof a === "object") {
+      if (a.summary) out.push("🤖 " + tr("סיכום הפגישה:") + "\n" + a.summary);
+      list("📝 " + tr("נקודות עיקריות:"), a.notes, function (x) { return x; });
+      list("✅ " + tr("החלטות:"), a.decisions, function (x) { return x; });
+      list("📌 " + tr("משימות להמשך:"), a.tasks, function (x) { return (x.what || "") + (x.who ? " – " + x.who : "") + (x.due ? " (" + x.due + ")" : ""); });
+      return out.join("\n\n");
+    }
+    return String(m.notes || "").trim();
+  }
+
+  /** The whole meeting to send on: details, the AI analysis and the full transcript. */
+  function fullText(m) {
+    var who = (m.who || []).map(function (w) { return w.name; }).concat(m.guests ? [m.guests] : []).join(", ");
+    var an = aiAnalysis(m);
+    return "📅 " + (m.title || tr("פגישה")) + "\n🕒 " + dayLabel(m.start) + " · " + hm(m.start) + "–" + hm(m.end)
+      + (m.place || m.address ? "\n📍 " + (m.place || m.address) : "") + (m.client ? "\n👤 " + m.client : "") + (who ? "\n👥 " + who : "")
+      + "\n\n━━━━━━━━━━\n🤖 " + tr("ניתוח AI") + "\n━━━━━━━━━━\n" + (an || tr("(אין ניתוח AI לפגישה הזאת)"))
+      + "\n\n━━━━━━━━━━\n📄 " + tr("תמלול מלא") + "\n━━━━━━━━━━\n" + (m.transcript || "");
+  }
+
+  function shareFull(m) {
+    var t = fullText(m), name = "meeting-" + new Date(m.start || Date.now()).toISOString().slice(0, 10) + ".txt";
+    var short = "📅 " + (m.title || "") + "\n\n" + (aiAnalysis(m) || "").slice(0, 3000);
+    if (S.shareFile) { S.shareFile(name, t, short); return; }   // phone: as a file (the whole transcript), with the analysis as text
+    try {
+      var f = new File([t], name, { type: "text/plain" });
+      if (navigator.canShare && navigator.canShare({ files: [f] })) { navigator.share({ files: [f], title: m.title || "", text: short }).catch(function () { }); return; }
+    } catch (e) { }
+    if (S.share) { S.share(t); return; }
+    if (navigator.share) { navigator.share({ text: t }).catch(function () { }); return; }
+    var u = URL.createObjectURL(new Blob([t], { type: "text/plain;charset=utf-8" })), lk = document.createElement("a");
+    lk.href = u; lk.download = name; document.body.appendChild(lk); lk.click(); lk.remove();
+    setTimeout(function () { URL.revokeObjectURL(u); }, 5000);
   }
 
   function edit(m, day) {
