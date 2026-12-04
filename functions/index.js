@@ -203,6 +203,17 @@ exports.clientRequest = onDocumentCreated("requests/{r}", async (ev) => {
 const AI_DAILY_LIMIT = 30;
 const AI_MODEL = "claude-sonnet-5-5";
 
+// What one AI call cost: Claude Sonnet 5.5 = $2 / $10 per million input / output tokens; web search = $10 per 1,000 searches.
+// (Update if AI_MODEL or the prices change.) USD_ILS is a rough rate for showing shekels.
+const PRICE_IN = 2 / 1e6, PRICE_OUT = 10 / 1e6, PRICE_SEARCH = 10 / 1000, USD_ILS = 3.7;
+function costOf(j) {
+  const u = (j && j.usage) || {};
+  const inTok = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) * 1.25 + (u.cache_read_input_tokens || 0) * 0.1;
+  const searches = (u.server_tool_use && u.server_tool_use.web_search_requests) || 0;
+  const usd = inTok * PRICE_IN + (u.output_tokens || 0) * PRICE_OUT + searches * PRICE_SEARCH;
+  return { costUsd: Math.round(usd * 10000) / 10000, costIls: Math.round(usd * USD_ILS * 100) / 100, tokensIn: u.input_tokens || 0, tokensOut: u.output_tokens || 0, searches };
+}
+
 const LANGS = { he: "Hebrew (עברית)", en: "English", ru: "Russian (русский)" };
 const langLine = (d) => `\nWrite every "why" text, and the names where a local form exists, in ${LANGS[d.lang] || LANGS.he}.`;
 
@@ -367,6 +378,7 @@ Rules:
 - Include everything a professional would: materials, equipment, small parts, labor per unit, installation, configuration, testing/certification, documentation, and items usually done by others (e.g. an electrician) as separate lines.
 - Prices: ILS before VAT, realistic for Israel today. For equipment and materials not in the price list, use web search for current Israeli prices (zap.co.il, KSP, Ivory, Bug, importers) and put the store / site in "source". Labor at typical Israeli contractor rates.
 - Work plan: sequential phases with working days and crew, sized to the quantities.
+${d.type === "force" ? "- The user asked to build now: where details are missing, assume what is typical, and state every such assumption in \"assumptions\"." : `- FIRST decide whether the description is enough for a quote a professional would stand behind. If details that change the quantities or the price a lot are missing (e.g. how many points / units, distances or floors, what equipment is wanted, existing infrastructure, ceiling / wall type, indoor or outdoor), do NOT search and do NOT build: return only {"need":[{"q":"the question","why":"why it matters for the price","options":["typical answer 1","typical answer 2"],"default":"the most common answer"}]} with 2-8 of the most important questions. Small gaps are not a reason: build, and put them in "assumptions" and "questions".`}
 Write all texts in ${LANGS[d.lang] || LANGS.he}.
 Return only JSON in <json></json>:
 {"title":"short project title","summary":"2-3 sentences","assumptions":["..."],
@@ -386,8 +398,13 @@ Numbers are plain numbers.`;
   const m = text.match(/<json>([\s\S]*?)<\/json>/) || text.match(/(\{[\s\S]*\})/);
   let o = null;
   try { o = JSON.parse(m ? m[1] : "null"); } catch (x) { o = null; }
-  if (!o || !Array.isArray(o.lines) || !o.lines.length) return ref.update({ status: "error", error: "not_built", doneAt: Date.now() });
+  const cost = costOf(j);
   const c = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
+  if (o && Array.isArray(o.need) && o.need.length && d.type !== "force") {
+    const need = o.need.slice(0, 10).map((x) => ({ q: c(x.q, 200), why: c(x.why, 200), options: (Array.isArray(x.options) ? x.options : []).slice(0, 6).map((y) => c(y, 80)).filter(Boolean), default: c(x.default, 120) })).filter((x) => x.q);
+    if (need.length) return ref.update({ status: "done", needJson: JSON.stringify(need), doneAt: Date.now(), ...cost });
+  }
+  if (!o || !Array.isArray(o.lines) || !o.lines.length) return ref.update({ status: "error", error: "not_built", doneAt: Date.now(), ...cost });
   const num = (v) => { const x = parseFloat(String(v == null ? "" : v).replace(/[^\d.\-]/g, "")); return isFinite(x) ? x : 0; };
   const strs = (a, k, n) => (Array.isArray(a) ? a : []).slice(0, k).map((x) => c(x, n)).filter(Boolean);
   const plan = {
@@ -397,7 +414,7 @@ Numbers are plain numbers.`;
     phases: (Array.isArray(o.phases) ? o.phases : []).slice(0, 20).map((x) => ({ name: c(x.name, 120), days: Math.max(0.5, num(x.days) || 1), crew: c(x.crew, 80), work: c(x.work, 400) })).filter((x) => x.name),
     questions: strs(o.questions, 10, 300), risks: strs(o.risks, 10, 300)
   };
-  return ref.update({ status: "done", planJson: JSON.stringify(plan), doneAt: Date.now(), searches: (j.usage && j.usage.server_tool_use && j.usage.server_tool_use.web_search_requests) || 0 });
+  return ref.update({ status: "done", planJson: JSON.stringify(plan), doneAt: Date.now(), ...cost });
 }
 
 // A quote received from a supplier (PDF / photo / Word text, uploaded in parts under the request): are the prices reasonable?
@@ -460,7 +477,7 @@ Numbers are plain numbers (no currency signs). source = the store / site the ran
       tips: (Array.isArray(o.tips) ? o.tips : []).slice(0, 8).map((x) => c(x, 300)).filter(Boolean),
       missing: (Array.isArray(o.missing) ? o.missing : []).slice(0, 8).map((x) => c(x, 200)).filter(Boolean)
     };
-    return ref.update({ status: "done", quoteJson: JSON.stringify(out), doneAt: Date.now(), searches: (j.usage && j.usage.server_tool_use && j.usage.server_tool_use.web_search_requests) || 0 });
+    return ref.update({ status: "done", quoteJson: JSON.stringify(out), doneAt: Date.now(), ...costOf(j) });
   } catch (err) {
     await cleanup();
     return ref.update({ status: "error", error: "exception: " + String(err.message || err).slice(0, 200), doneAt: Date.now() });
