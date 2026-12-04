@@ -275,7 +275,7 @@ function listen() {
       else if (l.kind === "task") go("tasks");
       else { go("projects"); PM.open(l.id); }
     },
-    lang: (navigator.language || "he").slice(0, 2) === "ru" ? "ru" : (navigator.language || "he").slice(0, 2) === "en" ? "en" : "he",
+    lang: ["ru", "en", "pt"].includes((navigator.language || "he").slice(0, 2)) ? (navigator.language || "he").slice(0, 2) : "he",
     me: myName(), meId: me.uid,
     locate: cb => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => cb(p.coords.latitude, p.coords.longitude), () => cb(null), { timeout: 15000 }) : cb(null),
     geocode: (a, cb) => {
@@ -298,7 +298,7 @@ function listen() {
     aiAuto: () => mkAuto() === "ai",
     listen: (window.SpeechRecognition || window.webkitSpeechRecognition) ? cb => {
       const R = new (window.SpeechRecognition || window.webkitSpeechRecognition)();
-      R.lang = { en: "en-US", ru: "ru-RU" }[(navigator.language || "he").slice(0, 2)] || "he-IL"; R.interimResults = false; R.maxAlternatives = 1;
+      R.lang = { en: "en-US", ru: "ru-RU", pt: "pt-BR" }[(navigator.language || "he").slice(0, 2)] || "he-IL"; R.interimResults = false; R.maxAlternatives = 1;
       let got = false;
       R.onresult = e => { got = true; cb(e.results[0][0].transcript); };
       R.onerror = () => { if (!got) { toast("לא נקלט דיבור – נסה שוב"); cb(null); } };
@@ -640,7 +640,7 @@ async function market(text, onContact, opt = {}) {
     const b = $("mkai"); b.disabled = true; b.textContent = "🤖 מחפש באינטרנט… (עד דקה)";
     try {
       const ref = await addDoc(col("aiReq"), { text: (text + " " + q).trim().slice(0, 900), cat: cat || "", catName: cat ? MKD.catName(cat) : "",
-        area, areaName: MKD.areaName(area), by: me.uid, at: Date.now(), lang: (navigator.language || "he").slice(0, 2) === "en" ? "en" : (navigator.language || "he").slice(0, 2) === "ru" ? "ru" : "he" });
+        area, areaName: MKD.areaName(area), by: me.uid, at: Date.now(), lang: ["ru", "en", "pt"].includes((navigator.language || "he").slice(0, 2)) ? (navigator.language || "he").slice(0, 2) : "he" });
       const un = onSnapshot(ref, d => {
         const r = d.data() || {};
         if (!r.status) return;
