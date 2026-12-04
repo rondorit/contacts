@@ -1,0 +1,54 @@
+{
+  "_note": "Important links for maintaining On IT. One list for the Android app (assets) and the web app (pm/links.json). Owner only.",
+  "groups": [
+    {
+      "title": "📲 התקנה ועדכון",
+      "links": [
+        { "t": "APK לאנדרואיד – גרסת הענן (preview)", "u": "https://github.com/rondorit/contacts/releases/download/preview/ClientCallerID.apk" },
+        { "t": "דף הגרסה האחרונה (preview)", "u": "https://github.com/rondorit/contacts/releases/tag/preview" },
+        { "t": "אפליקציית הרשת – אייפון / מחשב", "u": "https://rondorit.github.io/contacts" },
+        { "t": "מדריך למשתמש (PDF)", "u": "https://github.com/rondorit/contacts/releases/download/preview/user-guide.pdf" },
+        { "t": "מדריך פקודות קוליות (PDF)", "u": "https://github.com/rondorit/contacts/releases/download/preview/voice-guide.pdf" }
+      ]
+    },
+    {
+      "title": "🔥 Firebase – הענן",
+      "links": [
+        { "t": "Firebase – סקירת הפרויקט", "u": "https://console.firebase.google.com/project/bekis-e82cd/overview" },
+        { "t": "Firestore – הנתונים", "u": "https://console.firebase.google.com/project/bekis-e82cd/firestore/databases/-default-/data/~2Forgs~2Fbeki" },
+        { "t": "מוני ה-AI היומיים (meta)", "u": "https://console.firebase.google.com/project/bekis-e82cd/firestore/databases/-default-/data/~2Forgs~2Fbeki~2Fmeta" },
+        { "t": "משתמשים (Authentication)", "u": "https://console.firebase.google.com/project/bekis-e82cd/authentication/users" },
+        { "t": "שימוש ותוכנית Blaze", "u": "https://console.firebase.google.com/project/bekis-e82cd/usage/details" }
+      ]
+    },
+    {
+      "title": "☁️ Google Cloud – שרת וחיוב",
+      "links": [
+        { "t": "פונקציות השרת (Cloud Run)", "u": "https://console.cloud.google.com/run/services?project=bekis-e82cd" },
+        { "t": "יומן שגיאות של השרת (Logs)", "u": "https://console.cloud.google.com/logs/query?project=bekis-e82cd" },
+        { "t": "חיוב Google Cloud", "u": "https://console.cloud.google.com/billing/linkedaccount?project=bekis-e82cd" },
+        { "t": "דוח עלויות Google Cloud", "u": "https://console.cloud.google.com/billing/reports?project=bekis-e82cd" }
+      ]
+    },
+    {
+      "title": "🤖 Claude – ה-AI",
+      "links": [
+        { "t": "Claude Console – ראשי", "u": "https://platform.claude.com" },
+        { "t": "חיוב, קרדיט ותקרה חודשית", "u": "https://platform.claude.com/settings/billing" },
+        { "t": "מגבלות ושימוש", "u": "https://platform.claude.com/usage/limits" },
+        { "t": "מפתחות API", "u": "https://platform.claude.com/settings/keys" }
+      ]
+    },
+    {
+      "title": "🐙 GitHub – הקוד והבנייה",
+      "links": [
+        { "t": "המאגר (contacts)", "u": "https://github.com/rondorit/contacts" },
+        { "t": "בנייה ופריסה (Actions)", "u": "https://github.com/rondorit/contacts/actions" },
+        { "t": "סודות – מפתחות API לשרת", "u": "https://github.com/rondorit/contacts/settings/secrets/actions" },
+        { "t": "קוד השרת (functions/index.js)", "u": "https://github.com/rondorit/contacts/blob/cloud/functions/index.js" },
+        { "t": "כללי האבטחה (firestore.rules)", "u": "https://github.com/rondorit/contacts/blob/cloud/cloud/firestore.rules" },
+        { "t": "כל הגרסאות (Releases)", "u": "https://github.com/rondorit/contacts/releases" }
+      ]
+    }
+  ]
+}
