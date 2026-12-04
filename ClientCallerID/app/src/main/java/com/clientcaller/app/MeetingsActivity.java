@@ -647,6 +647,7 @@ public class MeetingsActivity extends Activity {
         }
 
         static synchronized void save(Context c, String json) {
+            try { HubWidget.updateAll(c); } catch (Throwable ignored) { }
             try {
                 JSONObject p = new JSONObject(json);
                 map(c).put(p.getString("id"), p);

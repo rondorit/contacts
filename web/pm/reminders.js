@@ -1052,6 +1052,8 @@
     render: function (el) { root = el; draw(); },
     detach: function () { root = null; },
     newReminder: function (pre) { edit(null, pre); },
+    /** A new empty list (from the hub). */
+    newList: function () { openList(newList(""), {}, true); },
     voice: function () { if (S.listen) voice(); },
     /** Lists by voice / text without the screen's mic (tests, other screens): true = it was a list command. */
     listCommand: function (text) { return voiceList(String(text || "").trim()); },

@@ -34,6 +34,7 @@ public class PlanWidget extends AppWidgetProvider {
     }
 
     static void updateAll(Context c) {
+        HubWidget.updateAll(c);
         try {
             AppWidgetManager m = AppWidgetManager.getInstance(c);
             int[] ids = m.getAppWidgetIds(new ComponentName(c, PlanWidget.class));

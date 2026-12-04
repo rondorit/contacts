@@ -2309,5 +2309,18 @@
 "טקסט בטלגרם": "Text on Telegram",
 "קישור לאישור": "Approval link",
 "אין טלפון לטלגרם": "No phone for Telegram",
-"טלגרם ל": "Telegram to "
+"טלגרם ל": "Telegram to ",
+"כל המסכים": "All screens",
+"חיפוש: שם, נושא, טלפון, נותן שירות…": "Search: name, subject, phone, provider…",
+"פתוחים": "open",
+"נמצאו": "found",
+"אין משהו פתוח 🎉": "Nothing open 🎉",
+"לא נמצא – נסה מילה אחרת": "Not found – try another word",
+"נשארו": "left",
+"מסך מרוכז ›": "Hub ›",
+"מסך פתיחה": "Start screen",
+"המסך המרוכז": "The hub",
+"המסך הרגיל": "The regular screen",
+"האפליקציה תיפתח במסך המרוכז": "The app opens in the hub",
+"האפליקציה תיפתח במסך הרגיל": "The app opens in the regular screen"
 }

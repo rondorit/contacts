@@ -245,6 +245,7 @@ final class TicketDb extends SQLiteOpenHelper {
             db.update("tickets", v, "_id=?", new String[]{String.valueOf(t.id)});
         }
         try { Sync.ticketChanged(t); } catch (Throwable ignored) { }
+        try { if (Sync.app != null) HubWidget.updateAll(Sync.app); } catch (Throwable ignored) { }
         return t.id;
     }
 
