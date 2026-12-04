@@ -23,8 +23,8 @@ import java.util.Map;
  */
 final class T {
     static final String KEY = "app_lang";
-    static final String[] CODES = {"he", "en", "ru"};
-    static final String[] NAMES = {"\u05E2\u05D1\u05E8\u05D9\u05EA", "English", "\u0420\u0443\u0441\u0441\u043A\u0438\u0439"};
+    static final String[] CODES = {"he", "en", "ru", "pt"};
+    static final String[] NAMES = {"\u05E2\u05D1\u05E8\u05D9\u05EA", "English", "\u0420\u0443\u0441\u0441\u043A\u0438\u0439", "Portugu\u00EAs (Brasil)"};
 
     private static String lang = "he";
     private static Map<String, String> map;
@@ -106,6 +106,7 @@ final class T {
         if (x.startsWith("en") || x.contains("\u05D0\u05E0\u05D2\u05DC")) return "en";
         if (x.startsWith("he") || x.startsWith("iw") || x.contains("\u05E2\u05D1\u05E8")) return "he";
         if (x.startsWith("ru") || x.contains("\u0440\u0443\u0441") || x.contains("\u05E8\u05D5\u05E1")) return "ru";
+        if (x.startsWith("pt") || x.contains("portug") || x.contains("brasil") || x.contains("brazil") || x.contains("\u05E4\u05D5\u05E8\u05D8\u05D5")) return "pt";
         return null;
     }
 
