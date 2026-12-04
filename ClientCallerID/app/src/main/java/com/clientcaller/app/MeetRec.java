@@ -403,7 +403,7 @@ final class MeetRec {
                     .put("audio", new JSONArray(segs)).put("chars", transcript.length()).put("costIls", Math.round(ils * 100) / 100.0));
             m.put("rec", recs);
             m.put("transcript", transcript.length() > 200000 ? transcript.substring(0, 200000) : transcript);
-            if (sum != null) m.put("notes", fill(m.optString("notes"), sum));
+            if (sum != null) { m.put("notes", fill(m.optString("notes"), sum)); m.put("aiSum", sum); }
             m.put("updated", System.currentTimeMillis());
             MeetingsActivity.Store.save(c, m.toString());
             CallLogger.prefs(c).edit().remove(FAIL + id).apply();

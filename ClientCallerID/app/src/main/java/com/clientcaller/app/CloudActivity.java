@@ -139,6 +139,7 @@ public class CloudActivity extends Activity {
             }
         });
         box.addView(button(T.t("\u2795 \u05D4\u05D6\u05DE\u05DF \u05D0\u05D9\u05E9 \u05E6\u05D5\u05D5\u05EA"), v -> inviteDialog()));
+        box.addView(button("\uD83E\uDD16 " + T.t("\u05EA\u05E7\u05E8\u05EA AI \u05D9\u05D5\u05DE\u05D9\u05EA"), v -> aiLimitDialog()));
         if (Cloud.isOwner()) box.addView(button("\uD83D\uDC65 " + T.t("\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u05D1\u05E2\u05E0\u05DF") + " \u2013 " + (ClientCloud.on(this) ? T.t("\u05E4\u05E2\u05D9\u05DC") : T.t("\u05DB\u05D1\u05D5\u05D9")), v -> ClientCloud.manage(this)));
     }
 
@@ -240,6 +241,42 @@ public class CloudActivity extends Activity {
         Cloud.onSignInResult(data, err -> {
             if (err != null) Toast.makeText(this, err, Toast.LENGTH_LONG).show();
             refresh();
+        });
+    }
+
+    /** The organisation's daily AI limit (transcripts, meeting summaries, quotes, AI searches): today's use; the super user changes it. */
+    static final int AI_DEFAULT = 200;   // same as AI_DAILY_LIMIT in functions/index.js
+    private void aiLimitDialog() {
+        final String day = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT) {{ setTimeZone(java.util.TimeZone.getTimeZone("UTC")); }}.format(new java.util.Date());
+        Cloud.db().collection("orgs").document(Cloud.org()).get().addOnCompleteListener(t0 -> {
+            Long l = t0.isSuccessful() && t0.getResult() != null ? t0.getResult().getLong("aiDailyLimit") : null;
+            final int limit = l != null && l > 0 ? l.intValue() : AI_DEFAULT;
+            Cloud.db().collection("orgs").document(Cloud.org()).collection("meta").document("ai_" + day).get().addOnCompleteListener(t1 -> {
+                Long n = t1.isSuccessful() && t1.getResult() != null ? t1.getResult().getLong("n") : null;
+                LinearLayout lay = new LinearLayout(this);
+                lay.setOrientation(LinearLayout.VERTICAL);
+                int pd = Ui.dp(this, 18);
+                lay.setPadding(pd, pd / 2, pd, 0);
+                lay.addView(Ui.text(this, T.t("\u05D1\u05E9\u05D9\u05DE\u05D5\u05E9 \u05D4\u05D9\u05D5\u05DD:") + " " + (n == null ? 0 : n) + " / " + limit, 16, Ui.TEXT, true));
+                lay.addView(Ui.text(this, T.t("\u05EA\u05DE\u05DC\u05D5\u05DC\u05D9\u05DD, \u05E1\u05D9\u05DB\u05D5\u05DE\u05D9 \u05E4\u05D2\u05D9\u05E9\u05D5\u05EA, \u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8 \u05D5\u05D7\u05D9\u05E4\u05D5\u05E9\u05D9 AI \u2013 \u05DC\u05DB\u05DC \u05D4\u05D0\u05E8\u05D2\u05D5\u05DF \u05D1\u05D9\u05D7\u05D3. \u05DE\u05EA\u05D0\u05E4\u05E1 \u05DB\u05DC \u05D9\u05D5\u05DD."), 13, Ui.MUTED, false));
+                final EditText in = new EditText(this);
+                in.setInputType(InputType.TYPE_CLASS_NUMBER);
+                in.setText(String.valueOf(limit));
+                in.setEnabled(Cloud.isOwner());
+                lay.addView(in);
+                if (!Cloud.isOwner()) lay.addView(Ui.text(this, T.t("\u05E8\u05E7 \u05DE\u05E0\u05D4\u05DC-\u05D4\u05E2\u05DC \u05DE\u05E9\u05E0\u05D4 \u05D0\u05EA \u05D4\u05EA\u05E7\u05E8\u05D4"), 13, Ui.MUTED, false));
+                AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle("\uD83E\uDD16 " + T.t("\u05EA\u05E7\u05E8\u05EA AI \u05D9\u05D5\u05DE\u05D9\u05EA")).setView(lay).setNegativeButton(T.t("\u05E1\u05D2\u05D5\u05E8"), null);
+                if (Cloud.isOwner()) b.setPositiveButton(T.t("\u05E9\u05DE\u05D5\u05E8"), (d, w) -> {
+                    int v;
+                    try { v = Integer.parseInt(in.getText().toString().trim()); } catch (Exception ex) { v = 0; }
+                    if (v < 1 || v > 5000) { Toast.makeText(this, T.t("\u05DE\u05E1\u05E4\u05E8 \u05D1\u05D9\u05DF 1 \u05DC-5000"), Toast.LENGTH_LONG).show(); return; }
+                    final int val = v;
+                    Cloud.db().collection("orgs").document(Cloud.org()).update("aiDailyLimit", val)
+                            .addOnSuccessListener(x -> Toast.makeText(this, T.t("\u05D4\u05EA\u05E7\u05E8\u05D4 \u05E0\u05E9\u05DE\u05E8\u05D4:") + " " + val, Toast.LENGTH_LONG).show())
+                            .addOnFailureListener(ex -> Toast.makeText(this, T.t("\u05D4\u05E9\u05DE\u05D9\u05E8\u05D4 \u05E0\u05DB\u05E9\u05DC\u05D4:") + " " + ex.getMessage(), Toast.LENGTH_LONG).show());
+                });
+                b.show();
+            });
         });
     }
 }

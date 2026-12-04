@@ -56,8 +56,13 @@ service cloud.firestore {
       allow update: if owner(o) || (admin(o) && request.resource.data.owner == resource.data.owner
         && request.resource.data.get('name', '') == resource.data.get('name', '')
         && request.resource.data.get('modules', {}).get('role_admin', null) == resource.data.get('modules', {}).get('role_admin', null)
-        && request.resource.data.get('clients', null) == resource.data.get('clients', null));
+        && request.resource.data.get('clients', null) == resource.data.get('clients', null)
+        && request.resource.data.get('aiDailyLimit', null) == resource.data.get('aiDailyLimit', null));
 
+      // Daily usage counters (written only by the server); managers can see them.
+      match /meta/{d} {
+        allow read: if admin(o);
+      }
       match /members/{m} {
         allow read: if mem(o);
         allow create: if (admin(o) && (request.resource.data.role != 'admin' || owner(o))) || (signedIn() && m == request.auth.uid && (

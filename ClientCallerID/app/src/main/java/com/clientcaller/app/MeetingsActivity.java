@@ -75,7 +75,7 @@ public class MeetingsActivity extends Activity {
                 + (Sync.on() ? "places:function(r,cb){window.__pl=cb;App.places(JSON.stringify(r))}," : "")
                 + (Sync.on() && Modules.on(this, Modules.AI) ? "aiVenue:function(r,cb){window.__ai=cb;App.aiVenue(JSON.stringify(r))},aiAuto:function(){return App.aiAuto()}," : "")
                 + (Sync.on() ? "eta:function(r,cb){window.__eta=cb;App.eta(JSON.stringify(r))}," : "")
-                + "rec:function(a,id){App.rec(a,id)},recState:function(id){return App.recState(id)},recErr:function(id){return App.recErr(id)},openTranscript:function(id){App.openTranscript(id)},"
+                + "rec:function(a,id){App.rec(a,id)},recState:function(id){return App.recState(id)},recErr:function(id){return App.recErr(id)},openTranscript:function(id){App.openTranscript(id)},shareFile:function(n,t,s){App.shareFile(n,t,s)},"
                 + "people:function(q){return JSON.parse(App.people(q))},phoneOf:function(n){return App.phoneOf(n)},wa:function(p,t){App.wa(p,t)},"
                 + "x:0});"
                 + "CAL.setMeetings(JSON.parse(App.all()));CAL.render(document.getElementById('m'));"
@@ -166,6 +166,25 @@ public class MeetingsActivity extends Activity {
         @JavascriptInterface public String recErr(String id) {
             try { return new JSONObject(CallLogger.prefs(MeetingsActivity.this).getString(MeetRec.FAIL + id, "{}")).optString("err"); } catch (Exception e) { return ""; }
         }
+        /** Text as a .txt file to share (a whole transcript is too long for a WhatsApp message); a short text goes with it. */
+        @JavascriptInterface public void shareFile(String name, String text, String shortText) {
+            runOnUiThread(() -> {
+                try {
+                    java.io.File dir = new java.io.File(getCacheDir(), "share");
+                    dir.mkdirs();
+                    String fn = (name == null ? "meeting.txt" : name).replaceAll("[^A-Za-z0-9._-]", "_");
+                    java.io.File out = new java.io.File(dir, fn);
+                    try (java.io.OutputStream os = new java.io.FileOutputStream(out)) { os.write(String.valueOf(text).getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
+                    android.net.Uri u = FilesProvider.uriFor(out);
+                    Intent s = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, u)
+                            .putExtra(Intent.EXTRA_TEXT, shortText == null ? "" : shortText).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivity(Intent.createChooser(s, T.t("\u05E9\u05EA\u05E3 \u05EA\u05DE\u05DC\u05D5\u05DC + \u05E0\u05D9\u05EA\u05D5\u05D7 AI")));
+                } catch (Exception e) {
+                    android.widget.Toast.makeText(MeetingsActivity.this, String.valueOf(e.getMessage()), android.widget.Toast.LENGTH_LONG).show();
+                }
+            });
+        }
+
         /** The last transcript file of the meeting: open it / share it. */
         @JavascriptInterface public void openTranscript(String id) {
             runOnUiThread(() -> {
