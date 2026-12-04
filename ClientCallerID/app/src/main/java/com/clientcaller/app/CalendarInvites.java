@@ -87,12 +87,43 @@ final class CalendarInvites {
 
     private static String clean(String html) {
         if (html == null) return "";
-        String s = html.replaceAll("(?i)<br\\s*/?>|</p>|</div>|</li>", "\n").replaceAll("<[^>]+>", "")
-                .replace("&nbsp;", " ").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"");
-        s = s.replaceAll("[ \\t\\u00A0]+", " ").replaceAll("\\n\\s*\\n\\s*\\n+", "\n\n").trim();
+        // style / head / script blocks first (Gmail and Outlook put whole style sheets into the description), also when escaped
+        String s = noCss(html);
+        s = s.replaceAll("(?i)<br\\s*/?>|</p>|</div>|</li>|</tr>|</h\\d>", "\n").replaceAll("<[^>]+>", "")
+                .replace("&nbsp;", " ").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'");
+        s = noCss(s).replaceAll("<[^>]+>", "");
+        s = s.replaceAll("[ \\t\\u00A0]+", " ").replaceAll("(?m)^ +| +$", "").replaceAll("\\n\\s*\\n\\s*\\n+", "\n\n").trim();
         // the long Teams / Meet footer ("Join on your computer\u2026", dial-in numbers) adds nothing to the notes
         s = s.replaceAll("(?s)_{8,}.*$", "").trim();
         return s.length() > 1500 ? s.substring(0, 1500) + "\u2026" : s;
+    }
+
+    /** Removes style sheets: style / head / script / comment blocks and bare CSS rules ("@font-face {...}", "p.x {a: b;}"). */
+    static String noCss(String s) {
+        if (s == null) return "";
+        s = s.replaceAll("(?is)<(style|head|script)[^>]*>.*?</\\1\\s*>", "\n").replaceAll("(?s)<!--.*?-->", "")
+                .replaceAll("(?is)&lt;(style|head|script)\\b.*?&lt;/\\1\\s*&gt;", "\n");
+        s = s.replaceAll("(?s)@(?:font-face|media|import|charset|page)[^{};]*(?:\\{(?:[^{}]|\\{[^{}]*\\})*\\}|;)", "");
+        s = s.replaceAll("(?s)[^{}\\n]{0,200}\\{[^{}]*?[\\w-]+\\s*:[^{}]*\\}", "");
+        // the tail of a rule that was cut ("serif;}") and stray braces
+        s = s.replaceAll("[^\\n{}]{0,200};\\s*\\}", "").replaceAll("(?m)^\\s*[{}]+\\s*$", "");
+        return s;
+    }
+
+    /** Notes of meetings imported before the style-sheet cleanup: cleaned once. */
+    static void fixOldNotes(Context c) {
+        try {
+            JSONArray a = MeetingsActivity.Store.all(c);
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject m = a.getJSONObject(i);
+                String n = m.optString("notes");
+                if (!(n.contains("font-face") || n.contains("font-family") || n.contains("<style") || n.contains("{"))) continue;
+                String k = noCss(n).replaceAll("\\n\\s*\\n\\s*\\n+", "\n\n").trim();
+                if (k.equals(n)) continue;
+                m.put("notes", k).put("updated", System.currentTimeMillis());
+                MeetingsActivity.Store.save(c, m.toString());
+            }
+        } catch (Exception ignored) { }
     }
 
     private static String link(String text) {
@@ -107,6 +138,7 @@ final class CalendarInvites {
         JSONObject seen;
         try { seen = new JSONObject(pr.getString(SEEN, "{}")); } catch (Exception e) { seen = new JSONObject(); }
         boolean first = !pr.getBoolean(INIT, false);
+        if (!pr.getBoolean("inv_css_fix", false)) { fixOldNotes(c); pr.edit().putBoolean("inv_css_fix", true).apply(); }
         long now = System.currentTimeMillis();
         ContentResolver cr = c.getContentResolver();
         String[] proj = {CalendarContract.Events._ID, CalendarContract.Events.TITLE, CalendarContract.Events.DTSTART, CalendarContract.Events.DTEND,
