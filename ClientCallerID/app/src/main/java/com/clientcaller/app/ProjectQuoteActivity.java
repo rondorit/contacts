@@ -210,7 +210,9 @@ public class ProjectQuoteActivity extends Activity {
             if ("error".equals(doc.getString("status"))) {
                 String er = String.valueOf(doc.getString("error"));
                 fail("daily_limit".equals(er) ? T.t("\u05D4\u05D2\u05E2\u05EA\u05DD \u05DC\u05EA\u05E7\u05E8\u05EA \u05D4-AI \u05D4\u05D9\u05D5\u05DE\u05D9\u05EA") : "not_configured".equals(er) ? T.t("\u05D4-AI \u05E2\u05D5\u05D3 \u05DC\u05D0 \u05D4\u05D5\u05D2\u05D3\u05E8 \u05D1\u05E9\u05E8\u05EA")
-                        : "not_built".equals(er) ? T.t("\u05D4-AI \u05DC\u05D0 \u05D4\u05E6\u05DC\u05D9\u05D7 \u05DC\u05D1\u05E0\u05D5\u05EA \u05DB\u05EA\u05D1 \u05DB\u05DE\u05D5\u05D9\u05D5\u05EA \u2013 \u05E0\u05E1\u05D4 \u05DC\u05E4\u05E8\u05D8 \u05D9\u05D5\u05EA\u05E8") : er);
+                        : "not_built".equals(er) ? T.t("\u05D4-AI \u05DC\u05D0 \u05D4\u05E6\u05DC\u05D9\u05D7 \u05DC\u05D1\u05E0\u05D5\u05EA \u05DB\u05EA\u05D1 \u05DB\u05DE\u05D5\u05D9\u05D5\u05EA \u2013 \u05E0\u05E1\u05D4 \u05DC\u05E4\u05E8\u05D8 \u05D9\u05D5\u05EA\u05E8")
+                        : "not_read".equals(er) ? T.t("\u05DC\u05D0 \u05D4\u05E6\u05DC\u05D7\u05EA\u05D9 \u05DC\u05E7\u05E8\u05D5\u05D0 \u05D0\u05EA \u05EA\u05E9\u05D5\u05D1\u05EA \u05D4-AI \u2013 \u05E0\u05E1\u05D4 \u05E9\u05D5\u05D1")
+                        : "too_long".equals(er) ? T.t("\u05D4\u05E4\u05E8\u05D5\u05D9\u05E7\u05D8 \u05D2\u05D3\u05D5\u05DC \u05DE\u05D3\u05D9 \u05DC\u05EA\u05DE\u05D7\u05D5\u05E8 \u05D0\u05D7\u05D3 \u2013 \u05E4\u05E6\u05DC \u05D0\u05D5\u05EA\u05D5 \u05DC\u05D7\u05DC\u05E7\u05D9\u05DD") : er);
                 return;
             }
             plan = Store.obj(doc.getString("planJson") == null ? "{}" : doc.getString("planJson"));
@@ -318,6 +320,13 @@ public class ProjectQuoteActivity extends Activity {
         page.removeAllViews();
         page.addView(Theme.header(this, "\uD83E\uDD16 " + T.t("\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 \u05DC\u05E4\u05E8\u05D5\u05D9\u05E7\u05D8")));
         page.addView(Ui.text(this, "\u26A0\uFE0F " + msg, 15, Theme.DANGER, false));
+        if (!desc.isEmpty()) {
+            Button again = Theme.primaryButton(this, "\uD83D\uDD01 " + T.t("\u05E0\u05E1\u05D4 \u05E9\u05D5\u05D1"));
+            again.setOnClickListener(v -> build(false));
+            LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(-1, -2);
+            al.topMargin = Ui.dp(this, 12);
+            page.addView(again, al);
+        }
         Button back = Theme.secondaryButton(this, "\u270F\uFE0F " + T.t("\u05D7\u05D6\u05E8\u05D4 \u05DC\u05EA\u05D9\u05D0\u05D5\u05E8"));
         back.setOnClickListener(v -> input());
         page.addView(back);

@@ -214,6 +214,43 @@ function costOf(j) {
   return { costUsd: Math.round(usd * 10000) / 10000, costIls: Math.round(usd * USD_ILS * 100) / 100, tokensIn: u.input_tokens || 0, tokensOut: u.output_tokens || 0, searches };
 }
 
+/** JSON from a model's answer: the <json> part, else the outermost {...} / [...]. Raw line breaks are made spaces
+ * (outside strings they are only whitespace; inside strings they would break JSON.parse). Returns null if unreadable. */
+function readJson(text) {
+  const t = String(text || "");
+  const tag = t.match(/<json>([\s\S]*?)(?:<\/json>|$)/);
+  const cands = [];
+  if (tag) cands.push(tag[1]);
+  const a = t.indexOf("{"), b = t.lastIndexOf("}");
+  if (a >= 0 && b > a) cands.push(t.slice(a, b + 1));
+  const a2 = t.indexOf("["), b2 = t.lastIndexOf("]");
+  if (a2 >= 0 && b2 > a2) cands.push(t.slice(a2, b2 + 1));
+  for (const c of cands) {
+    const x = c.replace(/[\r\n\t]+/g, " ").trim();
+    for (const y of [x, x.replace(/,\s*([}\]])/g, "$1")]) { try { return JSON.parse(y); } catch (e) { /* next */ } }
+  }
+  return null;
+}
+
+/** When an answer is not valid JSON: a short second call (no tools) that rewrites it as JSON only. */
+async function repairJson(key, text, shape) {
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: AI_MODEL, max_tokens: 12000, messages: [{ role: "user", content:
+      "Rewrite the following answer as ONE valid JSON value with this shape, keeping all its content and its language. Return only the JSON inside <json></json>.\nShape: " + shape + "\n\nAnswer:\n" + String(text || "").slice(0, 40000) }] })
+  });
+  const j = await r.json();
+  if (!r.ok) return { o: null, j };
+  return { o: readJson((j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("")), j };
+}
+
+/** Two calls' costs added up. */
+function addCost(a, b) {
+  return { costUsd: Math.round((a.costUsd + b.costUsd) * 10000) / 10000, costIls: Math.round((a.costIls + b.costIls) * 100) / 100,
+    tokensIn: a.tokensIn + b.tokensIn, tokensOut: a.tokensOut + b.tokensOut, searches: a.searches + b.searches };
+}
+
 const LANGS = { he: "Hebrew (עברית)", en: "English", ru: "Russian (русский)" };
 const langLine = (d) => `\nWrite every "why" text, and the names where a local form exists, in ${LANGS[d.lang] || LANGS.he}.`;
 
@@ -326,7 +363,7 @@ Return only JSON in <json></json>: {"title":"","date":"YYYY-MM-DD","time":"HH:MM
   });
   const j = await r.json();
   if (!r.ok) return ref.update({ status: "error", error: "api_" + r.status, doneAt: Date.now() });
-  const text = (j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("\n");
+  const text = (j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
   const m = text.match(/<json>([\s\S]*?)<\/json>/) || text.match(/(\{[\s\S]*\})/);
   let o = {};
   try { o = JSON.parse(m ? m[1] : "{}"); } catch (x) { o = {}; }
@@ -355,7 +392,7 @@ Return only JSON in <json></json>: {"title":"","category":"","priority":"Normal"
   });
   const j = await r.json();
   if (!r.ok) return ref.update({ status: "error", error: "api_" + r.status, doneAt: Date.now() });
-  const text = (j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("\n");
+  const text = (j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
   const m = text.match(/<json>([\s\S]*?)<\/json>/) || text.match(/(\{[\s\S]*\})/);
   let o = {};
   try { o = JSON.parse(m ? m[1] : "{}"); } catch (x) { o = {}; }
@@ -389,16 +426,19 @@ Numbers are plain numbers.`;
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({ model: AI_MODEL, max_tokens: 8000, messages: [{ role: "user", content: prompt }],
+    body: JSON.stringify({ model: AI_MODEL, max_tokens: 12000, messages: [{ role: "user", content: prompt }],
       tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 5 }] })
   });
   const j = await r.json();
   if (!r.ok) return ref.update({ status: "error", error: "api_" + r.status + ": " + String((j.error && j.error.message) || "").slice(0, 200), doneAt: Date.now() });
-  const text = (j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("\n");
-  const m = text.match(/<json>([\s\S]*?)<\/json>/) || text.match(/(\{[\s\S]*\})/);
-  let o = null;
-  try { o = JSON.parse(m ? m[1] : "null"); } catch (x) { o = null; }
-  const cost = costOf(j);
+  const text = (j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
+  let o = readJson(text), cost = costOf(j);
+  if (!o && text.trim()) {
+    const fx = await repairJson(key, text, '{"title","summary","assumptions":[],"lines":[{"name","qty","unit","price","kind","source","cat"}],"phases":[{"name","days","crew","work"}],"questions":[{"q","why","options":[],"default"}],"risks":[]} or {"need":[{"q","why","options":[],"default"}]}');
+    o = fx.o;
+    cost = addCost(cost, costOf(fx.j));
+  }
+  if (!o) return ref.update({ status: "error", error: j.stop_reason === "max_tokens" ? "too_long" : "not_read", doneAt: Date.now(), ...cost });
   const c = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
   if (o && Array.isArray(o.need) && o.need.length && d.type !== "force") {
     const need = o.need.slice(0, 10).map((x) => ({ q: c(x.q, 200), why: c(x.why, 200), options: (Array.isArray(x.options) ? x.options : []).slice(0, 6).map((y) => c(y, 80)).filter(Boolean), default: c(x.default, 120) })).filter((x) => x.q);
@@ -461,11 +501,14 @@ Numbers are plain numbers (no currency signs). source = the store / site the ran
     const j = await r.json();
     await cleanup();
     if (!r.ok) return ref.update({ status: "error", error: "api_" + r.status + ": " + String((j.error && j.error.message) || "").slice(0, 200), doneAt: Date.now() });
-    const text = (j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("\n");
-    const m = text.match(/<json>([\s\S]*?)<\/json>/) || text.match(/(\{[\s\S]*\})/);
-    let o = null;
-    try { o = JSON.parse(m ? m[1] : "null"); } catch (x) { o = null; }
-    if (!o || !Array.isArray(o.items)) return ref.update({ status: "error", error: "not_read", doneAt: Date.now() });
+    const text = (j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
+    let o = readJson(text), qcost = costOf(j);
+    if ((!o || !Array.isArray(o.items)) && text.trim()) {
+      const fx = await repairJson(key, text, '{"supplier","date","currency","vat","items":[{"name","qty","unit","total","low","high","verdict","note","source"}],"totals":{"items_sum","stated_total","math_ok","note"},"overall","summary","tips":[],"missing":[]}');
+      o = fx.o;
+      qcost = addCost(qcost, costOf(fx.j));
+    }
+    if (!o || !Array.isArray(o.items)) return ref.update({ status: "error", error: "not_read", doneAt: Date.now(), ...qcost });
     const c = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
     const num = (v) => { const x = parseFloat(String(v == null ? "" : v).replace(/[^\d.\-]/g, "")); return isFinite(x) ? x : 0; };
     const V = ["ok", "high", "low", "unclear"];
@@ -479,7 +522,7 @@ Numbers are plain numbers (no currency signs). source = the store / site the ran
       tips: (Array.isArray(o.tips) ? o.tips : []).slice(0, 8).map((x) => c(x, 300)).filter(Boolean),
       missing: (Array.isArray(o.missing) ? o.missing : []).slice(0, 8).map((x) => c(x, 200)).filter(Boolean)
     };
-    return ref.update({ status: "done", quoteJson: JSON.stringify(out), doneAt: Date.now(), ...costOf(j) });
+    return ref.update({ status: "done", quoteJson: JSON.stringify(out), doneAt: Date.now(), ...qcost });
   } catch (err) {
     await cleanup();
     return ref.update({ status: "error", error: "exception: " + String(err.message || err).slice(0, 200), doneAt: Date.now() });
@@ -502,7 +545,7 @@ If the text is not a dish or drink, return {"n":"","i":[],"st":[]}.`;
   });
   const j = await r.json();
   if (!r.ok) return ref.update({ status: "error", error: "api_" + r.status, doneAt: Date.now() });
-  const text = (j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("\n");
+  const text = (j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
   const m = text.match(/<json>([\s\S]*?)<\/json>/) || text.match(/(\{[\s\S]*\})/);
   let o = {};
   try { o = JSON.parse(m ? m[1] : "{}"); } catch (x) { o = {}; }
@@ -696,7 +739,7 @@ exports.aiSupplierSearch = onDocumentCreated({ document: "orgs/{org}/aiReq/{id}"
     });
     const j = await r.json();
     if (!r.ok) return fail("api_" + r.status + ": " + String((j.error && j.error.message) || "").slice(0, 200));
-    const text = (j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("\n");
+    const text = (j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
     const m = text.match(/<json>([\s\S]*?)<\/json>/) || text.match(/(\[[\s\S]*\])/);
     let list = [];
     try { list = JSON.parse(m ? m[1] : "[]"); } catch (x) { list = []; }
