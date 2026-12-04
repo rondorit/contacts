@@ -613,10 +613,14 @@ public class QuoteActivity extends Activity {
 
     private void previewPdf() {
         if (!persist()) return;
+        QuoteTr.ensure(this, q, this::previewPdfNow);
+    }
+
+    private void previewPdfNow() {
         try {
             File f;
             String prevLang = T.begin(T.ofClient(this, q.clientName, q.clientPhone));
-            try { f = QuotePdf.build(this, q); } finally { T.end(prevLang); }
+            try { f = QuotePdf.build(this, QuoteTr.apply(this, q)); } finally { T.end(prevLang); }
             Uri u = FilesProvider.uriFor(f);
             Intent i = new Intent(Intent.ACTION_VIEW).setDataAndType(u, "application/pdf")
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -650,7 +654,12 @@ public class QuoteActivity extends Activity {
             }
             persist();
         }
+        QuoteTr.ensure(this, q, () -> sendNow(pdf, whatsapp, phone, email));
+    }
+
+    private void sendNow(boolean pdf, boolean whatsapp, String phone, String email) {
         String prevLang = T.begin(T.ofClient(this, q.clientName, q.clientPhone));
+        QuoteDb.Quote q = QuoteTr.apply(this, this.q);   // the content in the client's language, when translated
         String subject = T.t("\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 ") + q.id + (q.title.isEmpty() ? "" : " - " + q.title);
         String body = QuoteDb.text(this, q);
         try {
@@ -675,7 +684,7 @@ public class QuoteActivity extends Activity {
                 } else {
                     i.putExtra(Intent.EXTRA_EMAIL, new String[]{email})
                             .putExtra(Intent.EXTRA_SUBJECT, subject)
-                            .putExtra(Intent.EXTRA_TEXT, caption + "\n\n" + Issuer.signature(Issuer.forQuote(this, q)));
+                            .putExtra(Intent.EXTRA_TEXT, caption + "\n\n" + Issuer.signature(Issuer.of(this, q)));
                     // A mailto selector together with an attachment fails on some phones ("No apps can perform this action"),
                     // so open an email app directly, and fall back to the regular share sheet.
                     if (!startWith(i, "com.google.android.gm") && !startWith(i, "com.samsung.android.email.provider")
@@ -737,8 +746,13 @@ public class QuoteActivity extends Activity {
             if (q.followupAt == 0) followIn(7);
             persist();
         }
+        QuoteTr.ensure(this, q, () -> approvalLinkNow(whatsapp));
+    }
+
+    private void approvalLinkNow(boolean whatsapp) {
+        String prevLang = T.begin(T.ofClient(this, this.q.clientName, this.q.clientPhone));
+        QuoteDb.Quote q = QuoteTr.apply(this, this.q);
         String url = Sync.quoteLink(this, q);
-        String prevLang = T.begin(T.ofClient(this, q.clientName, q.clientPhone));
         String msg;
         try {
         msg = T.t("\u05E9\u05DC\u05D5\u05DD ") + q.clientName + T.t(",\n\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 #") + q.id + (q.title.isEmpty() ? "" : " \u2013 " + q.title)

@@ -98,6 +98,11 @@ final class Issuer {
         return p;
     }
 
+    /** The quote's issuer, in the client's language when the quote is a translated copy. */
+    static Profile of(Context c, QuoteDb.Quote q) {
+        return q != null && q.issuerOverride != null ? q.issuerOverride : forQuote(c, q);
+    }
+
     static Profile forQuote(Context c, QuoteDb.Quote q) {
         return byId(c, q == null ? "" : q.issuer);
     }

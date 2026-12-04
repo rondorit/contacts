@@ -383,7 +383,7 @@ final class Sync {
             k = token();
             p().edit().putString("qpub_" + q.id, k).apply();
         }
-        Issuer.Profile iss = Issuer.forQuote(c, q);
+        Issuer.Profile iss = Issuer.of(c, q);
         Map<String, Object> m = new HashMap<>();
         m.put("type", "quote");
         m.put("lang", T.page(c, q.clientName, q.clientPhone));

@@ -42,6 +42,8 @@ final class QuoteDb extends SQLiteOpenHelper {
         int validDays = 30;
         double discountPct;
         final List<Line> lines = new ArrayList<>();
+        /** The issuer's details in the client's language (a translated copy for a PDF / message; not stored). */
+        Issuer.Profile issuerOverride;
 
         double subtotal() {
             double s = 0;
@@ -270,7 +272,7 @@ final class QuoteDb extends SQLiteOpenHelper {
         sb.append(T.t("\n\n\u05D4\u05D4\u05E6\u05E2\u05D4 \u05D1\u05EA\u05D5\u05E7\u05E3 \u05DC-")).append(q.validDays).append(T.t(" \u05D9\u05D5\u05DD."));
         if (!q.notes.isEmpty()) sb.append("\n\n").append(q.notes);
         sb.append(T.t("\n\n\u05DC\u05D0\u05D9\u05E9\u05D5\u05E8 \u05D4\u05D4\u05E6\u05E2\u05D4 \u05D0\u05E4\u05E9\u05E8 \u05E4\u05E9\u05D5\u05D8 \u05DC\u05D4\u05E9\u05D9\u05D1 \u05DC\u05D4\u05D5\u05D3\u05E2\u05D4 \u05D6\u05D5: \"\u05DE\u05D0\u05E9\u05E8/\u05EA\"."));
-        sb.append("\n\n").append(Issuer.signature(Issuer.forQuote(c, q)));
+        sb.append("\n\n").append(Issuer.signature(Issuer.of(c, q)));
         return sb.toString();
     }
 }

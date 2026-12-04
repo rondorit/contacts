@@ -401,6 +401,31 @@ Return only JSON in <json></json>: {"title":"","category":"","priority":"Normal"
   return ref.update({ status: "done", ticket, doneAt: Date.now() });
 }
 
+// A quote's own texts (title, notes, client, issuer, line names) in the client's language: d.q = {"to":"ru","texts":[...]}.
+async function aiTranslate(ref, d, key) {
+  let req = {};
+  try { req = JSON.parse(String(d.q || "{}")); } catch (e) { req = {}; }
+  const texts = (Array.isArray(req.texts) ? req.texts : []).slice(0, 120).map((x) => String(x == null ? "" : x).slice(0, 2000));
+  const to = LANGS[req.to] || LANGS[d.lang] || "English";
+  if (!texts.length) return ref.update({ status: "error", error: "no_text", doneAt: Date.now() });
+  const prompt = `Translate each string of this JSON array into ${to}, for a business price quote (IT / communications work) sent to a client.
+Keep unchanged: numbers, prices, units written as symbols, brand and model names, e-mails, phone numbers, URLs, tax ids.
+People's and companies' names written in Hebrew letters: transliterate them into the target alphabet. A string already in the target language, or empty, stays as it is.
+Return only a JSON array of exactly ${texts.length} strings, in the same order, inside <json></json>.
+${JSON.stringify(texts)}`;
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: AI_MODEL, max_tokens: 8000, messages: [{ role: "user", content: prompt }] })
+  });
+  const j = await r.json();
+  const cost = costOf(j);
+  if (!r.ok) return ref.update({ status: "error", error: "api_" + r.status, doneAt: Date.now(), ...cost });
+  const out = readJson((j.content || []).filter((b) => b.type === "text").map((b) => b.text).join(""));
+  if (!Array.isArray(out) || out.length !== texts.length) return ref.update({ status: "error", error: "not_read", doneAt: Date.now(), ...cost });
+  return ref.update({ status: "done", translatedJson: JSON.stringify(out.map((x, i) => String(x == null ? texts[i] : x).slice(0, 4000))), doneAt: Date.now(), ...cost });
+}
+
 // A project described in words ("30 data points in an office building, ~20 m apart, with a cabinet and a switch")
 // -> a work plan and a priced bill of quantities, for the user to check and turn into a quote / a Gantt project.
 // d.text = the description, d.q = title / client / extra notes, d.items = the user's price list ("name | unit | price" per line).
@@ -713,6 +738,9 @@ exports.aiSupplierSearch = onDocumentCreated({ document: "orgs/{org}/aiReq/{id}"
   if (!ok) return fail("daily_limit");
   if (d.kind === "meeting") {
     try { return await aiMeeting(ref, d, key); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
+  }
+  if (d.kind === "translate") {
+    try { return await aiTranslate(ref, d, key); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
   }
   if (d.kind === "projplan") {
     try { return await aiProjPlan(ref, d, key); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
