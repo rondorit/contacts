@@ -98,6 +98,7 @@
 <script src="pm/projects.js"></script>
 <script src="pm/market-data.js"></script>
 <script src="pm/calendar.js"></script>
+<script src="pm/recipes.js"></script>
 <script src="pm/reminders.js"></script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
@@ -319,6 +320,8 @@ function listen() {
     taskItems: l => { const k = tasks.find(x => x.id === l.cid); return k ? (k.items || []).map(x => ({ t: x.t || "", d: !!x.d })) : null; },
     setTaskItems: (l, items) => { if (!tasks.some(x => x.id === l.cid)) return false; saveTask(l.cid, { items }); return true; },
     share: t => { if (navigator.share) navigator.share({ text: t }).catch(() => {}); else window.open("https://wa.me/?text=" + encodeURIComponent(t), "_blank"); },
+    // a recipe from the AI (lists: "מרק עוף" -> recipe + shopping list)
+    aiRecipe: (q, cb) => { if (!modOn("ai")) { cb({ error: "off" }); return; } serverAsk({ text: String(q).slice(0, 200), kind: "recipe", lang: "he" }, r => { if (r.error) { cb({ error: r.error }); return; } try { cb(JSON.parse(r.recipeJson)); } catch (e) { cb({ error: "empty" }); } }); },
     meId: me.uid, me: myName(),
     users: () => users.map(u => ({ id: u.uid, name: u.name || u.email })),
     hub: () => [].concat(
