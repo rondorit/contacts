@@ -245,6 +245,33 @@ async function repairJson(key, text, shape) {
   return { o: readJson((j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("")), j };
 }
 
+// ------------------------------------------------------------------ the team's price memory
+// orgs/{org}/priceMem/{id}: market prices the AI found on the web (project quotes, quote checks), kept 45 days and
+// given to the next quote, so the same item is not searched (and paid for) again.
+const PRICE_MEM_DAYS = 45;
+const memId = (name) => require("crypto").createHash("sha1").update(String(name || "").toLowerCase().replace(/\s+/g, " ").trim()).digest("hex").slice(0, 24);
+async function loadPriceMem(org) {
+  try {
+    const since = Date.now() - PRICE_MEM_DAYS * 86400000;
+    const qs = await db.collection(`orgs/${org}/priceMem`).orderBy("at", "desc").limit(300).get();
+    return qs.docs.map((x) => x.data()).filter((x) => x.at >= since && x.name).map((x) =>
+      `${x.name} | ${x.unit || ""} | ${x.price}${x.low && x.high ? ` (${x.low}–${x.high})` : ""} | ${x.source || ""} | ${new Date(x.at).toISOString().slice(0, 10)}`).join("\n");
+  } catch (e) { return ""; }
+}
+async function savePriceMem(org, items) {
+  try {
+    const b = db.batch();
+    let n = 0;
+    for (const x of items.slice(0, 80)) {
+      if (!x.name || !(x.price > 0)) continue;
+      b.set(db.doc(`orgs/${org}/priceMem/${memId(x.name)}`), { name: String(x.name).slice(0, 200), unit: String(x.unit || "").slice(0, 20), price: x.price,
+        low: x.low || 0, high: x.high || 0, source: String(x.source || "").slice(0, 200), from: x.from || "", at: Date.now() });
+      n++;
+    }
+    if (n) await b.commit();
+  } catch (e) { /* memory is best effort */ }
+}
+
 /** Two calls' costs added up. */
 function addCost(a, b) {
   return { costUsd: Math.round((a.costUsd + b.costUsd) * 10000) / 10000, costIls: Math.round((a.costIls + b.costIls) * 100) / 100,
@@ -429,7 +456,8 @@ ${JSON.stringify(texts)}`;
 // A project described in words ("30 data points in an office building, ~20 m apart, with a cabinet and a switch")
 // -> a work plan and a priced bill of quantities, for the user to check and turn into a quote / a Gantt project.
 // d.text = the description, d.q = title / client / extra notes, d.items = the user's price list ("name | unit | price" per line).
-async function aiProjPlan(ref, d, key) {
+async function aiProjPlan(ref, d, key, org) {
+  const mem = await loadPriceMem(org);
   const desc = String(d.text || "").slice(0, 1000), extra = String(d.q || "").slice(0, 1500), cat = String(d.items || "").slice(0, 9000);
   const prompt = `You are a senior estimator for an IT & communications infrastructure contractor in Israel (structured cabling, networks, Wi-Fi, CCTV, servers, telephony).
 Build a realistic work plan and a priced bill of quantities (כתב כמויות) for this project:
@@ -438,13 +466,15 @@ ${extra ? `More details from the user: """${extra}"""\n` : ""}${cat ? `The user'
 Rules:
 - Quantities must follow from the description with explicit, stated assumptions (e.g. cable = points × average run × 1.1 waste, rounded up to 305 m boxes; patch panels with ~20% spare ports; a switch with room to grow). Respect standards (e.g. 90 m permanent link for copper Ethernet; solid copper, not CCA) and say when the description is ambiguous.
 - Include everything a professional would: materials, equipment, small parts, labor per unit, installation, configuration, testing/certification, documentation, and items usually done by others (e.g. an electrician) as separate lines.
-- Prices: ILS before VAT, realistic for Israel today. For equipment and materials not in the price list, use web search for current Israeli prices (zap.co.il, KSP, Ivory, Bug, importers) and put the store / site in "source". Labor at typical Israeli contractor rates.
+${mem ? `Prices your team's earlier searches found (ILS before VAT, "name | unit | price | source | date"). When an item here is the same product, use this price WITHOUT searching, set "mem":1 and source "זיכרון מחירים · " + its source:
+${mem.slice(0, 20000)}
+` : ""}- Prices: ILS before VAT, realistic for Israel today. For equipment and materials not in the price list or the team's prices, use web search for current Israeli prices (zap.co.il, KSP, Ivory, Bug, importers) and put the store / site in "source". Labor at typical Israeli contractor rates.
 - Work plan: sequential phases with working days and crew, sized to the quantities.
 ${d.type === "force" ? "- The user asked to build now: where details are missing, assume what is typical, and state every such assumption in \"assumptions\"." : `- FIRST decide whether the description is enough for a quote a professional would stand behind. A good quote needs: the quantities (how many points / units), the layout (distances or floors, where the cabinet goes), the equipment level wanted (brands / PoE / managed or not), existing infrastructure, and site conditions (ceiling / wall type, indoor or outdoor, working hours). If TWO OR MORE of these are not stated, or any one that changes the price by more than ~20%, do NOT search and do NOT build: return only {"need":[{"q":"the question","why":"why it matters for the price","options":["typical answer 1","typical answer 2"],"default":"the most common answer"}]} with 2-8 of the most important questions. Otherwise build, put what you assumed in "assumptions", and list the remaining open details in "questions".`}
 Write all texts in ${LANGS[d.lang] || LANGS.he}.
 Return only JSON in <json></json>:
 {"title":"short project title","summary":"2-3 sentences","assumptions":["..."],
- "lines":[{"name":"","qty":1,"unit":"","price":0,"kind":"material|labor","source":"","cat":0}],
+ "lines":[{"name":"","qty":1,"unit":"","price":0,"kind":"material|labor","source":"","cat":0,"mem":0}],
  "phases":[{"name":"","days":1,"crew":"","work":"what is done"}],
  "questions":[{"q":"an open detail to confirm with the client","why":"how it affects the price","options":["typical answer"],"default":"what you assumed"}],"risks":["..."]}
 Numbers are plain numbers.`;
@@ -475,18 +505,21 @@ Numbers are plain numbers.`;
   const plan = {
     title: c(o.title, 120), summary: c(o.summary, 800), assumptions: strs(o.assumptions, 15, 300),
     lines: o.lines.slice(0, 60).map((x) => ({ name: c(x.name, 200), qty: num(x.qty) || 1, unit: c(x.unit, 20), price: num(x.price),
-      kind: x.kind === "labor" ? "labor" : "material", source: c(x.source, 200), cat: x.cat ? 1 : 0 })).filter((x) => x.name),
+      kind: x.kind === "labor" ? "labor" : "material", source: c(x.source, 200), cat: x.cat ? 1 : 0, mem: x.mem ? 1 : 0 })).filter((x) => x.name),
     phases: (Array.isArray(o.phases) ? o.phases : []).slice(0, 20).map((x) => ({ name: c(x.name, 120), days: Math.max(0.5, num(x.days) || 1), crew: c(x.crew, 80), work: c(x.work, 400) })).filter((x) => x.name),
     questions: (Array.isArray(o.questions) ? o.questions : []).slice(0, 10).map((x) => typeof x === "string" ? { q: c(x, 300), why: "", options: [], default: "" }
       : { q: c(x.q, 300), why: c(x.why, 200), options: (Array.isArray(x.options) ? x.options : []).slice(0, 6).map((y) => c(y, 80)).filter(Boolean), default: c(x.default, 120) }).filter((x) => x.q),
     risks: strs(o.risks, 10, 300)
   };
-  return ref.update({ status: "done", planJson: JSON.stringify(plan), doneAt: Date.now(), ...cost });
+  // what was found on the web now goes to the team's price memory
+  await savePriceMem(org, plan.lines.filter((x) => !x.cat && !x.mem && x.source && x.source !== "ידני").map((x) => ({ ...x, from: "project" })));
+  return ref.update({ status: "done", planJson: JSON.stringify(plan), doneAt: Date.now(), memUsed: plan.lines.filter((x) => x.mem).length, ...cost });
 }
 
 // A quote received from a supplier (PDF / photo / Word text, uploaded in parts under the request): are the prices reasonable?
 // Claude reads the file, checks the market with web search, and answers {supplier, items[], totals, overall, summary, tips, missing}.
-async function aiQuote(ref, d, key) {
+async function aiQuote(ref, d, key, org) {
+  const mem = await loadPriceMem(org);
   const snap = await ref.collection("parts").get();
   const parts = snap.docs.map((x) => x.data()).filter((x) => x.by === d.by).sort((a, b) => (a.i || 0) - (b.i || 0));
   const data = parts.map((x) => String(x.b || "")).join("");
@@ -502,7 +535,9 @@ async function aiQuote(ref, d, key) {
 The quote is attached${note ? `. His note: "${note}"` : ""}.
 1. Read every line item: name / model, quantity, unit price, line total. Note the currency and whether prices include VAT (Israel VAT is 18%).
 2. Check the arithmetic: line totals, subtotal, VAT and grand total.
-3. Use web search to find current Israeli market prices (zap.co.il, KSP, Ivory, Bug, official importers, or typical labor rates for installation / service work) for the main items. Compare per unit, before VAT.
+${mem ? `Prices your team's earlier searches found (ILS before VAT, "name | unit | price | source | date"); for the same product use them instead of searching:
+${mem.slice(0, 20000)}
+` : ""}3. Use web search to find current Israeli market prices (zap.co.il, KSP, Ivory, Bug, official importers, or typical labor rates for installation / service work) for the main items. Compare per unit, before VAT.
 4. For each item give a reasonable price range per unit before VAT in ILS and a verdict: "ok" (within the range), "high" (clearly above), "low" (suspiciously below), "unclear" (cannot tell: vague description, custom work).
 Write every text in ${LANGS[d.lang] || LANGS.he}. Be concrete and short.
 Return only JSON in <json></json>:
@@ -547,6 +582,7 @@ Numbers are plain numbers (no currency signs). source = the store / site the ran
       tips: (Array.isArray(o.tips) ? o.tips : []).slice(0, 8).map((x) => c(x, 300)).filter(Boolean),
       missing: (Array.isArray(o.missing) ? o.missing : []).slice(0, 8).map((x) => c(x, 200)).filter(Boolean)
     };
+    await savePriceMem(org, out.items.filter((x) => x.high > 0 && x.source).map((x) => ({ name: x.name, unit: "", price: Math.round((x.low + x.high) / 2), low: x.low, high: x.high, source: x.source, from: "check" })));
     return ref.update({ status: "done", quoteJson: JSON.stringify(out), doneAt: Date.now(), ...qcost });
   } catch (err) {
     await cleanup();
@@ -743,10 +779,10 @@ exports.aiSupplierSearch = onDocumentCreated({ document: "orgs/{org}/aiReq/{id}"
     try { return await aiTranslate(ref, d, key); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
   }
   if (d.kind === "projplan") {
-    try { return await aiProjPlan(ref, d, key); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
+    try { return await aiProjPlan(ref, d, key, org); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
   }
   if (d.kind === "quote") {
-    try { return await aiQuote(ref, d, key); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
+    try { return await aiQuote(ref, d, key, org); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
   }
   if (d.kind === "recipe") {
     try { return await aiRecipe(ref, d, key); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
