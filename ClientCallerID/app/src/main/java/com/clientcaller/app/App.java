@@ -16,6 +16,8 @@ public class App extends Application {
         Geo.syncAll(this);
         OutlookMail.schedule(this);
         new Thread(() -> OutlookMail.sync(this, false)).start();
-        new Thread(() -> Reminders.rescheduleAll(this)).start();   // place reminders: geofences are dropped by app updates, re-register them
+        new Thread(() -> Reminders.rescheduleAll(this)).start();
+        CalendarInvites.schedule(this);   // invitations that reach me (Gmail / Outlook) -> meetings with notes
+        new Thread(() -> CalendarInvites.scan(this)).start();   // place reminders: geofences are dropped by app updates, re-register them
     }
 }

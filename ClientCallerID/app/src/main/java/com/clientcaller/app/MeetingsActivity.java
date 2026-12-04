@@ -670,7 +670,7 @@ public class MeetingsActivity extends Activity {
         private static boolean cloud() { return Cloud.user() != null && !Cloud.org().isEmpty(); }
 
         private static void push(JSONObject p) {
-            if (!cloud()) return;
+            if (!cloud() || (p != null && p.optBoolean("priv"))) return;   // a private meeting (e.g. an invitation of mine) stays on this phone
             try { Cloud.col("meetings").document(p.getString("id")).set(ProjectsActivity.Store.toMap(p)); } catch (Throwable ignored) { }
         }
 
@@ -711,6 +711,7 @@ public class MeetingsActivity extends Activity {
         /** Copies the meeting into the phone's calendar (mine only: I made it or I take part), with its reminder. */
         static void phone(Context c, JSONObject p) {
             MeetLeave.schedule(c, p);
+            if (p.optLong("calEv") > 0) return;   // came from the phone's calendar (an invitation): it is there already
             try {
                 if (c.checkSelfPermission(Manifest.permission.WRITE_CALENDAR) != PackageManager.PERMISSION_GRANTED) return;
                 String id = p.optString("id");
