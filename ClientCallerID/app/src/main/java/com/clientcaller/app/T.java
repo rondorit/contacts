@@ -243,12 +243,41 @@ final class T {
     static int dir() { return rtl() ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR; }
 
     /** Language picker; the app restarts in the new language. */
+    /** "Language" in each language, in CODES order (the picker's title is readable whatever the app's language). */
+    private static final String[] WORD = {"\u05E9\u05E4\u05D4", "Language", "\u042F\u0437\u044B\u043A", "Idioma", "\u0627\u0644\u0644\u063A\u0629"};
+
+    /** A clear language button (globe + the current language's code): on the main screens when the app is not in Hebrew or English. */
+    static android.widget.TextView langButton(final Activity a) {
+        android.widget.TextView b = new android.widget.TextView(a);
+        b.setText("\uD83C\uDF10 " + lang.toUpperCase(java.util.Locale.ROOT) + " \u25BE");
+        b.setTextSize(15);
+        b.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        b.setTextColor(Theme.MINT);
+        int p = Ui.dp(a, 10);
+        b.setPadding(p, Ui.dp(a, 6), p, Ui.dp(a, 6));
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+        g.setColor(Theme.MINT_CONTAINER);
+        g.setCornerRadius(Ui.dp(a, 16));
+        g.setStroke(Ui.dp(a, 1), Theme.MINT);
+        b.setBackground(g);
+        b.setContentDescription("Language / \u05E9\u05E4\u05D4");
+        b.setOnClickListener(v -> choose(a));
+        return b;
+    }
+
+    /** Whether to show the language button: the app is in a language other than Hebrew or English. */
+    static boolean showLangButton() { return !"he".equals(lang) && !"en".equals(lang); }
+
     static void choose(final Activity a) {
         int cur = 0;
         for (int i = 0; i < CODES.length; i++) if (CODES[i].equals(lang)) cur = i;
+        StringBuilder title = new StringBuilder("\uD83C\uDF10 Language / \u05E9\u05E4\u05D4");
+        if (cur >= 2 && cur < WORD.length) title.append(" / ").append(WORD[cur]);
+        String[] items = new String[CODES.length];
+        for (int i = 0; i < CODES.length; i++) items[i] = NAMES[i] + "  (" + CODES[i].toUpperCase(java.util.Locale.ROOT) + ")";
         new AlertDialog.Builder(a)
-                .setTitle("\uD83C\uDF10 \u05E9\u05E4\u05D4 / Language")
-                .setSingleChoiceItems(NAMES, cur, (d, w) -> {
+                .setTitle(title.toString())
+                .setSingleChoiceItems(items, cur, (d, w) -> {
                     d.dismiss();
                     if (CODES[w].equals(lang)) return;
                     CallLogger.prefs(a).edit().putString(KEY, CODES[w]).commit();

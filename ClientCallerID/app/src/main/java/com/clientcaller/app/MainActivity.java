@@ -68,7 +68,11 @@ public class MainActivity extends Activity {
         header.setOrientation(LinearLayout.VERTICAL);
         header.setBackgroundColor(Theme.CANVAS);
         header.setPadding(dp(20), dp(16), dp(20), dp(12));
-        header.addView(Theme.title(this, "On IT", Theme.TEXT_PRIMARY));
+        LinearLayout titleRow = new LinearLayout(this);
+        titleRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        titleRow.addView(Theme.title(this, "On IT", Theme.TEXT_PRIMARY), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        if (T.showLangButton()) titleRow.addView(T.langButton(this));
+        header.addView(titleRow);
         headerSub = Theme.caption(this, "", Theme.TEXT_SECONDARY);
         header.addView(headerSub);
         TextView toHub = Theme.caption(this, "\uD83C\uDFE0 " + T.t("\u05DE\u05E1\u05DA \u05DE\u05E8\u05D5\u05DB\u05D6 \u203A"), Theme.MINT);

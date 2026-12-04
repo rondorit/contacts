@@ -53,6 +53,12 @@ public class HubActivity extends Activity {
             startActivity(new Intent(this, MainActivity.class).putExtra("from_hub", true).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
         });
         head.addView(all);
+        if (T.showLangButton()) {
+            TextView lb = T.langButton(this);
+            LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(-2, -2);
+            ll.setMarginStart(dp(8));
+            head.addView(lb, ll);
+        }
         root.addView(head);
 
         // search
