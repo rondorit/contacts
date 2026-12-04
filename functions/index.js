@@ -200,7 +200,8 @@ exports.clientRequest = onDocumentCreated("requests/{r}", async (ev) => {
 // The app writes orgs/{org}/aiReq/{id} = {text, cat, area, by, at}; this function searches the web with Claude
 // and writes back {status: "done", results: [...]} or {status: "error", error}. The API key comes from the
 // ANTHROPIC_API_KEY GitHub secret (written to functions/.env at deploy) and never reaches the phones.
-const AI_DAILY_LIMIT = 30;
+// Default daily AI requests per organisation; override per org with the field aiDailyLimit on orgs/{org}.
+const AI_DAILY_LIMIT = 200;
 const AI_MODEL = "claude-sonnet-5-5";
 
 // What one AI call cost: Claude Sonnet 5.5 = $2 / $10 per million input / output tokens; web search = $10 per 1,000 searches.
@@ -863,9 +864,11 @@ exports.aiSupplierSearch = onDocumentCreated({ document: "orgs/{org}/aiReq/{id}"
   // daily limit per organisation
   const day = new Date().toISOString().slice(0, 10);
   const cnt = db.doc(`orgs/${org}/meta/ai_${day}`);
+  let limit = AI_DAILY_LIMIT;
+  try { const o = await db.doc(`orgs/${org}`).get(); const v = Number(o.get("aiDailyLimit")); if (v > 0) limit = v; } catch (err) { /* default */ }
   const ok = await db.runTransaction(async (t) => {
     const c = await t.get(cnt), n = (c.exists ? c.get("n") : 0) || 0;
-    if (n >= AI_DAILY_LIMIT) return false;
+    if (n >= limit) return false;
     t.set(cnt, { n: n + 1, day }, { merge: true });
     return true;
   });
