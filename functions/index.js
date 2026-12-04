@@ -378,13 +378,13 @@ Rules:
 - Include everything a professional would: materials, equipment, small parts, labor per unit, installation, configuration, testing/certification, documentation, and items usually done by others (e.g. an electrician) as separate lines.
 - Prices: ILS before VAT, realistic for Israel today. For equipment and materials not in the price list, use web search for current Israeli prices (zap.co.il, KSP, Ivory, Bug, importers) and put the store / site in "source". Labor at typical Israeli contractor rates.
 - Work plan: sequential phases with working days and crew, sized to the quantities.
-${d.type === "force" ? "- The user asked to build now: where details are missing, assume what is typical, and state every such assumption in \"assumptions\"." : `- FIRST decide whether the description is enough for a quote a professional would stand behind. If details that change the quantities or the price a lot are missing (e.g. how many points / units, distances or floors, what equipment is wanted, existing infrastructure, ceiling / wall type, indoor or outdoor), do NOT search and do NOT build: return only {"need":[{"q":"the question","why":"why it matters for the price","options":["typical answer 1","typical answer 2"],"default":"the most common answer"}]} with 2-8 of the most important questions. Small gaps are not a reason: build, and put them in "assumptions" and "questions".`}
+${d.type === "force" ? "- The user asked to build now: where details are missing, assume what is typical, and state every such assumption in \"assumptions\"." : `- FIRST decide whether the description is enough for a quote a professional would stand behind. A good quote needs: the quantities (how many points / units), the layout (distances or floors, where the cabinet goes), the equipment level wanted (brands / PoE / managed or not), existing infrastructure, and site conditions (ceiling / wall type, indoor or outdoor, working hours). If TWO OR MORE of these are not stated, or any one that changes the price by more than ~20%, do NOT search and do NOT build: return only {"need":[{"q":"the question","why":"why it matters for the price","options":["typical answer 1","typical answer 2"],"default":"the most common answer"}]} with 2-8 of the most important questions. Otherwise build, put what you assumed in "assumptions", and list the remaining open details in "questions".`}
 Write all texts in ${LANGS[d.lang] || LANGS.he}.
 Return only JSON in <json></json>:
 {"title":"short project title","summary":"2-3 sentences","assumptions":["..."],
  "lines":[{"name":"","qty":1,"unit":"","price":0,"kind":"material|labor","source":"","cat":0}],
  "phases":[{"name":"","days":1,"crew":"","work":"what is done"}],
- "questions":["what to clarify with the client"],"risks":["..."]}
+ "questions":[{"q":"an open detail to confirm with the client","why":"how it affects the price","options":["typical answer"],"default":"what you assumed"}],"risks":["..."]}
 Numbers are plain numbers.`;
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
@@ -412,7 +412,9 @@ Numbers are plain numbers.`;
     lines: o.lines.slice(0, 60).map((x) => ({ name: c(x.name, 200), qty: num(x.qty) || 1, unit: c(x.unit, 20), price: num(x.price),
       kind: x.kind === "labor" ? "labor" : "material", source: c(x.source, 200), cat: x.cat ? 1 : 0 })).filter((x) => x.name),
     phases: (Array.isArray(o.phases) ? o.phases : []).slice(0, 20).map((x) => ({ name: c(x.name, 120), days: Math.max(0.5, num(x.days) || 1), crew: c(x.crew, 80), work: c(x.work, 400) })).filter((x) => x.name),
-    questions: strs(o.questions, 10, 300), risks: strs(o.risks, 10, 300)
+    questions: (Array.isArray(o.questions) ? o.questions : []).slice(0, 10).map((x) => typeof x === "string" ? { q: c(x, 300), why: "", options: [], default: "" }
+      : { q: c(x.q, 300), why: c(x.why, 200), options: (Array.isArray(x.options) ? x.options : []).slice(0, 6).map((y) => c(y, 80)).filter(Boolean), default: c(x.default, 120) }).filter((x) => x.q),
+    risks: strs(o.risks, 10, 300)
   };
   return ref.update({ status: "done", planJson: JSON.stringify(plan), doneAt: Date.now(), ...cost });
 }

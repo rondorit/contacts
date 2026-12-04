@@ -133,7 +133,7 @@ public class ProjectQuoteActivity extends Activity {
             extra = ex.getText().toString().trim();
             if (desc.length() < 10) { descField.setError(T.t("\u05EA\u05D0\u05E8 \u05D0\u05EA \u05D4\u05E4\u05E8\u05D5\u05D9\u05E7\u05D8 \u05D1\u05DB\u05DE\u05D4 \u05DE\u05D9\u05DC\u05D9\u05DD")); return; }
             ProjectQuoteActivity.this.useCat = useCat.isChecked();
-            costIls = 0; costUsd = 0; searches = 0;
+            costIls = 0; costUsd = 0; searches = 0; at = 0;
             build(false);
         });
         LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(-1, -2);
@@ -216,14 +216,26 @@ public class ProjectQuoteActivity extends Activity {
             plan = Store.obj(doc.getString("planJson") == null ? "{}" : doc.getString("planJson"));
             try { plan.put("_cost", new JSONObject().put("ils", Math.round(costIls * 100) / 100.0).put("usd", Math.round(costUsd * 10000) / 10000.0).put("searches", searches)); } catch (Exception ignored) { }
             if (title.isEmpty()) title = plan.optString("title");
-            at = System.currentTimeMillis();
+            if (at == 0) at = System.currentTimeMillis();
             persist();
             show();
         })).addOnFailureListener(e -> fail(String.valueOf(e.getMessage())));
     }
 
     /** The description is not enough: the AI's questions, with typical answers to tap; then build again with the answers. */
+    /** Questions may come as text (older plans) or as {q, why, options, default}. */
+    private static JSONArray asQuestions(JSONArray a) {
+        JSONArray out = new JSONArray();
+        if (a != null) for (int i = 0; i < a.length(); i++) {
+            Object o = a.opt(i);
+            if (o instanceof JSONObject) out.put(o);
+            else if (o != null && !String.valueOf(o).trim().isEmpty()) try { out.put(new JSONObject().put("q", String.valueOf(o))); } catch (Exception ignored) { }
+        }
+        return out;
+    }
+
     private void showNeed(JSONArray need) {
+        need = asQuestions(need);
         page.removeAllViews();
         page.addView(Theme.header(this, "\uD83D\uDCDD " + T.t("\u05D7\u05E1\u05E8\u05D9\u05DD \u05E4\u05E8\u05D8\u05D9\u05DD \u05DC\u05EA\u05DE\u05D7\u05D5\u05E8")));
         page.addView(Ui.text(this, T.t("\u05DB\u05D3\u05D9 \u05E9\u05D4\u05D4\u05E6\u05E2\u05D4 \u05EA\u05D4\u05D9\u05D4 \u05DE\u05D3\u05D5\u05D9\u05E7\u05EA, \u05D4-AI \u05E6\u05E8\u05D9\u05DA \u05E2\u05D5\u05D3 \u05DB\u05DE\u05D4 \u05E4\u05E8\u05D8\u05D9\u05DD. \u05D0\u05E4\u05E9\u05E8 \u05DC\u05D1\u05D7\u05D5\u05E8 \u05EA\u05E9\u05D5\u05D1\u05D4 \u05DE\u05D5\u05DB\u05E0\u05D4, \u05DC\u05DB\u05EA\u05D5\u05D1, \u05D0\u05D5 \u05DC\u05D4\u05E9\u05D0\u05D9\u05E8 \u05E8\u05D9\u05E7 (\u05EA\u05D9\u05DC\u05E7\u05D7 \u05D1\u05E8\u05D9\u05E8\u05EA \u05D4\u05DE\u05D7\u05D3\u05DC)."), 14, Theme.TEXT_SECONDARY, false));
@@ -371,6 +383,23 @@ public class ProjectQuoteActivity extends Activity {
             page.addView(s);
         }
 
+        // the open details: at the top, to answer and price again
+        final JSONArray qs = asQuestions(plan.optJSONArray("questions"));
+        if (qs.length() > 0) {
+            LinearLayout qc = card(Theme.WARNING);
+            qc.addView(Ui.text(this, "\uD83D\uDCDD " + T.t("\u05E4\u05E8\u05D8\u05D9\u05DD \u05DC\u05D4\u05E9\u05DC\u05DE\u05D4") + " (" + qs.length() + ")" + T.t(" \u2013 \u05DE\u05E9\u05E4\u05D9\u05E2\u05D9\u05DD \u05E2\u05DC \u05D4\u05DE\u05D7\u05D9\u05E8"), 15, Theme.WARNING, true));
+            for (int i = 0; i < qs.length(); i++) {
+                JSONObject x = qs.optJSONObject(i);
+                qc.addView(Ui.text(this, "\u2022 " + x.optString("q") + (x.optString("default").isEmpty() ? "" : "  (" + T.t("\u05D4\u05E0\u05D7\u05EA\u05D9: ") + x.optString("default") + ")"), 13, Theme.TEXT_PRIMARY, false));
+            }
+            Button ans = Theme.secondaryButton(this, "\u270D\uFE0F " + T.t("\u05E2\u05E0\u05D4 \u05D5\u05E2\u05D3\u05DB\u05DF \u05D0\u05EA \u05D4\u05EA\u05DE\u05D7\u05D5\u05E8"));
+            ans.setOnClickListener(v -> showNeed(qs));
+            LinearLayout.LayoutParams al0 = new LinearLayout.LayoutParams(-1, -2);
+            al0.topMargin = Ui.dp(this, 6);
+            qc.addView(ans, al0);
+            page.addView(qc);
+        }
+
         double[] t = totals(plan, margin);
         LinearLayout tc = card(Theme.MINT);
         row(tc, "\uD83E\uDDF0 " + T.t("\u05E6\u05D9\u05D5\u05D3 \u05D5\u05D7\u05D5\u05DE\u05E8\u05D9\u05DD"), t[0], false);
@@ -437,7 +466,6 @@ public class ProjectQuoteActivity extends Activity {
             page.addView(c);
         }
         list("\uD83D\uDCCC " + T.t("\u05D4\u05E0\u05D7\u05D5\u05EA"), plan.optJSONArray("assumptions"));
-        list("\u2753 " + T.t("\u05DC\u05D1\u05E8\u05E8 \u05E2\u05DD \u05D4\u05DC\u05E7\u05D5\u05D7"), plan.optJSONArray("questions"));
         list("\u26A0\uFE0F " + T.t("\u05E1\u05D9\u05DB\u05D5\u05E0\u05D9\u05DD"), plan.optJSONArray("risks"));
         page.addView(Ui.text(this, "\uD83C\uDF10 " + T.t("\u05D4\u05DE\u05D7\u05D9\u05E8\u05D9\u05DD \u05E9\u05DC\u05D0 \u05DE\u05D4\u05DE\u05D7\u05D9\u05E8\u05D5\u05DF \u05D4\u05DD \u05D4\u05E2\u05E8\u05DB\u05D4 \u05E9\u05DC AI \u05DE\u05DE\u05D7\u05D9\u05E8\u05D9 \u05D4\u05E9\u05D5\u05E7 \u2013 \u05DC\u05D1\u05D3\u05D5\u05E7 \u05DC\u05E4\u05E0\u05D9 \u05E9\u05DC\u05D9\u05D7\u05D4. \uD83C\uDFF7\uFE0F = \u05DE\u05D4\u05DE\u05D7\u05D9\u05E8\u05D5\u05DF \u05E9\u05DC\u05DA."), 12, Theme.TEXT_TERTIARY, false));
 
