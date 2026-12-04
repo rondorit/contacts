@@ -397,6 +397,26 @@ public class MainActivity extends Activity {
         return x == null ? "" : x.toLowerCase(java.util.Locale.ROOT).replaceAll("[\"'\u05F3\u05F4\\-\u2013\u2014.,:()/]", " ").replaceAll("\\s+", " ").trim();
     }
 
+    /** App lock: on / off and after how long in the background; every change is confirmed with fingerprint / phone lock. */
+    private void lockDialog() {
+        final String[] labels = {T.t("\u05DB\u05D1\u05D5\u05D9\u05D4"), T.t("\u05DE\u05D9\u05D3 \u05D1\u05D9\u05E6\u05D9\u05D0\u05D4 \u05DE\u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4"), T.t("\u05D0\u05D7\u05E8\u05D9 \u05D3\u05E7\u05D4"), T.t("\u05D0\u05D7\u05E8\u05D9 5 \u05D3\u05E7\u05D5\u05EA"), T.t("\u05D0\u05D7\u05E8\u05D9 15 \u05D3\u05E7\u05D5\u05EA"), T.t("\u05D0\u05D7\u05E8\u05D9 \u05E9\u05E2\u05D4")};
+        final int[] mins = {-1, 0, 1, 5, 15, 60};
+        int cur = 0;
+        if (AppLock.on(this)) for (int i = 1; i < mins.length; i++) if (mins[i] == AppLock.minutes(this)) cur = i;
+        new android.app.AlertDialog.Builder(this).setTitle(T.t("\uD83D\uDD12 \u05E0\u05E2\u05D9\u05DC\u05EA \u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 (\u05D8\u05D1\u05D9\u05E2\u05EA \u05D0\u05E6\u05D1\u05E2 / \u05E7\u05D5\u05D3 \u05D4\u05D8\u05DC\u05E4\u05D5\u05DF)"))
+                .setSingleChoiceItems(labels, cur, (d, w) -> {
+                    d.dismiss();
+                    AppLock.ask(this, T.t("\u05E9\u05D9\u05E0\u05D5\u05D9 \u05E0\u05E2\u05D9\u05DC\u05EA \u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4"), () -> {
+                        SharedPreferences.Editor ed = CallLogger.prefs(this).edit().putBoolean(AppLock.KEY_ON, mins[w] >= 0);
+                        if (mins[w] >= 0) ed.putInt(AppLock.KEY_MIN, mins[w]);
+                        ed.apply();
+                        AppLock.unlockNow();
+                        refresh();
+                    });
+                })
+                .setNegativeButton(T.t("\u05E1\u05D2\u05D5\u05E8"), null).show();
+    }
+
     private void fillManage(ClientStore s) {
         LinearLayout p = manageBody;
         p.removeAllViews();
@@ -615,6 +635,11 @@ public class MainActivity extends Activity {
                     sp.edit().putBoolean(Auth.KEY_ENABLED, !authOn).apply();
                     refresh();
                 })));
+        if (Build.VERSION.SDK_INT >= 29) {
+            final boolean lockOn = AppLock.on(this);
+            perms.add(Ui.tile(this, "\uD83D\uDD12", T.t("\u05E0\u05E2\u05D9\u05DC\u05EA \u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4"), lockOn ? T.t("\u05E4\u05E2\u05D9\u05DC\u05D4 \u2013 \u05D0\u05D7\u05E8\u05D9 ") + AppLock.minutes(this) + T.t(" \u05D3\u05E7'") : T.t("\u05DB\u05D1\u05D5\u05D9\u05D4"), lockOn ? ok : info,
+                    v -> lockDialog()));
+        }
         mgrid(p, perms);
 
         if (!manageQuery.isEmpty() && manageHits == 0) {

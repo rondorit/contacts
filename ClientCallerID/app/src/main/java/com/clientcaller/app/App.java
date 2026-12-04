@@ -9,6 +9,7 @@ public class App extends Application {
         super.onCreate();
         WaApp.app = getApplicationContext();
         T.init(this);
+        AppLock.install(this);
         Car.apply(this);
         Triggers.ensure(this);
         ClientCloud.soon(this);

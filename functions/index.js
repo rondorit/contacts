@@ -944,6 +944,16 @@ exports.affiliateJoin = onDocumentCreated("affiliates/{u}", async (ev) => {
 
 exports.salesLead = onDocumentCreated("salesLeads/{id}", async (ev) => {
   const ref = ev.data.ref, d = ev.data.data() || {};
+  // The public form is open to anyone: drop spam (links in the fields, the same phone again within a day, a flood).
+  if (d.src === "link") {
+    const txt = [d.name, d.biz, d.note].join(" ");
+    if (/https?:\/\/|www\.|<a\s/i.test(txt)) return ref.delete();
+    const since = Date.now() - 24 * 3600 * 1000, ph = String(d.phone || "").replace(/\D/g, "");
+    const recent = await db.collection("salesLeads").where("at", ">", since).get();
+    const others = recent.docs.filter((x) => x.id !== ref.id);
+    if (ph && others.some((x) => String(x.get("phone") || "").replace(/\D/g, "") === ph)) return ref.delete();
+    if (others.filter((x) => x.get("src") === "link" && x.get("at") > Date.now() - 3600 * 1000).length >= 20) return ref.delete();
+  }
   let aff = d.affUid || "", affName = d.affName || "";
   const code = String(d.ref || "").trim().toUpperCase();
   if (!aff && code) {
