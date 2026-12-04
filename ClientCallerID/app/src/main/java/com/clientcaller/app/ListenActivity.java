@@ -49,7 +49,7 @@ public class ListenActivity extends Activity {
     }
 
     static String lang() {
-        return "en".equals(T.lang()) ? "en-US" : "ru".equals(T.lang()) ? "ru-RU" : "pt".equals(T.lang()) ? "pt-BR" : "he-IL";
+        return "en".equals(T.lang()) ? "en-US" : "ru".equals(T.lang()) ? "ru-RU" : "pt".equals(T.lang()) ? "pt-BR" : "ar".equals(T.lang()) ? "ar-IL" : "he-IL";
     }
 
     /** Manage: how long a silence closes the microphone. */

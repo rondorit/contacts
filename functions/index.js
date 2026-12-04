@@ -251,7 +251,7 @@ function addCost(a, b) {
     tokensIn: a.tokensIn + b.tokensIn, tokensOut: a.tokensOut + b.tokensOut, searches: a.searches + b.searches };
 }
 
-const LANGS = { he: "Hebrew (עברית)", en: "English", ru: "Russian (русский)", pt: "Brazilian Portuguese (português do Brasil)" };
+const LANGS = { he: "Hebrew (עברית)", en: "English", ru: "Russian (русский)", pt: "Brazilian Portuguese (português do Brasil)", ar: "Arabic (العربية)" };
 const langLine = (d) => `\nWrite every "why" text, and the names where a local form exists, in ${LANGS[d.lang] || LANGS.he}.`;
 
 function aiPrompt(d) {
