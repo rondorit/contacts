@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0D1117">
+<link rel="icon" href="icon.svg">
+<title>On IT – שותפים</title>
+<style>
+  :root { --bg:#0D1117; --surface:#161B22; --surface2:#1C2128; --line:#30363D; --text:#E6EDF3; --muted:#8B949E;
+          --mint:#3FB68B; --blue:#58A6FF; --orange:#D29922; --red:#FF6B6B; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font-family: -apple-system, "Segoe UI", Arial, sans-serif; font-size: 16px; }
+  main { max-width: 760px; margin: 0 auto; padding: 16px 14px 70px; }
+  h1 { font-size: 22px; margin: 4px 0; } h2 { font-size: 17px; margin: 20px 0 8px; }
+  .sub { color: var(--muted); font-size: 14px; line-height: 1.6; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 13px; margin: 9px 0; }
+  label { display: block; color: var(--muted); font-size: 13px; font-weight: 600; margin: 10px 0 4px; }
+  input, textarea, select { width: 100%; background: var(--surface2); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 9px; font-size: 15px; font-family: inherit; }
+  textarea { min-height: 70px; }
+  .btn { background: var(--mint); color: #0D1117; border: 0; border-radius: 10px; padding: 10px 15px; font-size: 15px; font-weight: 700; cursor: pointer; font-family: inherit; text-decoration: none; display: inline-block; }
+  .btn.ghost { background: var(--surface2); color: var(--text); border: 1px solid var(--line); font-weight: 500; }
+  .btn.small { padding: 6px 10px; font-size: 13.5px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 12px 0; }
+  .tab { background: var(--surface2); color: var(--text); border: 1px solid var(--line); border-radius: 18px; padding: 7px 13px; font-size: 14.5px; cursor: pointer; font-family: inherit; }
+  .tab.on { background: var(--mint); color: #0D1117; border-color: var(--mint); font-weight: 700; }
+  .st { display: inline-block; padding: 2px 9px; border-radius: 12px; font-size: 12.5px; font-weight: 700; background: var(--surface2); }
+  .stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .stat { background: var(--surface2); border-radius: 10px; padding: 8px 4px; text-align: center; font-size: 12.5px; color: var(--muted); } .stat b { display: block; font-size: 20px; color: var(--text); }
+  .link { direction: ltr; text-align: left; font-family: monospace; font-size: 13.5px; background: var(--surface2); border-radius: 8px; padding: 8px; word-break: break-all; }
+  .vote { min-width: 64px; }
+  .vote.on { background: var(--mint); color: #0D1117; }
+  a { color: var(--mint); }
+  #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #000d; color: #fff; padding: 9px 16px; border-radius: 10px; display: none; z-index: 9; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🤝 שותפי On IT</h1>
+  <div class="sub" id="who">ממליצים, משתמשים ומשפרים את On IT</div>
+  <div id="app"><div class="card">טוען…</div></div>
+</main>
+<div id="toast"></div>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut }
+  from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, addDoc, collection, query, where, getDocs, onSnapshot, arrayUnion, arrayRemove }
+  from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+const app = initializeApp({
+  apiKey: "AIzaSyBnunFF6hnO7QsvzHJSBqHGMpqLbxs5rG8",
+  authDomain: "bekis-e82cd.firebaseapp.com",
+  projectId: "bekis-e82cd",
+  storageBucket: "bekis-e82cd.firebasestorage.app",
+  messagingSenderId: "1065393018022",
+  appId: "1:1065393018022:web:8a128da0a08b5154919067"
+});
+const auth = getAuth(app), db = getFirestore(app);
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const toast = t => { const e = $("toast"); e.textContent = t; e.style.display = "block"; setTimeout(() => e.style.display = "none", 2600); };
+const day = ms => ms ? new Date(ms).toLocaleDateString("he-IL") : "";
+const BASE = "https://rondorit.github.io/contacts/";
+const LEAD_ST = { new: "🆕 חדש", contact: "📞 בשיחה", demo: "🖥️ הדגמה", won: "✅ נסגר – לקוח", lost: "❌ לא רלוונטי" };
+const IDEA_ST = { new: "🆕 חדשה", review: "🔍 נבדקת", dev: "🛠️ בפיתוח", done: "✅ יצאה בגרסה", no: "⏸️ לא כרגע" };
+
+let me = null, plat = false, aff = null, tab = "", leads = [], ideas = [], affs = [], unsub = [];
+
+async function signIn() {
+  const p = new GoogleAuthProvider();
+  try { await signInWithPopup(auth, p); }
+  catch (e) { if (String(e.code).includes("popup")) await signInWithRedirect(auth, p); else toast("הכניסה נכשלה: " + e.message); }
+}
+getRedirectResult(auth).catch(() => {});
+
+onAuthStateChanged(auth, async u => {
+  unsub.forEach(f => f()); unsub = [];
+  me = u;
+  if (!u) {
+    $("who").textContent = "ממליצים, משתמשים ומשפרים את On IT";
+    $("app").innerHTML = `<div class="card"><div class="sub">שותפים משתמשים ב-On IT, ממליצים עליה לאנשי מחשוב ותשתיות, מעבירים לידים ומציעים שיפורים.
+      כל ליד שמגיע דרך הקישור האישי שלכם נרשם על שמכם.</div><div class="row"><button class="btn" id="in">🔑 כניסה עם Google</button></div></div>`;
+    $("in").onclick = signIn;
+    return;
+  }
+  $("app").innerHTML = '<div class="card">טוען…</div>';
+  const b = await getDoc(doc(db, "orgs", "beki")).catch(() => null);
+  plat = !!(b && b.exists() && b.data().owner === u.uid);
+  const a = await getDoc(doc(db, "affiliates", u.uid)).catch(() => null);
+  aff = a && a.exists() ? { id: a.id, ...a.data() } : null;
+  $("who").textContent = (u.displayName || u.email) + (plat ? " · 👑 מנהל השותפים" : aff ? " · " + (aff.status === "approved" ? "🤝 שותף" : "⏳ ממתין לאישור") : "");
+  if (plat) { tab = tab || "affs"; listenPlat(); }
+  else if (aff && aff.status === "approved") { tab = tab || "mine"; listenAff(); }
+  else render();
+});
+
+function listenPlat() {
+  unsub.push(onSnapshot(collection(db, "affiliates"), s => { affs = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, e => toast("שותפים: " + e.code)));
+  unsub.push(onSnapshot(collection(db, "salesLeads"), s => { leads = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, e => toast("לידים: " + e.code)));
+  unsub.push(onSnapshot(collection(db, "ideas"), s => { ideas = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, e => toast("הצעות: " + e.code)));
+}
+function listenAff() {
+  unsub.push(onSnapshot(query(collection(db, "salesLeads"), where("affUid", "==", me.uid)), s => { leads = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, e => toast("לידים: " + e.code)));
+  unsub.push(onSnapshot(collection(db, "ideas"), s => { ideas = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, e => toast("הצעות: " + e.code)));
+}
+
+function render() {
+  if (!me) return;
+  const out = `<div class="row" style="margin-top:14px"><a class="btn ghost small" href="${BASE}">🛠️ פתח את On IT</a><button class="btn ghost small" id="out">🚪 התנתקות</button></div>`;
+  if (!plat && !aff) { $("app").innerHTML = joinForm() + out; bindJoin(); bindOut(); return; }
+  if (!plat && aff.status !== "approved") {
+    $("app").innerHTML = `<div class="card">${aff.status === "rejected" ? "❌ הבקשה לא אושרה." : "⏳ הבקשה שלך להצטרף כשותף התקבלה וממתינה לאישור. אחרי האישור ייפתח כאן הקישור האישי שלך (רענן את הדף)."}</div>` + out;
+    bindOut(); return;
+  }
+  const tabs = plat ? [["affs", "🤝 שותפים"], ["leads", "🎯 לידים"], ["ideas", "💡 הצעות לשיפור"]] : [["mine", "🎯 הקישור והלידים שלי"], ["ideas", "💡 הצעות לשיפור"]];
+  const h = `<div class="tabs">${tabs.map(([k, t]) => `<button class="tab ${tab === k ? "on" : ""}" data-t="${k}">${t}</button>`).join("")}</div>`
+    + (tab === "affs" ? affsView() : tab === "ideas" ? ideasView() : leadsView()) + out;
+  $("app").innerHTML = h;
+  document.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { tab = b.dataset.t; render(); });
+  bindOut();
+  if (tab === "affs") bindAffs(); else if (tab === "ideas") bindIdeas(); else bindLeads();
+}
+function bindOut() { $("out").onclick = () => signOut(auth); }
+
+// ---------------------------------------------------------------- joining
+function joinForm() {
+  return `<div class="card"><b>🤝 הצטרפות כשותף</b><div class="sub">שותף משתמש ב-On IT, ממליץ עליה ומעביר לידים דרך קישור אישי, ושולח הצעות לשיפור.</div>
+    <label>שם מלא *</label><input id="jn" maxlength="90" value="${esc(me.displayName || "")}">
+    <label>טלפון *</label><input id="jp" type="tel" maxlength="30">
+    <label>במה אתה עוסק / למי תמליץ? (לא חובה)</label><textarea id="jt" maxlength="900"></textarea>
+    <div class="row"><button class="btn" id="jgo">📩 שלח בקשה</button></div></div>`;
+}
+function bindJoin() {
+  $("jgo").onclick = async () => {
+    const name = $("jn").value.trim(), phone = $("jp").value.trim();
+    if (!name || phone.replace(/\D/g, "").length < 9) { toast("נא למלא שם וטלפון"); return; }
+    try {
+      await setDoc(doc(db, "affiliates", me.uid), { name, phone, email: (me.email || "").toLowerCase(), note: $("jt").value.trim(), status: "pending", at: Date.now() });
+      aff = { id: me.uid, name, status: "pending" }; render();
+    } catch (e) { toast("נכשל: " + e.code); }
+  };
+}
+
+// ---------------------------------------------------------------- leads
+function stats(list) {
+  return `<div class="stats">${Object.keys(LEAD_ST).map(k => `<div class="stat"><b>${list.filter(l => (l.status || "new") === k).length}</b>${LEAD_ST[k]}</div>`).join("")}</div>`;
+}
+function leadsView() {
+  const list = leads.slice().sort((a, b) => (b.at || 0) - (a.at || 0));
+  let h = "";
+  if (!plat) {
+    const link = BASE + "j.html?ref=" + encodeURIComponent(aff.code || "");
+    h += `<div class="card"><b>🔗 הקישור האישי שלך</b><div class="sub">מי שנכנס דרכו ומשאיר פרטים – נרשם כליד שלך. קוד: <b>${esc(aff.code || "")}</b></div>
+      <div class="link" style="margin-top:8px">${esc(link)}</div>
+      <div class="row"><button class="btn small" id="cp">📋 העתק</button><button class="btn small ghost" id="sh">📤 שתף</button>
+      <a class="btn small ghost" href="https://wa.me/?text=${encodeURIComponent("היי, אני עובד עם On IT – אפליקציה לניהול קריאות שירות, משימות, פרויקטים והצעות מחיר לאנשי מחשוב ותשתיות. שווה להציץ: " + link)}" target="_blank" rel="noopener">💬 וואטסאפ</a></div></div>`;
+  }
+  h += stats(list);
+  h += `<div class="card"><b>➕ ליד חדש</b><div class="row" style="margin-top:4px">
+    <input id="ln" placeholder="שם *" maxlength="90" style="flex:1;min-width:140px"><input id="lp" type="tel" placeholder="טלפון" maxlength="30" style="flex:1;min-width:120px"></div>
+    <input id="lb" placeholder="עסק / ארגון" maxlength="140" style="margin-top:8px"><textarea id="lt" placeholder="הערה – מה הוא צריך, מתי לחזור…" maxlength="1400" style="margin-top:8px"></textarea>
+    <div class="row"><button class="btn small" id="ladd">שמור ליד</button></div></div>`;
+  h += `<h2>${plat ? "כל הלידים" : "הלידים שלי"} (${list.length})</h2>`;
+  if (!list.length) h += `<div class="sub">עוד אין לידים.</div>`;
+  h += list.map(l => {
+    const st = l.status || "new", opts = Object.keys(LEAD_ST).filter(k => plat || k !== "won" || st === "won");
+    return `<div class="card"><b>${esc(l.name)}</b>${l.biz ? " · " + esc(l.biz) : ""} <span class="sub">${day(l.at)}${l.src === "link" ? " · 🔗 מהקישור" : ""}</span>
+      <div class="sub">${l.phone ? `<a href="tel:${esc(l.phone)}">📞 ${esc(l.phone)}</a> · <a href="https://wa.me/972${esc(String(l.phone).replace(/\D/g, "").replace(/^0/, ""))}" target="_blank" rel="noopener">💬</a>` : ""}${l.email ? ` · <a href="mailto:${esc(l.email)}">${esc(l.email)}</a>` : ""}
+      ${plat ? ` · 🤝 ${l.affName ? esc(l.affName) : l.ref ? "קוד " + esc(l.ref) + " (לא נמצא)" : "ישיר"}` : ""}</div>
+      ${l.note ? `<div class="sub" style="white-space:pre-wrap;margin-top:4px">📝 ${esc(l.note)}</div>` : ""}
+      <div class="row"><select data-ls="${l.id}" style="width:auto" ${!plat && st === "won" ? "disabled" : ""}>${opts.map(k => `<option value="${k}" ${k === st ? "selected" : ""}>${LEAD_ST[k]}</option>`).join("")}</select>
+      <button class="btn small ghost" data-ln="${l.id}">✏️ הערה</button>${plat ? `<button class="btn small ghost" data-ld="${l.id}">🗑️</button>` : ""}</div></div>`;
+  }).join("");
+  return h;
+}
+function bindLeads() {
+  if ($("cp")) $("cp").onclick = () => navigator.clipboard.writeText(BASE + "j.html?ref=" + aff.code).then(() => toast("הקישור הועתק"));
+  if ($("sh")) $("sh").onclick = () => navigator.share ? navigator.share({ title: "On IT", url: BASE + "j.html?ref=" + aff.code }).catch(() => {}) : toast("אין שיתוף בדפדפן הזה – העתק את הקישור");
+  $("ladd").onclick = async () => {
+    const name = $("ln").value.trim();
+    if (!name) { toast("נא למלא שם"); return; }
+    const d = { name, phone: $("lp").value.trim(), biz: $("lb").value.trim(), note: $("lt").value.trim(), at: Date.now(), src: plat ? "admin" : "app", status: "new" };
+    if (!plat) Object.assign(d, { ref: aff.code || "", affUid: me.uid, affName: aff.name || "", by: me.uid });
+    try { await addDoc(collection(db, "salesLeads"), d); toast("הליד נשמר"); } catch (e) { toast("נכשל: " + e.code); }
+  };
+  document.querySelectorAll("[data-ls]").forEach(s => s.onchange = async () => {
+    try { await updateDoc(doc(db, "salesLeads", s.dataset.ls), { status: s.value, upd: Date.now() }); toast("עודכן"); } catch (e) { toast("נכשל: " + e.code); render(); }
+  });
+  document.querySelectorAll("[data-ln]").forEach(b => b.onclick = async () => {
+    const l = leads.find(x => x.id === b.dataset.ln), t = prompt("הערה", l.note || "");
+    if (t === null) return;
+    try { await updateDoc(doc(db, "salesLeads", l.id), { note: t.slice(0, 1500), upd: Date.now() }); } catch (e) { toast("נכשל: " + e.code); }
+  });
+  document.querySelectorAll("[data-ld]").forEach(b => b.onclick = async () => {
+    if (!confirm("למחוק את הליד?")) return;
+    await deleteDoc(doc(db, "salesLeads", b.dataset.ld)).catch(e => toast("נכשל: " + e.code));
+  });
+}
+
+// ---------------------------------------------------------------- ideas
+function ideasView() {
+  const list = ideas.slice().sort((a, b) => ((b.votes || []).length - (a.votes || []).length) || (b.at || 0) - (a.at || 0));
+  return `<div class="card"><b>💡 הצעה לשיפור</b><textarea id="it" maxlength="1900" placeholder="מה היה עוזר לך / ללקוחות שלך?" style="margin-top:6px"></textarea>
+      <div class="row"><button class="btn small" id="igo">שלח הצעה</button></div></div>
+    <h2>כל ההצעות (${list.length})</h2>` + (list.length ? "" : `<div class="sub">עוד אין הצעות.</div>`)
+    + list.map(i => {
+      const v = (i.votes || []), mine = v.includes(me.uid);
+      return `<div class="card"><div style="white-space:pre-wrap">${esc(i.text)}</div>
+        <div class="sub" style="margin-top:4px">${esc(i.byName || "")} · ${day(i.at)} · <span class="st">${IDEA_ST[i.status || "new"]}</span></div>
+        ${i.reply ? `<div class="sub" style="margin-top:4px">💬 ${esc(i.reply)}</div>` : ""}
+        <div class="row"><button class="btn small ghost vote ${mine ? "on" : ""}" data-iv="${i.id}">👍 ${v.length}</button>
+        ${plat ? `<select data-is="${i.id}" style="width:auto">${Object.keys(IDEA_ST).map(k => `<option value="${k}" ${k === (i.status || "new") ? "selected" : ""}>${IDEA_ST[k]}</option>`).join("")}</select>
+          <button class="btn small ghost" data-ir="${i.id}">💬 תשובה</button>` : ""}
+        ${plat || i.by === me.uid ? `<button class="btn small ghost" data-id="${i.id}">🗑️</button>` : ""}</div></div>`;
+    }).join("");
+}
+function bindIdeas() {
+  $("igo").onclick = async () => {
+    const t = $("it").value.trim();
+    if (!t) return;
+    try { await addDoc(collection(db, "ideas"), { text: t.slice(0, 1900), by: me.uid, byName: (aff && aff.name) || me.displayName || me.email, at: Date.now(), votes: [], status: "new" }); toast("ההצעה נשלחה – תודה!"); }
+    catch (e) { toast("נכשל: " + e.code); }
+  };
+  document.querySelectorAll("[data-iv]").forEach(b => b.onclick = async () => {
+    const i = ideas.find(x => x.id === b.dataset.iv), on = (i.votes || []).includes(me.uid);
+    await updateDoc(doc(db, "ideas", i.id), { votes: on ? arrayRemove(me.uid) : arrayUnion(me.uid) }).catch(e => toast("נכשל: " + e.code));
+  });
+  document.querySelectorAll("[data-is]").forEach(s => s.onchange = () => updateDoc(doc(db, "ideas", s.dataset.is), { status: s.value }).catch(e => toast("נכשל: " + e.code)));
+  document.querySelectorAll("[data-ir]").forEach(b => b.onclick = async () => {
+    const i = ideas.find(x => x.id === b.dataset.ir), t = prompt("תשובה לשותפים", i.reply || "");
+    if (t !== null) await updateDoc(doc(db, "ideas", i.id), { reply: t.slice(0, 1500) }).catch(e => toast("נכשל: " + e.code));
+  });
+  document.querySelectorAll("[data-id]").forEach(b => b.onclick = async () => {
+    if (confirm("למחוק את ההצעה?")) await deleteDoc(doc(db, "ideas", b.dataset.id)).catch(e => toast("נכשל: " + e.code));
+  });
+}
+
+// ---------------------------------------------------------------- partners (platform manager)
+function newCode(name) {
+  const lat = String(name || "").toUpperCase().replace(/[^A-Z]/g, "").slice(0, 3);
+  return (lat || "P") + Math.floor(1000 + Math.random() * 9000);
+}
+function affsView() {
+  const list = affs.slice().sort((a, b) => (a.status === "pending" ? -1 : 0) - (b.status === "pending" ? -1 : 0) || (b.at || 0) - (a.at || 0));
+  const won = uid => leads.filter(l => l.affUid === uid && l.status === "won").length, all = uid => leads.filter(l => l.affUid === uid).length;
+  const invite = BASE + "a.html";
+  return `<div class="card"><b>➕ הזמנת שותף</b><div class="sub">שלח לו את הקישור – הוא נכנס עם Google וממלא בקשה, ואתה מאשר כאן.</div>
+      <div class="link" style="margin-top:8px">${esc(invite)}</div>
+      <div class="row"><a class="btn small" href="https://wa.me/?text=${encodeURIComponent("הצטרפות כשותף ל-On IT: " + invite)}" target="_blank" rel="noopener">💬 שלח בוואטסאפ</a></div></div>
+    <h2>שותפים (${list.length})</h2>` + (list.length ? "" : `<div class="sub">עוד אין שותפים.</div>`)
+    + list.map(a => `<div class="card"><b>${esc(a.name)}</b> <span class="st">${a.status === "approved" ? "✅ מאושר" : a.status === "rejected" ? "❌ נדחה" : "⏳ ממתין"}</span>
+      <div class="sub">${a.phone ? `<a href="tel:${esc(a.phone)}">📞 ${esc(a.phone)}</a> · ` : ""}${esc(a.email || "")} · ${day(a.at)}${a.code ? " · קוד <b>" + esc(a.code) + "</b>" : ""}</div>
+      ${a.note ? `<div class="sub" style="white-space:pre-wrap">📝 ${esc(a.note)}</div>` : ""}
+      <div class="sub">🎯 ${all(a.id)} לידים · ✅ ${won(a.id)} לקוחות${a.rate ? " · עמלה " + esc(a.rate) + "%" : ""}</div>
+      <div class="row">${a.status !== "approved" ? `<button class="btn small" data-ok="${a.id}">✅ אשר</button>` : `<button class="btn small ghost" data-cd="${a.id}">🔤 קוד</button>`}
+        <button class="btn small ghost" data-rt="${a.id}">💸 עמלה %</button>
+        ${a.status !== "rejected" ? `<button class="btn small ghost" data-no="${a.id}">${a.status === "approved" ? "⏸️ השהה" : "❌ דחה"}</button>` : ""}
+        <button class="btn small ghost" data-del="${a.id}">🗑️</button></div></div>`).join("");
+}
+async function codeFree(c, uid) {
+  const q = await getDocs(query(collection(db, "affiliates"), where("code", "==", c)));
+  return q.docs.every(d => d.id === uid);
+}
+function bindAffs() {
+  const setCode = async (a, approve) => {
+    let c = prompt("קוד ההפניה (אותיות לועזיות וספרות)", a.code || newCode(a.email || a.name));
+    if (c === null) return;
+    c = c.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 20);
+    if (c.length < 3) { toast("קוד קצר מדי"); return; }
+    if (!(await codeFree(c, a.id))) { toast("הקוד תפוס – בחר אחר"); return; }
+    try { await updateDoc(doc(db, "affiliates", a.id), approve ? { code: c, status: "approved" } : { code: c }); toast(approve ? "השותף אושר" : "הקוד עודכן"); } catch (e) { toast("נכשל: " + e.code); }
+  };
+  document.querySelectorAll("[data-ok]").forEach(b => b.onclick = () => setCode(affs.find(x => x.id === b.dataset.ok), true));
+  document.querySelectorAll("[data-cd]").forEach(b => b.onclick = () => setCode(affs.find(x => x.id === b.dataset.cd), false));
+  document.querySelectorAll("[data-rt]").forEach(b => b.onclick = async () => {
+    const a = affs.find(x => x.id === b.dataset.rt), r = prompt("אחוז עמלה (לתיעוד – החישוב יתווסף עם הסליקה)", a.rate || "20");
+    if (r !== null) await updateDoc(doc(db, "affiliates", a.id), { rate: Number(r) || 0 }).catch(e => toast("נכשל: " + e.code));
+  });
+  document.querySelectorAll("[data-no]").forEach(b => b.onclick = () => updateDoc(doc(db, "affiliates", b.dataset.no), { status: "rejected" }).catch(e => toast("נכשל: " + e.code)));
+  document.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
+    if (confirm("למחוק את השותף? הלידים שלו נשארים.")) await deleteDoc(doc(db, "affiliates", b.dataset.del)).catch(e => toast("נכשל: " + e.code));
+  });
+}
+</script>
+</body>
+</html>

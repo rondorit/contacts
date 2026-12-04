@@ -531,6 +531,7 @@ function renderMe() {
       <div class="sub" id="aiuse" style="margin-top:4px">בשימוש היום: …</div>
       ${isOwner() ? `<div class="row" style="margin-top:6px"><input id="ailim" type="number" min="1" max="5000" value="${aiLimit || AI_DEFAULT}" style="width:110px">
       <button class="btn small" id="aisave">שמור</button></div><div class="sub">ברירת מחדל ${AI_DEFAULT}. העלות בפועל מופיעה ב-Claude Console.</div>` : `<div class="sub">התקרה: ${aiLimit || AI_DEFAULT} (רק מנהל-העל משנה)</div>`}</div>` : ""}
+    <div class="field"><b>🤝 שותפי On IT</b>ממליצים על On IT, מעבירים לידים ושולחים הצעות לשיפור.<div class="row"><a class="btn small" href="a.html" target="_blank" rel="noopener">${isOwner() && ORG === "beki" ? "ניהול השותפים והלידים" : "לאזור השותפים"}</a></div></div>
     ${isOwner() ? `<div class="field"><b>🔗 קישורים חשובים – תחזוקת המערכת</b><div id="links" class="sub">טוען…</div></div>` : ""}
     <div class="field"><b>📍 שיתוף מיקום עם המנהל</b>${watchId !== null ? "פועל – כל עוד האפליקציה פתוחה" : "כבוי"}
       <div class="row"><button class="btn small ${watchId !== null ? "ghost" : ""}" id="loc">${watchId !== null ? "⏹ הפסק שיתוף" : "▶️ שתף מיקום"}</button></div>
