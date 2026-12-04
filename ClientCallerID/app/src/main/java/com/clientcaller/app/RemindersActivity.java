@@ -39,10 +39,10 @@ public class RemindersActivity extends Activity {
                 + ";--text:" + css(Theme.TEXT_PRIMARY) + ";--muted:" + css(Theme.TEXT_SECONDARY) + ";--mint:" + css(Theme.MINT) + ";--blue:" + css(Theme.CALL_FG)
                 + ";--orange:" + css(Theme.WARNING) + ";--red:" + css(Theme.DANGER) + "}"
                 + "html,body{margin:0;background:var(--bg);color:var(--text);font-family:sans-serif;font-size:15px}#m{padding:12px 10px 40px}a{color:var(--mint)}</style></head><body><div id=\"m\"></div>"
-                + "<script src=\"projects.js\"></script><script src=\"calendar.js\"></script><script src=\"reminders.js\"></script><script>"
+                + "<script src=\"projects.js\"></script><script src=\"calendar.js\"></script><script src=\"recipes.js\"></script><script src=\"reminders.js\"></script><script>"
                 + "REM.init({save:function(r){App.save(JSON.stringify(r))},remove:function(id){App.remove(id)},meId:App.meId(),me:App.me(),"
                 + "users:function(){return JSON.parse(App.users())},hub:function(){return JSON.parse(App.hub())},open:function(x){App.open(x.kind,String(x.id))},"
-                + "myPlaces:function(){return JSON.parse(App.myPlaces())},findPlace:function(q,cb){window.__fp=cb;App.findPlace(q)},share:function(t){App.share(t)},openUrl:function(u){App.openUrl(u)},links:function(k){return JSON.parse(App.links(k))},openLink:function(l){App.openLink(JSON.stringify(l))},client:function(t){return JSON.parse(App.client(t))},dfltClient:function(){return JSON.parse(App.dflt())},listen:function(cb){window.__vo=cb;App.listen()},when:function(t){return JSON.parse(App.when(t))},"
+                + "myPlaces:function(){return JSON.parse(App.myPlaces())},findPlace:function(q,cb){window.__fp=cb;App.findPlace(q)},share:function(t){App.share(t)},aiRecipe:function(q,cb){window.__rc=cb;App.aiRecipe(q)},openUrl:function(u){App.openUrl(u)},links:function(k){return JSON.parse(App.links(k))},openLink:function(l){App.openLink(JSON.stringify(l))},client:function(t){return JSON.parse(App.client(t))},dfltClient:function(){return JSON.parse(App.dflt())},listen:function(cb){window.__vo=cb;App.listen()},when:function(t){return JSON.parse(App.when(t))},"
                 + "taskItems:function(l){return JSON.parse(App.taskItems(JSON.stringify(l)))},setTaskItems:function(l,i){return App.setTaskItems(JSON.stringify(l),JSON.stringify(i))},"
                 + "tr:function(s){return App.t(s)},back:function(){App.close()}});"
                 + "REM.setReminders(JSON.parse(App.all()));REM.render(document.getElementById('m'));"
@@ -199,6 +199,31 @@ public class RemindersActivity extends Activity {
             }
         }
 
+        /** A recipe from the server (Claude): orgs/{org}/aiReq {kind: "recipe"} -> recipeJson; the answer goes to window.__rc. */
+        @JavascriptInterface public void aiRecipe(String q) {
+            final RemindersActivity a = RemindersActivity.this;
+            if (!Sync.on() || !Modules.on(a, Modules.AI) || Cloud.user() == null) { js("window.__rc&&__rc({error:'off'})"); return; }
+            try {
+                java.util.Map<String, Object> m = new java.util.HashMap<>();
+                m.put("text", q == null ? "" : (q.length() > 200 ? q.substring(0, 200) : q));
+                m.put("kind", "recipe");
+                m.put("lang", T.lang());
+                m.put("by", Cloud.user().getUid());
+                m.put("at", System.currentTimeMillis());
+                Cloud.col("aiReq").add(m).addOnSuccessListener(ref -> {
+                    final ListenerRegistration[] reg = new ListenerRegistration[1];
+                    reg[0] = ref.addSnapshotListener((d, e) -> {
+                        if (d == null || d.getString("status") == null) return;
+                        if (reg[0] != null) reg[0].remove();
+                        String json = "error".equals(d.getString("status")) ? "{\"error\":" + JSONObject.quote(String.valueOf(d.getString("error"))) + "}"
+                                : d.getString("recipeJson") == null ? "{\"error\":\"empty\"}" : d.getString("recipeJson");
+                        js("window.__rc&&__rc(" + json + ")");
+                    });
+                }).addOnFailureListener(e -> js("window.__rc&&__rc({error:'failed'})"));
+            } catch (Exception e) {
+                js("window.__rc&&__rc({error:'failed'})");
+            }
+        }
         @JavascriptInterface public void share(String text) { runOnUiThread(() -> WebLinks.share(RemindersActivity.this, text)); }
         @JavascriptInterface public void openUrl(String url) { runOnUiThread(() -> WebLinks.open(RemindersActivity.this, url)); }
         @JavascriptInterface public void close() { runOnUiThread(RemindersActivity.this::finish); }

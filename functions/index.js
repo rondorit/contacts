@@ -353,6 +353,36 @@ Return only JSON in <json></json>: {"title":"","category":"","priority":"Normal"
   return ref.update({ status: "done", ticket, doneAt: Date.now() });
 }
 
+// A recipe by name ("מרק עוף") -> {n, s, m, i: [[ingredient, quantity, pantry]], st: [steps]} for the lists' shopping list.
+async function aiRecipe(ref, d, key) {
+  const prompt = `Give a good, standard home recipe for: "${String(d.text || "").slice(0, 200)}" (Israeli home cooking style when it fits).
+Write everything in ${LANGS[d.lang] || LANGS.he}. Use metric quantities and the units people shop with (ק״ג, גרם, ליטר, יח׳, חבילה, קופסה, צרור, כפות, כוסות).
+Return only JSON in <json></json>:
+{"n":"recipe name","s":"servings, e.g. 6 מנות","m":"total time, e.g. שעה","i":[["ingredient","quantity",0]],"st":["step 1","step 2"]}
+- i: every ingredient; the third value is 1 for basics usually at home (salt, pepper, oil, sugar, flour, water, common dry spices), else 0.
+- st: 3-8 short clear steps.
+If the text is not a dish or drink, return {"n":"","i":[],"st":[]}.`;
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: AI_MODEL, max_tokens: 1800, messages: [{ role: "user", content: prompt }] })
+  });
+  const j = await r.json();
+  if (!r.ok) return ref.update({ status: "error", error: "api_" + r.status, doneAt: Date.now() });
+  const text = (j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("\n");
+  const m = text.match(/<json>([\s\S]*?)<\/json>/) || text.match(/(\{[\s\S]*\})/);
+  let o = {};
+  try { o = JSON.parse(m ? m[1] : "{}"); } catch (x) { o = {}; }
+  const c = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
+  const recipe = {
+    n: c(o.n, 80), s: c(o.s, 40), m: c(o.m, 40),
+    i: (Array.isArray(o.i) ? o.i : []).slice(0, 40).map((x) => Array.isArray(x) ? [c(x[0], 80), c(x[1], 40), x[2] ? 1 : 0] : [c(x, 80), "", 0]).filter((x) => x[0]),
+    st: (Array.isArray(o.st) ? o.st : []).slice(0, 12).map((x) => c(x, 400)).filter(Boolean)
+  };
+  if (!recipe.n || !recipe.i.length) return ref.update({ status: "error", error: "not_found", doneAt: Date.now() });
+  return ref.update({ status: "done", recipeJson: JSON.stringify(recipe), doneAt: Date.now() });
+}
+
 // A Google Maps link / shared text -> {name, address, lat, lng}: follows the short link, reads coordinates from the
 // URLs and the page, else looks the name / address up (Google Places when the key is set, else OpenStreetMap).
 async function mapLink(ref, d) {
@@ -507,6 +537,9 @@ exports.aiSupplierSearch = onDocumentCreated({ document: "orgs/{org}/aiReq/{id}"
   if (!ok) return fail("daily_limit");
   if (d.kind === "meeting") {
     try { return await aiMeeting(ref, d, key); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
+  }
+  if (d.kind === "recipe") {
+    try { return await aiRecipe(ref, d, key); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
   }
   if (d.kind === "ticket") {
     try { return await aiTicket(ref, d, key); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }

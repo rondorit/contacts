@@ -786,6 +786,8 @@
 
   /** Run a voice list command (true = it was one). */
   function voiceList(said) {
+    var rm = /(?:^|\s)(?:מתכון|מתכונים|recipe)\s+(?:ל|של\s+|for\s+)?(.+)$/i.exec(String(said || ""));
+    if (rm && !/^\s*(?:תזכיר|תזכירי|להזכיר|remind)/i.test(said)) { tab = "lists"; if (root) draw(); recipeSearch(rm[1]); return true; }
     var c = listCmd(said);
     if (!c) return false;
     if (c.op === "all") { tab = "lists"; if (root) draw(); if (!openLists().length && !list.some(isList)) openList(newList(""), {}, true); return true; }
@@ -869,7 +871,7 @@
   function openList(r, pre, isNew) {
     var exists = !!byId(r.id);
     listSheet({ icon: "📝", title: exists ? r.text : "＋ " + tr("רשימה חדשה"), name: listName(r), named: true, items: r.items || [], pre: pre || {},
-      remindable: true, r: r, link: r.link || null, linkable: !!S.links,
+      remindable: true, r: r, link: r.link || null, linkable: !!S.links, recipes: r.recipes || [],
       onSave: function (items, name, link) {
         r.items = items; r.list = name; r.text = listTitle(name);
         if (link !== undefined) { r.link = link; if (link && link.client && !r.client) r.client = link.client; }
@@ -947,6 +949,8 @@
       + '<div class="pm-list" id="lit" style="max-height:48vh;overflow:auto"></div>'
       + '<div class="pm-bar" style="margin:6px 0 0"><input id="lad" placeholder="' + tr("פריט חדש, למשל: 2 ליטר חלב, קילו עגבניות") + '" style="flex:1;min-width:0">'
       + '<button class="pm-btn pri" data-l="add">＋</button>' + (S.listen ? '<button class="pm-btn" data-l="mic">🎤</button>' : "") + "</div>"
+      + ((cfg.recipes || []).length ? '<div class="pm-bar" style="margin:6px 0 0;flex-wrap:wrap">' + cfg.recipes.map(function (x, i) {
+          return '<button class="pm-btn" data-l="rcp" data-rci="' + i + '" style="padding:5px 9px;font-size:13px">📖 ' + esc(x.n) + "</button>"; }).join("") + "</div>" : "")
       + '<div class="pm-bar" style="margin:8px 0 0;flex-wrap:wrap"><button class="pm-btn" data-l="clr" style="padding:5px 9px;font-size:13px">🧹 ' + tr("הסר שסומנו") + "</button>"
       + '<button class="pm-btn" data-l="share" style="padding:5px 9px;font-size:13px">📤 ' + tr("שתף") + "</button>"
       + (cfg.remindable ? '<button class="pm-btn" data-l="rem" style="padding:5px 9px;font-size:13px">⏰ ' + tr("זמן / מקום") + "</button>" : "")
@@ -996,6 +1000,7 @@
       var a = b.dataset.l;
       if (a === "c") close(ov);
       else if (a === "add") addTyped();
+      else if (a === "rcp") recipeView(cfg.recipes[+b.dataset.rci]);
       else if (a === "lkc") chooseLink(function (l) { link = l; drawLink(); });
       else if (a === "lkx") { link = null; drawLink(); }
       else if (a === "lko") { if (S.openLink) { commit(); close(ov); S.openLink(link); } }
@@ -1022,27 +1027,209 @@
     };
   }
 
+  var lq = "";   // the lists tab search (lists, and recipes for a shopping list)
   function listsView(body) {
     var me = S.meId || "";
     var ls = list.filter(function (r) { return isList(r) && (!r.for || r.for === me || r.by === me); });
-    var open = ls.filter(function (r) { return !r.done; }).sort(function (a, b) { return (b.updated || 0) - (a.updated || 0); });
-    var doneL = ls.filter(function (r) { return r.done; });
     var row = function (r) {
       var its = r.items || [], left = its.filter(function (x) { return !x.d; });
-      return '<div class="pm-list"><div class="r" data-l="' + esc(r.id) + '"><div class="pm-chk" style="border:0;font-size:20px">📝</div><div class="n"><b' + (r.done ? ' style="text-decoration:line-through;color:var(--pm-m)"' : "") + ">" + esc(r.text) + '</b><div class="pm-sub">'
+      return '<div class="pm-list"><div class="r" data-l="' + esc(r.id) + '"><div class="pm-chk" style="border:0;font-size:20px">' + (r.recipes && r.recipes.length ? "🍲" : "📝") + '</div><div class="n"><b' + (r.done ? ' style="text-decoration:line-through;color:var(--pm-m)"' : "") + ">" + esc(r.text) + '</b><div class="pm-sub">'
         + "☑️ " + (its.length - left.length) + "/" + its.length + (left.length ? " · " + esc(left.slice(0, 4).map(function (x) { return x.t + (x.q ? " " + x.q : ""); }).join(", ")) + (left.length > 4 ? "…" : "") : "")
         + (r.when ? " · ⏰ " + fmt(r.snooze || r.when) : "") + (r.place && r.place.name ? " · 📍 " + esc(r.place.name) : "") + (r.link && r.link.title ? " · " + linkChip(r.link) : "") + "</div></div></div></div>";
     };
-    var h = '<div class="pm-bar" style="margin:6px 0"><span class="pm-sub" style="flex:1">' + tr("קניות, ציוד, כל רשימה – וגם רשימה בתוך משימה.") + '</span><button class="pm-btn pri" data-nl="1">＋ ' + tr("רשימה") + "</button></div>";
-    if (!open.length) h += '<div class="pm-empty">📝<br>' + tr("אין רשימות עדיין.") + "<br>" + tr("אפשר בקול: \"צור רשימת קניות חלב, ביצים ולחם\", \"תוסיף סוללות לרשימת הקניות\", \"תמחק חלב מרשימת הקניות\".") + "</div>";
-    h += open.map(row).join("");
-    if (doneL.length) h += '<div class="pm-sub" style="margin:12px 2px 4px"><a href="#" data-sd="1">' + (showDone ? tr("הסתר שבוצעו") : tr("הצג שבוצעו") + " (" + doneL.length + ")") + "</a></div>" + (showDone ? doneL.map(row).join("") : "");
+    var h = '<div class="pm-bar" style="margin:6px 0"><span class="pm-sub" style="flex:1">' + tr("קניות, ציוד, כל רשימה – וגם רשימה בתוך משימה.") + '</span><button class="pm-btn pri" data-nl="1">＋ ' + tr("רשימה") + "</button></div>"
+      + '<div class="pm-bar" style="margin:6px 0"><input id="rsq" value="' + esc(lq) + '" placeholder="🔍 ' + tr("חיפוש ברשימות או מתכון (למשל: מרק עוף)") + '" style="flex:1;min-width:0;background:var(--pm-s2);color:var(--pm-t);border:1px solid var(--pm-l);border-radius:9px;padding:9px 10px;font-size:15px;font-family:inherit" enterkeyhint="search">'
+      + '<button class="pm-btn" data-rc="1">🍲 ' + tr("מתכון") + "</button></div>"
+      + '<div id="rsh"></div><div id="rsl"></div>';
     body.innerHTML = h;
+    var paint = function () {
+      var q = lq.trim().toLowerCase();
+      var hit = function (r) { return !q || (r.text + " " + (r.items || []).map(function (x) { return x.t; }).join(" ")).toLowerCase().indexOf(q) >= 0; };
+      var open = ls.filter(function (r) { return !r.done && hit(r); }).sort(function (a, b) { return (b.updated || 0) - (a.updated || 0); });
+      var doneL = ls.filter(function (r) { return r.done && hit(r); });
+      var o = "";
+      if (!open.length && !q) o += '<div class="pm-empty">📝<br>' + tr("אין רשימות עדיין.") + "<br>" + tr("אפשר בקול: \"צור רשימת קניות חלב, ביצים ולחם\", \"תוסיף סוללות לרשימת הקניות\", \"מתכון למרק עוף\".") + "</div>";
+      o += open.map(row).join("");
+      if (doneL.length) o += '<div class="pm-sub" style="margin:12px 2px 4px"><a href="#" data-sd="1">' + (showDone || q ? tr("הסתר שבוצעו") : tr("הצג שבוצעו") + " (" + doneL.length + ")") + "</a></div>" + (showDone || q ? doneL.map(row).join("") : "");
+      $("#rsl", body).innerHTML = o;
+      // recipes for what was typed: shown above the lists
+      var rs = q.length >= 2 ? findRecipes(q) : [], full = rs.filter(function (x) { return x.full; });
+      var show = (full.length ? full : rs).slice(0, 3);
+      $("#rsh", body).innerHTML = show.length || (q && !open.length && !doneL.length)
+        ? '<div class="pm-sub" style="margin:4px 2px">🍲 ' + tr("מתכונים") + "</div>" + show.map(function (x) {
+            return '<div class="pm-list"><div class="r" data-rp="' + RECIPES_L().indexOf(x.rec) + '"><div class="pm-chk" style="border:0;font-size:20px">🍲</div><div class="n"><b>' + esc(x.rec.n) + '</b><div class="pm-sub">'
+              + esc([x.rec.s, x.rec.m, x.rec.i.length + " " + tr("מצרכים")].filter(Boolean).join(" · ")) + "</div></div></div></div>";
+          }).join("") + '<div class="pm-bar" style="margin:2px 0 8px"><button class="pm-btn" data-rc="1" style="padding:5px 9px;font-size:13px">🔍 ' + tr("עוד מתכונים ל") + "\"" + esc(lq.trim()) + "\"</button></div>"
+        : "";
+    };
+    paint();
+    var inp = $("#rsq", body);
+    inp.oninput = function () { lq = inp.value; paint(); };
+    inp.onkeydown = function (e) { if (e.key === "Enter") { e.preventDefault(); if (lq.trim()) recipeSearch(lq); } };
     body.onclick = function (e) {
-      if (e.target.closest("[data-sd]")) { e.preventDefault(); showDone = !showDone; draw(); return; }
+      if (e.target.closest("[data-sd]")) { e.preventDefault(); showDone = !showDone; paint(); return; }
       if (e.target.closest("[data-nl]")) { openList(newList(""), {}, true); return; }
+      if (e.target.closest("[data-rc]")) { if (lq.trim()) recipeSearch(lq); else { inp.focus(); inp.placeholder = "🍲 " + tr("כתוב איזה מתכון לחפש, למשל: מרק עוף"); } return; }
+      var rp = e.target.closest("[data-rp]");
+      if (rp) { var rec = RECIPES_L()[+rp.dataset.rp]; if (rec) recipeSheet(rec); return; }
       var x = e.target.closest("[data-l]");
       if (x) { var r = byId(x.dataset.l); if (r) { if (r.done) { r.done = false; save(r); } openList(r); } }
+    };
+  }
+
+  // ------------------------------------------------------------------ recipes: find one, see it, and make the shopping list
+  function RECIPES_L() { return window.RECIPES || []; }
+  var R_STOP = /^(?:מתכון|מתכונים|למתכון|את|של|איך|מכינים|להכין|מכין|תמצא|תמצאי|מצא|תחפש|תחפשי|חפש|לחפש|לי|תן|תני|בבקשה|טוב|טעים|הכי|recipe|recipes|for|a|an|the|how|to|make)$/i;
+  function rnorm(s) { return String(s || "").toLowerCase().replace(/[׳'"״`.,!?:;()\-–]+/g, " ").replace(/\s+/g, " ").trim(); }
+  function recipeWords(q) {
+    return rnorm(q).split(" ").filter(function (w) { return w && !R_STOP.test(w); });
+  }
+  /** Built-in recipes for a query: [{rec, full}] - full = every word found. */
+  function findRecipes(q) {
+    var ws = recipeWords(q);
+    if (!ws.length) return [];
+    var out = [];
+    RECIPES_L().forEach(function (rec) {
+      var hay = " " + rnorm(rec.n + " " + (rec.k || []).join(" ")) + " ";
+      var sc = 0;
+      ws.forEach(function (w) {
+        var bare = w.length > 3 ? w.replace(/^(?:ל|ב|מ|ש|ה|ו|כ)/, "") : w;
+        if (hay.indexOf(" " + w) >= 0 || hay.indexOf(" " + bare) >= 0) sc++;
+      });
+      if (sc) out.push({ rec: rec, sc: sc, full: sc === ws.length, exact: rnorm(rec.n) === ws.join(" ") });
+    });
+    return out.sort(function (a, b) { return (b.exact - a.exact) || (b.sc - a.sc) || (a.rec.n.length - b.rec.n.length); });
+  }
+
+  /** "מרק עוף": one exact recipe opens it; otherwise a choice + AI / web search. */
+  function recipeSearch(q) {
+    q = String(q || "").trim();
+    var rs = findRecipes(q), full = rs.filter(function (x) { return x.full; });
+    if (full.length === 1 || (full.length && full[0].exact)) { recipeSheet(full[0].rec); return; }
+    var words = recipeWords(q).join(" ") || q;
+    var lst = function (arr) {
+      return arr.map(function (x) {
+        return '<div class="r" data-rp="' + RECIPES_L().indexOf(x.rec) + '"><div class="pm-chk" style="border:0;font-size:20px">🍲</div><div class="n"><b>' + esc(x.rec.n) + '</b><div class="pm-sub">' + esc([x.rec.s, x.rec.m].filter(Boolean).join(" · ")) + "</div></div></div>";
+      }).join("");
+    };
+    var part = rs.filter(function (x) { return !x.full; }).slice(0, 6);
+    var ov = sheet("<h3>🍲 " + tr("מתכון:") + " " + esc(words) + "</h3>"
+      + (full.length ? '<div class="pm-list">' + lst(full) + "</div>" : '<div class="pm-sub">' + tr("אין מתכון כזה בספר המתכונים של האפליקציה.") + "</div>")
+      + (part.length ? '<div class="pm-sub" style="margin:10px 2px 4px">' + tr("אולי:") + '</div><div class="pm-list">' + lst(part) + "</div>" : "")
+      + '<div id="rai" class="pm-sub" style="margin:8px 2px"></div>'
+      + '<div class="pm-acts" style="flex-wrap:wrap">' + (S.aiRecipe ? '<button class="pm-btn pri" data-ra="ai">🤖 ' + tr("מתכון עם AI") + "</button>" : "")
+      + '<button class="pm-btn" data-ra="web">🌐 ' + tr("חיפוש באינטרנט") + '</button><button class="pm-btn" data-ra="c">' + tr("סגור") + "</button></div>");
+    ov.onclick = function (e) {
+      if (e.target === ov) { close(ov); return; }
+      var rp = e.target.closest("[data-rp]");
+      if (rp) { var rec = RECIPES_L()[+rp.dataset.rp]; if (rec) { close(ov); recipeSheet(rec); } return; }
+      var b = e.target.closest("[data-ra]");
+      if (!b) return;
+      if (b.dataset.ra === "c") close(ov);
+      else if (b.dataset.ra === "web") {
+        var u = "https://www.google.com/search?q=" + encodeURIComponent("מתכון " + words);
+        if (S.openUrl) S.openUrl(u); else window.open(u, "_blank");
+      } else if (b.dataset.ra === "ai") {
+        if (b.disabled) return;
+        b.disabled = true; b.textContent = "🤖 " + tr("מכין מתכון… (עד חצי דקה)");
+        S.aiRecipe(words, function (rec) {
+          b.disabled = false; b.textContent = "🤖 " + tr("מתכון עם AI");
+          if (!rec || rec.error || !rec.i || !rec.i.length) {
+            var er = rec && rec.error;
+            $("#rai", ov).innerHTML = "⚠️ " + esc(er === "off" ? tr("חיפוש AI זמין רק עם צוות בענן ומודול AI פעיל.") : er === "daily_limit" ? tr("הגעתם לתקרת חיפושי ה-AI היומית.")
+              : er === "not_configured" ? tr("ה-AI עוד לא הוגדר בשרת.") : tr("לא הצלחתי למצוא מתכון.") + (er ? " (" + er + ")" : ""));
+            return;
+          }
+          rec.ai = true;
+          close(ov);
+          recipeSheet(rec);
+        });
+      }
+    };
+  }
+
+  /** The recipe of a shopping list (read only, over the list). */
+  function recipeView(rec) {
+    if (!rec) return;
+    var ov = sheet("<h3>📖 " + esc(rec.n) + "</h3>" + '<div class="pm-sub">' + esc([rec.s && "🍽 " + rec.s, rec.m && "⏱ " + rec.m].filter(Boolean).join("  ·  ")) + "</div>"
+      + '<div class="pm-sub" style="margin:10px 2px 4px">🛒 ' + tr("מצרכים") + '</div><ul style="margin:0;padding-inline-start:22px;line-height:1.55">'
+      + (rec.i || []).map(function (x) { return "<li>" + esc(x[0]) + (x[1] ? " – " + esc(x[1]) : "") + "</li>"; }).join("") + "</ul>"
+      + '<div class="pm-sub" style="margin:10px 2px 4px">👩‍🍳 ' + tr("אופן ההכנה") + '</div><ol style="margin:0;padding-inline-start:22px;line-height:1.55">'
+      + (rec.st || []).map(function (x) { return "<li style=\"margin-bottom:6px\">" + esc(x) + "</li>"; }).join("") + "</ol>"
+      + '<div class="pm-acts"><button class="pm-btn" data-v="share">📤 ' + tr("שתף") + '</button><button class="pm-btn" data-v="c">' + tr("סגור") + "</button></div>");
+    ov.onclick = function (e) {
+      if (e.target === ov) { close(ov); return; }
+      var b = e.target.closest("[data-v]");
+      if (!b) return;
+      if (b.dataset.v === "c") close(ov);
+      else { var t = recipeText(rec); if (S.share) S.share(t); else if (navigator.share) navigator.share({ text: t }).catch(function () { }); else window.open("https://wa.me/?text=" + encodeURIComponent(t), "_blank"); }
+    };
+  }
+
+  function recipeText(rec) {
+    return "🍲 " + rec.n + (rec.s || rec.m ? "\n" + [rec.s, rec.m].filter(Boolean).join(" · ") : "")
+      + "\n\n" + tr("מצרכים:") + "\n" + rec.i.map(function (x) { return "• " + x[0] + (x[1] ? " – " + x[1] : ""); }).join("\n")
+      + "\n\n" + tr("אופן ההכנה:") + "\n" + (rec.st || []).map(function (x, i) { return (i + 1) + ". " + x; }).join("\n");
+  }
+
+  /** The recipe: ingredients to tick (what is usually at home is not ticked), the steps, and the shopping list. */
+  function recipeSheet(rec) {
+    var pick = rec.i.map(function (x) { return !x[2]; });
+    var ov = sheet("<h3>🍲 " + esc(rec.n) + "</h3>"
+      + '<div class="pm-sub">' + esc([rec.s && "🍽 " + rec.s, rec.m && "⏱ " + rec.m].filter(Boolean).join("  ·  ")) + (rec.ai ? '<br><span style="color:var(--pm-o,var(--orange))">⚠️ ' + tr("מתכון שנוצר ב-AI – כדאי לעבור עליו.") + "</span>" : "") + "</div>"
+      + '<div class="pm-sub" style="margin:10px 2px 4px">🛒 ' + tr("מצרכים – מה שמסומן ייכנס לרשימת הקניות") + '</div><div class="pm-list" id="rci"></div>'
+      + '<div class="pm-bar" style="margin:4px 0;flex-wrap:wrap"><button class="pm-btn" data-rk="all" style="padding:4px 9px;font-size:13px">☑ ' + tr("סמן הכל") + '</button><button class="pm-btn" data-rk="none" style="padding:4px 9px;font-size:13px">☐ ' + tr("נקה") + "</button></div>"
+      + '<div class="pm-sub" style="margin:10px 2px 4px">👩‍🍳 ' + tr("אופן ההכנה") + "</div>"
+      + '<ol style="margin:0;padding-inline-start:22px;line-height:1.55">' + (rec.st || []).map(function (x) { return "<li style=\"margin-bottom:6px\">" + esc(x) + "</li>"; }).join("") + "</ol>"
+      + '<div class="pm-acts" style="flex-wrap:wrap"><button class="pm-btn pri" data-rk="new">🛒 ' + tr("צור רשימת קניות") + "</button>"
+      + (openLists().length ? '<button class="pm-btn" data-rk="add">➕ ' + tr("לרשימה קיימת") + "</button>" : "")
+      + '<button class="pm-btn" data-rk="share">📤 ' + tr("שתף") + '</button><button class="pm-btn" data-rk="c">' + tr("סגור") + "</button></div>");
+    var drawI = function () {
+      $("#rci", ov).innerHTML = rec.i.map(function (x, i) {
+        return '<div class="r" data-ri="' + i + '" style="cursor:pointer"><div class="pm-chk' + (pick[i] ? " on" : "") + '">' + (pick[i] ? "✓" : "") + '</div><div class="n"><b style="white-space:normal' + (pick[i] ? "" : ";color:var(--pm-m)") + '">' + esc(x[0]) + "</b>"
+          + (x[1] ? ' <span style="display:inline-block;margin-inline-start:6px;padding:1px 8px;border-radius:10px;background:var(--pm-s2,rgba(127,127,127,.18));font-size:13px;white-space:nowrap">' + esc(x[1]) + "</span>" : "")
+          + (x[2] ? '<div class="pm-sub">' + tr("בדרך כלל יש בבית") + "</div>" : "") + "</div></div>";
+      }).join("");
+    };
+    drawI();
+    var chosen = function () {
+      var out = [];
+      rec.i.forEach(function (x, i) { if (pick[i]) { var o = { t: x[0], d: false }; if (x[1]) o.q = x[1]; out.push(o); } });
+      return out;
+    };
+    var keep = function () { return { n: rec.n, s: rec.s || "", m: rec.m || "", i: rec.i, st: rec.st || [], ai: !!rec.ai }; };
+    var into = function (r) {
+      chosen().forEach(function (o) {
+        var i = findItem(r.items, o.t);
+        if (i >= 0 && lkey(r.items[i].t) === lkey(o.t)) { r.items[i].d = false; if (o.q && !r.items[i].q) r.items[i].q = o.q; }
+        else r.items.push(o);
+      });
+      r.recipes = (r.recipes || []).filter(function (x) { return x.n !== rec.n; }).concat([keep()]);
+      if (!byId(r.id)) list.push(r);
+      save(r); draw();
+      openList(r);
+    };
+    ov.onclick = function (e) {
+      if (e.target === ov) { close(ov); return; }
+      var it = e.target.closest("[data-ri]");
+      if (it) { pick[+it.dataset.ri] = !pick[+it.dataset.ri]; drawI(); return; }
+      var b = e.target.closest("[data-rk]");
+      if (!b) return;
+      var a = b.dataset.rk;
+      if (a === "c") close(ov);
+      else if (a === "all" || a === "none") { pick = pick.map(function () { return a === "all"; }); drawI(); }
+      else if (a === "share") { var t = recipeText(rec); if (S.share) S.share(t); else if (navigator.share) navigator.share({ text: t }).catch(function () { }); else window.open("https://wa.me/?text=" + encodeURIComponent(t), "_blank"); }
+      else if (a === "new") {
+        if (!chosen().length) { alert(tr("לא סומן אף מצרך")); return; }
+        close(ov);
+        var r = newList(tr("קניות") + " – " + rec.n);
+        into(r);
+      }
+      else if (a === "add") {
+        if (!chosen().length) { alert(tr("לא סומן אף מצרך")); return; }
+        close(ov);
+        pickList(function (r) { into(r || newList(tr("קניות") + " – " + rec.n)); });
+      }
     };
   }
 
@@ -1054,6 +1241,9 @@
     newReminder: function (pre) { edit(null, pre); },
     /** A new empty list (from the hub). */
     newList: function () { openList(newList(""), {}, true); },
+    /** "מרק עוף": the recipe (built-in book, else AI / web) and its shopping list. */
+    recipe: function (q) { recipeSearch(q); },
+    findRecipes: function (q) { return findRecipes(q).map(function (x) { return { n: x.rec.n, full: x.full }; }); },
     voice: function () { if (S.listen) voice(); },
     /** Lists by voice / text without the screen's mic (tests, other screens): true = it was a list command. */
     listCommand: function (text) { return voiceList(String(text || "").trim()); },
