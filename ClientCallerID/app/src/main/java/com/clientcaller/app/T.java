@@ -23,8 +23,8 @@ import java.util.Map;
  */
 final class T {
     static final String KEY = "app_lang";
-    static final String[] CODES = {"he", "en", "ru", "pt", "ar"};
-    static final String[] NAMES = {"\u05E2\u05D1\u05E8\u05D9\u05EA", "English", "\u0420\u0443\u0441\u0441\u043A\u0438\u0439", "Portugu\u00EAs (Brasil)", "\u0627\u0644\u0639\u0631\u0628\u064A\u0629"};
+    static final String[] CODES = {"he", "en", "ru", "pt", "ar", "es"};
+    static final String[] NAMES = {"\u05E2\u05D1\u05E8\u05D9\u05EA", "English", "\u0420\u0443\u0441\u0441\u043A\u0438\u0439", "Portugu\u00EAs (Brasil)", "\u0627\u0644\u0639\u0631\u0628\u064A\u0629", "Espa\u00F1ol"};
 
     private static String lang = "he";
     private static Map<String, String> map;
@@ -108,6 +108,7 @@ final class T {
         if (x.startsWith("ru") || x.contains("\u0440\u0443\u0441") || x.contains("\u05E8\u05D5\u05E1")) return "ru";
         if (x.startsWith("pt") || x.contains("portug") || x.contains("brasil") || x.contains("brazil") || x.contains("\u05E4\u05D5\u05E8\u05D8\u05D5")) return "pt";
         if (x.startsWith("ar") || x.contains("\u0639\u0631\u0628") || x.contains("\u05E2\u05E8\u05D1\u05D9")) return "ar";
+        if (x.startsWith("es") || x.contains("spanish") || x.contains("espa\u00F1") || x.contains("\u05E1\u05E4\u05E8\u05D3")) return "es";
         return null;
     }
 
@@ -244,7 +245,7 @@ final class T {
 
     /** Language picker; the app restarts in the new language. */
     /** "Language" in each language, in CODES order (the picker's title is readable whatever the app's language). */
-    private static final String[] WORD = {"\u05E9\u05E4\u05D4", "Language", "\u042F\u0437\u044B\u043A", "Idioma", "\u0627\u0644\u0644\u063A\u0629"};
+    private static final String[] WORD = {"\u05E9\u05E4\u05D4", "Language", "\u042F\u0437\u044B\u043A", "Idioma", "\u0627\u0644\u0644\u063A\u0629", "Idioma"};
 
     /** A clear language button (globe + the current language's code): on the main screens when the app is not in Hebrew or English. */
     static android.widget.TextView langButton(final Activity a) {
