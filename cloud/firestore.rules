@@ -34,6 +34,51 @@ service cloud.firestore {
       allow read: if platform() || (signedIn() && resource.data.sup == request.auth.uid);
     }
 
+    // ---- Affiliates: partners who use On IT, refer leads and suggest improvements. Managed by the platform manager.
+    function approvedAff() {
+      return signedIn() && exists(/databases/$(database)/documents/affiliates/$(request.auth.uid))
+        && get(/databases/$(database)/documents/affiliates/$(request.auth.uid)).data.status == 'approved';
+    }
+    function shortStr(v, n) { return v is string && v.size() <= n; }
+    match /affiliates/{u} {
+      allow read: if platform() || (signedIn() && u == request.auth.uid);
+      allow create: if signedIn() && u == request.auth.uid && request.resource.data.status == 'pending'
+        && request.resource.data.keys().hasOnly(['name', 'phone', 'email', 'note', 'status', 'at'])
+        && shortStr(request.resource.data.name, 100) && shortStr(request.resource.data.get('note', ''), 1000);
+      allow update: if platform() || (signedIn() && u == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'phone', 'note']));
+      allow delete: if platform();
+    }
+    // A lead: from the public page (no sign-in, with the affiliate's code), from an affiliate, or from the platform manager.
+    match /salesLeads/{id} {
+      allow create: if (request.resource.data.keys().hasOnly(['ref', 'name', 'phone', 'email', 'biz', 'note', 'at', 'src'])
+          && request.resource.data.src == 'link' && shortStr(request.resource.data.name, 100) && request.resource.data.name.size() > 0
+          && shortStr(request.resource.data.get('phone', ''), 40) && shortStr(request.resource.data.get('email', ''), 120)
+          && shortStr(request.resource.data.get('biz', ''), 150) && shortStr(request.resource.data.get('note', ''), 1500)
+          && shortStr(request.resource.data.get('ref', ''), 20))
+        || (approvedAff() && request.resource.data.affUid == request.auth.uid && request.resource.data.by == request.auth.uid
+          && request.resource.data.src == 'app' && request.resource.data.status == 'new'
+          && request.resource.data.keys().hasOnly(['ref', 'name', 'phone', 'email', 'biz', 'note', 'at', 'src', 'affUid', 'affName', 'by', 'status'])
+          && shortStr(request.resource.data.name, 100) && shortStr(request.resource.data.get('note', ''), 1500))
+        || platform();
+      allow read: if platform() || (signedIn() && resource.data.get('affUid', '') == request.auth.uid);
+      allow update: if platform() || (signedIn() && resource.data.get('affUid', '') == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'note', 'upd'])
+        && request.resource.data.status in ['new', 'contact', 'demo', 'lost'] && resource.data.status != 'won');
+      allow delete: if platform();
+    }
+    // Improvement ideas: partners send and vote; the platform manager answers.
+    match /ideas/{id} {
+      allow read: if platform() || approvedAff();
+      allow create: if (platform() || approvedAff()) && request.resource.data.by == request.auth.uid
+        && request.resource.data.keys().hasOnly(['text', 'by', 'byName', 'at', 'votes', 'status'])
+        && request.resource.data.status == 'new' && request.resource.data.votes == [] && shortStr(request.resource.data.text, 2000);
+      allow update: if platform() || (approvedAff() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['votes'])
+        && request.resource.data.votes.size() - resource.data.votes.size() <= 1
+        && request.resource.data.votes.size() - resource.data.votes.size() >= -1);
+      allow delete: if platform() || (signedIn() && resource.data.by == request.auth.uid);
+    }
+
     // Per-user index: which organisations I belong to.
     match /users/{u} {
       allow read: if signedIn() && (u == request.auth.uid || legacyAdmin());

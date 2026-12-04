@@ -928,3 +928,36 @@ exports.aiSupplierSearch = onDocumentCreated({ document: "orgs/{org}/aiReq/{id}"
     await fail("exception: " + String(err.message || err).slice(0, 200));
   }
 });
+
+// ---------------------------------------------------------------- Affiliates (partners who sell On IT)
+// affiliates/{uid} = {name, phone, email, status: pending|approved, code}; salesLeads/{id} = {ref, name, phone, biz, note, src, status};
+// ideas/{id} = {text, by, byName, votes[], status}. The platform manager = owner of orgs/beki.
+async function platformOwner() {
+  const o = await db.doc("orgs/beki").get();
+  return o.exists ? o.get("owner") || "" : "";
+}
+
+exports.affiliateJoin = onDocumentCreated("affiliates/{u}", async (ev) => {
+  const d = ev.data.data() || {}, own = await platformOwner();
+  if (own) await send([own], "🤝 שותף חדש מבקש להצטרף", `${d.name || ""} ${d.phone || ""}`.trim(), { kind: "sales" });
+});
+
+exports.salesLead = onDocumentCreated("salesLeads/{id}", async (ev) => {
+  const ref = ev.data.ref, d = ev.data.data() || {};
+  let aff = d.affUid || "", affName = d.affName || "";
+  const code = String(d.ref || "").trim().toUpperCase();
+  if (!aff && code) {
+    const q = await db.collection("affiliates").where("code", "==", code).where("status", "==", "approved").limit(1).get();
+    if (!q.empty) { aff = q.docs[0].id; affName = q.docs[0].get("name") || ""; }
+  }
+  await ref.update({ affUid: aff, affName, status: d.status || "new", created: admin.firestore.FieldValue.serverTimestamp() });
+  const own = await platformOwner();
+  const body = `${d.name || ""}${d.biz ? " · " + d.biz : ""}${d.phone ? " · " + d.phone : ""}${affName ? " – דרך " + affName : ""}`;
+  const to = [own, aff].filter((u, i, a) => u && a.indexOf(u) === i && u !== d.by);
+  if (to.length) await send(to, "🎯 ליד חדש ל-On IT", body.slice(0, 180), { kind: "sales" });
+});
+
+exports.salesIdea = onDocumentCreated("ideas/{id}", async (ev) => {
+  const d = ev.data.data() || {}, own = await platformOwner();
+  if (own && own !== d.by) await send([own], "💡 הצעה לשיפור מ" + (d.byName || "שותף"), String(d.text || "").slice(0, 180), { kind: "sales" });
+});

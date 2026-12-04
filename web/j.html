@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0D1117">
+<link rel="icon" href="icon.svg">
+<title>On IT – ניהול שירות, משימות ופרויקטים לאנשי מחשוב ותשתיות</title>
+<meta name="description" content="On IT – אפליקציה לניהול קריאות שירות, משימות, פרויקטים, הצעות מחיר ופגישות לאנשי מחשוב ותשתיות, עם AI ועבודת צוות בענן.">
+<style>
+  :root { --bg:#0D1117; --surface:#161B22; --surface2:#1C2128; --line:#30363D; --text:#E6EDF3; --muted:#8B949E; --mint:#3FB68B; --red:#FF6B6B; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font-family: -apple-system, "Segoe UI", Arial, sans-serif; font-size: 16px; }
+  main { max-width: 680px; margin: 0 auto; padding: 22px 16px 60px; }
+  h1 { font-size: 27px; margin: 6px 0 6px; } h2 { font-size: 19px; margin: 26px 0 8px; }
+  .sub { color: var(--muted); font-size: 15px; line-height: 1.7; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin: 12px 0; }
+  .feat { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .feat div { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px; font-size: 14.5px; line-height: 1.5; }
+  .feat b { display: block; font-size: 15.5px; margin-bottom: 3px; }
+  label { display: block; color: var(--muted); font-size: 13px; font-weight: 600; margin: 12px 0 4px; }
+  input, textarea { width: 100%; background: var(--surface2); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 11px; font-size: 16px; font-family: inherit; }
+  textarea { min-height: 80px; }
+  .btn { width: 100%; margin-top: 16px; background: var(--mint); color: #0D1117; border: 0; border-radius: 10px; padding: 13px; font-size: 16.5px; font-weight: 700; cursor: pointer; font-family: inherit; }
+  .btn:disabled { opacity: .6; }
+  .ref { color: var(--muted); font-size: 13px; margin-top: 10px; }
+  @media (max-width: 480px) { .feat { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <div style="font-size:46px">🛠️</div>
+  <h1>On IT</h1>
+  <div class="sub">אפליקציה לאנשי מחשוב, תקשורת ותשתיות: כל הלקוחות, הקריאות, המשימות, הפרויקטים, הצעות המחיר והפגישות במקום אחד – בטלפון, באייפון ובמחשב, לבד או עם צוות.</div>
+
+  <h2>מה יש בפנים</h2>
+  <div class="feat">
+    <div><b>🎫 קריאות שירות</b>זיהוי לקוח בשיחה נכנסת, פתיחת קריאה בלחיצה, מעקבים, חתימת לקוח ודוח עבודה.</div>
+    <div><b>✅ משימות ותזכורות</b>הכתבה בקול, תזכורות לפי זמן ומקום, שיוך לאנשי הצוות.</div>
+    <div><b>📐 פרויקטים וגאנט</b>שלבים, תלויות, אבני דרך ותקציב – מקושרים ללקוחות ולקריאות.</div>
+    <div><b>💰 הצעות מחיר עם AI</b>הצעה מתיאור פרויקט, בדיקת הצעות של ספקים מול מחירי שוק, שליחה ב-PDF ובוואטסאפ.</div>
+    <div><b>🎙️ פגישות</b>הקלטה, תמלול וסיכום AI עם החלטות ומשימות להמשך.</div>
+    <div><b>👥 צוות בענן</b>מנהלים וטכנאים, הרשאות לפי תפקיד, מפת צוות והתראות.</div>
+  </div>
+
+  <h2>רוצים לשמוע עוד?</h2>
+  <div class="card" id="box">
+    <div class="sub">השאירו פרטים ונחזור אליכם להדגמה קצרה.</div>
+    <label>שם *</label><input id="nm" maxlength="90" autocomplete="name">
+    <label>טלפון *</label><input id="ph" type="tel" maxlength="30" autocomplete="tel">
+    <label>אימייל</label><input id="em" type="email" maxlength="110" autocomplete="email">
+    <label>עסק / ארגון</label><input id="bz" maxlength="140">
+    <label>מה חשוב לכם? (לא חובה)</label><textarea id="nt" maxlength="1400" placeholder="כמה אנשים בצוות, מה מנהלים היום, מה הכי כואב…"></textarea>
+    <button class="btn" id="go">📩 שלחו לי פרטים</button>
+    <div class="ref" id="ref"></div>
+  </div>
+</main>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { getFirestore, addDoc, collection } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+const app = initializeApp({
+  apiKey: "AIzaSyBnunFF6hnO7QsvzHJSBqHGMpqLbxs5rG8",
+  authDomain: "bekis-e82cd.firebaseapp.com",
+  projectId: "bekis-e82cd",
+  storageBucket: "bekis-e82cd.firebasestorage.app",
+  messagingSenderId: "1065393018022",
+  appId: "1:1065393018022:web:8a128da0a08b5154919067"
+});
+const db = getFirestore(app), $ = id => document.getElementById(id);
+// The partner's code: from the link (?ref=CODE), kept for 60 days on this device.
+let ref = (new URLSearchParams(location.search).get("ref") || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 20);
+try {
+  if (ref) localStorage.setItem("onit_ref", JSON.stringify({ c: ref, t: Date.now() }));
+  else { const o = JSON.parse(localStorage.getItem("onit_ref") || "null"); if (o && Date.now() - o.t < 60 * 864e5) ref = o.c; }
+} catch (e) { }
+if (ref) $("ref").textContent = "קוד הפניה: " + ref;
+$("go").onclick = async () => {
+  const name = $("nm").value.trim(), phone = $("ph").value.trim();
+  if (!name || phone.replace(/\D/g, "").length < 9) { alert("נא למלא שם ומספר טלפון"); return; }
+  $("go").disabled = true; $("go").textContent = "שולח…";
+  try {
+    await addDoc(collection(db, "salesLeads"), { ref, name: name.slice(0, 90), phone: phone.slice(0, 30), email: $("em").value.trim().slice(0, 110),
+      biz: $("bz").value.trim().slice(0, 140), note: $("nt").value.trim().slice(0, 1400), at: Date.now(), src: "link" });
+    $("box").innerHTML = '<div style="font-size:40px">✅</div><h2 style="margin-top:6px">תודה! קיבלנו את הפרטים</h2><div class="sub">נחזור אליכם בהקדם.</div>';
+  } catch (e) {
+    $("go").disabled = false; $("go").textContent = "📩 שלחו לי פרטים";
+    alert("השליחה נכשלה, נסו שוב (" + (e.code || e.message) + ")");
+  }
+};
+</script>
+</body>
+</html>
