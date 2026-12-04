@@ -222,7 +222,7 @@
   /** Choose a ticket / task to link (search by number, subject or client). */
   function pickLink(kind, cb) {
     var all = []; try { all = S.links(kind) || []; } catch (x) { }
-    var ov = sheet("<h3>" + (kind === "task" ? "✅ " + tr("שיוך למשימה") : "🎫 " + tr("שיוך לקריאה")) + '</h3><input id="lq" placeholder="🔍 ' + tr("חיפוש") + '"><div class="pm-list" id="ll" style="max-height:55vh;overflow:auto"></div><div class="pm-acts"><button class="pm-btn" data-c="1">' + tr("ביטול") + "</button></div>");
+    var ov = sheet("<h3>" + (kind === "task" ? "✅ " + tr("שיוך למשימה") : kind === "project" ? "📊 " + tr("שיוך לפרויקט") : "🎫 " + tr("שיוך לקריאה")) + '</h3><input id="lq" placeholder="🔍 ' + tr("חיפוש") + '"><div class="pm-list" id="ll" style="max-height:55vh;overflow:auto"></div><div class="pm-acts"><button class="pm-btn" data-c="1">' + tr("ביטול") + "</button></div>");
     var shown = [];
     var draw = function () {
       var q = $("#lq", ov).value.trim().toLowerCase();
@@ -235,7 +235,7 @@
     ov.onclick = function (e) {
       if (e.target === ov || e.target.closest("[data-c]")) { close(ov); return; }
       var it = e.target.closest("[data-i]");
-      if (it) { var x = shown[+it.dataset.i]; close(ov); cb({ kind: kind, lid: x.lid || "", cid: x.cid || "", title: x.title, client: x.client || "" }); }
+      if (it) { var x = shown[+it.dataset.i]; close(ov); cb({ kind: kind, id: x.id || "", lid: x.lid || "", cid: x.cid || "", title: x.title, client: x.client || "" }); }
     };
   }
 
@@ -561,18 +561,113 @@
   function splitItems(text) {
     var t = String(text || "").replace(/[.!?]+$/, "").replace(/\s+(?:בבקשה|please|גם)\s*$/i, "").trim();
     if (!t) return [];
-    var AND = /\s+(?:וגם|and|и|ו-)\s+|\s+(?=ו(?!ו)[א-ת]{2,})/i;
+    var AND = /\s+(?:וגם|and|и|ו-)\s+|\s+ו-(?=\S)|\s+(?=ו\d)|\s+(?=ו(?!ו)(?!(?:חצי|רבע)(?:\s|$))[א-ת]{2,})/i;
     var parts = [];
-    if (/[,،;]/.test(t)) t.split(/\s*[,،;]\s*/).forEach(function (p) { p.split(AND).forEach(function (x) { parts.push(x); }); });
+    var COMMA = /\s*(?:(?<!\d)[,،;]|[,،;](?!\d))\s*/;   // "1,5 ליטר" stays one number
+    if (COMMA.test(t)) t.split(COMMA).forEach(function (p) { p.split(AND).forEach(function (x) { parts.push(x); }); });
     else {
       parts = t.split(AND);
       // "חלב ביצים ולחם": the items before the last were said without commas – one word each
-      if (parts.length > 1 && parts.slice(1).every(function (p) { return p.trim().split(/\s+/).length === 1; }) && parts[0].trim().split(/\s+/).length > 1)
-        parts = parts[0].trim().split(/\s+/).concat(parts.slice(1));
+      // ("2 ליטר חלב ביצים ולחם": a quantity and its unit stay with the next word)
+      if (parts.length > 1 && parts.slice(1).every(function (p) { return qtyOf(p).t.split(/\s+/).length === 1; }) && parts[0].trim().split(/\s+/).length > 1)
+        parts = qtyGroups(parts[0].trim().split(/\s+/)).concat(parts.slice(1));
     }
     return parts.map(function (p) {
-      return p.trim().replace(/^(?:את|גם|also|the|my|some|a|an)\s+/i, "").replace(/^ו(?!ו)(?=[א-ת]{2,})/, "").replace(/^ו-/, "").replace(/[.,!?:]+$/, "").trim();
+      return p.trim().replace(/^(?:את|גם|also|the|my|some|a|an)\s+/i, "").replace(/^ו(?!ו)(?=[א-ת]{2,})/, "").replace(/^ו-/, "").replace(/^ו(?=\d)/, "").replace(/[.,!?:]+$/, "").trim();
     }).filter(function (p) { return p && !/^(?:את|גם|ו|and)$/i.test(p); });
+  }
+
+  // ------------------------------------------------------------------ quantity / unit / weight: "2 ליטר חלב", "חצי קילו גבינה", "עגבניות קילו וחצי"
+  var NUMW = { "אחד": 1, "אחת": 1, "שני": 2, "שתי": 2, "שניים": 2, "שתיים": 2, "שלוש": 3, "שלושה": 3, "ארבע": 4, "ארבעה": 4, "חמש": 5, "חמישה": 5,
+    "שש": 6, "שישה": 6, "שבע": 7, "שבעה": 7, "שמונה": 8, "תשע": 9, "תשעה": 9, "עשר": 10, "עשרה": 10, "חצי": 0.5, "רבע": 0.25,
+    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "half": 0.5,
+    "один": 1, "одна": 1, "два": 2, "две": 2, "три": 3, "четыре": 4, "пять": 5, "половина": 0.5, "пол": 0.5 };
+  // [said, shown for 1, shown for more]
+  var UNITS = [
+    [/^(?:קילו|קילוגרם|קילוגרמים|ק"ג|ק״ג|קג|kg|kgs|kilo|kilos|кг|кило)$/i, "ק״ג", "ק״ג"],
+    [/^(?:גרם|גרמים|גר|גר'|גר׳|g|gr|gram|grams|г|гр|грамм|граммов)$/i, "גרם", "גרם"],
+    [/^(?:ליטר|ליטרים|ל'|ל׳|l|liter|liters|litre|litres|л|литр|литра|литров)$/i, "ליטר", "ליטר"],
+    [/^(?:מ"ל|מ״ל|מל|ml|мл)$/i, "מ״ל", "מ״ל"],
+    [/^(?:יחידה|יחידות|יח'|יח׳|יח|pcs|pc|pieces|piece|шт|штук|штуки)$/i, "יח׳", "יח׳"],
+    [/^(?:חבילה|חבילות|pack|packs|пачка|пачки|пачек)$/i, "חבילה", "חבילות"],
+    [/^(?:בקבוק|בקבוקים|bottle|bottles|бутылка|бутылки)$/i, "בקבוק", "בקבוקים"],
+    [/^(?:קרטון|קרטונים|carton|cartons)$/i, "קרטון", "קרטונים"],
+    [/^(?:שקית|שקיות|bag|bags)$/i, "שקית", "שקיות"],
+    [/^(?:קופסה|קופסא|קופסאות|קופסות|box|boxes|can|cans|банка|банки)$/i, "קופסה", "קופסאות"],
+    [/^(?:פחית|פחיות)$/i, "פחית", "פחיות"],
+    [/^(?:מגש|מגשים|tray|trays)$/i, "מגש", "מגשים"],
+    [/^(?:ארגז|ארגזים|crate|crates)$/i, "ארגז", "ארגזים"],
+    [/^(?:שישייה|שישיה|שישיות|six-pack)$/i, "שישייה", "שישיות"],
+    [/^(?:צרור|צרורות|bunch|bunches)$/i, "צרור", "צרורות"],
+    [/^(?:זוג|זוגות|pair|pairs)$/i, "זוג", "זוגות"],
+    [/^(?:גליל|גלילים|roll|rolls)$/i, "גליל", "גלילים"],
+    [/^(?:מטר|מטרים|מ'|m|meter|meters|metre|metres|метр|метра|метров)$/i, "מטר", "מטר"]];
+  var UNIT_LIST = ["", "יח׳", "ק״ג", "גרם", "ליטר", "מ״ל", "חבילה", "בקבוק", "קרטון", "שקית", "קופסה", "פחית", "מגש", "ארגז", "שישייה", "צרור", "זוג", "גליל", "מטר"];
+
+  function numOf(w) {
+    w = String(w || "").replace(/^ו(?=[א-ת])/, "");
+    if (/^\d+(?:[.,]\d+)?$/.test(w)) return parseFloat(w.replace(",", "."));
+    if (/^\d+\/\d+$/.test(w)) { var f = w.split("/"); return +f[1] ? f[0] / f[1] : null; }
+    if (/^[x×]\d+$/i.test(w)) return +w.slice(1);
+    var k = w.toLowerCase();
+    return Object.prototype.hasOwnProperty.call(NUMW, k) ? NUMW[k] : null;
+  }
+  function unitOf(w) {
+    w = String(w || "").replace(/[.,]+$/, "");
+    for (var i = 0; i < UNITS.length; i++) if (UNITS[i][0].test(w)) return UNITS[i];
+    return null;
+  }
+  function fmtNum(n) {
+    var i = Math.floor(n), f = Math.round((n - i) * 100) / 100;
+    var fr = f === 0.5 ? "½" : f === 0.25 ? "¼" : f === 0.75 ? "¾" : "";
+    if (fr) return (i ? i : "") + fr;
+    return String(Math.round(n * 100) / 100);
+  }
+  function fmtQty(n, u) {
+    if (!u) return fmtNum(n);
+    var shown = n === 1 || n < 1 ? u[1] : u[2];
+    return fmtNum(n) + " " + shown;
+  }
+  /** Reads a quantity at the start ("2 ליטר חלב", "קילו עגבניות", "שלושה לחמים") or the end ("עגבניות 2 קילו", "חלב x3"). */
+  function qtyAt(w) {
+    var n = numOf(w[0]), u = null, k = 0;
+    if (n != null) { k = 1; u = unitOf(w[1]); if (u) k = 2; }
+    else { u = unitOf(w[0]); if (u) { n = 1; k = 1; } }
+    if (!k) return null;
+    if (w[k] && /^ו?(?:חצי|רבע)$/.test(w[k]) && u) { n += numOf(w[k]); k++; }          // "קילו וחצי"
+    if (w[k] && /^(?:של|of|את)$/i.test(w[k])) k++;                                     // "קילו של עגבניות"
+    return { n: n, u: u, k: k };
+  }
+  function qtyOf(text) {
+    var t = String(text || "").trim(), w = t.split(/\s+/).filter(Boolean);
+    if (w.length < 2) return { t: t, q: "" };
+    var a = qtyAt(w);
+    if (a && a.k < w.length && (a.u || a.n !== 1 || numOf(w[0]) != null)) return { t: w.slice(a.k).join(" "), q: fmtQty(a.n, a.u) };
+    // at the end: "...2 קילו", "...קילו וחצי", "...x3"
+    for (var s = Math.max(1, w.length - 3); s < w.length; s++) {
+      var b = qtyAt(w.slice(s));
+      if (b && s + b.k === w.length && (b.u || numOf(w[s]) != null)) return { t: w.slice(0, s).join(" "), q: fmtQty(b.n, b.u) };
+    }
+    return { t: t, q: "" };
+  }
+  /** "2 ליטר חלב ביצים" said without commas -> ["2 ליטר חלב", "ביצים"]. */
+  function qtyGroups(words) {
+    var out = [];
+    for (var i = 0; i < words.length;) {
+      var a = qtyAt(words.slice(i));
+      var k = a && i + a.k < words.length ? a.k + 1 : 1;
+      out.push(words.slice(i, i + k).join(" "));
+      i += k;
+    }
+    return out;
+  }
+  /** "2 ליטר" -> {n: 2, u: "ליטר"} for the editor. */
+  function qtySplit(q) {
+    var m = /^\s*(\d*)([½¼¾]?)(?:\.(\d+))?\s*(.*)$/.exec(String(q || ""));
+    if (!m || (!m[1] && !m[2])) return { n: "", u: "" };
+    var n = (m[1] ? +m[1] : 0) + ({ "½": 0.5, "¼": 0.25, "¾": 0.75 }[m[2]] || 0) + (m[3] ? +("0." + m[3]) : 0);
+    var u = unitOf(m[4].trim());
+    return { n: n, u: u ? u[1] : m[4].trim() };
   }
 
   /** The item a spoken word means: same words first, then one containing the other. */
@@ -584,11 +679,13 @@
     return -1;
   }
 
-  var V_NEW = /^(?:תיצור|תיצרי|תצור|צור|צרי|ליצור|לייצר|תייצר|תפתח|פתח|לפתוח|תכין|הכן|להכין|תעשה|create|make|start|new|open|создай|создать|сделай|открой|начни|заведи)$/i;
+  var V_NEW = /^(?:תיצור|תיצרי|תצור|צור|צרי|ליצור|לייצר|תייצר|תפתח|תפתחי|פתח|פתחי|לפתוח|תכין|הכן|להכין|תעשה|create|make|start|new|open|создай|создать|сделай|открой|начни|заведи)$/i;
   var V_ADD = /^(?:תוסיף|תוסיפי|הוסף|הוסיפי|להוסיף|תכניס|הכנס|להכניס|תרשום|תרשמי|רשום|לרשום|תשים|שים|לשים|add|put|добавь|добавить|запиши|внеси|положи)$/i;
   var V_DEL = /^(?:תמחק|תמחקי|מחק|מחקי|למחוק|תוריד|הורד|להוריד|תסיר|הסר|להסיר|תוציא|הוצא|להוציא|remove|delete|erase|удали|удалить|убери|убрать|вычеркни)$/i;
-  var V_SHOW = /^(?:תראה|תראי|הראה|תציג|הצג|להציג|תקריא|show|read|покажи|показать|прочитай)$/i;
+  var V_SHOW = /^(?:תראה|תראי|הראה|הראי|תציג|תציגי|הצג|הציגי|להציג|תקריא|תקריאי|show|read|покажи|показать|прочитай)$/i;
   var LIST_W = /^(?:ל|מ|אל|ב|של|ו)?(?:ה)?(?:רשימת|רשימה|list|список|списка|списке|списку|списком)$/i;
+  var LISTS_W = /^(?:ל|מ|אל|ב|של|ו)?(?:ה)?(?:רשימות|lists|списки|списков)$/i;   // "תפתח את הרשימות" -> the lists tab
+  var ME_W = /^(?:לי|לנו|me|us|мне|нам)$/i;
   var TASK_W = /^(?:ל|מ|אל|ב|של)?(?:ה)?(?:משימה|משימת|task|задача|задачу|задачи|задаче)$/i;
   var LINKW = /^(?:של|for|of|to|משימות|מטלות|tasks|to-?do|todo|для|к|задач)$/i;
   var PREP = /^(?:to|from|on|in|into|onto|в|во|из|на|с|со|ל|מ)$/i;
@@ -606,6 +703,11 @@
       if (op) { vi = i; break; }
     }
     var li = -1, ti = -1;
+    // "תפתח לי את הרשימות" / "הרשימות שלי": all the lists (only when no list / task is named after it)
+    for (j = vi + 1; j < w.length; j++) if (LISTS_W.test(w[j].replace(/[,:]+$/, ""))) {
+      if ((vi >= 0 || j === 0) && !matchList(w.slice(j + 1)) && w.slice(j + 1).every(function (z) { return ME_W.test(z) || /^(?:שלי|שלנו|כל|all|my|the|open|פתוחות)$/i.test(z); })) return { op: "all" };
+      break;
+    }
     for (j = vi + 1; j < w.length; j++) {
       var y = w[j].replace(/[,:]+$/, "");
       if (li < 0 && LIST_W.test(y)) li = j;
@@ -616,7 +718,7 @@
     var useTask = ti >= 0 && (op === "add" || op === "del" || li >= 0) && (li < 0 || (ti > li && w.slice(li + 1, ti).every(function (z) { return LINKW.test(z); })));
     if (!useTask && li < 0) return null;
     var mi = useTask ? ti : li, start = useTask && li >= 0 && li < ti ? li : mi;
-    var before = w.slice(vi + 1, start).filter(function (z) { return !/^(?:את|the)$/i.test(z); });
+    var before = w.slice(vi + 1, start).filter(function (z) { return !/^(?:את|the)$/i.test(z) && !ME_W.test(z); });
     var after = w.slice(mi + 1);
     if (!useTask && /^list$/i.test(w[li])) {   // "add milk to the shopping list": the name is before "list"
       var pi = -1;
@@ -686,6 +788,7 @@
   function voiceList(said) {
     var c = listCmd(said);
     if (!c) return false;
+    if (c.op === "all") { tab = "lists"; if (root) draw(); if (!openLists().length && !list.some(isList)) openList(newList(""), {}, true); return true; }
     if (c.task !== undefined) {
       var go = function (t) {
         if (!t) return;
@@ -711,6 +814,44 @@
     return true;
   }
 
+  // ------------------------------------------------------------------ a list attached to a project / task / ticket
+  var LINK_ICON = { project: "📊", task: "✅", ticket: "🎫" };
+  /** Same project / task / ticket (by any of its ids: cloud doc, phone id, project id). */
+  function sameLink(a, b) {
+    if (!a || !b || a.kind !== b.kind) return false;
+    var ka = [a.id, a.lid, a.cid].filter(Boolean), kb = [b.id, b.lid, b.cid].filter(Boolean);
+    return ka.some(function (x) { return kb.indexOf(x) >= 0; });
+  }
+  function listsFor(link) { return list.filter(function (r) { return isList(r) && !r.deleted && sameLink(r.link, link); }); }
+  function linkChip(l) { return l && l.title ? (LINK_ICON[l.kind] || "🔗") + " " + esc(l.title) : ""; }
+  /** From a project / task / ticket screen: its lists (choose) or a new one already attached. */
+  function listFor(link) {
+    var ls = listsFor(link).filter(function (r) { return !r.done; });
+    var fresh = function () { var r = newList(""); r.link = link; if (link.client) r.client = link.client; openList(r, {}, true); };
+    if (!ls.length) { fresh(); return; }
+    var ov = sheet("<h3>📝 " + tr("רשימות של") + " " + esc(link.title || "") + '</h3><div class="pm-list">' + ls.map(function (r, i) {
+      return '<div class="r" data-i="' + i + '"><div class="n"><b>' + esc(r.text) + '</b><div class="pm-sub">☑️ ' + r.items.filter(function (x) { return x.d; }).length + "/" + r.items.length + "</div></div></div>";
+    }).join("") + '</div><div class="pm-acts"><button class="pm-btn pri" data-i="-1">＋ ' + tr("רשימה חדשה") + "</button></div>");
+    ov.onclick = function (e) {
+      var x = e.target.closest("[data-i]");
+      if (!x) { if (e.target === ov) close(ov); return; }
+      close(ov);
+      if (+x.dataset.i >= 0) openList(ls[+x.dataset.i]); else fresh();
+    };
+  }
+  /** Choose what to attach the list to. */
+  function chooseLink(cb) {
+    var kinds = [["project", "📊 " + tr("פרויקט")], ["task", "✅ " + tr("משימה")], ["ticket", "🎫 " + tr("קריאת שירות")]];
+    var ov = sheet("<h3>🔗 " + tr("לצרף את הרשימה ל…") + '</h3><div class="pm-list">' + kinds.map(function (k) {
+      return '<div class="r" data-k="' + k[0] + '"><div class="n"><b>' + k[1] + "</b></div></div>"; }).join("")
+      + '</div><div class="pm-acts"><button class="pm-btn" data-c="1">' + tr("ביטול") + "</button></div>");
+    ov.onclick = function (e) {
+      if (e.target === ov || e.target.closest("[data-c]")) { close(ov); return; }
+      var k = e.target.closest("[data-k]");
+      if (k) { close(ov); pickLink(k.dataset.k, cb); }
+    };
+  }
+
   function pickList(then) {
     var ls = openLists();
     var ov = sheet("<h3>📝 " + tr("לאיזו רשימה?") + '</h3><div class="pm-list">' + ls.map(function (r, i) {
@@ -728,9 +869,10 @@
   function openList(r, pre, isNew) {
     var exists = !!byId(r.id);
     listSheet({ icon: "📝", title: exists ? r.text : "＋ " + tr("רשימה חדשה"), name: listName(r), named: true, items: r.items || [], pre: pre || {},
-      remindable: true, r: r,
-      onSave: function (items, name) {
+      remindable: true, r: r, link: r.link || null, linkable: !!S.links,
+      onSave: function (items, name, link) {
         r.items = items; r.list = name; r.text = listTitle(name);
+        if (link !== undefined) { r.link = link; if (link && link.client && !r.client) r.client = link.client; }
         if (!byId(r.id)) list.push(r);
         save(r); draw();
       },
@@ -747,23 +889,63 @@
       open: S.openLink ? function () { S.openLink(link); } : null });
   }
 
+  /** One item: its name, amount (− / +) and unit / weight. */
+  function qtyEdit(it, done) {
+    var cur = qtySplit(it.q);
+    var units = UNIT_LIST.slice();
+    if (cur.u && units.indexOf(cur.u) < 0) units.push(cur.u);
+    var ov = sheet("<h3>📝 " + esc(it.t) + "</h3>"
+      + "<label>" + tr("פריט") + '</label><input id="qt" value="' + esc(it.t) + '">'
+      + "<label>" + tr("כמות") + '</label><div class="pm-bar" style="margin:0"><button class="pm-btn" data-q="-" style="min-width:44px">−</button>'
+      + '<input id="qn" type="text" inputmode="decimal" value="' + esc(cur.n === "" ? "" : String(cur.n)) + '" placeholder="—" style="flex:1;min-width:0;text-align:center">'
+      + '<button class="pm-btn" data-q="+" style="min-width:44px">＋</button></div>'
+      + "<label>" + tr("יחידה / משקל") + '</label><select id="qu">' + units.map(function (u) { return '<option value="' + esc(u) + '"' + (u === cur.u ? " selected" : "") + ">" + (u ? esc(tr(u)) : "—") + "</option>"; }).join("") + "</select>"
+      + '<div class="pm-bar" style="margin:8px 0 0;flex-wrap:wrap">' + ["½ ק״ג", "1 ק״ג", "2 ק״ג", "100 גרם", "250 גרם", "500 גרם", "1 ליטר", "2 יח׳", "6 יח׳"].map(function (x) {
+        return '<button class="pm-btn" data-qq="' + esc(x) + '" style="padding:4px 9px;font-size:13px">' + esc(x) + "</button>"; }).join("") + "</div>"
+      + '<div class="pm-acts"><button class="pm-btn pri" data-q="ok">' + tr("אישור") + '</button><button class="pm-btn" data-q="clr">' + tr("בלי כמות") + '</button><button class="pm-btn" data-q="c">' + tr("ביטול") + "</button></div>");
+    var num = function () { var v = parseFloat(String($("#qn", ov).value).replace(",", ".")); return isNaN(v) ? 0 : v; };
+    var step = function () { var u = $("#qu", ov).value; return u === "גרם" || u === "מ״ל" ? 100 : u === "ק״ג" || u === "ליטר" ? 0.5 : 1; };
+    ov.onclick = function (e) {
+      if (e.target === ov) { close(ov); return; }
+      var qq = e.target.closest("[data-qq]");
+      if (qq) { var sp = qtySplit(qq.dataset.qq); $("#qn", ov).value = sp.n; $("#qu", ov).value = sp.u; return; }
+      var b = e.target.closest("[data-q]");
+      if (!b) return;
+      var a = b.dataset.q;
+      if (a === "+") $("#qn", ov).value = Math.round((num() + step()) * 100) / 100;
+      else if (a === "-") $("#qn", ov).value = Math.max(0, Math.round((num() - step()) * 100) / 100) || "";
+      else if (a === "c") close(ov);
+      else if (a === "clr") { delete it.q; close(ov); done(); }
+      else if (a === "ok") {
+        var t = $("#qt", ov).value.trim(); if (t) it.t = t;
+        var n = num(), u = $("#qu", ov).value, uu = unitOf(u);
+        if (n > 0) it.q = uu ? fmtQty(n, uu) : fmtNum(n) + (u ? " " + u : "");
+        else if (u) it.q = fmtQty(1, uu || [null, u, u]);
+        else delete it.q;
+        close(ov); done();
+      }
+    };
+  }
+
   function listSheet(cfg) {
-    var items = (cfg.items || []).map(function (x) { return { t: String(x.t || ""), d: !!x.d }; });
+    var items = (cfg.items || []).map(function (x) { var o = { t: String(x.t || ""), d: !!x.d }; if (x.q) o.q = String(x.q); return o; });
     var missing = [];
     var addAll = function (arr) {
-      arr.forEach(function (t) {
+      arr.forEach(function (raw) {
+        var p = qtyOf(raw), t = p.t;
         var i = findItem(items, t);
-        if (i >= 0 && lkey(items[i].t) === lkey(t)) { items[i].d = false; items[i].x = false; items[i].n = true; }   // already there (maybe ticked): back on the list
-        else items.push({ t: t, d: false, n: true });
+        if (i >= 0 && lkey(items[i].t) === lkey(t)) { items[i].d = false; items[i].x = false; items[i].n = true; if (p.q) items[i].q = p.q; }   // already there (maybe ticked): back on the list
+        else { var o = { t: t, d: false, n: true }; if (p.q) o.q = p.q; items.push(o); }
       });
     };
-    (cfg.pre.del || []).forEach(function (q) { var i = findItem(items, q); if (i >= 0) items[i].x = true; else missing.push(q); });
+    (cfg.pre.del || []).forEach(function (q) { var i = findItem(items, qtyOf(q).t); if (i >= 0) items[i].x = true; else missing.push(q); });
     addAll(cfg.pre.add || []);
     var ov = sheet("<h3>" + cfg.icon + " " + esc(cfg.title) + "</h3>"
       + (cfg.named ? "<label>" + tr("שם הרשימה") + '</label><input id="lnm" value="' + esc(cfg.name || "") + '" placeholder="' + tr("למשל: קניות") + '">' : "")
+      + (cfg.linkable ? '<div class="pm-bar" style="margin:6px 0 0;flex-wrap:wrap" id="llk"></div>' : "")
       + '<div class="pm-sub" id="lmsg"' + (missing.length ? ' style="color:var(--pm-r)"' : "") + ">" + (missing.length ? "⚠️ " + tr("לא נמצא ברשימה: ") + esc(missing.join(", ")) : "") + "</div>"
       + '<div class="pm-list" id="lit" style="max-height:48vh;overflow:auto"></div>'
-      + '<div class="pm-bar" style="margin:6px 0 0"><input id="lad" placeholder="' + tr("פריט חדש (כמה – בפסיקים)") + '" style="flex:1;min-width:0">'
+      + '<div class="pm-bar" style="margin:6px 0 0"><input id="lad" placeholder="' + tr("פריט חדש, למשל: 2 ליטר חלב, קילו עגבניות") + '" style="flex:1;min-width:0">'
       + '<button class="pm-btn pri" data-l="add">＋</button>' + (S.listen ? '<button class="pm-btn" data-l="mic">🎤</button>' : "") + "</div>"
       + '<div class="pm-bar" style="margin:8px 0 0;flex-wrap:wrap"><button class="pm-btn" data-l="clr" style="padding:5px 9px;font-size:13px">🧹 ' + tr("הסר שסומנו") + "</button>"
       + '<button class="pm-btn" data-l="share" style="padding:5px 9px;font-size:13px">📤 ' + tr("שתף") + "</button>"
@@ -774,12 +956,23 @@
     var drawItems = function () {
       $("#lit", ov).innerHTML = items.length ? items.map(function (x, i) {
         return '<div class="r" style="cursor:default' + (x.n ? ";border-color:var(--pm-a)" : "") + '"><div class="pm-chk' + (x.d ? " on" : "") + '" data-k="' + i + '" style="cursor:pointer">' + (x.d ? "✓" : "") + "</div>"
-          + '<div class="n"><b style="white-space:normal' + (x.d || x.x ? ";text-decoration:line-through;color:var(--pm-m)" : "") + '">' + esc(x.t) + "</b>"
+          + '<div class="n" data-e="' + i + '" style="cursor:pointer"><b style="white-space:normal' + (x.d || x.x ? ";text-decoration:line-through;color:var(--pm-m)" : "") + '">' + esc(x.t) + "</b>"
+          + (x.q ? ' <span style="display:inline-block;margin-inline-start:6px;padding:1px 8px;border-radius:10px;background:var(--pm-s2,rgba(127,127,127,.18));font-size:13px;white-space:nowrap">' + esc(x.q) + "</span>" : ' <span class="pm-sub" style="display:inline;opacity:.55">＋ ' + tr("כמות") + "</span>")
           + (x.n ? '<div class="pm-sub" style="color:var(--pm-a)">＋ ' + tr("חדש") + "</div>" : x.x ? '<div class="pm-sub" style="color:var(--pm-r)">🗑 ' + tr("יימחק בשמירה") + "</div>" : "") + "</div>"
           + '<button class="pm-btn" data-x="' + i + '" style="padding:4px 9px">' + (x.x ? "↩" : "✕") + "</button></div>";
       }).join("") : '<div class="pm-empty" style="padding:16px">' + tr("הרשימה ריקה – מוסיפים למטה, או בקול.") + "</div>";
     };
     drawItems();
+    var link = cfg.link || null;
+    var drawLink = function () {
+      var el = $("#llk", ov);
+      if (!el) return;
+      el.innerHTML = link && link.title
+        ? '<button class="pm-btn" data-l="lko" style="padding:5px 9px;font-size:13px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">🔗 ' + linkChip(link) + " ›</button>"
+          + '<button class="pm-btn" data-l="lkc" style="padding:5px 9px;font-size:13px">✏️</button><button class="pm-btn" data-l="lkx" style="padding:5px 9px;font-size:13px">✕</button>'
+        : '<button class="pm-btn" data-l="lkc" style="padding:5px 9px;font-size:13px">🔗 ' + tr("צרף לפרויקט / משימה / קריאה") + "</button>";
+    };
+    drawLink();
     var addTyped = function () {
       var v = $("#lad", ov).value.trim();
       if (!v) return;
@@ -787,13 +980,15 @@
       $("#lad", ov).value = ""; drawItems(); $("#lad", ov).focus();
     };
     $("#lad", ov).onkeydown = function (e) { if (e.key === "Enter") { e.preventDefault(); addTyped(); } };
-    var clean = function () { return items.filter(function (x) { return !x.x; }).map(function (x) { return { t: x.t, d: !!x.d }; }); };
+    var clean = function () { return items.filter(function (x) { return !x.x; }).map(function (x) { var o = { t: x.t, d: !!x.d }; if (x.q) o.q = x.q; return o; }); };
     var name = function () { return cfg.named ? $("#lnm", ov).value.trim() : ""; };
-    var commit = function () { cfg.onSave(clean(), name()); };
+    var commit = function () { cfg.onSave(clean(), name(), cfg.linkable ? link : undefined); };
     ov.onclick = function (e) {
       if (e.target === ov) { close(ov); return; }
       var k = e.target.closest("[data-k]");
       if (k) { var it = items[+k.dataset.k]; it.d = !it.d; drawItems(); return; }
+      var en = e.target.closest("[data-e]");
+      if (en) { qtyEdit(items[+en.dataset.e], drawItems); return; }
       var xb = e.target.closest("[data-x]");
       if (xb) { var y = items[+xb.dataset.x]; if (y.n) items.splice(+xb.dataset.x, 1); else y.x = !y.x; drawItems(); return; }
       var b = e.target.closest("[data-l]");
@@ -801,17 +996,20 @@
       var a = b.dataset.l;
       if (a === "c") close(ov);
       else if (a === "add") addTyped();
+      else if (a === "lkc") chooseLink(function (l) { link = l; drawLink(); });
+      else if (a === "lkx") { link = null; drawLink(); }
+      else if (a === "lko") { if (S.openLink) { commit(); close(ov); S.openLink(link); } }
       else if (a === "mic") S.listen(function (t) {
         if (!t) return;
         // "תמחק חלב" inside the list removes; anything else is added
         var m = /^\s*(\S+)\s+(.+)$/.exec(t);
-        if (m && V_DEL.test(m[1])) splitItems(m[2]).forEach(function (q) { var i = findItem(items, q); if (i >= 0) items[i].x = true; });
+        if (m && V_DEL.test(m[1])) splitItems(m[2]).forEach(function (q) { var i = findItem(items, qtyOf(q).t); if (i >= 0) items[i].x = true; });
         else addAll(splitItems(m && V_ADD.test(m[1]) ? m[2] : t));
         drawItems();
       });
       else if (a === "clr") { items.forEach(function (x) { if (x.d) x.x = true; }); drawItems(); }
       else if (a === "share") {
-        var txt = (cfg.named ? listTitle(name()) : cfg.title) + "\n" + clean().map(function (x) { return (x.d ? "☑ " : "☐ ") + x.t; }).join("\n");
+        var txt = (cfg.named ? listTitle(name()) : cfg.title) + "\n" + clean().map(function (x) { return (x.d ? "☑ " : "☐ ") + x.t + (x.q ? " – " + x.q : ""); }).join("\n");
         if (S.share) S.share(txt); else if (navigator.share) navigator.share({ text: txt }).catch(function () { }); else window.open("https://wa.me/?text=" + encodeURIComponent(txt), "_blank");
       }
       else if (a === "open") { commit(); close(ov); cfg.open(); }
@@ -832,8 +1030,8 @@
     var row = function (r) {
       var its = r.items || [], left = its.filter(function (x) { return !x.d; });
       return '<div class="pm-list"><div class="r" data-l="' + esc(r.id) + '"><div class="pm-chk" style="border:0;font-size:20px">📝</div><div class="n"><b' + (r.done ? ' style="text-decoration:line-through;color:var(--pm-m)"' : "") + ">" + esc(r.text) + '</b><div class="pm-sub">'
-        + "☑️ " + (its.length - left.length) + "/" + its.length + (left.length ? " · " + esc(left.slice(0, 4).map(function (x) { return x.t; }).join(", ")) + (left.length > 4 ? "…" : "") : "")
-        + (r.when ? " · ⏰ " + fmt(r.snooze || r.when) : "") + (r.place && r.place.name ? " · 📍 " + esc(r.place.name) : "") + "</div></div></div></div>";
+        + "☑️ " + (its.length - left.length) + "/" + its.length + (left.length ? " · " + esc(left.slice(0, 4).map(function (x) { return x.t + (x.q ? " " + x.q : ""); }).join(", ")) + (left.length > 4 ? "…" : "") : "")
+        + (r.when ? " · ⏰ " + fmt(r.snooze || r.when) : "") + (r.place && r.place.name ? " · 📍 " + esc(r.place.name) : "") + (r.link && r.link.title ? " · " + linkChip(r.link) : "") + "</div></div></div></div>";
     };
     var h = '<div class="pm-bar" style="margin:6px 0"><span class="pm-sub" style="flex:1">' + tr("קניות, ציוד, כל רשימה – וגם רשימה בתוך משימה.") + '</span><button class="pm-btn pri" data-nl="1">＋ ' + tr("רשימה") + "</button></div>";
     if (!open.length) h += '<div class="pm-empty">📝<br>' + tr("אין רשימות עדיין.") + "<br>" + tr("אפשר בקול: \"צור רשימת קניות חלב, ביצים ולחם\", \"תוסיף סוללות לרשימת הקניות\", \"תמחק חלב מרשימת הקניות\".") + "</div>";
@@ -854,11 +1052,20 @@
     render: function (el) { root = el; draw(); },
     detach: function () { root = null; },
     newReminder: function (pre) { edit(null, pre); },
+    /** A new empty list (from the hub). */
+    newList: function () { openList(newList(""), {}, true); },
     voice: function () { if (S.listen) voice(); },
     /** Lists by voice / text without the screen's mic (tests, other screens): true = it was a list command. */
     listCommand: function (text) { return voiceList(String(text || "").trim()); },
     parseList: function (text) { return listCmd(String(text || "").trim()); },
     splitItems: splitItems,
+    qtyOf: qtyOf,
+    /** Lists attached to a project / task / ticket: [{id, text, done, left, total}]. */
+    listsFor: function (link) { return listsFor(link).map(function (r) { return { id: r.id, text: r.text, done: !!r.done, total: r.items.length, left: r.items.filter(function (x) { return !x.d; }).length }; }); },
+    /** From a project / task / ticket screen: its lists, or a new one attached to it. */
+    listFor: function (link) { listFor(link); },
+    /** Open one reminder / list by id. */
+    openId: function (id) { var r = byId(id); if (r) { if (isList(r)) openList(r); else actions(r); } },
     /** A new reminder for a ticket / task (from its screen): {text, link, client, phone}. */
     newFor: function (pre) { edit(null, { text: pre.text || "", link: pre.link || null, client: pre.client ? { name: pre.client, phone: pre.phone || "" } : null }); },
     next: next,
