@@ -50,6 +50,7 @@
     <label>טלפון *</label><input id="ph" type="tel" maxlength="30" autocomplete="tel">
     <label>אימייל</label><input id="em" type="email" maxlength="110" autocomplete="email">
     <label>עסק / ארגון</label><input id="bz" maxlength="140">
+    <input id="hp" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px;width:1px;height:1px" aria-hidden="true">
     <label>מה חשוב לכם? (לא חובה)</label><textarea id="nt" maxlength="1400" placeholder="כמה אנשים בצוות, מה מנהלים היום, מה הכי כואב…"></textarea>
     <button class="btn" id="go">📩 שלחו לי פרטים</button>
     <div class="ref" id="ref"></div>
@@ -77,6 +78,7 @@ if (ref) $("ref").textContent = "קוד הפניה: " + ref;
 $("go").onclick = async () => {
   const name = $("nm").value.trim(), phone = $("ph").value.trim();
   if (!name || phone.replace(/\D/g, "").length < 9) { alert("נא למלא שם ומספר טלפון"); return; }
+  if ($("hp").value) return;   // filled only by bots
   $("go").disabled = true; $("go").textContent = "שולח…";
   try {
     await addDoc(collection(db, "salesLeads"), { ref, name: name.slice(0, 90), phone: phone.slice(0, 30), email: $("em").value.trim().slice(0, 110),
