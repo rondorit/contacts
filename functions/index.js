@@ -5,6 +5,7 @@
 const { onDocumentWritten, onDocumentCreated } = require("firebase-functions/v2/firestore");
 const { setGlobalOptions } = require("firebase-functions/v2");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
+const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const admin = require("firebase-admin");
 
 admin.initializeApp();
@@ -970,4 +971,15 @@ exports.salesLead = onDocumentCreated("salesLeads/{id}", async (ev) => {
 exports.salesIdea = onDocumentCreated("ideas/{id}", async (ev) => {
   const d = ev.data.data() || {}, own = await platformOwner();
   if (own && own !== d.by) await send([own], "💡 הצעה לשיפור מ" + (d.byName || "שותף"), String(d.text || "").slice(0, 180), { kind: "sales" });
+});
+
+// The public lead page (j.html) sends its form here; App Check (reCAPTCHA Enterprise) proves it came from the real page.
+exports.submitLead = onCall({ enforceAppCheck: true }, async (req) => {
+  const d = req.data || {};
+  const str = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
+  const lead = { ref: str(d.ref, 20).toUpperCase().replace(/[^A-Z0-9]/g, ""), name: str(d.name, 90), phone: str(d.phone, 30), email: str(d.email, 110),
+    biz: str(d.biz, 140), note: str(d.note, 1400), at: Date.now(), src: "link" };
+  if (!lead.name || lead.phone.replace(/\D/g, "").length < 9) throw new HttpsError("invalid-argument", "name_phone");
+  await db.collection("salesLeads").add(lead);
+  return { ok: true };
 });

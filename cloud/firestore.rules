@@ -49,14 +49,10 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'phone', 'note']));
       allow delete: if platform();
     }
-    // A lead: from the public page (no sign-in, with the affiliate's code), from an affiliate, or from the platform manager.
+    // A lead: from the public page (through the submitLead function), from an affiliate, or from the platform manager.
     match /salesLeads/{id} {
-      allow create: if (request.resource.data.keys().hasOnly(['ref', 'name', 'phone', 'email', 'biz', 'note', 'at', 'src'])
-          && request.resource.data.src == 'link' && shortStr(request.resource.data.name, 100) && request.resource.data.name.size() > 0
-          && shortStr(request.resource.data.get('phone', ''), 40) && shortStr(request.resource.data.get('email', ''), 120)
-          && shortStr(request.resource.data.get('biz', ''), 150) && shortStr(request.resource.data.get('note', ''), 1500)
-          && shortStr(request.resource.data.get('ref', ''), 20))
-        || (approvedAff() && request.resource.data.affUid == request.auth.uid && request.resource.data.by == request.auth.uid
+      // The public page writes through the submitLead function (App Check), not directly.
+      allow create: if (approvedAff() && request.resource.data.affUid == request.auth.uid && request.resource.data.by == request.auth.uid
           && request.resource.data.src == 'app' && request.resource.data.status == 'new'
           && request.resource.data.keys().hasOnly(['ref', 'name', 'phone', 'email', 'biz', 'note', 'at', 'src', 'affUid', 'affName', 'by', 'status'])
           && shortStr(request.resource.data.name, 100) && shortStr(request.resource.data.get('note', ''), 1500))
