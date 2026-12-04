@@ -1,0 +1,41 @@
+plugins {
+    id 'com.android.application'
+}
+
+// On IT Lite: tasks, reminders and lists only. Fully offline - no cloud, no Firebase, no libraries.
+android {
+    namespace 'com.onit.lite'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.onit.lite'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+
+    // Fixed signing key so new versions install over old ones (data is kept).
+    signingConfigs {
+        debug {
+            storeFile file('debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}

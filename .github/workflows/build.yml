@@ -1,6 +1,9 @@
 name: Build APK
 on:
   push:
+    paths-ignore:
+      - 'OnItLite/**'
+      - '.github/workflows/lite.yml'
   workflow_dispatch:
 permissions:
   contents: write
