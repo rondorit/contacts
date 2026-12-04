@@ -1,0 +1,34 @@
+name: Translate app texts (AI)
+# Fills a language's texts (app + client web page) with Claude; only missing texts, so it can run again after new texts.
+on:
+  workflow_dispatch:
+    inputs:
+      code:
+        description: 'Language code (e.g. pt)'
+        required: true
+      name:
+        description: 'Language name for the AI (e.g. Brazilian Portuguese (português do Brasil))'
+        required: true
+permissions:
+  contents: write
+concurrency: i18n
+jobs:
+  translate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Translate
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: node tools/i18n-fill.mjs "${{ inputs.code }}" "${{ inputs.name }}"
+      - name: Commit
+        run: |
+          git config user.name "rondorit"
+          git config user.email "solomonroni@gmail.com"
+          git add ClientCallerID/app/src/main/assets/i18n web/p.html
+          git diff --cached --quiet && { echo "nothing new"; exit 0; }
+          git commit -m "i18n: ${{ inputs.code }} texts (AI)"
+          git push
