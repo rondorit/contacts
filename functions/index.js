@@ -556,21 +556,79 @@ ${JSON.stringify(texts)}`;
 // A project described in words ("30 data points in an office building, ~20 m apart, with a cabinet and a switch")
 // -> a work plan and a priced bill of quantities, for the user to check and turn into a quote / a Gantt project.
 // d.text = the description, d.q = title / client / extra notes, d.items = the user's price list ("name | unit | price" per line).
+// Project types for the AI project quote (d.cat). Each: who the estimator is, how to count, what a quote needs, where prices come from.
+const PROJ_DOMAINS = {
+  net: { who: "an IT & communications infrastructure contractor (structured cabling, networks, Wi-Fi, telephony)",
+    rules: "cable = points × average run × 1.1 waste, rounded up to 305 m boxes; patch panels with ~20% spare ports; a switch with room to grow; 90 m permanent link for copper Ethernet; solid copper, not CCA",
+    need: "the quantities (how many points / units), the layout (distances or floors, where the cabinet goes), the equipment level wanted (brands / PoE / managed or not), existing infrastructure, and site conditions (ceiling / wall type, indoor or outdoor, working hours)",
+    shops: "zap.co.il, KSP, Ivory, Bug, importers" },
+  cctv: { who: "a security systems contractor (CCTV / IP cameras, NVR, access control, intercom, alarms)",
+    rules: "cameras by area to cover and required detail (detection / recognition); storage = cameras × bitrate × days of retention; PoE budget of the switch; cable runs per camera; UPS for the recorder; licenses and remote viewing app",
+    need: "how many cameras / doors / sensors, indoor or outdoor, resolution and night vision, days of recording, existing cabling, remote viewing, mounting height and surfaces",
+    shops: "zap.co.il, security importers (Hikvision / Dahua / Provision ISR distributors), KSP, Ivory" },
+  elec: { who: "a licensed electrical contractor (חשמלאי מוסמך) working to the Israeli electricity law and standards",
+    rules: "points (sockets, light points, switches) by room; cable cross-sections by load and run; panel (לוח) with breakers, RCDs (ממסר פחת) and spare ways; separate circuits for heavy loads (AC, oven, boiler, EV charger); conduits and boxes; inspection (בודק חשמל) as a line",
+    need: "the type of building and area, number of points / rooms, new or replacing existing wiring, panel size and connection (single / three phase, amps), heavy loads, wall type (block / drywall), whether a permit / inspector is needed",
+    shops: "Israeli electrical suppliers (e.g. electric wholesalers, ACE, Home Center), zap.co.il" },
+  it: { who: "an IT systems integrator (servers, storage, PCs, Microsoft 365 / Google Workspace, backup, firewalls, migrations)",
+    rules: "hardware by users and workloads with growth; licenses per user / per core and their yearly cost as separate recurring lines; backup by data size and retention; migration and configuration hours; on-site vs remote labor; warranty / support terms",
+    need: "number of users / devices, what runs today and what must move, data size, cloud or on-premises, required uptime and backup, security needs, existing licenses",
+    shops: "zap.co.il, KSP, Ivory, Bug, Microsoft / Google list prices, Israeli distributors" },
+  sw: { who: "a software / web development studio",
+    rules: "break the work into modules / screens / integrations with design, development, QA and project-management hours per module; hourly rates typical in Israel; hosting, domains, third-party services and app-store fees as separate (often recurring) lines; a warranty / support period",
+    need: "the platforms (web / iOS / Android), the main screens and features, users and roles, integrations (payments, ERP, APIs), design (existing or new), content and languages, hosting and maintenance after launch",
+    shops: "typical Israeli freelance / studio rates, hosting and SaaS list prices" },
+  av: { who: "an audio-visual integrator (meeting rooms, displays, projectors, sound, video conferencing)",
+    rules: "display size by room depth and seats; microphones and speakers by room size; cabling (HDMI / HDBaseT / network); mounting and control; per-room configuration and training",
+    need: "how many rooms and their size / seats, what each room is for, existing equipment, conferencing platform (Teams / Zoom), wall / ceiling mounting, wired or wireless sharing",
+    shops: "zap.co.il, KSP, Ivory, AV importers" },
+  solar: { who: "a solar PV contractor in Israel",
+    rules: "system size (kWp) by roof area and consumption; panels, inverter(s), mounting structure, DC/AC cabling and protection, grid connection with the electric company, permits and engineer; storage batteries if asked; expected yearly yield in Israel",
+    need: "roof area and type, orientation and shading, monthly electricity use, single / three phase connection, sell to the grid or self use, batteries",
+    shops: "Israeli solar suppliers and importers, zap.co.il" },
+  hvac: { who: "an HVAC contractor (air conditioning and ventilation) in Israel",
+    rules: "cooling capacity (BTU / HP) by room area, height, sun and occupancy; split / mini-central / VRF choice; pipe runs, drains, electrical connection, wall openings; removing old units; condensate and outdoor unit placement",
+    need: "rooms and their areas, existing units, type of system wanted, distances to the outdoor unit, electrical capacity, building restrictions (roof / facade)",
+    shops: "Israeli AC importers and stores (Tadiran, Electra, Tornado distributors), zap.co.il" },
+  reno: { who: "a renovation / building contractor in Israel (קבלן שיפוצים)",
+    rules: "quantities per m² / linear meter by trade (demolition, masonry, plaster, drywall, flooring, tiling, painting, carpentry, plumbing, electricity, waste removal); materials and labor separately where usual; site protection and cleaning",
+    need: "the rooms / areas in m², what is demolished and what is built, finish level (basic / standard / premium), materials supplied by the client or the contractor, occupied or empty site, access and parking",
+    shops: "Israeli building suppliers (Home Center, ACE, tile and sanitary stores), typical contractor price lists" },
+  plumb: { who: "a plumbing contractor in Israel",
+    rules: "points (sinks, toilets, showers, appliances) with supply and drain lines; pipe types and lengths; water heater / boiler; leak tests; wall / floor opening and closing as lines",
+    need: "the points and rooms, new or replacing pipes, pipe type, water heater, access to drain lines, floor / wall finishes",
+    shops: "Israeli plumbing suppliers and stores, typical contractor rates" },
+  maint: { who: "a service provider pricing an ongoing service / maintenance contract",
+    rules: "a monthly (or yearly) fee from the expected visits, remote hours, response times (SLA) and coverage; what is included and what is billed extra; on-call; parts excluded unless said",
+    need: "what is covered (devices / users / sites / systems), required response times and hours, expected monthly workload, on-site vs remote, contract length",
+    shops: "typical Israeli service / support rates" },
+  other: { who: "an experienced project estimator for contractors and service providers in Israel",
+    rules: "split the work into its natural trades or stages; quantities from the description with explicit assumptions; materials, equipment, labor, transport, permits and subcontractors as separate lines",
+    need: "the scope and quantities, the site and its conditions, the quality level wanted, what exists already, and the schedule",
+    shops: "Israeli suppliers and stores relevant to the work (zap.co.il and others)" }
+};
+
 async function aiProjPlan(ref, d, key, org) {
   const mem = await loadPriceMem(org);
   const desc = String(d.text || "").slice(0, 1000), extra = String(d.q || "").slice(0, 1500), cat = String(d.items || "").slice(0, 9000);
-  const prompt = `You are a senior estimator for an IT & communications infrastructure contractor in Israel (structured cabling, networks, Wi-Fi, CCTV, servers, telephony).
+  const dk = String(d.cat || "auto"), D = PROJ_DOMAINS[dk];
+  const auto = !D;
+  const who = auto ? "an experienced project estimator in Israel. First identify what kind of project this is (communications / networks, security cameras, electrical, IT systems, software, audio-visual, solar, air conditioning, renovation, plumbing, a service contract, or other) and work as a senior estimator of that trade" : "a senior estimator for " + D.who + " in Israel";
+  const rulesTxt = auto ? "follow the professional practice and Israeli standards of the identified trade (e.g. for cabling: cable = points × average run × 1.1 waste; for electricity: circuits, RCDs and an inspector; for software: hours per module)" : D.rules;
+  const needTxt = auto ? "the scope and quantities, the site / platform and its conditions, the quality or equipment level wanted, what exists already, and the schedule" : D.need;
+  const shops = auto ? "Israeli suppliers and stores relevant to the trade (zap.co.il, KSP, Ivory, Bug, building / electrical / plumbing suppliers, importers)" : D.shops;
+  const prompt = `You are ${who}.
 Build a realistic work plan and a priced bill of quantities (כתב כמויות) for this project:
 """${desc}"""
 ${extra ? `More details from the user: """${extra}"""\n` : ""}${cat ? `The user's own price list (prices before VAT, ILS). When an item fits, use its name and price and set "cat":1:\n${cat}\n` : ""}
 Rules:
-- Quantities must follow from the description with explicit, stated assumptions (e.g. cable = points × average run × 1.1 waste, rounded up to 305 m boxes; patch panels with ~20% spare ports; a switch with room to grow). Respect standards (e.g. 90 m permanent link for copper Ethernet; solid copper, not CCA) and say when the description is ambiguous.
-- Include everything a professional would: materials, equipment, small parts, labor per unit, installation, configuration, testing/certification, documentation, and items usually done by others (e.g. an electrician) as separate lines.
+- Quantities must follow from the description with explicit, stated assumptions (${rulesTxt}). Respect the standards and regulations of the trade in Israel and say when the description is ambiguous.
+- Include everything a professional would: materials, equipment, small parts, labor per unit, installation, configuration, testing / inspection, documentation, permits where needed, recurring costs (licenses, subscriptions, maintenance) as separate lines marked "לחודש" / "לשנה" in the unit, and items usually done by other trades as separate lines.
 ${mem ? `Prices your team's earlier searches found (ILS before VAT, "name | unit | price | source | date"). When an item here is the same product, use this price WITHOUT searching, set "mem":1 and source "זיכרון מחירים · " + its source:
 ${mem.slice(0, 20000)}
-` : ""}- Prices: ILS before VAT, realistic for Israel today. For equipment and materials not in the price list or the team's prices, use web search for current Israeli prices (zap.co.il, KSP, Ivory, Bug, importers) and put the store / site in "source". Labor at typical Israeli contractor rates.
+` : ""}- Prices: ILS before VAT, realistic for Israel today. For equipment and materials not in the price list or the team's prices, use web search for current Israeli prices (${shops}) and put the store / site in "source". Labor at typical Israeli rates for this trade.
 - Work plan: sequential phases with working days and crew, sized to the quantities.
-${d.type === "force" ? "- The user asked to build now: where details are missing, assume what is typical, and state every such assumption in \"assumptions\"." : `- FIRST decide whether the description is enough for a quote a professional would stand behind. A good quote needs: the quantities (how many points / units), the layout (distances or floors, where the cabinet goes), the equipment level wanted (brands / PoE / managed or not), existing infrastructure, and site conditions (ceiling / wall type, indoor or outdoor, working hours). If TWO OR MORE of these are not stated, or any one that changes the price by more than ~20%, do NOT search and do NOT build: return only {"need":[{"q":"the question","why":"why it matters for the price","options":["typical answer 1","typical answer 2"],"default":"the most common answer"}]} with 2-8 of the most important questions. Otherwise build, put what you assumed in "assumptions", and list the remaining open details in "questions".`}
+${d.type === "force" ? "- The user asked to build now: where details are missing, assume what is typical, and state every such assumption in \"assumptions\"." : `- FIRST decide whether the description is enough for a quote a professional would stand behind. A good quote needs: ${needTxt}. If TWO OR MORE of these are not stated, or any one that changes the price by more than ~20%, do NOT search and do NOT build: return only {"need":[{"q":"the question","why":"why it matters for the price","options":["typical answer 1","typical answer 2"],"default":"the most common answer"}]} with 2-8 of the most important questions. Otherwise build, put what you assumed in "assumptions", and list the remaining open details in "questions".`}
 Write all texts in ${LANGS[d.lang] || LANGS.he}.
 Return only JSON in <json></json>:
 {"title":"short project title","summary":"2-3 sentences","assumptions":["..."],
