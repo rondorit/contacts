@@ -16,3 +16,11 @@ Bump `versionCode` / `versionName` in `ClientCallerID/app/build.gradle` for each
 
 ## Privacy
 Client data files (Excel/Access with names and ID numbers) must never be committed — the repo is public.
+
+## Links for the user
+After every change that needs an install or a file, give the user direct links:
+- Android APK (cloud branch): https://github.com/rondorit/contacts/releases/download/preview/ClientCallerID.apk
+  (release page: https://github.com/rondorit/contacts/releases/tag/preview; main branch: .../releases/tag/latest)
+- Web app (iPhone / computer): https://rondorit.github.io/contacts
+- User guide: https://github.com/rondorit/contacts/releases/download/preview/user-guide.pdf
+- Any edited file: its GitHub link, e.g. https://github.com/rondorit/contacts/blob/cloud/<path>
