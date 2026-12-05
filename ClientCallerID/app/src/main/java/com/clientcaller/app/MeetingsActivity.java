@@ -78,7 +78,7 @@ public class MeetingsActivity extends Activity {
                 + "rec:function(a,id){App.rec(a,id)},recState:function(id){return App.recState(id)},recErr:function(id){return App.recErr(id)},openTranscript:function(id){App.openTranscript(id)},shareFile:function(n,t,s){App.shareFile(n,t,s)},"
                 + "people:function(q){return JSON.parse(App.people(q))},phoneOf:function(n){return App.phoneOf(n)},wa:function(p,t){App.wa(p,t)},"
                 + "x:0});"
-                + "CAL.setMeetings(JSON.parse(App.all()));CAL.render(document.getElementById('m'));"
+                + "CAL.setMeetings(JSON.parse(App.all()));CAL.render(document.getElementById('m'));App.extLoad();"
                 + (getIntent().hasExtra("pre") ? "CAL.newMeeting(" + getIntent().getStringExtra("pre") + ");" : "")
                 + (getIntent().getBooleanExtra("voice", false) ? "setTimeout(function(){CAL.voice()},300);" : "")
                 + (getIntent().hasExtra("pasteText") ? "setTimeout(function(){CAL.pasteText(" + JSONObject.quote(getIntent().getStringExtra("pasteText")) + ")},300);" : "")
@@ -107,10 +107,11 @@ public class MeetingsActivity extends Activity {
     protected void onResume() {
         super.onResume();
         Geo.resume(this);   // back from Google Maps with a place
+        if (web != null) loadExternal();   // maybe changed in its own calendar
     }
 
     private void reload() {
-        if (web != null) web.evaluateJavascript("window.CAL&&CAL.setMeetings(JSON.parse(App.all()))", null);
+        if (web != null) { web.evaluateJavascript("window.CAL&&CAL.setMeetings(JSON.parse(App.all()))", null); loadExternal(); }
     }
 
     @Override
@@ -141,6 +142,15 @@ public class MeetingsActivity extends Activity {
         } catch (Exception ignored) { }
     }
 
+    /** Events of the other calendars (Gmail, Outlook, the phone's own...) shown in the On IT calendar. */
+    void loadExternal() {
+        new Thread(() -> {
+            long now = System.currentTimeMillis();
+            JSONArray x = CalSync.external(this, now - 60L * 86400000L, now + 180L * 86400000L);
+            js("window.CAL&&CAL.setExternal&&CAL.setExternal(" + x + ")");
+        }).start();
+    }
+
     private void js(String code) { runOnUiThread(() -> { if (web != null) web.evaluateJavascript(code, null); }); }
 
     private final class Bridge {
@@ -151,6 +161,9 @@ public class MeetingsActivity extends Activity {
         @JavascriptInterface public String me() { return Cloud.user() == null ? "" : Sync.myName(); }
         @JavascriptInterface public String meId() { return Cloud.user() == null ? "" : Cloud.user().getUid(); }
         @JavascriptInterface public void close() { runOnUiThread(MeetingsActivity.this::finish); }
+        @JavascriptInterface public void extLoad() { loadExternal(); }
+        @JavascriptInterface public void openExt(String json) { runOnUiThread(() -> { try { CalSync.open(MeetingsActivity.this, new JSONObject(json)); } catch (Exception ignored) { } }); }
+        @JavascriptInterface public void calendars() { runOnUiThread(() -> CalSync.choose(MeetingsActivity.this, MeetingsActivity.this::loadExternal)); }
         @JavascriptInterface public String lang() { return T.lang(); }
         /** Recording: "start" / "stop" / "retry". */
         @JavascriptInterface public void rec(String a, String id) {
@@ -800,9 +813,14 @@ public class MeetingsActivity extends Activity {
                 JSONArray who = p.optJSONArray("who");
                 if (!mine && who != null && cloud())
                     for (int i = 0; i < who.length(); i++) if (Cloud.user().getUid().equals(who.optJSONObject(i).optString("id"))) mine = true;
+                String multiKey = key + "#c";
                 if (p.optBoolean("deleted") || !mine) {
                     if (ev > 0) cr.delete(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, ev), null, null);
-                    CallLogger.prefs(c).edit().remove(key).apply();
+                    for (String x : CallLogger.prefs(c).getString(multiKey, "").split(",")) {
+                        String[] cv = x.split(":");
+                        if (cv.length == 2) try { cr.delete(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, Long.parseLong(cv[1])), null, null); } catch (Exception ignored) { }
+                    }
+                    CallLogger.prefs(c).edit().remove(key).remove(multiKey).apply();
                     return;
                 }
                 ContentValues v = new ContentValues();
@@ -819,6 +837,40 @@ public class MeetingsActivity extends Activity {
                 desc.append(p.optString("notes")).append("\n\nOn IT");
                 v.put(CalendarContract.Events.DESCRIPTION, desc.toString().trim());
                 v.put(CalendarContract.Events.HAS_ALARM, p.optInt("remind") > 0 ? 1 : 0);
+                if (CallLogger.prefs(c).contains(CalSync.PUSH)) {   // several chosen calendars
+                    if (ev > 0) { cr.delete(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, ev), null, null); CallLogger.prefs(c).edit().remove(key).apply(); }
+                    java.util.Map<Long, Long> had = new java.util.HashMap<>();
+                    for (String x : CallLogger.prefs(c).getString(multiKey, "").split(",")) {
+                        String[] cv = x.split(":");
+                        if (cv.length == 2) try { had.put(Long.parseLong(cv[0]), Long.parseLong(cv[1])); } catch (Exception ignored) { }
+                    }
+                    List<Long> targets = CalSync.pushTargets(c);
+                    StringBuilder now = new StringBuilder();
+                    for (Long cal : had.keySet()) if (!targets.contains(cal)) cr.delete(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, had.get(cal)), null, null);
+                    for (Long cal : targets) {
+                        long e = had.containsKey(cal) ? had.get(cal) : 0;
+                        if (e > 0 && cr.update(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, e), v, null, null) > 0) {
+                            cr.delete(CalendarContract.Reminders.CONTENT_URI, CalendarContract.Reminders.EVENT_ID + "=?", new String[]{String.valueOf(e)});
+                        } else {
+                            ContentValues v2 = new ContentValues(v);
+                            v2.put(CalendarContract.Events.CALENDAR_ID, cal);
+                            Uri u = null;
+                            try { u = cr.insert(CalendarContract.Events.CONTENT_URI, v2); } catch (Exception ignored) { }
+                            if (u == null) continue;
+                            e = ContentUris.parseId(u);
+                        }
+                        now.append(now.length() > 0 ? "," : "").append(cal).append(":").append(e);
+                        if (p.optInt("remind") > 0) {
+                            ContentValues r = new ContentValues();
+                            r.put(CalendarContract.Reminders.EVENT_ID, e);
+                            r.put(CalendarContract.Reminders.MINUTES, p.optInt("remind"));
+                            r.put(CalendarContract.Reminders.METHOD, CalendarContract.Reminders.METHOD_ALERT);
+                            cr.insert(CalendarContract.Reminders.CONTENT_URI, r);
+                        }
+                    }
+                    CallLogger.prefs(c).edit().putString(multiKey, now.toString()).apply();
+                    return;
+                }
                 if (ev > 0 && cr.update(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, ev), v, null, null) > 0) {
                     cr.delete(CalendarContract.Reminders.CONTENT_URI, CalendarContract.Reminders.EVENT_ID + "=?", new String[]{String.valueOf(ev)});
                 } else {

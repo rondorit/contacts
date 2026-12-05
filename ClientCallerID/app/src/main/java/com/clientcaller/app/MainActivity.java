@@ -559,6 +559,7 @@ public class MainActivity extends Activity {
         boolean contacts = sp.getBoolean(PhoneContacts.KEY_ENABLED, true);
         List<View> calls = new ArrayList<>();
         calls.add(Ui.tile(this, "\uD83D\uDCC5", T.t("\u05D9\u05D5\u05DE\u05DF \u05DC\u05E9\u05D9\u05D7\u05D5\u05EA"), calText, calId < 0 ? info : ok, v -> chooseCalendar()));
+        calls.add(Ui.tile(this, "\uD83D\uDDC2\uFE0F", T.t("\u05D9\u05D5\u05DE\u05E0\u05D9\u05DD \u05DE\u05D7\u05D5\u05D1\u05E8\u05D9\u05DD"), CallLogger.prefs(this).contains(CalSync.PUSH) ? T.t("\u2713 \u05E1\u05E0\u05DB\u05E8\u05D5\u05DF \u05D3\u05D5-\u05DB\u05D9\u05D5\u05D5\u05E0\u05D9") : T.t("Gmail \u00B7 Outlook \u00B7 \u05DE\u05E7\u05D5\u05DE\u05D9"), CallLogger.prefs(this).contains(CalSync.PUSH) ? ok : 0, v -> CalSync.choose(this, this::refresh)));
         int missedMode = MissedCalls.mode(this);
         calls.add(Ui.tile(this, "\uD83D\uDCF5", T.t("\u05E9\u05D9\u05D7\u05D4 \u05E9\u05DC\u05D0 \u05E0\u05E2\u05E0\u05EA\u05D4 \u2190 \u05DE\u05E9\u05D9\u05DE\u05D4"), missedMode == 0 ? T.t("\u05DB\u05D1\u05D5\u05D9") : missedMode == 1 ? T.t("\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u05D5\u05D0\u05E0\u05E9\u05D9 \u05E7\u05E9\u05E8") : T.t("\u05DB\u05DC \u05DE\u05E1\u05E4\u05E8"),
                 missedMode == 0 ? info : ok, v -> MissedCalls.settings(this, this::refresh)));
