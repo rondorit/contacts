@@ -155,6 +155,7 @@ function stats(d) {
 function tile(n, t) { return `<div class="tile"><div class="n">${n}</div><div class="t">${t}</div></div>`; }
 
 function render(d) {
+  d.bytes = d.bytes || { java: 0, web: 0, files: 0 };
   S = stats(d);
   const first = S.ts[0], lastT = S.ts[S.ts.length - 1];
   const totalActive = S.activeClosed + (S.last[1] - S.last[0]) + LEAD;
@@ -207,7 +208,13 @@ function tick() {
 
 async function run() {
   try { render(await load()); }
-  catch (e) { $("head").innerHTML = `<span class="err">⚠️ ${e.message}</span>`; }
+  catch (e) {
+    // GitHub refused (too many requests from this phone): show the last data we have, even if older
+    let old = null;
+    for (const k of [CACHE, "counters_dev_v1"]) try { const c = JSON.parse(localStorage.getItem(k) || "null"); if (c && c.commits && (!old || c.at > old.at)) old = c; } catch (x) { }
+    if (old) { try { render(old); } catch (x) { } }
+    $("head").insertAdjacentHTML("beforeend", `<div class="err">⚠️ ${e.message}${old ? " – מוצגים הנתונים האחרונים שנשמרו" : ""}</div>`);
+  }
 }
 run();
 setInterval(tick, 1000);
