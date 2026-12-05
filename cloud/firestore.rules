@@ -34,6 +34,12 @@ service cloud.firestore {
       allow read: if platform() || (signedIn() && resource.data.sup == request.auth.uid);
     }
 
+    // ---- Operating costs (written by the server; the platform manager reads them and keeps the fixed costs in costs/_config).
+    match /costs/{d} {
+      allow read: if platform();
+      allow write: if platform() && d == '_config';
+    }
+
     // ---- Affiliates: partners who use On IT, refer leads and suggest improvements. Managed by the platform manager.
     function approvedAff() {
       return signedIn() && exists(/databases/$(database)/documents/affiliates/$(request.auth.uid))
@@ -91,7 +97,7 @@ service cloud.firestore {
     }
 
     match /orgs/{o} {
-      allow read: if mem(o);
+      allow read: if mem(o) || platform();   // the platform manager: names / plans for the costs report
       allow create: if signedIn() && request.resource.data.owner == request.auth.uid;
       // Managers may change only the technicians' module settings; the owner changes everything.
       allow update: if owner(o) || (admin(o) && request.resource.data.owner == resource.data.owner
@@ -105,7 +111,7 @@ service cloud.firestore {
         allow read: if admin(o);
       }
       match /members/{m} {
-        allow read: if mem(o);
+        allow read: if mem(o) || platform();
         allow create: if (admin(o) && (request.resource.data.role != 'admin' || owner(o))) || (signedIn() && m == request.auth.uid && (
           (get(/databases/$(database)/documents/orgs/$(o)).data.owner == request.auth.uid
             && request.resource.data.role == 'admin') ||

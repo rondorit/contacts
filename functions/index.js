@@ -12,6 +12,38 @@ admin.initializeApp();
 setGlobalOptions({ region: "europe-west1", maxInstances: 3, memory: "256MiB" });
 const db = admin.firestore();
 
+// ---------------------------------------------------------------- operating costs
+// Every paid API call (Claude, Gemini on Vertex, Google Maps) is counted per day, per organisation and per kind of request
+// in costs/{YYYY-MM-DD}, for the costs report (a.html, platform manager). Prices are list prices in USD and are estimates.
+const { AsyncLocalStorage } = require("async_hooks");
+const costCtx = new AsyncLocalStorage();
+const MAPS_USD = [["places.googleapis.com", 0.032], ["routes.googleapis.com", 0.01], ["maps.googleapis.com/maps/api/geocode", 0.005], ["maps.googleapis.com", 0.005]];
+const fetch0 = globalThis.fetch;
+globalThis.fetch = async (url, opt) => {
+  const r = await fetch0(url, opt);
+  try {
+    const u = String(url && url.url ? url.url : url);
+    let usd = 0;
+    if (u.includes("api.anthropic.com")) usd = costOf(await r.clone().json()).costUsd;
+    else if (u.includes("aiplatform.googleapis.com")) {
+      const m = (await r.clone().json()).usageMetadata || {};
+      usd = (m.promptTokenCount || 0) * 1 / 1e6 + (m.candidatesTokenCount || 0) * 2.5 / 1e6;
+    } else { const p = MAPS_USD.find(([h]) => u.includes(h)); if (p && r.ok) usd = p[1]; }
+    if (usd > 0) {
+      const c = costCtx.getStore() || { org: "_other", kind: process.env.K_SERVICE || process.env.FUNCTION_TARGET || "other" };
+      costAdd(c.org, c.kind, usd);
+    }
+  } catch (e) { /* counting never breaks a call */ }
+  return r;
+};
+function costAdd(org, kind, usd) {
+  const inc = admin.firestore.FieldValue.increment;
+  const day = new Date(Date.now() + 2 * 3600000).toISOString().slice(0, 10);   // Israel day (approx.)
+  const o = String(org || "_other").replace(/[.\/]/g, "_"), k = String(kind || "other").replace(/[.\/]/g, "_");
+  return db.doc(`costs/${day}`).set({ day, usd: inc(usd), n: inc(1), o: { [o]: { usd: inc(usd), n: inc(1), k: { [k]: inc(usd) } } }, k: { [k]: inc(usd) } }, { merge: true })
+    .catch(() => { });
+}
+
 const STATUS = { "Open": "\u05E4\u05EA\u05D5\u05D7\u05D4", "In progress": "\u05D1\u05D8\u05D9\u05E4\u05D5\u05DC", "Waiting for client": "\u05DE\u05DE\u05EA\u05D9\u05DF \u05DC\u05DC\u05E7\u05D5\u05D7", "Waiting for outsourcing": "\u05DE\u05DE\u05EA\u05D9\u05DF \u05DC\u05DE\u05D9\u05E7\u05D5\u05E8 \u05D7\u05D5\u05E5", "Closed": "\u05E1\u05D2\u05D5\u05E8\u05D4" };
 const he = (s) => STATUS[s] || s || "";
 
@@ -937,7 +969,9 @@ async function eta(ref, d, org) {
   return fail(gerr || "no_route");
 }
 
-exports.aiSupplierSearch = onDocumentCreated({ document: "orgs/{org}/aiReq/{id}", timeoutSeconds: 540, memory: "1GiB" }, async (e) => {
+exports.aiSupplierSearch = onDocumentCreated({ document: "orgs/{org}/aiReq/{id}", timeoutSeconds: 540, memory: "1GiB" }, (e) =>
+  costCtx.run({ org: e.params.org, kind: String((e.data.data() || {}).kind || "search") }, () => aiRequest(e)));
+async function aiRequest(e) {
   const ref = e.data.ref, d = e.data.data() || {}, org = e.params.org;
   if (d.kind === "places") return googlePlaces(ref, d, org);
   if (d.kind === "maplink") return mapLink(ref, d);
@@ -1014,7 +1048,7 @@ exports.aiSupplierSearch = onDocumentCreated({ document: "orgs/{org}/aiReq/{id}"
   } catch (err) {
     await fail("exception: " + String(err.message || err).slice(0, 200));
   }
-});
+}
 
 // ---------------------------------------------------------------- Affiliates (partners who sell On IT)
 // affiliates/{uid} = {name, phone, email, status: pending|approved, code}; salesLeads/{id} = {ref, name, phone, biz, note, src, status};
@@ -1068,4 +1102,29 @@ exports.submitLead = onCall({ enforceAppCheck: true }, async (req) => {
   if (!lead.name || lead.phone.replace(/\D/g, "").length < 9) throw new HttpsError("invalid-argument", "name_phone");
   await db.collection("salesLeads").add(lead);
   return { ok: true };
+});
+
+// The costs report's history: AI requests saved before live counting started (they carry costUsd) -> costs/{day}.h
+// (kept apart from the live counters, so running it again never counts twice). Platform manager only.
+exports.costBackfill = onCall({ timeoutSeconds: 300, memory: "512MiB" }, async (req) => {
+  const own = await platformOwner();
+  if (!req.auth || req.auth.uid !== own) throw new HttpsError("permission-denied", "platform");
+  const q = await db.collectionGroup("aiReq").select("at", "costUsd", "kind").get();
+  const days = {};
+  let n = 0;
+  q.forEach((x) => {
+    const usd = Number(x.get("costUsd")) || 0, at = Number(x.get("at")) || 0;
+    if (!usd || !at) return;
+    const org = x.ref.parent.parent ? x.ref.parent.parent.id : "_other", kind = String(x.get("kind") || "search").replace(/[.\/]/g, "_");
+    const day = new Date(at + 2 * 3600000).toISOString().slice(0, 10);
+    const d = days[day] || (days[day] = { usd: 0, n: 0, o: {}, k: {} });
+    d.usd += usd; d.n++; n++;
+    const o = d.o[org] || (d.o[org] = { usd: 0, n: 0, k: {} });
+    o.usd += usd; o.n++; o.k[kind] = (o.k[kind] || 0) + usd;
+    d.k[kind] = (d.k[kind] || 0) + usd;
+  });
+  const b = db.batch();
+  for (const [day, h] of Object.entries(days)) b.set(db.doc(`costs/${day}`), { day, h }, { merge: true });
+  await b.commit();
+  return { days: Object.keys(days).length, requests: n };
 });
