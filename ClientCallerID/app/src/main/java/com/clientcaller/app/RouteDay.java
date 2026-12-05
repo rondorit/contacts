@@ -88,19 +88,21 @@ final class RouteDay {
     /** Adds the day's meetings (On IT) and phone-calendar events that have a place; skips what is there already. */
     static int importMeetings(Context c, JSONObject r) {
         long d0 = dayStart(r.optLong("day")), d1 = d0 + 24 * 3600_000L;
+        prune(c, r);
         JSONArray st = stops(r);
         int n = 0;
         String uid = Cloud.user() != null ? Cloud.user().getUid() : "";
-        JSONArray all = MeetingsActivity.Store.all(c);
+        boolean team = src(c, SRC_TEAM, false);
+        JSONArray all = src(c, SRC_ONIT, true) ? MeetingsActivity.Store.all(c) : new JSONArray();
         for (int i = 0; i < all.length(); i++) {
             JSONObject m = all.optJSONObject(i);
             if (m == null || m.optBoolean("deleted")) continue;
             long s = m.optLong("start");
             if (s < d0 || s >= d1) continue;
-            if (!uid.isEmpty() && !uid.equals(m.optString("by")) && !isGuest(m, uid)) continue;
+            if (!team && !uid.isEmpty() && !uid.equals(m.optString("by")) && !isGuest(m, uid)) continue;
             String addr = m.optString("address").isEmpty() ? m.optString("place") : m.optString("address");
             if (addr.isEmpty() && m.optDouble("lat", 0) == 0) continue;
-            if (has(st, "meet", m.optString("id"))) continue;
+            if (has(st, "meet", m.optString("id")) || same(st, m.optString("title"), s)) continue;
             long e = m.optLong("end");
             JSONObject x = stop("meet", m.optString("id"), m.optString("title"), m.optString("client"), m.optString("phone"), addr);
             try {
@@ -115,23 +117,91 @@ final class RouteDay {
             android.content.ContentUris.appendId(b, d0);
             android.content.ContentUris.appendId(b, d1);
             String[] cols = {CalendarContract.Instances.EVENT_ID, CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN,
-                    CalendarContract.Instances.END, CalendarContract.Instances.EVENT_LOCATION, CalendarContract.Instances.DESCRIPTION, CalendarContract.Instances.ALL_DAY};
+                    CalendarContract.Instances.END, CalendarContract.Instances.EVENT_LOCATION, CalendarContract.Instances.DESCRIPTION, CalendarContract.Instances.ALL_DAY,
+                    CalendarContract.Instances.CALENDAR_ID};
+            java.util.Set<String> off = offCalendars(c);
             try (Cursor cu = c.getContentResolver().query(b.build(), cols, null, null, CalendarContract.Instances.BEGIN)) {
                 while (cu != null && cu.moveToNext()) {
                     String loc = cu.getString(4) == null ? "" : cu.getString(4).trim();
                     String desc = cu.getString(5) == null ? "" : cu.getString(5);
                     if (loc.isEmpty() || cu.getInt(6) == 1 || desc.trim().endsWith("On IT")) continue;   // On IT's own copies come from the meetings
+                    if (off.contains(String.valueOf(cu.getLong(7)))) continue;
                     String id = cu.getLong(0) + "@" + cu.getLong(2);
-                    if (has(st, "cal", id)) continue;
                     long s = cu.getLong(2), e = cu.getLong(3);
-                    JSONObject x = stop("cal", id, cu.getString(1) == null ? "" : cu.getString(1), "", "", loc);
-                    try { x.put("fix", s).put("promised", s).put("dur", e > s ? (int) ((e - s) / 60_000L) : DEFAULT_DUR); } catch (Exception ignored) { }
+                    String title = cu.getString(1) == null ? "" : cu.getString(1);
+                    if (has(st, "cal", id) || same(st, title, s)) continue;
+                    JSONObject x = stop("cal", id, title, "", "", loc);
+                    try { x.put("fix", s).put("promised", s).put("dur", e > s ? (int) ((e - s) / 60_000L) : DEFAULT_DUR).put("calId", String.valueOf(cu.getLong(7))); } catch (Exception ignored) { }
                     st.put(x);
                     n++;
                 }
             } catch (Exception ignored) { }
         }
+        // Outlook directly (Microsoft account connected with calendar permission) - network, so off the UI thread
+        if (src(c, SRC_OUTLOOK, true) && OutlookMail.calendarOn(c) && android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+            try {
+                JSONArray ev = OutlookMail.events(c, d0, d1);
+                for (int i = 0; i < ev.length(); i++) {
+                    JSONObject o = ev.getJSONObject(i);
+                    long s = o.optLong("start"), e = o.optLong("end");
+                    if (o.optString("loc").isEmpty() && o.optDouble("lat", 0) == 0) continue;
+                    if (has(st, "ol", o.optString("id")) || same(st, o.optString("title"), s)) continue;
+                    JSONObject x = stop("ol", o.optString("id"), o.optString("title"), "", "", o.optString("loc"));
+                    x.put("lat", o.optDouble("lat", 0)).put("lng", o.optDouble("lng", 0)).put("fix", s).put("promised", s)
+                            .put("dur", e > s ? (int) ((e - s) / 60_000L) : DEFAULT_DUR);
+                    st.put(x);
+                    n++;
+                }
+                CallLogger.prefs(c).edit().remove("route_ol_err").apply();
+            } catch (Exception ex) {
+                CallLogger.prefs(c).edit().putString("route_ol_err", String.valueOf(ex.getMessage())).apply();
+            }
+        }
         return n;
+    }
+
+    // ------------------------------------------------------------------ which calendars feed the route
+
+    static final String SRC_ONIT = "route_src_onit", SRC_TEAM = "route_src_team", SRC_OUTLOOK = "route_src_ol", OFF_CALS = "route_cal_off";
+
+    static boolean src(Context c, String key, boolean def) { return CallLogger.prefs(c).getBoolean(key, def); }
+
+    /** Phone calendars the user turned off (new calendars are on). */
+    static java.util.Set<String> offCalendars(Context c) {
+        java.util.Set<String> s = new java.util.HashSet<>();
+        for (String x : CallLogger.prefs(c).getString(OFF_CALS, "").split(",")) if (!x.trim().isEmpty()) s.add(x.trim());
+        return s;
+    }
+
+    /** Removes stops (not done yet) that came from a source that is now off. */
+    static void prune(Context c, JSONObject r) {
+        JSONArray st = stops(r), out = new JSONArray();
+        java.util.Set<String> off = offCalendars(c);
+        boolean onit = src(c, SRC_ONIT, true), ol = src(c, SRC_OUTLOOK, true) && OutlookMail.calendarOn(c);
+        for (int i = 0; i < st.length(); i++) {
+            JSONObject x = st.optJSONObject(i);
+            if (x == null) continue;
+            String k = x.optString("kind");
+            boolean drop = !x.optBoolean("done") && (("meet".equals(k) && !onit) || ("ol".equals(k) && !ol) || ("cal".equals(k) && off.contains(x.optString("calId"))));
+            if (!drop) out.put(x);
+        }
+        try { if (out.length() != st.length()) r.put("stops", out); } catch (Exception ignored) { }
+    }
+
+    /** The same meeting from another calendar (e.g. Outlook synced to the phone as well): same start, similar title. */
+    static boolean same(JSONArray st, String title, long start) {
+        String t = norm(title);
+        for (int i = 0; i < st.length(); i++) {
+            JSONObject x = st.optJSONObject(i);
+            if (x == null || x.optLong("fix") != start) continue;
+            String o = norm(x.optString("title"));
+            if (t.isEmpty() || o.isEmpty() || t.equals(o) || t.contains(o) || o.contains(t)) return true;
+        }
+        return false;
+    }
+
+    private static String norm(String s) {
+        return s == null ? "" : s.replaceAll("[^\\p{L}\\p{N}]+", "").toLowerCase(Locale.ROOT);
     }
 
     private static boolean isGuest(JSONObject m, String uid) {

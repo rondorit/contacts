@@ -80,9 +80,25 @@ public class RouteActivity extends Activity {
     private void open(long d) {
         day = d;
         r = RouteDay.load(this, day);
-        if (RouteDay.importMeetings(this, r) > 0) RouteDay.save(this, r);
         RouteDay.timeline(r);
         show();
+        reimport(false);
+    }
+
+    /** Meetings from the chosen calendars (Outlook goes over the network, so in the background). */
+    private void reimport(final boolean say) {
+        final long d = day;
+        new Thread(() -> {
+            final JSONObject copy = RouteDay.load(this, d);
+            final int n = RouteDay.importMeetings(this, copy);
+            RouteDay.save(this, copy);
+            runOnUiThread(() -> {
+                if (d != day || isFinishing()) return;
+                r = copy;
+                show();
+                if (say) toast(n == 0 ? T.t("\u05D0\u05D9\u05DF \u05E4\u05D2\u05D9\u05E9\u05D5\u05EA \u05D7\u05D3\u05E9\u05D5\u05EA") : n + T.t(" \u05E4\u05D2\u05D9\u05E9\u05D5\u05EA \u05E0\u05D5\u05E1\u05E4\u05D5"));
+            });
+        }).start();
     }
 
     private boolean today() { return day == RouteDay.dayStart(System.currentTimeMillis()); }
@@ -155,14 +171,17 @@ public class RouteActivity extends Activity {
         add.addView(ad, weight());
         page.addView(Ui.text(this, "\u2795 " + T.t("\u05D4\u05D5\u05E1\u05E3 \u05EA\u05D7\u05E0\u05D4"), 13, Theme.TEXT_SECONDARY, true));
         page.addView(add);
-        Button re = Theme.secondaryButton(this, "\uD83D\uDD04 " + T.t("\u05E8\u05E2\u05E0\u05DF \u05E4\u05D2\u05D9\u05E9\u05D5\u05EA \u05DE\u05D4\u05D9\u05D5\u05DE\u05DF"));
-        re.setOnClickListener(v -> {
-            int n = RouteDay.importMeetings(this, r);
-            RouteDay.save(this, r);
-            toast(n == 0 ? T.t("\u05D0\u05D9\u05DF \u05E4\u05D2\u05D9\u05E9\u05D5\u05EA \u05D7\u05D3\u05E9\u05D5\u05EA") : n + T.t(" \u05E4\u05D2\u05D9\u05E9\u05D5\u05EA \u05E0\u05D5\u05E1\u05E4\u05D5"));
-            show();
-        });
-        page.addView(re);
+        LinearLayout cals = new LinearLayout(this);
+        Button re = Theme.secondaryButton(this, "\uD83D\uDD04 " + T.t("\u05E8\u05E2\u05E0\u05DF \u05E4\u05D2\u05D9\u05E9\u05D5\u05EA"));
+        re.setOnClickListener(v -> reimport(true));
+        Button src = Theme.secondaryButton(this, "\uD83D\uDCC5 " + T.t("\u05D9\u05D5\u05DE\u05E0\u05D9\u05DD"));
+        src.setOnClickListener(v -> calendars());
+        cals.addView(re, weight());
+        cals.addView(src, weight());
+        page.addView(cals);
+        String olErr = CallLogger.prefs(this).getString("route_ol_err", "");
+        if (!olErr.isEmpty() && OutlookMail.calendarOn(this) && RouteDay.src(this, RouteDay.SRC_OUTLOOK, true))
+            page.addView(Ui.text(this, "\u26A0\uFE0F " + T.t("\u05D9\u05D5\u05DE\u05DF Outlook \u05DC\u05D0 \u05E0\u05E7\u05E8\u05D0: ") + olErr, 12, Theme.WARNING, false));
         if (checkSelfPermission(Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) {
             Button perm = Theme.secondaryButton(this, "\uD83D\uDCC5 " + T.t("\u05D4\u05E8\u05E9\u05D0\u05D4 \u05DC\u05E7\u05E8\u05D5\u05D0 \u05D0\u05EA \u05D9\u05D5\u05DE\u05DF \u05D4\u05D8\u05DC\u05E4\u05D5\u05DF"));
             perm.setOnClickListener(v -> requestPermissions(new String[]{Manifest.permission.READ_CALENDAR}, 81));
@@ -174,6 +193,99 @@ public class RouteActivity extends Activity {
     public void onRequestPermissionsResult(int req, String[] p, int[] res) {
         super.onRequestPermissionsResult(req, p, res);
         if (req == 81) open(day);
+    }
+
+    // ------------------------------------------------------------------ which calendars
+
+    /** On IT (mine / the team's), every calendar on the phone by account, and Outlook directly. */
+    private void calendars() {
+        LinearLayout f = new LinearLayout(this);
+        f.setOrientation(LinearLayout.VERTICAL);
+        f.setPadding(Ui.dp(this, 18), Ui.dp(this, 6), Ui.dp(this, 18), 0);
+        final android.content.SharedPreferences sp = CallLogger.prefs(this);
+        f.addView(Ui.text(this, "On IT", 13, Theme.TEXT_SECONDARY, true));
+        final android.widget.CheckBox onit = check(f, "\uD83D\uDCC5 " + T.t("\u05D4\u05E4\u05D2\u05D9\u05E9\u05D5\u05EA \u05E9\u05DC\u05D9 \u05D1\u05D9\u05D5\u05DE\u05DF On IT"), RouteDay.src(this, RouteDay.SRC_ONIT, true));
+        final android.widget.CheckBox team = check(f, "\uD83D\uDC65 " + T.t("\u05D2\u05DD \u05E4\u05D2\u05D9\u05E9\u05D5\u05EA \u05E9\u05DC \u05D4\u05E6\u05D5\u05D5\u05EA \u05E9\u05D0\u05E0\u05D9 \u05DC\u05D0 \u05DE\u05E9\u05EA\u05EA\u05E3 \u05D1\u05D4\u05DF"), RouteDay.src(this, RouteDay.SRC_TEAM, false));
+
+        f.addView(Ui.text(this, T.t("\u05D9\u05D5\u05DE\u05E0\u05D9\u05DD \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF"), 13, Theme.TEXT_SECONDARY, true));
+        final List<String> ids = new ArrayList<>();
+        final List<android.widget.CheckBox> boxes = new ArrayList<>();
+        final java.util.Set<String> off = RouteDay.offCalendars(this);
+        if (checkSelfPermission(Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) {
+            Button perm = Theme.secondaryButton(this, "\uD83D\uDD13 " + T.t("\u05D4\u05E8\u05E9\u05D0\u05D4 \u05DC\u05E7\u05E8\u05D5\u05D0 \u05D0\u05EA \u05D9\u05D5\u05DE\u05E0\u05D9 \u05D4\u05D8\u05DC\u05E4\u05D5\u05DF"));
+            perm.setOnClickListener(v -> requestPermissions(new String[]{Manifest.permission.READ_CALENDAR}, 81));
+            f.addView(perm);
+        } else {
+            String[] cols = {android.provider.CalendarContract.Calendars._ID, android.provider.CalendarContract.Calendars.CALENDAR_DISPLAY_NAME,
+                    android.provider.CalendarContract.Calendars.ACCOUNT_NAME, android.provider.CalendarContract.Calendars.ACCOUNT_TYPE};
+            try (android.database.Cursor cu = getContentResolver().query(android.provider.CalendarContract.Calendars.CONTENT_URI, cols,
+                    android.provider.CalendarContract.Calendars.VISIBLE + "=1", null, android.provider.CalendarContract.Calendars.ACCOUNT_NAME)) {
+                String lastAcc = null;
+                while (cu != null && cu.moveToNext()) {
+                    String id = String.valueOf(cu.getLong(0)), name = cu.getString(1) == null ? "" : cu.getString(1);
+                    String acc = cu.getString(2) == null ? "" : cu.getString(2), type = cu.getString(3) == null ? "" : cu.getString(3);
+                    String head = accountLabel(type) + (acc.isEmpty() || acc.equals(name) && !acc.contains("@") ? "" : " \u00B7 " + acc);
+                    if (!head.equals(lastAcc)) {
+                        TextView h = Ui.text(this, head, 12, Theme.CALL_FG, true);
+                        h.setPadding(0, Ui.dp(this, 6), 0, 0);
+                        f.addView(h);
+                        lastAcc = head;
+                    }
+                    ids.add(id);
+                    boxes.add(check(f, name.isEmpty() ? acc : name, !off.contains(id)));
+                }
+            } catch (Exception e) {
+                f.addView(Ui.text(this, String.valueOf(e.getMessage()), 12, Theme.WARNING, false));
+            }
+            if (ids.isEmpty()) f.addView(Ui.text(this, T.t("\u05D0\u05D9\u05DF \u05D9\u05D5\u05DE\u05E0\u05D9\u05DD \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF"), 12, Theme.TEXT_TERTIARY, false));
+        }
+
+        f.addView(Ui.text(this, "Outlook / Microsoft 365", 13, Theme.TEXT_SECONDARY, true));
+        android.widget.CheckBox olBox = null;
+        if (OutlookMail.calendarOn(this)) {
+            olBox = check(f, "\uD83D\uDCE7 " + T.t("\u05D9\u05D5\u05DE\u05DF Outlook \u05D9\u05E9\u05D9\u05E8\u05D5\u05EA") + " \u00B7 " + sp.getString("ol_user", ""), RouteDay.src(this, RouteDay.SRC_OUTLOOK, true));
+            f.addView(Ui.text(this, T.t("\u05D0\u05DD Outlook \u05DB\u05D1\u05E8 \u05DE\u05E1\u05D5\u05E0\u05DB\u05E8\u05DF \u05DC\u05D9\u05D5\u05DE\u05DF \u05D4\u05D8\u05DC\u05E4\u05D5\u05DF \u2013 \u05D0\u05E4\u05E9\u05E8 \u05DC\u05D4\u05E9\u05D0\u05D9\u05E8 \u05D0\u05D7\u05D3 \u05DE\u05D4\u05DD; \u05E4\u05D2\u05D9\u05E9\u05D4 \u05DB\u05E4\u05D5\u05DC\u05D4 (\u05D0\u05D5\u05EA\u05D4 \u05E9\u05E2\u05D4 \u05D5\u05E0\u05D5\u05E9\u05D0) \u05E0\u05DB\u05E0\u05E1\u05EA \u05E4\u05E2\u05DD \u05D0\u05D7\u05EA."), 11, Theme.TEXT_TERTIARY, false));
+        } else {
+            Button ol = Theme.secondaryButton(this, "\uD83D\uDCE7 " + (OutlookMail.on(this) ? T.t("\u05D4\u05D5\u05E1\u05E3 \u05D4\u05E8\u05E9\u05D0\u05EA \u05D9\u05D5\u05DE\u05DF \u05DC-Outlook (\u05D4\u05EA\u05D7\u05D1\u05E8\u05D5\u05EA \u05DE\u05D7\u05D3\u05E9)") : T.t("\u05D7\u05D1\u05E8 \u05D9\u05D5\u05DE\u05DF Outlook")));
+            f.addView(ol);
+            f.addView(Ui.text(this, OutlookMail.on(this) ? T.t("\u05D4\u05D7\u05D9\u05D1\u05D5\u05E8 \u05D4\u05E7\u05D9\u05D9\u05DD \u05E7\u05D5\u05E8\u05D0 \u05E8\u05E7 \u05DE\u05D9\u05D9\u05DC\u05D9\u05DD. \u05D4\u05EA\u05D7\u05D1\u05E8\u05D5\u05EA \u05DE\u05D7\u05D3\u05E9 \u05DE\u05D5\u05E1\u05D9\u05E4\u05D4 \u05E7\u05E8\u05D9\u05D0\u05EA \u05D9\u05D5\u05DE\u05DF; \u05D4\u05DE\u05D9\u05D9\u05DC\u05D9\u05DD \u05DE\u05DE\u05E9\u05D9\u05DB\u05D9\u05DD \u05DB\u05E8\u05D2\u05D9\u05DC.")
+                    : T.t("\u05D3\u05E8\u05DA \u05E8\u05D9\u05E9\u05D5\u05DD \u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05D1-Azure (\u05DB\u05DE\u05D5 \u05D7\u05D9\u05D1\u05D5\u05E8 \u05D4\u05DE\u05D9\u05D9\u05DC\u05D9\u05DD) \u2013 \u05D4\u05E1\u05D1\u05E8 \u05D1\u05DE\u05D3\u05E8\u05D9\u05DA."), 11, Theme.TEXT_TERTIARY, false));
+            ol.setOnClickListener(v -> OutlookMail.connectCalendar(this, () -> reimport(true)));
+        }
+        final android.widget.CheckBox olF = olBox;
+        ScrollView s = new ScrollView(this);
+        s.addView(f);
+        s.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        new AlertDialog.Builder(this).setTitle("\uD83D\uDCC5 " + T.t("\u05D9\u05D5\u05DE\u05E0\u05D9\u05DD \u05DC\u05DE\u05E1\u05DC\u05D5\u05DC")).setView(s)
+                .setPositiveButton(T.t("\u05E9\u05DE\u05D5\u05E8"), (d, w) -> {
+                    StringBuilder offs = new StringBuilder();
+                    for (int i = 0; i < ids.size(); i++) if (!boxes.get(i).isChecked()) offs.append(offs.length() > 0 ? "," : "").append(ids.get(i));
+                    android.content.SharedPreferences.Editor e = sp.edit().putBoolean(RouteDay.SRC_ONIT, onit.isChecked()).putBoolean(RouteDay.SRC_TEAM, team.isChecked());
+                    if (!ids.isEmpty()) e.putString(RouteDay.OFF_CALS, offs.toString());
+                    if (olF != null) e.putBoolean(RouteDay.SRC_OUTLOOK, olF.isChecked());
+                    e.apply();
+                    reimport(true);
+                })
+                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
+    }
+
+    private android.widget.CheckBox check(LinearLayout f, String text, boolean on) {
+        android.widget.CheckBox b = new android.widget.CheckBox(this);
+        b.setText(text);
+        b.setTextColor(Theme.TEXT_PRIMARY);
+        b.setChecked(on);
+        f.addView(b);
+        return b;
+    }
+
+    private static String accountLabel(String type) {
+        String t = type == null ? "" : type.toLowerCase(java.util.Locale.ROOT);
+        if (t.contains("google")) return "Google";
+        if (t.contains("outlook") || t.contains("microsoft")) return "Outlook (" + T.t("\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4") + ")";
+        if (t.contains("exchange") || t.contains("eas")) return "Exchange";
+        if (t.contains("samsung") || t.contains("osp")) return "Samsung";
+        if (t.contains("local")) return T.t("\u05D1\u05D8\u05DC\u05E4\u05D5\u05DF \u05D1\u05DC\u05D1\u05D3");
+        return type == null || type.isEmpty() ? T.t("\u05D0\u05D7\u05E8") : type;
     }
 
     private void dayButton(LinearLayout row, String label, long d) {

@@ -38,6 +38,8 @@ final class OutlookMail {
     private OutlookMail() { }
 
     private static final String SCOPE = "offline_access Mail.Read User.Read";
+    /** New sign-ins also ask to read the calendar (for the day's route). Older sign-ins keep their own scope (ol_scope). */
+    private static final String SCOPE_CAL = "offline_access Mail.Read Calendars.Read User.Read";
     private static final String GRAPH = "https://graph.microsoft.com/v1.0";
     private static final long MAX_FILE = 25L * 1024 * 1024;
     private static long lastSync;
@@ -122,7 +124,7 @@ final class OutlookMail {
         new Thread(() -> {
             try {
                 JSONObject dc = post("https://login.microsoftonline.com/" + tenant(a) + "/oauth2/v2.0/devicecode",
-                        "client_id=" + enc(cid) + "&scope=" + enc(SCOPE));
+                        "client_id=" + enc(cid) + "&scope=" + enc(SCOPE_CAL));
                 if (!dc.has("user_code")) throw new Exception(dc.optString("error_description", dc.toString()));
                 final String code = dc.getString("user_code"), url = dc.optString("verification_uri", "https://microsoft.com/devicelogin");
                 final boolean[] stop = {false};
@@ -151,6 +153,7 @@ final class OutlookMail {
                             "grant_type=urn:ietf:params:oauth:grant-type:device_code&client_id=" + enc(cid) + "&device_code=" + enc(dc.getString("device_code")));
                     if (t.has("access_token")) {
                         keep(a, t);
+                        sp(a).edit().putString("ol_scope", SCOPE_CAL).apply();
                         JSONObject me = get(a, GRAPH + "/me?$select=mail,userPrincipalName,displayName");
                         String user = me.optString("mail", "");
                         if (user.isEmpty() || "null".equals(user)) user = me.optString("userPrincipalName");
@@ -188,7 +191,7 @@ final class OutlookMail {
         if (System.currentTimeMillis() < sp(c).getLong("ol_exp", 0)) return sp(c).getString("ol_access", "");
         JSONObject t = post("https://login.microsoftonline.com/" + tenant(c) + "/oauth2/v2.0/token",
                 "grant_type=refresh_token&client_id=" + enc(sp(c).getString("ol_client", "")) + "&refresh_token=" + enc(sp(c).getString("ol_refresh", ""))
-                        + "&scope=" + enc(SCOPE));
+                        + "&scope=" + enc(sp(c).getString("ol_scope", SCOPE)));
         if (!t.has("access_token")) throw new Exception(T.t("\u05D4\u05D4\u05EA\u05D7\u05D1\u05E8\u05D5\u05EA \u05E4\u05D2\u05D4 \u2013 \u05D4\u05EA\u05D7\u05D1\u05E8 \u05E9\u05D5\u05D1 (") + t.optString("error") + ")");
         keep(c, t);
         return t.getString("access_token");
@@ -350,6 +353,50 @@ final class OutlookMail {
     }
 
     // ------------------------------------------------------------------ http
+
+    // ------------------------------------------------------------------ the calendar (for the day's route)
+
+    /** Connected with permission to read the calendar. */
+    static boolean calendarOn(Context c) { return on(c) && sp(c).getString("ol_scope", "").contains("Calendars.Read"); }
+
+    /** Connects Outlook, or signs in again to add the calendar permission (mail keeps working). */
+    static void connectCalendar(final Activity a, final Runnable changed) {
+        if (!on(a)) askClient(a, changed);
+        else deviceLogin(a, changed);
+    }
+
+    /** The events between d0 and d1 (off the UI thread): [{id, title, start, end, loc, lat, lng}]. */
+    static JSONArray events(Context c, long d0, long d1) throws Exception {
+        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US);
+        f.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+        java.text.SimpleDateFormat p = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US);
+        p.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+        JSONObject r = get(c, GRAPH + "/me/calendarView?startDateTime=" + enc(f.format(new java.util.Date(d0))) + "&endDateTime=" + enc(f.format(new java.util.Date(d1)))
+                + "&$select=id,subject,start,end,location,isAllDay,isCancelled&$top=100");
+        if (r.has("error")) {
+            Object e = r.opt("error");
+            throw new Exception(e instanceof JSONObject ? ((JSONObject) e).optString("message", e.toString()) : String.valueOf(e));
+        }
+        JSONArray out = new JSONArray(), v = r.optJSONArray("value");
+        if (v != null) for (int i = 0; i < v.length(); i++) {
+            JSONObject x = v.optJSONObject(i);
+            if (x == null || x.optBoolean("isAllDay") || x.optBoolean("isCancelled")) continue;
+            JSONObject loc = x.optJSONObject("location");
+            String where = loc == null ? "" : loc.optString("displayName");
+            JSONObject ad = loc == null ? null : loc.optJSONObject("address");
+            if (ad != null) {
+                String s = (ad.optString("street") + " " + ad.optString("city")).trim();
+                if (!s.isEmpty() && !where.contains(s)) where = where.isEmpty() ? s : where + ", " + s;
+            }
+            JSONObject co = loc == null ? null : loc.optJSONObject("coordinates");
+            long s0 = 0, s1 = 0;
+            try { s0 = p.parse(x.getJSONObject("start").getString("dateTime")).getTime(); s1 = p.parse(x.getJSONObject("end").getString("dateTime")).getTime(); } catch (Exception ignored) { }
+            if (s0 == 0) continue;
+            out.put(new JSONObject().put("id", x.optString("id")).put("title", x.optString("subject")).put("start", s0).put("end", s1).put("loc", where.trim())
+                    .put("lat", co == null ? 0 : co.optDouble("latitude", 0)).put("lng", co == null ? 0 : co.optDouble("longitude", 0)));
+        }
+        return out;
+    }
 
     private static String enc(String s) {
         try { return URLEncoder.encode(s, "UTF-8").replace("+", "%20"); } catch (Exception e) { return s; }
