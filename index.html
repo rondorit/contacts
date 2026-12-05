@@ -84,6 +84,7 @@
     <button class="tab" data-v="projects">📐 פרויקטים</button>
     <button class="tab" data-v="calendar">📅 יומן</button>
     <button class="tab" data-v="reminders">🔔 תזכורות</button>
+    <button class="tab" data-v="closed">🏁 נסגרו</button>
     <button class="tab" data-v="clients" style="display:none">👥 לקוחות</button>
     <button class="tab" data-v="dash" id="dashTab" style="display:none">📊 לוח ומפה</button>
     <button class="tab" data-v="me">👤 חשבון</button>
@@ -386,6 +387,7 @@ function render() {
   document.querySelectorAll("#tabs .tab").forEach(b => {
     const m = TAB_MOD[b.dataset.v];
     if (m) b.style.display = modOn(m) && (b.dataset.v !== "dash" || isAdmin()) && (b.dataset.v !== "clients" || clientsReadable()) ? "" : "none";
+    if (b.dataset.v === "closed") b.style.display = modOn("tickets") || modOn("tasks") ? "" : "none";
   });
   if (TAB_MOD[view] && (!modOn(TAB_MOD[view]) || (view === "clients" && !clientsReadable()))) {
     view = ["tickets", "tasks", "projects"].find(v => modOn(v)) || "me";
@@ -401,7 +403,7 @@ function render() {
   if (view === "projects") { if ($("main").dataset.mod !== "projects") { $("main").dataset.mod = "projects"; PM.render($("main")); } return; }
   $("main").dataset.mod = "";
   if (view === "clients") { if (!$("cq")) renderClients(); return; }
-  if (view === "tickets") renderTickets(); else if (view === "tasks") renderTasks(); else if (view === "dash") renderDash(); else renderMe();
+  if (view === "tickets") renderTickets(); else if (view === "tasks") renderTasks(); else if (view === "closed") renderClosed(); else if (view === "dash") renderDash(); else renderMe();
   const ps = pushState();
   if (view !== "me" && view !== "dash" && (ps === "default" || ps === "home")) {
     const b = document.createElement("div");
@@ -436,6 +438,50 @@ function renderTickets() {
   $("main").innerHTML = h;
   document.querySelectorAll("[data-f]").forEach(b => b.onclick = () => { tFilter = b.dataset.f; render(); });
   document.querySelectorAll("[data-t]").forEach(c => c.onclick = () => openTicket(c.dataset.t));
+}
+
+// Recently closed: tickets closed and tasks done (today / 7 / 30 days), newest first; open one, or reopen it.
+let closedDays = 7;
+try { closedDays = +localStorage.getItem("closed_days") || 7; } catch (e) { }
+function renderClosed() {
+  const d0 = new Date(); d0.setHours(0, 0, 0, 0);
+  const from = closedDays === 1 ? d0.getTime() : Date.now() - closedDays * 864e5;
+  const items = [];
+  if (modOn("tickets")) tickets.filter(t => t.status === "Closed" && (t.updated || 0) >= from)
+    .forEach(t => items.push({ kind: "t", id: t.id, when: t.updated, title: t.title || "", sub: "קריאה" + (t.clientName ? " • " + t.clientName : "") + (t.assigneeName ? " • 👷 " + t.assigneeName : "") }));
+  if (modOn("tasks")) tasks.filter(k => k.doneAt && k.doneAt >= from)
+    .forEach(k => items.push({ kind: "k", id: k.id, when: k.doneAt, title: k.title || "", sub: "משימה" + (k.client ? " • " + k.client : "") + (k.assigneeName ? " • 👷 " + k.assigneeName : "") }));
+  items.sort((a, b) => b.when - a.when);
+  const nt = items.filter(x => x.kind === "t").length, nk = items.length - nt;
+  const dayName = ms => { const d = new Date(ms); d.setHours(0, 0, 0, 0); const t = d.getTime();
+    return t === d0.getTime() ? "היום" : t === d0.getTime() - 864e5 ? "אתמול" : d.toLocaleDateString("he-IL", { weekday: "long", day: "numeric", month: "numeric" }); };
+  let h = `<h2 style="margin:6px 0">🏁 נסגרו לאחרונה</h2><div class="tabs" style="margin:8px 0">${[[1, "היום"], [7, "7 ימים"], [30, "30 יום"]].map(([d, n]) =>
+    `<button class="tab ${closedDays === d ? "on" : ""}" data-cd="${d}">${n}</button>`).join("")}</div>
+    <div class="sub" style="margin-bottom:6px">${items.length ? `${nt} קריאות · ${nk} משימות` : "לא נסגר כלום בתקופה הזאת"}</div>`;
+  let last = "";
+  for (const x of items) {
+    const dn = dayName(x.when);
+    if (dn !== last) { h += `<div class="sub" style="font-weight:700;margin:12px 0 4px">${esc(dn)}</div>`; last = dn; }
+    h += `<div class="card" data-co="${x.kind}:${esc(x.id)}"><div style="flex:1"><b>${x.kind === "t" ? "🎫" : "✅"} ${esc(x.title)}</b>
+      <div class="sub">${new Date(x.when).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" })} • ${esc(x.sub)}</div></div>
+      <button class="btn ghost small" data-re="${x.kind}:${esc(x.id)}" title="פתיחה מחדש">↩️</button></div>`;
+  }
+  $("main").innerHTML = h;
+  document.querySelectorAll("[data-cd]").forEach(b => b.onclick = () => { closedDays = +b.dataset.cd; try { localStorage.setItem("closed_days", closedDays); } catch (e) { } renderClosed(); });
+  document.querySelectorAll("[data-co]").forEach(c => c.onclick = e => {
+    if (e.target.closest("[data-re]")) return;
+    const [k, id] = c.dataset.co.split(":");
+    if (k === "t") openTicket(id); else { view = "tasks"; document.querySelectorAll("#tabs .tab").forEach(x => x.classList.toggle("on", x.dataset.v === "tasks")); render(); }
+  });
+  document.querySelectorAll("[data-re]").forEach(b => b.onclick = async () => {
+    const [k, id] = b.dataset.re.split(":");
+    if (!confirm("לפתוח מחדש?")) return;
+    try {
+      if (k === "t") { await setDoc(dref("tickets", id), { status: "Open", updated: Date.now(), updatedBy: me.uid }, { merge: true }); await addNote(id, "↩️ הקריאה נפתחה מחדש"); }
+      else saveTask(id, { doneAt: 0, stage: 0 });
+      toast("נפתח מחדש");
+    } catch (e) { toast("נכשל: " + e.code); }
+  });
 }
 
 function renderTasks() {
