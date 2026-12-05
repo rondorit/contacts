@@ -33,7 +33,7 @@
  */
 (function () {
   "use strict";
-  var S = null, root = null, meetings = [], view = "agenda", month = null, dayPick = null, showPast = false;
+  var S = null, root = null, meetings = [], ext = [], view = "agenda", month = null, dayPick = null, showPast = false;
   var MIN = 60000, DAYMS = 86400000;
   var TYPES = [
     ["cafe", "☕ בית קפה", "amenity", "cafe", "קפה,בית קפה,קפוצ'ינו,cafe,coffee"],
@@ -119,6 +119,7 @@
     root.appendChild(box);
     var h = '<div class="pm-bar"><h2>📅 ' + tr("יומן פגישות") + "</h2>" + (S.back ? '<button class="pm-btn" data-a="back">' + tr("חזרה") + "</button>" : "")
       + (S.listen ? '<button class="pm-btn" data-a="mic" title="' + tr("פגישה מהירה בקול") + '">🎤</button>' : "")
+      + (S.calendars ? '<button class="pm-btn" data-a="cals" title="' + tr("יומנים מחוברים") + '">🗂️</button>' : "")
       + '<button class="pm-btn" data-a="paste" title="' + tr("פגישה מטקסט שהועתק מוואטסאפ") + '">📋</button>'
       + '<button class="pm-btn pri" data-a="new">＋ ' + tr("פגישה") + "</button></div>"
       + '<div class="pm-seg">' + [["agenda", "📋 " + tr("קרובות")], ["month", "🗓️ " + tr("חודש")]].map(function (v) {
@@ -134,12 +135,14 @@
       else if (t.dataset.a === "new") edit(null, dayPick);
       else if (t.dataset.a === "mic") voice();
       else if (t.dataset.a === "paste") fromClipboard();
+      else if (t.dataset.a === "cals") S.calendars();
       else if (t.dataset.a === "back") S.back();
     };
   }
 
   /** Which calendar the meeting came from: an invitation (Gmail / Outlook · account), a teammate's, or On IT. */
   function srcOf(m) {
+    if (m.ext) return "🔗 " + m.from;
     if (m.from) return "📨 " + m.from;
     if (m.by && S.meId && m.by !== S.meId) return "👥 On IT · " + (m.byName || tr("צוות"));
     return "📅 On IT";
@@ -161,7 +164,7 @@
 
   /** 🎙️ on each meeting in the list: record now / stop / (📄) the transcript is ready. */
   function recChip(m) {
-    if (!S.rec || !S.recState) return "";
+    if (m.ext || !S.rec || !S.recState) return "";
     var st = ""; try { st = S.recState(m.id) || ""; } catch (e) { }
     var ic = st === "rec" ? "⏹" : st === "busy" ? "⏳" : st === "fail" ? "🔁" : "🎙️";
     return '<button class="pm-btn" data-rq="' + esc(m.id) + '" title="' + esc(tr("הקלטה ותמלול")) + '" style="float:left;min-width:0;padding:4px 10px;margin:0 0 0 4px;font-size:18px'
@@ -291,7 +294,7 @@
 
   function agenda(body, onlyDay) {
     var now = Date.now(), from = onlyDay != null ? onlyDay : (showPast ? 0 : dayStart(now)), to = onlyDay != null ? onlyDay + DAYMS : Infinity;
-    var l = meetings.filter(function (m) { return m.end >= from && m.start < to; }).sort(function (a, b) { return a.start - b.start; });
+    var l = items().filter(function (m) { return m.end >= from && m.start < to; }).sort(function (a, b) { return a.start - b.start; });
     var h = "";
     if (onlyDay == null) h += '<div class="pm-sub" style="margin:2px 0 6px"><a href="#" data-p="1">' + (showPast ? tr("הסתר פגישות שעברו") : tr("הצג גם פגישות שעברו")) + "</a></div>";
     if (!l.length) h += '<div class="pm-empty">📅<br>' + (onlyDay != null ? tr("אין פגישות ביום הזה.") : tr("אין פגישות קרובות.")) + "<br>" + tr("פגישה עם מקום כמו בית קפה או מסעדה – האפליקציה תציע מקומות בסביבה.") + "</div>";
@@ -307,7 +310,7 @@
       var rq = e.target.closest("[data-rq]");
       if (rq) { e.stopPropagation(); recTap(rq.dataset.rq); return; }
       var c = e.target.closest("[data-m]");
-      if (c) show(byId(c.dataset.m));
+      if (c) tap(c.dataset.m);
     };
   }
 
@@ -321,7 +324,7 @@
       + DN().map(function (n) { return '<div class="pm-sub" style="font-size:12px">' + n.slice(0, 2) + "</div>"; }).join("");
     for (var i = 0; i < first; i++) h += "<div></div>";
     for (var dd = 1; dd <= days; dd++) {
-      var ds = new Date(y, mo, dd).getTime(), n = meetings.filter(function (m) { return dayStart(m.start) === ds; }).length;
+      var ds = new Date(y, mo, dd).getTime(), n = items().filter(function (m) { return dayStart(m.start) === ds; }).length;
       h += '<div data-d="' + ds + '" style="cursor:pointer;padding:7px 0;border-radius:9px;border:1px solid ' + (ds === dayPick ? "var(--pm-a)" : "var(--pm-l)") + ";background:" + (ds === today ? "var(--pm-s2)" : "var(--pm-s)") + '">'
         + '<div style="font-weight:' + (ds === today ? 800 : 500) + '">' + dd + '</div><div style="height:8px;color:var(--pm-b);font-size:10px;line-height:8px">' + (n ? "●".repeat(Math.min(n, 3)) : "") + "</div></div>";
     }
@@ -333,7 +336,7 @@
       if (rq) recTap(rq.dataset.rq);
       else if (mm) { var x = new Date(month); month = new Date(x.getFullYear(), x.getMonth() + (+mm.dataset.mm), 1).getTime(); dayPick = null; draw(); }
       else if (d) { dayPick = +d.dataset.d; draw(); }
-      else if (c) show(byId(c.dataset.m));
+      else if (c) tap(c.dataset.m);
     };
   }
 
@@ -634,7 +637,15 @@
     return top;
   }
 
-  function byId(id) { for (var i = 0; i < meetings.length; i++) if (meetings[i].id === id) return meetings[i]; return null; }
+  function byId(id) { var l = items(); for (var i = 0; i < l.length; i++) if (l[i].id === id) return l[i]; return null; }
+  /** On IT's meetings and the events of the other connected calendars (shown, changed in their own calendar). */
+  function items() { return ext.length ? meetings.concat(ext) : meetings; }
+  function tap(id) {
+    var m = byId(id);
+    if (!m) return;
+    if (m.ext) { if (S.openExt) S.openExt(JSON.stringify(m.raw)); return; }
+    show(m);
+  }
 
   function sheet(html) {
     var ov = document.createElement("div");
@@ -1180,6 +1191,11 @@
     init: function (store) { S = store; if (window.PM) PM.css(); },
     setMeetings: function (list) {
       meetings = (list || []).filter(function (m) { return m && m.id && !m.deleted; });
+      if (root && root.isConnected && !document.querySelector(".pm-ov")) draw();
+    },
+    /** Events of the other calendars: [{id, start, end, title, loc, src, ...}]. */
+    setExternal: function (list) {
+      ext = (list || []).map(function (x) { return { id: "x" + x.id, ext: true, start: x.start, end: x.end, title: x.title, place: x.loc, from: x.src, raw: x }; });
       if (root && root.isConnected && !document.querySelector(".pm-ov")) draw();
     },
     render: function (el) { root = el; draw(); },
