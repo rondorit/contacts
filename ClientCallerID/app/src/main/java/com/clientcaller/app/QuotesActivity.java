@@ -56,6 +56,7 @@ public class QuotesActivity extends Activity {
         tools.add(Ui.tile(this, "\uD83C\uDFF7\uFE0F", T.t("\u05DE\u05D7\u05D9\u05E8\u05D5\u05DF"), QuoteDb.get(this).catalog().size() + T.t(" \u05E4\u05E8\u05D9\u05D8\u05D9\u05DD"), Ui.MUTED,
                 v -> startActivity(new Intent(this, CatalogActivity.class))));
         tools.add(Ui.tile(this, "\uD83E\uDDFE", T.t("\u05E4\u05E8\u05D8\u05D9 \u05D4\u05DE\u05E6\u05D9\u05E2"), Issuer.list(this).size() > 1 ? Issuer.list(this).size() + T.t(" \u05DE\u05E6\u05D9\u05E2\u05D9\u05DD") : Issuer.get(this, 0), Ui.MUTED, v -> Issuer.manage(this, this::refresh)));
+        tools.add(Ui.tile(this, "\uD83E\uDD1D", T.t("\u05E2\u05DE\u05DC\u05D5\u05EA \u05D4\u05E4\u05E0\u05D9\u05D4"), T.t("\u05DE\u05D3\u05E8\u05D2 \u05D5\u05DB\u05D3' \u2013 \u05DC\u05EA\u05E9\u05DC\u05D5\u05DD"), Ui.MUTED, v -> startActivity(new Intent(this, Referrals.class))));
         if (Sync.on() && Modules.on(this, Modules.AI))
             tools.add(Ui.tile(this, "\uD83E\uDD16", T.t("\u05D4\u05E6\u05E2\u05D4 \u05DE\u05EA\u05D9\u05D0\u05D5\u05E8 \u05E4\u05E8\u05D5\u05D9\u05E7\u05D8"), ProjectQuoteActivity.history(this).length() > 0 ? ProjectQuoteActivity.history(this).length() + T.t(" \u05EA\u05DE\u05D7\u05D5\u05E8\u05D9\u05DD") : "AI", Ui.MUTED,
                     v -> startActivity(new Intent(this, ProjectQuoteActivity.class))));

@@ -336,6 +336,12 @@
             android:name=".LeaveAlert$Receiver"
             android:exported="false" />
 
+        <!-- Commissions to referrers (Midrag and the like): sources, report, paid / owed. -->
+        <activity
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode"
+            android:name=".Referrals"
+            android:exported="false" />
+
         <receiver
             android:name=".RouteDay$Watch"
             android:exported="false" />
