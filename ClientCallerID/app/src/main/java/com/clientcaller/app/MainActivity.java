@@ -465,6 +465,11 @@ public class MainActivity extends Activity {
             p.addView(Ui.sectionTitle(this, T.t("\uD83D\uDC51 \u05DE\u05E0\u05D4\u05DC-\u05E2\u05DC")));
             List<View> su = new ArrayList<>();
             su.add(Ui.tile(this, "\uD83E\uDD1D", T.t("\u05E9\u05D5\u05EA\u05E4\u05D9 On IT"), T.t("\u05E9\u05D5\u05EA\u05E4\u05D9\u05DD, \u05DC\u05D9\u05D3\u05D9\u05DD, \u05D4\u05E6\u05E2\u05D5\u05EA"), 0, v -> WebLinks.open(this, "https://rondorit.github.io/contacts/a.html")));
+            su.add(Ui.tile(this, "\uD83D\uDCCA", T.t("\u05DE\u05D5\u05E0\u05D9\u05DD"), T.t("\u05E2\u05DC\u05D5\u05D9\u05D5\u05EA, \u05E4\u05D9\u05EA\u05D5\u05D7, \u05E4\u05E0\u05D9\u05D5\u05EA \u05D5\u05D2\u05E8\u05E1\u05D4"), 0, v -> {
+                String ver = "";
+                try { ver = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignored) { }
+                WebLinks.open(this, "https://rondorit.github.io/contacts/a.html?tab=counters&v=" + Uri.encode(ver));
+            }));
             su.add(Ui.tile(this, "\uD83E\uDDF0", T.t("\u05E1\u05E4\u05E7\u05D9\u05DD \u05D5\u05D0\u05E0\u05E9\u05D9 \u05DE\u05E7\u05E6\u05D5\u05E2"), T.t("\u05D0\u05D9\u05E9\u05D5\u05E8, \u05DE\u05D5\u05DE\u05DC\u05E6\u05D9\u05DD, \u05E4\u05E0\u05D9\u05D5\u05EA"), 0, v -> WebLinks.open(this, "https://rondorit.github.io/contacts/s.html")));
             su.add(Ui.tile(this, "\uD83D\uDD17", T.t("\u05E7\u05D9\u05E9\u05D5\u05E8\u05D9\u05DD \u05D7\u05E9\u05D5\u05D1\u05D9\u05DD"), T.t("\u05EA\u05D7\u05D6\u05D5\u05E7\u05EA \u05D4\u05DE\u05E2\u05E8\u05DB\u05EA"), 0, v -> Links.show(this)));
             su.add(Ui.tile(this, "\u2601\uFE0F", T.t("\u05E2\u05E0\u05DF \u2013 \u05E6\u05D5\u05D5\u05EA"), T.t("\u05E6\u05D5\u05D5\u05EA \u05D5\u05EA\u05E7\u05E8\u05EA AI"), 0, v -> startActivity(new Intent(this, CloudActivity.class))));

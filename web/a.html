@@ -67,7 +67,7 @@ const BASE = "https://rondorit.github.io/contacts/";
 const LEAD_ST = { new: "🆕 חדש", contact: "📞 בשיחה", demo: "🖥️ הדגמה", won: "✅ נסגר – לקוח", lost: "❌ לא רלוונטי" };
 const IDEA_ST = { new: "🆕 חדשה", review: "🔍 נבדקת", dev: "🛠️ בפיתוח", done: "✅ יצאה בגרסה", no: "⏸️ לא כרגע" };
 
-let me = null, plat = false, aff = null, tab = "", leads = [], ideas = [], affs = [], unsub = [];
+let me = null, plat = false, aff = null, tab = new URLSearchParams(location.search).get("tab") === "counters" ? "count" : "", leads = [], ideas = [], affs = [], unsub = [];
 
 async function signIn() {
   const p = new GoogleAuthProvider();
@@ -115,13 +115,13 @@ function render() {
     $("app").innerHTML = `<div class="card">${aff.status === "rejected" ? "❌ הבקשה לא אושרה." : "⏳ הבקשה שלך להצטרף כשותף התקבלה וממתינה לאישור. אחרי האישור ייפתח כאן הקישור האישי שלך (רענן את הדף)."}</div>` + out;
     bindOut(); return;
   }
-  const tabs = plat ? [["affs", "🤝 שותפים"], ["leads", "🎯 לידים"], ["ideas", "💡 הצעות לשיפור"], ["costs", "💰 עלויות ותמחור"]] : [["mine", "🎯 הקישור והלידים שלי"], ["ideas", "💡 הצעות לשיפור"]];
+  const tabs = plat ? [["count", "📊 מונים"], ["affs", "🤝 שותפים"], ["leads", "🎯 לידים"], ["ideas", "💡 הצעות לשיפור"], ["costs", "💰 עלויות ותמחור"]] : [["mine", "🎯 הקישור והלידים שלי"], ["ideas", "💡 הצעות לשיפור"]];
   const h = `<div class="tabs">${tabs.map(([k, t]) => `<button class="tab ${tab === k ? "on" : ""}" data-t="${k}">${t}</button>`).join("")}</div>`
-    + (tab === "affs" ? affsView() : tab === "ideas" ? ideasView() : tab === "costs" ? '<div id="costs"><div class="card">טוען עלויות…</div></div>' : leadsView()) + out;
+    + (tab === "count" ? '<div id="count"><div class="card">טוען מונים…</div></div>' : tab === "affs" ? affsView() : tab === "ideas" ? ideasView() : tab === "costs" ? '<div id="costs"><div class="card">טוען עלויות…</div></div>' : leadsView()) + out;
   $("app").innerHTML = h;
   document.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { tab = b.dataset.t; render(); });
   bindOut();
-  if (tab === "affs") bindAffs(); else if (tab === "ideas") bindIdeas(); else if (tab === "costs") costs(); else bindLeads();
+  if (tab === "count") counters(); else if (tab === "affs") bindAffs(); else if (tab === "ideas") bindIdeas(); else if (tab === "costs") costs(); else bindLeads();
 }
 function bindOut() { $("out").onclick = () => signOut(auth); }
 
@@ -242,6 +242,85 @@ function bindIdeas() {
 // ---------------------------------------------------------------- operating costs and pricing (platform manager)
 // Variable costs are counted by the server for every paid API call (costs/{day}: Claude, Gemini transcripts, Google Maps),
 // per organisation; fixed costs are typed in here (costs/_config). Result: cost per day, per month and per customer.
+// ---------------------------------------------------------------- counters (platform manager): one screen for
+// running costs, development (time, requests, changes, versions) and the app's requests by type.
+const KIND_HE = { search: "🔎 חיפוש ספקים", venue: "☕ מקום לפגישה", places: "📍 מקומות (Google)", maplink: "🗺️ קישור מפה", eta: "⏱️ זמן הגעה", route: "🛣️ מסלול היום",
+  meeting: "📅 פגישה מטקסט", remind: "⏰ תזכורת מטקסט", transcribe: "🎙️ תמלול", meetsum: "📝 סיכום פגישה", translate: "🌐 תרגום", projplan: "🏗️ תכנון פרויקט / השוואת מחירים",
+  quote: "🧾 הצעת מחיר", recipe: "🍲 מתכון", ticket: "🎫 קריאת שירות" };
+const DEV = { REPO: "rondorit/contacts", BR: ["cloud", "main"], GAP: 90 * 60e3, LEAD: 20 * 60e3, CACHE: "devclock_v1" };
+async function devData() {
+  try { const c = JSON.parse(localStorage.getItem(DEV.CACHE) || "null"); if (c && Date.now() - c.at < 10 * 60e3) return c; } catch (e) { }
+  const gh = async (path) => { const r = await fetch("https://api.github.com/repos/" + DEV.REPO + path, { headers: { Accept: "application/vnd.github+json" } }); if (!r.ok) throw new Error("GitHub " + r.status); return r.json(); };
+  const seen = new Map();
+  for (const b of DEV.BR) for (let page = 1; page <= 10; page++) {
+    const a = await gh(`/commits?sha=${b}&per_page=100&page=${page}`);
+    for (const x of a) if (!seen.has(x.sha)) seen.set(x.sha, { t: Date.parse(x.commit.author.date), m: x.commit.message.split("\n")[0] });
+    if (a.length < 100) break;
+  }
+  let version = "";
+  try { const g = await (await fetch(`https://raw.githubusercontent.com/${DEV.REPO}/cloud/ClientCallerID/app/build.gradle`)).text(); version = ((g.match(/versionName\s+'([^']+)'/) || [])[1] || "").replace(/-cloud-preview$/, ""); } catch (e) { }
+  const data = { at: Date.now(), commits: [...seen.values()].sort((a, b) => a.t - b.t), version };
+  try { localStorage.setItem(DEV.CACHE, JSON.stringify(data)); } catch (e) { }
+  return data;
+}
+let cntDays = 30;
+async function counters() {
+  const box = $("count");
+  const tile = (v, t, sub) => `<div class="card" style="text-align:center;margin:0"><div style="font-size:24px;font-weight:800">${v}</div><div>${t}</div>${sub ? `<div style="font-size:12px;opacity:.7">${sub}</div>` : ""}</div>`;
+  const grid = (h) => `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:14px">${h}</div>`;
+  const hm = (ms) => { const m = Math.round(ms / 60e3); return Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0"); };
+  let h = "";
+  // versions
+  const installed = (new URLSearchParams(location.search).get("v") || "").replace(/-cloud-preview$/, "");
+  let dev = null, devErr = "";
+  try { dev = await devData(); } catch (e) { devErr = e.message; }
+  h += "<h3>📦 גרסאות</h3>" + grid(tile(esc(installed || "—"), "מותקנת בטלפון", installed ? "" : "פתח מהאריח באפליקציה")
+    + tile(esc(dev ? dev.version : "—"), "אחרונה שנבנתה", installed && dev && installed !== dev.version ? "⬆️ יש גרסה חדשה להתקנה" : installed && dev ? "✓ מעודכן" : ""));
+  // development
+  if (dev) {
+    const ts = dev.commits.map(c => c.t), ses = [];
+    let s0 = ts[0], p = ts[0];
+    for (const t of ts.slice(1)) { if (t - p > DEV.GAP) { ses.push([s0, p]); s0 = t; } p = t; }
+    if (ts.length) ses.push([s0, p]);
+    const total = ses.reduce((a, [x, y]) => a + (y - x) + DEV.LEAD, 0);
+    const since = Date.now() - cntDays * 864e5, recent = dev.commits.filter(c => c.t >= since);
+    const vers = (l) => new Set(l.map(c => (c.m.match(/^(\d+\.\d+)\b|\((\d+\.\d+)[^)]*\)|\bv(\d+\.\d+)/) || []).slice(1).find(Boolean)).filter(Boolean));
+    const rs = ses.filter(([x]) => x >= since).reduce((a, [x, y]) => a + (y - x) + DEV.LEAD, 0);
+    h += "<h3>🛠️ פיתוח</h3>" + grid(
+      tile(hm(total), "זמן פיתוח מצטבר", `ב-${cntDays} ימים: ${hm(rs)}`)
+      + tile(vers(dev.commits).size, "פניות לפיתוח (גרסאות)", `ב-${cntDays} ימים: ${vers(recent).size}`)
+      + tile(dev.commits.length, "שינויים (commits)", `ב-${cntDays} ימים: ${recent.length}`)
+      + tile(ses.length, "סשנים של עבודה", `<a href="${BASE}dev.html">שעון פיתוח מלא ←</a>`));
+  } else h += `<div class="card">🛠️ נתוני פיתוח לא נטענו: ${esc(devErr)}</div>`;
+  // costs and the app's requests
+  try {
+    if (!cfg) { const c = await getDoc(doc(db, "costs", "_config")); cfg = Object.assign({ usdIls: 3.7, fixed: DEF_FIXED }, c.exists() ? c.data() : {}); }
+    const now = Date.now(), days = [];
+    for (let i = cntDays - 1; i >= 0; i--) days.push(new Date(now - i * 864e5 + 2 * 36e5).toISOString().slice(0, 10));
+    const snaps = await Promise.all(days.map(d => getDoc(doc(db, "costs", d)).catch(() => null)));
+    const R = +cfg.usdIls || 3.7, toIls = (a, c) => c === "USD" ? a * R : a;
+    let usd = 0, reqN = 0; const kUsd = {}, kN = {};
+    snaps.forEach(sn => {
+      const d = sn && sn.exists() ? sn.data() : {};
+      for (const p of [d, d.h || {}]) { usd += p.usd || 0; for (const [k, v] of Object.entries(p.k || {})) kUsd[k] = (kUsd[k] || 0) + v; }
+      reqN += d.rn || 0; for (const [k, v] of Object.entries(d.r || {})) kN[k] = (kN[k] || 0) + v;
+    });
+    const fixed = (cfg.fixed || []).filter(f => +f.amt);
+    const fixedMonth = fixed.reduce((t, f) => t + toIls(+f.amt || 0, f.cur) / (f.per === "year" ? 12 : 1), 0);
+    const varMonth = usd * R * 30 / cntDays;
+    h += "<h3>💰 עלויות שוטפות (לחודש)</h3>" + grid(tile("₪" + nf(fixedMonth + varMonth, 0), "סה״כ לחודש") + tile("₪" + nf(fixedMonth, 0), "קבועות", fixed.length + " סעיפים") + tile("₪" + nf(varMonth, 0), "לפי שימוש", `בפועל ב-${cntDays} ימים: ₪${nf(usd * R)}`));
+    h += `<div class="card">${fixed.length ? fixed.map(f => `<div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(f.name)}</span><b>${f.cur === "USD" ? "$" : "₪"}${nf(+f.amt, 0)}${f.per === "year" ? " לשנה" : ""}</b></div>`).join("") : "אין עדיין עלויות קבועות."}<div style="margin-top:8px;font-size:12px;opacity:.75">עריכה בלשונית 💰 עלויות ותמחור</div></div>`;
+    const kinds = [...new Set([...Object.keys(kN), ...Object.keys(kUsd)])].sort((a, b) => (kN[b] || 0) - (kN[a] || 0) || (kUsd[b] || 0) - (kUsd[a] || 0));
+    h += `<h3>📨 פניות מתוך האפליקציה (${cntDays} ימים)</h3>` + grid(tile(reqN, "פניות שנספרו", "הספירה לפי סוג החלה ב-10.165"))
+      + `<div class="card"><table style="width:100%;border-collapse:collapse"><tr><th style="text-align:right">סוג</th><th>פניות</th><th>עלות</th></tr>`
+      + kinds.map(k => `<tr><td>${esc(KIND_HE[k] || k)}</td><td style="text-align:center">${kN[k] || 0}</td><td style="text-align:center">₪${nf((kUsd[k] || 0) * R)}</td></tr>`).join("")
+      + "</table></div>";
+  } catch (e) { h += `<div class="card">💰 העלויות לא נטענו: ${esc(e.code || e.message)}</div>`; }
+  h = `<div class="row" style="margin-bottom:10px">${[7, 30, 90].map(n => `<button class="btn small ${n === cntDays ? "" : "ghost"}" data-cn="${n}">${n} ימים</button>`).join("")}</div>` + h;
+  box.innerHTML = h;
+  box.querySelectorAll("[data-cn]").forEach(b => b.onclick = () => { cntDays = +b.dataset.cn; counters(); });
+}
+
 const DEF_FIXED = [
   { name: "Google Cloud / Firebase – תשתית בסיס (מסד נתונים, שרת, אחסון)", amt: 5, cur: "ILS", per: "month" },
   { name: "מנוי Claude לפיתוח ותחזוקת הקוד", amt: 0, cur: "USD", per: "month" },

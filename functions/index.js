@@ -1067,8 +1067,18 @@ async function eta(ref, d, org) {
   return fail(gerr || "no_route");
 }
 
-exports.aiSupplierSearch = onDocumentCreated({ document: "orgs/{org}/aiReq/{id}", timeoutSeconds: 540, memory: "1GiB" }, (e) =>
-  costCtx.run({ org: e.params.org, kind: String((e.data.data() || {}).kind || "search") }, () => aiRequest(e)));
+exports.aiSupplierSearch = onDocumentCreated({ document: "orgs/{org}/aiReq/{id}", timeoutSeconds: 540, memory: "1GiB" }, (e) => {
+  const kind = String((e.data.data() || {}).kind || "search");
+  countReq(e.params.org, kind);
+  return costCtx.run({ org: e.params.org, kind }, () => aiRequest(e));
+});
+// The counters page: how many requests of each type the app sent, per day (costs/{day}.r.{kind}, .o.{org}.r).
+function countReq(org, kind) {
+  const inc = admin.firestore.FieldValue.increment;
+  const day = new Date(Date.now() + 2 * 3600000).toISOString().slice(0, 10);
+  const o = String(org || "_other").replace(/[.\/]/g, "_"), k = String(kind || "other").replace(/[.\/]/g, "_");
+  return db.doc(`costs/${day}`).set({ day, rn: inc(1), r: { [k]: inc(1) }, o: { [o]: { r: inc(1) } } }, { merge: true }).catch(() => { });
+}
 async function aiRequest(e) {
   const ref = e.data.ref, d = e.data.data() || {}, org = e.params.org;
   if (d.kind === "places") return googlePlaces(ref, d, org);
