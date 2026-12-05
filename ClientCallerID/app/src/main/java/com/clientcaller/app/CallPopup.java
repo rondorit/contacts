@@ -262,12 +262,7 @@ final class CallPopup {
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT);
-        lp.gravity = Gravity.TOP;
-        lp.y = (int) (70 * d);
-        try {
-            ((WindowManager) app.getSystemService(Context.WINDOW_SERVICE)).addView(frame, lp);
-            overlay = frame;
-        } catch (Exception ignored) { }
+        place(app, frame, box, lp, d);
     }
 
     private static void showOverlay(final Context app, final int row) {
@@ -366,14 +361,52 @@ final class CallPopup {
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT);
-        lp.gravity = Gravity.TOP;
-        lp.y = (int) (70 * d);
+        place(app, frame, box, lp, d);
+    }
 
+
+    /** Shows the popup where the user last dragged it (top by default), lets it be dragged up / down, and brings it back
+     * on top a few times during the ring: another caller-ID app (e.g. Truecaller) that opens its window after ours covers it. */
+    private static void place(final Context app, final FrameLayout frame, final View handle, final WindowManager.LayoutParams lp, float d) {
+        final WindowManager wm = (WindowManager) app.getSystemService(Context.WINDOW_SERVICE);
+        final android.content.SharedPreferences sp = CallLogger.prefs(app);
+        lp.gravity = Gravity.TOP;
+        lp.y = sp.getInt("popup_y", (int) (70 * d));
+        int max = app.getResources().getDisplayMetrics().heightPixels - (int) (160 * d);
+        if (lp.y > max) lp.y = Math.max(0, max);
+        handle.setOnTouchListener(new View.OnTouchListener() {
+            float y0; int start; boolean moved;
+            @Override public boolean onTouch(View v, android.view.MotionEvent ev) {
+                switch (ev.getActionMasked()) {
+                    case android.view.MotionEvent.ACTION_DOWN: y0 = ev.getRawY(); start = lp.y; moved = false; return true;
+                    case android.view.MotionEvent.ACTION_MOVE:
+                        int dy = (int) (ev.getRawY() - y0);
+                        if (Math.abs(dy) > 12) moved = true;
+                        if (moved) {
+                            lp.y = Math.max(0, start + dy);
+                            try { wm.updateViewLayout(frame, lp); } catch (Exception ignored) { }
+                        }
+                        return true;
+                    case android.view.MotionEvent.ACTION_UP:
+                        if (moved) sp.edit().putInt("popup_y", lp.y).apply();
+                        return true;
+                }
+                return false;
+            }
+        });
         try {
-            WindowManager wm = (WindowManager) app.getSystemService(Context.WINDOW_SERVICE);
             wm.addView(frame, lp);
             overlay = frame;
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { return; }
+        for (long ms : new long[]{1200, 2800, 5000}) {
+            MAIN.postDelayed(() -> {
+                if (overlay != frame) return;   // closed / replaced meanwhile
+                try {
+                    wm.removeViewImmediate(frame);
+                    wm.addView(frame, lp);   // added last = drawn on top of the other app's window
+                } catch (Exception ignored) { }
+            }, ms);
+        }
     }
 
     private static void notify(Context app, int row) {
@@ -396,6 +429,11 @@ final class CallPopup {
                     .setStyle(new Notification.BigTextStyle().bigText(details))
                     .setContentIntent(pi)
                     .setAutoCancel(true)
+                    .setCategory(Notification.CATEGORY_CALL)
+                    .addAction(new Notification.Action.Builder(null, T.t("\uD83D\uDCC7 \u05DB\u05E8\u05D8\u05D9\u05E1 \u05DC\u05E7\u05D5\u05D7"), pi).build())
+                    .addAction(new Notification.Action.Builder(null, T.t("\uD83C\uDFAB \u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4"), PendingIntent.getActivity(app, 50000 + row,
+                            new Intent(app, TicketActivity.class).putExtra(DetailActivity.EXTRA_ROW, row).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)).build())
                     .build();
             nm.notify(1000 + row, n);
         } catch (Exception ignored) { }
