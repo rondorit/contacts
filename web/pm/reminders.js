@@ -245,7 +245,7 @@
 
   function actions(r) {
     if (!r) return;
-    if (isList(r)) { openList(r); return; }
+    if (isList(r)) { viewList(r); return; }
     var h = "<h3>🔔 " + esc(r.text) + '</h3><div class="pm-sub">' + (r.when ? "⏰ " + fmt(r.snooze || r.when) : tr("ללא זמן")) + (r.repeat ? " · 🔁 " + repName(r.repeat) : "")
       + (r.place && r.place.name ? " · 📍 " + esc(r.place.name) + (r.place.address ? '<br><span style="opacity:.8">' + esc(r.place.address) + "</span>" : "") : "")
       + (r.client ? "<br>👤 " + esc(r.client) + (r.phone ? ' · <a href="tel:' + esc(String(r.phone).replace(/[^\d+]/g, "")) + '">📞 ' + esc(r.phone) + "</a>" : "") : "")
@@ -949,6 +949,41 @@
       onDelete: exists ? function () { S.remove(r.id); list = list.filter(function (y) { return y.id !== r.id; }); draw(); } : null });
   }
 
+  /** Opening a saved list: a compact read view (small text, tap an item to tick it); "✏️ add and edit" opens the full editor. */
+  function viewList(r) {
+    var its = function () { return r.items || []; };
+    var ov = sheet('<h3 style="font-size:17px;margin-bottom:4px">📝 ' + esc(r.text) + "</h3>"
+      + '<div class="pm-sub" id="vls" style="font-size:12px"></div>'
+      + (r.link && r.link.title ? '<div class="pm-sub" style="font-size:12px">' + linkChip(r.link) + "</div>" : "")
+      + '<div id="vli" style="max-height:60vh;overflow:auto;margin-top:6px"></div>'
+      + '<div class="pm-acts"><button class="pm-btn pri" data-v="edit">✏️ ' + tr("הוספה ועריכה") + '</button><button class="pm-btn" data-v="share">📤 ' + tr("שתף") + '</button><button class="pm-btn" data-v="c">' + tr("סגור") + "</button></div>");
+    var paint = function () {
+      var a = its(), left = a.filter(function (x) { return !x.d; }).length;
+      $("#vls", ov).textContent = "☑️ " + (a.length - left) + "/" + a.length + (r.when ? " · ⏰ " + fmt(r.snooze || r.when) : "") + (r.place && r.place.name ? " · 📍 " + r.place.name : "");
+      $("#vli", ov).innerHTML = a.length ? a.map(function (x, i) {
+        return '<div data-vt="' + i + '" style="display:flex;align-items:center;gap:10px;padding:7px 4px;border-bottom:1px solid var(--pm-l);cursor:pointer;font-size:14px;line-height:1.35">'
+          + '<span style="flex:0 0 18px;height:18px;border-radius:50%;border:2px solid ' + (x.d ? "var(--pm-a);background:var(--pm-a)" : "var(--pm-m)") + ';display:inline-flex;align-items:center;justify-content:center;font-size:11px;color:#0D1117">' + (x.d ? "✓" : "") + "</span>"
+          + '<span style="flex:1;min-width:0' + (x.d ? ";text-decoration:line-through;color:var(--pm-m)" : "") + '">' + esc(x.t) + "</span>"
+          + (x.q ? '<span style="font-size:12px;color:var(--pm-m);white-space:nowrap">' + esc(x.q) + "</span>" : "") + "</div>";
+      }).join("") : '<div class="pm-empty" style="padding:14px;font-size:14px">' + tr("הרשימה ריקה") + "</div>";
+    };
+    paint();
+    ov.onclick = function (e) {
+      if (e.target === ov) { close(ov); return; }
+      var t = e.target.closest("[data-vt]");
+      if (t) { var it = its()[+t.dataset.vt]; if (it) { it.d = !it.d; save(r); paint(); draw(); } return; }
+      var b = e.target.closest("[data-v]");
+      if (!b) return;
+      var a = b.dataset.v;
+      if (a === "c") close(ov);
+      else if (a === "edit") { close(ov); openList(r); }
+      else if (a === "share") {
+        var txt = r.text + "\n" + its().map(function (x) { return (x.d ? "☑ " : "☐ ") + x.t + (x.q ? " – " + x.q : ""); }).join("\n");
+        if (S.share) S.share(txt); else if (navigator.share) navigator.share({ text: txt }).catch(function () { }); else window.open("https://wa.me/?text=" + encodeURIComponent(txt), "_blank");
+      }
+    };
+  }
+
   /** A task's checklist (Android: the task's "to-do" items; web: the task's items). */
   function taskList(link, pre) {
     var items = null;
@@ -1024,13 +1059,14 @@
       + (cfg.remindable ? '<button class="pm-btn" data-l="rem" style="padding:5px 9px;font-size:13px">⏰ ' + tr("זמן / מקום") + "</button>" : "")
       + (cfg.open ? '<button class="pm-btn" data-l="open" style="padding:5px 9px;font-size:13px">✅ ' + tr("פתח משימה") + "</button>" : "")
       + (cfg.onDelete ? '<button class="pm-btn dang" data-l="del" style="padding:5px 9px;font-size:13px">🗑</button>' : "") + "</div>"
-      + '<div class="pm-acts"><button class="pm-btn pri" data-l="save">' + tr("שמור") + '</button><button class="pm-btn" data-l="c">' + tr("ביטול") + "</button></div>");
+      + '<div class="pm-sub" style="font-size:11px;margin-top:6px">💾 ' + tr("כל שינוי נשמר מיד") + "</div>"
+      + '<div class="pm-acts"><button class="pm-btn pri" data-l="save">✓ ' + tr("סיום") + '</button><button class="pm-btn" data-l="c">' + tr("סגור") + "</button></div>");
     var drawItems = function () {
       $("#lit", ov).innerHTML = items.length ? items.map(function (x, i) {
         return '<div class="r" style="cursor:default' + (x.n ? ";border-color:var(--pm-a)" : "") + '"><div class="pm-chk' + (x.d ? " on" : "") + '" data-k="' + i + '" style="cursor:pointer">' + (x.d ? "✓" : "") + "</div>"
           + '<div class="n" data-e="' + i + '" style="cursor:pointer"><b style="white-space:normal' + (x.d || x.x ? ";text-decoration:line-through;color:var(--pm-m)" : "") + '">' + esc(x.t) + "</b>"
           + (x.q ? ' <span style="display:inline-block;margin-inline-start:6px;padding:1px 8px;border-radius:10px;background:var(--pm-s2,rgba(127,127,127,.18));font-size:13px;white-space:nowrap">' + esc(x.q) + "</span>" : ' <span class="pm-sub" style="display:inline;opacity:.55">＋ ' + tr("כמות") + "</span>")
-          + (x.n ? '<div class="pm-sub" style="color:var(--pm-a)">＋ ' + tr("חדש") + "</div>" : x.x ? '<div class="pm-sub" style="color:var(--pm-r)">🗑 ' + tr("יימחק בשמירה") + "</div>" : "") + "</div>"
+          + (x.n ? '<div class="pm-sub" style="color:var(--pm-a)">＋ ' + tr("חדש") + "</div>" : x.x ? '<div class="pm-sub" style="color:var(--pm-r)">🗑 ' + tr("נמחק – ↩ להחזרה") + "</div>" : "") + "</div>"
           + '<button class="pm-btn" data-x="' + i + '" style="padding:4px 9px">' + (x.x ? "↩" : "✕") + "</button></div>";
       }).join("") : '<div class="pm-empty" style="padding:16px">' + tr("הרשימה ריקה – מוסיפים למטה, או בקול.") + "</div>";
     };
@@ -1049,28 +1085,31 @@
       var v = $("#lad", ov).value.trim();
       if (!v) return;
       addAll(splitItems(v).length ? splitItems(v) : [v]);
-      $("#lad", ov).value = ""; drawItems(); $("#lad", ov).focus();
+      $("#lad", ov).value = ""; drawItems(); auto(); $("#lad", ov).focus();
     };
     $("#lad", ov).onkeydown = function (e) { if (e.key === "Enter") { e.preventDefault(); addTyped(); } };
     var clean = function () { return items.filter(function (x) { return !x.x; }).map(function (x) { var o = { t: x.t, d: !!x.d }; if (x.q) o.q = x.q; return o; }); };
     var name = function () { return cfg.named ? $("#lnm", ov).value.trim() : ""; };
     var commit = function () { cfg.onSave(clean(), name(), cfg.linkable ? link : undefined); };
+    // every change is saved at once: closing the list never loses an item
+    var auto = function () { if (cfg.named && !name() && !clean().length) return; commit(); };
+    if (cfg.named) { var nt = null; $("#lnm", ov).oninput = function () { clearTimeout(nt); nt = setTimeout(auto, 600); }; }
     ov.onclick = function (e) {
-      if (e.target === ov) { close(ov); return; }
+      if (e.target === ov) { auto(); close(ov); return; }
       var k = e.target.closest("[data-k]");
-      if (k) { var it = items[+k.dataset.k]; it.d = !it.d; drawItems(); return; }
+      if (k) { var it = items[+k.dataset.k]; it.d = !it.d; drawItems(); auto(); return; }
       var en = e.target.closest("[data-e]");
-      if (en) { qtyEdit(items[+en.dataset.e], drawItems); return; }
+      if (en) { qtyEdit(items[+en.dataset.e], function () { drawItems(); auto(); }); return; }
       var xb = e.target.closest("[data-x]");
-      if (xb) { var y = items[+xb.dataset.x]; if (y.n) items.splice(+xb.dataset.x, 1); else y.x = !y.x; drawItems(); return; }
+      if (xb) { var y = items[+xb.dataset.x]; if (y.n) items.splice(+xb.dataset.x, 1); else y.x = !y.x; drawItems(); auto(); return; }
       var b = e.target.closest("[data-l]");
       if (!b) return;
       var a = b.dataset.l;
-      if (a === "c") close(ov);
+      if (a === "c") { auto(); close(ov); }
       else if (a === "add") addTyped();
       else if (a === "rcp") recipeView(cfg.recipes[+b.dataset.rci]);
-      else if (a === "lkc") chooseLink(function (l) { link = l; drawLink(); });
-      else if (a === "lkx") { link = null; drawLink(); }
+      else if (a === "lkc") chooseLink(function (l) { link = l; drawLink(); auto(); });
+      else if (a === "lkx") { link = null; drawLink(); auto(); }
       else if (a === "lko") { if (S.openLink) { commit(); close(ov); S.openLink(link); } }
       else if (a === "mic") S.listen(function (t) {
         if (!t) return;
@@ -1078,9 +1117,9 @@
         var m = /^\s*(\S+)\s+(.+)$/.exec(t);
         if (m && V_DEL.test(m[1])) splitItems(m[2]).forEach(function (q) { var i = findItem(items, qtyOf(q).t); if (i >= 0) items[i].x = true; });
         else addAll(splitItems(m && V_ADD.test(m[1]) ? m[2] : t));
-        drawItems();
+        drawItems(); auto();
       });
-      else if (a === "clr") { items.forEach(function (x) { if (x.d) x.x = true; }); drawItems(); }
+      else if (a === "clr") { items.forEach(function (x) { if (x.d) x.x = true; }); drawItems(); auto(); }
       else if (a === "share") {
         var txt = (cfg.named ? listTitle(name()) : cfg.title) + "\n" + clean().map(function (x) { return (x.d ? "☑ " : "☐ ") + x.t + (x.q ? " – " + x.q : ""); }).join("\n");
         if (S.share) S.share(txt); else if (navigator.share) navigator.share({ text: txt }).catch(function () { }); else window.open("https://wa.me/?text=" + encodeURIComponent(txt), "_blank");
@@ -1141,7 +1180,7 @@
       var rp = e.target.closest("[data-rp]");
       if (rp) { var rec = RECIPES_L()[+rp.dataset.rp]; if (rec) recipeSheet(rec); return; }
       var x = e.target.closest("[data-l]");
-      if (x) { var r = byId(x.dataset.l); if (r) { if (r.done) { r.done = false; save(r); } openList(r); } }
+      if (x) { var r = byId(x.dataset.l); if (r) { if (r.done) { r.done = false; save(r); } viewList(r); } }
     };
   }
 
@@ -1325,7 +1364,7 @@
     /** From a project / task / ticket screen: its lists, or a new one attached to it. */
     listFor: function (link) { listFor(link); },
     /** Open one reminder / list by id. */
-    openId: function (id) { var r = byId(id); if (r) { if (isList(r)) openList(r); else actions(r); } },
+    openId: function (id) { var r = byId(id); if (r) { if (isList(r)) viewList(r); else actions(r); } },
     /** A new reminder for a ticket / task (from its screen): {text, link, client, phone}. */
     newFor: function (pre) { edit(null, { text: pre.text || "", link: pre.link || null, client: pre.client ? { name: pre.client, phone: pre.phone || "" } : null }); },
     next: next,
