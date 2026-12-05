@@ -8,10 +8,14 @@ import android.os.IBinder;
 public class CarActionService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        try {
-            if (intent != null) Car.onReceive(getApplicationContext(), intent);
-        } catch (Throwable ignored) { }
-        stopSelf(startId);
+        // commands may read the location / the network: off the UI thread, then stop
+        final android.content.Context ac = getApplicationContext();
+        new Thread(() -> {
+            try {
+                if (intent != null) Car.onReceive(ac, intent);
+            } catch (Throwable ignored) { }
+            stopSelf(startId);
+        }).start();
         return START_NOT_STICKY;
     }
 
