@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0F1314">
+<link rel="icon" href="icon.svg">
+<title>On IT – שעון פיתוח</title>
+<style>
+  :root { --bg:#0F1314; --surface:#181E20; --surface2:#212A2C; --line:#2C3739; --text:#F3F7F6; --muted:#9AAAA8; --dim:#6E7F7D;
+          --mint:#3FDCA8; --mint2:#16332B; --blue:#5FA8FF; --orange:#FFC46B; --red:#FF7A7A; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font-family: -apple-system, "Segoe UI", Arial, sans-serif; font-size: 16px; }
+  main { max-width: 820px; margin: 0 auto; padding: 16px 14px 60px; }
+  h1 { font-size: 22px; margin: 4px 0 2px; } h2 { font-size: 16px; margin: 22px 0 8px; color: var(--muted); font-weight: 600; }
+  .sub { color: var(--muted); font-size: 13px; line-height: 1.6; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 14px; margin: 10px 0; }
+  .clock { text-align: center; padding: 20px 10px; }
+  .clock .lbl { color: var(--muted); font-size: 14px; font-weight: 600; }
+  .clock .big { font-size: clamp(40px, 12vw, 72px); font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: 1px; direction: ltr; margin: 6px 0; }
+  .clock .note { font-size: 13px; color: var(--muted); }
+  .live { color: var(--mint); } .pause { color: var(--text); }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--mint); margin-inline-end: 6px; animation: p 1.4s infinite; }
+  .dot.off { background: var(--dim); animation: none; }
+  @keyframes p { 50% { opacity: .25; } }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .tile { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
+  .tile .n { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .tile .t { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (max-width: 560px) { .two { grid-template-columns: 1fr; } }
+  .bars { display: flex; align-items: flex-end; gap: 4px; height: 150px; direction: ltr; padding-top: 8px; }
+  .bar { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; min-width: 0; }
+  .bar i { display: block; width: 100%; max-width: 34px; background: var(--mint); border-radius: 5px 5px 0 0; min-height: 2px; }
+  .bar.today i { background: var(--blue); }
+  .bar b { font-size: 11px; color: var(--text); font-weight: 600; margin-bottom: 3px; }
+  .bar span { font-size: 10px; color: var(--dim); margin-top: 4px; white-space: nowrap; }
+  .log div { display: flex; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .log div:last-child { border-bottom: 0; }
+  .log time { color: var(--dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .log p { margin: 0; direction: ltr; text-align: left; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .err { color: var(--orange); }
+  a { color: var(--mint); }
+</style>
+</head>
+<body>
+<main>
+  <h1>⏱️ שעון פיתוח – On IT</h1>
+  <div class="sub" id="head">טוען את היסטוריית השינויים מ-GitHub…</div>
+
+  <div class="card clock">
+    <div class="lbl" id="stateLbl"><span class="dot off" id="dot"></span>זמן פיתוח פעיל</div>
+    <div class="big" id="active">--:--:--</div>
+    <div class="note" id="stateNote"></div>
+  </div>
+
+  <div class="two">
+    <div class="card clock">
+      <div class="lbl">⏳ מאז השינוי הראשון</div>
+      <div class="big" style="font-size:clamp(26px,7vw,38px)" id="since">--</div>
+      <div class="note" id="sinceNote"></div>
+    </div>
+    <div class="card clock">
+      <div class="lbl">📅 היום</div>
+      <div class="big" style="font-size:clamp(26px,7vw,38px)" id="today">--:--</div>
+      <div class="note" id="todayNote"></div>
+    </div>
+  </div>
+
+  <h2>מדדים</h2>
+  <div class="grid" id="tiles"></div>
+
+  <h2>שעות פיתוח לפי יום</h2>
+  <div class="card"><div class="bars" id="byDay"></div></div>
+
+  <h2>באיזו שעה ביום עובדים</h2>
+  <div class="card"><div class="bars" id="byHour" style="height:110px"></div></div>
+
+  <h2>השינויים האחרונים</h2>
+  <div class="card log" id="log"></div>
+
+  <div class="sub" style="margin-top:16px">
+    <b>איך מחושב:</b> מכל שינוי שנשמר בקוד (commit) בענפים cloud ו-main. שינויים במרווח של עד 90 דקות זה מזה נחשבים לאותו סשן עבודה,
+    ולכל סשן נוספות 20 דקות לפני השינוי הראשון (הקריאה וההכנה). הזמן הוא זמן הפיתוח בפועל, ולא כולל את הזמן שלך בבדיקות ובניסוח הבקשות.
+    שורות הקוד – הערכה לפי גודל הקבצים. מתעדכן לבד מ-GitHub (פעם ב-10 דקות).
+  </div>
+</main>
+<script>
+const REPO = "rondorit/contacts", BRANCHES = ["cloud", "main"], GAP = 90 * 60e3, LEAD = 20 * 60e3, CACHE = "devclock_v1";
+const $ = (id) => document.getElementById(id);
+const pad = (n) => String(n).padStart(2, "0");
+const hms = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return Math.floor(s / 3600) + ":" + pad(Math.floor(s / 60) % 60) + ":" + pad(s % 60); };
+const hm = (ms) => { const m = Math.max(0, Math.round(ms / 60e3)); return Math.floor(m / 60) + ":" + pad(m % 60); };
+const ilDay = (t) => new Date(t).toLocaleDateString("en-CA", { timeZone: "Asia/Jerusalem" });
+const ilHour = (t) => +new Date(t).toLocaleString("en-US", { timeZone: "Asia/Jerusalem", hour: "2-digit", hour12: false }) % 24;
+const fmtTime = (t) => new Date(t).toLocaleString("he-IL", { timeZone: "Asia/Jerusalem", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+async function gh(path) {
+  const r = await fetch("https://api.github.com/repos/" + REPO + path, { headers: { Accept: "application/vnd.github+json" } });
+  if (!r.ok) throw new Error(r.status === 403 ? "GitHub הגביל את מספר הבקשות – נסה שוב בעוד כמה דקות" : "GitHub " + r.status);
+  return r.json();
+}
+
+async function load() {
+  try {
+    const c = JSON.parse(localStorage.getItem(CACHE) || "null");
+    if (c && Date.now() - c.at < 10 * 60e3) return c;
+  } catch (e) { /* no cache */ }
+  const seen = new Map();
+  for (const b of BRANCHES) {
+    for (let page = 1; page <= 10; page++) {
+      const a = await gh(`/commits?sha=${b}&per_page=100&page=${page}`);
+      for (const x of a) if (!seen.has(x.sha)) seen.set(x.sha, { t: Date.parse(x.commit.author.date), m: x.commit.message.split("\n")[0] });
+      if (a.length < 100) break;
+    }
+  }
+  let bytes = { java: 0, web: 0, files: 0 };
+  try {
+    const tr = await gh("/git/trees/cloud?recursive=1");
+    for (const f of tr.tree || []) {
+      if (f.type !== "blob") continue;
+      if (/\.java$/.test(f.path)) { bytes.java += f.size; bytes.files++; }
+      else if (/^(web|functions|cloud|desktop)\/.*\.(js|html|rules|css)$/.test(f.path) && !/node_modules/.test(f.path)) { bytes.web += f.size; bytes.files++; }
+    }
+  } catch (e) { /* size is optional */ }
+  let version = "";
+  try {
+    const g = await (await fetch(`https://raw.githubusercontent.com/${REPO}/cloud/ClientCallerID/app/build.gradle`)).text();
+    version = ((g.match(/versionName\s+'([^']+)'/) || [])[1] || "").replace(/-cloud-preview$/, "");
+  } catch (e) { /* none */ }
+  const data = { at: Date.now(), commits: [...seen.values()].sort((a, b) => a.t - b.t), bytes, version };
+  try { localStorage.setItem(CACHE, JSON.stringify(data)); } catch (e) { /* full */ }
+  return data;
+}
+
+let S = null;
+function stats(d) {
+  const ts = d.commits.map((x) => x.t);
+  const sessions = [];
+  let s = ts[0], p = ts[0];
+  for (const t of ts.slice(1)) { if (t - p > GAP) { sessions.push([s, p]); s = t; } p = t; }
+  sessions.push([s, p]);
+  const closed = sessions.slice(0, -1), last = sessions[sessions.length - 1];
+  const activeClosed = closed.reduce((a, [x, y]) => a + (y - x) + LEAD, 0);
+  const days = new Map(), hours = new Array(24).fill(0);
+  for (const [x, y] of sessions) { const k = ilDay(x); days.set(k, (days.get(k) || 0) + (y - x) + LEAD); }
+  for (const t of ts) hours[ilHour(t)]++;
+  const perDayCommits = new Map();
+  for (const t of ts) { const k = ilDay(t); perDayCommits.set(k, (perDayCommits.get(k) || 0) + 1); }
+  const versions = new Set();
+  for (const c of d.commits) { const m = c.m.match(/\((\d+\.\d+)[^)]*\)|\bv(\d+\.\d+)/); if (m) versions.add(m[1] || m[2]); }
+  return { ts, sessions, closed, last, activeClosed, days, hours, perDayCommits, versions };
+}
+
+function tile(n, t) { return `<div class="tile"><div class="n">${n}</div><div class="t">${t}</div></div>`; }
+
+function render(d) {
+  S = stats(d);
+  const first = S.ts[0], lastT = S.ts[S.ts.length - 1];
+  const totalActive = S.activeClosed + (S.last[1] - S.last[0]) + LEAD;
+  const workDays = S.days.size;
+  const lines = Math.round(d.bytes.java / 57 + d.bytes.web / 40);
+  $("head").textContent = `גרסה ${d.version || "?"} · עודכן ${fmtTime(d.at)} · ${d.commits.length} שינויים מ-${fmtTime(first)}`;
+  $("tiles").innerHTML =
+    tile(hm(totalActive), "שעות פיתוח פעיל (משוער)") +
+    tile(d.commits.length, "שינויים בקוד (commits)") +
+    tile(S.versions.size, "גרסאות ששוחררו") +
+    tile(workDays, "ימי עבודה") +
+    tile(S.sessions.length, "סשנים של עבודה") +
+    tile(hm(totalActive / Math.max(1, workDays)), "ממוצע שעות ביום עבודה") +
+    tile(hm(totalActive / Math.max(1, S.versions.size)), "זמן ממוצע לגרסה") +
+    (lines ? tile("כ-" + lines.toLocaleString("he-IL"), "שורות קוד (אנדרואיד, ווב, שרת)") : "") +
+    (d.bytes.files ? tile(d.bytes.files, "קבצי קוד") : "");
+  // per day
+  const keys = [], start = new Date(ilDay(first) + "T12:00:00"), end = new Date(ilDay(Date.now()) + "T12:00:00");
+  for (let t = start; t <= end; t = new Date(t.getTime() + 864e5)) keys.push(t.toISOString().slice(0, 10));
+  const max = Math.max(1, ...keys.map((k) => S.days.get(k) || 0)), today = ilDay(Date.now());
+  $("byDay").innerHTML = keys.map((k) => { const v = S.days.get(k) || 0;
+    return `<div class="bar${k === today ? " today" : ""}" title="${S.perDayCommits.get(k) || 0} שינויים"><b>${v ? (v / 36e5).toFixed(1) : ""}</b><i style="height:${v / max * 100}%"></i><span>${k.slice(8)}/${k.slice(5, 7)}</span></div>`; }).join("");
+  const hmax = Math.max(1, ...S.hours);
+  $("byHour").innerHTML = S.hours.map((v, h) => `<div class="bar" title="${v} שינויים"><i style="height:${v / hmax * 100}%"></i><span>${h % 3 === 0 ? h : ""}</span></div>`).join("");
+  $("log").innerHTML = d.commits.slice(-12).reverse().map((c) => `<div><time>${fmtTime(c.t)}</time><p>${c.m.replace(/[<&]/g, (x) => x === "<" ? "&lt;" : "&amp;")}</p></div>`).join("");
+  $("sinceNote").textContent = "התחלה: " + fmtTime(first);
+  tick();
+}
+
+function tick() {
+  if (!S) return;
+  const now = Date.now(), lastT = S.last[1];
+  const live = now - lastT <= GAP;
+  // while a session is open the clock runs; otherwise it shows the total
+  const running = S.activeClosed + LEAD + (live ? now - S.last[0] : S.last[1] - S.last[0]);
+  $("active").textContent = hms(running);
+  $("active").className = "big " + (live ? "live" : "pause");
+  $("dot").className = "dot" + (live ? "" : " off");
+  $("stateNote").textContent = live ? "🟢 עובדים עכשיו – שינוי אחרון לפני " + Math.round((now - lastT) / 60e3) + " דק'"
+    : "⏸️ בהפסקה – שינוי אחרון " + fmtTime(lastT);
+  const s = Math.floor((now - S.ts[0]) / 1000);
+  $("since").textContent = Math.floor(s / 86400) + " ימים " + pad(Math.floor(s / 3600) % 24) + ":" + pad(Math.floor(s / 60) % 60) + ":" + pad(s % 60);
+  const today = ilDay(now);
+  let t = 0;
+  for (const [x, y] of S.sessions) if (ilDay(x) === today) t += (y - x) + LEAD;
+  if (live && ilDay(S.last[0]) === today) t += now - lastT;
+  $("today").textContent = hm(t);
+  $("todayNote").textContent = (S.perDayCommits.get(today) || 0) + " שינויים היום";
+}
+
+async function run() {
+  try { render(await load()); }
+  catch (e) { $("head").innerHTML = `<span class="err">⚠️ ${e.message}</span>`; }
+}
+run();
+setInterval(tick, 1000);
+setInterval(run, 10 * 60e3 + 5e3);
+</script>
+</body>
+</html>
