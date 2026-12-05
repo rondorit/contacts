@@ -136,6 +136,12 @@ public class RouteActivity extends Activity {
         if (r.optLong("planned") > 0) sum.addView(Ui.text(this, T.t("\u05EA\u05D5\u05DB\u05E0\u05DF \u05D1-") + RouteDay.hm(r.optLong("planned")) + "  \u00B7  "
                 + ("google".equals(src) ? T.t("\u05D6\u05DE\u05E0\u05D9 \u05E0\u05E1\u05D9\u05E2\u05D4 \u05DC\u05E4\u05D9 \u05D4\u05EA\u05E0\u05D5\u05E2\u05D4 (Google)") : T.t("\u05D6\u05DE\u05E0\u05D9 \u05E0\u05E1\u05D9\u05E2\u05D4 \u05DE\u05E9\u05D5\u05E2\u05E8\u05D9\u05DD, \u05D1\u05DC\u05D9 \u05EA\u05E0\u05D5\u05E2\u05D4")), 11, Theme.TEXT_TERTIARY, false));
         page.addView(sum);
+        LinearLayout startRow = card(0);
+        String sname = r.optString("sname");
+        if (sname.isEmpty()) sname = r.optDouble("slat", 0) != 0 ? T.t("\u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D1\u05D6\u05DE\u05DF \u05D4\u05EA\u05DB\u05E0\u05D5\u05DF") : T.t("\u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D4\u05E0\u05D5\u05DB\u05D7\u05D9 (\u05D1\u05EA\u05DB\u05E0\u05D5\u05DF)");
+        startRow.addView(Ui.text(this, "\uD83D\uDEA9 " + T.t("\u05D9\u05E6\u05D9\u05D0\u05D4: ") + (r.optLong("startAt") > 0 ? RouteDay.hm(r.optLong("startAt")) : today() ? T.t("\u05E2\u05DB\u05E9\u05D9\u05D5") : "08:00") + "  \u00B7  " + sname + "   \u270F\uFE0F", 14, Theme.CALL_FG, true));
+        startRow.setOnClickListener(v -> editStart());
+        page.addView(startRow);
 
         LinearLayout acts = new LinearLayout(this);
         Button plan = Theme.primaryButton(this, "\uD83E\uDD16 " + T.t("\u05E1\u05D3\u05E8 \u05DC\u05E4\u05D9 \u05D4\u05EA\u05E0\u05D5\u05E2\u05D4"));
@@ -180,6 +186,120 @@ public class RouteActivity extends Activity {
             perm.setOnClickListener(v -> requestPermissions(new String[]{Manifest.permission.READ_CALENDAR}, 81));
             page.addView(perm);
         }
+    }
+
+    // ------------------------------------------------------------------ choosing a place (stop address / start point)
+
+    private static final int REQ_MAP = 82;
+    private Geo.PlaceCb mapCb;
+
+    /** \u2B50 a fixed place, \uD83D\uDCCD where I am now, \uD83D\uDDFA\uFE0F a point on the map. */
+    private void placeButtons(LinearLayout f, double lat, double lng, final Geo.PlaceCb cb) {
+        LinearLayout row = new LinearLayout(this);
+        smallBtn(row, "\u2B50 " + T.t("\u05DE\u05E7\u05D5\u05DD \u05E7\u05D1\u05D5\u05E2"), v -> MyPlaces.pick(this, cb));
+        smallBtn(row, "\uD83D\uDCCD " + T.t("\u05D0\u05D9\u05E4\u05D4 \u05E9\u05D0\u05E0\u05D9"), v -> here(cb));
+        smallBtn(row, "\uD83D\uDDFA\uFE0F " + T.t("\u05DE\u05E4\u05D4"), v -> map(lat, lng, cb));
+        f.addView(row);
+    }
+
+    private void smallBtn(LinearLayout row, String text, View.OnClickListener l) {
+        Button b = Theme.secondaryButton(this, text);
+        b.setSingleLine(true);
+        b.setTextSize(12);
+        b.setMinHeight(0);
+        b.setMinimumHeight(0);
+        b.setPadding(Ui.dp(this, 2), 0, Ui.dp(this, 2), 0);
+        b.setOnClickListener(l);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, Ui.dp(this, 40), 1f);
+        lp.setMargins(Ui.dp(this, 2), Ui.dp(this, 4), Ui.dp(this, 2), Ui.dp(this, 4));
+        row.addView(b, lp);
+    }
+
+    private void here(final Geo.PlaceCb cb) {
+        if (!Geo.fineGranted(this)) { requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION}, Geo.REQ_FINE); return; }
+        toast(T.t("\u05DE\u05D0\u05EA\u05E8 \u05DE\u05D9\u05E7\u05D5\u05DD\u2026"));
+        new Thread(() -> {
+            Location l = LeaveAlert.where(this);
+            final String a = l == null ? "" : reverse(l.getLatitude(), l.getLongitude());
+            runOnUiThread(() -> {
+                if (l == null) toast(T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0 \u05DE\u05D9\u05E7\u05D5\u05DD \u2013 \u05D5\u05D3\u05D0 \u05E9\u05D4-GPS \u05E4\u05D5\u05E2\u05DC"));
+                else cb.on(T.t("\u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05E9\u05DC\u05D9"), a, l.getLatitude(), l.getLongitude());
+            });
+        }).start();
+    }
+
+    private void map(double lat, double lng, Geo.PlaceCb cb) {
+        mapCb = cb;
+        try {
+            startActivityForResult(new Intent(this, PlacePickerActivity.class).putExtra("lat", lat).putExtra("lng", lng)
+                    .putExtra("client", T.t("\u05E0\u05E7\u05D5\u05D3\u05D4 \u05D1\u05DE\u05E1\u05DC\u05D5\u05DC")), REQ_MAP);
+        } catch (Exception e) { toast(String.valueOf(e.getMessage())); }
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != REQ_MAP) return;
+        final Geo.PlaceCb cb = mapCb;
+        mapCb = null;
+        if (res != RESULT_OK || data == null || cb == null) return;
+        final double la = data.getDoubleExtra("lat", 0), lo = data.getDoubleExtra("lng", 0);
+        if (la == 0 && lo == 0) return;
+        new Thread(() -> {
+            final String a = reverse(la, lo);
+            runOnUiThread(() -> cb.on(T.t("\u05E0\u05E7\u05D5\u05D3\u05D4 \u05D1\u05DE\u05E4\u05D4"), a, la, lo));
+        }).start();
+    }
+
+    /** "Street 5, City" for a point (the phone's geocoder), else the coordinates. */
+    private String reverse(double la, double lo) {
+        try {
+            java.util.List<android.location.Address> r0 = new android.location.Geocoder(this, new java.util.Locale("he", "IL")).getFromLocation(la, lo, 1);
+            if (r0 != null && !r0.isEmpty()) {
+                android.location.Address ad = r0.get(0);
+                String s0 = ad.getAddressLine(0);
+                if (s0 != null && !s0.isEmpty()) return s0.replace(", \u05D9\u05E9\u05E8\u05D0\u05DC", "").replace(", Israel", "");
+            }
+        } catch (Exception ignored) { }
+        return String.format(java.util.Locale.US, "%.5f,%.5f", la, lo);
+    }
+
+    /** Where and when the day starts: a time, and the current location / a fixed place / a point on the map. */
+    private void editStart() {
+        LinearLayout f = new LinearLayout(this);
+        f.setOrientation(LinearLayout.VERTICAL);
+        f.setPadding(Ui.dp(this, 18), Ui.dp(this, 6), Ui.dp(this, 18), 0);
+        final EditText time = field(f, T.t("\u05E9\u05E2\u05EA \u05D9\u05E6\u05D9\u05D0\u05D4 (\u05DC\u05DE\u05E9\u05DC 07:45; \u05E8\u05D9\u05E7 = \u05E2\u05DB\u05E9\u05D9\u05D5 / 08:00)"), r.optBoolean("tfixed") && r.optLong("startAt") > 0 ? RouteDay.hm(r.optLong("startAt")) : "",
+                InputType.TYPE_CLASS_DATETIME | InputType.TYPE_DATETIME_VARIATION_TIME);
+        f.addView(Ui.text(this, T.t("\u05E0\u05E7\u05D5\u05D3\u05EA \u05D9\u05E6\u05D9\u05D0\u05D4"), 12, Theme.TEXT_SECONDARY, false));
+        final TextView where = Ui.text(this, r.optBoolean("sfixed") ? r.optString("sname") : T.t("\u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D4\u05E0\u05D5\u05DB\u05D7\u05D9 \u05D1\u05D6\u05DE\u05DF \u05D4\u05EA\u05DB\u05E0\u05D5\u05DF"), 15, Theme.TEXT_PRIMARY, true);
+        f.addView(where);
+        final Object[] chosen = {null};   // {name, lat, lng}, or "now"
+        placeButtons(f, r.optDouble("slat", 0), r.optDouble("slng", 0), (name, address, la, lo) -> {
+            String n = name == null || name.isEmpty() ? address : name + (address == null || address.isEmpty() || address.equals(name) ? "" : " \u00B7 " + address);
+            chosen[0] = new Object[]{n, la, lo};
+            where.setText(n);
+        });
+        Button now = Theme.secondaryButton(this, "\uD83D\uDD04 " + T.t("\u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D4\u05E0\u05D5\u05DB\u05D7\u05D9 \u05D1\u05D6\u05DE\u05DF \u05D4\u05EA\u05DB\u05E0\u05D5\u05DF (\u05D1\u05E8\u05D9\u05E8\u05EA \u05DE\u05D7\u05D3\u05DC)"));
+        now.setOnClickListener(v -> { chosen[0] = "now"; where.setText(T.t("\u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D4\u05E0\u05D5\u05DB\u05D7\u05D9 \u05D1\u05D6\u05DE\u05DF \u05D4\u05EA\u05DB\u05E0\u05D5\u05DF")); });
+        f.addView(now);
+        new AlertDialog.Builder(this).setTitle("\uD83D\uDEA9 " + T.t("\u05D9\u05E6\u05D9\u05D0\u05D4")).setView(f)
+                .setPositiveButton(T.t("\u05E9\u05DE\u05D5\u05E8"), (d, w) -> {
+                    try {
+                        long t = time(time.getText().toString().trim());
+                        r.put("tfixed", t > 0);
+                        if (t > 0) r.put("startAt", t);
+                        if ("now".equals(chosen[0])) r.put("sfixed", false).put("sname", "");
+                        else if (chosen[0] instanceof Object[]) {
+                            Object[] o = (Object[]) chosen[0];
+                            r.put("sfixed", true).put("sname", o[0]).put("slat", o[1]).put("slng", o[2]);
+                        }
+                        r.remove("planned");
+                    } catch (Exception ignored) { }
+                    save();
+                    toast(T.t("\u05DC\u05D7\u05E5 \"\u05E1\u05D3\u05E8 \u05DC\u05E4\u05D9 \u05D4\u05EA\u05E0\u05D5\u05E2\u05D4\" \u05DB\u05D3\u05D9 \u05DC\u05EA\u05DB\u05E0\u05DF \u05DE\u05D7\u05D3\u05E9 \u05DE\u05E0\u05E7\u05D5\u05D3\u05EA \u05D4\u05D9\u05E6\u05D9\u05D0\u05D4"));
+                })
+                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
     }
 
     @Override
@@ -423,6 +543,9 @@ public class RouteActivity extends Activity {
         // the times: each on its own line, with room between them
         if (done) info(c, "\u2705 " + T.t("\u05D1\u05D5\u05E6\u05E2"), Theme.MINT);
         else if (here) info(c, "\uD83D\uDCCD " + T.t("\u05D0\u05E6\u05DC \u05D4\u05DC\u05E7\u05D5\u05D7 \u05DE-") + RouteDay.hm(x.optLong("here")), Theme.MINT);
+        else if (x.optBoolean("unknown")) info(c, "\uD83D\uDE97 " + T.t("\u05D6\u05DE\u05DF \u05E0\u05E1\u05D9\u05E2\u05D4 \u05DC\u05D0 \u05D9\u05D3\u05D5\u05E2 \u2013 \u05D7\u05E1\u05E8 \u05DE\u05D9\u05E7\u05D5\u05DD (\u05DB\u05D0\u05DF \u05D0\u05D5 \u05D1\u05E0\u05E7\u05D5\u05D3\u05EA \u05D4\u05D9\u05E6\u05D9\u05D0\u05D4)"), Theme.WARNING);
+        else if (x.optLong("fix") > 0 && x.optLong("arr") < x.optLong("fix"))
+            info(c, "\uD83D\uDE97 " + T.t("\u05E0\u05E1\u05D9\u05E2\u05D4 ") + x.optLong("drive") + T.t(" \u05D3\u05E7'") + "     \u2192     " + T.t("\u05E6\u05D0 \u05E2\u05D3 ") + RouteDay.hm(x.optLong("fix") - x.optLong("drive") * 60_000L - 5 * 60_000L), Theme.TEXT_PRIMARY);
         else info(c, "\uD83D\uDE97 " + T.t("\u05E0\u05E1\u05D9\u05E2\u05D4 ") + x.optLong("drive") + T.t(" \u05D3\u05E7'") + "     \u2192     " + T.t("\u05D4\u05D2\u05E2\u05D4 ") + RouteDay.hm(x.optLong("arr")), Theme.TEXT_PRIMARY);
         if (x.optLong("fix") > 0) info(c, "\uD83D\uDD52 " + T.t("\u05E9\u05E2\u05D4 \u05E9\u05E0\u05E7\u05D1\u05E2\u05D4: ") + RouteDay.hm(x.optLong("fix")), Theme.TEXT_SECONDARY);
         else if (x.optLong("promised") > 0) info(c, "\uD83D\uDCF2 " + T.t("\u05E0\u05DE\u05E1\u05E8 \u05DC\u05DC\u05E7\u05D5\u05D7: ") + RouteDay.hm(x.optLong("promised")), Theme.TEXT_SECONDARY);
@@ -533,9 +656,10 @@ public class RouteActivity extends Activity {
             Location me = LeaveAlert.where(this);
             int missing = RouteDay.locate(this, r);
             try {
-                if (me != null) r.put("slat", me.getLatitude()).put("slng", me.getLongitude());
+                if (me != null && !r.optBoolean("sfixed")) r.put("slat", me.getLatitude()).put("slng", me.getLongitude());
                 long start = today() ? System.currentTimeMillis() : RouteDay.dayStart(day) + 8 * 3600_000L;
-                if (!today() && r.optLong("startAt") > RouteDay.dayStart(day)) start = r.optLong("startAt");
+                if (r.optBoolean("tfixed") && r.optLong("startAt") > RouteDay.dayStart(day)) start = today() ? Math.max(System.currentTimeMillis(), r.optLong("startAt")) : r.optLong("startAt");
+                else if (!today() && r.optLong("startAt") > RouteDay.dayStart(day)) start = r.optLong("startAt");
                 r.put("startAt", start);
             } catch (Exception ignored) { }
             String err = me == null && r.optDouble("slat", 0) == 0 ? "no_location" : RouteDay.plan(this, r);
@@ -685,6 +809,15 @@ public class RouteActivity extends Activity {
         final EditText title = field(f, T.t("\u05DE\u05D4 / \u05E9\u05DD"), x.optString("client").isEmpty() ? x.optString("title") : x.optString("client"), InputType.TYPE_CLASS_TEXT);
         final EditText phone = field(f, T.t("\u05D8\u05DC\u05E4\u05D5\u05DF (\u05DC\u05D4\u05D5\u05D3\u05E2\u05D5\u05EA)"), x.optString("phone"), InputType.TYPE_CLASS_PHONE);
         final EditText addr = field(f, T.t("\u05DB\u05EA\u05D5\u05D1\u05EA"), x.optString("addr"), InputType.TYPE_CLASS_TEXT);
+        final double[] picked = {0, 0};
+        final String[] pickedText = {null};
+        placeButtons(f, x.optDouble("lat", 0), x.optDouble("lng", 0), (name, address, la, lo) -> {
+            String t = address == null || address.isEmpty() ? name : (name == null || name.isEmpty() || address.contains(name) ? address : name + ", " + address);
+            addr.setText(t);
+            picked[0] = la;
+            picked[1] = lo;
+            pickedText[0] = t;
+        });
         final EditText dur = field(f, T.t("\u05D6\u05DE\u05DF \u05D0\u05E6\u05DC \u05D4\u05DC\u05E7\u05D5\u05D7 (\u05D3\u05E7')"), String.valueOf(x.optInt("dur", RouteDay.DEFAULT_DUR)), InputType.TYPE_CLASS_NUMBER);
         final EditText fix = field(f, T.t("\u05E9\u05E2\u05D4 \u05E7\u05D1\u05D5\u05E2\u05D4 (\u05DC\u05DE\u05E9\u05DC 10:30, \u05E8\u05D9\u05E7 = \u05D2\u05DE\u05D9\u05E9)"), x.optLong("fix") > 0 ? RouteDay.hm(x.optLong("fix")) : "", InputType.TYPE_CLASS_DATETIME | InputType.TYPE_DATETIME_VARIATION_TIME);
         AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle(isNew ? "\uD83D\uDCCD " + T.t("\u05EA\u05D7\u05E0\u05D4 \u05D7\u05D3\u05E9\u05D4") : "\u270F\uFE0F " + T.t("\u05E2\u05E8\u05D9\u05DB\u05EA \u05EA\u05D7\u05E0\u05D4")).setView(f)
@@ -694,7 +827,9 @@ public class RouteActivity extends Activity {
                         if (x.optString("client").isEmpty()) x.put("title", nm); else x.put("client", nm);
                         x.put("phone", phone.getText().toString().trim());
                         String a = addr.getText().toString().trim();
-                        if (!a.equals(x.optString("addr"))) x.put("addr", a).put("lat", 0).put("lng", 0).remove("mi");
+                        if (pickedText[0] != null && pickedText[0].equals(a) && (picked[0] != 0 || picked[1] != 0))
+                            x.put("addr", a).put("lat", picked[0]).put("lng", picked[1]).remove("mi");
+                        else if (!a.equals(x.optString("addr"))) x.put("addr", a).put("lat", 0).put("lng", 0).remove("mi");
                         x.put("dur", Math.max(0, (int) QuoteActivity.parse(dur.getText().toString(), RouteDay.DEFAULT_DUR)));
                         long fx = time(fix.getText().toString().trim());
                         x.put("fix", fx);

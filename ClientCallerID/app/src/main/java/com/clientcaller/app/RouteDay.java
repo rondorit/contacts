@@ -407,6 +407,8 @@ final class RouteDay {
             else if (mx != null && mi > 0 && prevMi >= 0 && prevMi < mx.length() && mx.optJSONArray(prevMi) != null)
                 drive = Math.round(mx.optJSONArray(prevMi).optDouble(mi, 0) * r.optDouble("traffic", 1));
             else drive = crow(pl, pg, x.optDouble("lat", 0), x.optDouble("lng", 0));
+            boolean unknown = (pl == 0 && pg == 0) || (x.optDouble("lat", 0) == 0 && x.optDouble("lng", 0) == 0);
+            try { x.put("unknown", unknown && !x.has("leg")); } catch (Exception ignored) { }
             if (x.optBoolean("done") && x.optLong("here") > 0) t = Math.max(t, x.optLong("here"));
             long arr = t + drive * 1000;
             long fix = x.optLong("fix");
