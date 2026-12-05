@@ -44,6 +44,7 @@
 <div id="toast"></div>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-functions.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut }
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, addDoc, collection, query, where, getDocs, onSnapshot, arrayUnion, arrayRemove }
@@ -114,13 +115,13 @@ function render() {
     $("app").innerHTML = `<div class="card">${aff.status === "rejected" ? "❌ הבקשה לא אושרה." : "⏳ הבקשה שלך להצטרף כשותף התקבלה וממתינה לאישור. אחרי האישור ייפתח כאן הקישור האישי שלך (רענן את הדף)."}</div>` + out;
     bindOut(); return;
   }
-  const tabs = plat ? [["affs", "🤝 שותפים"], ["leads", "🎯 לידים"], ["ideas", "💡 הצעות לשיפור"]] : [["mine", "🎯 הקישור והלידים שלי"], ["ideas", "💡 הצעות לשיפור"]];
+  const tabs = plat ? [["affs", "🤝 שותפים"], ["leads", "🎯 לידים"], ["ideas", "💡 הצעות לשיפור"], ["costs", "💰 עלויות ותמחור"]] : [["mine", "🎯 הקישור והלידים שלי"], ["ideas", "💡 הצעות לשיפור"]];
   const h = `<div class="tabs">${tabs.map(([k, t]) => `<button class="tab ${tab === k ? "on" : ""}" data-t="${k}">${t}</button>`).join("")}</div>`
-    + (tab === "affs" ? affsView() : tab === "ideas" ? ideasView() : leadsView()) + out;
+    + (tab === "affs" ? affsView() : tab === "ideas" ? ideasView() : tab === "costs" ? '<div id="costs"><div class="card">טוען עלויות…</div></div>' : leadsView()) + out;
   $("app").innerHTML = h;
   document.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { tab = b.dataset.t; render(); });
   bindOut();
-  if (tab === "affs") bindAffs(); else if (tab === "ideas") bindIdeas(); else bindLeads();
+  if (tab === "affs") bindAffs(); else if (tab === "ideas") bindIdeas(); else if (tab === "costs") costs(); else bindLeads();
 }
 function bindOut() { $("out").onclick = () => signOut(auth); }
 
@@ -235,6 +236,137 @@ function bindIdeas() {
   document.querySelectorAll("[data-id]").forEach(b => b.onclick = async () => {
     if (confirm("למחוק את ההצעה?")) await deleteDoc(doc(db, "ideas", b.dataset.id)).catch(e => toast("נכשל: " + e.code));
   });
+}
+
+
+// ---------------------------------------------------------------- operating costs and pricing (platform manager)
+// Variable costs are counted by the server for every paid API call (costs/{day}: Claude, Gemini transcripts, Google Maps),
+// per organisation; fixed costs are typed in here (costs/_config). Result: cost per day, per month and per customer.
+const DEF_FIXED = [
+  { name: "Google Cloud / Firebase – תשתית בסיס (מסד נתונים, שרת, אחסון)", amt: 5, cur: "ILS", per: "month" },
+  { name: "מנוי Claude לפיתוח ותחזוקת הקוד", amt: 0, cur: "USD", per: "month" },
+  { name: "דומיין ואתר (כרגע github.io – חינם)", amt: 0, cur: "ILS", per: "year" },
+  { name: "GitHub (בנייה ואחסון קוד – כרגע חינם)", amt: 0, cur: "USD", per: "month" },
+  { name: "רואה חשבון / ניהול עסק", amt: 0, cur: "ILS", per: "month" },
+  { name: "טלפון, אינטרנט ותקשורת (החלק של המוצר)", amt: 0, cur: "ILS", per: "month" },
+  { name: "סליקה – עמלה קבועה חודשית", amt: 0, cur: "ILS", per: "month" }
+];
+let cfg = null, cdays = 30;
+const nf = (v, d = 2) => (Math.round(v * Math.pow(10, d)) / Math.pow(10, d)).toLocaleString("he-IL", { minimumFractionDigits: d, maximumFractionDigits: d });
+async function costs() {
+  const box = $("costs");
+  try {
+    if (!cfg) {
+      const c = await getDoc(doc(db, "costs", "_config"));
+      cfg = Object.assign({ usdIls: 3.7, fixed: DEF_FIXED, supportHours: 1, hourRate: 150, margin: 60, feePct: 2, vat: 18 }, c.exists() ? c.data() : {});
+    }
+    const now = new Date(), days = [];
+    for (let i = cdays - 1; i >= 0; i--) days.push(new Date(now.getTime() - i * 864e5 + 2 * 36e5).toISOString().slice(0, 10));
+    const snaps = await Promise.all(days.map(d => getDoc(doc(db, "costs", d)).catch(() => null)));
+    const orgsQ = await getDocs(collection(db, "orgs"));
+    const orgs = {};
+    for (const o of orgsQ.docs) {
+      const d = o.data() || {};
+      if (d.migratedTo) continue;
+      let members = 0;
+      try { members = (await getDocs(collection(db, "orgs", o.id, "members"))).size; } catch (e) { }
+      orgs[o.id] = { id: o.id, name: d.name || o.id, members, usd: 0, n: 0, k: {} };
+    }
+    const daily = [], kinds = {};
+    let varUsd = 0, varN = 0, other = 0;
+    snaps.forEach((sn, i) => {
+      const d = sn && sn.exists() ? sn.data() : {};
+      const parts = [d, d.h || {}];
+      let du = 0;
+      for (const p of parts) {
+        du += p.usd || 0; varN += p.n || 0;
+        for (const [k, v] of Object.entries(p.k || {})) kinds[k] = (kinds[k] || 0) + v;
+        for (const [oid, ov] of Object.entries(p.o || {})) {
+          if (!orgs[oid]) { other += ov.usd || 0; continue; }
+          orgs[oid].usd += ov.usd || 0; orgs[oid].n += ov.n || 0;
+          for (const [k, v] of Object.entries(ov.k || {})) orgs[oid].k[k] = (orgs[oid].k[k] || 0) + v;
+        }
+      }
+      varUsd += du; daily.push({ day: days[i], usd: du });
+    });
+    const R = +cfg.usdIls || 3.7, toIls = (a, c) => c === "USD" ? a * R : a;
+    const fixedMonth = (cfg.fixed || []).reduce((t, f) => t + toIls(+f.amt || 0, f.cur) / (f.per === "year" ? 12 : 1), 0);
+    const list = Object.values(orgs), active = Math.max(1, list.length);
+    const varMonth = varUsd * R * 30 / cdays, otherMonth = other * R * 30 / cdays;
+    const supportMonth = (+cfg.supportHours || 0) * (+cfg.hourRate || 0);
+    const perDay = (fixedMonth + varMonth) / 30;
+    const row = o => {
+      const v = o.usd * R * 30 / cdays, fx = (fixedMonth + otherMonth) / active, tot = v + fx + supportMonth;
+      const price = tot / (1 - Math.min(0.9, (+cfg.margin || 0) / 100)) / (1 - (+cfg.feePct || 0) / 100);
+      return { v, fx, tot, price };
+    };
+    const avg = row({ usd: varUsd - other < 0 ? 0 : (varUsd - other) / active });
+    const max = Math.max(0.0001, ...daily.map(d => d.usd));
+    const KN = { transcribe: "🎙️ תמלול", meetsum: "📝 סיכום פגישה", projplan: "📐 הצעה מתיאור פרויקט", quote: "💰 בדיקת הצעת ספק", search: "🔍 חיפוש ספקים", venue: "📍 המלצת מקום",
+      meeting: "📅 פגישה מטקסט", remind: "🔔 תזכורת מטקסט", ticket: "🎫 סיווג קריאה", translate: "🌐 תרגום", recipe: "🍲 מתכון", places: "🗺️ Google Maps – מקומות", eta: "🚗 זמן נסיעה" };
+    let h = `<div class="tabs">${[[7, "7 ימים"], [30, "30 יום"], [90, "90 יום"]].map(([d, n]) => `<button class="tab ${cdays === d ? "on" : ""}" data-cd="${d}">${n}</button>`).join("")}</div>
+      <div class="stats" style="grid-template-columns:repeat(4,1fr)">
+        <div class="stat"><b>₪${nf(perDay)}</b>עלות ליום (הכול)</div>
+        <div class="stat"><b>₪${nf(fixedMonth + varMonth, 0)}</b>עלות לחודש (בלי זמן עבודה)</div>
+        <div class="stat"><b>${list.length}</b>לקוחות (ארגונים)</div>
+        <div class="stat"><b>₪${nf(avg.tot, 0)}</b>עלות ללקוח לחודש</div>
+      </div>
+      <div class="card"><b>📊 עלויות משתנות לפי יום (AI ו-Google Maps)</b><div class="sub">סה"כ בתקופה: $${nf(varUsd)} (₪${nf(varUsd * R)}) · ${varN} בקשות · ממוצע ליום ₪${nf(varUsd * R / cdays)}</div>
+        <div style="display:flex;align-items:flex-end;gap:2px;height:120px;margin-top:10px;direction:ltr">${daily.map(d => `<div title="${d.day}: ₪${nf(d.usd * R)}" style="flex:1;background:var(--mint);opacity:${d.usd ? 1 : .25};height:${Math.max(2, d.usd / max * 100)}%;border-radius:3px 3px 0 0"></div>`).join("")}</div>
+        <div class="sub" style="display:flex;justify-content:space-between;direction:ltr"><span>${days[0]}</span><span>${days[days.length - 1]}</span></div></div>
+      <div class="card"><b>🧩 לפי סוג פעולה</b>${Object.entries(kinds).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="row" style="justify-content:space-between;margin-top:4px"><span>${esc(KN[k] || k)}</span><b>₪${nf(v * R)}</b></div>`).join("") || '<div class="sub">עוד אין נתונים</div>'}</div>
+      <h2>👥 עלות לכל לקוח (לחודש)</h2>
+      <div class="card" style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13.5px">
+        <tr style="color:var(--muted);text-align:right"><th>לקוח</th><th>משתמשים</th><th>בקשות</th><th>AI/חודש</th><th>חלק בקבועות</th><th>תמיכה</th><th>סה"כ</th><th>מחיר מומלץ</th></tr>
+        ${list.map(o => { const r = row(o); return `<tr style="border-top:1px solid var(--line)"><td>${esc(o.name)}</td><td>${o.members}</td><td>${o.n}</td><td>₪${nf(r.v)}</td><td>₪${nf(r.fx)}</td><td>₪${nf(supportMonth, 0)}</td><td><b>₪${nf(r.tot)}</b></td><td><b style="color:var(--mint)">₪${nf(r.price, 0)}</b></td></tr>`; }).join("")}
+        <tr style="border-top:2px solid var(--line)"><td><b>לקוח ממוצע</b></td><td></td><td></td><td>₪${nf(avg.v)}</td><td>₪${nf(avg.fx)}</td><td>₪${nf(supportMonth, 0)}</td><td><b>₪${nf(avg.tot)}</b></td><td><b style="color:var(--mint)">₪${nf(avg.price, 0)}</b></td></tr>
+      </table><div class="sub" style="margin-top:6px">AI לחודש = מה שהלקוח צרך בתקופה, מנורמל ל-30 יום. "חלק בקבועות" = העלויות הקבועות (ופעולות שרת שלא שייכות ללקוח מסוים) חלקי מספר הלקוחות. מחיר מומלץ = עלות ÷ (1 − רווח) ÷ (1 − עמלת סליקה), לפני מע"מ (${esc(cfg.vat)}%: ₪${nf(avg.price * (1 + (+cfg.vat || 0) / 100), 0)} כולל מע"מ ללקוח הממוצע).</div></div>
+      <h2>⚙️ הנחות התמחור</h2>
+      <div class="card"><div class="row">
+        <label style="flex:1">שער דולר<input id="c_r" type="number" step="0.01" value="${esc(cfg.usdIls)}"></label>
+        <label style="flex:1">שעות תמיכה ללקוח בחודש<input id="c_sh" type="number" step="0.25" value="${esc(cfg.supportHours)}"></label>
+        <label style="flex:1">ערך שעת עבודה (₪)<input id="c_hr" type="number" value="${esc(cfg.hourRate)}"></label></div><div class="row">
+        <label style="flex:1">רווח רצוי (%)<input id="c_m" type="number" value="${esc(cfg.margin)}"></label>
+        <label style="flex:1">עמלת סליקה (%)<input id="c_fee" type="number" step="0.1" value="${esc(cfg.feePct)}"></label>
+        <label style="flex:1">מע"מ (%)<input id="c_vat" type="number" value="${esc(cfg.vat)}"></label></div></div>
+      <h2>🏷️ עלויות קבועות</h2>
+      <div class="card" id="fx">${(cfg.fixed || []).map((f, i) => `<div class="row" style="flex-wrap:nowrap">
+        <input data-fn="${i}" value="${esc(f.name)}" style="flex:3"><input data-fa="${i}" type="number" step="0.01" value="${esc(f.amt)}" style="flex:1;min-width:70px">
+        <select data-fc="${i}" style="width:auto"><option ${f.cur === "ILS" ? "selected" : ""}>ILS</option><option ${f.cur === "USD" ? "selected" : ""}>USD</option></select>
+        <select data-fp="${i}" style="width:auto"><option value="month" ${f.per !== "year" ? "selected" : ""}>לחודש</option><option value="year" ${f.per === "year" ? "selected" : ""}>לשנה</option></select>
+        <button class="btn small ghost" data-fd="${i}">🗑️</button></div>`).join("")}
+        <div class="row"><button class="btn small ghost" id="c_add">➕ עלות קבועה</button><button class="btn small" id="c_save">💾 שמור וחשב</button></div>
+        <div class="sub">סה"כ קבועות: ₪${nf(fixedMonth)} לחודש · ₪${nf(fixedMonth / 30)} ליום</div></div>
+      <div class="card"><b>🔎 התאמה מול החשבונות בפועל</b><div class="sub">המספרים כאן הם הערכה לפי מחירון. החשבון האמיתי: <a href="https://platform.claude.com/spending/cost" target="_blank" rel="noopener">Claude – עלויות</a> · <a href="https://console.cloud.google.com/billing/0174A7-89E08F-D521B8?project=bekis-e82cd" target="_blank" rel="noopener">Google Cloud – חיוב</a>.
+        המעקב החי התחיל היום; הנתונים מלפני כן – מבקשות AI שתועדה להן עלות (חיפוש ספקים, תמלול, הצעות מחיר) – בכפתור:</div>
+        <div class="row"><button class="btn small ghost" id="c_hist">⏮️ חשב היסטוריה</button><button class="btn small ghost" id="c_csv">⬇️ CSV</button></div></div>`;
+    box.innerHTML = h;
+    box.querySelectorAll("[data-cd]").forEach(b => b.onclick = () => { cdays = +b.dataset.cd; costs(); });
+    const read = () => {
+      cfg.usdIls = +$("c_r").value || 3.7; cfg.supportHours = +$("c_sh").value || 0; cfg.hourRate = +$("c_hr").value || 0;
+      cfg.margin = +$("c_m").value || 0; cfg.feePct = +$("c_fee").value || 0; cfg.vat = +$("c_vat").value || 0;
+      cfg.fixed = (cfg.fixed || []).map((f, i) => ({ name: box.querySelector(`[data-fn="${i}"]`).value.trim(), amt: +box.querySelector(`[data-fa="${i}"]`).value || 0,
+        cur: box.querySelector(`[data-fc="${i}"]`).value, per: box.querySelector(`[data-fp="${i}"]`).value }));
+    };
+    $("c_save").onclick = async () => { read(); try { await setDoc(doc(db, "costs", "_config"), cfg); toast("נשמר"); } catch (e) { toast("נכשל: " + e.code); } costs(); };
+    $("c_add").onclick = () => { read(); cfg.fixed.push({ name: "", amt: 0, cur: "ILS", per: "month" }); costs(); };
+    box.querySelectorAll("[data-fd]").forEach(b => b.onclick = () => { read(); cfg.fixed.splice(+b.dataset.fd, 1); costs(); });
+    $("c_hist").onclick = async () => {
+      $("c_hist").disabled = true; $("c_hist").textContent = "מחשב…";
+      try { const r = await httpsCallable(getFunctions(app, "europe-west1"), "costBackfill")({}); toast(`נוספו ${r.data.requests} בקשות מ-${r.data.days} ימים`); costs(); }
+      catch (e) { toast("נכשל: " + (e.code || e.message)); $("c_hist").disabled = false; $("c_hist").textContent = "⏮️ חשב היסטוריה"; }
+    };
+    $("c_csv").onclick = () => {
+      const lines = [["day", "variable_usd", "variable_ils"].join(",")].concat(daily.map(d => [d.day, d.usd.toFixed(4), (d.usd * R).toFixed(2)].join(",")));
+      lines.push("", ["customer", "members", "requests", "ai_month_ils", "fixed_share_ils", "support_ils", "total_month_ils", "price_ils"].join(","));
+      list.forEach(o => { const r = row(o); lines.push([`"${o.name.replace(/"/g, "'")}"`, o.members, o.n, r.v.toFixed(2), r.fx.toFixed(2), supportMonth.toFixed(2), r.tot.toFixed(2), r.price.toFixed(0)].join(",")); });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob(["﻿" + lines.join("\n")], { type: "text/csv;charset=utf-8" }));
+      a.download = "onit-costs-" + days[days.length - 1] + ".csv"; a.click();
+    };
+  } catch (e) {
+    box.innerHTML = `<div class="card">לא נטען: ${esc(e.code || e.message)}</div>`;
+  }
 }
 
 // ---------------------------------------------------------------- partners (platform manager)
