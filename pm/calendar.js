@@ -119,6 +119,7 @@
     root.appendChild(box);
     var h = '<div class="pm-bar"><h2>📅 ' + tr("יומן פגישות") + "</h2>" + (S.back ? '<button class="pm-btn" data-a="back">' + tr("חזרה") + "</button>" : "")
       + (S.listen ? '<button class="pm-btn" data-a="mic" title="' + tr("פגישה מהירה בקול") + '">🎤</button>' : "")
+      + '<button class="pm-btn" data-a="paste" title="' + tr("פגישה מטקסט שהועתק מוואטסאפ") + '">📋</button>'
       + '<button class="pm-btn pri" data-a="new">＋ ' + tr("פגישה") + "</button></div>"
       + '<div class="pm-seg">' + [["agenda", "📋 " + tr("קרובות")], ["month", "🗓️ " + tr("חודש")]].map(function (v) {
         return '<button data-v="' + v[0] + '" class="' + (view === v[0] ? "on" : "") + '">' + v[1] + "</button>"; }).join("") + "</div>";
@@ -132,6 +133,7 @@
       if (t.dataset.v) { view = t.dataset.v; dayPick = null; draw(); }
       else if (t.dataset.a === "new") edit(null, dayPick);
       else if (t.dataset.a === "mic") voice();
+      else if (t.dataset.a === "paste") fromClipboard();
       else if (t.dataset.a === "back") S.back();
     };
   }
@@ -488,9 +490,14 @@
 
   // ------------------------------------------------------------------ quick meeting by voice (+ AI)
   function voice() {
-    S.listen(function (text) {
-      if (!text) return;
-      var ov = sheet("<h3>🎤 " + tr("פגישה מהירה") + '</h3><div class="pm-sub" style="font-size:15px">«' + esc(text) + '»</div><div class="pm-sub" id="vst" style="margin-top:10px">🤖 ' + tr("מנתח…") + "</div>"
+    S.listen(function (text) { if (text) fromText(text, false); });
+  }
+
+  /** A meeting from free text – spoken, or pasted / shared from WhatsApp (pasted: the text is kept in the notes). */
+  function fromText(text, pasted) {
+    {
+      var shown = text.length > 400 ? text.slice(0, 400) + "…" : text;
+      var ov = sheet("<h3>" + (pasted ? "📋 " + tr("פגישה מהטקסט") : "🎤 " + tr("פגישה מהירה")) + '</h3><div class="pm-sub" style="font-size:15px;white-space:pre-wrap;max-height:30vh;overflow:auto">«' + esc(shown) + '»</div><div class="pm-sub" id="vst" style="margin-top:10px">🤖 ' + tr("מנתח…") + "</div>"
         + '<div class="pm-acts"><button class="pm-btn" data-now="1">⚡ ' + tr("המשך בלי AI") + '</button><button class="pm-btn" data-c="1">' + tr("ביטול") + "</button></div>");
       var done = false, timer = null;
       var items = [];
@@ -505,11 +512,14 @@
         done = true;
         if (timer) clearTimeout(timer);
         if (said && !pre.lat) { pre.place = said.place.name.replace(/^\S+\s/, ""); pre.address = said.place.address || ""; pre.lat = said.place.lat; pre.lng = said.place.lng; }
+        if (pasted) pre.notes = (pre.notes ? pre.notes + "\n\n" : "") + "📋 " + tr("הטקסט המקורי:") + "\n" + text;
         close(ov); CAL.newMeeting(pre);
       };
       var local = function () {
-        var pre = { title: text };
-        if (S.when) { var w = S.when(text); if (w && w.when) { pre.start = w.when; pre.title = w.rest || text; } }
+        var first = pasted ? String(text).split("\n").filter(function (l) { return l.trim(); }).slice(-1)[0] || text : text;
+        first = first.replace(/^\[?\d{1,2}[./]\d{1,2}[./]\d{2,4},?\s*\d{1,2}:\d{2}(?::\d{2})?\]?\s*(?:-\s*)?[^:]{1,40}:\s*/, "").slice(0, 120);
+        var pre = { title: first };
+        if (S.when) { var w = S.when(first); if (w && w.when) { pre.start = w.when; pre.title = w.rest || first; } }
         else { var jw = jewish(text); if (jw) pre.start = jw.when; }
         var m = text.match(/(?:קריאה|ticket|#)\s*(?:מס(?:פר)?['׳.]?\s*)?#?(\d{1,6})/i);
         if (m) items.forEach(function (x) { if (x.kind === "ticket" && String(x.lid || "") === m[1]) pre.link = x; });
@@ -534,10 +544,11 @@
       // a Jewish holiday in the text: give the AI its exact date
       var hol = S.when ? (function () { var w = S.when(text); return w && w.holiday ? { label: w.holiday, iso: w.iso } : null; })() : jewish(text);
       var ask = hol ? text + "\n[" + hol.label + " = " + hol.iso + "]" : text;   // (not "said": that is the place found above)
+      if (ask.length > 980) ask = "…" + ask.slice(-979);   // a long chat: its latest messages (the server takes up to 1000 characters)
       S.aiMeeting({ text: ask, now: now, items: list, lang: S.lang || "he" }, function (r) {
         if (done) return;
         if (!r || r.error) { $("#vst", ov).textContent = tr("ה-AI לא זמין – מנתח בטלפון"); setTimeout(local, 400); return; }
-        var pre = { title: r.title || text, place: r.place || "", client: r.client || "", notes: r.notes || "" };
+        var pre = { title: r.title || String(text).slice(0, 120), place: r.place || "", client: r.client || "", notes: r.notes || "" };
         if (r.date) {
           var dt = String(r.date).split("-"), tm = String(r.time || "10:00").split(":");
           var st = new Date(+dt[0], +dt[1] - 1, +dt[2], +tm[0] || 0, +tm[1] || 0).getTime();
@@ -548,7 +559,57 @@
         if (!isNaN(li) && li >= 0 && items[li]) { pre.link = items[li]; if (!pre.client && items[li].client) pre.client = items[li].client; }
         finish(pre);
       });
-    });
+    }
+  }
+
+  /** Text from WhatsApp (pasted / shared): a new meeting, or added to the notes of an existing one. */
+  function pasteText(text) {
+    text = String(text || "").trim();
+    if (!text) return;
+    var now = Date.now();
+    var list = meetings.filter(function (m) { return m.end >= now - 14 * 864e5; }).sort(function (a, b) { return Math.abs(a.start - now) - Math.abs(b.start - now); }).slice(0, 25)
+      .sort(function (a, b) { return a.start - b.start; });
+    var ov = sheet("<h3>📋 " + tr("טקסט לפגישה") + '</h3><div class="pm-sub" style="white-space:pre-wrap;max-height:22vh;overflow:auto;font-size:14px">' + esc(text.length > 500 ? text.slice(0, 500) + "…" : text) + "</div>"
+      + '<div class="pm-acts" style="flex-wrap:wrap"><button class="pm-btn pri" data-new="1">📅 ' + tr("פגישה חדשה מהטקסט") + "</button></div>"
+      + "<label>" + tr("או הוסף להערות של פגישה קיימת:") + "</label>"
+      + (list.length ? list.map(function (m) {
+        return '<div class="pm-card" data-add="' + esc(m.id) + '" style="cursor:pointer"><b>' + esc(m.title || tr("פגישה")) + '</b><div class="pm-sub">' + dayLabel(m.start) + " · " + hm(m.start) + (m.client ? " · " + esc(m.client) : "") + "</div></div>";
+      }).join("") : '<div class="pm-sub">' + tr("אין פגישות קרובות") + "</div>")
+      + '<div class="pm-acts"><button class="pm-btn" data-c="1">' + tr("ביטול") + "</button></div>");
+    ov.onclick = function (e) {
+      if (e.target === ov || e.target.closest("[data-c]")) { close(ov); return; }
+      if (e.target.closest("[data-new]")) { close(ov); fromText(text, true); return; }
+      var a = e.target.closest("[data-add]");
+      if (a) { close(ov); addTo(byId(a.dataset.add), text); }
+    };
+  }
+  function addTo(m, text) {
+    if (!m) return;
+    var d = new Date(), stamp = pad(d.getDate()) + "/" + pad(d.getMonth() + 1) + " " + hm(d.getTime());
+    m.notes = (m.notes ? m.notes + "\n\n" : "") + "📋 " + stamp + " " + tr("מוואטסאפ:") + "\n" + text;
+    m.updated = Date.now();
+    S.save(JSON.parse(JSON.stringify(m)));
+    if (S.toast) S.toast(tr("נוסף לפגישה: ") + (m.title || ""));
+    show(m);
+  }
+  /** The clipboard (WhatsApp: long-press a message → copy) → pasteText. */
+  function fromClipboard() {
+    var go = function (t) { if (t && String(t).trim()) pasteText(t); else alertMsg(tr("הלוח ריק – העתק קודם הודעה מוואטסאפ (לחיצה ארוכה ← העתק)")); };
+    if (S.clip) { S.clip(go); return; }
+    if (navigator.clipboard && navigator.clipboard.readText) { navigator.clipboard.readText().then(go, function () { askPaste(); }); return; }
+    askPaste();
+  }
+  function askPaste() {
+    var ov = sheet("<h3>📋 " + tr("הדבק טקסט") + '</h3><textarea id="pt" rows="6" placeholder="' + tr("הדבק כאן את ההודעה מוואטסאפ") + '"></textarea>'
+      + '<div class="pm-acts"><button class="pm-btn pri" data-ok="1">' + tr("המשך") + '</button><button class="pm-btn" data-c="1">' + tr("ביטול") + "</button></div>");
+    ov.onclick = function (e) {
+      if (e.target === ov || e.target.closest("[data-c]")) { close(ov); return; }
+      if (e.target.closest("[data-ok]")) { var t = $("#pt", ov).value; close(ov); pasteText(t); }
+    };
+  }
+  function alertMsg(t) {
+    var ov = sheet('<div class="pm-sub" style="font-size:15px">' + esc(t) + '</div><div class="pm-acts"><button class="pm-btn" data-c="1">' + tr("סגור") + "</button></div>");
+    ov.onclick = function (e) { if (e.target === ov || e.target.closest("[data-c]")) close(ov); };
   }
 
   /** The open ticket / task whose title shares the most words with the text (at least two), else null. */
@@ -1140,6 +1201,9 @@
       }, 30);
     },
     voice: function () { if (S.listen) voice(); },
+    /** Text shared from WhatsApp: choose a new meeting or an existing one; fromText: straight to a new meeting. */
+    pasteText: function (t) { pasteText(t); },
+    fromText: function (t) { fromText(String(t || ""), true); },
     /** "I left": the arrival time to the participants (from the notification before the meeting). */
     /** Opens one meeting (from a ticket's / client's linked list). */
     open: function (id) { for (var i = 0; i < meetings.length; i++) if (meetings[i].id === id) { show(meetings[i]); return true; } return false; },
