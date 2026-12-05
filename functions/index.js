@@ -1237,3 +1237,41 @@ exports.costBackfill = onCall({ timeoutSeconds: 300, memory: "512MiB" }, async (
   await b.commit();
   return { days: Object.keys(days).length, requests: n };
 });
+
+// ---- The Google Cloud bill (Firebase, Maps, servers, storage) for the counters page: read from the billing export in
+// BigQuery (dataset "billing" in this project; Billing -> Billing export -> BigQuery). Every night, and on request.
+// Result: costs/_billing = {at, cur, month: {service: amount}, prev: {...}, total, prevTotal} or {err}.
+async function billingRead() {
+  const { GoogleAuth } = require("google-auth-library");
+  const cl = await new GoogleAuth({ scopes: ["https://www.googleapis.com/auth/bigquery"] }).getClient();
+  const P = process.env.GCLOUD_PROJECT || process.env.GOOGLE_CLOUD_PROJECT || admin.app().options.projectId;
+  const base = `https://bigquery.googleapis.com/bigquery/v2/projects/${P}`;
+  let tables;
+  try { tables = (await cl.request({ url: `${base}/datasets/billing/tables` })).data.tables || []; }
+  catch (e) { return db.doc("costs/_billing").set({ at: Date.now(), err: "no_dataset" }); }
+  const t = tables.map((x) => x.tableReference.tableId).find((x) => x.startsWith("gcp_billing_export_v1_"));
+  if (!t) return db.doc("costs/_billing").set({ at: Date.now(), err: "no_data_yet" });
+  const q = `SELECT invoice.month AS m, service.description AS s, currency AS c,
+      SUM(cost) + SUM(IFNULL((SELECT SUM(x.amount) FROM UNNEST(credits) x), 0)) AS v
+    FROM \`${P}.billing.${t}\`
+    WHERE invoice.month >= FORMAT_DATE('%Y%m', DATE_SUB(CURRENT_DATE('Asia/Jerusalem'), INTERVAL 1 MONTH))
+    GROUP BY m, s, c`;
+  const r = (await cl.request({ url: `${base}/queries`, method: "POST", data: { query: q, useLegacySql: false, timeoutMs: 60000 } })).data;
+  const cur = new Date(Date.now() + 2 * 3600000).toISOString().slice(0, 7).replace("-", "");
+  const out = { at: Date.now(), cur: "", month: {}, prev: {}, total: 0, prevTotal: 0 };
+  for (const row of r.rows || []) {
+    const [m, s, c, v] = row.f.map((x) => x.v);
+    const amt = Math.round(Number(v) * 100) / 100, key = String(s || "other").replace(/[.\/]/g, "_");
+    out.cur = c;
+    if (m === cur) { out.month[key] = (out.month[key] || 0) + amt; out.total += amt; } else { out.prev[key] = (out.prev[key] || 0) + amt; out.prevTotal += amt; }
+  }
+  out.total = Math.round(out.total * 100) / 100; out.prevTotal = Math.round(out.prevTotal * 100) / 100;
+  return db.doc("costs/_billing").set(out);
+}
+exports.billingNightly = onSchedule({ schedule: "15 4 * * *", timeZone: "Asia/Jerusalem" }, () => billingRead().catch((e) => db.doc("costs/_billing").set({ at: Date.now(), err: String(e.message || e).slice(0, 300) })));
+exports.billingNow = onCall({ timeoutSeconds: 120 }, async (req) => {
+  const own = await platformOwner();
+  if (!req.auth || req.auth.uid !== own) throw new HttpsError("permission-denied", "platform");
+  try { await billingRead(); } catch (e) { await db.doc("costs/_billing").set({ at: Date.now(), err: String(e.message || e).slice(0, 300) }); }
+  return (await db.doc("costs/_billing").get()).data();
+});

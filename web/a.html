@@ -309,6 +309,14 @@ async function counters() {
     const fixedMonth = fixed.reduce((t, f) => t + toIls(+f.amt || 0, f.cur) / (f.per === "year" ? 12 : 1), 0);
     const varMonth = usd * R * 30 / cntDays;
     h += "<h3>💰 עלויות שוטפות (לחודש)</h3>" + grid(tile("₪" + nf(fixedMonth + varMonth, 0), "סה״כ לחודש") + tile("₪" + nf(fixedMonth, 0), "קבועות", fixed.length + " סעיפים") + tile("₪" + nf(varMonth, 0), "לפי שימוש", `בפועל ב-${cntDays} ימים: ₪${nf(usd * R)}`));
+    let bill = null; try { const b = await getDoc(doc(db, "costs", "_billing")); bill = b.exists() ? b.data() : null; } catch (e) { }
+    const bsym = bill && bill.cur === "USD" ? "$" : "₪";
+    h += `<div class="card"><b>☁️ חשבון Google Cloud (Firebase, מפות, שרתים)</b>`
+      + (!bill ? `<div>עוד לא נבדק.</div>` : bill.err === "no_dataset" ? `<div>לא מחובר: צריך להפעיל ייצוא חיוב ל-BigQuery (מערך נתונים בשם billing).</div>`
+        : bill.err === "no_data_yet" ? `<div>⏳ הייצוא מחובר – הנתונים הראשונים מגיעים מ-Google תוך כ-24 שעות.</div>` : bill.err ? `<div>שגיאה: ${esc(bill.err)}</div>`
+        : `<div style="display:flex;justify-content:space-between"><span>החודש עד כה</span><b>${bsym}${nf(bill.total)}</b></div><div style="display:flex;justify-content:space-between;opacity:.8"><span>חודש קודם</span><span>${bsym}${nf(bill.prevTotal)}</span></div>`
+          + Object.entries(bill.month || {}).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div style="display:flex;justify-content:space-between;font-size:13px;opacity:.85"><span>· ${esc(k)}</span><span>${bsym}${nf(v)}</span></div>`).join(""))
+      + `<div class="row" style="margin-top:8px"><button class="btn small ghost" id="billNow">🔄 בדוק עכשיו</button><span style="font-size:12px;opacity:.7">${bill && bill.at ? "נבדק " + new Date(bill.at).toLocaleString("he-IL") : ""}</span></div></div>`;
     h += `<div class="card">${fixed.length ? fixed.map(f => `<div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(f.name)}</span><b>${f.cur === "USD" ? "$" : "₪"}${nf(+f.amt, 0)}${f.per === "year" ? " לשנה" : ""}</b></div>`).join("") : "אין עדיין עלויות קבועות."}<div style="margin-top:8px;font-size:12px;opacity:.75">עריכה בלשונית 💰 עלויות ותמחור</div></div>`;
     const kinds = [...new Set([...Object.keys(kN), ...Object.keys(kUsd)])].sort((a, b) => (kN[b] || 0) - (kN[a] || 0) || (kUsd[b] || 0) - (kUsd[a] || 0));
     h += `<h3>📨 פניות מתוך האפליקציה (${cntDays} ימים)</h3>` + grid(tile(reqN, "פניות שנספרו", "הספירה לפי סוג החלה ב-10.165"))
@@ -319,6 +327,7 @@ async function counters() {
   h = `<div class="row" style="margin-bottom:10px">${[7, 30, 90].map(n => `<button class="btn small ${n === cntDays ? "" : "ghost"}" data-cn="${n}">${n} ימים</button>`).join("")}</div>` + h;
   box.innerHTML = h;
   box.querySelectorAll("[data-cn]").forEach(b => b.onclick = () => { cntDays = +b.dataset.cn; counters(); });
+  const bn = $("billNow"); if (bn) bn.onclick = async () => { bn.disabled = true; bn.textContent = "⏳ בודק…"; try { await httpsCallable(getFunctions(app, "europe-west1"), "billingNow")({}); } catch (e) { toast("נכשל: " + (e.code || e.message)); } counters(); };
 }
 
 const DEF_FIXED = [
