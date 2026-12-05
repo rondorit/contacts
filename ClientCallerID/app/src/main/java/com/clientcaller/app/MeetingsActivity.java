@@ -64,7 +64,7 @@ public class MeetingsActivity extends Activity {
                 + "<script src=\"projects.js\"></script><script src=\"calendar.js\"></script><script>"
                 + "CAL.init({save:function(m){App.save(JSON.stringify(m))},remove:function(id){App.remove(id)},"
                 + "clients:function(){return JSON.parse(App.clients())},users:function(){return JSON.parse(App.users())},"
-                + "links:function(k){return JSON.parse(App.links(k))},openLink:function(l){App.openLink(JSON.stringify(l))},share:function(t){App.share(t)},openUrl:function(u){App.openUrl(u)},lang:App.lang(),"
+                + "links:function(k){return JSON.parse(App.links(k))},openLink:function(l){App.openLink(JSON.stringify(l))},share:function(t){App.share(t)},openUrl:function(u){App.openUrl(u)},openExt:function(j){App.openExt(j)},calendars:function(){App.calendars()},lang:App.lang(),"
                 + "overpass:function(q,cb){window.__ov=cb;App.overpass(q)},"
                 + "reverse:function(a,b,cb){window.__rv=cb;App.reverse(a,b)},pickGoogle:function(cb){window.__gp=cb;App.pickGoogle()},"
                 + "myPlaces:function(){return JSON.parse(App.myPlaces())},manageMyPlaces:function(cb){window.__mm=cb;App.manageMyPlaces()},"
