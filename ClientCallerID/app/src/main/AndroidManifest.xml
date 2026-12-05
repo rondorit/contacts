@@ -293,6 +293,9 @@
             android:exported="false" />
 
         <activity
+            android:name=".ClosedActivity"
+            android:exported="false" />
+        <activity
             android:name=".AppLock$Screen"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode"
             android:exported="false"

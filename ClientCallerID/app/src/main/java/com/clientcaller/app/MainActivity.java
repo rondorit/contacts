@@ -249,6 +249,10 @@ public class MainActivity extends Activity {
         quick.add(Ui.tile(this, "\uD83D\uDC64", T.t("\u05DC\u05E7\u05D5\u05D7 \u05D7\u05D3\u05E9"), "", 0, v -> startActivity(new Intent(this, ClientEditActivity.class))));
         if (Modules.on(this, Modules.QUOTES)) quick.add(Ui.tile(this, "\uD83D\uDCB0", T.t("\u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8"), "", 0, v -> startActivity(new Intent(this, QuotesActivity.class))));
         quick.add(Ui.tile(this, "\uD83D\uDCC5", T.t("\u05D4\u05D9\u05D5\u05DD \u05E9\u05DC\u05D9"), "", 0, v -> startActivity(new Intent(this, TodayActivity.class))));
+        if (Modules.on(this, Modules.TICKETS) || Modules.on(this, Modules.TASKS)) {
+            int closedN = ClosedActivity.count(this);
+            quick.add(Ui.tile(this, "\uD83C\uDFC1", T.t("\u05E0\u05E1\u05D2\u05E8\u05D5 \u05DC\u05D0\u05D7\u05E8\u05D5\u05E0\u05D4"), closedN == 0 ? "" : closedN + T.t(" \u05D1-7 \u05D9\u05DE\u05D9\u05DD"), 0, v -> startActivity(new Intent(this, ClosedActivity.class))));
+        }
         int openTasks = Tasks.openCount(this);
         if (Modules.on(this, Modules.TASKS)) quick.add(Ui.tile(this, "\u2705", T.t("\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA"), openTasks == 0 ? "" : openTasks + T.t(" \u05E4\u05EA\u05D5\u05D7\u05D5\u05EA"), 0, v -> startActivity(new Intent(this, TasksActivity.class))));
         if (Modules.on(this, Modules.PROJECTS)) quick.add(Ui.tile(this, "\uD83D\uDCD0", T.t("\u05E4\u05E8\u05D5\u05D9\u05E7\u05D8\u05D9\u05DD"), T.t("\u05D2\u05D0\u05E0\u05D8"), 0, v -> startActivity(new Intent(this, ProjectsActivity.class))));
