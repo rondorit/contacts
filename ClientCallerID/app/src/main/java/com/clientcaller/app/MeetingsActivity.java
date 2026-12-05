@@ -68,7 +68,7 @@ public class MeetingsActivity extends Activity {
                 + "overpass:function(q,cb){window.__ov=cb;App.overpass(q)},"
                 + "reverse:function(a,b,cb){window.__rv=cb;App.reverse(a,b)},pickGoogle:function(cb){window.__gp=cb;App.pickGoogle()},"
                 + "myPlaces:function(){return JSON.parse(App.myPlaces())},manageMyPlaces:function(cb){window.__mm=cb;App.manageMyPlaces()},"
-                + "listen:function(cb){window.__vo=cb;App.listen()},when:function(t){return JSON.parse(App.when(t))},"
+                + "listen:function(cb){window.__vo=cb;App.listen()},when:function(t){return JSON.parse(App.when(t))},clip:function(cb){cb(App.clip())},"
                 + (Sync.on() && Modules.on(this, Modules.AI) ? "aiMeeting:function(r,cb){window.__am=cb;App.aiMeeting(JSON.stringify(r))}," : "")
                 + "me:App.me(),meId:App.meId(),tr:function(s){return App.t(s)},back:function(){App.close()},"
                 + "locate:function(cb){window.__loc=cb;App.locate()},geocode:function(a,cb){window.__geo=cb;App.geocode(a)},"
@@ -81,6 +81,7 @@ public class MeetingsActivity extends Activity {
                 + "CAL.setMeetings(JSON.parse(App.all()));CAL.render(document.getElementById('m'));"
                 + (getIntent().hasExtra("pre") ? "CAL.newMeeting(" + getIntent().getStringExtra("pre") + ");" : "")
                 + (getIntent().getBooleanExtra("voice", false) ? "setTimeout(function(){CAL.voice()},300);" : "")
+                + (getIntent().hasExtra("pasteText") ? "setTimeout(function(){CAL.pasteText(" + JSONObject.quote(getIntent().getStringExtra("pasteText")) + ")},300);" : "")
                 + (getIntent().hasExtra("show") ? "setTimeout(function(){CAL.open(" + JSONObject.quote(getIntent().getStringExtra("show")) + ")},200);" : "")
                 + (getIntent().hasExtra("leave") ? "setTimeout(function(){CAL.leave(" + JSONObject.quote(getIntent().getStringExtra("leave")) + ")},300);" : "")
                 + "</script></body></html>";
@@ -398,6 +399,18 @@ public class MeetingsActivity extends Activity {
                     js("window.__vo&&__vo(null)");
                 }
             });
+        }
+
+        /** The clipboard's text (copied from WhatsApp: long-press a message, Copy). */
+        @JavascriptInterface public String clip() {
+            try {
+                android.content.ClipboardManager cm = getSystemService(android.content.ClipboardManager.class);
+                if (cm == null || !cm.hasPrimaryClip() || cm.getPrimaryClip().getItemCount() == 0) return "";
+                CharSequence t = cm.getPrimaryClip().getItemAt(0).coerceToText(MeetingsActivity.this);
+                return t == null ? "" : t.toString();
+            } catch (Exception e) {
+                return "";
+            }
         }
 
         @JavascriptInterface public String when(String text) {

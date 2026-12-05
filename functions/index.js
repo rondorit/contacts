@@ -375,9 +375,9 @@ async function googlePlaces(ref, d, org) {
 
 // A spoken note -> a calendar meeting (no web search): date, time, duration, place, client, linked ticket / task.
 async function aiMeeting(ref, d, key) {
-  const prompt = `Turn this spoken note into a calendar meeting for an IT services manager in Israel.
+  const prompt = `Turn this note into a calendar meeting for an IT services manager in Israel. The note is either spoken, or messages copied from a WhatsApp chat (lines like "[date, time] name: message") – then find the meeting the people agreed on (the latest agreed date / time / place wins; a message's own date is the "now" for relative words in it), and put the other useful details (who, what to bring, phone numbers, addresses) briefly in notes.
 Now (local time, Asia/Jerusalem): ${String(d.now || "").slice(0, 60)}
-Note: "${String(d.text || "").slice(0, 600)}"
+Note: "${String(d.text || "").slice(0, 4000)}"
 Open service tickets (T) and tasks (K) – index|kind|title|client:
 ${String(d.items || "").slice(0, 7000)}
 
@@ -398,7 +398,7 @@ Return only JSON in <json></json>: {"title":"","date":"YYYY-MM-DD","time":"HH:MM
   try { o = JSON.parse(m ? m[1] : "{}"); } catch (x) { o = {}; }
   const c = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
   const meeting = { title: c(o.title, 150), date: /^\d{4}-\d{2}-\d{2}$/.test(o.date) ? o.date : "", time: /^\d{1,2}:\d{2}$/.test(o.time) ? o.time : "",
-    duration: Math.min(Math.max(parseInt(o.duration, 10) || 60, 5), 720), place: c(o.place, 150), client: c(o.client, 120), notes: c(o.notes, 400),
+    duration: Math.min(Math.max(parseInt(o.duration, 10) || 60, 5), 720), place: c(o.place, 150), client: c(o.client, 120), notes: c(o.notes, 800),
     link: Number.isInteger(o.link) ? o.link : parseInt(o.link, 10) || -1 };
   return ref.update({ status: "done", meeting, doneAt: Date.now() });
 }

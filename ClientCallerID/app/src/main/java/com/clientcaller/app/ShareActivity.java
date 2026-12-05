@@ -245,6 +245,12 @@ public class ShareActivity extends Activity {
             finish();
         }), Ui.cardParams(this));
 
+        // A meeting: a new one from the text (AI finds the date, time and place), or the text added to an existing one.
+        if (Modules.on(this, Modules.CALENDAR)) box.addView(Ui.rowCard(this, "\uD83D\uDCC5  " + T.t("\u05E4\u05D2\u05D9\u05E9\u05D4 \u2013 \u05D7\u05D3\u05E9\u05D4 \u05D0\u05D5 \u05DC\u05E6\u05E8\u05E3 \u05DC\u05E7\u05D9\u05D9\u05DE\u05EA"), T.t("\u05E4\u05D2\u05D9\u05E9\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05DE\u05D4\u05D8\u05E7\u05E1\u05D8 (\u05D4-AI \u05DE\u05D5\u05E6\u05D0 \u05EA\u05D0\u05E8\u05D9\u05DA, \u05E9\u05E2\u05D4 \u05D5\u05DE\u05E7\u05D5\u05DD), \u05D0\u05D5 \u05D4\u05D5\u05E1\u05E4\u05D4 \u05DC\u05D4\u05E2\u05E8\u05D5\u05EA \u05E9\u05DC \u05E4\u05D2\u05D9\u05E9\u05D4 \u05E7\u05D9\u05D9\u05DE\u05EA"), "", 0, v -> {
+            startActivity(new Intent(this, MeetingsActivity.class).putExtra("pasteText", text));
+            finish();
+        }), Ui.cardParams(this));
+
         box.addView(Ui.rowCard(this, "\uD83D\uDCCC  " + T.t("\u05E6\u05D9\u05E8\u05D5\u05E3 \u05DC\u05DE\u05E9\u05D9\u05DE\u05D4 \u05E7\u05D9\u05D9\u05DE\u05EA"), T.t("\u05D4\u05D8\u05E7\u05E1\u05D8 \u05D9\u05EA\u05D5\u05D5\u05E1\u05E3 \u05DC\u05E4\u05E8\u05D8\u05D9 \u05D4\u05DE\u05E9\u05D9\u05DE\u05D4"), "", 0, v -> {
             final List<Tasks.Task> open = new java.util.ArrayList<>();
             for (Tasks.Task k : Tasks.all(this)) if (!k.isDone()) open.add(k);
