@@ -56,9 +56,11 @@ final class Ui {
     /** Square-ish tile: big icon, title, optional small status line. */
     static LinearLayout tile(Context c, String icon, String title, String sub, int subColor, View.OnClickListener l) {
         LinearLayout t = card(c);
-        t.setGravity(Gravity.CENTER_HORIZONTAL);
-        t.setMinimumHeight(dp(c, 104));
+        t.setGravity(Gravity.CENTER);
+        t.setMinimumHeight(dp(c, TILE_H));
+        TILES.add(t);
         TextView i = Theme.text(c, icon, 26, Theme.TEXT_PRIMARY, 0);
+        i.setSingleLine(true);
         i.setGravity(Gravity.CENTER);
         i.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
         t.addView(i);
@@ -66,12 +68,15 @@ final class Ui {
         ti.setGravity(Gravity.CENTER);
         ti.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
         ti.setPadding(0, dp(c, Theme.S1), 0, 0);
+        ti.setMaxLines(2);
+        ti.setEllipsize(android.text.TextUtils.TruncateAt.END);
         t.addView(ti);
         if (sub != null && !sub.isEmpty()) {
             TextView s = Theme.caption(c, sub, subColor == 0 ? Theme.TEXT_SECONDARY : subColor);
             s.setGravity(Gravity.CENTER);
             s.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
-            s.setMaxLines(2);
+            s.setMaxLines(1);
+            s.setEllipsize(android.text.TextUtils.TruncateAt.END);
             t.addView(s);
         }
         t.setClickable(true);
@@ -106,10 +111,11 @@ final class Ui {
             if (i % cols == 0) {
                 row = new LinearLayout(c);
                 row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setBaselineAligned(false);
                 parent.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             }
             // A partial last row must size its tiles to their content, otherwise they collapse to the spacer height.
-            int h = i < fullCells ? ViewGroup.LayoutParams.MATCH_PARENT : ViewGroup.LayoutParams.WRAP_CONTENT;
+            int h = TILES.contains(cells.get(i)) ? dp(c, TILE_H) : i < fullCells ? ViewGroup.LayoutParams.MATCH_PARENT : ViewGroup.LayoutParams.WRAP_CONTENT;
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, h, 1f);
             int m = dp(c, Theme.S1);
             lp.setMargins(m, m, m, m);
@@ -143,6 +149,64 @@ final class Ui {
         t.setOnClickListener(l);
         t.setForeground(Theme.pressable(c, null));
         return t;
+    }
+
+    /** Tiles (one height everywhere) and the rows already straightened. */
+    static final int TILE_H = 112;
+    private static final java.util.Set<View> TILES = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+    private static final java.util.Set<View> ROWS = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+
+    /**
+     * Straightens every row of buttons in the tree: no baseline alignment (a button whose text wraps would sink),
+     * the same height for all the buttons of a row, room between them. Runs again whenever the screen changes.
+     */
+    static void align(View v) {
+        if (v instanceof LinearLayout) {
+            LinearLayout l = (LinearLayout) v;
+            if (l.getOrientation() == LinearLayout.HORIZONTAL && !ROWS.contains(l)) {
+                int buttons = 0, n = l.getChildCount();
+                for (int i = 0; i < n; i++) {
+                    View ch = l.getChildAt(i);
+                    if ((ch instanceof android.widget.Button && !(ch instanceof android.widget.CompoundButton)) || TILES.contains(ch)) buttons++;
+                }
+                if (buttons >= 2) {
+                    ROWS.add(l);
+                    l.setBaselineAligned(false);
+                    for (int i = 0; i < n; i++) {
+                        View ch = l.getChildAt(i);
+                        if (!(ch instanceof android.widget.Button) || ch instanceof android.widget.CompoundButton) continue;
+                        android.widget.Button b = (android.widget.Button) ch;
+                        b.setGravity(Gravity.CENTER);
+                        if (b.getMaxLines() > 2) { b.setMaxLines(2); b.setEllipsize(android.text.TextUtils.TruncateAt.END); }
+                        ViewGroup.LayoutParams lp = b.getLayoutParams();
+                        if (lp instanceof LinearLayout.LayoutParams && lp.height == ViewGroup.LayoutParams.WRAP_CONTENT) {
+                            lp.height = ViewGroup.LayoutParams.MATCH_PARENT;
+                            LinearLayout.LayoutParams ll = (LinearLayout.LayoutParams) lp;
+                            int m = dp(b.getContext(), Theme.S1);
+                            if (ll.leftMargin == 0 && ll.rightMargin == 0 && ll.getMarginStart() == 0 && ll.getMarginEnd() == 0) ll.setMargins(m, m, m, m);
+                            b.setLayoutParams(lp);
+                        }
+                    }
+                }
+            }
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) align(g.getChildAt(i));
+        }
+    }
+
+    /** Keeps a screen straight: aligns now and after every change of its views (lists, rebuilt pages). */
+    private static final java.util.Set<View> KEPT = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+
+    static void keepAligned(final View root) {
+        align(root);
+        if (!KEPT.add(root)) return;   // one listener per screen
+        final Runnable run = () -> align(root);
+        root.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
+            root.removeCallbacks(run);
+            root.postDelayed(run, 40);
+        });
     }
 
     /** Applies the Deep Focus skin to every standard widget in the tree. */

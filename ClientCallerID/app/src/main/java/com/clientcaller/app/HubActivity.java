@@ -119,6 +119,7 @@ public class HubActivity extends Activity {
         sv.addView(list);
         root.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1f));
         setContentView(root);
+        Ui.keepAligned(getWindow().getDecorView());
 
         Intent i = getIntent();
         if (i.hasExtra("open_kind")) { try { startActivity(HubData.open(this, i.getStringExtra("open_kind"), i.getStringExtra("open_id"))); } catch (Exception ignored) { } }

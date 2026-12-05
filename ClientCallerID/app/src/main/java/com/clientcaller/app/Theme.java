@@ -218,6 +218,9 @@ final class Theme {
         b.setPadding(dp(c, S4), dp(c, S3), dp(c, S4), dp(c, S3));
         b.setStateListAnimator(null);
         b.setElevation(0);
+        b.setGravity(android.view.Gravity.CENTER);
+        b.setMaxLines(2);
+        b.setEllipsize(android.text.TextUtils.TruncateAt.END);
     }
 
     static Button primaryButton(Context c, String s) {

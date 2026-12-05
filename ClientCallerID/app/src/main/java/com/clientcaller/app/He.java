@@ -29,5 +29,6 @@ final class He {
             bar.setElevation(0);
         }
         Ui.polish(a.getWindow().getDecorView());
+        Ui.keepAligned(a.getWindow().getDecorView());
     }
 }
