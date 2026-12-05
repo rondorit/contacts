@@ -669,6 +669,7 @@ public class MainActivity extends Activity {
             final int crm = CallRec.mode(this);
             perms.add(Ui.tile(this, "\uD83C\uDF99\uFE0F", T.t("\u05EA\u05DE\u05DC\u05D5\u05DC \u05E9\u05D9\u05D7\u05D5\u05EA"), crm == 0 ? T.t("\u05DB\u05D1\u05D5\u05D9") : crm == 1 ? T.t("\u05E9\u05D9\u05D7\u05D5\u05EA \u05E2\u05DD \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA") : T.t("\u05DB\u05DC \u05D4\u05E9\u05D9\u05D7\u05D5\u05EA"),
                     crm == 0 ? info : ok, v -> callRecDialog()));
+            perms.add(Ui.tile(this, "\uD83D\uDCFC", T.t("\u05D4\u05E7\u05DC\u05D8\u05D5\u05EA \u05E9\u05D9\u05D7\u05D5\u05EA"), T.t("\u05EA\u05DE\u05DC\u05D5\u05DC \u05E8\u05D8\u05E8\u05D5\u05D0\u05E7\u05D8\u05D9\u05D1\u05D9 \u05D5\u05E9\u05D9\u05D5\u05DA"), 0, v -> startActivity(new Intent(this, CallRecsActivity.class))));
         }
         if (Build.VERSION.SDK_INT >= 29) {
             final boolean lockOn = AppLock.on(this);

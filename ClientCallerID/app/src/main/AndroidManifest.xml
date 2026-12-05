@@ -300,6 +300,9 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
         <activity
+            android:name=".CallRecsActivity"
+            android:exported="false" />
+        <activity
             android:name=".ClosedActivity"
             android:exported="false" />
         <activity

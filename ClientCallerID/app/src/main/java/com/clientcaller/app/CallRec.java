@@ -181,7 +181,8 @@ final class CallRec {
                 final Context c = getApplicationContext();
                 String err = null, id = "call" + date;
                 try {
-                    Uri u = findRecording(c, date);
+                    String us = in.getStringExtra("uri");
+                    Uri u = us != null ? Uri.parse(us) : findRecording(c, date);
                     if (u == null) throw new Exception(T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4 \u05D4\u05E7\u05DC\u05D8\u05D4 \u05E9\u05DC \u05D4\u05E9\u05D9\u05D7\u05D4 \u2013 \u05D1\u05D3\u05D5\u05E7 \u05E9\u05D4\u05E7\u05DC\u05D8\u05EA \u05D4\u05E9\u05D9\u05D7\u05D5\u05EA \u05E4\u05D5\u05E2\u05DC\u05EA \u05D1\u05D7\u05D9\u05D9\u05D2\u05DF \u05D5\u05E9\u05D9\u05E9 \u05DC-On IT \u05D4\u05E8\u05E9\u05D0\u05D4 \u05DC\u05E7\u05D5\u05D1\u05E6\u05D9 \u05E9\u05DE\u05E2"));
                     List<String> segs = toAacParts(c, u, new File(c.getExternalFilesDir(null), "callrec/" + id));
                     String title = "\uD83D\uDCDE " + (in.getBooleanExtra("out", false) ? T.t("\u05E9\u05D9\u05D7\u05D4 \u05D0\u05DC ") : T.t("\u05E9\u05D9\u05D7\u05D4 \u05DE")) + who;
@@ -190,7 +191,10 @@ final class CallRec {
                         m = new JSONObject();
                         m.put("id", id); m.put("title", title); m.put("start", date); m.put("end", date + Math.max(60_000L, dur));
                         m.put("client", in.getStringExtra("client")); m.put("who", new JSONArray());
-                        m.put("notes", T.t("\uD83D\uDCDE \u05E9\u05D9\u05D7\u05EA \u05D8\u05DC\u05E4\u05D5\u05DF") + " \u00B7 " + in.getStringExtra("number"));
+                        String sup = in.getStringExtra("supplier");
+                        m.put("notes", T.t("\uD83D\uDCDE \u05E9\u05D9\u05D7\u05EA \u05D8\u05DC\u05E4\u05D5\u05DF") + (in.getStringExtra("number") == null ? "" : " \u00B7 " + in.getStringExtra("number"))
+                                + (sup == null || sup.isEmpty() ? "" : "\n" + T.t("\uD83C\uDFED \u05E1\u05E4\u05E7 / \u05E0\u05D5\u05EA\u05DF \u05E9\u05D9\u05E8\u05D5\u05EA: ") + sup));
+                        if (sup != null && !sup.isEmpty()) m.put("supplier", sup);
                         m.put("call", true); m.put("updated", System.currentTimeMillis());
                         MeetingsActivity.Store.save(c, m.toString());
                     }
