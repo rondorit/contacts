@@ -247,7 +247,7 @@ function bindIdeas() {
 const KIND_HE = { search: "🔎 חיפוש ספקים", venue: "☕ מקום לפגישה", places: "📍 מקומות (Google)", maplink: "🗺️ קישור מפה", eta: "⏱️ זמן הגעה", route: "🛣️ מסלול היום",
   meeting: "📅 פגישה מטקסט", remind: "⏰ תזכורת מטקסט", transcribe: "🎙️ תמלול", meetsum: "📝 סיכום פגישה", translate: "🌐 תרגום", projplan: "🏗️ תכנון פרויקט / השוואת מחירים",
   quote: "🧾 הצעת מחיר", recipe: "🍲 מתכון", ticket: "🎫 קריאת שירות" };
-const DEV = { REPO: "rondorit/contacts", BR: ["cloud", "main"], GAP: 90 * 60e3, LEAD: 20 * 60e3, CACHE: "devclock_v1" };
+const DEV = { REPO: "rondorit/contacts", BR: ["cloud", "main"], GAP: 90 * 60e3, LEAD: 20 * 60e3, CACHE: "counters_dev_v1" };
 async function devData() {
   try { const c = JSON.parse(localStorage.getItem(DEV.CACHE) || "null"); if (c && Date.now() - c.at < 10 * 60e3) return c; } catch (e) { }
   const gh = async (path) => { const r = await fetch("https://api.github.com/repos/" + DEV.REPO + path, { headers: { Accept: "application/vnd.github+json" } }); if (!r.ok) throw new Error("GitHub " + r.status); return r.json(); };
