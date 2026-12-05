@@ -115,7 +115,7 @@ final class LeaveAlert {
     }
 
     /** {seconds, source 2 = Google with traffic / 1 = OSRM / 0 = distance} */
-    private static long[] eta(Context c, double la, double lo, double tl, double tg, float meters) {
+    static long[] eta(Context c, double la, double lo, double tl, double tg, float meters) {
         if (Sync.on() && Cloud.user() != null) {
             try {
                 Map<String, Object> m = new HashMap<>();
@@ -155,7 +155,7 @@ final class LeaveAlert {
         return new long[]{Math.round(km / 45 * 3600) + 180, 0};
     }
 
-    private static Location where(Context c) {
+    static Location where(Context c) {
         if (c.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED
                 && c.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) return null;
         try {
@@ -167,7 +167,7 @@ final class LeaveAlert {
         } catch (Exception e) { return null; }
     }
 
-    private static double[] geocode(Context c, String a) {
+    static double[] geocode(Context c, String a) {
         if (a == null || a.trim().isEmpty()) return null;
         try {
             java.util.List<android.location.Address> r = new android.location.Geocoder(c, new java.util.Locale("he", "IL")).getFromLocationName(a, 1);

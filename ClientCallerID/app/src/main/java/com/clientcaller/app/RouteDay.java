@@ -1,0 +1,415 @@
+package com.clientcaller.app;
+
+import android.Manifest;
+import android.app.AlarmManager;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.location.Location;
+import android.net.Uri;
+import android.provider.CalendarContract;
+
+import com.google.android.gms.tasks.Tasks;
+import com.google.firebase.firestore.DocumentReference;
+import com.google.firebase.firestore.DocumentSnapshot;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.text.SimpleDateFormat;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * A technician's day: the stops (meetings, phone-calendar events, tickets, clients, addresses) in driving order.
+ * Kept on the phone per date (prefs "route_yyyy-MM-dd"). Planning: server kind "route" (order by the road, fixed
+ * meeting times kept; Google traffic for the legs). While the day runs, {@link Watch} checks every ~10 minutes where
+ * the phone is: arrival / leaving marks stops, and an expected delay to a client with a set time raises a
+ * notification with a ready WhatsApp message.
+ */
+final class RouteDay {
+    private RouteDay() { }
+
+    static final long LATE_MIN = 10;          // minutes late before warning
+    static final long AGAIN_MIN = 15;         // warn again when the delay grew by this much
+    static final int DEFAULT_DUR = 45;        // minutes at a client
+    static final String ACTION = "com.clientcaller.app.ROUTE_WATCH";
+
+    static String key(long day) {
+        return "route_" + new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date(day));
+    }
+
+    static long dayStart(long t) {
+        Calendar c = Calendar.getInstance();
+        c.setTimeInMillis(t);
+        c.set(Calendar.HOUR_OF_DAY, 0);
+        c.set(Calendar.MINUTE, 0);
+        c.set(Calendar.SECOND, 0);
+        c.set(Calendar.MILLISECOND, 0);
+        return c.getTimeInMillis();
+    }
+
+    static JSONObject load(Context c, long day) {
+        try { return new JSONObject(CallLogger.prefs(c).getString(key(day), "")); } catch (Exception e) {
+            try { return new JSONObject().put("day", dayStart(day)).put("stops", new JSONArray()); } catch (Exception x) { return new JSONObject(); }
+        }
+    }
+
+    static void save(Context c, JSONObject r) {
+        CallLogger.prefs(c).edit().putString(key(r.optLong("day")), r.toString()).apply();
+    }
+
+    static JSONArray stops(JSONObject r) {
+        JSONArray a = r.optJSONArray("stops");
+        if (a == null) {
+            a = new JSONArray();
+            try { r.put("stops", a); } catch (Exception ignored) { }
+        }
+        return a;
+    }
+
+    static String hm(long t) {
+        return new SimpleDateFormat("HH:mm", Locale.US).format(new Date(t));
+    }
+
+    // ------------------------------------------------------------------ gathering the day's stops
+
+    /** Adds the day's meetings (On IT) and phone-calendar events that have a place; skips what is there already. */
+    static int importMeetings(Context c, JSONObject r) {
+        long d0 = dayStart(r.optLong("day")), d1 = d0 + 24 * 3600_000L;
+        JSONArray st = stops(r);
+        int n = 0;
+        String uid = Cloud.user() != null ? Cloud.user().getUid() : "";
+        JSONArray all = MeetingsActivity.Store.all(c);
+        for (int i = 0; i < all.length(); i++) {
+            JSONObject m = all.optJSONObject(i);
+            if (m == null || m.optBoolean("deleted")) continue;
+            long s = m.optLong("start");
+            if (s < d0 || s >= d1) continue;
+            if (!uid.isEmpty() && !uid.equals(m.optString("by")) && !isGuest(m, uid)) continue;
+            String addr = m.optString("address").isEmpty() ? m.optString("place") : m.optString("address");
+            if (addr.isEmpty() && m.optDouble("lat", 0) == 0) continue;
+            if (has(st, "meet", m.optString("id"))) continue;
+            long e = m.optLong("end");
+            JSONObject x = stop("meet", m.optString("id"), m.optString("title"), m.optString("client"), m.optString("phone"), addr);
+            try {
+                x.put("lat", m.optDouble("lat", 0)).put("lng", m.optDouble("lng", 0)).put("fix", s).put("promised", s)
+                        .put("dur", e > s ? (int) ((e - s) / 60_000L) : DEFAULT_DUR);
+            } catch (Exception ignored) { }
+            st.put(x);
+            n++;
+        }
+        if (c.checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED) {
+            Uri.Builder b = CalendarContract.Instances.CONTENT_URI.buildUpon();
+            android.content.ContentUris.appendId(b, d0);
+            android.content.ContentUris.appendId(b, d1);
+            String[] cols = {CalendarContract.Instances.EVENT_ID, CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN,
+                    CalendarContract.Instances.END, CalendarContract.Instances.EVENT_LOCATION, CalendarContract.Instances.DESCRIPTION, CalendarContract.Instances.ALL_DAY};
+            try (Cursor cu = c.getContentResolver().query(b.build(), cols, null, null, CalendarContract.Instances.BEGIN)) {
+                while (cu != null && cu.moveToNext()) {
+                    String loc = cu.getString(4) == null ? "" : cu.getString(4).trim();
+                    String desc = cu.getString(5) == null ? "" : cu.getString(5);
+                    if (loc.isEmpty() || cu.getInt(6) == 1 || desc.trim().endsWith("On IT")) continue;   // On IT's own copies come from the meetings
+                    String id = cu.getLong(0) + "@" + cu.getLong(2);
+                    if (has(st, "cal", id)) continue;
+                    long s = cu.getLong(2), e = cu.getLong(3);
+                    JSONObject x = stop("cal", id, cu.getString(1) == null ? "" : cu.getString(1), "", "", loc);
+                    try { x.put("fix", s).put("promised", s).put("dur", e > s ? (int) ((e - s) / 60_000L) : DEFAULT_DUR); } catch (Exception ignored) { }
+                    st.put(x);
+                    n++;
+                }
+            } catch (Exception ignored) { }
+        }
+        return n;
+    }
+
+    private static boolean isGuest(JSONObject m, String uid) {
+        JSONArray who = m.optJSONArray("who");
+        if (who != null) for (int i = 0; i < who.length(); i++) {
+            JSONObject w = who.optJSONObject(i);
+            if (w != null && uid.equals(w.optString("id"))) return true;
+        }
+        return false;
+    }
+
+    static boolean has(JSONArray st, String kind, String ref) {
+        for (int i = 0; i < st.length(); i++) {
+            JSONObject x = st.optJSONObject(i);
+            if (x != null && kind.equals(x.optString("kind")) && ref.equals(x.optString("ref"))) return true;
+        }
+        return false;
+    }
+
+    static JSONObject stop(String kind, String ref, String title, String client, String phone, String addr) {
+        JSONObject x = new JSONObject();
+        try {
+            x.put("id", Long.toString(System.nanoTime(), 36)).put("kind", kind).put("ref", ref).put("title", title == null ? "" : title)
+                    .put("client", client == null ? "" : client).put("phone", phone == null ? "" : phone).put("addr", addr == null ? "" : addr)
+                    .put("dur", DEFAULT_DUR);
+        } catch (Exception ignored) { }
+        return x;
+    }
+
+    /** Coordinates for stops that have only an address (background thread). @return how many are still without a place. */
+    static int locate(Context c, JSONObject r) {
+        JSONArray st = stops(r);
+        int missing = 0;
+        for (int i = 0; i < st.length(); i++) {
+            JSONObject x = st.optJSONObject(i);
+            if (x == null || (x.optDouble("lat", 0) != 0 || x.optDouble("lng", 0) != 0)) continue;
+            String a = x.optString("addr");
+            if (a.isEmpty() && !x.optString("client").isEmpty()) a = Car.addressOf(c, x.optString("client"), x.optString("phone"));
+            double[] ll = Geo.findCoords(a);
+            if (ll == null) ll = LeaveAlert.geocode(c, a);
+            if (ll == null) { missing++; continue; }
+            try { x.put("lat", ll[0]).put("lng", ll[1]); if (x.optString("addr").isEmpty()) x.put("addr", a); } catch (Exception ignored) { }
+        }
+        return missing;
+    }
+
+    // ------------------------------------------------------------------ the timeline
+
+    /** Arrival / leaving time of every stop in the current order (fields "arr", "dep", "drive", "late" in minutes). */
+    static void timeline(JSONObject r) {
+        JSONArray st = stops(r);
+        long t = r.optLong("startAt");
+        if (t == 0) t = Math.max(System.currentTimeMillis(), dayStart(r.optLong("day")) + 8 * 3600_000L);
+        JSONArray mx = null;
+        try { mx = new JSONArray(r.optString("mx", "")); } catch (Exception ignored) { }
+        double sl = r.optDouble("slat", 0), sg = r.optDouble("slng", 0);
+        String prevId = "";
+        int prevMi = 0;
+        double pl = sl, pg = sg;
+        for (int i = 0; i < st.length(); i++) {
+            JSONObject x = st.optJSONObject(i);
+            if (x == null) continue;
+            long drive;
+            int mi = x.optInt("mi", -1);
+            if (x.has("leg") && prevId.equals(x.optString("legFrom"))) drive = x.optLong("leg");
+            else if (mx != null && mi > 0 && prevMi >= 0 && prevMi < mx.length() && mx.optJSONArray(prevMi) != null)
+                drive = Math.round(mx.optJSONArray(prevMi).optDouble(mi, 0) * r.optDouble("traffic", 1));
+            else drive = crow(pl, pg, x.optDouble("lat", 0), x.optDouble("lng", 0));
+            if (x.optBoolean("done") && x.optLong("here") > 0) t = Math.max(t, x.optLong("here"));
+            long arr = t + drive * 1000;
+            long fix = x.optLong("fix");
+            long late = fix > 0 && arr > fix ? (arr - fix) / 60_000L : 0;
+            long begin = fix > 0 ? Math.max(arr, fix) : arr;
+            long dep = begin + x.optInt("dur", DEFAULT_DUR) * 60_000L;
+            try { x.put("arr", arr).put("dep", dep).put("drive", drive / 60).put("late", late); } catch (Exception ignored) { }
+            t = dep;
+            prevId = x.optString("id");
+            prevMi = mi;
+            pl = x.optDouble("lat", 0);
+            pg = x.optDouble("lng", 0);
+        }
+    }
+
+    /** Seconds by the air distance (x1.35 road, 45 km/h, +2 min), when there is no table. */
+    static long crow(double a, double b, double c, double d) {
+        if ((a == 0 && b == 0) || (c == 0 && d == 0)) return 15 * 60;
+        float[] m = new float[1];
+        Location.distanceBetween(a, b, c, d, m);
+        return Math.round(m[0] * 1.35 / (45000.0 / 3600)) + 120;
+    }
+
+    /** Server planning (background thread): reorders the stops, stores the table and the traffic legs. @return error or null. */
+    static String plan(Context c, JSONObject r) {
+        if (!(Sync.on() && Cloud.user() != null)) return "cloud";
+        JSONArray st = stops(r), with = new JSONArray(), without = new JSONArray(), req = new JSONArray();
+        for (int i = 0; i < st.length(); i++) {
+            JSONObject x = st.optJSONObject(i);
+            if (x == null) continue;
+            if (x.optBoolean("done")) continue;
+            if (x.optDouble("lat", 0) == 0 && x.optDouble("lng", 0) == 0) { without.put(x); continue; }
+            with.put(x);
+            try { req.put(new JSONObject().put("lat", x.optDouble("lat")).put("lng", x.optDouble("lng")).put("fix", x.optLong("fix")).put("dur", x.optInt("dur", DEFAULT_DUR))); } catch (Exception ignored) { }
+        }
+        if (with.length() == 0) return "empty";
+        try {
+            Map<String, Object> m = new HashMap<>();
+            m.put("kind", "route");
+            m.put("text", "");
+            m.put("lat", r.optDouble("slat"));
+            m.put("lng", r.optDouble("slng"));
+            m.put("now", String.valueOf(r.optLong("startAt")));
+            m.put("cands", req.toString());
+            m.put("by", Cloud.user().getUid());
+            m.put("at", System.currentTimeMillis());
+            DocumentReference ref = Tasks.await(Cloud.col("aiReq").add(m), 10, TimeUnit.SECONDS);
+            for (int i = 0; i < 30; i++) {
+                Thread.sleep(1500);
+                DocumentSnapshot d = Tasks.await(ref.get(), 6, TimeUnit.SECONDS);
+                String s = d.getString("status");
+                if ("error".equals(s)) return String.valueOf(d.getString("error"));
+                if (!"done".equals(s)) continue;
+                java.util.List<?> order = (java.util.List<?>) d.get("order"), legs = (java.util.List<?>) d.get("legs");
+                JSONArray mx = new JSONArray(String.valueOf(d.getString("mx")));
+                JSONArray out = new JSONArray();
+                // done stops stay first (the past), then the new order, then stops without a place
+                for (int k = 0; k < st.length(); k++) if (st.optJSONObject(k) != null && st.optJSONObject(k).optBoolean("done")) out.put(st.optJSONObject(k));
+                String prevId = "";
+                double tableSum = 0, legSum = 0;
+                int prevMi = 0;
+                for (int k = 0; k < order.size(); k++) {
+                    int idx = ((Number) order.get(k)).intValue();
+                    JSONObject x = with.getJSONObject(idx);
+                    x.put("mi", idx + 1);
+                    long leg = legs != null && k < legs.size() ? ((Number) legs.get(k)).longValue() : 0;
+                    x.put("leg", leg).put("legFrom", prevId);
+                    tableSum += mx.getJSONArray(prevMi).optDouble(idx + 1, 0);
+                    legSum += leg;
+                    prevId = x.optString("id");
+                    prevMi = idx + 1;
+                    out.put(x);
+                }
+                for (int k = 0; k < without.length(); k++) out.put(without.get(k));
+                r.put("stops", out).put("mx", mx.toString()).put("src", String.valueOf(d.getString("source")))
+                        .put("traffic", tableSum > 0 && legSum > 0 ? legSum / tableSum : 1).put("planned", System.currentTimeMillis());
+                timeline(r);
+                return null;
+            }
+            return "timeout";
+        } catch (Exception e) {
+            return String.valueOf(e.getMessage());
+        }
+    }
+
+    // ------------------------------------------------------------------ messages
+
+    static String lateText(JSONObject x, long delayMin, long eta) {
+        String who = x.optString("client").isEmpty() ? "" : " " + x.optString("client");
+        return "\u05E9\u05DC\u05D5\u05DD" + who + ", \u05D0\u05E0\u05D9 \u05D1\u05D3\u05E8\u05DA \u05D0\u05DC\u05D9\u05DA \u2013 \u05E6\u05E4\u05D5\u05D9 \u05D0\u05D9\u05D7\u05D5\u05E8 \u05E9\u05DC \u05DB-" + delayMin + " \u05D3\u05E7'. \u05E9\u05E2\u05EA \u05D4\u05D2\u05E2\u05D4 \u05DE\u05E9\u05D5\u05E2\u05E8\u05EA: " + hm(eta) + ". \u05DE\u05EA\u05E0\u05E6\u05DC \u05E2\u05DC \u05D4\u05E2\u05D9\u05DB\u05D5\u05D1.";
+    }
+
+    static String etaText(JSONObject x, long arr) {
+        String who = x.optString("client").isEmpty() ? "" : " " + x.optString("client");
+        return "\u05E9\u05DC\u05D5\u05DD" + who + ", \u05D0\u05D2\u05D9\u05E2 \u05D0\u05DC\u05D9\u05DA \u05D4\u05D9\u05D5\u05DD \u05D1\u05E1\u05D1\u05D9\u05D1\u05D5\u05EA " + hm(arr) + " (\u00B115 \u05D3\u05E7'). \u05D0\u05E2\u05D3\u05DB\u05DF \u05D0\u05DD \u05D9\u05D4\u05D9\u05D4 \u05E9\u05D9\u05E0\u05D5\u05D9.";
+    }
+
+    static Intent whatsApp(String phone, String text) {
+        return new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(phone) + "?text=" + Uri.encode(text)));
+    }
+
+    // ------------------------------------------------------------------ the watch while the day runs
+
+    static void startWatch(Context c, JSONObject r) {
+        try { r.put("active", true); } catch (Exception ignored) { }
+        save(c, r);
+        CallLogger.prefs(c).edit().putLong("route_active", r.optLong("day")).apply();
+        alarm(c, System.currentTimeMillis() + 20_000L);
+    }
+
+    static void stopWatch(Context c, JSONObject r) {
+        try { r.put("active", false); } catch (Exception ignored) { }
+        save(c, r);
+        CallLogger.prefs(c).edit().remove("route_active").apply();
+        c.getSystemService(AlarmManager.class).cancel(pi(c));
+    }
+
+    private static PendingIntent pi(Context c) {
+        return PendingIntent.getBroadcast(c, 77310, new Intent(c, Watch.class).setAction(ACTION), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    private static void alarm(Context c, long when) {
+        AlarmManager am = c.getSystemService(AlarmManager.class);
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, when, pi(c));
+    }
+
+    /** One check: where am I, arrived / left, and is the next client with a set time going to wait for me. */
+    static void check(Context c) {
+        long day = CallLogger.prefs(c).getLong("route_active", 0);
+        if (day == 0) return;
+        long now = System.currentTimeMillis();
+        if (dayStart(now) != dayStart(day)) { CallLogger.prefs(c).edit().remove("route_active").apply(); return; }   // only today
+        JSONObject r = load(c, day);
+        if (!r.optBoolean("active")) return;
+        JSONArray st = stops(r);
+        Location me = LeaveAlert.where(c);
+        boolean left = false;
+        if (me != null) {
+            for (int i = 0; i < st.length(); i++) {
+                JSONObject x = st.optJSONObject(i);
+                if (x == null || x.optBoolean("done") || (x.optDouble("lat", 0) == 0 && x.optDouble("lng", 0) == 0)) continue;
+                float[] d = new float[1];
+                Location.distanceBetween(me.getLatitude(), me.getLongitude(), x.optDouble("lat"), x.optDouble("lng"), d);
+                try {
+                    if (x.optLong("here") == 0 && d[0] < 300) x.put("here", now);
+                    else if (x.optLong("here") > 0 && d[0] > 700) { x.put("done", true).put("left", now); left = true; }
+                } catch (Exception ignored) { }
+            }
+        }
+        // the next stop: the first not done; if I am at one, the one after it, leaving when its time is up
+        JSONObject at = null, next = null;
+        for (int i = 0; i < st.length(); i++) {
+            JSONObject x = st.optJSONObject(i);
+            if (x == null || x.optBoolean("done")) continue;
+            if (x.optLong("here") > 0 && at == null) { at = x; continue; }
+            next = x;
+            break;
+        }
+        if (next == null && at == null) {   // all done
+            stopWatch(c, r);
+            return;
+        }
+        if (next != null && next.optLong("promised") > 0 && me != null && (next.optDouble("lat", 0) != 0 || next.optDouble("lng", 0) != 0)
+                && next.optLong("promised") - now < 3 * 3600_000L) {
+            long depart = at == null ? now : Math.max(now, at.optLong("here") + at.optInt("dur", DEFAULT_DUR) * 60_000L);
+            float[] d = new float[1];
+            Location.distanceBetween(me.getLatitude(), me.getLongitude(), next.optDouble("lat"), next.optDouble("lng"), d);
+            long[] eta = LeaveAlert.eta(c, me.getLatitude(), me.getLongitude(), next.optDouble("lat"), next.optDouble("lng"), d[0]);
+            long expected = depart + eta[0] * 1000;
+            long delay = (expected - next.optLong("promised")) / 60_000L;
+            try { next.put("expect", expected).put("delay", delay); } catch (Exception ignored) { }
+            if (delay >= LATE_MIN && delay - next.optLong("warned", 0) >= (next.optLong("warned", 0) == 0 ? 0 : AGAIN_MIN)) {
+                try { next.put("warned", delay); } catch (Exception ignored) { }
+                notifyLate(c, next, delay, expected);
+            }
+        }
+        save(c, r);
+        if (left) RouteActivity.refresh(c);
+        alarm(c, now + 10 * 60_000L);
+    }
+
+    private static void notifyLate(Context c, JSONObject x, long delay, long expected) {
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        nm.createNotificationChannel(new NotificationChannel("route_late", T.t("\u05D0\u05D9\u05D7\u05D5\u05E8 \u05DC\u05DC\u05E7\u05D5\u05D7"), NotificationManager.IMPORTANCE_HIGH));
+        int nid = 870000 + Math.abs(x.optString("id").hashCode() % 10000);
+        int fl = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
+        String name = x.optString("client").isEmpty() ? x.optString("title") : x.optString("client");
+        String text = T.t("\u05E0\u05E7\u05D1\u05E2 \u05DC-") + hm(x.optLong("promised")) + " \u00B7 " + T.t("\u05D4\u05D2\u05E2\u05D4 \u05DE\u05E9\u05D5\u05E2\u05E8\u05EA ") + hm(expected) + " " + T.t("(\u05DC\u05E4\u05D9 \u05D4\u05EA\u05E0\u05D5\u05E2\u05D4 \u05E2\u05DB\u05E9\u05D9\u05D5)");
+        PendingIntent open = PendingIntent.getActivity(c, nid, new Intent(c, RouteActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), fl);
+        Notification.Builder b = new Notification.Builder(c, "route_late")
+                .setSmallIcon(android.R.drawable.ic_menu_directions)
+                .setContentTitle("\u26A0\uFE0F " + T.t("\u05E6\u05E4\u05D5\u05D9 \u05D0\u05D9\u05D7\u05D5\u05E8 \u05E9\u05DC ") + delay + T.t(" \u05D3\u05E7' \u2013 ") + name)
+                .setContentText(text)
+                .setStyle(new Notification.BigTextStyle().bigText(text))
+                .setContentIntent(open)
+                .setAutoCancel(true);
+        if (!x.optString("phone").isEmpty()) {
+            PendingIntent wa = PendingIntent.getActivity(c, nid + 1, whatsApp(x.optString("phone"), lateText(x, delay, expected)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), fl);
+            b.addAction(new Notification.Action.Builder(null, "\uD83D\uDCAC " + T.t("\u05E9\u05DC\u05D7 \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05E2\u05DC \u05D4\u05D0\u05D9\u05D7\u05D5\u05E8"), wa).build());
+        }
+        PendingIntent nav = PendingIntent.getActivity(c, nid + 2, new Intent(Intent.ACTION_VIEW, Uri.parse("https://waze.com/ul?ll=" + x.optDouble("lat") + "," + x.optDouble("lng") + "&navigate=yes")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), fl);
+        b.addAction(new Notification.Action.Builder(null, "\uD83E\uDDED Waze", nav).build());
+        nm.notify(nid, b.build());
+    }
+
+    public static class Watch extends BroadcastReceiver {
+        @Override
+        public void onReceive(Context c, Intent i) {
+            final Context ac = c.getApplicationContext();
+            final PendingResult pr = goAsync();
+            new Thread(() -> { try { check(ac); } catch (Throwable ignored) { } finally { pr.finish(); } }).start();
+        }
+    }
+}

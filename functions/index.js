@@ -940,6 +940,91 @@ async function mapLink(ref, d) {
 }
 
 // Driving time to a meeting: Google Routes (live traffic), else OSRM (route, no traffic).
+// ---------------------------------------------------------------- the day's route (technician)
+// The app writes aiReq {kind:"route", lat, lng (start), now: start time ms, cands: JSON [{lat,lng,fix (ms, 0 = any time),dur (min)}]}.
+// Order: OSRM's free table (no traffic) + a search that keeps fixed-time stops on time; then ONE Google route with traffic
+// for the chosen order gives the real leg times. Answer: {order:[stop indexes], legs:[sec], meters:[m], mx: table (sec, start = 0), source}.
+async function routePlan(ref, d, org) {
+  const fail = (error) => ref.update({ status: "error", error, doneAt: Date.now() });
+  let stops = [];
+  try { stops = JSON.parse(String(d.cands || "[]")); } catch (x) { return fail("bad_stops"); }
+  stops = (Array.isArray(stops) ? stops : []).slice(0, 23).map((x) => ({ lat: Number(x.lat), lng: Number(x.lng), fix: Number(x.fix) || 0, dur: Math.max(0, Number(x.dur) || 0) }));
+  const lat = Number(d.lat), lng = Number(d.lng), t0 = Number(d.now) || Date.now();
+  if (!isFinite(lat) || !isFinite(lng) || !stops.length || stops.some((x) => !isFinite(x.lat) || !isFinite(x.lng))) return fail("bad_location");
+  const pts = [{ lat, lng }].concat(stops), N = pts.length;
+  // 1. the driving-time table
+  let mx = null, source = "osrm";
+  try {
+    const r = await fetch(`https://router.project-osrm.org/table/v1/driving/${pts.map((p) => p.lng + "," + p.lat).join(";")}?annotations=duration`, { headers: { "User-Agent": "OnIT/1.0 (firebase function)" } });
+    const j = await r.json();
+    if (r.ok && Array.isArray(j.durations)) mx = j.durations.map((row) => row.map((v) => v == null ? null : Math.round(v * 1.2)));   // no traffic: +20%
+  } catch (x) { /* fallback below */ }
+  const crow = (a, b) => { const R = 6371000, r1 = a.lat * Math.PI / 180, r2 = b.lat * Math.PI / 180, dl = (b.lng - a.lng) * Math.PI / 180;
+    const m = 2 * R * Math.asin(Math.sqrt(Math.sin((r2 - r1) / 2) ** 2 + Math.cos(r1) * Math.cos(r2) * Math.sin(dl / 2) ** 2)); return Math.round(m * 1.35 / (45000 / 3600)) + 120; };
+  if (!mx) { source = "estimate"; mx = pts.map((a) => pts.map((b) => crow(a, b))); }
+  for (let i = 0; i < N; i++) for (let k = 0; k < N; k++) if (mx[i][k] == null) mx[i][k] = i === k ? 0 : crow(pts[i], pts[k]);
+  // 2. the order: drive time + 20x the minutes late at fixed-time stops (waiting for a fixed time is allowed)
+  const cost = (ord) => {
+    let t = t0, prev = 0, c = 0;
+    for (const i of ord) {
+      const s = stops[i - 1], dr = mx[prev][i];
+      t += dr * 1000; c += dr;
+      if (s.fix) { if (t > s.fix) c += 20 * (t - s.fix) / 1000; else t = s.fix; }
+      t += s.dur * 60000; prev = i;
+    }
+    return c;
+  };
+  const ids = stops.map((_, i) => i + 1);
+  let best = ids.slice().sort((a, b) => (stops[a - 1].fix || Infinity) - (stops[b - 1].fix || Infinity)), bc = cost(best);
+  if (ids.length <= 8) {
+    const perm = (arr, k) => { if (k === arr.length) { const c = cost(arr); if (c < bc) { bc = c; best = arr.slice(); } return; }
+      for (let i = k; i < arr.length; i++) { [arr[k], arr[i]] = [arr[i], arr[k]]; perm(arr, k + 1); [arr[k], arr[i]] = [arr[i], arr[k]]; } };
+    perm(ids.slice(), 0);
+  } else {
+    // nearest neighbour start, then moves of one stop and 2-opt reversals until nothing improves
+    const nn = [], left = new Set(ids); let cur = 0;
+    while (left.size) { let b = null; for (const i of left) if (b == null || mx[cur][i] < mx[cur][b]) b = i; nn.push(b); left.delete(b); cur = b; }
+    if (cost(nn) < bc) { best = nn; bc = cost(nn); }
+    for (let improved = true, loops = 0; improved && loops < 200; loops++) {
+      improved = false;
+      for (let i = 0; i < best.length; i++) for (let k = 0; k < best.length; k++) {
+        if (i === k) continue;
+        const a = best.slice(), [x] = a.splice(i, 1); a.splice(k, 0, x);
+        const c = cost(a); if (c < bc - 0.5) { best = a; bc = c; improved = true; }
+      }
+      for (let i = 0; i < best.length - 1; i++) for (let k = i + 1; k < best.length; k++) {
+        const a = best.slice(0, i).concat(best.slice(i, k + 1).reverse(), best.slice(k + 1));
+        const c = cost(a); if (c < bc - 0.5) { best = a; bc = c; improved = true; }
+      }
+    }
+  }
+  // 3. the legs of the chosen order, with traffic (Google), else from the table
+  let legs = [], meters = [];
+  let prev = 0;
+  for (const i of best) { legs.push(mx[prev][i]); meters.push(0); prev = i; }
+  const key = process.env.GOOGLE_MAPS_API_KEY;
+  if (key) {
+    const day = new Date().toISOString().slice(0, 10), cnt = db.doc(`orgs/${org}/meta/gp_${day}`);
+    const ok = await db.runTransaction(async (t) => {
+      const c = await t.get(cnt), n = (c.exists ? c.get("n") : 0) || 0;
+      if (n >= PLACES_DAILY_LIMIT) return false;
+      t.set(cnt, { n: n + 1, day }, { merge: true });
+      return true;
+    });
+    if (ok) try {
+      const W = (p) => ({ location: { latLng: { latitude: p.lat, longitude: p.lng } } });
+      const body = { origin: W(pts[0]), destination: W(pts[best[best.length - 1]]), intermediates: best.slice(0, -1).map((i) => W(pts[i])),
+        travelMode: "DRIVE", routingPreference: "TRAFFIC_AWARE" };
+      if (t0 > Date.now() + 60000) body.departureTime = new Date(t0).toISOString();
+      const r = await fetch("https://routes.googleapis.com/directions/v2:computeRoutes", { method: "POST",
+        headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key, "X-Goog-FieldMask": "routes.legs.duration,routes.legs.distanceMeters" }, body: JSON.stringify(body) });
+      const j = await r.json(), L = r.ok && j.routes && j.routes[0] && j.routes[0].legs;
+      if (L && L.length === best.length) { legs = L.map((x) => parseInt(x.duration, 10) || 0); meters = L.map((x) => x.distanceMeters || 0); source = "google"; }
+    } catch (x) { /* keep the table */ }
+  }
+  return ref.update({ status: "done", order: best.map((i) => i - 1), legs, meters, mx: JSON.stringify(mx), source, doneAt: Date.now() });
+}
+
 async function eta(ref, d, org) {
   const fail = (error) => ref.update({ status: "error", error, doneAt: Date.now() });
   const day = new Date().toISOString().slice(0, 10), cnt = db.doc(`orgs/${org}/meta/gp_${day}`);
@@ -989,6 +1074,7 @@ async function aiRequest(e) {
   if (d.kind === "places") return googlePlaces(ref, d, org);
   if (d.kind === "maplink") return mapLink(ref, d);
   if (d.kind === "eta") return eta(ref, d, org);
+  if (d.kind === "route") return routePlan(ref, d, org);
   const fail = (error) => ref.update({ status: "error", error, doneAt: Date.now() });
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) return fail("not_configured");
