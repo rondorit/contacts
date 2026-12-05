@@ -56,33 +56,52 @@ final class Ui {
     /** Square-ish tile: big icon, title, optional small status line. */
     static LinearLayout tile(Context c, String icon, String title, String sub, int subColor, View.OnClickListener l) {
         LinearLayout t = card(c);
-        t.setGravity(Gravity.CENTER);
-        t.setMinimumHeight(dp(c, TILE_H));
+        // icon at the top (the same height in every tile, so the icons line up), the title under it, then one line of status
+        t.setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        t.setPadding(dp(c, 6), dp(c, 14), dp(c, 6), dp(c, 10));
+        t.setMinimumHeight(tileH(c));
         TILES.add(t);
-        TextView i = Theme.text(c, icon, 26, Theme.TEXT_PRIMARY, 0);
+        TextView i = tileText(c, icon, 26, Theme.TEXT_PRIMARY, false);
         i.setSingleLine(true);
-        i.setGravity(Gravity.CENTER);
-        i.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
-        t.addView(i);
-        TextView ti = Theme.label(c, title, Theme.TEXT_PRIMARY);
-        ti.setGravity(Gravity.CENTER);
-        ti.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
-        ti.setPadding(0, dp(c, Theme.S1), 0, 0);
+        t.addView(i, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(c, 36)));
+        TextView ti = tileText(c, title, 14, Theme.TEXT_PRIMARY, true);
         ti.setMaxLines(2);
-        ti.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        t.addView(ti);
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tl.topMargin = dp(c, 8);
+        t.addView(ti, tl);
         if (sub != null && !sub.isEmpty()) {
-            TextView s = Theme.caption(c, sub, subColor == 0 ? Theme.TEXT_SECONDARY : subColor);
-            s.setGravity(Gravity.CENTER);
-            s.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+            TextView s = tileText(c, sub, 12, subColor == 0 ? Theme.TEXT_SECONDARY : subColor, false);
             s.setMaxLines(1);
-            s.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            t.addView(s);
+            LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            sl.topMargin = dp(c, 3);
+            t.addView(s, sl);
         }
         t.setClickable(true);
         t.setOnClickListener(l);
         t.setForeground(Theme.pressable(c, null));
         return t;
+    }
+
+    /** Tile height, taller when the phone's font is enlarged (nothing gets cut). */
+    static int tileH(Context c) {
+        float fs = c.getResources().getConfiguration().fontScale;
+        return dp(c, TILE_H + Math.round(Math.max(0f, fs - 1f) * 80));
+    }
+
+    /** Text inside a tile: fixed size, tight lines, centered, "…" when long (the skin pass leaves it alone). */
+    private static TextView tileText(Context c, String s, float size, int color, boolean bold) {
+        TextView v = new TextView(c);
+        v.setText(s);
+        v.setTextSize(size);
+        v.setTextColor(color);
+        v.setTypeface(Theme.typeface(bold ? 1 : 0));
+        v.setGravity(Gravity.CENTER);
+        v.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+        v.setIncludeFontPadding(false);
+        v.setLineSpacing(0, 1.05f);
+        v.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        FIXED.add(v);
+        return v;
     }
 
     /** Statistic card: big number with a label. */
@@ -115,7 +134,7 @@ final class Ui {
                 parent.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             }
             // A partial last row must size its tiles to their content, otherwise they collapse to the spacer height.
-            int h = TILES.contains(cells.get(i)) ? dp(c, TILE_H) : i < fullCells ? ViewGroup.LayoutParams.MATCH_PARENT : ViewGroup.LayoutParams.WRAP_CONTENT;
+            int h = TILES.contains(cells.get(i)) ? tileH(c) : i < fullCells ? ViewGroup.LayoutParams.MATCH_PARENT : ViewGroup.LayoutParams.WRAP_CONTENT;
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, h, 1f);
             int m = dp(c, Theme.S1);
             lp.setMargins(m, m, m, m);
@@ -152,9 +171,11 @@ final class Ui {
     }
 
     /** Tiles (one height everywhere) and the rows already straightened. */
-    static final int TILE_H = 112;
+    static final int TILE_H = 132;
     private static final java.util.Set<View> TILES = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
     private static final java.util.Set<View> ROWS = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+    /** Texts with a fixed design (tiles): the skin pass does not resize or re-space them. */
+    private static final java.util.Set<View> FIXED = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
 
     /**
      * Straightens every row of buttons in the tree: no baseline alignment (a button whose text wraps would sink),
@@ -229,6 +250,7 @@ final class Ui {
         } else if (v instanceof android.widget.Spinner) {
             styleSpinner((android.widget.Spinner) v);
         } else if (v instanceof TextView && !(v instanceof android.widget.Button)) {
+            if (FIXED.contains(v)) return;
             TextView t = (TextView) v;
             float sp = t.getResources().getDisplayMetrics().scaledDensity;
             int col = t.getCurrentTextColor();
