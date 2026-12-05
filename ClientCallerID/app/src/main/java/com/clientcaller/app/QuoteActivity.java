@@ -44,6 +44,7 @@ public class QuoteActivity extends Activity {
     private Spinner sStatus;
     private LinearLayout linesBox;
     private TextView totals, tFollow;
+    private QuoteDictation dictation;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -113,6 +114,17 @@ public class QuoteActivity extends Activity {
         rowButton(addRow, "+ \u05DE\u05D4\u05DE\u05D7\u05D9\u05E8\u05D5\u05DF", v -> pickFromCatalog());
         rowButton(addRow, "+ \u05E4\u05E8\u05D9\u05D8 \u05D7\u05D5\u05E4\u05E9\u05D9", v -> editLine(-1));
         box.addView(addRow);
+        Button dictate = new Button(this);
+        dictate.setAllCaps(false);
+        dictate.setText("\uD83C\uDFA4 \u05D4\u05DB\u05EA\u05D1\u05EA \u05E4\u05E8\u05D9\u05D8\u05D9\u05DD \u05DC\u05E4\u05D9 \u05EA\u05D7\u05D5\u05DD");
+        dictate.setOnClickListener(v -> {
+            if (dictation == null) dictation = new QuoteDictation(this, db, lines -> {
+                q.lines.addAll(lines);
+                showLines();
+            });
+            dictation.open();
+        });
+        box.addView(dictate);
 
         eDiscount = field(box, "\u05D4\u05E0\u05D7\u05D4 (%)", q.discountPct > 0 ? QuoteDb.qty(q.discountPct) : "",
                 InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
@@ -675,6 +687,18 @@ public class QuoteActivity extends Activity {
         } catch (Exception e) {
             return false;
         }
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        Voice.onResult(this, req, res, data);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(req, perms, res);
+        Voice.onPermission(this, req, res);
     }
 
     // ------------------------------------------------------------------ helpers
