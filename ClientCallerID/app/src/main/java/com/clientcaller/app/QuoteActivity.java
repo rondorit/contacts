@@ -106,21 +106,6 @@ public class QuoteActivity extends Activity {
         }));
         box.addView(issRow);
         showIssuer();
-
-        label(box, "\uD83E\uDD1D " + T.t("\u05D4\u05E4\u05E0\u05D9\u05D4 \u05DE (\u05DE\u05D3\u05E8\u05D2 \u05D5\u05DB\u05D3' \u2013 \u05E2\u05DE\u05DC\u05D4)"));
-        LinearLayout refRow = new LinearLayout(this);
-        tRef = Ui.text(this, "", 15, Ui.TEXT, false);
-        refRow.addView(tRef, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 2f));
-        rowButton(refRow, T.t("\u05D1\u05D7\u05E8 \u05DE\u05E7\u05D5\u05E8"), v -> Referrals.choose(this, q.referrer, q.refPct, q.refVat, (n, pc, vat) -> {
-            q.referrer = n;
-            q.refPct = pc;
-            q.refVat = vat;
-            showRef();
-            showTotals();
-        }));
-        box.addView(refRow);
-        if (q.id == 0 && q.referrer.isEmpty()) prefillRef();
-        showRef();
         LinearLayout langRow = new LinearLayout(this);
         tLang = Ui.text(this, "", 16, Ui.TEXT, false);
         langRow.addView(tLang, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 2f));
@@ -380,23 +365,7 @@ public class QuoteActivity extends Activity {
         finish();
     }
 
-    private TextView tIssuer, tLang, tRef;
-
-    private void showRef() {
-        if (tRef == null) return;
-        tRef.setText(q.referrer.isEmpty() ? "\u2014 " + T.t("\u05DC\u05DC\u05D0 \u05D4\u05E4\u05E0\u05D9\u05D4") : "\uD83E\uDD1D " + q.referrer + "  \u00B7  " + QuoteDb.qty(q.refPct) + "%"
-                + (q.refVat ? " " + T.t("\u05DB\u05D5\u05DC\u05DC \u05DE\u05E2\"\u05DE") : "") + (q.refPaid > 0 ? "  \u00B7  \u2713 " + T.t("\u05E9\u05D5\u05DC\u05DD") : ""));
-    }
-
-    /** A new quote for a client who came from a source before: the same source and its default %. */
-    private void prefillRef() {
-        String src = Referrals.forClient(this, q.clientName, q.clientPhone);
-        if (src.isEmpty()) return;
-        Referrals.Src s = Referrals.find(this, src);
-        q.referrer = src;
-        q.refPct = s == null ? 0 : s.pct;
-        q.refVat = s != null && s.vat;
-    }
+    private TextView tIssuer, tLang;
 
     /** Language of the PDF and messages for this client. */
     private void showLang() {
@@ -455,7 +424,6 @@ public class QuoteActivity extends Activity {
             if (tLang != null) showLang();
             ePhone.setText(q.clientPhone);
             eEmail.setText(q.clientEmail);
-            if (q.referrer.isEmpty()) { prefillRef(); showRef(); showTotals(); }
             dlg.dismiss();
         });
         dlg.show();
@@ -494,9 +462,6 @@ public class QuoteActivity extends Activity {
         sb.append(T.t("\u05E1\u05DB\u05D5\u05DD \u05DC\u05E4\u05E0\u05D9 \u05DE\u05E2\"\u05DE: ")).append(QuoteDb.money(q.subtotal()));
         if (q.discountPct > 0) sb.append(T.t("\n\u05D4\u05E0\u05D7\u05D4 ")).append(QuoteDb.qty(q.discountPct)).append("%: -").append(QuoteDb.money(q.discount()));
         sb.append(T.t("\n\u05DE\u05E2\"\u05DE 18%: ")).append(QuoteDb.money(q.vat()));
-        if (!q.referrer.isEmpty() && q.refPct > 0)
-            sb.append("\n\uD83E\uDD1D ").append(T.t("\u05E2\u05DE\u05DC\u05D4 \u05DC")).append(q.referrer).append(" (").append(QuoteDb.qty(q.refPct)).append("%): ").append(QuoteDb.money(q.commission()))
-                    .append(T.t(" \u00B7 \u05E0\u05D8\u05D5 \u05DC\u05DA: ")).append(QuoteDb.money(QuoteDb.round(q.net() - q.commission())));
         String breakdown = sb.toString();
         String hero = T.t("\u05E1\u05D4\"\u05DB \u05DC\u05EA\u05E9\u05DC\u05D5\u05DD: ") + QuoteDb.money(q.total());
         android.text.SpannableStringBuilder sp = new android.text.SpannableStringBuilder(breakdown + "\n\n" + hero);
@@ -700,7 +665,6 @@ public class QuoteActivity extends Activity {
         }
         boolean isNew = q.id == 0;
         db.save(q);
-        Referrals.remember(this, q.clientName, q.clientPhone, q.referrer);
         if (q.ticketId > 0 && (isNew || !q.status.equals(oldStatus))) {
             TicketDb.get(this).addNote(q.ticketId, T.t("\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 ") + q.id + ": " + QuoteDb.statusHe(q.status)
                     + " (" + QuoteDb.money(q.total()) + ")");

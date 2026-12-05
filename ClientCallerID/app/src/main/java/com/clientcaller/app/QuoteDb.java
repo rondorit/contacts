@@ -39,16 +39,6 @@ final class QuoteDb extends SQLiteOpenHelper {
     static final class Quote {
         long id, ticketId, created, updated, followupAt;
         String clientName = "", clientPhone = "", clientEmail = "", title = "", notes = "", status = "Draft", issuer = "";
-        /** Who referred the job (e.g. "מדרג"), the commission %, on the total with VAT or before it; when approved; when the commission was paid. */
-        String referrer = "";
-        double refPct;
-        boolean refVat;
-        long approvedAt, refPaid;
-
-        /** The commission owed to the referrer (0 without one). */
-        double commission() {
-            return referrer.isEmpty() || refPct <= 0 ? 0 : round((refVat ? total() : net()) * refPct / 100.0);
-        }
         int validDays = 30;
         double discountPct;
         final List<Line> lines = new ArrayList<>();
@@ -102,7 +92,7 @@ final class QuoteDb extends SQLiteOpenHelper {
     }
 
     private QuoteDb(Context c) {
-        super(c, "quotes.db", null, 3);
+        super(c, "quotes.db", null, 2);
     }
 
     @Override
@@ -110,8 +100,7 @@ final class QuoteDb extends SQLiteOpenHelper {
         db.execSQL("CREATE TABLE catalog (_id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, price REAL, unit TEXT, category TEXT)");
         db.execSQL("CREATE TABLE quotes (_id INTEGER PRIMARY KEY AUTOINCREMENT, client_name TEXT, client_phone TEXT,"
                 + " client_email TEXT, ticket_id INTEGER, title TEXT, notes TEXT, status TEXT, valid_days INTEGER,"
-                + " discount REAL, created INTEGER, updated INTEGER, followup_at INTEGER, issuer TEXT,"
-                + " referrer TEXT, ref_pct REAL, ref_vat INTEGER, approved_at INTEGER, ref_paid INTEGER)");
+                + " discount REAL, created INTEGER, updated INTEGER, followup_at INTEGER, issuer TEXT)");
         db.execSQL("CREATE TABLE quote_lines (_id INTEGER PRIMARY KEY AUTOINCREMENT, quote_id INTEGER, pos INTEGER,"
                 + " name TEXT, qty REAL, price REAL)");
     }
@@ -119,14 +108,6 @@ final class QuoteDb extends SQLiteOpenHelper {
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
         if (oldVersion < 2) db.execSQL("ALTER TABLE quotes ADD COLUMN issuer TEXT");
-        if (oldVersion < 3) {
-            db.execSQL("ALTER TABLE quotes ADD COLUMN referrer TEXT");
-            db.execSQL("ALTER TABLE quotes ADD COLUMN ref_pct REAL");
-            db.execSQL("ALTER TABLE quotes ADD COLUMN ref_vat INTEGER");
-            db.execSQL("ALTER TABLE quotes ADD COLUMN approved_at INTEGER");
-            db.execSQL("ALTER TABLE quotes ADD COLUMN ref_paid INTEGER");
-            db.execSQL("UPDATE quotes SET approved_at = updated WHERE status = 'Approved'");
-        }
     }
 
     private static String str(Cursor c, int i) {
@@ -175,8 +156,7 @@ final class QuoteDb extends SQLiteOpenHelper {
     // ------------------------------------------------------------------ quotes
 
     private static final String[] QCOLS = {"_id", "client_name", "client_phone", "client_email", "ticket_id", "title",
-            "notes", "status", "valid_days", "discount", "created", "updated", "followup_at", "issuer",
-            "referrer", "ref_pct", "ref_vat", "approved_at", "ref_paid"};
+            "notes", "status", "valid_days", "discount", "created", "updated", "followup_at", "issuer"};
 
     private Quote readQuote(Cursor c, boolean withLines) {
         Quote q = new Quote();
@@ -194,11 +174,6 @@ final class QuoteDb extends SQLiteOpenHelper {
         q.updated = c.getLong(11);
         q.followupAt = c.getLong(12);
         q.issuer = str(c, 13);
-        q.referrer = str(c, 14);
-        q.refPct = c.isNull(15) ? 0 : c.getDouble(15);
-        q.refVat = !c.isNull(16) && c.getInt(16) == 1;
-        q.approvedAt = c.isNull(17) ? 0 : c.getLong(17);
-        q.refPaid = c.isNull(18) ? 0 : c.getLong(18);
         if (withLines) loadLines(q);
         return q;
     }
@@ -250,14 +225,6 @@ final class QuoteDb extends SQLiteOpenHelper {
         v.put("updated", q.updated);
         v.put("followup_at", q.followupAt);
         v.put("issuer", q.issuer);
-        // commission to a referrer (e.g. Midrag): owed once the quote is approved
-        if ("Approved".equals(q.status)) { if (q.approvedAt == 0) q.approvedAt = now; }
-        else q.approvedAt = 0;
-        v.put("referrer", q.referrer);
-        v.put("ref_pct", q.refPct);
-        v.put("ref_vat", q.refVat ? 1 : 0);
-        v.put("approved_at", q.approvedAt);
-        v.put("ref_paid", q.refPaid);
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
         try {
