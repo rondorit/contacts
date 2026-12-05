@@ -1,5 +1,7 @@
 # Project notes
 
+**Language: always write to the user in Hebrew** — every reply, question, status line and summary, in every session.
+
 Android app "On IT" (formerly "לקוחות ושירות"; project ClientCallerID). Java, no AndroidX in app code, programmatic UI.
 Source files are ASCII only: write Hebrew as \uXXXX escapes (helper: esc.py-style conversion).
 
