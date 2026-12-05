@@ -188,12 +188,9 @@ public class MainActivity extends Activity {
     }
 
     private boolean setupDone() {
+        // The "caller ID & spam app" role is optional: incoming calls are also caught from the phone state
+        // (READ_PHONE_STATE + READ_CALL_LOG), so another app holding it (e.g. Truecaller) is fine.
         boolean role = true;
-        if (Build.VERSION.SDK_INT >= 29) {
-            RoleManager rm = getSystemService(RoleManager.class);
-            role = rm == null || !rm.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING)
-                    || rm.isRoleHeld(RoleManager.ROLE_CALL_SCREENING);
-        }
         return !Data.get(this).rows.isEmpty() && hasPermissions() && Settings.canDrawOverlays(this) && role;
     }
 
@@ -630,7 +627,14 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 29) {
             RoleManager rm = getSystemService(RoleManager.class);
             boolean held = rm != null && rm.isRoleHeld(RoleManager.ROLE_CALL_SCREENING);
-            perms.add(Ui.tile(this, "\uD83C\uDD94", T.t("\u05D6\u05D9\u05D4\u05D5\u05D9 \u05DE\u05EA\u05E7\u05E9\u05E8"), held ? T.t("\u2713 \u05DE\u05D5\u05D2\u05D3\u05E8") : T.t("\u05E0\u05D3\u05E8\u05E9 \u05D0\u05D9\u05E9\u05D5\u05E8"), held ? ok : need, v -> askCallerIdRole()));
+            perms.add(Ui.tile(this, "\uD83C\uDD94", T.t("\u05D6\u05D9\u05D4\u05D5\u05D9 \u05DE\u05EA\u05E7\u05E9\u05E8"),
+                    held ? T.t("\u2713 \u05DE\u05D5\u05D2\u05D3\u05E8") : T.t("\u2713 \u05E4\u05E2\u05D9\u05DC (\u05D3\u05E8\u05DA \u05DE\u05E6\u05D1 \u05D4\u05D8\u05DC\u05E4\u05D5\u05DF)"), held ? ok : info, v -> {
+                        if (held) askCallerIdRole();
+                        else new android.app.AlertDialog.Builder(this).setTitle(T.t("\uD83C\uDD94 \u05D6\u05D9\u05D4\u05D5\u05D9 \u05DE\u05EA\u05E7\u05E9\u05E8"))
+                                .setMessage(T.t("On IT \u05DE\u05D6\u05D4\u05D4 \u05E9\u05D9\u05D7\u05D5\u05EA \u05E0\u05DB\u05E0\u05E1\u05D5\u05EA \u05D2\u05DD \u05D1\u05DC\u05D9 \u05DC\u05D4\u05D9\u05D5\u05EA "\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D9\u05EA \u05D6\u05D9\u05D4\u05D5\u05D9 \u05D4\u05E9\u05D9\u05D7\u05D5\u05EA" \u05E9\u05DC \u05D4\u05D8\u05DC\u05E4\u05D5\u05DF \u2013 \u05D3\u05E8\u05DA \u05D4\u05E8\u05E9\u05D0\u05D5\u05EA \u05D4\u05D8\u05DC\u05E4\u05D5\u05DF \u05D5\u05D9\u05D5\u05DE\u05DF \u05D4\u05E9\u05D9\u05D7\u05D5\u05EA. \u05D0\u05DD \u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05D0\u05D7\u05E8\u05EA (\u05DC\u05DE\u05E9\u05DC Truecaller) \u05DE\u05D5\u05D2\u05D3\u05E8\u05EA \u05DB\u05D1\u05E8\u05D9\u05E8\u05EA \u05DE\u05D7\u05D3\u05DC, \u05D0\u05D9\u05DF \u05E6\u05D5\u05E8\u05DA \u05DC\u05E9\u05E0\u05D5\u05EA. \u05DC\u05D4\u05D2\u05D3\u05D9\u05E8 \u05D0\u05EA On IT \u05DB\u05D1\u05E8\u05D9\u05E8\u05EA \u05D4\u05DE\u05D7\u05D3\u05DC \u05D1\u05DE\u05E7\u05D5\u05DE\u05D4?"))
+                                .setPositiveButton(T.t("\u05D4\u05D2\u05D3\u05E8 \u05D0\u05EA On IT"), (d, w) -> askCallerIdRole())
+                                .setNegativeButton(T.t("\u05D4\u05E9\u05D0\u05E8 \u05DB\u05DA"), null).show();
+                    }));
         }
         final boolean authOn = Auth.enabled(this);
         perms.add(Ui.tile(this, "\uD83D\uDD0F", T.t("\u05D0\u05D9\u05E9\u05D5\u05E8 \u05DE\u05D7\u05D9\u05E7\u05D4"), authOn ? T.t("\u05D8\u05D1\u05D9\u05E2\u05EA \u05D0\u05E6\u05D1\u05E2: \u05E4\u05E2\u05D9\u05DC") : T.t("\u05DB\u05D1\u05D5\u05D9"), authOn ? ok : info,
