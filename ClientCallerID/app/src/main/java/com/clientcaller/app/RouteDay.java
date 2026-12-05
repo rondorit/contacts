@@ -91,27 +91,29 @@ final class RouteDay {
         prune(c, r);
         JSONArray st = stops(r);
         int n = 0;
+        java.util.Set<String> seen = new java.util.HashSet<>(), read = new java.util.HashSet<>();
         String uid = Cloud.user() != null ? Cloud.user().getUid() : "";
         boolean team = src(c, SRC_TEAM, false);
-        JSONArray all = src(c, SRC_ONIT, true) ? MeetingsActivity.Store.all(c) : new JSONArray();
-        for (int i = 0; i < all.length(); i++) {
-            JSONObject m = all.optJSONObject(i);
-            if (m == null || m.optBoolean("deleted")) continue;
-            long s = m.optLong("start");
-            if (s < d0 || s >= d1) continue;
-            if (!team && !uid.isEmpty() && !uid.equals(m.optString("by")) && !isGuest(m, uid)) continue;
-            String addr = m.optString("address").isEmpty() ? m.optString("place") : m.optString("address");
-            if (addr.isEmpty() && m.optDouble("lat", 0) == 0) continue;
-            if (has(st, "meet", m.optString("id")) || same(st, m.optString("title"), s)) continue;
-            long e = m.optLong("end");
-            JSONObject x = stop("meet", m.optString("id"), m.optString("title"), m.optString("client"), m.optString("phone"), addr);
-            try {
-                x.put("src", m.optString("from").isEmpty() ? "On IT" : "On IT \u00B7 " + m.optString("from"));
-                x.put("lat", m.optDouble("lat", 0)).put("lng", m.optDouble("lng", 0)).put("fix", s).put("promised", s)
-                        .put("dur", e > s ? (int) ((e - s) / 60_000L) : DEFAULT_DUR);
-            } catch (Exception ignored) { }
-            st.put(x);
-            n++;
+        if (src(c, SRC_ONIT, true)) {
+            read.add("meet");
+            JSONArray all = MeetingsActivity.Store.all(c);
+            for (int i = 0; i < all.length(); i++) {
+                JSONObject m = all.optJSONObject(i);
+                if (m == null || m.optBoolean("deleted")) continue;
+                long s = m.optLong("start");
+                if (s < d0 || s >= d1) continue;
+                if (!team && !uid.isEmpty() && !uid.equals(m.optString("by")) && !isGuest(m, uid)) continue;
+                String addr = m.optString("address").isEmpty() ? m.optString("place") : m.optString("address");
+                if (m.optDouble("lat", 0) == 0 && (addr.isEmpty() || online(addr))) continue;
+                long e = m.optLong("end");
+                JSONObject x = stop("meet", m.optString("id"), m.optString("title"), m.optString("client"), m.optString("phone"), addr);
+                try {
+                    x.put("src", m.optString("from").isEmpty() ? "On IT" : "On IT \u00B7 " + m.optString("from"));
+                    x.put("lat", m.optDouble("lat", 0)).put("lng", m.optDouble("lng", 0)).put("fix", s).put("promised", s)
+                            .put("dur", e > s ? (int) ((e - s) / 60_000L) : DEFAULT_DUR);
+                } catch (Exception ignored) { }
+                if (upsert(st, x, seen)) n++;
+            }
         }
         if (c.checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED) {
             Uri.Builder b = CalendarContract.Instances.CONTENT_URI.buildUpon();
@@ -123,20 +125,20 @@ final class RouteDay {
             java.util.Map<String, String> labels = calendarLabels(c);
             java.util.Set<String> off = offCalendars(c);
             try (Cursor cu = c.getContentResolver().query(b.build(), cols, null, null, CalendarContract.Instances.BEGIN)) {
+                read.add("cal");
                 while (cu != null && cu.moveToNext()) {
                     String loc = cu.getString(4) == null ? "" : cu.getString(4).trim();
                     String desc = cu.getString(5) == null ? "" : cu.getString(5);
-                    if (loc.isEmpty() || cu.getInt(6) == 1 || desc.trim().endsWith("On IT")) continue;   // On IT's own copies come from the meetings
-                    if (off.contains(String.valueOf(cu.getLong(7)))) continue;
-                    String id = cu.getLong(0) + "@" + cu.getLong(2);
+                    if (loc.isEmpty() || online(loc) || cu.getInt(6) == 1 || desc.trim().endsWith("On IT")) continue;   // On IT's own copies come from the meetings
+                    String cal = String.valueOf(cu.getLong(7));
+                    if (off.contains(cal)) continue;
                     long s = cu.getLong(2), e = cu.getLong(3);
-                    String title = cu.getString(1) == null ? "" : cu.getString(1);
-                    if (has(st, "cal", id) || same(st, title, s)) continue;
-                    JSONObject x = stop("cal", id, title, "", "", loc);
-                    try { x.put("fix", s).put("promised", s).put("dur", e > s ? (int) ((e - s) / 60_000L) : DEFAULT_DUR).put("calId", String.valueOf(cu.getLong(7)))
-                            .put("src", labels.containsKey(String.valueOf(cu.getLong(7))) ? labels.get(String.valueOf(cu.getLong(7))) : "\u05D9\u05D5\u05DE\u05DF"); } catch (Exception ignored) { }
-                    st.put(x);
-                    n++;
+                    JSONObject x = stop("cal", cu.getLong(0) + "@" + s, cu.getString(1) == null ? "" : cu.getString(1), "", "", loc);
+                    try {
+                        x.put("fix", s).put("promised", s).put("dur", e > s ? (int) ((e - s) / 60_000L) : DEFAULT_DUR).put("calId", cal)
+                                .put("src", labels.containsKey(cal) ? labels.get(cal) : "\u05D9\u05D5\u05DE\u05DF");
+                    } catch (Exception ignored) { }
+                    if (upsert(st, x, seen)) n++;
                 }
             } catch (Exception ignored) { }
         }
@@ -144,17 +146,16 @@ final class RouteDay {
         if (src(c, SRC_OUTLOOK, true) && OutlookMail.calendarOn(c) && android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
             try {
                 JSONArray ev = OutlookMail.events(c, d0, d1);
+                read.add("ol");
                 for (int i = 0; i < ev.length(); i++) {
                     JSONObject o = ev.getJSONObject(i);
                     long s = o.optLong("start"), e = o.optLong("end");
-                    if (o.optString("loc").isEmpty() && o.optDouble("lat", 0) == 0) continue;
-                    if (has(st, "ol", o.optString("id")) || same(st, o.optString("title"), s)) continue;
+                    if (o.optDouble("lat", 0) == 0 && (o.optString("loc").isEmpty() || online(o.optString("loc")))) continue;
                     JSONObject x = stop("ol", o.optString("id"), o.optString("title"), "", "", o.optString("loc"));
-                    x.put("src", "Outlook \u00B7 " + CallLogger.prefs(c).getString("ol_user", ""));
+                    x.put("src", "Outlook \u00B7 " + CallLogger.prefs(c).getString("ol_user", "")).put("link", o.optString("link"));
                     x.put("lat", o.optDouble("lat", 0)).put("lng", o.optDouble("lng", 0)).put("fix", s).put("promised", s)
                             .put("dur", e > s ? (int) ((e - s) / 60_000L) : DEFAULT_DUR);
-                    st.put(x);
-                    n++;
+                    if (upsert(st, x, seen)) n++;
                 }
                 CallLogger.prefs(c).edit().remove("route_ol_err").apply();
             } catch (Exception ex) {
@@ -163,16 +164,17 @@ final class RouteDay {
         }
         // tasks due that day with a place or a client
         if (src(c, SRC_TASKS, true)) {
+            read.add("task");
             for (com.clientcaller.app.Tasks.Task t : com.clientcaller.app.Tasks.all(c)) {
                 if (t.isDone() || t.dueAt < d0 || t.dueAt >= d1) continue;
                 boolean placed = t.lat != 0 || t.lng != 0 || !t.place.trim().isEmpty();
                 if (!placed && t.client.trim().isEmpty()) continue;
-                if (has(st, "task", String.valueOf(t.id))) continue;
-                n += addTask(st, t) ? 1 : 0;
+                if (upsert(st, taskStop(t), seen)) n++;
             }
         }
         // reminders that day with a place
         if (src(c, SRC_REM, true)) {
+            read.add("rem");
             JSONArray rems = Reminders.all(c);
             for (int i = 0; i < rems.length(); i++) {
                 JSONObject m = rems.optJSONObject(i);
@@ -182,22 +184,78 @@ final class RouteDay {
                 JSONObject pl = m.optJSONObject("place");
                 String addr = pl == null ? "" : (pl.optString("address").isEmpty() ? pl.optString("name") : pl.optString("address"));
                 if (addr.isEmpty() && (pl == null || pl.optDouble("lat", 0) == 0)) continue;
-                if (has(st, "rem", m.optString("id"))) continue;
                 String title = m.optString("text").isEmpty() ? m.optString("title") : m.optString("text");
                 JSONObject x = stop("rem", m.optString("id"), title, m.optString("client"), m.optString("phone"), addr);
                 try {
                     x.put("lat", pl == null ? 0 : pl.optDouble("lat", 0)).put("lng", pl == null ? 0 : pl.optDouble("lng", 0))
                             .put("fix", w).put("promised", w).put("dur", 15).put("src", "\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA");
                 } catch (Exception ignored) { }
-                st.put(x);
-                n++;
+                if (upsert(st, x, seen)) n++;
             }
         }
+        // what was removed from its source (or moved to another day / went online) leaves the route, if not done yet
+        JSONArray out = new JSONArray();
+        for (int i = 0; i < st.length(); i++) {
+            JSONObject x = st.optJSONObject(i);
+            if (x == null) continue;
+            String k = x.optString("kind");
+            boolean gone = read.contains(k) && !x.optBoolean("done") && !x.optBoolean("manual") && !seen.contains(k + "|" + x.optString("ref"));
+            if (!gone) out.put(x);
+        }
+        // until the route is planned: in time order (fixed times first, by time)
+        if (r.optLong("planned") == 0) {
+            java.util.List<JSONObject> l = new java.util.ArrayList<>();
+            for (int i = 0; i < out.length(); i++) l.add(out.optJSONObject(i));
+            java.util.Collections.sort(l, (a, b2) -> Long.compare(a.optLong("fix") == 0 ? Long.MAX_VALUE : a.optLong("fix"), b2.optLong("fix") == 0 ? Long.MAX_VALUE : b2.optLong("fix")));
+            out = new JSONArray();
+            for (JSONObject x : l) out.put(x);
+        }
+        try { r.put("stops", out); } catch (Exception ignored) { }
         return n;
+    }
+
+    /** Online meetings (Teams / Zoom / a link) are not a place to drive to. */
+    static boolean online(String loc) {
+        return loc != null && loc.toLowerCase(Locale.ROOT).matches("(?s).*(teams|zoom|meet\\.google|google meet|webex|skype|https?:|www\\.|\u05DE\u05E7\u05D5\u05D5\u05E0|\u05D0\u05D5\u05E0\u05DC\u05D9\u05D9\u05DF|online|\u05D5\u05D9\u05E8\u05D8\u05D5\u05D0\u05DC|\u05E9\u05D9\u05D7\u05EA \u05D5\u05D9\u05D3\u05D0\u05D5).*");
+    }
+
+    /** New stop -> added (true); a stop already there from the same source -> brought up to date (title, time, place, label). */
+    static boolean upsert(JSONArray st, JSONObject x, java.util.Set<String> seen) {
+        String kind = x.optString("kind"), ref = x.optString("ref");
+        seen.add(kind + "|" + ref);
+        for (int i = 0; i < st.length(); i++) {
+            JSONObject o = st.optJSONObject(i);
+            if (o == null || !kind.equals(o.optString("kind")) || !ref.equals(o.optString("ref"))) continue;
+            try {
+                long oldFix = o.optLong("fix");
+                o.put("title", x.optString("title")).put("src", x.optString("src"));
+                if (!x.optString("client").isEmpty()) o.put("client", x.optString("client"));
+                if (!x.optString("phone").isEmpty()) o.put("phone", x.optString("phone"));
+                for (String f : new String[]{"calId", "link"}) if (x.has(f)) o.put(f, x.opt(f));
+                if (x.optLong("fix") != oldFix) {
+                    o.put("fix", x.optLong("fix"));
+                    if (o.optLong("promised") == oldFix) o.put("promised", x.optLong("fix"));
+                    o.put("dur", x.optInt("dur", DEFAULT_DUR));
+                }
+                if (!x.optString("addr").isEmpty() && !x.optString("addr").equals(o.optString("addr"))) {
+                    o.put("addr", x.optString("addr")).put("lat", x.optDouble("lat", 0)).put("lng", x.optDouble("lng", 0)).remove("mi");
+                    o.remove("leg");
+                } else if (x.optDouble("lat", 0) != 0) o.put("lat", x.optDouble("lat")).put("lng", x.optDouble("lng"));
+            } catch (Exception ignored) { }
+            return false;
+        }
+        if (same(st, x.optString("title"), x.optLong("fix"))) return false;   // the same meeting from another calendar
+        st.put(x);
+        return true;
     }
 
     /** A task as a stop: its place (or the client's address), its time when it has one (not 00:00). */
     static boolean addTask(JSONArray st, com.clientcaller.app.Tasks.Task t) {
+        st.put(taskStop(t));
+        return true;
+    }
+
+    static JSONObject taskStop(com.clientcaller.app.Tasks.Task t) {
         JSONObject x = stop("task", String.valueOf(t.id), t.title, t.client, t.phone, t.place);
         try {
             x.put("lat", t.lat).put("lng", t.lng).put("src", "\u05DE\u05E9\u05D9\u05DE\u05D4");
@@ -205,8 +263,7 @@ final class RouteDay {
             k.setTimeInMillis(t.dueAt);
             if (t.dueAt > 0 && (k.get(Calendar.HOUR_OF_DAY) != 0 || k.get(Calendar.MINUTE) != 0)) x.put("fix", t.dueAt).put("promised", t.dueAt);
         } catch (Exception ignored) { }
-        st.put(x);
-        return true;
+        return x;
     }
 
     /** calendar id -> its label, from the phone's calendars table. */

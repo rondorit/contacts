@@ -372,7 +372,7 @@ final class OutlookMail {
         java.text.SimpleDateFormat p = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US);
         p.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
         JSONObject r = get(c, GRAPH + "/me/calendarView?startDateTime=" + enc(f.format(new java.util.Date(d0))) + "&endDateTime=" + enc(f.format(new java.util.Date(d1)))
-                + "&$select=id,subject,start,end,location,isAllDay,isCancelled&$top=100");
+                + "&$select=id,subject,start,end,location,isAllDay,isCancelled,webLink&$top=100");
         if (r.has("error")) {
             Object e = r.opt("error");
             throw new Exception(e instanceof JSONObject ? ((JSONObject) e).optString("message", e.toString()) : String.valueOf(e));
@@ -392,7 +392,7 @@ final class OutlookMail {
             long s0 = 0, s1 = 0;
             try { s0 = p.parse(x.getJSONObject("start").getString("dateTime")).getTime(); s1 = p.parse(x.getJSONObject("end").getString("dateTime")).getTime(); } catch (Exception ignored) { }
             if (s0 == 0) continue;
-            out.put(new JSONObject().put("id", x.optString("id")).put("title", x.optString("subject")).put("start", s0).put("end", s1).put("loc", where.trim())
+            out.put(new JSONObject().put("id", x.optString("id")).put("title", x.optString("subject")).put("start", s0).put("end", s1).put("loc", where.trim()).put("link", x.optString("webLink"))
                     .put("lat", co == null ? 0 : co.optDouble("latitude", 0)).put("lng", co == null ? 0 : co.optDouble("longitude", 0)));
         }
         return out;

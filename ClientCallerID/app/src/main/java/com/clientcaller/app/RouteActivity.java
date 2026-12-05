@@ -43,6 +43,8 @@ public class RouteActivity extends Activity {
     private JSONObject r;
     private long day;
     private View dragging;
+    /** Went to a stop's source (calendar / task...): read again on return. */
+    private boolean back;
 
     /** The watch marked a stop: show it if the screen is open. */
     static void refresh(Context c) {
@@ -69,6 +71,7 @@ public class RouteActivity extends Activity {
     protected void onResume() {
         super.onResume();
         shown = new WeakReference<>(this);
+        if (back) { back = false; reimport(false); }
     }
 
     @Override
@@ -159,29 +162,16 @@ public class RouteActivity extends Activity {
         }
         if (st.length() == 0) list.addView(Ui.text(this, T.t("\u05D0\u05D9\u05DF \u05EA\u05D7\u05E0\u05D5\u05EA. \u05E4\u05D2\u05D9\u05E9\u05D5\u05EA \u05E9\u05DC \u05D4\u05D9\u05D5\u05DD \u05E2\u05DD \u05DE\u05E7\u05D5\u05DD \u05E0\u05DB\u05E0\u05E1\u05D5\u05EA \u05DC\u05D1\u05D3; \u05D0\u05E4\u05E9\u05E8 \u05DC\u05D4\u05D5\u05E1\u05D9\u05E3 \u05E7\u05E8\u05D9\u05D0\u05D4, \u05DC\u05E7\u05D5\u05D7 \u05D0\u05D5 \u05DB\u05EA\u05D5\u05D1\u05EA."), 14, Theme.TEXT_SECONDARY, false));
 
-        LinearLayout add = new LinearLayout(this);
-        Button tk = Theme.secondaryButton(this, "\uD83C\uDFAB " + T.t("\u05E7\u05E8\u05D9\u05D0\u05D4"));
-        tk.setOnClickListener(v -> addTicket());
-        Button cl = Theme.secondaryButton(this, "\uD83D\uDC64 " + T.t("\u05DC\u05E7\u05D5\u05D7"));
-        cl.setOnClickListener(v -> addClient());
-        Button ad = Theme.secondaryButton(this, "\uD83D\uDCCD " + T.t("\u05DB\u05EA\u05D5\u05D1\u05EA"));
-        ad.setOnClickListener(v -> addAddress());
-        add.addView(tk, weight());
-        add.addView(cl, weight());
-        add.addView(ad, weight());
-        Button ts = Theme.secondaryButton(this, "\u2705 " + T.t("\u05DE\u05E9\u05D9\u05DE\u05D4"));
-        ts.setOnClickListener(v -> addTask());
-        add.addView(ts, weight());
         page.addView(Ui.text(this, "\u2795 " + T.t("\u05D4\u05D5\u05E1\u05E3 \u05EA\u05D7\u05E0\u05D4"), 13, Theme.TEXT_SECONDARY, true));
-        page.addView(add);
-        LinearLayout cals = new LinearLayout(this);
-        Button re = Theme.secondaryButton(this, "\uD83D\uDD04 " + T.t("\u05E8\u05E2\u05E0\u05DF \u05E4\u05D2\u05D9\u05E9\u05D5\u05EA"));
-        re.setOnClickListener(v -> reimport(true));
-        Button srcBtn = Theme.secondaryButton(this, "\uD83D\uDCC5 " + T.t("\u05D9\u05D5\u05DE\u05E0\u05D9\u05DD"));
-        srcBtn.setOnClickListener(v -> calendars());
-        cals.addView(re, weight());
-        cals.addView(srcBtn, weight());
-        page.addView(cals);
+        LinearLayout r1 = new LinearLayout(this), r2 = new LinearLayout(this);
+        gridButton(r1, "\uD83C\uDFAB " + T.t("\u05E7\u05E8\u05D9\u05D0\u05D4"), v -> addTicket());
+        gridButton(r1, "\uD83D\uDC64 " + T.t("\u05DC\u05E7\u05D5\u05D7"), v -> addClient());
+        gridButton(r1, "\u2705 " + T.t("\u05DE\u05E9\u05D9\u05DE\u05D4"), v -> addTask());
+        gridButton(r2, "\uD83D\uDCCD " + T.t("\u05DB\u05EA\u05D5\u05D1\u05EA"), v -> addAddress());
+        gridButton(r2, "\uD83D\uDCC5 " + T.t("\u05D9\u05D5\u05DE\u05E0\u05D9\u05DD"), v -> calendars());
+        gridButton(r2, "\uD83D\uDD04 " + T.t("\u05E8\u05E2\u05E0\u05DF"), v -> reimport(true));
+        page.addView(r1);
+        page.addView(r2);
         String olErr = CallLogger.prefs(this).getString("route_ol_err", "");
         if (!olErr.isEmpty() && OutlookMail.calendarOn(this) && RouteDay.src(this, RouteDay.SRC_OUTLOOK, true))
             page.addView(Ui.text(this, "\u26A0\uFE0F " + T.t("\u05D9\u05D5\u05DE\u05DF Outlook \u05DC\u05D0 \u05E0\u05E7\u05E8\u05D0: ") + olErr, 12, Theme.WARNING, false));
@@ -295,10 +285,71 @@ public class RouteActivity extends Activity {
         return type == null || type.isEmpty() ? T.t("\u05D0\u05D7\u05E8") : type;
     }
 
+    /** A button of the bottom grid: same height and width, one line, room around it. */
+    private void gridButton(LinearLayout row, String text, View.OnClickListener l) {
+        Button b = Theme.secondaryButton(this, text);
+        b.setSingleLine(true);
+        b.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        b.setTextSize(14);
+        b.setMinHeight(0);
+        b.setMinimumHeight(0);
+        b.setPadding(Ui.dp(this, 4), 0, Ui.dp(this, 4), 0);
+        b.setOnClickListener(l);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, Ui.dp(this, 48), 1f);
+        lp.setMargins(Ui.dp(this, 3), Ui.dp(this, 4), Ui.dp(this, 3), Ui.dp(this, 4));
+        row.addView(b, lp);
+    }
+
     private void info(LinearLayout c, String s, int color) {
         TextView t = Ui.text(this, s, 13, color, false);
         t.setPadding(0, Ui.dp(this, 3), 0, Ui.dp(this, 3));
         c.addView(t);
+    }
+
+    /** Opens the stop where it came from, to change it there (the route refreshes when coming back). */
+    private void openSource(JSONObject x) {
+        String k = x.optString("kind"), ref = x.optString("ref");
+        Intent i = null;
+        try {
+            switch (k) {
+                case "meet":
+                    i = new Intent(this, MeetingsActivity.class).putExtra("show", ref);
+                    break;
+                case "cal": {
+                    String[] p = ref.split("@");
+                    long ev = Long.parseLong(p[0]), begin = p.length > 1 ? Long.parseLong(p[1]) : x.optLong("fix");
+                    i = new Intent(Intent.ACTION_VIEW, android.content.ContentUris.withAppendedId(android.provider.CalendarContract.Events.CONTENT_URI, ev))
+                            .putExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME, begin)
+                            .putExtra(android.provider.CalendarContract.EXTRA_EVENT_END_TIME, begin + x.optInt("dur", RouteDay.DEFAULT_DUR) * 60_000L);
+                    break;
+                }
+                case "ol":
+                    if (!x.optString("link").isEmpty()) i = new Intent(Intent.ACTION_VIEW, Uri.parse(x.optString("link")));
+                    else {
+                        i = getPackageManager().getLaunchIntentForPackage("com.microsoft.office.outlook");
+                        if (i == null) i = new Intent(Intent.ACTION_VIEW, Uri.parse("https://outlook.office.com/calendar/"));
+                    }
+                    break;
+                case "task":
+                    i = new Intent(this, TasksActivity.class).putExtra(Tasks.EXTRA_ID, Long.parseLong(ref));
+                    break;
+                case "rem":
+                    i = new Intent(this, RemindersActivity.class).putExtra("open_rem", ref);
+                    break;
+                case "ticket":
+                    i = new Intent(this, TicketActivity.class).putExtra(TicketActivity.EXTRA_TICKET, Long.parseLong(ref));
+                    break;
+                case "client": {
+                    ClientStore s = Data.get(this);
+                    for (int row = 0; row < s.rows.size(); row++) if (s.name(row).equalsIgnoreCase(x.optString("client"))) { i = new Intent(this, DetailActivity.class).putExtra(DetailActivity.EXTRA_ROW, row); break; }
+                    break;
+                }
+                default:
+                    break;
+            }
+        } catch (Exception ignored) { }
+        if (i == null) { edit(x); return; }
+        try { startActivity(i); back = true; } catch (Exception e) { toast(T.t("\u05DC\u05D0 \u05E0\u05D9\u05EA\u05DF \u05DC\u05E4\u05EA\u05D5\u05D7: ") + e.getMessage()); }
     }
 
     private void dayButton(LinearLayout row, String label, long d) {
@@ -353,7 +404,9 @@ public class RouteActivity extends Activity {
         c.addView(top);
         // where it came from
         String src = x.optString("src");
-        if (src.isEmpty()) src = "ticket".equals(k) ? T.t("\u05E7\u05E8\u05D9\u05D0\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA") : "client".equals(k) ? T.t("\u05DC\u05E7\u05D5\u05D7") : "addr".equals(k) ? T.t("\u05DB\u05EA\u05D5\u05D1\u05EA") : "";
+        if (src.isEmpty()) src = "ticket".equals(k) ? T.t("\u05E7\u05E8\u05D9\u05D0\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA") : "client".equals(k) ? T.t("\u05DC\u05E7\u05D5\u05D7") : "addr".equals(k) ? T.t("\u05DB\u05EA\u05D5\u05D1\u05EA")
+                : "meet".equals(k) ? "On IT" : "cal".equals(k) ? T.t("\u05D9\u05D5\u05DE\u05DF \u05D4\u05D8\u05DC\u05E4\u05D5\u05DF") : "ol".equals(k) ? "Outlook" : "task".equals(k) ? T.t("\u05DE\u05E9\u05D9\u05DE\u05D4") : "rem".equals(k) ? T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA") : "";
+        if (!"addr".equals(k)) src = "\uD83D\uDDC2\uFE0F " + src + "  \u2197";
         if (!src.isEmpty()) {
             TextView s = Ui.text(this, src, 11, Theme.CALL_FG, false);
             s.setPadding(Ui.dp(this, 8), Ui.dp(this, 2), Ui.dp(this, 8), Ui.dp(this, 2));
@@ -364,6 +417,7 @@ public class RouteActivity extends Activity {
             LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-2, -2);
             sl.topMargin = Ui.dp(this, 4);
             sl.bottomMargin = Ui.dp(this, 4);
+            if (!"addr".equals(k)) s.setOnClickListener(v -> openSource(x));
             c.addView(s, sl);
         }
         // the times: each on its own line, with room between them
@@ -391,7 +445,11 @@ public class RouteActivity extends Activity {
             save();
         });
         chip(a, "\u270F\uFE0F", v -> edit(x));
-        c.addView(a);
+        if (!"addr".equals(k)) chip(a, "\uD83D\uDDC2\uFE0F " + T.t("\u05E4\u05EA\u05D7 \u05D1\u05DE\u05E7\u05D5\u05E8"), v -> openSource(x));
+        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.addView(a);
+        c.addView(hs);
         return c;
     }
 
