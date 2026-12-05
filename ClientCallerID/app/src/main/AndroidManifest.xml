@@ -31,6 +31,7 @@
     <!-- To know which WhatsApp apps are installed (Business / personal). -->
     <queries>
         <package android:name="com.whatsapp" />
+        <package android:name="com.truecaller" />
         <package android:name="com.google.android.apps.maps" />
         <package android:name="com.whatsapp.w4b" />
         <package android:name="org.telegram.messenger" />
@@ -65,6 +66,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- "Who is this?": search an unknown number and give it a name for the whole team. -->
+        <activity
+            android:name=".TeamNames$Who"
+            android:exported="false" />
 
         <!-- Meeting recording: the "meeting started" notification, the start screen and the recording service. -->
         <receiver

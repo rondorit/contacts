@@ -25,6 +25,7 @@ public class CallReceiver extends BroadcastReceiver {
             new Handler(Looper.getMainLooper()).postDelayed(() -> new Thread(() -> {
                 try {
                     try { MissedCalls.check(app); } catch (Throwable ignored) { }
+                    try { TeamNames.afterCall(app); } catch (Throwable ignored) { }
                     CallLogger.logLatestCall(app);
                 } finally {
                     pending.finish();

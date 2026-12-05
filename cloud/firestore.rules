@@ -139,6 +139,16 @@ service cloud.firestore {
       }
 
       // Client list in the cloud: only the super user uploads; readers per orgs/{o}.clients.who.
+      // Names the team gave to unknown numbers ("who is this?"): every member reads and names; the namer or a manager deletes.
+      match /names/{k} {
+        allow read: if mem(o);
+        allow create, update: if mem(o) && request.resource.data.by == request.auth.uid
+          && request.resource.data.name is string && request.resource.data.name.size() <= 120
+          && request.resource.data.get('note', '') is string && request.resource.data.get('note', '').size() <= 400
+          && k.size() <= 15;
+        allow delete: if mem(o) && (admin(o) || resource.data.by == request.auth.uid);
+      }
+
       match /clients/{id} {
         allow read: if admin(o) || (mem(o) && get(/databases/$(database)/documents/orgs/$(o)).data.get('clients', {}).get('who', 'all') == 'all');
         allow write: if owner(o);

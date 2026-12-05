@@ -43,6 +43,8 @@ final class CallPopup {
             ClientStore s = Data.get(app);
             int row = s.find(number);
             String contact = row < 0 ? PhoneContacts.name(app, number) : null;
+            boolean team = false;
+            if (row < 0 && contact == null) { contact = TeamNames.name(app, number); team = contact != null; }
             if (row < 0 && contact == null) return;
             String k = ClientStore.key(number);
             long now = System.currentTimeMillis();
@@ -50,7 +52,14 @@ final class CallPopup {
             lastKey = k;
             lastTime = now;
             if (row >= 0) show(app, row);
-            else if (Settings.canDrawOverlays(app)) showContactOverlay(app, contact, number);
+            else if (Settings.canDrawOverlays(app)) {
+                if (team) {
+                    org.json.JSONObject t = TeamNames.get(app, number);
+                    String by = t == null ? "" : t.optString("byName");
+                    tagOverride = "\uD83E\uDD1D " + T.t("\u05D6\u05D5\u05D4\u05D4 \u05E2\"\u05D9 \u05D4\u05E6\u05D5\u05D5\u05EA") + (by.isEmpty() ? "" : " (" + by + ")");
+                }
+                showContactOverlay(app, contact, number);
+            }
         });
     }
 
