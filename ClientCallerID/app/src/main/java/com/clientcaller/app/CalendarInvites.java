@@ -172,7 +172,7 @@ final class CalendarInvites {
                 }
                 if (known == null) {
                     if (cancelled || declined) continue;
-                    String mid = open(c, ev, title, start, end, loc, q.getString(5), org, source(q.getString(9), q.getString(10)));
+                    String mid = open(c, ev, title, start, end, loc, q.getString(5), org, source(q.getString(9), q.getString(10)) + (acc.contains("@") ? " \u00B7 " + acc : ""));
                     try { seen.put(key, new JSONObject().put("ev", ev).put("m", mid).put("st", start).put("en", end).put("loc", loc).put("x", false)); } catch (Exception ignored) { }
                     changed = true;
                 } else if (!known.optString("m").isEmpty() && (known.optLong("st") != start || known.optLong("en") != end

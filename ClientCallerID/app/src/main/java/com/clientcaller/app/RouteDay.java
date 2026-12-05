@@ -106,6 +106,7 @@ final class RouteDay {
             long e = m.optLong("end");
             JSONObject x = stop("meet", m.optString("id"), m.optString("title"), m.optString("client"), m.optString("phone"), addr);
             try {
+                x.put("src", m.optString("from").isEmpty() ? "On IT" : "On IT \u00B7 " + m.optString("from"));
                 x.put("lat", m.optDouble("lat", 0)).put("lng", m.optDouble("lng", 0)).put("fix", s).put("promised", s)
                         .put("dur", e > s ? (int) ((e - s) / 60_000L) : DEFAULT_DUR);
             } catch (Exception ignored) { }
@@ -118,7 +119,8 @@ final class RouteDay {
             android.content.ContentUris.appendId(b, d1);
             String[] cols = {CalendarContract.Instances.EVENT_ID, CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN,
                     CalendarContract.Instances.END, CalendarContract.Instances.EVENT_LOCATION, CalendarContract.Instances.DESCRIPTION, CalendarContract.Instances.ALL_DAY,
-                    CalendarContract.Instances.CALENDAR_ID};
+                    CalendarContract.Instances.CALENDAR_ID, CalendarContract.Instances.CALENDAR_DISPLAY_NAME, CalendarContract.Instances.ACCOUNT_NAME,
+                    CalendarContract.Instances.ACCOUNT_TYPE};
             java.util.Set<String> off = offCalendars(c);
             try (Cursor cu = c.getContentResolver().query(b.build(), cols, null, null, CalendarContract.Instances.BEGIN)) {
                 while (cu != null && cu.moveToNext()) {
@@ -131,7 +133,8 @@ final class RouteDay {
                     String title = cu.getString(1) == null ? "" : cu.getString(1);
                     if (has(st, "cal", id) || same(st, title, s)) continue;
                     JSONObject x = stop("cal", id, title, "", "", loc);
-                    try { x.put("fix", s).put("promised", s).put("dur", e > s ? (int) ((e - s) / 60_000L) : DEFAULT_DUR).put("calId", String.valueOf(cu.getLong(7))); } catch (Exception ignored) { }
+                    try { x.put("fix", s).put("promised", s).put("dur", e > s ? (int) ((e - s) / 60_000L) : DEFAULT_DUR).put("calId", String.valueOf(cu.getLong(7)))
+                            .put("src", calLabel(cu.getString(10), cu.getString(9), cu.getString(8))); } catch (Exception ignored) { }
                     st.put(x);
                     n++;
                 }
@@ -147,6 +150,7 @@ final class RouteDay {
                     if (o.optString("loc").isEmpty() && o.optDouble("lat", 0) == 0) continue;
                     if (has(st, "ol", o.optString("id")) || same(st, o.optString("title"), s)) continue;
                     JSONObject x = stop("ol", o.optString("id"), o.optString("title"), "", "", o.optString("loc"));
+                    x.put("src", "Outlook \u00B7 " + CallLogger.prefs(c).getString("ol_user", ""));
                     x.put("lat", o.optDouble("lat", 0)).put("lng", o.optDouble("lng", 0)).put("fix", s).put("promised", s)
                             .put("dur", e > s ? (int) ((e - s) / 60_000L) : DEFAULT_DUR);
                     st.put(x);
@@ -157,12 +161,77 @@ final class RouteDay {
                 CallLogger.prefs(c).edit().putString("route_ol_err", String.valueOf(ex.getMessage())).apply();
             }
         }
+        // tasks due that day with a place or a client
+        if (src(c, SRC_TASKS, true)) {
+            for (Tasks.Task t : Tasks.all(c)) {
+                if (t.isDone() || t.dueAt < d0 || t.dueAt >= d1) continue;
+                boolean placed = t.lat != 0 || t.lng != 0 || !t.place.trim().isEmpty();
+                if (!placed && t.client.trim().isEmpty()) continue;
+                if (has(st, "task", String.valueOf(t.id))) continue;
+                n += addTask(st, t) ? 1 : 0;
+            }
+        }
+        // reminders that day with a place
+        if (src(c, SRC_REM, true)) {
+            JSONArray rems = Reminders.all(c);
+            for (int i = 0; i < rems.length(); i++) {
+                JSONObject m = rems.optJSONObject(i);
+                if (m == null || m.optBoolean("done") || m.optBoolean("deleted") || !Reminders.mine(m)) continue;
+                long w = m.optLong("when");
+                if (w < d0 || w >= d1) continue;
+                JSONObject pl = m.optJSONObject("place");
+                String addr = pl == null ? "" : (pl.optString("address").isEmpty() ? pl.optString("name") : pl.optString("address"));
+                if (addr.isEmpty() && (pl == null || pl.optDouble("lat", 0) == 0)) continue;
+                if (has(st, "rem", m.optString("id"))) continue;
+                String title = m.optString("text").isEmpty() ? m.optString("title") : m.optString("text");
+                JSONObject x = stop("rem", m.optString("id"), title, m.optString("client"), m.optString("phone"), addr);
+                try {
+                    x.put("lat", pl == null ? 0 : pl.optDouble("lat", 0)).put("lng", pl == null ? 0 : pl.optDouble("lng", 0))
+                            .put("fix", w).put("promised", w).put("dur", 15).put("src", "\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA");
+                } catch (Exception ignored) { }
+                st.put(x);
+                n++;
+            }
+        }
         return n;
+    }
+
+    /** A task as a stop: its place (or the client's address), its time when it has one (not 00:00). */
+    static boolean addTask(JSONArray st, Tasks.Task t) {
+        JSONObject x = stop("task", String.valueOf(t.id), t.title, t.client, t.phone, t.place);
+        try {
+            x.put("lat", t.lat).put("lng", t.lng).put("src", "\u05DE\u05E9\u05D9\u05DE\u05D4");
+            Calendar k = Calendar.getInstance();
+            k.setTimeInMillis(t.dueAt);
+            if (t.dueAt > 0 && (k.get(Calendar.HOUR_OF_DAY) != 0 || k.get(Calendar.MINUTE) != 0)) x.put("fix", t.dueAt).put("promised", t.dueAt);
+        } catch (Exception ignored) { }
+        st.put(x);
+        return true;
+    }
+
+    /** "Google \u00B7 ron@gmail.com \u00B7 Work" for a phone calendar. */
+    static String calLabel(String type, String account, String name) {
+        String t = type == null ? "" : type.toLowerCase(Locale.ROOT);
+        String kind = t.contains("google") ? "Google" : t.contains("outlook") || t.contains("microsoft") ? "Outlook" : t.contains("exchange") || t.contains("eas") ? "Exchange"
+                : t.contains("samsung") || t.contains("osp") ? "Samsung" : t.contains("local") ? "\u05D1\u05D8\u05DC\u05E4\u05D5\u05DF" : "\u05D9\u05D5\u05DE\u05DF";
+        StringBuilder s = new StringBuilder(kind);
+        if (account != null && !account.isEmpty() && account.contains("@")) s.append(" \u00B7 ").append(account);
+        if (name != null && !name.isEmpty() && !name.equals(account)) s.append(" \u00B7 ").append(name);
+        return s.toString();
+    }
+
+    /** Done in the route = done in its source (task / reminder). */
+    static void markSource(Context c, JSONObject x, boolean done) {
+        try {
+            if ("task".equals(x.optString("kind"))) Tasks.setDone(c, Long.parseLong(x.optString("ref")), done);
+            else if ("rem".equals(x.optString("kind")) && done) Reminders.markDone(c, x.optString("ref"));
+        } catch (Exception ignored) { }
     }
 
     // ------------------------------------------------------------------ which calendars feed the route
 
-    static final String SRC_ONIT = "route_src_onit", SRC_TEAM = "route_src_team", SRC_OUTLOOK = "route_src_ol", OFF_CALS = "route_cal_off";
+    static final String SRC_ONIT = "route_src_onit", SRC_TEAM = "route_src_team", SRC_OUTLOOK = "route_src_ol", OFF_CALS = "route_cal_off",
+            SRC_TASKS = "route_src_tasks", SRC_REM = "route_src_rem";
 
     static boolean src(Context c, String key, boolean def) { return CallLogger.prefs(c).getBoolean(key, def); }
 
@@ -177,12 +246,13 @@ final class RouteDay {
     static void prune(Context c, JSONObject r) {
         JSONArray st = stops(r), out = new JSONArray();
         java.util.Set<String> off = offCalendars(c);
-        boolean onit = src(c, SRC_ONIT, true), ol = src(c, SRC_OUTLOOK, true) && OutlookMail.calendarOn(c);
+        boolean onit = src(c, SRC_ONIT, true), ol = src(c, SRC_OUTLOOK, true) && OutlookMail.calendarOn(c), tasks = src(c, SRC_TASKS, true), rem = src(c, SRC_REM, true);
         for (int i = 0; i < st.length(); i++) {
             JSONObject x = st.optJSONObject(i);
             if (x == null) continue;
             String k = x.optString("kind");
-            boolean drop = !x.optBoolean("done") && (("meet".equals(k) && !onit) || ("ol".equals(k) && !ol) || ("cal".equals(k) && off.contains(x.optString("calId"))));
+            boolean drop = !x.optBoolean("done") && (("meet".equals(k) && !onit) || ("ol".equals(k) && !ol) || ("cal".equals(k) && off.contains(x.optString("calId")))
+                    || ("task".equals(k) && !tasks && !x.optBoolean("manual")) || ("rem".equals(k) && !rem));
             if (!drop) out.put(x);
         }
         try { if (out.length() != st.length()) r.put("stops", out); } catch (Exception ignored) { }

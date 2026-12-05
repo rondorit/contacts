@@ -138,11 +138,21 @@
     };
   }
 
+  /** Which calendar the meeting came from: an invitation (Gmail / Outlook · account), a teammate's, or On IT. */
+  function srcOf(m) {
+    if (m.from) return "📨 " + m.from;
+    if (m.by && S.meId && m.by !== S.meId) return "👥 On IT · " + (m.byName || tr("צוות"));
+    return "📅 On IT";
+  }
+  function srcChip(m) {
+    return '<span style="display:inline-block;font-size:11px;color:var(--blue,#5FA8FF);border:1px solid var(--line,#2C3739);border-radius:10px;padding:1px 8px;margin:3px 0">' + esc(srcOf(m)) + "</span>";
+  }
   function card(m) {
     var now = Date.now(), live = m.start <= now && m.end >= now;
     return '<div class="pm-card" data-m="' + esc(m.id) + '" style="border-right-color:' + (live ? "var(--pm-a)" : m.end < now ? "var(--pm-m)" : "var(--pm-b)") + '">'
       + recChip(m)
       + '<div class="t">' + hm(m.start) + "–" + hm(m.end) + " · " + esc(m.title || tr("פגישה")) + "</div>"
+      + srcChip(m)
       + '<div class="pm-sub">' + (m.place ? "📍 " + esc(m.place) + (m.address && m.address !== m.place ? ", " + esc(m.address) : "") + "<br>" : m.address ? "📍 " + esc(m.address) + "<br>" : "")
       + (m.link ? linkIcon(m.link) + " " + esc(m.link.title) + "<br>" : "")
       + (m.client ? "👤 " + esc(m.client) + " · " : "") + ((m.who || []).length ? "👥 " + esc((m.who || []).map(function (w) { return w.name; }).join(", ")) : "")
@@ -749,6 +759,7 @@
         + ((m.rec || []).length || m.transcript ? '<button class="pm-btn" data-tr="1">📄 ' + tr("תמלול") + "</button>" : "")
         + (m.transcript ? '<button class="pm-btn" data-sha="1">📤 ' + tr("שתף תמלול + ניתוח AI") + "</button>" : "") + "</div>" + recErr(m) : "")
       + '<div class="pm-sub" style="font-size:15px;line-height:1.8">🕒 ' + dayLabel(m.start) + " · " + hm(m.start) + "–" + hm(m.end) + "<br>"
+      + "🗂️ " + tr("יומן: ") + esc(srcOf(m).replace(/^\S+\s/, "")) + "<br>"
       + (m.place || m.address ? "📍 " + esc(m.place || "") + (m.address && m.address !== m.place ? (m.place ? ", " : "") + esc(m.address) : "") + "<br>" : "")
       + (m.client ? "👤 " + esc(m.client) + "<br>" : "")
       + ((m.who || []).length || m.guests ? "👥 " + esc((m.who || []).map(function (w) { return w.name; }).concat(m.guests ? [m.guests] : []).join(", ")) + "<br>" : "")

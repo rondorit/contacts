@@ -169,6 +169,9 @@ public class RouteActivity extends Activity {
         add.addView(tk, weight());
         add.addView(cl, weight());
         add.addView(ad, weight());
+        Button ts = Theme.secondaryButton(this, "\u2705 " + T.t("\u05DE\u05E9\u05D9\u05DE\u05D4"));
+        ts.setOnClickListener(v -> addTask());
+        add.addView(ts, weight());
         page.addView(Ui.text(this, "\u2795 " + T.t("\u05D4\u05D5\u05E1\u05E3 \u05EA\u05D7\u05E0\u05D4"), 13, Theme.TEXT_SECONDARY, true));
         page.addView(add);
         LinearLayout cals = new LinearLayout(this);
@@ -206,6 +209,9 @@ public class RouteActivity extends Activity {
         f.addView(Ui.text(this, "On IT", 13, Theme.TEXT_SECONDARY, true));
         final android.widget.CheckBox onit = check(f, "\uD83D\uDCC5 " + T.t("\u05D4\u05E4\u05D2\u05D9\u05E9\u05D5\u05EA \u05E9\u05DC\u05D9 \u05D1\u05D9\u05D5\u05DE\u05DF On IT"), RouteDay.src(this, RouteDay.SRC_ONIT, true));
         final android.widget.CheckBox team = check(f, "\uD83D\uDC65 " + T.t("\u05D2\u05DD \u05E4\u05D2\u05D9\u05E9\u05D5\u05EA \u05E9\u05DC \u05D4\u05E6\u05D5\u05D5\u05EA \u05E9\u05D0\u05E0\u05D9 \u05DC\u05D0 \u05DE\u05E9\u05EA\u05EA\u05E3 \u05D1\u05D4\u05DF"), RouteDay.src(this, RouteDay.SRC_TEAM, false));
+        f.addView(Ui.text(this, T.t("\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA \u05D5\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA"), 13, Theme.TEXT_SECONDARY, true));
+        final android.widget.CheckBox tasks = check(f, "\u2705 " + T.t("\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA \u05E9\u05DC \u05D0\u05D5\u05EA\u05D5 \u05D9\u05D5\u05DD \u05E2\u05DD \u05DE\u05E7\u05D5\u05DD \u05D0\u05D5 \u05DC\u05E7\u05D5\u05D7"), RouteDay.src(this, RouteDay.SRC_TASKS, true));
+        final android.widget.CheckBox rems = check(f, "\uD83D\uDD14 " + T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA \u05E9\u05DC \u05D0\u05D5\u05EA\u05D5 \u05D9\u05D5\u05DD \u05E2\u05DD \u05DE\u05E7\u05D5\u05DD"), RouteDay.src(this, RouteDay.SRC_REM, true));
 
         f.addView(Ui.text(this, T.t("\u05D9\u05D5\u05DE\u05E0\u05D9\u05DD \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF"), 13, Theme.TEXT_SECONDARY, true));
         final List<String> ids = new ArrayList<>();
@@ -260,7 +266,8 @@ public class RouteActivity extends Activity {
                 .setPositiveButton(T.t("\u05E9\u05DE\u05D5\u05E8"), (d, w) -> {
                     StringBuilder offs = new StringBuilder();
                     for (int i = 0; i < ids.size(); i++) if (!boxes.get(i).isChecked()) offs.append(offs.length() > 0 ? "," : "").append(ids.get(i));
-                    android.content.SharedPreferences.Editor e = sp.edit().putBoolean(RouteDay.SRC_ONIT, onit.isChecked()).putBoolean(RouteDay.SRC_TEAM, team.isChecked());
+                    android.content.SharedPreferences.Editor e = sp.edit().putBoolean(RouteDay.SRC_ONIT, onit.isChecked()).putBoolean(RouteDay.SRC_TEAM, team.isChecked())
+                            .putBoolean(RouteDay.SRC_TASKS, tasks.isChecked()).putBoolean(RouteDay.SRC_REM, rems.isChecked());
                     if (!ids.isEmpty()) e.putString(RouteDay.OFF_CALS, offs.toString());
                     if (olF != null) e.putBoolean(RouteDay.SRC_OUTLOOK, olF.isChecked());
                     e.apply();
@@ -288,7 +295,14 @@ public class RouteActivity extends Activity {
         return type == null || type.isEmpty() ? T.t("\u05D0\u05D7\u05E8") : type;
     }
 
+    private void info(LinearLayout c, String s, int color) {
+        TextView t = Ui.text(this, s, 13, color, false);
+        t.setPadding(0, Ui.dp(this, 3), 0, Ui.dp(this, 3));
+        c.addView(t);
+    }
+
     private void dayButton(LinearLayout row, String label, long d) {
+        label = label + "\n" + new java.text.SimpleDateFormat("EEE dd/MM", java.util.Locale.getDefault()).format(new java.util.Date(d));
         Button b = d == day ? Theme.primaryButton(this, label) : Theme.secondaryButton(this, label);
         b.setOnClickListener(v -> open(d));
         row.addView(b, weight());
@@ -331,19 +345,34 @@ public class RouteActivity extends Activity {
             return false;
         });
         top.addView(handle);
-        String icon = "meet".equals(x.optString("kind")) || "cal".equals(x.optString("kind")) ? "\uD83D\uDCC5 " : "ticket".equals(x.optString("kind")) ? "\uD83C\uDFAB " : "\uD83D\uDC64 ";
+        String k = x.optString("kind");
+        String icon = "meet".equals(k) || "cal".equals(k) || "ol".equals(k) ? "\uD83D\uDCC5 " : "ticket".equals(k) ? "\uD83C\uDFAB " : "task".equals(k) ? "\u2705 " : "rem".equals(k) ? "\uD83D\uDD14 " : "addr".equals(k) ? "\uD83D\uDCCD " : "\uD83D\uDC64 ";
         String name = x.optString("client").isEmpty() ? x.optString("title") : x.optString("client") + (x.optString("title").isEmpty() ? "" : " \u2013 " + x.optString("title"));
         TextView tt = Ui.text(this, (i + 1) + ". " + icon + name, 15, Theme.TEXT_PRIMARY, true);
         top.addView(tt, new LinearLayout.LayoutParams(0, -2, 1f));
         c.addView(top);
-        StringBuilder sb = new StringBuilder();
-        if (done) sb.append("\u2705 ").append(T.t("\u05D1\u05D5\u05E6\u05E2"));
-        else if (here) sb.append("\uD83D\uDCCD ").append(T.t("\u05D0\u05E6\u05DC \u05D4\u05DC\u05E7\u05D5\u05D7 \u05DE-")).append(RouteDay.hm(x.optLong("here")));
-        else sb.append("\uD83D\uDE97 ").append(x.optLong("drive")).append(T.t(" \u05D3\u05E7' \u2192 \u05D4\u05D2\u05E2\u05D4 ")).append(RouteDay.hm(x.optLong("arr")));
-        if (x.optLong("fix") > 0) sb.append("  \u00B7  \uD83D\uDD52 ").append(T.t("\u05E0\u05E7\u05D1\u05E2 ")).append(RouteDay.hm(x.optLong("fix")));
-        else if (x.optLong("promised") > 0) sb.append("  \u00B7  \uD83D\uDCF2 ").append(T.t("\u05E0\u05DE\u05E1\u05E8 \u05DC\u05DC\u05E7\u05D5\u05D7 ")).append(RouteDay.hm(x.optLong("promised")));
-        sb.append("  \u00B7  \u23F1 ").append(x.optInt("dur", RouteDay.DEFAULT_DUR)).append(T.t(" \u05D3\u05E7'"));
-        c.addView(Ui.text(this, sb.toString(), 13, here ? Theme.MINT : Theme.TEXT_SECONDARY, false));
+        // where it came from
+        String src = x.optString("src");
+        if (src.isEmpty()) src = "ticket".equals(k) ? T.t("\u05E7\u05E8\u05D9\u05D0\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA") : "client".equals(k) ? T.t("\u05DC\u05E7\u05D5\u05D7") : "addr".equals(k) ? T.t("\u05DB\u05EA\u05D5\u05D1\u05EA") : "";
+        if (!src.isEmpty()) {
+            TextView s = Ui.text(this, src, 11, Theme.CALL_FG, false);
+            s.setPadding(Ui.dp(this, 8), Ui.dp(this, 2), Ui.dp(this, 8), Ui.dp(this, 2));
+            GradientDrawable g = new GradientDrawable();
+            g.setColor(Theme.CALL_BG);
+            g.setCornerRadius(Ui.dp(this, 10));
+            s.setBackground(g);
+            LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-2, -2);
+            sl.topMargin = Ui.dp(this, 4);
+            sl.bottomMargin = Ui.dp(this, 4);
+            c.addView(s, sl);
+        }
+        // the times: each on its own line, with room between them
+        if (done) info(c, "\u2705 " + T.t("\u05D1\u05D5\u05E6\u05E2"), Theme.MINT);
+        else if (here) info(c, "\uD83D\uDCCD " + T.t("\u05D0\u05E6\u05DC \u05D4\u05DC\u05E7\u05D5\u05D7 \u05DE-") + RouteDay.hm(x.optLong("here")), Theme.MINT);
+        else info(c, "\uD83D\uDE97 " + T.t("\u05E0\u05E1\u05D9\u05E2\u05D4 ") + x.optLong("drive") + T.t(" \u05D3\u05E7'") + "     \u2192     " + T.t("\u05D4\u05D2\u05E2\u05D4 ") + RouteDay.hm(x.optLong("arr")), Theme.TEXT_PRIMARY);
+        if (x.optLong("fix") > 0) info(c, "\uD83D\uDD52 " + T.t("\u05E9\u05E2\u05D4 \u05E9\u05E0\u05E7\u05D1\u05E2\u05D4: ") + RouteDay.hm(x.optLong("fix")), Theme.TEXT_SECONDARY);
+        else if (x.optLong("promised") > 0) info(c, "\uD83D\uDCF2 " + T.t("\u05E0\u05DE\u05E1\u05E8 \u05DC\u05DC\u05E7\u05D5\u05D7: ") + RouteDay.hm(x.optLong("promised")), Theme.TEXT_SECONDARY);
+        info(c, "\u23F1 " + T.t("\u05D6\u05DE\u05DF \u05D0\u05E6\u05DC \u05D4\u05DC\u05E7\u05D5\u05D7: ") + x.optInt("dur", RouteDay.DEFAULT_DUR) + T.t(" \u05D3\u05E7'") + (done ? "" : "     \u00B7     " + T.t("\u05D9\u05E6\u05D9\u05D0\u05D4 ") + RouteDay.hm(x.optLong("dep"))), Theme.TEXT_SECONDARY);
         if (late > 0 && !done) c.addView(Ui.text(this, "\u26A0\uFE0F " + T.t("\u05D0\u05D9\u05D7\u05D5\u05E8 \u05E6\u05E4\u05D5\u05D9 \u05E9\u05DC ") + late + T.t(" \u05D3\u05E7' \u05D1\u05E1\u05D3\u05E8 \u05D4\u05D6\u05D4"), 13, Theme.WARNING, true));
         if (x.optLong("delay") >= RouteDay.LATE_MIN && !done) c.addView(Ui.text(this, "\uD83D\uDEA6 " + T.t("\u05DC\u05E4\u05D9 \u05D4\u05EA\u05E0\u05D5\u05E2\u05D4 \u05E2\u05DB\u05E9\u05D9\u05D5: \u05D4\u05D2\u05E2\u05D4 ") + RouteDay.hm(x.optLong("expect")) + " (+" + x.optLong("delay") + T.t(" \u05D3\u05E7')"), 13, Theme.DANGER, true));
         String addr = x.optString("addr");
@@ -358,6 +387,7 @@ public class RouteActivity extends Activity {
         }
         chip(a, done ? "\u21A9" : "\u2714", v -> {
             try { x.put("done", !done); if (!done && x.optLong("here") == 0) x.put("here", System.currentTimeMillis()); } catch (Exception ignored) { }
+            RouteDay.markSource(this, x, !done);
             save();
         });
         chip(a, "\u270F\uFE0F", v -> edit(x));
@@ -367,7 +397,7 @@ public class RouteActivity extends Activity {
 
     private void chip(LinearLayout row, String text, View.OnClickListener l) {
         TextView t = Ui.text(this, text, 14, Theme.CALL_FG, true);
-        t.setPadding(Ui.dp(this, 6), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 4));
+        t.setPadding(Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 18), Ui.dp(this, 4));
         t.setOnClickListener(l);
         row.addView(t);
     }
@@ -550,6 +580,31 @@ public class RouteActivity extends Activity {
             dlg.dismiss();
         });
         dlg.show();
+    }
+
+    /** An open task (any date) into the route; done in the route closes it. */
+    private void addTask() {
+        final List<Tasks.Task> open = new ArrayList<>();
+        for (Tasks.Task t : Tasks.all(this)) if (!t.isDone() && !RouteDay.has(RouteDay.stops(r), "task", String.valueOf(t.id))) open.add(t);
+        if (open.isEmpty()) { toast(T.t("\u05D0\u05D9\u05DF \u05DE\u05E9\u05D9\u05DE\u05D5\u05EA \u05E4\u05EA\u05D5\u05D7\u05D5\u05EA")); return; }
+        String[] names = new String[open.size()];
+        for (int i = 0; i < open.size(); i++) {
+            Tasks.Task t = open.get(i);
+            names[i] = t.title + (t.client.isEmpty() ? "" : "  \u00B7 " + t.client) + (t.dueAt > 0 ? "  \u00B7 " + new java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.US).format(new java.util.Date(t.dueAt)) : "");
+        }
+        new AlertDialog.Builder(this).setTitle("\u2705 " + T.t("\u05DE\u05E9\u05D9\u05DE\u05D4 \u05DC\u05DE\u05E1\u05DC\u05D5\u05DC"))
+                .setItems(names, (d, w) -> {
+                    Tasks.Task t = open.get(w);
+                    JSONArray st = RouteDay.stops(r);
+                    RouteDay.addTask(st, t);
+                    JSONObject x = st.optJSONObject(st.length() - 1);
+                    try {
+                        x.put("manual", true);
+                        if (RouteDay.dayStart(x.optLong("fix")) != day) x.put("fix", 0).put("promised", 0);   // another day's time does not bind today
+                    } catch (Exception ignored) { }
+                    new Thread(() -> { RouteDay.locate(this, r); runOnUiThread(this::save); }).start();
+                    toast(T.t("\u05E0\u05D5\u05E1\u05E3 \u2013 \u05DC\u05D7\u05E5 \"\u05E1\u05D3\u05E8 \u05DC\u05E4\u05D9 \u05D4\u05EA\u05E0\u05D5\u05E2\u05D4\" \u05DC\u05E9\u05D9\u05D1\u05D5\u05E5 \u05D1\u05E1\u05D3\u05E8 \u05D4\u05E0\u05DB\u05D5\u05DF"));
+                }).setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
     }
 
     private void addAddress() {
