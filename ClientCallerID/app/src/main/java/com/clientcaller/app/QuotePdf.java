@@ -19,6 +19,8 @@ import java.io.IOException;
 /** Builds a right-to-left A4 PDF of a price quote. */
 final class QuotePdf {
     private static final int W = 595, H = 842, M = 36;
+    /** Content ends here; below it the page number. */
+    private static final float BOTTOM = H - M - 16;
     private static final int BLUE = 0xFF1565C0, DARK = 0xFF0D47A1, LIGHT = 0xFFE3EDFB, GRAY = 0xFF6B7280, TEXT = 0xFF1F2937;
 
     private PdfDocument doc;
@@ -26,6 +28,10 @@ final class QuotePdf {
     private Canvas cv;
     private int pageNo = 0;
     private float y;
+    /** The table header, repeated at the top of every page the table continues on (null outside the table). */
+    private float[] headW;
+    private String[] headCells;
+    private float headTableW;
 
     private QuotePdf() { }
 
@@ -70,11 +76,15 @@ final class QuotePdf {
         for (float w : cw) tableW += w;
         String[] head = {"#", T.t("\u05EA\u05D9\u05D0\u05D5\u05E8"), T.t("\u05DB\u05DE\u05D5\u05EA"), T.t("\u05DE\u05D7\u05D9\u05E8 \u05DC\u05D9\u05D7'"), T.t("\u05E1\u05D4\"\u05DB")};
         rowBox(cw, head, true, tableW);
+        headW = cw;
+        headCells = head;
+        headTableW = tableW;
         int n = 1;
         for (QuoteDb.Line l : q.lines) {
             String[] cells = {String.valueOf(n++), l.name, QuoteDb.qty(l.qty), QuoteDb.money(l.price), QuoteDb.money(l.total())};
             rowBox(cw, cells, false, tableW);
         }
+        headCells = null;
         y += 10;
 
         // Totals (left side)
@@ -88,14 +98,14 @@ final class QuotePdf {
         y += 16;
 
         if (!q.notes.isEmpty()) {
-            ensure(60);
-            y += text(T.t("\u05D4\u05E2\u05E8\u05D5\u05EA:\n") + q.notes, M, y, W - 2 * M, 11, false, TEXT, Layout.Alignment.ALIGN_NORMAL) + 12;
+            ensure(40);
+            flow(T.t("\u05D4\u05E2\u05E8\u05D5\u05EA:\n") + q.notes, M, W - 2 * M, 11, TEXT);
+            y += 12;
         }
-        ensure(40);
-        text(T.t("\u05D4\u05D4\u05E6\u05E2\u05D4 \u05D1\u05EA\u05D5\u05E7\u05E3 \u05DC-") + q.validDays + T.t(" \u05D9\u05D5\u05DD. \u05D4\u05DE\u05D7\u05D9\u05E8\u05D9\u05DD \u05D1\u05E9\u05E7\u05DC\u05D9\u05DD. \u05DC\u05D0\u05D9\u05E9\u05D5\u05E8 \u05D4\u05D4\u05E6\u05E2\u05D4 \u05D0\u05E4\u05E9\u05E8 \u05DC\u05D4\u05E9\u05D9\u05D1 \"\u05DE\u05D0\u05E9\u05E8/\u05EA\" \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05D0\u05D5 \u05D1\u05DE\u05D9\u05D9\u05DC."), M, y, W - 2 * M, 10, false, GRAY,
-                Layout.Alignment.ALIGN_NORMAL);
+        ensure(30);
+        flow(T.t("\u05D4\u05D4\u05E6\u05E2\u05D4 \u05D1\u05EA\u05D5\u05E7\u05E3 \u05DC-") + q.validDays + T.t(" \u05D9\u05D5\u05DD. \u05D4\u05DE\u05D7\u05D9\u05E8\u05D9\u05DD \u05D1\u05E9\u05E7\u05DC\u05D9\u05DD. \u05DC\u05D0\u05D9\u05E9\u05D5\u05E8 \u05D4\u05D4\u05E6\u05E2\u05D4 \u05D0\u05E4\u05E9\u05E8 \u05DC\u05D4\u05E9\u05D9\u05D1 \"\u05DE\u05D0\u05E9\u05E8/\u05EA\" \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05D0\u05D5 \u05D1\u05DE\u05D9\u05D9\u05DC."), M, W - 2 * M, 10, GRAY);
 
-        doc.finishPage(page);
+        finishPage();
         File dir = new File(c.getCacheDir(), "share");
         dir.mkdirs();
         File f = new File(dir, "quote-" + q.id + ".pdf");
@@ -107,15 +117,42 @@ final class QuotePdf {
     }
 
     private void newPage() {
-        if (page != null) doc.finishPage(page);
+        finishPage();
         pageNo++;
         page = doc.startPage(new PdfDocument.PageInfo.Builder(W, H, pageNo).create());
         cv = page.getCanvas();
         y = M;
     }
 
+    /** Page number at the bottom, then the page is closed. */
+    private void finishPage() {
+        if (page == null) return;
+        text(T.t("\u05E2\u05DE\u05D5\u05D3 ") + pageNo, M, H - M - 8, W - 2 * M, 9, false, GRAY, Layout.Alignment.ALIGN_CENTER);
+        doc.finishPage(page);
+        page = null;
+    }
+
     private void ensure(float need) {
-        if (y + need > H - M) newPage();
+        if (y + need > BOTTOM) newPage();
+    }
+
+    /** Long text that continues on the next pages, line by line (one block would run off the page and be cut). */
+    private void flow(String s, float x, float width, float size, int color) {
+        StaticLayout l = layout(s, width, size, false, color, Layout.Alignment.ALIGN_NORMAL);
+        int line = 0, lines = l.getLineCount();
+        while (line < lines) {
+            if (y + (l.getLineBottom(line) - l.getLineTop(line)) > BOTTOM) newPage();
+            int last = line;
+            while (last + 1 < lines && y + (l.getLineBottom(last + 1) - l.getLineTop(line)) <= BOTTOM) last++;
+            float top = l.getLineTop(line), h = l.getLineBottom(last) - top;
+            cv.save();
+            cv.clipRect(x, y, x + width, y + h);
+            cv.translate(x, y - top);
+            l.draw(cv);
+            cv.restore();
+            y += h;
+            line = last + 1;
+        }
     }
 
     private void rowBox(float[] cw, String[] cells, boolean header, float tableW) {
@@ -126,7 +163,10 @@ final class QuotePdf {
                     i == 1 ? Layout.Alignment.ALIGN_NORMAL : Layout.Alignment.ALIGN_CENTER).getHeight());
         }
         float rowH = hMax + 12;
-        ensure(rowH);
+        if (y + rowH > BOTTOM) {
+            newPage();
+            if (!header && headCells != null) rowBox(headW, headCells, true, headTableW);
+        }
         float right = W - M;
         Paint bg = new Paint();
         bg.setColor(header ? DARK : Color.WHITE);
