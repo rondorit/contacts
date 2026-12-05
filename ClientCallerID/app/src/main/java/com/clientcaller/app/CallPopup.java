@@ -45,6 +45,13 @@ final class CallPopup {
             String contact = row < 0 ? PhoneContacts.name(app, number) : null;
             boolean team = false;
             if (row < 0 && contact == null) { contact = TeamNames.name(app, number); team = contact != null; }
+            if (row < 0 && contact == null) {
+                org.json.JSONObject ld = Leads.byPhone(app, number);
+                if (ld != null) {
+                    contact = ld.optString("name").isEmpty() ? ClientStore.pretty(number) : ld.optString("name");
+                    tagOverride = "\uD83D\uDCE5 " + T.t("\u05DC\u05D9\u05D3") + (ld.optString("src").isEmpty() ? "" : " \u00B7 " + ld.optString("src")) + " \u00B7 " + Leads.stageHe(ld.optString("stage"));
+                }
+            }
             if (row < 0 && contact == null) return;
             String k = ClientStore.key(number);
             long now = System.currentTimeMillis();

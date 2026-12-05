@@ -69,6 +69,13 @@
 
         <!-- "Who is this?": search an unknown number and give it a name for the whole team. -->
         <activity
+            android:name=".Leads$Board"
+            android:exported="false"
+            android:launchMode="singleTop" />
+        <receiver
+            android:name=".Leads$Remind"
+            android:exported="false" />
+        <activity
             android:name=".Referrals$Report"
             android:exported="false" />
         <activity

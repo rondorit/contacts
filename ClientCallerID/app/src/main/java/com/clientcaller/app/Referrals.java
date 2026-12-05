@@ -242,13 +242,30 @@ final class Referrals {
         int a = col(s, COL), b = col(s, COL_AT);
         List<String> keys = new ArrayList<>(), cnames = new ArrayList<>();
         List<Long> since = new ArrayList<>();
+        // leads (\uD83D\uDCE5) from this source are charged per lead, closed or not
+        List<String> leadKeys = new ArrayList<>();
+        JSONArray la = Leads.all(c);
+        for (int i = 0; i < la.length(); i++) {
+            JSONObject x = la.optJSONObject(i);
+            if (x == null || !x.optString("src").equalsIgnoreCase(name)) continue;
+            String lk = ClientStore.key(x.optString("phone"));
+            if (!lk.isEmpty()) leadKeys.add(lk);
+            long at = x.optLong("at");
+            if (perLead > 0 && at >= from && at < to && !"\u05DC\u05D9\u05D3 \u05DB\u05E4\u05D5\u05DC / \u05E9\u05D2\u05D5\u05D9".equals(x.optString("why"))) {
+                Line l = new Line();
+                l.id = "L:lead:" + x.optString("id"); l.at = at; l.fee = perLead;
+                l.text = "\uD83D\uDCE5 " + (x.optString("name").isEmpty() ? ClientStore.pretty(x.optString("phone")) : x.optString("name")) + " \u00B7 " + T.t("\u05DC\u05D9\u05D3") + " \u00B7 " + DMY.format(new Date(at))
+                        + ("lost".equals(x.optString("stage")) ? " (" + T.t("\u05DC\u05D0 \u05E0\u05E1\u05D2\u05E8") + ")" : "");
+                out.add(l);
+            }
+        }
         if (a >= 0) for (int r = 0; r < s.rows.size(); r++) {
             if (!cell(s, r, a).equalsIgnoreCase(name)) continue;
             long at = parse(cell(s, r, b));
             keys.add(ClientStore.key(s.firstPhone(r)));
             cnames.add(s.name(r).trim());
             since.add(at);
-            if (perLead > 0 && at >= from && at < to) {
+            if (perLead > 0 && at >= from && at < to && !leadKeys.contains(ClientStore.key(s.firstPhone(r)))) {
                 Line l = new Line();
                 l.id = "L:" + Data.identity(s, r); l.at = at; l.fee = perLead;
                 l.text = "\uD83D\uDC64 " + s.name(r) + " \u00B7 " + T.t("\u05DC\u05D9\u05D3") + " \u00B7 " + DMY.format(new Date(at));

@@ -155,7 +155,7 @@ final class TeamNames {
             if (System.currentTimeMillis() - cur.getLong(3) > 10 * 60_000L) return;
             if (type != CallLog.Calls.INCOMING_TYPE && type != CallLog.Calls.MISSED_TYPE) return;
             if (ClientStore.key(num).length() < 7) return;
-            if (Data.get(c).find(num) >= 0 || PhoneContacts.name(c, num) != null) return;
+            if (Data.get(c).find(num) >= 0 || PhoneContacts.name(c, num) != null || Leads.byPhone(c, num) != null) return;
             JSONObject team = get(c, num);
             NotificationManager nm = c.getSystemService(NotificationManager.class);
             if (nm.getNotificationChannel(CH) == null)
@@ -170,6 +170,8 @@ final class TeamNames {
             } else {
                 b.setContentTitle("\u2753 " + T.t("\u05DE\u05D9 \u05D6\u05D4?") + " " + ClientStore.pretty(num))
                         .setContentText(T.t("\u05DE\u05E1\u05E4\u05E8 \u05DC\u05D0 \u05DE\u05D5\u05DB\u05E8 \u2013 \u05DC\u05D7\u05E5 \u05DC\u05D7\u05D9\u05E4\u05D5\u05E9 \u05D5\u05DC\u05EA\u05EA \u05DC\u05D5 \u05E9\u05DD"))
+                        .addAction(new Notification.Action.Builder(null, "\uD83D\uDCE5 " + T.t("\u05DC\u05D9\u05D3 \u05D7\u05D3\u05E9"),
+                                PendingIntent.getActivity(c, ("wholead" + num).hashCode(), Leads.newLead(c, num), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)).build())
                         .addAction(new Notification.Action.Builder(null, "\u270F\uFE0F " + T.t("\u05EA\u05DF \u05E9\u05DD / \u05D7\u05E4\u05E9"), pi).build());
             }
             nm.notify(("who" + ClientStore.key(num)).hashCode(), b.build());
@@ -320,6 +322,9 @@ final class TeamNames {
             page.addView(Ui.text(this, T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05E4\u05D5\u05EA\u05D7 \u05E6'\u05D0\u05D8 \u05E2\u05DD \u05D4\u05DE\u05E1\u05E4\u05E8 \u2013 \u05D1\u05E8\u05D0\u05E9 \u05D4\u05E6'\u05D0\u05D8 \u05DE\u05D5\u05E4\u05D9\u05E2 \u05D4\u05E9\u05DD \u05E9\u05D1\u05E2\u05DC \u05D4\u05DE\u05E1\u05E4\u05E8 \u05E0\u05EA\u05DF \u05DC\u05E2\u05E6\u05DE\u05D5 (\u05D0\u05DD \u05D9\u05E9)."), 12, Theme.TEXT_TERTIARY, false));
 
             if (r >= 0 || contact != null) return;
+            Button lead = Theme.primaryButton(this, "\uD83D\uDCE5 " + (Leads.byPhone(this, num) != null ? T.t("\u05E4\u05EA\u05D7 \u05D0\u05EA \u05D4\u05DC\u05D9\u05D3") : T.t("\u05DC\u05E7\u05D5\u05D7 \u05D7\u05D3\u05E9 \u05E9\u05E4\u05E0\u05D4? \u05E4\u05EA\u05D7 \u05DB\u05DC\u05D9\u05D3")));
+            lead.setOnClickListener(v -> startActivity(Leads.newLead(this, num)));
+            page.addView(lead, gap(12));
             page.addView(Theme.sectionHeader(this, "\u270F\uFE0F " + T.t("\u05DE\u05D9 \u05D6\u05D4?")));
             final EditText nm = new EditText(this);
             nm.setHint(T.t("\u05E9\u05DD (\u05DC\u05DE\u05E9\u05DC: \u05D9\u05D5\u05E1\u05D9 \u2013 \u05E1\u05E4\u05E7 \u05DE\u05E6\u05DC\u05DE\u05D5\u05EA)"));
