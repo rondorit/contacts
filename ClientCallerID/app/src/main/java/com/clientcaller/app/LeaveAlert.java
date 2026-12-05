@@ -116,7 +116,16 @@ final class LeaveAlert {
 
     /** {seconds, source 2 = Google with traffic / 1 = OSRM / 0 = distance} */
     static long[] eta(Context c, double la, double lo, double tl, double tg, float meters) {
-        if (Sync.on() && Cloud.user() != null) {
+        return eta(c, la, lo, tl, tg, meters, true);
+    }
+
+    /** Free estimate only (OSRM +25%, else the distance) - no paid Google call. */
+    static long[] etaFree(Context c, double la, double lo, double tl, double tg, float meters) {
+        return eta(c, la, lo, tl, tg, meters, false);
+    }
+
+    static long[] eta(Context c, double la, double lo, double tl, double tg, float meters, boolean google) {
+        if (google && Sync.on() && Cloud.user() != null) {
             try {
                 Map<String, Object> m = new HashMap<>();
                 m.put("kind", "eta");

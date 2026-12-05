@@ -42,6 +42,7 @@ final class RouteDay {
 
     static final long LATE_MIN = 10;          // minutes late before warning
     static final long AGAIN_MIN = 15;         // warn again when the delay grew by this much
+    static final long SLACK_MIN = 20;         // free estimate leaves less spare time than this -> ask Google (traffic)
     static final int DEFAULT_DUR = 45;        // minutes at a client
     static final String ACTION = "com.clientcaller.app.ROUTE_WATCH";
 
@@ -361,12 +362,17 @@ final class RouteDay {
             stopWatch(c, r);
             return;
         }
+        long wait = 10 * 60_000L;
         if (next != null && next.optLong("promised") > 0 && me != null && (next.optDouble("lat", 0) != 0 || next.optDouble("lng", 0) != 0)
                 && next.optLong("promised") - now < 3 * 3600_000L) {
             long depart = at == null ? now : Math.max(now, at.optLong("here") + at.optInt("dur", DEFAULT_DUR) * 60_000L);
             float[] d = new float[1];
             Location.distanceBetween(me.getLatitude(), me.getLongitude(), next.optDouble("lat"), next.optDouble("lng"), d);
-            long[] eta = LeaveAlert.eta(c, me.getLatitude(), me.getLongitude(), next.optDouble("lat"), next.optDouble("lng"), d[0]);
+            // first the free estimate; Google with traffic (paid above the monthly free quota) only when it is getting tight
+            long[] eta = LeaveAlert.etaFree(c, me.getLatitude(), me.getLongitude(), next.optDouble("lat"), next.optDouble("lng"), d[0]);
+            long slack = (next.optLong("promised") - (depart + eta[0] * 1000)) / 60_000L;
+            if (slack < SLACK_MIN) eta = LeaveAlert.eta(c, me.getLatitude(), me.getLongitude(), next.optDouble("lat"), next.optDouble("lng"), d[0]);
+            else wait = Math.min(30, Math.max(10, slack - SLACK_MIN)) * 60_000L;   // plenty of time: check again later
             long expected = depart + eta[0] * 1000;
             long delay = (expected - next.optLong("promised")) / 60_000L;
             try { next.put("expect", expected).put("delay", delay); } catch (Exception ignored) { }
@@ -377,7 +383,7 @@ final class RouteDay {
         }
         save(c, r);
         if (left) RouteActivity.refresh(c);
-        alarm(c, now + 10 * 60_000L);
+        alarm(c, now + wait);
     }
 
     private static void notifyLate(Context c, JSONObject x, long delay, long expected) {
