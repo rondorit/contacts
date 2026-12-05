@@ -69,6 +69,9 @@
 
         <!-- "Who is this?": search an unknown number and give it a name for the whole team. -->
         <activity
+            android:name=".Referrals$Report"
+            android:exported="false" />
+        <activity
             android:name=".TeamNames$Who"
             android:exported="false" />
 

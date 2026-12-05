@@ -108,7 +108,8 @@ public class ClientEditActivity extends Activity {
         Data.recordEdit(this, Data.identity(s, r));
         if (!persist()) return;
         Toast.makeText(this, T.t("\u05D4\u05DC\u05E7\u05D5\u05D7 \u05E0\u05E9\u05DE\u05E8"), Toast.LENGTH_SHORT).show();
-        startActivity(new Intent(this, DetailActivity.class).putExtra(DetailActivity.EXTRA_ROW, r));
+        startActivity(new Intent(this, DetailActivity.class).putExtra(DetailActivity.EXTRA_ROW, r)
+                .putExtra("askRef", row < 0 && Referrals.sources(this).length() > 0));
         finish();
     }
 

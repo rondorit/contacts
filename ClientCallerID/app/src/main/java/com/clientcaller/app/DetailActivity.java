@@ -102,7 +102,15 @@ public class DetailActivity extends Activity {
         acts.add(Ui.tile(this, "\uD83C\uDF10", T.t("\u05E9\u05E4\u05EA \u05D4\u05DC\u05E7\u05D5\u05D7"),
                 cLang == null ? T.t("\u05DB\u05DE\u05D5 \u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4") : T.NAMES[java.util.Arrays.asList(T.CODES).indexOf(cLang)],
                 Ui.MUTED, v -> T.chooseForClient(this, clientRow, this::recreate)));
+        final String ref = Referrals.of(this, r);
+        acts.add(Ui.tile(this, "\uD83E\uDD1D", T.t("\u05D4\u05D5\u05E4\u05E0\u05D4 \u05E2\"\u05D9"),
+                ref.isEmpty() ? T.t("\u05DC\u05DC\u05D0") : ref + (Referrals.dateOf(this, r).isEmpty() ? "" : " \u00B7 " + Referrals.dateOf(this, r)),
+                ref.isEmpty() ? Ui.MUTED : Theme.MINT, v -> Referrals.choose(this, clientRow, this::recreate)));
         Ui.grid(this, box, acts, 3);
+        if (getIntent().getBooleanExtra("askRef", false) && ref.isEmpty()) {
+            getIntent().removeExtra("askRef");
+            box.post(() -> Referrals.choose(this, clientRow, this::recreate));
+        }
 
         placeBox = new LinearLayout(this);
         placeBox.setOrientation(LinearLayout.VERTICAL);

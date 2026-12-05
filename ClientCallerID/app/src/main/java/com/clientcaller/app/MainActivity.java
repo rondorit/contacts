@@ -115,6 +115,7 @@ public class MainActivity extends Activity {
         clientActions.add(Ui.tile(this, "\uD83D\uDCE5", T.t("\u05D9\u05D9\u05D1\u05D5\u05D0"), T.t("\u05D0\u05E7\u05E1\u05DC / Access"), Ui.MUTED, v -> pickFile()));
         clientActions.add(Ui.tile(this, "\uD83D\uDCE4", T.t("\u05D9\u05D9\u05E6\u05D5\u05D0"), T.t("\u05DC\u05D0\u05E7\u05E1\u05DC"), Ui.MUTED, v -> startExport()));
         clientActions.add(Ui.tile(this, "\u2753", T.t("\u05DE\u05D9 \u05D6\u05D4?"), T.t("\u05DE\u05E1\u05E4\u05E8 \u05DC\u05D0 \u05DE\u05D5\u05DB\u05E8"), Ui.MUTED, v -> startActivity(new Intent(this, TeamNames.Who.class))));
+        clientActions.add(Ui.tile(this, "\uD83E\uDD1D", T.t("\u05D4\u05E4\u05E0\u05D9\u05D5\u05EA"), T.t("\u05E2\u05DE\u05DC\u05D5\u05EA \u05D5\u05DE\u05D9\u05D3\u05E8\u05D2"), Ui.MUTED, v -> startActivity(new Intent(this, Referrals.Report.class))));
         Ui.grid(this, pages[1], clientActions, 4);
         pages[1].addView(Ui.text(this, T.t("  \u05DC\u05D7\u05D9\u05E6\u05D4 \u05E2\u05DC \u05DC\u05E7\u05D5\u05D7 \u05E4\u05D5\u05EA\u05D7\u05EA \u05D0\u05EA \u05D4\u05DB\u05E8\u05D8\u05D9\u05E1, \u05DC\u05D7\u05D9\u05E6\u05D4 \u05D0\u05E8\u05D5\u05DB\u05D4 - \u05E2\u05E8\u05D9\u05DB\u05D4"), 12, Ui.MUTED, false));
         listBox = new LinearLayout(this);
