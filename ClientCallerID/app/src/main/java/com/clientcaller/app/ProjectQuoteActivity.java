@@ -37,6 +37,10 @@ import java.util.Map;
  */
 public class ProjectQuoteActivity extends Activity {
     static final String EXTRA_AT = "pq_at";
+    /** Compare mode, from a price quote: its lines [{name, qty, price}], title and client; the chosen prices go back as the result. */
+    static final String EXTRA_LINES = "pq_lines", EXTRA_TITLE = "pq_title", EXTRA_CLIENT = "pq_client", EXTRA_RESULT = "pq_result";
+    private JSONArray given;
+    private boolean compare;
     private static final int REQ_VOICE = 71;
     private LinearLayout page;
     private ListenerRegistration reg;
@@ -68,7 +72,18 @@ public class ProjectQuoteActivity extends Activity {
         margin = CallLogger.prefs(this).getFloat("pq_margin", 15f);
         long a = getIntent().getLongExtra(EXTRA_AT, 0);
         JSONObject h = a == 0 ? null : find(this, a);
-        if (h != null) open(h);
+        if (getIntent().hasExtra(EXTRA_LINES)) {
+            given = Store.arr(getIntent().getStringExtra(EXTRA_LINES));
+            compare = true;
+            title = s(getIntent().getStringExtra(EXTRA_TITLE));
+            client = s(getIntent().getStringExtra(EXTRA_CLIENT));
+            desc = "\u05D4\u05E9\u05D5\u05D5\u05D0\u05EA \u05DE\u05D7\u05D9\u05E8\u05D9\u05DD \u05DC\u05D4\u05E6\u05E2\u05D4" + (title.isEmpty() ? "" : ": " + title);
+            margin = 0;
+            useCat = QuoteDb.get(this).catalog().size() > 0;
+            costIls = 0; costUsd = 0; searches = 0; at = 0;
+            if (aiOn()) build(true);
+            else fail(T.t("\u05E6\u05E8\u05D9\u05DA \u05E2\u05E0\u05DF \u05E6\u05D5\u05D5\u05EA \u05D5\u05DE\u05D5\u05D3\u05D5\u05DC AI \u05E4\u05E2\u05D9\u05DC"));
+        } else if (h != null) open(h);
         else input();
     }
 
@@ -102,6 +117,8 @@ public class ProjectQuoteActivity extends Activity {
     }
 
     private void input() {
+        compare = false;
+        given = null;
         page.removeAllViews();
         page.addView(Theme.header(this, "\uD83E\uDD16 " + T.t("\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 \u05DC\u05E4\u05E8\u05D5\u05D9\u05E7\u05D8")));
         page.addView(Ui.text(this, T.t("\u05DE\u05EA\u05D0\u05E8\u05D9\u05DD \u05D0\u05EA \u05D4\u05E4\u05E8\u05D5\u05D9\u05E7\u05D8 \u05D1\u05DE\u05D9\u05DC\u05D9\u05DD (\u05D0\u05D5 \u05D1\u05E7\u05D5\u05DC), \u05D5\u05D4-AI \u05D1\u05D5\u05E0\u05D4 \u05EA\u05D5\u05DB\u05E0\u05D9\u05EA \u05E2\u05D1\u05D5\u05D3\u05D4 \u05D5\u05DB\u05EA\u05D1 \u05DB\u05DE\u05D5\u05D9\u05D5\u05EA \u05E2\u05DD \u05DE\u05D7\u05D9\u05E8\u05D9\u05DD \u2013 \u05DC\u05E4\u05D9 \u05D4\u05DE\u05D7\u05D9\u05E8\u05D5\u05DF \u05E9\u05DC\u05DA \u05DB\u05E9\u05D9\u05E9 \u05E4\u05E8\u05D9\u05D8 \u05DE\u05EA\u05D0\u05D9\u05DD, \u05D5\u05DC\u05E4\u05D9 \u05DE\u05D7\u05D9\u05E8\u05D9 \u05D4\u05E9\u05D5\u05E7 \u05D1\u05D0\u05E8\u05E5 \u05DC\u05E9\u05D0\u05E8. \u05D1\u05D5\u05D3\u05E7\u05D9\u05DD, \u05DE\u05EA\u05E7\u05E0\u05D9\u05DD, \u05D5\u05D1\u05DC\u05D7\u05D9\u05E6\u05D4 \u05D9\u05D5\u05E6\u05D0\u05EA \u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 (\u05D5\u05D0\u05DD \u05E8\u05D5\u05E6\u05D9\u05DD \u2013 \u05D2\u05DD \u05E4\u05E8\u05D5\u05D9\u05E7\u05D8 \u05E2\u05DD \u05D2\u05D0\u05E0\u05D8)."), 14, Theme.TEXT_SECONDARY, false));
@@ -215,11 +232,23 @@ public class ProjectQuoteActivity extends Activity {
         if (cat.length() > 0) m.put("items", cat.toString());
         m.put("kind", "projplan");
         m.put("cat", domain);
-        if (force) m.put("type", "force");
+        if (compare && given != null) {
+            StringBuilder c = new StringBuilder();
+            for (int i = 0; i < given.length(); i++) {
+                JSONObject g = given.optJSONObject(i);
+                if (g == null) continue;
+                String line = i + " | " + g.optString("name").replace("|", "/") + " | " + fmt(g.optDouble("qty", 1)) + " |  | " + fmt(g.optDouble("price", 0)) + "\n";
+                if (c.length() + line.length() > 11900) break;
+                c.append(line);
+            }
+            m.put("type", "compare");
+            m.put("cands", c.toString());
+        } else if (force) m.put("type", "force");
         m.put("lang", T.lang());
         m.put("by", Cloud.user().getUid());
         m.put("at", System.currentTimeMillis());
-        progress(T.t("\u05D4-AI \u05D1\u05D5\u05D3\u05E7 \u05D0\u05EA \u05D4\u05EA\u05D9\u05D0\u05D5\u05E8, \u05D1\u05D5\u05E0\u05D4 \u05EA\u05D5\u05DB\u05E0\u05D9\u05EA \u05E2\u05D1\u05D5\u05D3\u05D4 \u05D5\u05D1\u05D5\u05D3\u05E7 \u05DE\u05D7\u05D9\u05E8\u05D9\u05DD\u2026 (\u05E2\u05D3 2\u20133 \u05D3\u05E7\u05D5\u05EA)"));
+        progress(compare ? T.t("\u05D4-AI \u05DE\u05E9\u05D5\u05D5\u05D4 \u05DB\u05DC \u05E4\u05E8\u05D9\u05D8: \u05D4\u05DE\u05D7\u05D9\u05E8\u05D5\u05DF \u05E9\u05DC\u05DA, \u05DE\u05D7\u05D9\u05E8\u05D9 \u05D4\u05E9\u05D5\u05E7 \u05D5\u05DE\u05D3\u05E8\u05D2\u2026 (\u05E2\u05D3 2\u20133 \u05D3\u05E7\u05D5\u05EA)")
+                : T.t("\u05D4-AI \u05D1\u05D5\u05D3\u05E7 \u05D0\u05EA \u05D4\u05EA\u05D9\u05D0\u05D5\u05E8, \u05D1\u05D5\u05E0\u05D4 \u05EA\u05D5\u05DB\u05E0\u05D9\u05EA \u05E2\u05D1\u05D5\u05D3\u05D4 \u05D5\u05D1\u05D5\u05D3\u05E7 \u05DE\u05D7\u05D9\u05E8\u05D9\u05DD\u2026 (\u05E2\u05D3 2\u20133 \u05D3\u05E7\u05D5\u05EA)"));
         Cloud.col("aiReq").add(m).addOnSuccessListener(ref -> reg = ref.addSnapshotListener((doc, e) -> {
             if (doc == null || doc.getString("status") == null) return;
             if (reg != null) { reg.remove(); reg = null; }
@@ -405,6 +434,7 @@ public class ProjectQuoteActivity extends Activity {
         at = h.optLong("at");
         margin = h.optDouble("margin", margin);
         plan = Store.obj(h.optString("json"));
+        compare = plan.optInt("compare") == 1;
         show();
     }
 
@@ -455,20 +485,34 @@ public class ProjectQuoteActivity extends Activity {
         page.addView(tc);
 
         LinearLayout acts = new LinearLayout(this);
-        Button mkQuote = Theme.primaryButton(this, "\uD83D\uDCB0 " + T.t("\u05E6\u05D5\u05E8 \u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8"));
-        mkQuote.setOnClickListener(v -> makeQuote());
+        final boolean back = compare && given != null && getCallingActivity() != null;
+        Button mkQuote = Theme.primaryButton(this, back ? "\u2705 " + T.t("\u05E2\u05D3\u05DB\u05DF \u05D0\u05EA \u05D4\u05DE\u05D7\u05D9\u05E8\u05D9\u05DD \u05D1\u05D4\u05E6\u05E2\u05D4") : "\uD83D\uDCB0 " + T.t("\u05E6\u05D5\u05E8 \u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8"));
+        mkQuote.setOnClickListener(v -> { if (back) returnPrices(); else makeQuote(); });
         Button mkProj = Theme.secondaryButton(this, "\uD83D\uDCCA " + T.t("\u05E4\u05E8\u05D5\u05D9\u05E7\u05D8 + \u05D2\u05D0\u05E0\u05D8"));
         mkProj.setOnClickListener(v -> makeProject());
         LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(0, -2, 1f);
         al.setMarginEnd(Ui.dp(this, 6));
         acts.addView(mkQuote, al);
-        acts.addView(mkProj, new LinearLayout.LayoutParams(0, -2, 1f));
+        if (!compare) acts.addView(mkProj, new LinearLayout.LayoutParams(0, -2, 1f));
         LinearLayout.LayoutParams accl = new LinearLayout.LayoutParams(-1, -2);
         accl.topMargin = Ui.dp(this, 10);
         page.addView(acts, accl);
 
         // lines
         JSONArray lines = plan.optJSONArray("lines");
+        if (hasCompare(lines)) {
+            LinearLayout cb = card(Theme.CALL_FG);
+            cb.addView(Ui.text(this, "\u2696\uFE0F " + T.t("\u05D4\u05E9\u05D5\u05D5\u05D0\u05EA \u05DE\u05D7\u05D9\u05E8\u05D9\u05DD \u2013 \u05DC\u05DB\u05DC \u05D4\u05E9\u05D5\u05E8\u05D5\u05EA:"), 14, Theme.TEXT_PRIMARY, true));
+            LinearLayout r1 = new LinearLayout(this), r2 = new LinearLayout(this);
+            bulk(r1, "\uD83C\uDFF7\uFE0F " + T.t("\u05D4\u05DE\u05D7\u05D9\u05E8\u05D5\u05DF \u05E9\u05DC\u05D9"), "my");
+            bulk(r1, "\uD83C\uDF10 " + T.t("\u05E9\u05D5\u05E7"), "market");
+            bulk(r2, "\uD83D\uDD28 " + T.t("\u05DE\u05D3\u05E8\u05D2"), "midrag");
+            bulk(r2, "\u2B07\uFE0F " + T.t("\u05D4\u05D6\u05D5\u05DC \u05D1\u05E9\u05D5\u05E7"), "low");
+            cb.addView(r1);
+            cb.addView(r2);
+            cb.addView(Ui.text(this, T.t("\u05E9\u05D5\u05E8\u05D4 \u05D1\u05DC\u05D9 \u05DE\u05D7\u05D9\u05E8 \u05D1\u05DE\u05E7\u05D5\u05E8 \u05E9\u05E0\u05D1\u05D7\u05E8 \u05E0\u05E9\u05D0\u05E8\u05EA \u05DB\u05DE\u05D5 \u05E9\u05D4\u05D9\u05D0. \u05D1\u05DB\u05DC \u05E9\u05D5\u05E8\u05D4 \u05D0\u05E4\u05E9\u05E8 \u05DC\u05D1\u05D7\u05D5\u05E8 \u05DE\u05D7\u05D9\u05E8 \u05D0\u05D7\u05E8 \u05D1\u05E0\u05D2\u05D9\u05E2\u05D4."), 11, Theme.TEXT_TERTIARY, false));
+            page.addView(cb);
+        }
         page.addView(Theme.sectionHeader(this, T.t("\u05DB\u05EA\u05D1 \u05DB\u05DE\u05D5\u05D9\u05D5\u05EA") + " (" + (lines == null ? 0 : lines.length()) + ")  \u00B7  " + T.t("\u05E0\u05D2\u05D9\u05E2\u05D4 \u05D1\u05E9\u05D5\u05E8\u05D4 \u2013 \u05E2\u05E8\u05D9\u05DB\u05D4")));
         if (lines != null) for (int i = 0; i < lines.length(); i++) {
             final JSONObject l = lines.optJSONObject(i);
@@ -479,6 +523,7 @@ public class ProjectQuoteActivity extends Activity {
             c.addView(Ui.text(this, fmt(l.optDouble("qty", 0)) + " " + l.optString("unit") + " \u00D7 " + QuoteDb.money(l.optDouble("price", 0))
                     + " = " + QuoteDb.money(l.optDouble("qty", 0) * l.optDouble("price", 0)), 13, Theme.MINT, false));
             if (!l.optString("source").isEmpty()) c.addView(Ui.text(this, "\uD83C\uDF10 " + l.optString("source"), 11, Theme.TEXT_TERTIARY, false));
+            chips(c, l);
             c.setOnClickListener(v -> editLine(l));
             page.addView(c);
         }
@@ -554,7 +599,7 @@ public class ProjectQuoteActivity extends Activity {
         new AlertDialog.Builder(this).setTitle(T.t("\u05E8\u05D5\u05D5\u05D7 \u05E2\u05DC \u05E6\u05D9\u05D5\u05D3 \u05D5\u05D7\u05D5\u05DE\u05E8\u05D9\u05DD (%)")).setMessage(T.t("\u05E0\u05DB\u05E0\u05E1 \u05DC\u05DE\u05D7\u05D9\u05E8\u05D9 \u05D4\u05E6\u05D9\u05D5\u05D3 \u05D1\u05D4\u05E6\u05E2\u05D4. 0 = \u05DE\u05D7\u05D9\u05E8 \u05E2\u05DC\u05D5\u05EA."))
                 .setView(f).setPositiveButton(T.t("\u05D0\u05D9\u05E9\u05D5\u05E8"), (d, w) -> {
                     margin = Math.max(0, num(e.getText().toString(), margin));
-                    CallLogger.prefs(this).edit().putFloat("pq_margin", (float) margin).apply();
+                    if (!compare) CallLogger.prefs(this).edit().putFloat("pq_margin", (float) margin).apply();
                     persist();
                     show();
                 }).setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
@@ -684,7 +729,7 @@ public class ProjectQuoteActivity extends Activity {
             JSONObject l = a.optJSONObject(i);
             if (l == null) continue;
             s.append("\u2022 ").append(l.optString("name")).append(" \u2013 ").append(fmt(l.optDouble("qty", 0))).append(" ").append(l.optString("unit"))
-                    .append(" \u00D7 ").append(QuoteDb.money(price(l))).append("\n");
+                    .append(" \u00D7 ").append(QuoteDb.money(price(l))).append(cmpText(l)).append("\n");
         }
         s.append("\n").append(T.t("\u05E1\u05D4\u05F4\u05DB \u05DC\u05E4\u05E0\u05D9 \u05DE\u05E2\u05F4\u05DE: ")).append(QuoteDb.money(t[3])).append("\n").append(T.t("\u05E1\u05D4\u05F4\u05DB \u05DB\u05D5\u05DC\u05DC \u05DE\u05E2\u05F4\u05DE: ")).append(QuoteDb.money(t[5]));
         return s.toString();
@@ -694,6 +739,99 @@ public class ProjectQuoteActivity extends Activity {
     private double price(JSONObject l) {
         double p = l.optDouble("price", 0);
         return QuoteDb.round("labor".equals(l.optString("kind")) ? p : p * (1 + margin / 100.0));
+    }
+
+    // ------------------------------------------------------------------ price comparison (catalog / market / Midrag)
+
+    private static String s(String v) { return v == null ? "" : v; }
+
+    private static boolean hasCompare(JSONArray a) {
+        if (a != null) for (int i = 0; i < a.length(); i++) {
+            JSONObject l = a.optJSONObject(i);
+            if (l != null && (l.optDouble("market", 0) > 0 || l.optDouble("midrag", 0) > 0 || l.optDouble("my", 0) > 0)) return true;
+        }
+        return false;
+    }
+
+    /** One line: tap a source to use its price. */
+    private void chips(LinearLayout c, final JSONObject l) {
+        double my = l.optDouble("my", 0), mk = l.optDouble("market", 0), lo = l.optDouble("low", 0), hi = l.optDouble("high", 0), md = l.optDouble("midrag", 0);
+        if (my <= 0 && mk <= 0 && md <= 0) return;
+        LinearLayout row = new LinearLayout(this);
+        row.setPadding(0, Ui.dp(this, 6), 0, 0);
+        double cur = l.optDouble("price", 0);
+        if (my > 0) chip(row, "\uD83C\uDFF7\uFE0F " + T.t("\u05E9\u05DC\u05D9") + " " + QuoteDb.money(my), my, cur, l);
+        if (mk > 0) chip(row, "\uD83C\uDF10 " + T.t("\u05E9\u05D5\u05E7") + " " + QuoteDb.money(mk), mk, cur, l);
+        if (md > 0) chip(row, "\uD83D\uDD28 " + T.t("\u05DE\u05D3\u05E8\u05D2") + " " + QuoteDb.money(md), md, cur, l);
+        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.addView(row);
+        c.addView(hs);
+        StringBuilder sb = new StringBuilder();
+        if (lo > 0 && hi > 0) sb.append("\uD83D\uDCCA ").append(T.t("\u05D8\u05D5\u05D5\u05D7 \u05D1\u05E9\u05D5\u05E7: ")).append(QuoteDb.money(lo)).append(" \u2013 ").append(QuoteDb.money(hi));
+        if (md > 0 && !l.optString("msrc").isEmpty()) sb.append(sb.length() > 0 ? "\n" : "").append("\uD83D\uDD28 ").append(l.optString("msrc"));
+        if (my > 0 && mk > 0) {
+            double d = (my - mk) / mk * 100;
+            if (Math.abs(d) >= 15) sb.append(sb.length() > 0 ? "\n" : "").append(d > 0 ? "\u26A0\uFE0F " + T.t("\u05D4\u05DE\u05D7\u05D9\u05E8 \u05E9\u05DC\u05DA \u05D2\u05D1\u05D5\u05D4 \u05DE\u05D4\u05E9\u05D5\u05E7 \u05D1-") : "\uD83D\uDCA1 " + T.t("\u05D4\u05DE\u05D7\u05D9\u05E8 \u05E9\u05DC\u05DA \u05E0\u05DE\u05D5\u05DA \u05DE\u05D4\u05E9\u05D5\u05E7 \u05D1-")).append(Math.round(Math.abs(d))).append("%");
+        }
+        if (sb.length() > 0) c.addView(Ui.text(this, sb.toString(), 11, Theme.TEXT_TERTIARY, false));
+    }
+
+    private void chip(LinearLayout row, String text, final double v, double cur, final JSONObject l) {
+        boolean on = Math.abs(v - cur) < 0.005;
+        TextView t = Ui.text(this, (on ? "\u2713 " : "") + text, 13, on ? Theme.CANVAS : Theme.TEXT_PRIMARY, on);
+        t.setPadding(Ui.dp(this, 10), Ui.dp(this, 5), Ui.dp(this, 10), Ui.dp(this, 5));
+        GradientDrawable g = new GradientDrawable();
+        g.setCornerRadius(Ui.dp(this, 14));
+        if (on) g.setColor(Theme.MINT); else { g.setColor(Theme.SURFACE_RAISED); g.setStroke(Ui.dp(this, 1), Theme.HAIRLINE); }
+        t.setBackground(g);
+        t.setOnClickListener(x -> {
+            try { l.put("price", QuoteDb.round(v)); } catch (Exception ignored) { }
+            persist();
+            show();
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.setMarginEnd(Ui.dp(this, 6));
+        row.addView(t, lp);
+    }
+
+    private void bulk(LinearLayout row, String label, final String key) {
+        Button b = Theme.secondaryButton(this, label);
+        b.setOnClickListener(v -> {
+            JSONArray a = plan.optJSONArray("lines");
+            int n = 0;
+            if (a != null) for (int i = 0; i < a.length(); i++) {
+                JSONObject l = a.optJSONObject(i);
+                double x = l == null ? 0 : l.optDouble(key, 0);
+                if (x > 0) { try { l.put("price", QuoteDb.round(x)); n++; } catch (Exception ignored) { } }
+            }
+            persist();
+            show();
+            Toast.makeText(this, n + T.t(" \u05E9\u05D5\u05E8\u05D5\u05EA \u05E2\u05D5\u05D3\u05DB\u05E0\u05D5"), Toast.LENGTH_SHORT).show();
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+        lp.setMarginEnd(Ui.dp(this, 6));
+        row.addView(b, lp);
+    }
+
+    private String cmpText(JSONObject l) {
+        StringBuilder sb = new StringBuilder();
+        if (l.optDouble("my", 0) > 0) sb.append(T.t("\u05E9\u05DC\u05D9 ")).append(QuoteDb.money(l.optDouble("my", 0)));
+        if (l.optDouble("market", 0) > 0) sb.append(sb.length() > 0 ? " \u00B7 " : "").append(T.t("\u05E9\u05D5\u05E7 ")).append(QuoteDb.money(l.optDouble("market", 0)));
+        if (l.optDouble("midrag", 0) > 0) sb.append(sb.length() > 0 ? " \u00B7 " : "").append(T.t("\u05DE\u05D3\u05E8\u05D2 ")).append(QuoteDb.money(l.optDouble("midrag", 0)));
+        return sb.length() == 0 ? "" : "  (" + sb + ")";
+    }
+
+    /** Compare mode: the chosen prices back to the quote screen, by line index. */
+    private void returnPrices() {
+        JSONArray a = plan.optJSONArray("lines"), out = new JSONArray();
+        if (a != null) for (int i = 0; i < a.length(); i++) {
+            JSONObject l = a.optJSONObject(i);
+            if (l == null) continue;
+            try { out.put(new JSONObject().put("i", l.has("i") ? l.optInt("i") : -1).put("name", l.optString("name")).put("qty", l.optDouble("qty", 1)).put("price", price(l))); } catch (Exception ignored) { }
+        }
+        setResult(RESULT_OK, new Intent().putExtra(EXTRA_RESULT, out.toString()));
+        finish();
     }
 
     private void makeQuote() {
@@ -822,5 +960,6 @@ public class ProjectQuoteActivity extends Activity {
     /** JSON helper. */
     static final class Store {
         static JSONObject obj(String s) { try { return new JSONObject(s); } catch (Exception e) { return new JSONObject(); } }
+        static JSONArray arr(String s) { try { return new JSONArray(s); } catch (Exception e) { return new JSONArray(); } }
     }
 }

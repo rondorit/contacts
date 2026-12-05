@@ -133,6 +133,11 @@ public class QuoteActivity extends Activity {
             dictation.open();
         });
         box.addView(dictate);
+        Button compareBtn = new Button(this);
+        compareBtn.setAllCaps(false);
+        compareBtn.setText("\uD83E\uDD16 " + T.t("\u05D4\u05E9\u05D5\u05D5\u05D0\u05EA \u05DE\u05D7\u05D9\u05E8\u05D9\u05DD \u05D1-AI (\u05DE\u05D7\u05D9\u05E8\u05D5\u05DF, \u05E9\u05D5\u05E7, \u05DE\u05D3\u05E8\u05D2)"));
+        compareBtn.setOnClickListener(v -> comparePrices());
+        box.addView(compareBtn);
 
         eDiscount = field(box, T.t("\u05D4\u05E0\u05D7\u05D4 (%)"), q.discountPct > 0 ? QuoteDb.qty(q.discountPct) : "",
                 InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
@@ -499,9 +504,49 @@ public class QuoteActivity extends Activity {
         b.show();
     }
 
+    private static final int REQ_COMPARE = 7741;
+
+    /** The quote's lines to the project AI in compare mode: your price, the market and Midrag per line; the chosen prices come back. */
+    private void comparePrices() {
+        if (q.lines.isEmpty()) {
+            toast(T.t("\u05D4\u05D5\u05E1\u05E3 \u05E7\u05D5\u05D3\u05DD \u05E4\u05E8\u05D9\u05D8\u05D9\u05DD \u05DC\u05D4\u05E6\u05E2\u05D4 (\u05DE\u05D4\u05DE\u05D7\u05D9\u05E8\u05D5\u05DF, \u05D7\u05D5\u05E4\u05E9\u05D9 \u05D0\u05D5 \u05D1\u05D4\u05DB\u05EA\u05D1\u05D4)"));
+            return;
+        }
+        org.json.JSONArray a = new org.json.JSONArray();
+        try {
+            for (QuoteDb.Line l : q.lines) a.put(new org.json.JSONObject().put("name", l.name).put("qty", l.qty).put("price", l.price));
+        } catch (Exception ignored) { }
+        try {
+            startActivityForResult(new Intent(this, ProjectQuoteActivity.class)
+                    .putExtra(ProjectQuoteActivity.EXTRA_LINES, a.toString())
+                    .putExtra(ProjectQuoteActivity.EXTRA_TITLE, eTitle.getText().toString().trim())
+                    .putExtra(ProjectQuoteActivity.EXTRA_CLIENT, eName.getText().toString().trim()), REQ_COMPARE);
+        } catch (Exception e) {
+            toast(String.valueOf(e.getMessage()));
+        }
+    }
+
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == REQ_COMPARE) {
+            if (res != RESULT_OK || data == null) return;
+            int n = 0;
+            try {
+                org.json.JSONArray a = new org.json.JSONArray(data.getStringExtra(ProjectQuoteActivity.EXTRA_RESULT));
+                for (int i = 0; i < a.length(); i++) {
+                    org.json.JSONObject o = a.getJSONObject(i);
+                    int idx = o.optInt("i", -1);
+                    double price = o.optDouble("price", 0);
+                    if (idx >= 0 && idx < q.lines.size()) {
+                        if (price > 0 && Math.abs(q.lines.get(idx).price - price) >= 0.005) { q.lines.get(idx).price = price; n++; }
+                    }
+                }
+            } catch (Exception ignored) { }
+            showLines();
+            toast(n == 0 ? T.t("\u05D4\u05DE\u05D7\u05D9\u05E8\u05D9\u05DD \u05DC\u05D0 \u05D4\u05E9\u05EA\u05E0\u05D5") : n + T.t(" \u05DE\u05D7\u05D9\u05E8\u05D9\u05DD \u05E2\u05D5\u05D3\u05DB\u05E0\u05D5 \u05D1\u05D4\u05E6\u05E2\u05D4"));
+            return;
+        }
         if (dictation != null) dictation.onResult(req, res, data);
     }
 

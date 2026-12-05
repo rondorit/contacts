@@ -668,6 +668,8 @@ const PROJ_DOMAINS = {
 async function aiProjPlan(ref, d, key, org) {
   const mem = await loadPriceMem(org);
   const desc = String(d.text || "").slice(0, 1000), extra = String(d.q || "").slice(0, 1500), cat = String(d.items || "").slice(0, 9000);
+  // "compare": price exactly the user's quote lines (d.cands: "i | name | qty | unit | his price") instead of building a plan
+  const cmp = d.type === "compare", given = String(d.cands || "").slice(0, 12000);
   const dk = String(d.cat || "auto"), D = PROJ_DOMAINS[dk];
   const auto = !D;
   const who = auto ? "an experienced project estimator in Israel. First identify what kind of project this is (communications / networks, security cameras, electrical, IT systems, software, audio-visual, solar, air conditioning, renovation, plumbing, a service contract, or other) and work as a senior estimator of that trade" : "a senior estimator for " + D.who + " in Israel";
@@ -675,21 +677,30 @@ async function aiProjPlan(ref, d, key, org) {
   const needTxt = auto ? "the scope and quantities, the site / platform and its conditions, the quality or equipment level wanted, what exists already, and the schedule" : D.need;
   const shops = auto ? "Israeli suppliers and stores relevant to the trade (zap.co.il, KSP, Ivory, Bug, building / electrical / plumbing suppliers, importers)" : D.shops;
   const prompt = `You are ${who}.
-Build a realistic work plan and a priced bill of quantities (כתב כמויות) for this project:
-"""${desc}"""
+${cmp ? `Compare prices for the items of a price quote the user is preparing ("${desc}"). Price EXACTLY these lines - do not add, remove, merge or reorder them; keep "i", the name, qty and unit as given ("i | name | qty | unit | the price he put now, 0 = none"):
+${given}
+Do not build a work plan (phases may be []).` : `Build a realistic work plan and a priced bill of quantities (כתב כמויות) for this project:
+"""${desc}"""`}
 ${extra ? `More details from the user: """${extra}"""\n` : ""}${cat ? `The user's own price list (prices before VAT, ILS). When an item fits, use its name and price and set "cat":1:\n${cat}\n` : ""}
 Rules:
-- Quantities must follow from the description with explicit, stated assumptions (${rulesTxt}). Respect the standards and regulations of the trade in Israel and say when the description is ambiguous.
+${cmp ? `- Keep every given line as it is; price it as described (a vague name: price the common version and say what you assumed in "assumptions").
+- If something a professional would include is missing from the quote (installation, small parts, testing, transport...), list it in "questions" as a suggestion - do not add lines.
+` : `- Quantities must follow from the description with explicit, stated assumptions (${rulesTxt}). Respect the standards and regulations of the trade in Israel and say when the description is ambiguous.
 - Include everything a professional would: materials, equipment, small parts, labor per unit, installation, configuration, testing / inspection, documentation, permits where needed, recurring costs (licenses, subscriptions, maintenance) as separate lines marked "לחודש" / "לשנה" in the unit, and items usually done by other trades as separate lines.
 ${mem ? `Prices your team's earlier searches found (ILS before VAT, "name | unit | price | source | date"). When an item here is the same product, use this price WITHOUT searching, set "mem":1 and source "זיכרון מחירים · " + its source:
 ${mem.slice(0, 20000)}
-` : ""}- Prices: ILS before VAT, realistic for Israel today. For equipment and materials not in the price list or the team's prices, use web search for current Israeli prices (${shops}) and put the store / site in "source". Labor at typical Israeli rates for this trade.
-- Work plan: sequential phases with working days and crew, sized to the quantities.
-${d.type === "force" ? "- The user asked to build now: where details are missing, assume what is typical, and state every such assumption in \"assumptions\"." : `- FIRST decide whether the description is enough for a quote a professional would stand behind. A good quote needs: ${needTxt}. If TWO OR MORE of these are not stated, or any one that changes the price by more than ~20%, do NOT search and do NOT build: return only {"need":[{"q":"the question","why":"why it matters for the price","options":["typical answer 1","typical answer 2"],"default":"the most common answer"}]} with 2-8 of the most important questions. Otherwise build, put what you assumed in "assumptions", and list the remaining open details in "questions".`}
+` : ""}`}- Prices: ILS before VAT, realistic for Israel today. For equipment and materials not in the price list or the team's prices, use web search for current Israeli prices (${shops}) and put the store / site in "source". Labor at typical Israeli rates for this trade.
+- Price comparison for EVERY line, all per unit, ILS before VAT:
+  "my" = ${cmp ? "the price the user put on the line (the last value given; 0 = none)" : "the price in the user's own price list when an item there fits (else 0)"};
+  "market" = a typical current Israeli market price, with "low" / "high" = the usual range (web: stores, importers, contractors' price lists);
+  "midrag" = the price Midrag (מדרג, midrag.co.il - Israel's contractor rating site, with price guides "מחירון" / "כמה עולה" for aluminum work, windows and doors, electricians, plumbers, renovation, AC, cameras, communication cabling and more) gives for this work or item, and "msrc" = that Midrag page's title or URL. Search Midrag (e.g. "מדרג מחירון <item>" or site:midrag.co.il) for the main contractor-work lines; 0 when Midrag has no price for it. Never invent a Midrag price.
+  "price" = the price you recommend for the quote (the user's own price when it is reasonable, else the market price).
+${cmp ? "" : `- Work plan: sequential phases with working days and crew, sized to the quantities.
+`}${cmp || d.type === "force" ? "- The user asked to build now: where details are missing, assume what is typical, and state every such assumption in \"assumptions\"." : `- FIRST decide whether the description is enough for a quote a professional would stand behind. A good quote needs: ${needTxt}. If TWO OR MORE of these are not stated, or any one that changes the price by more than ~20%, do NOT search and do NOT build: return only {"need":[{"q":"the question","why":"why it matters for the price","options":["typical answer 1","typical answer 2"],"default":"the most common answer"}]} with 2-8 of the most important questions. Otherwise build, put what you assumed in "assumptions", and list the remaining open details in "questions".`}
 Write all texts in ${LANGS[d.lang] || LANGS.he}.
 Return only JSON in <json></json>:
 {"title":"short project title","summary":"2-3 sentences","assumptions":["..."],
- "lines":[{"name":"","qty":1,"unit":"","price":0,"kind":"material|labor","source":"","cat":0,"mem":0}],
+ "lines":[{${cmp ? '"i":0,' : ""}"name":"","qty":1,"unit":"","price":0,"my":0,"market":0,"low":0,"high":0,"midrag":0,"msrc":"","kind":"material|labor","source":"","cat":0,"mem":0}],
  "phases":[{"name":"","days":1,"crew":"","work":"what is done"}],
  "questions":[{"q":"an open detail to confirm with the client","why":"how it affects the price","options":["typical answer"],"default":"what you assumed"}],"risks":["..."]}
 Numbers are plain numbers.`;
@@ -697,20 +708,20 @@ Numbers are plain numbers.`;
     method: "POST",
     headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
     body: JSON.stringify({ model: AI_MODEL, max_tokens: 12000, messages: [{ role: "user", content: prompt }],
-      tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 5 }] })
+      tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 8 }] })
   });
   const j = await r.json();
   if (!r.ok) return ref.update({ status: "error", error: "api_" + r.status + ": " + String((j.error && j.error.message) || "").slice(0, 200), doneAt: Date.now() });
   const text = (j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
   let o = readJson(text), cost = costOf(j);
   if (!o && text.trim()) {
-    const fx = await repairJson(key, text, '{"title","summary","assumptions":[],"lines":[{"name","qty","unit","price","kind","source","cat"}],"phases":[{"name","days","crew","work"}],"questions":[{"q","why","options":[],"default"}],"risks":[]} or {"need":[{"q","why","options":[],"default"}]}');
+    const fx = await repairJson(key, text, '{"title","summary","assumptions":[],"lines":[{"i","name","qty","unit","price","my","market","low","high","midrag","msrc","kind","source","cat"}],"phases":[{"name","days","crew","work"}],"questions":[{"q","why","options":[],"default"}],"risks":[]} or {"need":[{"q","why","options":[],"default"}]}');
     o = fx.o;
     cost = addCost(cost, costOf(fx.j));
   }
   if (!o) return ref.update({ status: "error", error: j.stop_reason === "max_tokens" ? "too_long" : "not_read", doneAt: Date.now(), ...cost });
   const c = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
-  if (o && Array.isArray(o.need) && o.need.length && d.type !== "force") {
+  if (o && Array.isArray(o.need) && o.need.length && d.type !== "force" && !cmp) {
     const need = o.need.slice(0, 10).map((x) => ({ q: c(x.q, 200), why: c(x.why, 200), options: (Array.isArray(x.options) ? x.options : []).slice(0, 6).map((y) => c(y, 80)).filter(Boolean), default: c(x.default, 120) })).filter((x) => x.q);
     if (need.length) return ref.update({ status: "done", needJson: JSON.stringify(need), doneAt: Date.now(), ...cost });
   }
@@ -719,7 +730,8 @@ Numbers are plain numbers.`;
   const strs = (a, k, n) => (Array.isArray(a) ? a : []).slice(0, k).map((x) => c(x, n)).filter(Boolean);
   const plan = {
     title: c(o.title, 120), summary: c(o.summary, 800), assumptions: strs(o.assumptions, 15, 300),
-    lines: o.lines.slice(0, 60).map((x) => ({ name: c(x.name, 200), qty: num(x.qty) || 1, unit: c(x.unit, 20), price: num(x.price),
+    lines: o.lines.slice(0, 80).map((x) => ({ ...(cmp ? { i: Math.round(num(x.i)) } : {}), name: c(x.name, 200), qty: num(x.qty) || 1, unit: c(x.unit, 20), price: num(x.price),
+      my: num(x.my), market: num(x.market), low: num(x.low), high: num(x.high), midrag: num(x.midrag), msrc: c(x.msrc, 200),
       kind: x.kind === "labor" ? "labor" : "material", source: c(x.source, 200), cat: x.cat ? 1 : 0, mem: x.mem ? 1 : 0 })).filter((x) => x.name),
     phases: (Array.isArray(o.phases) ? o.phases : []).slice(0, 20).map((x) => ({ name: c(x.name, 120), days: Math.max(0.5, num(x.days) || 1), crew: c(x.crew, 80), work: c(x.work, 400) })).filter((x) => x.name),
     questions: (Array.isArray(o.questions) ? o.questions : []).slice(0, 10).map((x) => typeof x === "string" ? { q: c(x, 300), why: "", options: [], default: "" }
@@ -727,7 +739,8 @@ Numbers are plain numbers.`;
     risks: strs(o.risks, 10, 300)
   };
   // what was found on the web now goes to the team's price memory
-  await savePriceMem(org, plan.lines.filter((x) => !x.cat && !x.mem && x.source && x.source !== "ידני").map((x) => ({ ...x, from: "project" })));
+  await savePriceMem(org, plan.lines.filter((x) => !x.cat && !x.mem && x.source && x.source !== "ידני").map((x) => ({ ...x, price: x.market || x.price, from: cmp ? "compare" : "project" })));
+  if (cmp) plan.compare = 1;
   return ref.update({ status: "done", planJson: JSON.stringify(plan), doneAt: Date.now(), memUsed: plan.lines.filter((x) => x.mem).length, ...cost });
 }
 
