@@ -119,8 +119,8 @@ final class RouteDay {
             android.content.ContentUris.appendId(b, d1);
             String[] cols = {CalendarContract.Instances.EVENT_ID, CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN,
                     CalendarContract.Instances.END, CalendarContract.Instances.EVENT_LOCATION, CalendarContract.Instances.DESCRIPTION, CalendarContract.Instances.ALL_DAY,
-                    CalendarContract.Instances.CALENDAR_ID, CalendarContract.Instances.CALENDAR_DISPLAY_NAME, CalendarContract.Instances.ACCOUNT_NAME,
-                    CalendarContract.Instances.ACCOUNT_TYPE};
+                    CalendarContract.Instances.CALENDAR_ID};
+            java.util.Map<String, String> labels = calendarLabels(c);
             java.util.Set<String> off = offCalendars(c);
             try (Cursor cu = c.getContentResolver().query(b.build(), cols, null, null, CalendarContract.Instances.BEGIN)) {
                 while (cu != null && cu.moveToNext()) {
@@ -134,7 +134,7 @@ final class RouteDay {
                     if (has(st, "cal", id) || same(st, title, s)) continue;
                     JSONObject x = stop("cal", id, title, "", "", loc);
                     try { x.put("fix", s).put("promised", s).put("dur", e > s ? (int) ((e - s) / 60_000L) : DEFAULT_DUR).put("calId", String.valueOf(cu.getLong(7)))
-                            .put("src", calLabel(cu.getString(10), cu.getString(9), cu.getString(8))); } catch (Exception ignored) { }
+                            .put("src", labels.containsKey(String.valueOf(cu.getLong(7))) ? labels.get(String.valueOf(cu.getLong(7))) : "\u05D9\u05D5\u05DE\u05DF"); } catch (Exception ignored) { }
                     st.put(x);
                     n++;
                 }
@@ -163,7 +163,7 @@ final class RouteDay {
         }
         // tasks due that day with a place or a client
         if (src(c, SRC_TASKS, true)) {
-            for (Tasks.Task t : Tasks.all(c)) {
+            for (com.clientcaller.app.Tasks.Task t : com.clientcaller.app.Tasks.all(c)) {
                 if (t.isDone() || t.dueAt < d0 || t.dueAt >= d1) continue;
                 boolean placed = t.lat != 0 || t.lng != 0 || !t.place.trim().isEmpty();
                 if (!placed && t.client.trim().isEmpty()) continue;
@@ -197,7 +197,7 @@ final class RouteDay {
     }
 
     /** A task as a stop: its place (or the client's address), its time when it has one (not 00:00). */
-    static boolean addTask(JSONArray st, Tasks.Task t) {
+    static boolean addTask(JSONArray st, com.clientcaller.app.Tasks.Task t) {
         JSONObject x = stop("task", String.valueOf(t.id), t.title, t.client, t.phone, t.place);
         try {
             x.put("lat", t.lat).put("lng", t.lng).put("src", "\u05DE\u05E9\u05D9\u05DE\u05D4");
@@ -207,6 +207,16 @@ final class RouteDay {
         } catch (Exception ignored) { }
         st.put(x);
         return true;
+    }
+
+    /** calendar id -> its label, from the phone's calendars table. */
+    static java.util.Map<String, String> calendarLabels(Context c) {
+        java.util.Map<String, String> m = new java.util.HashMap<>();
+        String[] cols = {CalendarContract.Calendars._ID, CalendarContract.Calendars.CALENDAR_DISPLAY_NAME, CalendarContract.Calendars.ACCOUNT_NAME, CalendarContract.Calendars.ACCOUNT_TYPE};
+        try (Cursor q = c.getContentResolver().query(CalendarContract.Calendars.CONTENT_URI, cols, null, null, null)) {
+            while (q != null && q.moveToNext()) m.put(String.valueOf(q.getLong(0)), calLabel(q.getString(3), q.getString(2), q.getString(1)));
+        } catch (Exception ignored) { }
+        return m;
     }
 
     /** "Google \u00B7 ron@gmail.com \u00B7 Work" for a phone calendar. */
@@ -223,7 +233,7 @@ final class RouteDay {
     /** Done in the route = done in its source (task / reminder). */
     static void markSource(Context c, JSONObject x, boolean done) {
         try {
-            if ("task".equals(x.optString("kind"))) Tasks.setDone(c, Long.parseLong(x.optString("ref")), done);
+            if ("task".equals(x.optString("kind"))) com.clientcaller.app.Tasks.setDone(c, Long.parseLong(x.optString("ref")), done);
             else if ("rem".equals(x.optString("kind")) && done) Reminders.markDone(c, x.optString("ref"));
         } catch (Exception ignored) { }
     }
