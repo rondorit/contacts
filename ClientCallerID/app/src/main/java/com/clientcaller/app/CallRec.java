@@ -86,6 +86,8 @@ final class CallRec {
                 .setContentText(who + " \u00B7 " + Math.max(1, Math.round(dur / 60.0)) + T.t(" \u05D3\u05E7'"))
                 .setContentIntent(pi)
                 .addAction(new Notification.Action.Builder(null, T.t("\uD83C\uDF99\uFE0F \u05EA\u05DE\u05DC\u05DC \u05D5\u05E1\u05DB\u05DD"), pi).build())
+                .addAction(new Notification.Action.Builder(null, T.t("\uD83D\uDD17 \u05E7\u05E9\u05E8 \u05D5\u05EA\u05DE\u05DC\u05DC\u2026"), PendingIntent.getActivity(c, (int) (date / 1000) + 1,
+                        new Intent(c, CallRecsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)).build())
                 .setAutoCancel(true)
                 .build();
         c.getSystemService(NotificationManager.class).notify((int) (date / 1000), n);
@@ -162,6 +164,88 @@ final class CallRec {
         return out;
     }
 
+
+    // ------------------------------------------------------------------ linking a call (its transcript / summary) to other items
+
+    /** The calendar's link object (shown on the meeting, opens the item) for a ticket / task / project. */
+    static JSONObject link(String kind, String id, String title) {
+        try {
+            if (kind == null || id == null) return null;
+            if ("ticket".equals(kind)) return new JSONObject().put("kind", "ticket").put("lid", id).put("cid", Sync.cloudDoc("t", Long.parseLong(id))).put("title", title);
+            if ("task".equals(kind)) return new JSONObject().put("kind", "task").put("lid", id).put("cid", Sync.cloudDoc("k", Long.parseLong(id))).put("title", title);
+            if ("project".equals(kind)) return new JSONObject().put("kind", "project").put("id", id).put("title", title);
+        } catch (Exception ignored) { }
+        return null;
+    }
+
+    /** The call's summary as text (for a note in the linked item). */
+    static String summaryText(Context c, String meetingId) {
+        JSONObject m = MeetRec.meeting(c, meetingId);
+        if (m == null) return "";
+        String when = new java.text.SimpleDateFormat("dd/MM/yy HH:mm", java.util.Locale.ROOT).format(new java.util.Date(m.optLong("start")));
+        StringBuilder b = new StringBuilder("\uD83D\uDCDE " + m.optString("title") + " (" + when + ")\n");
+        JSONObject a = m.optJSONObject("aiSum");
+        if (a != null) {
+            if (!a.optString("summary").isEmpty()) b.append(a.optString("summary")).append("\n");
+            JSONArray d = a.optJSONArray("decisions");
+            for (int i = 0; d != null && i < d.length(); i++) b.append("\u2705 ").append(d.optString(i)).append("\n");
+            JSONArray t = a.optJSONArray("tasks");
+            for (int i = 0; t != null && i < t.length(); i++) {
+                JSONObject x = t.optJSONObject(i);
+                if (x != null) b.append("\uD83D\uDCCC ").append(x.optString("what")).append(x.optString("who").isEmpty() ? "" : " \u2013 " + x.optString("who")).append("\n");
+            }
+        } else {
+            String tr = m.optString("transcript");
+            b.append(tr.length() > 600 ? tr.substring(0, 600) + "\u2026" : tr).append("\n");
+        }
+        b.append(T.t("(\u05D4\u05EA\u05DE\u05DC\u05D5\u05DC \u05D4\u05DE\u05DC\u05D0 \u2013 \u05D1\u05D9\u05D5\u05DE\u05DF)"));
+        return b.toString().trim();
+    }
+
+    /** Links the call kept as meeting meetingId to an item: a meeting (summary + transcript into its notes), a ticket / task /
+     * project (the meeting's link + the summary as a note), a reminder or a list (the summary in its notes). */
+    static void attach(Context c, String meetingId, String kind, String id, String title) {
+        try {
+            String sum = summaryText(c, meetingId);
+            JSONObject m = MeetRec.meeting(c, meetingId);
+            if (m == null || kind == null || id == null) return;
+            if ("meeting".equals(kind)) {
+                JSONObject t = MeetRec.meeting(c, id);
+                if (t == null || id.equals(meetingId)) return;
+                t.put("notes", (t.optString("notes").isEmpty() ? "" : t.optString("notes") + "\n\n") + sum);
+                String tr = m.optString("transcript");
+                if (!tr.isEmpty()) t.put("transcript", (t.optString("transcript").isEmpty() ? "" : t.optString("transcript") + "\n\n\u2014 " + m.optString("title") + " \u2014\n") + tr);
+                t.put("updated", System.currentTimeMillis());
+                MeetingsActivity.Store.save(c, t.toString());
+                return;
+            }
+            JSONObject ln = link(kind, id, title);
+            if (ln != null) { m.put("link", ln); m.put("updated", System.currentTimeMillis()); MeetingsActivity.Store.save(c, m.toString()); }
+            if ("ticket".equals(kind)) TicketDb.get(c).addNote(Long.parseLong(id), sum);
+            else if ("task".equals(kind)) {
+                Tasks.Task t = Tasks.load(c, Long.parseLong(id));
+                if (t != null) { t.notes = (t.notes.isEmpty() ? "" : t.notes + "\n\n") + sum; Tasks.save(c, t); }
+            } else if ("project".equals(kind)) {
+                JSONArray ps = ProjectsActivity.Store.all(c);
+                for (int i = 0; i < ps.length(); i++) {
+                    JSONObject p = ps.getJSONObject(i);
+                    if (!id.equals(p.optString("id"))) continue;
+                    p.put("notes", (p.optString("notes").isEmpty() ? "" : p.optString("notes") + "\n\n") + sum);
+                    p.put("updated", System.currentTimeMillis());
+                    ProjectsActivity.Store.save(c, p.toString());
+                }
+            } else if ("reminder".equals(kind) || "list".equals(kind)) {
+                JSONObject r = Reminders.get(c, id);
+                if (r != null) {
+                    r = new JSONObject(r.toString());
+                    r.put("notes", (r.optString("notes").isEmpty() ? "" : r.optString("notes") + "\n\n") + sum);
+                    r.put("updated", System.currentTimeMillis());
+                    Reminders.put(c, r, true);
+                }
+            }
+        } catch (Exception ignored) { }
+    }
+
     /** Finds the recording, keeps the call as a meeting, and transcribes + summarizes it (foreground). */
     public static class Work extends Service {
         @Override public IBinder onBind(Intent i) { return null; }
@@ -179,7 +263,8 @@ final class CallRec {
             getSystemService(NotificationManager.class).cancel((int) (date / 1000));
             new Thread(() -> {
                 final Context c = getApplicationContext();
-                String err = null, id = "call" + date;
+                String mid = in.getStringExtra("meetingId");
+                String err = null, id = mid != null && !mid.isEmpty() ? mid : "call" + date;
                 try {
                     String us = in.getStringExtra("uri");
                     Uri u = us != null ? Uri.parse(us) : findRecording(c, date);
@@ -195,10 +280,17 @@ final class CallRec {
                         m.put("notes", T.t("\uD83D\uDCDE \u05E9\u05D9\u05D7\u05EA \u05D8\u05DC\u05E4\u05D5\u05DF") + (in.getStringExtra("number") == null ? "" : " \u00B7 " + in.getStringExtra("number"))
                                 + (sup == null || sup.isEmpty() ? "" : "\n" + T.t("\uD83C\uDFED \u05E1\u05E4\u05E7 / \u05E0\u05D5\u05EA\u05DF \u05E9\u05D9\u05E8\u05D5\u05EA: ") + sup));
                         if (sup != null && !sup.isEmpty()) m.put("supplier", sup);
+                        JSONObject ln = link(in.getStringExtra("linkKind"), in.getStringExtra("linkId"), in.getStringExtra("linkTitle"));
+                        if (ln != null) m.put("link", ln);
                         m.put("call", true); m.put("updated", System.currentTimeMillis());
                         MeetingsActivity.Store.save(c, m.toString());
                     }
+                    if (mid != null && !mid.isEmpty()) {
+                        JSONObject mm = MeetRec.meeting(c, mid);
+                        if (mm != null) title = mm.optString("title", title);
+                    }
                     err = MeetRec.process(c, id, title, segs, date, dur);
+                    if (err == null && in.getStringExtra("linkKind") != null) attach(c, id, in.getStringExtra("linkKind"), in.getStringExtra("linkId"), in.getStringExtra("linkTitle"));
                 } catch (Exception e) {
                     err = String.valueOf(e.getMessage());
                 }
