@@ -104,7 +104,7 @@ async function gh(path) {
 async function load() {
   try {
     const c = JSON.parse(localStorage.getItem(CACHE) || "null");
-    if (c && Date.now() - c.at < 10 * 60e3) return c;
+    if (c && c.bytes && Date.now() - c.at < 10 * 60e3) return c;
   } catch (e) { /* no cache */ }
   const seen = new Map();
   for (const b of BRANCHES) {
