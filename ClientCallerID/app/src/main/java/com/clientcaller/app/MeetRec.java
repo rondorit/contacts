@@ -331,7 +331,9 @@ final class MeetRec {
     }
 
     /** Returns null when done, else the reason it failed (the recording is kept for a retry). */
-    static String process(Context c, String id, String title, List<String> segs, long at, long dur) {
+    static String process(Context c, String id, String title, List<String> segs, long at, long dur) { return process(c, id, title, segs, at, dur, "audio/aac"); }
+
+    static String process(Context c, String id, String title, List<String> segs, long at, long dur, String mime) {
         double ils = 0;
         try {
             if (!(Sync.on() && Modules.on(c, Modules.AI) && Cloud.user() != null)) throw new Exception(T.t("\u05D4\u05EA\u05DE\u05DC\u05D5\u05DC \u05E2\u05D5\u05D1\u05D3 \u05D3\u05E8\u05DA \u05E2\u05E0\u05DF \u05D4\u05E6\u05D5\u05D5\u05EA \u05D5\u05DE\u05D5\u05D3\u05D5\u05DC \u05D4-AI"));
@@ -359,7 +361,7 @@ final class MeetRec {
                 Map<String, Object> q = new HashMap<>();
                 q.put("text", "transcribe");
                 q.put("q", new JSONObject().put("seg", k + 1).put("of", segs.size()).put("title", title).put("guests", guests).toString());
-                q.put("kind", "transcribe"); q.put("mime", "audio/aac"); q.put("parts", n);
+                q.put("kind", "transcribe"); q.put("mime", mime == null ? "audio/aac" : mime); q.put("parts", n);
                 q.put("lang", T.lang()); q.put("by", uid); q.put("at", System.currentTimeMillis());
                 Tasks.await(ref.set(q), 2, TimeUnit.MINUTES);
                 DocumentSnapshot d = await(ref, 9 * 60_000L);

@@ -55,6 +55,27 @@ public class ShareActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         Intent in = getIntent();
+        // A voice message (WhatsApp) / an audio file: transcribe, summarize and link it (the recordings screen).
+        android.net.Uri au = in.getParcelableExtra(Intent.EXTRA_STREAM);
+        String aty = in.getType() == null ? "" : in.getType().toLowerCase(java.util.Locale.ROOT);
+        if (au != null && (aty.startsWith("audio/") || aty.equals("application/ogg"))) {
+            try {
+                String ext = aty.contains("ogg") || aty.contains("opus") ? "ogg" : aty.contains("mpeg") || aty.contains("mp3") ? "mp3" : aty.contains("wav") ? "wav"
+                        : aty.contains("amr") ? "amr" : aty.contains("flac") ? "flac" : "m4a";
+                java.io.File dir = new java.io.File(getExternalFilesDir(null), "shared-audio");
+                dir.mkdirs();
+                java.io.File f = new java.io.File(dir, "voice-" + System.currentTimeMillis() + "." + ext);
+                try (java.io.InputStream is = getContentResolver().openInputStream(au); java.io.OutputStream os = new java.io.FileOutputStream(f)) {
+                    byte[] b = new byte[65536];
+                    for (int n; (n = is.read(b)) > 0; ) os.write(b, 0, n);
+                }
+                startActivity(new Intent(this, CallRecsActivity.class).putExtra("sharedFile", f.getAbsolutePath()).putExtra("sharedMime", aty));
+            } catch (Exception ex) {
+                android.widget.Toast.makeText(this, T.t("\u05D4\u05E7\u05D5\u05D1\u05E5 \u05DC\u05D0 \u05E0\u05E7\u05E8\u05D0: ") + ex.getMessage(), android.widget.Toast.LENGTH_LONG).show();
+            }
+            finish();
+            return;
+        }
         // Screenshot / photo shared: attach it to a ticket or a task.
         if (in.getType() != null && in.getType().startsWith("image/")) {
             imageShare(in);

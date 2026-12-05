@@ -109,19 +109,21 @@ final class CallRec {
         return null;
     }
 
+    static final class NoAac extends Exception { NoAac(String m) { super(m); } }
+
     private static final int[] RATES = {96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350};
 
     /** The recording's AAC frames as ADTS .aac files of up to MAX_PART bytes (what the transcript server takes). */
     static List<String> toAacParts(Context c, Uri uri, File dir) throws Exception {
         MediaExtractor ex = new MediaExtractor();
-        ex.setDataSource(c, uri, null);
+        try { ex.setDataSource(c, uri, null); } catch (Exception x) { ex.release(); throw new NoAac(String.valueOf(x.getMessage())); }
         int track = -1;
         MediaFormat f = null;
         for (int i = 0; i < ex.getTrackCount(); i++) {
             MediaFormat t = ex.getTrackFormat(i);
             if ("audio/mp4a-latm".equals(t.getString(MediaFormat.KEY_MIME))) { track = i; f = t; break; }
         }
-        if (track < 0) { ex.release(); throw new Exception(T.t("\u05E4\u05D5\u05E8\u05DE\u05D8 \u05D4\u05D4\u05E7\u05DC\u05D8\u05D4 \u05DC\u05D0 \u05E0\u05EA\u05DE\u05DA (\u05DC\u05D0 AAC)")); }
+        if (track < 0) { ex.release(); throw new NoAac(T.t("\u05E4\u05D5\u05E8\u05DE\u05D8 \u05D4\u05D4\u05E7\u05DC\u05D8\u05D4 \u05DC\u05D0 \u05E0\u05EA\u05DE\u05DA (\u05DC\u05D0 AAC)")); }
         ex.selectTrack(track);
         int rate = f.getInteger(MediaFormat.KEY_SAMPLE_RATE), ch = f.getInteger(MediaFormat.KEY_CHANNEL_COUNT), ri = 4;
         for (int i = 0; i < RATES.length; i++) if (RATES[i] == rate) ri = i;
@@ -269,8 +271,28 @@ final class CallRec {
                     String us = in.getStringExtra("uri");
                     Uri u = us != null ? Uri.parse(us) : findRecording(c, date);
                     if (u == null) throw new Exception(T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4 \u05D4\u05E7\u05DC\u05D8\u05D4 \u05E9\u05DC \u05D4\u05E9\u05D9\u05D7\u05D4 \u2013 \u05D1\u05D3\u05D5\u05E7 \u05E9\u05D4\u05E7\u05DC\u05D8\u05EA \u05D4\u05E9\u05D9\u05D7\u05D5\u05EA \u05E4\u05D5\u05E2\u05DC\u05EA \u05D1\u05D7\u05D9\u05D9\u05D2\u05DF \u05D5\u05E9\u05D9\u05E9 \u05DC-On IT \u05D4\u05E8\u05E9\u05D0\u05D4 \u05DC\u05E7\u05D5\u05D1\u05E6\u05D9 \u05E9\u05DE\u05E2"));
-                    List<String> segs = toAacParts(c, u, new File(c.getExternalFilesDir(null), "callrec/" + id));
-                    String title = "\uD83D\uDCDE " + (in.getBooleanExtra("out", false) ? T.t("\u05E9\u05D9\u05D7\u05D4 \u05D0\u05DC ") : T.t("\u05E9\u05D9\u05D7\u05D4 \u05DE")) + who;
+                    List<String> segs;
+                    String mime = "audio/aac";
+                    File dir = new File(c.getExternalFilesDir(null), "callrec/" + id);
+                    try {
+                        segs = toAacParts(c, u, dir);
+                    } catch (NoAac na) {
+                        // WhatsApp voice notes (Opus / OGG), MP3, WAV...: sent as they are (small files)
+                        dir.mkdirs();
+                        String m0 = in.getStringExtra("mime"), path = u.getPath() == null ? "" : u.getPath().toLowerCase(java.util.Locale.ROOT);
+                        mime = path.endsWith(".ogg") || path.endsWith(".opus") || (m0 != null && (m0.contains("ogg") || m0.contains("opus"))) ? "audio/ogg"
+                                : path.endsWith(".mp3") || (m0 != null && m0.contains("mpeg")) ? "audio/mp3" : path.endsWith(".wav") ? "audio/wav"
+                                : path.endsWith(".flac") ? "audio/flac" : m0 != null && m0.startsWith("audio/") ? m0 : "audio/ogg";
+                        File raw = new File(dir, "audio." + mime.substring(6));
+                        try (java.io.InputStream is = c.getContentResolver().openInputStream(u); FileOutputStream os = new FileOutputStream(raw)) {
+                            byte[] b = new byte[65536];
+                            for (int n; (n = is.read(b)) > 0; ) os.write(b, 0, n);
+                        }
+                        if (raw.length() > 7_000_000L) throw new Exception(T.t("\u05E7\u05D5\u05D1\u05E5 \u05D4\u05E9\u05DE\u05E2 \u05D2\u05D3\u05D5\u05DC \u05DE\u05D3\u05D9 \u05DC\u05EA\u05DE\u05DC\u05D5\u05DC (\u05E2\u05D3 \u05DB-7MB \u05D1\u05E4\u05D5\u05E8\u05DE\u05D8 \u05D4\u05D6\u05D4)"));
+                        segs = new ArrayList<>();
+                        segs.add(raw.getAbsolutePath());
+                    }
+                    String title = in.getStringExtra("title") != null ? in.getStringExtra("title") + " \u2013 " + who : "\uD83D\uDCDE " + (in.getBooleanExtra("out", false) ? T.t("\u05E9\u05D9\u05D7\u05D4 \u05D0\u05DC ") : T.t("\u05E9\u05D9\u05D7\u05D4 \u05DE")) + who;
                     JSONObject m = MeetRec.meeting(c, id);
                     if (m == null) {
                         m = new JSONObject();
@@ -289,7 +311,7 @@ final class CallRec {
                         JSONObject mm = MeetRec.meeting(c, mid);
                         if (mm != null) title = mm.optString("title", title);
                     }
-                    err = MeetRec.process(c, id, title, segs, date, dur);
+                    err = MeetRec.process(c, id, title, segs, date, dur, mime);
                     if (err == null && in.getStringExtra("linkKind") != null) attach(c, id, in.getStringExtra("linkKind"), in.getStringExtra("linkId"), in.getStringExtra("linkTitle"));
                 } catch (Exception e) {
                     err = String.valueOf(e.getMessage());

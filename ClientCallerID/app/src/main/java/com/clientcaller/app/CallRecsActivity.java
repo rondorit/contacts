@@ -27,7 +27,7 @@ public class CallRecsActivity extends Activity {
     static final class Rec {
         Uri uri;
         long date, dur;
-        String file, who = "", number = "", client = "", supplier = "";
+        String file, who = "", number = "", client = "", supplier = "", mime = "";
         boolean done;
     }
 
@@ -58,9 +58,29 @@ public class CallRecsActivity extends Activity {
         He.rtl(this);
     }
 
+    private boolean sharedShown = false;
+
     @Override
     protected void onResume() {
         super.onResume();
+        String sf = getIntent().getStringExtra("sharedFile");
+        if (sf != null && !sharedShown) {
+            sharedShown = true;
+            java.io.File f = new java.io.File(sf);
+            Rec r = new Rec();
+            r.uri = Uri.fromFile(f);
+            r.file = f.getName();
+            r.mime = String.valueOf(getIntent().getStringExtra("sharedMime"));
+            r.date = System.currentTimeMillis();
+            try {
+                android.media.MediaMetadataRetriever mr = new android.media.MediaMetadataRetriever();
+                mr.setDataSource(sf);
+                r.dur = Long.parseLong(String.valueOf(mr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)));
+                mr.release();
+            } catch (Exception ignored) { }
+            r.who = T.t("\uD83C\uDFA4 \u05D4\u05D5\u05D3\u05E2\u05D4 \u05E7\u05D5\u05DC\u05D9\u05EA");
+            act(r);
+        }
         for (String pm : CallRec.perms()) if (checkSelfPermission(pm) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(CallRec.perms(), 78);
             return;
@@ -228,7 +248,7 @@ public class CallRecsActivity extends Activity {
     private void go(Rec r, String client, String supplier, String kind, String id, String title) {
         Intent w = new Intent(this, CallRec.Work.class).putExtra("uri", r.uri.toString()).putExtra("date", r.date).putExtra("dur", r.dur)
                 .putExtra("name", !client.isEmpty() ? client : !supplier.isEmpty() ? supplier : r.who).putExtra("client", client).putExtra("supplier", supplier)
-                .putExtra("number", r.number);
+                .putExtra("number", r.number).putExtra("mime", r.mime).putExtra("title", r.uri.getScheme() != null && r.uri.getScheme().equals("file") ? r.who : null);
         if ("meeting".equals(kind)) w.putExtra("meetingId", id);
         else if (kind != null) w.putExtra("linkKind", kind).putExtra("linkId", id).putExtra("linkTitle", title);
         startForegroundService(w);
