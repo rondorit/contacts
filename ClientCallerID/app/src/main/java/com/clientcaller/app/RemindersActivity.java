@@ -42,11 +42,12 @@ public class RemindersActivity extends Activity {
                 + "<script src=\"projects.js\"></script><script src=\"calendar.js\"></script><script src=\"recipes.js\"></script><script src=\"reminders.js\"></script><script>"
                 + "REM.init({save:function(r){App.save(JSON.stringify(r))},remove:function(id){App.remove(id)},meId:App.meId(),me:App.me(),"
                 + "users:function(){return JSON.parse(App.users())},hub:function(){return JSON.parse(App.hub())},open:function(x){App.open(x.kind,String(x.id))},"
-                + "myPlaces:function(){return JSON.parse(App.myPlaces())},findPlace:function(q,cb){window.__fp=cb;App.findPlace(q)},share:function(t){App.share(t)},aiRecipe:function(q,cb){window.__rc=cb;App.aiRecipe(q)},openUrl:function(u){App.openUrl(u)},links:function(k){return JSON.parse(App.links(k))},openLink:function(l){App.openLink(JSON.stringify(l))},client:function(t){return JSON.parse(App.client(t))},dfltClient:function(){return JSON.parse(App.dflt())},listen:function(cb){window.__vo=cb;App.listen()},when:function(t){return JSON.parse(App.when(t))},"
+                + "myPlaces:function(){return JSON.parse(App.myPlaces())},findPlace:function(q,cb){window.__fp=cb;App.findPlace(q)},share:function(t){App.share(t)},aiRecipe:function(q,cb){window.__rc=cb;App.aiRecipe(q)},aiRemind:function(r,cb){window.__ar=cb;App.aiRemind(JSON.stringify(r))},clip:function(cb){cb(App.clip())},lang:App.lang(),openUrl:function(u){App.openUrl(u)},links:function(k){return JSON.parse(App.links(k))},openLink:function(l){App.openLink(JSON.stringify(l))},client:function(t){return JSON.parse(App.client(t))},dfltClient:function(){return JSON.parse(App.dflt())},listen:function(cb){window.__vo=cb;App.listen()},when:function(t){return JSON.parse(App.when(t))},"
                 + "taskItems:function(l){return JSON.parse(App.taskItems(JSON.stringify(l)))},setTaskItems:function(l,i){return App.setTaskItems(JSON.stringify(l),JSON.stringify(i))},"
                 + "tr:function(s){return App.t(s)},back:function(){App.close()}});"
                 + "REM.setReminders(JSON.parse(App.all()));REM.render(document.getElementById('m'));"
                 + (getIntent().getBooleanExtra("voice", false) ? "setTimeout(function(){REM.voice()},300);" : "")
+                + (getIntent().hasExtra("chat") ? "setTimeout(function(){REM.fromChat(" + JSONObject.quote(getIntent().getStringExtra("chat")) + ")},300);" : "")
                 + (getIntent().hasExtra("list_for") ? "setTimeout(function(){REM.listFor(" + getIntent().getStringExtra("list_for") + ");__back()},300);" : "")
                 + (getIntent().hasExtra("open_rem") ? "setTimeout(function(){REM.openId(" + JSONObject.quote(getIntent().getStringExtra("open_rem")) + ");__back()},300);" : "")
                 // opened from a project / task / ticket for its list: back there when the list is closed
@@ -223,6 +224,47 @@ public class RemindersActivity extends Activity {
                 }).addOnFailureListener(e -> js("window.__rc&&__rc({error:'failed'})"));
             } catch (Exception e) {
                 js("window.__rc&&__rc({error:'failed'})");
+            }
+        }
+        /** WhatsApp text -> {text, date, time, client, repeat} from the AI (server kind "remind"). */
+        @JavascriptInterface public void aiRemind(String json) {
+            final RemindersActivity a = RemindersActivity.this;
+            if (!Sync.on() || !Modules.on(a, Modules.AI) || Cloud.user() == null) { js("window.__ar&&__ar({error:'off'})"); return; }
+            try {
+                JSONObject r = new JSONObject(json);
+                java.util.Map<String, Object> m = new java.util.HashMap<>();
+                String t = r.optString("text");
+                m.put("text", t.length() > 1000 ? t.substring(t.length() - 1000) : t);
+                m.put("now", r.optString("now"));
+                m.put("kind", "remind");
+                m.put("lang", T.lang());
+                m.put("by", Cloud.user().getUid());
+                m.put("at", System.currentTimeMillis());
+                Cloud.col("aiReq").add(m).addOnSuccessListener(ref -> {
+                    final ListenerRegistration[] reg = new ListenerRegistration[1];
+                    reg[0] = ref.addSnapshotListener((d, e) -> {
+                        if (d == null || d.getString("status") == null) return;
+                        if (reg[0] != null) reg[0].remove();
+                        String out;
+                        if ("error".equals(d.getString("status"))) out = "{\"error\":" + JSONObject.quote(String.valueOf(d.getString("error"))) + "}";
+                        else out = String.valueOf(JSONObject.wrap(d.get("remind")));
+                        js("window.__ar&&__ar(" + out + ")");
+                    });
+                }).addOnFailureListener(e -> js("window.__ar&&__ar({error:'failed'})"));
+            } catch (Exception e) {
+                js("window.__ar&&__ar({error:'failed'})");
+            }
+        }
+        @JavascriptInterface public String lang() { return T.lang(); }
+        /** The clipboard's text (copied from WhatsApp). */
+        @JavascriptInterface public String clip() {
+            try {
+                android.content.ClipboardManager cm = getSystemService(android.content.ClipboardManager.class);
+                if (cm == null || !cm.hasPrimaryClip() || cm.getPrimaryClip().getItemCount() == 0) return "";
+                CharSequence t = cm.getPrimaryClip().getItemAt(0).coerceToText(RemindersActivity.this);
+                return t == null ? "" : t.toString();
+            } catch (Exception e) {
+                return "";
             }
         }
         @JavascriptInterface public void share(String text) { runOnUiThread(() -> WebLinks.share(RemindersActivity.this, text)); }

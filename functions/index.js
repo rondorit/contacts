@@ -403,6 +403,31 @@ Return only JSON in <json></json>: {"title":"","date":"YYYY-MM-DD","time":"HH:MM
   return ref.update({ status: "done", meeting, doneAt: Date.now() });
 }
 
+// WhatsApp messages (copied / shared) -> a reminder: what to remember and when.
+async function aiRemind(ref, d, key) {
+  const prompt = `Turn these messages into a personal reminder for an IT services manager in Israel. The text is copied from a WhatsApp chat (lines like "[date, time] name: message") or a single note.
+Find what the user must remember to do (a promise they made, a request to them, an agreed call-back / delivery / payment / visit) and when. Relative words ("מחר", "ביום ראשון", "בעוד שבועיים", "אחרי החג") are relative to the date of the message that says them; the latest message wins. If no time is given, use 09:00. If no date at all, leave date empty.
+Now (local time, Asia/Jerusalem): ${String(d.now || "").slice(0, 60)}
+Text: "${String(d.text || "").slice(0, 4000)}"
+"text": short, starting with a verb, what to do (e.g. "להתקשר לאורית לגבי ההתקנה"), in ${LANGS[d.lang] || LANGS.he}. "client": the person / business it is about (the chat name or who wrote), if clear. "repeat": "" or daily / weekly / monthly / yearly only if asked to repeat.
+Return only JSON in <json></json>: {"text":"","date":"YYYY-MM-DD","time":"HH:MM","client":"","repeat":""}`;
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: AI_MODEL, max_tokens: 400, messages: [{ role: "user", content: prompt }] })
+  });
+  const j = await r.json();
+  if (!r.ok) return ref.update({ status: "error", error: "api_" + r.status, doneAt: Date.now() });
+  const text = (j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
+  const m = text.match(/<json>([\s\S]*?)<\/json>/) || text.match(/(\{[\s\S]*\})/);
+  let o = {};
+  try { o = JSON.parse(m ? m[1] : "{}"); } catch (x) { o = {}; }
+  const c = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
+  const remind = { text: c(o.text, 200), date: /^\d{4}-\d{2}-\d{2}$/.test(o.date) ? o.date : "", time: /^\d{1,2}:\d{2}$/.test(o.time) ? o.time : "",
+    client: c(o.client, 120), repeat: ["daily", "weekly", "monthly", "yearly"].includes(o.repeat) ? o.repeat : "" };
+  return ref.update({ status: "done", remind, doneAt: Date.now() });
+}
+
 // A service ticket's description -> a short subject, the category (from the list or a new one) and the urgency.
 async function aiTicket(ref, d, key) {
   const prompt = `You help an IT services technician in Israel file a service ticket.
@@ -934,6 +959,9 @@ exports.aiSupplierSearch = onDocumentCreated({ document: "orgs/{org}/aiReq/{id}"
   if (!ok) return fail("daily_limit");
   if (d.kind === "meeting") {
     try { return await aiMeeting(ref, d, key); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
+  }
+  if (d.kind === "remind") {
+    try { return await aiRemind(ref, d, key); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
   }
   if (d.kind === "transcribe") {
     try { return await aiTranscribe(ref, d); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
