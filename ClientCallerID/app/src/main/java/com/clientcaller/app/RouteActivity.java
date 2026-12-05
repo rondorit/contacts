@@ -174,10 +174,10 @@ public class RouteActivity extends Activity {
         LinearLayout cals = new LinearLayout(this);
         Button re = Theme.secondaryButton(this, "\uD83D\uDD04 " + T.t("\u05E8\u05E2\u05E0\u05DF \u05E4\u05D2\u05D9\u05E9\u05D5\u05EA"));
         re.setOnClickListener(v -> reimport(true));
-        Button src = Theme.secondaryButton(this, "\uD83D\uDCC5 " + T.t("\u05D9\u05D5\u05DE\u05E0\u05D9\u05DD"));
-        src.setOnClickListener(v -> calendars());
+        Button srcBtn = Theme.secondaryButton(this, "\uD83D\uDCC5 " + T.t("\u05D9\u05D5\u05DE\u05E0\u05D9\u05DD"));
+        srcBtn.setOnClickListener(v -> calendars());
         cals.addView(re, weight());
-        cals.addView(src, weight());
+        cals.addView(srcBtn, weight());
         page.addView(cals);
         String olErr = CallLogger.prefs(this).getString("route_ol_err", "");
         if (!olErr.isEmpty() && OutlookMail.calendarOn(this) && RouteDay.src(this, RouteDay.SRC_OUTLOOK, true))
