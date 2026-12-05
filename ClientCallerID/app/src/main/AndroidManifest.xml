@@ -27,6 +27,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
 
     <!-- To know which WhatsApp apps are installed (Business / personal). -->
     <queries>
@@ -292,6 +295,10 @@
             android:name=".GuideActivity"
             android:exported="false" />
 
+        <service
+            android:name=".CallRec$Work"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
         <activity
             android:name=".ClosedActivity"
             android:exported="false" />

@@ -27,6 +27,7 @@ public class CallReceiver extends BroadcastReceiver {
                     try { MissedCalls.check(app); } catch (Throwable ignored) { }
                     try { Leads.afterCall(app); } catch (Throwable ignored) { }
                     try { TeamNames.afterCall(app); } catch (Throwable ignored) { }
+                    try { CallRec.afterCall(app); } catch (Throwable ignored) { }
                     CallLogger.logLatestCall(app);
                 } finally {
                     pending.finish();

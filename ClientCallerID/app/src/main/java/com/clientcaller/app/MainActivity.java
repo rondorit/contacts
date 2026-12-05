@@ -401,6 +401,25 @@ public class MainActivity extends Activity {
         return x == null ? "" : x.toLowerCase(java.util.Locale.ROOT).replaceAll("[\"'\u05F3\u05F4\\-\u2013\u2014.,:()/]", " ").replaceAll("\\s+", " ").trim();
     }
 
+    /** Call transcripts: off / ask after calls with clients / ask after every call (the dialer records; On IT transcribes). */
+    private void callRecDialog() {
+        final String[] labels = {T.t("\u05DB\u05D1\u05D5\u05D9"), T.t("\u05DC\u05E9\u05D0\u05D5\u05DC \u05D0\u05D7\u05E8\u05D9 \u05E9\u05D9\u05D7\u05D5\u05EA \u05E2\u05DD \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA"), T.t("\u05DC\u05E9\u05D0\u05D5\u05DC \u05D0\u05D7\u05E8\u05D9 \u05DB\u05DC \u05E9\u05D9\u05D7\u05D4")};
+        new android.app.AlertDialog.Builder(this).setTitle(T.t("\uD83C\uDF99\uFE0F \u05EA\u05DE\u05DC\u05D5\u05DC \u05D5\u05E1\u05D9\u05DB\u05D5\u05DD \u05E9\u05D9\u05D7\u05D5\u05EA"))
+                .setMessage(T.t("\u05D4\u05D7\u05D9\u05D9\u05D2\u05DF \u05E9\u05DC \u05D4\u05D8\u05DC\u05E4\u05D5\u05DF \u05DE\u05E7\u05DC\u05D9\u05D8 (\u05D1\u05E1\u05DE\u05E1\u05D5\u05E0\u05D2: \u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D9\u05EA \u05D4\u05D8\u05DC\u05E4\u05D5\u05DF \u2190 \u05D4\u05D2\u05D3\u05E8\u05D5\u05EA \u2190 \u05D4\u05E7\u05DC\u05D8\u05EA \u05E9\u05D9\u05D7\u05D5\u05EA). \u05D1\u05E1\u05D5\u05E3 \u05E9\u05D9\u05D7\u05D4 On IT \u05E9\u05D5\u05D0\u05DC\u05EA \u05D0\u05DD \u05DC\u05EA\u05DE\u05DC\u05DC \u05D5\u05DC\u05E1\u05DB\u05DD; \u05D4\u05E1\u05D9\u05DB\u05D5\u05DD \u05E0\u05E9\u05DE\u05E8 \u05D1\u05D9\u05D5\u05DE\u05DF \u05DB\u05E4\u05D2\u05D9\u05E9\u05D4. \u05E0\u05E1\u05E4\u05E8 \u05D1\u05EA\u05E7\u05E8\u05EA \u05D4-AI."))
+                .setSingleChoiceItems(labels, CallRec.mode(this), (d, w) -> {
+                    d.dismiss();
+                    CallLogger.prefs(this).edit().putInt(CallRec.KEY_MODE, w).apply();
+                    if (w > 0) {
+                        java.util.List<String> need = new java.util.ArrayList<>();
+                        for (String pm : CallRec.perms()) if (checkSelfPermission(pm) != android.content.pm.PackageManager.PERMISSION_GRANTED) need.add(pm);
+                        if (checkSelfPermission(android.Manifest.permission.READ_CALL_LOG) != android.content.pm.PackageManager.PERMISSION_GRANTED) need.add(android.Manifest.permission.READ_CALL_LOG);
+                        if (!need.isEmpty()) requestPermissions(need.toArray(new String[0]), 77);
+                    }
+                    refresh();
+                })
+                .setNegativeButton(T.t("\u05E1\u05D2\u05D5\u05E8"), null).show();
+    }
+
     /** App lock: on / off and after how long in the background; every change is confirmed with fingerprint / phone lock. */
     private void lockDialog() {
         final String[] labels = {T.t("\u05DB\u05D1\u05D5\u05D9\u05D4"), T.t("\u05DE\u05D9\u05D3 \u05D1\u05D9\u05E6\u05D9\u05D0\u05D4 \u05DE\u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4"), T.t("\u05D0\u05D7\u05E8\u05D9 \u05D3\u05E7\u05D4"), T.t("\u05D0\u05D7\u05E8\u05D9 5 \u05D3\u05E7\u05D5\u05EA"), T.t("\u05D0\u05D7\u05E8\u05D9 15 \u05D3\u05E7\u05D5\u05EA"), T.t("\u05D0\u05D7\u05E8\u05D9 \u05E9\u05E2\u05D4")};
@@ -646,6 +665,11 @@ public class MainActivity extends Activity {
                     sp.edit().putBoolean(Auth.KEY_ENABLED, !authOn).apply();
                     refresh();
                 })));
+        if (Modules.on(this, Modules.AI)) {
+            final int crm = CallRec.mode(this);
+            perms.add(Ui.tile(this, "\uD83C\uDF99\uFE0F", T.t("\u05EA\u05DE\u05DC\u05D5\u05DC \u05E9\u05D9\u05D7\u05D5\u05EA"), crm == 0 ? T.t("\u05DB\u05D1\u05D5\u05D9") : crm == 1 ? T.t("\u05E9\u05D9\u05D7\u05D5\u05EA \u05E2\u05DD \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA") : T.t("\u05DB\u05DC \u05D4\u05E9\u05D9\u05D7\u05D5\u05EA"),
+                    crm == 0 ? info : ok, v -> callRecDialog()));
+        }
         if (Build.VERSION.SDK_INT >= 29) {
             final boolean lockOn = AppLock.on(this);
             perms.add(Ui.tile(this, "\uD83D\uDD12", T.t("\u05E0\u05E2\u05D9\u05DC\u05EA \u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4"), lockOn ? T.t("\u05E4\u05E2\u05D9\u05DC\u05D4 \u2013 \u05D0\u05D7\u05E8\u05D9 ") + AppLock.minutes(this) + T.t(" \u05D3\u05E7'") : T.t("\u05DB\u05D1\u05D5\u05D9\u05D4"), lockOn ? ok : info,
