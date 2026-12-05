@@ -86,7 +86,8 @@
     var sent = list.filter(function (r) { return r.for && r.for !== me && r.by === me && !isList(r); });
     var now = Date.now(), late = mine.filter(function (r) { return !r.done && r.when && (r.snooze || r.when) < now; }).length;
     var h = '<div class="pm-bar"><h2>🔔 ' + tr("תזכורות") + "</h2>" + (S.back ? '<button class="pm-btn" data-a="back">' + tr("חזרה") + "</button>" : "")
-      + (S.listen ? '<button class="pm-btn" data-a="mic">🎤</button>' : "") + '<button class="pm-btn pri" data-a="new">＋ ' + tr("תזכורת") + "</button></div>"
+      + (S.listen ? '<button class="pm-btn" data-a="mic">🎤</button>' : "") + '<button class="pm-btn" data-a="paste" title="' + tr("תזכורת מטקסט שהועתק מוואטסאפ") + '">📋</button>'
+      + '<button class="pm-btn pri" data-a="new">＋ ' + tr("תזכורת") + "</button></div>"
       + '<div class="pm-seg">' + [["mine", "🔔 " + tr("שלי") + (late ? " (" + late + ")" : "")], ["lists", "📝 " + tr("רשימות")], ["hub", "📋 " + tr("הכל באפליקציה")], ["sent", "📤 " + tr("ששלחתי")]]
         .filter(function (t) { return t[0] !== "sent" || (S.users && (S.users() || []).length); })
         .map(function (t) { return '<button data-t="' + t[0] + '" class="' + (tab === t[0] ? "on" : "") + '">' + t[1] + "</button>"; }).join("") + "</div>";
@@ -100,6 +101,7 @@
       if (t.dataset.t) { tab = t.dataset.t; draw(); }
       else if (t.dataset.a === "new") { if (tab === "lists") openList(newList(""), {}, true); else edit(null); }
       else if (t.dataset.a === "mic") voice();
+      else if (t.dataset.a === "paste") fromClipboard();
       else if (t.dataset.a === "back") S.back();
     };
   }
@@ -286,7 +288,7 @@
     pre = pre || {};
     if (isNew) {
       var w = pre.when || 0;
-      r = { id: uid(), text: pre.text || "", notes: "", when: w, heb: pre.heb || "", repeat: "",
+      r = { id: uid(), text: pre.text || "", notes: pre.notes || "", when: w, heb: pre.heb || "", repeat: "",
         place: pre.place ? { name: pre.place.name, address: pre.place.address || "", lat: pre.place.lat, lng: pre.place.lng, r: 200 } : null, done: false, by: S.meId || "", byName: S.me || "", for: S.meId || "", forName: S.me || "", created: Date.now(),
         client: pre.client && pre.client.name ? pre.client.name : "", phone: pre.client && pre.client.phone ? pre.client.phone : "",
         act: pre.act || "", msg: pre.msg || "", link: pre.link || null };
@@ -421,6 +423,72 @@
       }
       if (c.name && !c.dflt) fromVoice(strip(c.rest || t), c);
       else fromVoice(t, c.name ? c : null);
+    });
+  }
+
+  // ------------------------------------------------------------------ a reminder from WhatsApp messages (copied / shared)
+  /** The clipboard (WhatsApp: long-press the messages → Copy) → fromChat. */
+  function fromClipboard() {
+    var go = function (t) { if (t && String(t).trim()) fromChat(t); else note(tr("הלוח ריק – העתק קודם הודעה מוואטסאפ (לחיצה ארוכה ← העתק)")); };
+    if (S.clip) { S.clip(go); return; }
+    if (navigator.clipboard && navigator.clipboard.readText) { navigator.clipboard.readText().then(go, askPaste); return; }
+    askPaste();
+  }
+  function askPaste() {
+    var ov = sheet("<h3>📋 " + tr("הדבק טקסט") + '</h3><textarea id="pt" rows="6" placeholder="' + tr("הדבק כאן את ההודעה מוואטסאפ") + '"></textarea>'
+      + '<div class="pm-acts"><button class="pm-btn pri" data-ok="1">' + tr("המשך") + '</button><button class="pm-btn" data-c="1">' + tr("ביטול") + "</button></div>");
+    ov.onclick = function (e) {
+      if (e.target === ov || e.target.closest("[data-c]")) { close(ov); return; }
+      if (e.target.closest("[data-ok]")) { var t = $("#pt", ov).value; close(ov); if (t.trim()) fromChat(t); }
+    };
+  }
+  function note(t) {
+    var ov = sheet('<div class="pm-sub" style="font-size:15px">' + esc(t) + '</div><div class="pm-acts"><button class="pm-btn" data-c="1">' + tr("סגור") + "</button></div>");
+    ov.onclick = function (e) { if (e.target === ov || e.target.closest("[data-c]")) close(ov); };
+  }
+  /** WhatsApp text → the reminder: the AI finds what to do and when (else the last message is read on the phone); the text stays in the notes. */
+  function fromChat(text) {
+    text = String(text || "").trim();
+    var shown = text.length > 400 ? text.slice(0, 400) + "…" : text;
+    var ov = sheet("<h3>📋 " + tr("תזכורת מהטקסט") + '</h3><div class="pm-sub" style="font-size:15px;white-space:pre-wrap;max-height:30vh;overflow:auto">«' + esc(shown) + '»</div><div class="pm-sub" id="rst" style="margin-top:10px">🤖 ' + tr("מנתח…") + "</div>"
+      + '<div class="pm-acts"><button class="pm-btn" data-now="1">⚡ ' + tr("המשך בלי AI") + '</button><button class="pm-btn" data-c="1">' + tr("ביטול") + "</button></div>");
+    var done = false, timer = null, orig = "📋 " + tr("מוואטסאפ:") + "\n" + text;
+    var finish = function (pre) {
+      if (done) return;
+      done = true; if (timer) clearTimeout(timer);
+      close(ov); pre.notes = orig; edit(null, pre);
+      if (pre.repeat) setTimeout(function () { var x = document.querySelector("#rr"); if (x) x.value = pre.repeat; }, 30);
+    };
+    var local = function () {
+      var lines = text.split("\n").filter(function (l) { return l.trim(); });
+      var last = (lines[lines.length - 1] || text).replace(/^\[?\d{1,2}[./]\d{1,2}[./]\d{2,4},?\s*\d{1,2}:\d{2}(?::\d{2})?\]?\s*(?:-\s*)?[^:]{1,40}:\s*/, "").slice(0, 160);
+      var when = 0, rest = last;
+      if (S.when) { var w = S.when(last); if (w && w.when) { when = w.when; rest = w.rest || last; } }
+      finish({ text: rest, when: when });
+    };
+    ov.onclick = function (e) {
+      if (done) return;
+      if (e.target.closest("[data-now]")) { local(); return; }
+      if (e.target === ov || e.target.closest("[data-c]")) { done = true; if (timer) clearTimeout(timer); close(ov); }
+    };
+    if (!S.aiRemind) { local(); return; }
+    timer = setTimeout(function () { if (done) return; var st = $("#rst", ov); if (st) st.textContent = tr("ה-AI לא ענה בזמן – מנתח בטלפון"); setTimeout(local, 400); }, 15000);
+    var d = new Date(), now = d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + " " + pad(d.getHours()) + ":" + pad(d.getMinutes());
+    var ask = text.length > 980 ? "…" + text.slice(-979) : text;   // a long chat: its latest messages
+    S.aiRemind({ text: ask, now: now, lang: S.lang || "he" }, function (r) {
+      if (done) return;
+      if (!r || r.error || !r.text) { var st = $("#rst", ov); if (st) st.textContent = tr("ה-AI לא זמין – מנתח בטלפון"); setTimeout(local, 400); return; }
+      var pre = { text: r.text, when: 0, repeat: r.repeat || "" };
+      if (r.date) {
+        var dt = String(r.date).split("-"), tm = String(r.time || "09:00").split(":");
+        var w = new Date(+dt[0], +dt[1] - 1, +dt[2], +tm[0] || 0, +tm[1] || 0).getTime();
+        if (!isNaN(w)) pre.when = w;
+      }
+      if (r.client) {
+        var c = null; try { c = S.client ? S.client(r.client) : null; } catch (e) { }
+        pre.client = c && c.name && !c.opts && !c.dflt ? c : { name: r.client, phone: "" };
+      }
+      finish(pre);
     });
   }
 
@@ -1245,6 +1313,8 @@
     recipe: function (q) { tab = "lists"; lq = String(q || ""); if (root) draw(); recipeSearch(q); },
     findRecipes: function (q) { return findRecipes(q).map(function (x) { return { n: x.rec.n, full: x.full }; }); },
     voice: function () { if (S.listen) voice(); },
+    /** Text shared from WhatsApp → a new reminder (AI finds what and when). */
+    fromChat: function (t) { fromChat(t); },
     /** Lists by voice / text without the screen's mic (tests, other screens): true = it was a list command. */
     listCommand: function (text) { return voiceList(String(text || "").trim()); },
     parseList: function (text) { return listCmd(String(text || "").trim()); },
