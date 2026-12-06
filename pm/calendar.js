@@ -784,6 +784,7 @@
       + (m.place || m.address || m.lat ? '<button class="pm-btn" data-lv="1">🚗 ' + tr("יצאתי – שעת הגעה") + "</button>" : "")
       + '<button class="pm-btn" data-inv="1">📲 ' + tr("הזמנות בוואטסאפ") + "</button>"
       + (!S.rec && m.transcript ? '<button class="pm-btn" data-tr="1">📄 ' + tr("תמלול") + '</button><button class="pm-btn" data-sha="1">📤 ' + tr("שתף תמלול + ניתוח AI") + "</button>" : "")
+      + (S.callRecs ? '<button class="pm-btn" data-cr="1">📞 ' + tr("צרף תמלול שיחה") + "</button>" : "")
       + '<button class="pm-btn pri" data-e="1">✏️ ' + tr("עריכה") + '</button><button class="pm-btn" data-c="1">' + tr("סגור") + "</button></div>";
     var ov = sheet(h);
     ov.onclick = function (e) {
@@ -794,6 +795,7 @@
       else if (e.target.closest("[data-e]")) { close(ov); edit(m); }
       else if (e.target.closest("[data-tk]")) { e.preventDefault(); close(ov); S.openLink(m.link); }
       else if (e.target.closest("[data-rec]")) { var a = e.target.closest("[data-rec]").dataset.rec; if (a === "busy") return; close(ov); S.rec(a, m.id); }
+      else if (e.target.closest("[data-cr]")) S.callRecs(JSON.stringify({ id: m.id, title: m.title || "", client: m.client || "" }));
       else if (e.target.closest("[data-tr]")) { if (S.openTranscript) S.openTranscript(m.id); else transcript(m); }
       else if (e.target.closest("[data-sha]")) { shareFull(m); }
     };
