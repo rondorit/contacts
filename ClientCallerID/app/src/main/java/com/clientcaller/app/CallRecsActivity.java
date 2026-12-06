@@ -238,15 +238,53 @@ public class CallRecsActivity extends Activity {
             while (c != null && c.moveToNext() && n < 15) {
                 if (!fp.equals(digits9(c.getString(0))) || c.getLong(2) <= 0) continue;
                 long d = c.getLong(1);
-                boolean rec = false;
-                for (Rec r : recs) if (Math.abs(r.date - d) < 5 * 60000L) rec = true;
-                if (n == 0) list.addView(Ui.sectionTitle(this, "\uD83D\uDCF1 " + T.t("\u05E9\u05D9\u05D7\u05D5\u05EA \u05D0\u05D7\u05E8\u05D5\u05E0\u05D5\u05EA \u05D0\u05D9\u05EA\u05D5 \u05D1\u05D9\u05D5\u05DE\u05DF \u05D4\u05E9\u05D9\u05D7\u05D5\u05EA")));
+                Rec hit = null;
+                for (Rec r : recs) if (Math.abs(r.date - d) < 5 * 60000L) hit = r;
+                final Rec fhit = hit;
+                final long fd = d, fsec = c.getLong(2);
+                final boolean out = c.getInt(3) == android.provider.CallLog.Calls.OUTGOING_TYPE;
+                if (n == 0) list.addView(Ui.sectionTitle(this, "\uD83D\uDCF1 " + T.t("\u05E9\u05D9\u05D7\u05D5\u05EA \u05D0\u05D7\u05E8\u05D5\u05E0\u05D5\u05EA \u05D0\u05D9\u05EA\u05D5 \u2013 \u05DC\u05D7\u05E5 \u05E2\u05DC \u05E9\u05D9\u05D7\u05D4 \u05DC\u05E6\u05D9\u05E8\u05D5\u05E3")));
                 n++;
-                int type = c.getInt(3);
-                list.addView(Ui.text(this, (type == android.provider.CallLog.Calls.OUTGOING_TYPE ? "\u2197\uFE0F " : "\u2199\uFE0F ") + fmt.format(new java.util.Date(d)) + " \u00B7 "
-                        + Math.max(1, Math.round(c.getLong(2) / 60.0)) + " " + T.t("\u05D3\u05E7'") + " \u00B7 " + (rec ? T.t("\uD83C\uDF99\uFE0F \u05D9\u05E9 \u05D4\u05E7\u05DC\u05D8\u05D4") : T.t("\u05DC\u05D0 \u05D4\u05D5\u05E7\u05DC\u05D8\u05D4")), 13, Theme.TEXT_PRIMARY, false));
+                String line = (out ? "\u2197\uFE0F " : "\u2199\uFE0F ") + fmt.format(new java.util.Date(d)) + " \u00B7 " + Math.max(1, Math.round(fsec / 60.0)) + " " + T.t("\u05D3\u05E7'");
+                list.addView(Ui.rowCard(this, line, hit != null ? T.t("\uD83C\uDF99\uFE0F \u05D9\u05E9 \u05D4\u05E7\u05DC\u05D8\u05D4 \u2013 \u05DC\u05D7\u05E5 \u05DC\u05EA\u05DE\u05DC\u05D5\u05DC \u05D5\u05E6\u05D9\u05E8\u05D5\u05E3") : T.t("\u05DC\u05D0 \u05D4\u05D5\u05E7\u05DC\u05D8\u05D4 \u2013 \u05DC\u05D7\u05E5 \u05DC\u05D0\u05E4\u05E9\u05E8\u05D5\u05D9\u05D5\u05EA"), "", 0, v -> {
+                    if (fhit != null) { act(fhit); return; }
+                    callNoRec(fd, fsec, out);
+                }), Ui.cardParams(this));
             }
         } catch (Exception ignored) { }
+    }
+
+    /** A call with no recording: pick its file, or log it (date, length) in the linked item. */
+    private void callNoRec(final long d, final long sec, final boolean out) {
+        final String when = new java.text.SimpleDateFormat("dd/MM/yy HH:mm", java.util.Locale.ROOT).format(new java.util.Date(d));
+        List<String> L = new ArrayList<>();
+        L.add("\uD83D\uDCCE " + T.t("\u05D1\u05D7\u05E8 \u05D0\u05EA \u05E7\u05D5\u05D1\u05E5 \u05D4\u05D4\u05E7\u05DC\u05D8\u05D4 \u05E9\u05DC\u05D4"));
+        if (lKind != null && lId != null) L.add("\uD83D\uDCDD " + T.t("\u05EA\u05E2\u05D3 \u05D0\u05EA \u05D4\u05E9\u05D9\u05D7\u05D4 \u05D1-") + lTitle + " " + T.t("(\u05EA\u05D0\u05E8\u05D9\u05DA \u05D5\u05DE\u05E9\u05DA, \u05D1\u05DC\u05D9 \u05EA\u05DE\u05DC\u05D5\u05DC)"));
+        new AlertDialog.Builder(this).setTitle(T.t("\u05D4\u05E9\u05D9\u05D7\u05D4 \u05DC\u05D0 \u05D4\u05D5\u05E7\u05DC\u05D8\u05D4") + " \u00B7 " + when).setItems(L.toArray(new String[0]), (dd, w) -> {
+            if (w == 0) {
+                try { startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*"), 79); } catch (Exception ignored) { }
+                return;
+            }
+            final String note = "\uD83D\uDCDE " + (out ? T.t("\u05E9\u05D9\u05D7\u05D4 \u05D9\u05D5\u05E6\u05D0\u05EA") : T.t("\u05E9\u05D9\u05D7\u05D4 \u05E0\u05DB\u05E0\u05E1\u05EA")) + " " + T.t("\u05E2\u05DD") + " " + (forName.isEmpty() ? forPhone : forName)
+                    + " \u00B7 " + when + " \u00B7 " + Math.max(1, Math.round(sec / 60.0)) + " " + T.t("\u05D3\u05E7'") + " " + T.t("(\u05DC\u05D0 \u05D4\u05D5\u05E7\u05DC\u05D8\u05D4)");
+            new Thread(() -> {
+                try {
+                    if ("ticket".equals(lKind)) TicketDb.get(this).addNote(Long.parseLong(lId), note);
+                    else if ("task".equals(lKind)) {
+                        Tasks.Task t = Tasks.load(this, Long.parseLong(lId));
+                        if (t != null) { t.notes = (t.notes.isEmpty() ? "" : t.notes + "\n\n") + note; Tasks.save(this, t); }
+                    } else if ("meeting".equals(lKind)) {
+                        org.json.JSONObject m = MeetRec.meeting(this, lId);
+                        if (m != null) {
+                            m.put("notes", (m.optString("notes").isEmpty() ? "" : m.optString("notes") + "\n\n") + note);
+                            m.put("updated", System.currentTimeMillis());
+                            MeetingsActivity.Store.save(this, m.toString());
+                        }
+                    }
+                    runOnUiThread(() -> android.widget.Toast.makeText(this, T.t("\u05EA\u05D5\u05E2\u05D3 \u2713"), android.widget.Toast.LENGTH_SHORT).show());
+                } catch (Exception ignored) { }
+            }).start();
+        }).setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
     }
 
     @Override
