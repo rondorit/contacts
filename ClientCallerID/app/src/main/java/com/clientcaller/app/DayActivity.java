@@ -233,6 +233,6 @@ public class DayActivity extends Activity {
             for (int i = 0; i < pts.size() - 1 && i < 9; i++) w.append(i > 0 ? "|" : "").append(pts.get(i));
             u.append("&waypoints=").append(Uri.encode(w.toString()));
         }
-        try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u.toString()))); } catch (Exception ignored) { }
+        Nav.mapsApp(this, Uri.parse(u.toString()));
     }
 }

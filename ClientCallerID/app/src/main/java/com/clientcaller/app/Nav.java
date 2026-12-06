@@ -101,8 +101,14 @@ final class Nav {
     }
 
     static void maps(Activity a, String address) {
-        open(a, new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/dir/?api=1&destination="
-                + Uri.encode(address))));
+        mapsApp(a, Uri.parse("https://www.google.com/maps/dir/?api=1&destination=" + Uri.encode(address)));
+    }
+
+    /** A Google Maps link in the Google Maps app (big, with navigation), not in the browser; the browser only without the app. */
+    static void mapsApp(Activity a, Uri u) {
+        Intent i = new Intent(Intent.ACTION_VIEW, u).setPackage("com.google.android.apps.maps");
+        try { a.startActivity(i); return; } catch (Exception ignored) { }
+        open(a, new Intent(Intent.ACTION_VIEW, u));
     }
 
     static void any(Activity a, String address) {
