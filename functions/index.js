@@ -511,7 +511,8 @@ async function aiTranscribe(ref, d) {
   let info = {};
   try { info = JSON.parse(String(d.q || "{}")); } catch (e) { info = {}; }
   const lang = LANGS[d.lang] || LANGS.he;
-  const prompt = `Transcribe this meeting recording${info.of > 1 ? ` (part ${info.seg} of ${info.of})` : ""} word for word, in the language(s) actually spoken (mostly Hebrew; keep English technical terms as spoken).
+  const prompt = info.note ? `Transcribe this short spoken note (said in a car, mostly Hebrew; keep English technical terms as spoken) word for word.
+Write only the text, with no speaker labels and no introduction. Fix nothing but obvious recognition errors. If there is no speech, answer only: [אין דיבור].` : `Transcribe this meeting recording${info.of > 1 ? ` (part ${info.seg} of ${info.of})` : ""} word for word, in the language(s) actually spoken (mostly Hebrew; keep English technical terms as spoken).
 ${info.title ? `Meeting: "${String(info.title).slice(0, 200)}". ` : ""}${info.guests ? `Participants may include: ${String(info.guests).slice(0, 400)}. ` : ""}
 Label the speakers (use their names when they are said in the meeting, else "${d.lang === "he" || !d.lang ? "דובר א', דובר ב'" : "Speaker A, Speaker B"}"…), start a new paragraph at each change of speaker, and put the time [mm:ss] at the start of each paragraph.
 Write only the transcript, with no introduction. Mark unclear words as [לא ברור]. If there is no speech, answer only: [אין דיבור].`;

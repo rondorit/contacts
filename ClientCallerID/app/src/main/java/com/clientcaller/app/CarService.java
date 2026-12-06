@@ -433,7 +433,11 @@ public final class CarService extends CarAppService {
             final String addr = Car.addressOf(c, t.clientName, t.clientPhone);
             if (!addr.isEmpty()) p.addRow(new Row.Builder().setTitle(T.t("\u05DB\u05EA\u05D5\u05D1\u05EA")).addText(addr).build());
             addNavCall(this, p, addr, t.clientPhone);
-            return new PaneTemplate.Builder(p.build()).setTitle(T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 #") + t.id).setHeaderAction(Action.BACK).build();
+            final String tt = "#" + t.id + " " + t.title;
+            return new PaneTemplate.Builder(p.build()).setTitle(T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 #") + t.id).setHeaderAction(Action.BACK)
+                    .setActionStrip(new ActionStrip.Builder().addAction(new Action.Builder().setTitle("\uD83C\uDF99\uFE0F " + T.t("\u05D4\u05E2\u05E8\u05D4"))
+                            .setOnClickListener(() -> getScreenManager().push(new CarVoiceNote(getCarContext(), "t:" + id, tt))).build()).build())
+                    .build();
         }
     }
 
@@ -474,7 +478,11 @@ public final class CarService extends CarAppService {
             if (!addr.isEmpty()) p.addAction(navAction(this, addr));
             else if (!t.phone.isEmpty()) p.addAction(callAction(this, t.phone));
             if (t.isDone() && !t.phone.isEmpty() && !addr.isEmpty()) p.addAction(callAction(this, t.phone));
-            return new PaneTemplate.Builder(p.build()).setTitle(T.t("\u05DE\u05E9\u05D9\u05DE\u05D4")).setHeaderAction(Action.BACK).build();
+            final String tt = t.title;
+            return new PaneTemplate.Builder(p.build()).setTitle(T.t("\u05DE\u05E9\u05D9\u05DE\u05D4")).setHeaderAction(Action.BACK)
+                    .setActionStrip(new ActionStrip.Builder().addAction(new Action.Builder().setTitle("\uD83C\uDF99\uFE0F " + T.t("\u05D4\u05E2\u05E8\u05D4"))
+                            .setOnClickListener(() -> getScreenManager().push(new CarVoiceNote(getCarContext(), "k:" + id, tt))).build()).build())
+                    .build();
         }
     }
 
