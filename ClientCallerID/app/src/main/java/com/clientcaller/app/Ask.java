@@ -1,6 +1,7 @@
 package com.clientcaller.app;
 
 import android.app.Activity;
+import android.widget.TextView;
 import android.app.AlertDialog;
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -40,6 +41,30 @@ final class Ask {
     // ------------------------------------------------------------------ asking
 
     static void start(final Activity a, final String target, final String about) {
+        start(a, target, about, "");
+    }
+
+    /** People at a service provider (Shlomi at Compbiz...): name, phone; remembered when you ask them from a ticket. */
+    static List<String[]> providerPeople(Context c, String provider) {
+        List<String[]> out = new ArrayList<>();
+        if (provider == null || provider.trim().isEmpty()) return out;
+        try {
+            JSONArray a = new JSONArray(CallLogger.prefs(c).getString("prov_people_" + provider.trim(), "[]"));
+            for (int i = 0; i < a.length(); i++) out.add(new String[]{a.getJSONArray(i).getString(0), a.getJSONArray(i).getString(1)});
+        } catch (Exception ignored) { }
+        return out;
+    }
+
+    static void rememberPerson(Context c, String provider, String name, String phone) {
+        if (provider == null || provider.trim().isEmpty() || phone.trim().isEmpty()) return;
+        List<String[]> l = providerPeople(c, provider);
+        JSONArray a = new JSONArray();
+        a.put(new JSONArray().put(name).put(phone));
+        for (String[] x : l) if (!ClientStore.key(x[1]).equals(ClientStore.key(phone))) a.put(new JSONArray().put(x[0]).put(x[1]));
+        CallLogger.prefs(c).edit().putString("prov_people_" + provider.trim(), a.toString()).apply();
+    }
+
+    static void start(final Activity a, final String target, final String about, final String provider) {
         LinearLayout lay = new LinearLayout(a);
         lay.setOrientation(LinearLayout.VERTICAL);
         int pad = Ui.dp(a, 18);
@@ -53,6 +78,34 @@ final class Ask {
         phone.setHint("\uD83D\uDCDE " + T.t("\u05D8\u05DC\u05E4\u05D5\u05DF"));
         phone.setInputType(InputType.TYPE_CLASS_PHONE);
         lay.addView(phone);
+        final android.widget.CheckBox ofProv = new android.widget.CheckBox(a);
+        if (provider != null && !provider.trim().isEmpty()) {
+            String pph = "";
+            for (TicketDb.Provider pv : TicketDb.get(a).providers()) if (pv.name.equals(provider.trim())) pph = pv.phone;
+            List<String[]> chips = new ArrayList<>();
+            chips.addAll(providerPeople(a, provider));
+            if (!pph.isEmpty()) chips.add(new String[]{provider.trim(), pph});
+            if (!chips.isEmpty()) {
+                lay.addView(Ui.text(a, "\uD83D\uDC77 " + T.t("\u05D0\u05E0\u05E9\u05D9 \u05E7\u05E9\u05E8 \u05D0\u05E6\u05DC") + " " + provider.trim() + ":", 12, Ui.MUTED, true), 0);
+                android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(a);
+                LinearLayout cr = new LinearLayout(a);
+                for (final String[] pp : chips) {
+                    TextView chip = Ui.text(a, pp[0], 13, Theme.CALL_FG, true);
+                    chip.setPadding(Ui.dp(a, 12), Ui.dp(a, 6), Ui.dp(a, 12), Ui.dp(a, 6));
+                    chip.setBackground(Theme.shape(Theme.SURFACE_RAISED, 14, a));
+                    chip.setOnClickListener(v -> { who.setText(pp[0]); phone.setText(pp[1]); });
+                    LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-2, -2);
+                    cl.setMarginEnd(Ui.dp(a, 6));
+                    cr.addView(chip, cl);
+                }
+                hs.addView(cr);
+                lay.addView(hs, 1);
+            }
+            ofProv.setText(T.t("\u05DC\u05D6\u05DB\u05D5\u05E8 \u05DB\u05D0\u05D9\u05E9 \u05E7\u05E9\u05E8 \u05E9\u05DC") + " " + provider.trim());
+            ofProv.setChecked(true);
+            ofProv.setTextColor(Theme.TEXT_PRIMARY);
+            lay.addView(ofProv);
+        }
         lay.addView(Ui.text(a, "\u2753 " + T.t("\u05D4\u05E9\u05D0\u05DC\u05D4"), 13, Ui.MUTED, true));
         final EditText q = new EditText(a);
         q.setMinLines(3);
@@ -96,6 +149,7 @@ final class Ask {
                     }
                     if (name.isEmpty()) name = ph;
                     register(a, target, name, ph);
+                    if (provider != null && !provider.trim().isEmpty() && ofProv.isChecked() && !name.equals(provider.trim())) rememberPerson(a, provider, name, ph);
                     log(a, target, "\u2753 " + T.t("\u05E9\u05D0\u05DC\u05D4 \u05DC") + name + ": " + question);
                     try {
                         a.startActivity(WaApp.view(android.net.Uri.parse("https://wa.me/"

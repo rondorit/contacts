@@ -238,6 +238,12 @@ public class TicketActivity extends Activity {
         LinearLayout sendRow = row(box);
         rowButton(sendRow, "\uD83D\uDCAC " + T.t("\u05E9\u05DC\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), v -> sendToProvider(true));
         rowButton(sendRow, "\u2709\uFE0F " + T.t("\u05E9\u05DC\u05D7 \u05D1\u05DE\u05D9\u05D9\u05DC"), v -> sendToProvider(false));
+        LinearLayout askProvRow = row(box);
+        rowButton(askProvRow, "\u2753 " + T.t("\u05E9\u05D0\u05DC\u05D4 \u05DC\u05D0\u05D7\u05E8\u05D0\u05D9 \u05D0\u05E6\u05DC \u05E0\u05D5\u05EA\u05DF \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA"), v -> {
+            readForm();
+            if (t.provider.isEmpty()) { toast(T.t("\u05D1\u05D7\u05E8 \u05E7\u05D5\u05D3\u05DD \u05E0\u05D5\u05EA\u05DF \u05E9\u05D9\u05E8\u05D5\u05EA")); return; }
+            if (persist()) Ask.start(this, "t:" + t.id, Ask.about("t:" + t.id, t.title), t.provider);
+        });
 
         sec("out", box, m2);
         int m3 = box.getChildCount();
@@ -342,9 +348,9 @@ public class TicketActivity extends Activity {
                                 + (t.description.isEmpty() ? "" : "\n" + t.description)});
         final int actFrom = box.getChildCount();
         LinearLayout askRow = row(box);
-        rowButton(askRow, "\u2753 " + T.t("\u05E9\u05D0\u05DC\u05D4 \u05DC\u05D0\u05D9\u05E9 \u05E7\u05E9\u05E8 \u05E0\u05D5\u05E1\u05E3 (\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4)"), v -> {
+        rowButton(askRow, "\u2753 " + T.t("\u05E9\u05D0\u05DC\u05D4 \u05DC\u05E0\u05D5\u05EA\u05DF \u05E9\u05D9\u05E8\u05D5\u05EA / \u05D0\u05D9\u05E9 \u05E7\u05E9\u05E8 (\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4)"), v -> {
             readForm();
-            if (persist()) Ask.start(this, "t:" + t.id, Ask.about("t:" + t.id, t.title));
+            if (persist()) Ask.start(this, "t:" + t.id, Ask.about("t:" + t.id, t.title), t.provider);
         });
         LinearLayout mkRow = row(box);
         rowButton(mkRow, "\uD83D\uDD0D " + T.t("\u05D0\u05D9\u05E9 \u05DE\u05E7\u05E6\u05D5\u05E2 / \u05E8\u05DB\u05E9"), v -> {
