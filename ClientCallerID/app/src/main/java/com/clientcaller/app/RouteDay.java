@@ -320,6 +320,7 @@ final class RouteDay {
         JSONObject r = load(c, day);
         JSONArray st = stops(r);
         if (has(st, x.optString("kind"), x.optString("ref"))) return new int[]{-1};
+        try { x.put("manual", true); } catch (Exception ignored) { }   // chosen by hand: a refresh from the sources keeps it
         JSONObject one = new JSONObject();
         try { one.put("stops", new JSONArray().put(x)); } catch (Exception ignored) { }
         locate(c, one);

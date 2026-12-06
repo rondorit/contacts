@@ -795,6 +795,7 @@ public class RouteActivity extends Activity {
     }
 
     private void addStop(JSONObject x) {
+        try { x.put("manual", true); } catch (Exception ignored) { }
         RouteDay.stops(r).put(x);
         save();
         toast(T.t("\u05E0\u05D5\u05E1\u05E3 \u2013 \u05DC\u05D7\u05E5 \"\u05E1\u05D3\u05E8 \u05DC\u05E4\u05D9 \u05D4\u05EA\u05E0\u05D5\u05E2\u05D4\" \u05DC\u05E9\u05D9\u05D1\u05D5\u05E5 \u05D1\u05E1\u05D3\u05E8 \u05D4\u05E0\u05DB\u05D5\u05DF"));
