@@ -349,10 +349,12 @@ async function waBot() {
     <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="waOn" ${b.pid && !b.on ? "" : "checked"} style="width:auto"> הבוט פעיל</label>
     <div class="row" style="margin-top:8px"><button class="btn" id="waSave">💾 שמור ובדוק חיבור</button></div>
     <div id="waRes" style="margin-top:8px;font-size:13px"></div></div>
+    <div class="card" id="waMenuCard"></div>
     <div class="card"><b>🔗 להדבקה ב-Meta (WhatsApp ← Configuration ← Webhook)</b>
     <div style="font-size:13px;margin-top:6px">Callback URL:<br><code style="user-select:all">${HOOK}</code></div>
     <div style="font-size:13px;margin-top:6px">Verify token:<br><code style="user-select:all">${esc(b.verify || "יופיע אחרי השמירה")}</code></div>
     <div style="font-size:12px;opacity:.75;margin-top:6px">ואז Webhook fields ← messages ← Subscribe.</div></div>`;
+  if (b.pid) waMenuEdit(b.pid, (b.menu || []).map(x => Object.assign({}, x)));
   $("waSave").onclick = async () => {
     const r = $("waRes"); r.textContent = "⏳ בודק מול Meta…";
     try {
@@ -362,6 +364,52 @@ async function waBot() {
       setTimeout(waBot, 1500);
     } catch (e) { r.textContent = "❌ " + (e.message || e.code); }
   };
+}
+
+// The self-service menu of the bot: items in order (up to 10), each with a type.
+const WA_TYPES = [["ticket", "🛠️ פתיחת קריאה"], ["status", "📋 מצב הקריאות"], ["addinfo", "➕ הוספה לקריאה קיימת"], ["faq", "❓ שאלות ותשובות"], ["text", "💬 תשובה קבועה"], ["human", "👤 נציג אנושי"]];
+function waMenuEdit(pid, menu) {
+  const box = $("waMenuCard");
+  const row = (it, i) => `<div class="card" style="margin:6px 0;padding:10px" data-i="${i}">
+    <div class="row" style="gap:6px;align-items:center"><b style="min-width:22px">${i + 1}.</b>
+      <input data-f="title" value="${esc(it.title || "")}" maxlength="24" placeholder="כותרת (עד 24 תווים, אפשר אימוג'י)" style="flex:2">
+      <select data-f="type" style="flex:1">${WA_TYPES.map(([k, h]) => `<option value="${k}" ${it.type === k ? "selected" : ""}>${h}</option>`).join("")}</select>
+      <button class="btn small ghost" data-m="up" title="למעלה">↑</button><button class="btn small ghost" data-m="down" title="למטה">↓</button><button class="btn small ghost" data-m="del" title="מחק">🗑️</button></div>
+    <input data-f="desc" value="${esc(it.desc || "")}" maxlength="72" placeholder="תיאור קצר מתחת לכותרת (עד 72 תווים)" style="margin-top:6px">
+    ${it.type === "ticket" ? `<input data-f="cat" value="${esc(it.cat || "")}" placeholder="קטגוריה לקריאה (ריק = ה-AI יבחר)" style="margin-top:6px">
+      <textarea data-f="prompt" rows="2" placeholder="מה הבוט שואל את הלקוח" style="margin-top:6px">${esc(it.prompt || "")}</textarea>` : ""}
+    ${it.type === "text" ? `<textarea data-f="text" rows="3" placeholder="התשובה שהבוט שולח" style="margin-top:6px">${esc(it.text || "")}</textarea>` : ""}
+    ${it.type === "faq" ? `<textarea data-f="text" rows="5" placeholder="שורה לכל שאלה: שאלה | תשובה" style="margin-top:6px">${esc(it.text || "")}</textarea>
+      <div style="font-size:12px;opacity:.7">שורה לכל שאלה, בפורמט: שאלה | תשובה (עד 10 שאלות; השאלה עד 24 תווים)</div>` : ""}
+  </div>`;
+  const draw = () => {
+    box.innerHTML = `<b>📋 תפריט השירות העצמי</b><div style="font-size:13px;opacity:.8;margin:4px 0 8px">הלקוח רואה כפתור "תפריט" עם הפריטים לפי הסדר (עד 10). אפשר גם לשלוח את המספר של הפריט, או "תפריט" כדי לחזור.</div>
+      ${menu.map(row).join("")}
+      <div class="row" style="margin-top:8px">${menu.length < 10 ? '<button class="btn small ghost" id="waAdd">➕ הוסף פריט</button>' : ""}<button class="btn" id="waMenuSave">💾 שמור תפריט</button></div>
+      <div id="waMenuRes" style="font-size:13px;margin-top:6px"></div>`;
+    box.querySelectorAll("[data-i]").forEach(el => {
+      const i = +el.dataset.i;
+      el.querySelectorAll("[data-f]").forEach(f => f.oninput = f.onchange = () => { menu[i][f.dataset.f] = f.value; if (f.dataset.f === "type") draw(); });
+      el.querySelectorAll("[data-m]").forEach(bt => bt.onclick = () => {
+        const m = bt.dataset.m;
+        if (m === "del") menu.splice(i, 1);
+        else { const j = m === "up" ? i - 1 : i + 1; if (j >= 0 && j < menu.length) [menu[i], menu[j]] = [menu[j], menu[i]]; }
+        draw();
+      });
+    });
+    const ad = $("waAdd"); if (ad) ad.onclick = () => { menu.push({ id: "i" + Date.now().toString(36), title: "", desc: "", type: "text", text: "" }); draw(); };
+    $("waMenuSave").onclick = async () => {
+      const r = $("waMenuRes");
+      const bad = menu.find(x => !String(x.title || "").trim());
+      if (bad) { r.textContent = "❌ לכל פריט צריך כותרת"; return; }
+      r.textContent = "⏳ שומר…";
+      try {
+        await httpsCallable(getFunctions(app, "europe-west1"), "waSetup")({ pid, menu: menu.map((x, i) => Object.assign({}, x, { id: x.id || "i" + i })) });
+        r.textContent = "✅ נשמר. שלחו \"תפריט\" למספר העסקי כדי לראות.";
+      } catch (e) { r.textContent = "❌ " + (e.message || e.code); }
+    };
+  };
+  draw();
 }
 
 const DEF_FIXED = [
