@@ -65,6 +65,7 @@ public class WaCallListener extends NotificationListenerService {
             if (!isCall) {
                 // An answer to a question we asked from a ticket / task goes there first.
                 String q = Ask.fromWhatsApp(this, n, title);
+                if (q == null && isMessage) WaTicketLog.onMessage(this, n, title);   // a client with an open ticket: into its notes
                 if (q == null) q = Team.fromWhatsApp(this, n, title);
                 if (q == null) q = Outsource.fromWhatsApp(this, n, title);
                 if (q == null) q = MeetingInvites.fromWhatsApp(this, n, title);
