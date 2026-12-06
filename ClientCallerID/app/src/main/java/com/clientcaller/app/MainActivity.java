@@ -465,6 +465,7 @@ public class MainActivity extends Activity {
             p.addView(Ui.sectionTitle(this, T.t("\uD83D\uDC51 \u05DE\u05E0\u05D4\u05DC-\u05E2\u05DC")));
             List<View> su = new ArrayList<>();
             su.add(Ui.tile(this, "\uD83E\uDD1D", T.t("\u05E9\u05D5\u05EA\u05E4\u05D9 On IT"), T.t("\u05E9\u05D5\u05EA\u05E4\u05D9\u05DD, \u05DC\u05D9\u05D3\u05D9\u05DD, \u05D4\u05E6\u05E2\u05D5\u05EA"), 0, v -> WebLinks.open(this, "https://rondorit.github.io/contacts/a.html")));
+            su.add(Ui.tile(this, "\uD83D\uDCF8", T.t("\u05E6\u05D9\u05DC\u05D5\u05DD \u05DB\u05DC \u05D4\u05DE\u05E1\u05DB\u05D9\u05DD"), T.t("\u05EA\u05DE\u05D5\u05E0\u05D5\u05EA PNG + ZIP \u05DC\u05E9\u05D9\u05EA\u05D5\u05E3"), 0, v -> ScreenShots.ask(this)));
             su.add(Ui.tile(this, "\uD83D\uDCCA", T.t("\u05DE\u05D5\u05E0\u05D9\u05DD"), T.t("\u05E2\u05DC\u05D5\u05D9\u05D5\u05EA, \u05E4\u05D9\u05EA\u05D5\u05D7, \u05E4\u05E0\u05D9\u05D5\u05EA \u05D5\u05D2\u05E8\u05E1\u05D4"), 0, v -> {
                 String ver = "";
                 try { ver = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignored) { }
