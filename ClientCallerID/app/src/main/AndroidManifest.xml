@@ -343,6 +343,10 @@
         <!-- The day's route: stops in driving order, drag to reorder, late warnings with a WhatsApp message. -->
         <activity
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode"
+            android:name=".DashActivity"
+            android:exported="false" />
+        <activity
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode"
             android:name=".DayActivity"
             android:exported="false" />
         <activity
