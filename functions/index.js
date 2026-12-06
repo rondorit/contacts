@@ -1345,6 +1345,22 @@ Return only JSON in <json></json>: {"title":"","category":"","priority":"Normal"
 
 const ST_HE = { Open: "פתוחה", InProgress: "בטיפול", Waiting: "ממתינה", Closed: "סגורה" };
 
+// The self-service menu (editable in the management page): up to 10 items, each one of
+// ticket (opens a ticket; cat = category, prompt = what to ask), status, addinfo, faq (q|a lines), text (an answer), human.
+const WA_MENU = [
+  { id: "new", title: "🛠️ תקלה חדשה", desc: "פתיחת קריאת שירות", type: "ticket", prompt: "תאר בקצרה את התקלה: מה לא עובד, איפה, ומאז מתי. אפשר גם לצרף תמונה." },
+  { id: "status", title: "📋 מצב הקריאות שלי", desc: "הקריאות הפתוחות והסטטוס שלהן", type: "status" },
+  { id: "add", title: "➕ הוספת מידע לקריאה", desc: "פרטים, תמונה או עדכון לקריאה קיימת", type: "addinfo" },
+  { id: "visit", title: "📅 תיאום ביקור טכנאי", desc: "בקשה לביקור באתר", type: "ticket", cat: "תיאום ביקור", prompt: "איפה ומתי נוח לך? (כתובת, ימים ושעות)" },
+  { id: "quote", title: "💰 בקשת הצעת מחיר", desc: "ציוד, התקנה או פרויקט", type: "ticket", cat: "הצעת מחיר", prompt: "מה צריך? (ציוד, כמויות, מיקום)" },
+  { id: "faq", title: "❓ שאלות נפוצות", desc: "פתרונות מהירים לבעיות נפוצות", type: "faq",
+    text: "המחשב איטי | הפעילו מחדש את המחשב. אם זה לא עוזר – פתחו תקלה.\nאין אינטרנט | כבו את הראוטר ל-30 שניות והדליקו. בדקו שהנורות דולקות.\nהמדפסת לא מדפיסה | בדקו נייר וחיבור, כבו והדליקו את המדפסת, והדפיסו שוב.\nשכחתי סיסמה | פתחו תקלה ונאפס לכם את הסיסמה." },
+  { id: "hours", title: "🕘 שעות פעילות", desc: "מתי אנחנו זמינים", type: "text", text: "אנחנו זמינים בימים א'–ה' 08:00–17:00. בתקלה דחופה מחוץ לשעות – פתחו תקלה ונחזור בהקדם." },
+  { id: "human", title: "👤 נציג אנושי", desc: "טכנאי יחזור אליך", type: "human" },
+];
+const waList = (cfg, pid, to, body, button, rows, title) => waSend(cfg, pid, to, { type: "interactive", interactive: { type: "list", body: { text: String(body).slice(0, 1000) },
+  action: { button: String(button).slice(0, 20), sections: [{ title: String(title || "תפריט").slice(0, 24), rows: rows.slice(0, 10).map((r) => ({ id: String(r.id).slice(0, 200), title: String(r.title).slice(0, 24), description: String(r.desc || "").slice(0, 72) })) }] } } });
+
 async function waHandle(cfg, pid, m, contactName) {
   const waId = m.from, org = cfg.org, now = Date.now();
   const chatRef = db.doc(`waBot/${pid}/chats/${waId}`);
@@ -1357,49 +1373,85 @@ async function waHandle(cfg, pid, m, contactName) {
   else if (m.type === "button") text = m.button.text || "";
   else text = `[${m.type === "image" ? "תמונה" : m.type === "audio" ? "הודעה קולית" : m.type === "document" ? "קובץ" : m.type}]` + ((m[m.type] || {}).caption ? " " + m[m.type].caption : "");
   const biz = cfg.name || "השירות";
-  const menu = () => waButtons(cfg, pid, waId, `שלום${who ? " " + who : ""} 👋\nכאן ${biz}. במה אפשר לעזור?`,
-    [["new", "🛠️ תקלה חדשה"], ["status", "📋 מצב הקריאות שלי"], ["human", "👤 לדבר עם טכנאי"]]);
+  const items = (Array.isArray(cfg.menu) && cfg.menu.length ? cfg.menu : WA_MENU).slice(0, 10);
+  const menu = (hello) => waList(cfg, pid, waId, (hello ? `שלום${who ? " " + who : ""} 👋\nכאן ${biz}. ` : "") + "במה אפשר לעזור? לחצו על \"תפריט\" ובחרו.",
+    "תפריט", items.map((it) => ({ id: "m:" + it.id, title: it.title, desc: it.desc })), biz);
+  const back = () => waButtons(cfg, pid, waId, "עוד משהו?", [["menu", "☰ תפריט"], ["m:" + ((items.find((i) => i.type === "ticket") || {}).id || "new"), "🛠️ פתיחת תקלה"]]);
+  const t0 = text.trim();
+  if (["תפריט", "menu", "0", "#", "היי", "שלום"].includes(t0.toLowerCase())) { await chatRef.set({ step: "", at: now, name: who }, { merge: true }); return menu(t0 !== "0" && t0 !== "תפריט"); }
+  if (text === "menu") { await chatRef.set({ step: "", at: now }, { merge: true }); return menu(false); }
+  // a number from the menu ("3") works too
+  if (/^\d{1,2}$/.test(t0) && !chat.step && items[+t0 - 1]) text = "m:" + items[+t0 - 1].id;
 
-  // a ticket opened in the last 30 minutes: more details go into its notes
-  if (chat.ticket && now - (chat.ticketAt || 0) < 30 * 60000 && !["new", "status", "human", "menu"].includes(text) && chat.step !== "describe") {
+  // the client chose which ticket to add to
+  if (text.startsWith("t:")) {
+    await chatRef.set({ step: "", ticket: text.slice(2), ticketAt: now, at: now }, { merge: true });
+    return waText(cfg, pid, waId, "✍️ שלחו עכשיו את הפרטים, התמונה או העדכון – הם ייכנסו לקריאה.");
+  }
+  if (text.startsWith("faq:")) {
+    const it = items.find((i) => i.type === "faq") || {};
+    const lines = String(it.text || "").split("\n").map((l) => l.split("|")).filter((x) => x.length >= 2);
+    const q = lines[+text.slice(4)];
+    if (q) await waText(cfg, pid, waId, `❓ ${q[0].trim()}\n\n${q.slice(1).join("|").trim()}`);
+    return back();
+  }
+  if (text.startsWith("m:")) {
+    const it = items.find((i) => i.id === text.slice(2));
+    if (!it) return menu(false);
+    if (it.type === "ticket") {
+      await chatRef.set({ step: "describe", cat: it.cat || "", kind: it.title, at: now }, { merge: true });
+      return waText(cfg, pid, waId, it.prompt || "תאר בקצרה את הבקשה. אפשר גם לצרף תמונה.");
+    }
+    if (it.type === "text") { await waText(cfg, pid, waId, it.text || ""); return back(); }
+    if (it.type === "faq") {
+      const lines = String(it.text || "").split("\n").map((l) => l.split("|")).filter((x) => x.length >= 2);
+      if (!lines.length) return back();
+      return waList(cfg, pid, waId, "בחרו שאלה:", "שאלות", lines.slice(0, 10).map((x, i) => ({ id: "faq:" + i, title: x[0].trim(), desc: x.slice(1).join("|").trim() })), "שאלות נפוצות");
+    }
+    if (it.type === "status" || it.type === "addinfo") {
+      const k = phone9(waId);
+      const qs = await db.collection(`orgs/${org}/tickets`).orderBy("updated", "desc").limit(400).get();
+      const mine = qs.docs.filter((d) => { const t = d.data(); return t.status !== "Closed" && (phone9(t.clientPhone) === k || (client && t.clientName === client.name)); });
+      await chatRef.set({ step: "", at: now }, { merge: true });
+      if (!mine.length) { await waText(cfg, pid, waId, "אין לך כרגע קריאות פתוחות."); return back(); }
+      if (it.type === "status") {
+        await waText(cfg, pid, waId, "📋 הקריאות הפתוחות שלך:\n" + mine.slice(0, 8).map((d) => { const t = d.data(); return `• ${t.title} – ${ST_HE[t.status] || t.status}${t.assigneeName ? " (" + t.assigneeName + ")" : ""}`; }).join("\n"));
+        return back();
+      }
+      return waList(cfg, pid, waId, "לאיזו קריאה להוסיף?", "בחירת קריאה", mine.slice(0, 10).map((d) => ({ id: "t:" + d.id, title: d.data().title || "קריאה", desc: ST_HE[d.data().status] || "" })), "הקריאות שלך");
+    }
+    if (it.type === "human") {
+      await chatRef.set({ step: "", at: now }, { merge: true });
+      await send(await admins(org, ""), `📞 ${who || waId} מבקש לדבר עם טכנאי`, "בוואטסאפ העסקי", { kind: "wa", org });
+      return waText(cfg, pid, waId, "👤 העברתי את הבקשה לטכנאי, הוא יחזור אליך בהקדם.");
+    }
+    return menu(false);
+  }
+
+  // a ticket opened / chosen in the last 30 minutes: more details go into its notes
+  if (chat.ticket && now - (chat.ticketAt || 0) < 30 * 60000 && chat.step !== "describe") {
     await db.collection(`orgs/${org}/tickets/${chat.ticket}/notes`).add({ text: "💬 " + (who || waId) + " (וואטסאפ): " + text, time: now, by: "whatsapp", byName: "WhatsApp" });
     await db.doc(`orgs/${org}/tickets/${chat.ticket}`).update({ updated: now, updatedBy: "whatsapp" });
     await chatRef.set({ ticketAt: now, at: now }, { merge: true });
-    return waText(cfg, pid, waId, "✓ הוספתי לקריאה. לתפריט שלח \"תפריט\".");
-  }
-  if (text === "new") {
-    await chatRef.set({ step: "describe", at: now }, { merge: true });
-    return waText(cfg, pid, waId, "תאר בקצרה את התקלה: מה לא עובד, איפה, ומאז מתי. אפשר גם לצרף תמונה.");
+    return waText(cfg, pid, waId, "✓ הוספתי לקריאה. לתפריט שלחו \"תפריט\".");
   }
   if (chat.step === "describe" && now - (chat.at || 0) < 60 * 60000) {
     const cl = await waClassify(text, org);
+    if (chat.cat) { cl.category = chat.cat; cl.title = (chat.cat + ": " + cl.title).slice(0, 80); }
     const phone = client && client.phone ? client.phone : "0" + phone9(waId);
-    const desc = `${text}\n\n— נפתח מוואטסאפ —\nשם: ${who || "לא מזוהה"}\nטלפון: ${phone}${client && client.address ? "\nכתובת: " + client.address : ""}${!client ? "\n⚠️ המספר לא נמצא ברשימת הלקוחות" : ""}`;
+    const desc = `${chat.kind ? chat.kind + "\n" : ""}${text}\n\n— נפתח מוואטסאפ —\nשם: ${who || "לא מזוהה"}\nטלפון: ${phone}${client && client.address ? "\nכתובת: " + client.address : ""}${!client ? "\n⚠️ המספר לא נמצא ברשימת הלקוחות" : ""}`;
     const ref = await db.collection(`orgs/${org}/tickets`).add({
       title: cl.title, description: desc, status: "Open", priority: cl.priority, category: cl.category,
       clientName: client ? client.name : (contactName || ""), clientPhone: phone, clientAddress: client ? client.address : "",
       equipment: cl.equipment, mac: "", provider: "", outStatus: "", followupAt: 0, created: now, updated: now,
       updatedBy: "whatsapp", assigneeName: "", assigneeUid: "", source: "whatsapp",
     });
-    await chatRef.set({ step: "", ticket: ref.id, ticketAt: now, at: now }, { merge: true });
+    await chatRef.set({ step: "", cat: "", kind: "", ticket: ref.id, ticketAt: now, at: now }, { merge: true });
     await send(await admins(org, ""), `🆕 קריאה מוואטסאפ – ${who || phone}`, `${cl.priority === "Urgent" ? "🔴 דחוף · " : ""}${cl.title}: ${text.slice(0, 120)}`, { kind: "ticket", org, doc: ref.id });
     return waText(cfg, pid, waId, `✅ פתחתי קריאת שירות: "${cl.title}"${cl.priority === "Urgent" ? " (דחוף)" : ""}.\nטכנאי יחזור אליך בהקדם. אפשר להוסיף פרטים או תמונה כאן בהודעה הבאה.`);
   }
-  if (text === "status") {
-    const k = phone9(waId);
-    const qs = await db.collection(`orgs/${org}/tickets`).orderBy("updated", "desc").limit(400).get();
-    const mine = qs.docs.map((d) => d.data()).filter((t) => t.status !== "Closed" && (phone9(t.clientPhone) === k || (client && t.clientName === client.name)));
-    await chatRef.set({ step: "", at: now }, { merge: true });
-    if (!mine.length) return waText(cfg, pid, waId, "אין לך כרגע קריאות פתוחות. לתקלה חדשה שלח \"תפריט\".");
-    return waText(cfg, pid, waId, "📋 הקריאות הפתוחות שלך:\n" + mine.slice(0, 8).map((t) => `• ${t.title} – ${ST_HE[t.status] || t.status}${t.assigneeName ? " (" + t.assigneeName + ")" : ""}`).join("\n"));
-  }
-  if (text === "human") {
-    await chatRef.set({ step: "", at: now }, { merge: true });
-    await send(await admins(org, ""), `📞 ${who || waId} מבקש לדבר עם טכנאי`, "בוואטסאפ העסקי", { kind: "wa", org });
-    return waText(cfg, pid, waId, "👤 העברתי את הבקשה לטכנאי, הוא יחזור אליך בהקדם.");
-  }
   await chatRef.set({ step: "", at: now, name: who }, { merge: true });
-  return menu();
+  return menu(true);
 }
 
 exports.waWebhook = onRequest({ timeoutSeconds: 120, maxInstances: 5 }, async (req, res) => {
@@ -1445,9 +1497,12 @@ exports.waSetup = onCall(async (req) => {
   if (!pid) throw new HttpsError("invalid-argument", "pid");
   const ref = db.doc(`waBot/${pid}`);
   const old = (await ref.get()).data() || {};
-  const cfg = { org: String(d.org || old.org || ""), name: String(d.name || old.name || "").slice(0, 60), on: d.on !== false,
+  const cfg = { org: String(d.org || old.org || ""), name: String(d.name || old.name || "").slice(0, 60), on: d.on === undefined ? old.on !== false : d.on !== false,
     token: String(d.token || old.token || ""), appSecret: String(d.appSecret || old.appSecret || ""),
-    verify: old.verify || require("crypto").randomBytes(12).toString("hex"), at: Date.now() };
+    verify: old.verify || require("crypto").randomBytes(12).toString("hex"), at: Date.now(),
+    menu: Array.isArray(d.menu) ? d.menu.slice(0, 10).map((x, i) => ({ id: String(x.id || "i" + i).replace(/[^\w-]/g, "").slice(0, 20) || "i" + i, title: String(x.title || "").slice(0, 24),
+      desc: String(x.desc || "").slice(0, 72), type: ["ticket", "status", "addinfo", "faq", "text", "human"].includes(x.type) ? x.type : "text",
+      cat: String(x.cat || "").slice(0, 40), prompt: String(x.prompt || "").slice(0, 500), text: String(x.text || "").slice(0, 3000) })).filter((x) => x.title) : (old.menu || null) };
   if (!cfg.org || !cfg.token) throw new HttpsError("invalid-argument", "org/token");
   const chk = await fetch(`${WA_API}/${pid}?fields=display_phone_number,verified_name,quality_rating`, { headers: { Authorization: `Bearer ${cfg.token}` } });
   const info = await chk.json();
@@ -1461,5 +1516,5 @@ exports.waStatus = onCall(async (req) => {
   const own = await platformOwner();
   if (!req.auth || req.auth.uid !== own) throw new HttpsError("permission-denied", "platform");
   const qs = await db.collection("waBot").get();
-  return qs.docs.map((d) => ({ pid: d.id, org: d.get("org"), name: d.get("name"), on: d.get("on") !== false, verify: d.get("verify"), hasSecret: !!d.get("appSecret") }));
+  return qs.docs.map((d) => ({ pid: d.id, org: d.get("org"), name: d.get("name"), on: d.get("on") !== false, verify: d.get("verify"), hasSecret: !!d.get("appSecret"), menu: d.get("menu") || WA_MENU }));
 });
