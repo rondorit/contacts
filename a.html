@@ -275,7 +275,7 @@ async function counters() {
   let dev = null, devErr = "";
   try { dev = await devData(); } catch (e) { devErr = e.message; }
   h += "<h3>📦 גרסאות</h3>" + grid(tile(esc(installed || "—"), "מותקנת בטלפון", installed ? "" : "פתח מהאריח באפליקציה")
-    + tile(esc(dev ? dev.version : "—"), "אחרונה שנבנתה", installed && dev && installed !== dev.version ? "⬆️ יש גרסה חדשה להתקנה" : installed && dev ? "✓ מעודכן" : ""));
+    + tile(esc(dev ? dev.version : "—"), "אחרונה שנבנתה" + ' <a href="https://github.com/rondorit/contacts/releases/download/preview/ClientCallerID.apk" title="הורדת APK">⬇️</a>', installed && dev && installed !== dev.version ? '<a href="https://github.com/rondorit/contacts/releases/download/preview/ClientCallerID.apk" style="font-weight:700">⬆️ יש גרסה חדשה – לחץ להורדה</a>' : installed && dev ? "✓ מעודכן" : ""));
   // development
   if (dev) {
     const ts = dev.commits.map(c => c.t), ses = [];
