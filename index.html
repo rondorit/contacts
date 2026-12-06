@@ -806,6 +806,7 @@ function openTicket(id) {
     <div class="row"><button class="btn" id="save">💾 שמור</button></div>
     <div class="row"><button class="btn ghost" id="working">🔧 בטיפול</button><button class="btn ghost" id="done">✅ בוצע וסגור</button></div>
     <div class="row"><button class="btn ghost" id="mk" style="flex:1">🔍 איש מקצוע / רכש</button>${modOn("calendar") ? `<button class="btn ghost" id="meet" style="flex:1">📅 קבע פגישה</button>` : ""}</div>
+    ${t.clientPhone ? `<div class="row"><button class="btn ghost" id="waMsg" style="flex:1">💬 הודעה ללקוח (בוט וואטסאפ)</button></div>` : ""}
     <label>הערות</label><div id="notes"><div class="sub">טוען…</div></div>
     <textarea id="nt" placeholder="הוסף הערה…"></textarea>
     <div class="row"><button class="btn" id="addn">➕ הוסף הערה</button><button class="btn ghost" id="addp">📷 תמונה</button></div>
@@ -838,6 +839,33 @@ function openTicket(id) {
       await save(patch);
       toast(`📌 נשמר (דיוק כ-${Math.round(p.coords.accuracy)} מ')`);
     }, err => toast("אין הרשאת מיקום: " + err.message), { enableHighAccuracy: true, timeout: 20000 });
+  };
+  if ($("waMsg")) $("waMsg").onclick = () => {
+    const q = ["🚗 אני בדרך אליך, אגיע בעוד כ-20 דקות.", "📞 אתקשר אליך בקרוב.", "📷 אפשר לשלוח לי כאן תמונה של התקלה?", "✅ התקלה טופלה. אם משהו עדיין לא תקין – כתבו לי כאן."];
+    const ov = document.createElement("div");
+    ov.style.cssText = "position:fixed;inset:0;background:#0009;z-index:99;display:flex;align-items:flex-end;justify-content:center";
+    ov.innerHTML = `<div style="background:var(--card,#1c2426);color:inherit;width:100%;max-width:520px;border-radius:16px 16px 0 0;padding:16px">
+      <b>💬 ${esc(t.clientName || t.clientPhone)}</b>
+      ${q.map((x, i) => `<div data-q="${i}" style="margin-top:6px;padding:8px 10px;border-radius:12px;background:#ffffff14;cursor:pointer">${esc(x)}</div>`).join("")}
+      <textarea id="waTxt" placeholder="ההודעה ללקוח…" style="margin-top:8px;min-height:80px"></textarea>
+      <div class="sub">נשלח מהמספר של הבוט. התשובות של הלקוח ייכנסו להערות הקריאה.</div>
+      <div class="row"><button class="btn" id="waGo">📤 שלח</button><button class="btn ghost" id="waNo">ביטול</button></div></div>`;
+    document.body.appendChild(ov);
+    ov.querySelectorAll("[data-q]").forEach(el => el.onclick = () => { ov.querySelector("#waTxt").value = q[+el.dataset.q]; });
+    ov.querySelector("#waNo").onclick = () => ov.remove();
+    ov.querySelector("#waGo").onclick = async () => {
+      const msg = ov.querySelector("#waTxt").value.trim(); if (!msg) return;
+      ov.remove(); toast("שולח…");
+      try {
+        const r = await addDoc(col("tickets", id, "waOut"), { text: msg.slice(0, 1500), by: me.uid, byName: myName(), time: Date.now() });
+        const un = onSnapshot(r, s => {
+          const st = s.exists() ? s.get("status") : null; if (!st) return; un();
+          if (st === "sent") toast("✓ נשלח ללקוח");
+          else if (st === "window") { if (confirm("הלקוח לא כתב לבוט ב-24 השעות האחרונות, ותבנית ההודעה עוד לא אושרה ב-Meta. לשלוח מהוואטסאפ הרגיל?")) window.open("https://wa.me/" + String(t.clientPhone).replace(/\D/g, "").replace(/^0/, "972") + "?text=" + encodeURIComponent(msg)); }
+          else toast(st === "nobot" ? "אין בוט וואטסאפ מחובר לארגון" : st === "nophone" ? "הטלפון של הלקוח אינו נייד" : "לא נשלח: " + st);
+        });
+      } catch (e) { toast("לא נשלח: " + e.code); }
+    };
   };
   $("addp").onclick = () => $("pf").click();
   $("pf").onchange = async () => {
