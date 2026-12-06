@@ -266,6 +266,95 @@ final class RouteDay {
         return x;
     }
 
+    // ------------------------------------------------------------------ "add to the schedule" from a ticket / task
+
+    /** Asks for the day and how long it takes, then puts the stop into that day's schedule where it adds the least driving. */
+    static void addDialog(final android.app.Activity a, final JSONObject x) {
+        final long today = dayStart(System.currentTimeMillis());
+        final String[] dayNames = {T.t("\u05D4\u05D9\u05D5\u05DD"), T.t("\u05DE\u05D7\u05E8"), T.t("\u05DE\u05D7\u05E8\u05EA\u05D9\u05D9\u05DD"), T.t("\u05D1\u05D7\u05E8 \u05EA\u05D0\u05E8\u05D9\u05DA\u2026")};
+        final int[] durs = {15, 30, 45, 60, 90, 120, 180, 240, 480};
+        final String[] durNames = new String[durs.length];
+        for (int i = 0; i < durs.length; i++) durNames[i] = durs[i] < 60 ? durs[i] + " " + T.t("\u05D3\u05E7'") : durs[i] == 480 ? T.t("\u05D9\u05D5\u05DD \u05E9\u05DC\u05DD") : (durs[i] / 60.0 + "").replace(".0", "").replace(".5", "½") + " " + T.t("\u05E9\u05E2\u05D5\u05EA");
+        new android.app.AlertDialog.Builder(a).setTitle("🗓️ " + T.t("\u05DC\u05D4\u05D5\u05E1\u05D9\u05E3 \u05DC\u05DC\u05D5\"\u05D6 \u05E9\u05DC \u05D0\u05D9\u05D6\u05D4 \u05D9\u05D5\u05DD?")).setItems(dayNames, (d, w) -> {
+            Runnable after;
+            if (w == 3) {
+                Calendar k = Calendar.getInstance();
+                new android.app.DatePickerDialog(a, (v, y, m, dd) -> {
+                    Calendar s = Calendar.getInstance();
+                    s.set(y, m, dd, 0, 0, 0);
+                    askDur(a, x, dayStart(s.getTimeInMillis()), durs, durNames);
+                }, k.get(Calendar.YEAR), k.get(Calendar.MONTH), k.get(Calendar.DAY_OF_MONTH)).show();
+                return;
+            }
+            askDur(a, x, today + w * 86400_000L + 3600_000L, durs, durNames);
+        }).setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
+    }
+
+    private static void askDur(final android.app.Activity a, final JSONObject x, final long day0, final int[] durs, final String[] durNames) {
+        final long day = dayStart(day0);
+        new android.app.AlertDialog.Builder(a).setTitle("⏱️ " + T.t("\u05DB\u05DE\u05D4 \u05D6\u05DE\u05DF \u05D6\u05D4 \u05D3\u05D5\u05E8\u05E9?")).setItems(durNames, (d, w) -> {
+            try { x.put("dur", durs[w]); } catch (Exception ignored) { }
+            android.widget.Toast.makeText(a, T.t("\u05DE\u05E9\u05D1\u05E5 \u05D1\u05DC\u05D5\"\u05D6\u2026"), android.widget.Toast.LENGTH_SHORT).show();
+            new Thread(() -> {
+                final int[] res = schedule(a, day, x);
+                a.runOnUiThread(() -> {
+                    if (res[0] < 0) { android.widget.Toast.makeText(a, T.t("\u05DB\u05D1\u05E8 \u05E0\u05DE\u05E6\u05D0 \u05D1\u05DC\u05D5\"\u05D6 \u05E9\u05DC \u05D4\u05D9\u05D5\u05DD \u05D4\u05D6\u05D4"), android.widget.Toast.LENGTH_LONG).show(); return; }
+                    JSONObject r = load(a, day);
+                    JSONObject s = null;
+                    JSONArray st = stops(r);
+                    for (int i = 0; i < st.length(); i++) if (x.optString("id").equals(st.optJSONObject(i).optString("id"))) s = st.optJSONObject(i);
+                    String when = s != null && s.optLong("arr") > 0 ? " · " + T.t("\u05D4\u05D2\u05E2\u05D4 \u05DE\u05E9\u05D5\u05E2\u05E8\u05EA") + " " + hm(s.optLong("arr")) : "";
+                    String msg = T.t("\u05E0\u05D5\u05E1\u05E3 \u05DC\u05DC\u05D5\"\u05D6 \u05E9\u05DC") + " " + new java.text.SimpleDateFormat("EEEE d/M", java.util.Locale.getDefault()).format(new java.util.Date(day))
+                            + "\n" + T.t("\u05EA\u05D7\u05E0\u05D4") + " " + (res[0] + 1) + " " + T.t("\u05DE\u05EA\u05D5\u05DA") + " " + res[1] + when
+                            + (res[2] == 1 ? "\n" + T.t("\u26A0\uFE0F \u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4 \u05DB\u05EA\u05D5\u05D1\u05EA \u2013 \u05E0\u05D5\u05E1\u05E3 \u05D1\u05E1\u05D5\u05E3. \u05D0\u05E4\u05E9\u05E8 \u05DC\u05E2\u05D3\u05DB\u05DF \u05DB\u05EA\u05D5\u05D1\u05EA \u05D1\u05DE\u05E1\u05DC\u05D5\u05DC.") : "");
+                    new android.app.AlertDialog.Builder(a).setTitle("✅ " + T.t("\u05E0\u05D5\u05E1\u05E3 \u05DC\u05DC\u05D5\"\u05D6")).setMessage(msg)
+                            .setPositiveButton("🗺️ " + T.t("\u05E4\u05EA\u05D7 \u05D0\u05EA \u05DE\u05E1\u05DC\u05D5\u05DC \u05D4\u05D9\u05D5\u05DD"), (q, z) -> a.startActivity(new Intent(a, RouteActivity.class).putExtra("day", day)))
+                            .setNegativeButton(T.t("\u05E1\u05D2\u05D5\u05E8"), null).show();
+                });
+            }).start();
+        }).setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
+    }
+
+    /** Background thread. @return {position, count, 1 = no place found} or {-1} when it is in that day already. */
+    static int[] schedule(Context c, long day, JSONObject x) {
+        JSONObject r = load(c, day);
+        JSONArray st = stops(r);
+        if (has(st, x.optString("kind"), x.optString("ref"))) return new int[]{-1};
+        JSONObject one = new JSONObject();
+        try { one.put("stops", new JSONArray().put(x)); } catch (Exception ignored) { }
+        locate(c, one);
+        boolean noPlace = x.optDouble("lat", 0) == 0 && x.optDouble("lng", 0) == 0;
+        int first = 0;
+        for (int i = 0; i < st.length(); i++) if (st.optJSONObject(i) != null && st.optJSONObject(i).optBoolean("done")) first = i + 1;
+        int best = st.length();
+        if (!noPlace) {
+            long bestCost = Long.MAX_VALUE;
+            for (int pos = first; pos <= st.length(); pos++) {
+                try {
+                    JSONObject copy = new JSONObject(r.toString());
+                    copy.remove("mx");
+                    JSONArray cs = stops(copy), ns = new JSONArray();
+                    for (int i = 0; i < cs.length(); i++) { if (i == pos) ns.put(new JSONObject(x.toString())); ns.put(cs.get(i)); }
+                    if (pos == cs.length()) ns.put(new JSONObject(x.toString()));
+                    copy.put("stops", ns);
+                    timeline(copy);
+                    long cost = 0;
+                    for (int i = 0; i < ns.length(); i++) { JSONObject y = ns.getJSONObject(i); cost += y.optLong("drive") + y.optLong("late") * 4; }
+                    JSONObject last = ns.getJSONObject(ns.length() - 1);
+                    if (last.optLong("dep") > dayStart(day) + 20 * 3600_000L) cost += 600;   // past 20:00
+                    if (cost < bestCost) { bestCost = cost; best = pos; }
+                } catch (Exception ignored) { }
+            }
+        }
+        JSONArray ns = new JSONArray();
+        for (int i = 0; i < st.length(); i++) { if (i == best) ns.put(x); ns.put(st.opt(i)); }
+        if (best >= st.length()) ns.put(x);
+        try { r.put("stops", ns); r.remove("mx"); } catch (Exception ignored) { }
+        timeline(r);
+        save(c, r);
+        return new int[]{best, ns.length(), noPlace ? 1 : 0};
+    }
+
     /** calendar id -> its label, from the phone's calendars table. */
     static java.util.Map<String, String> calendarLabels(Context c) {
         java.util.Map<String, String> m = new java.util.HashMap<>();

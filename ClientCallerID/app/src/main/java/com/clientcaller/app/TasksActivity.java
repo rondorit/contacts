@@ -1239,7 +1239,7 @@ public class TasksActivity extends Activity {
                 "\uD83D\uDCC5 " + T.t("\u05E7\u05D1\u05E2 \u05E4\u05D2\u05D9\u05E9\u05D4"),
                 "\u23F0 " + T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05DC\u05DE\u05E9\u05D9\u05DE\u05D4"),
                 "\uD83D\uDCDD " + T.t("\u05E8\u05E9\u05D9\u05DE\u05D5\u05EA \u05E9\u05DC \u05D4\u05DE\u05E9\u05D9\u05DE\u05D4") + " (" + RemindersActivity.listsFor(this, "task", String.valueOf(t.id), Sync.cloudDoc("k", t.id)).size() + ")",
-                t.phone.isEmpty() ? "\u2708\uFE0F " + T.t("\u05D0\u05D9\u05DF \u05D8\u05DC\u05E4\u05D5\u05DF \u05DC\u05D8\u05DC\u05D2\u05E8\u05DD") : "\u2708\uFE0F " + T.t("\u05D8\u05DC\u05D2\u05E8\u05DD \u05DC") + (t.client.isEmpty() ? t.phone : t.client)};
+                t.phone.isEmpty() ? "\u2708\uFE0F " + T.t("\u05D0\u05D9\u05DF \u05D8\u05DC\u05E4\u05D5\u05DF \u05DC\u05D8\u05DC\u05D2\u05E8\u05DD") : "\u2708\uFE0F " + T.t("\u05D8\u05DC\u05D2\u05E8\u05DD \u05DC") + (t.client.isEmpty() ? t.phone : t.client), "\uD83D\uDDD3\uFE0F " + T.t("\u05D4\u05D5\u05E1\u05E3 \u05DC\u05DC\u05D5\"\u05D6")};
         new AlertDialog.Builder(this).setItems(opts, (d, w) -> {
             if (w == 0) {
                 Tasks.setDone(this, t.id, !t.isDone());
@@ -1273,6 +1273,8 @@ public class TasksActivity extends Activity {
                 t.stage = t.stage == 1 ? 0 : 1;
                 Tasks.save(this, t);
                 refresh();
+            } else if (w == 20) {
+                RouteDay.addDialog(this, RouteDay.taskStop(t));
             } else if (w == 19) {
                 if (!t.phone.isEmpty()) { WaApp.telegramNext(); contactAction(1, t.client, t.phone, t.email, t.title, t.notes, "k" + t.id); }
             } else if (w == 18) {

@@ -365,6 +365,12 @@ public class TicketActivity extends Activity {
                 if (persist()) MeetingsActivity.newFor(this, "ticket", "", String.valueOf(t.id), Sync.cloudDoc("t", t.id), "#" + t.id + " " + t.title, t.clientName);
             });
         }
+        LinearLayout schRow = row(box);
+        rowButton(schRow, "\uD83D\uDDD3\uFE0F " + T.t("\u05D4\u05D5\u05E1\u05E3 \u05DC\u05DC\u05D5\"\u05D6"), v -> {
+            readForm();
+            if (!persist()) return;
+            RouteDay.addDialog(this, RouteDay.stop("ticket", String.valueOf(t.id), "#" + t.id + " " + t.title, t.clientName, t.clientPhone, Car.addressOf(this, t.clientName, t.clientPhone)));
+        });
         LinearLayout pasteRow = row(box);
         rowButton(pasteRow, T.t("\uD83D\uDCCB \u05D4\u05D3\u05D1\u05E7 \u05D8\u05E7\u05E1\u05D8 \u05E9\u05D4\u05D5\u05E2\u05EA\u05E7 (\u05EA\u05DE\u05DC\u05D5\u05DC / \u05D4\u05D5\u05D3\u05E2\u05D4)"), v -> {
             android.content.ClipboardManager cm = getSystemService(android.content.ClipboardManager.class);

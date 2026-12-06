@@ -63,7 +63,7 @@ public class RouteActivity extends Activity {
         sv.addView(page);
         setContentView(sv);
         He.rtl(this);
-        day = RouteDay.dayStart(System.currentTimeMillis());
+        day = RouteDay.dayStart(getIntent().getLongExtra("day", System.currentTimeMillis()));
         open(day);
     }
 
