@@ -78,6 +78,20 @@ public class QuoteCheckActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.topMargin = Ui.dp(this, 14);
         page.addView(pick, lp);
+        LinearLayout two = new LinearLayout(this);
+        two.setOrientation(LinearLayout.HORIZONTAL);
+        android.widget.Button sc = Theme.secondaryButton(this, "\uD83D\uDCD1 " + T.t("\u05E1\u05E8\u05D5\u05E7 \u05DE\u05E1\u05DE\u05DA"));
+        sc.setOnClickListener(v -> scanDoc());
+        android.widget.Button ph = Theme.secondaryButton(this, "\uD83D\uDCF8 " + T.t("\u05E6\u05DC\u05DD"));
+        ph.setOnClickListener(v -> photo());
+        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(0, -2, 1f);
+        hp.setMarginStart(Ui.dp(this, 4)); hp.setMarginEnd(Ui.dp(this, 4));
+        two.addView(sc, hp);
+        two.addView(ph, new LinearLayout.LayoutParams(hp));
+        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(-1, -2);
+        tp.topMargin = Ui.dp(this, 8);
+        page.addView(two, tp);
+        page.addView(Ui.text(this, T.t("\u05E1\u05E8\u05D9\u05E7\u05D4: \u05DE\u05D6\u05D4\u05D4 \u05D0\u05EA \u05D3\u05E3 \u05D4\u05D4\u05E6\u05E2\u05D4, \u05DE\u05D9\u05D9\u05E9\u05E8 \u05D5\u05DE\u05E0\u05E7\u05D4, \u05DB\u05DE\u05D4 \u05E2\u05DE\u05D5\u05D3\u05D9\u05DD \u05DC\u05E7\u05D5\u05D1\u05E5 PDF \u05D0\u05D7\u05D3 (\u05D0\u05E4\u05E9\u05E8 \u05D2\u05DD \u05DC\u05D9\u05D9\u05D1\u05D0 \u05DE\u05D4\u05D2\u05DC\u05E8\u05D9\u05D4)."), 12, Theme.TEXT_SECONDARY, false));
         page.addView(Ui.text(this, "\uD83D\uDCB8 " + T.t("\u05E2\u05DC\u05D5\u05EA AI \u05DE\u05E9\u05D5\u05E2\u05E8\u05EA: \u05DB-\u20AA0.2\u20131 \u05DC\u05D1\u05D3\u05D9\u05E7\u05D4 (\u05EA\u05DC\u05D5\u05D9 \u05D1\u05D0\u05D5\u05E8\u05DA \u05D4\u05D4\u05E6\u05E2\u05D4 \u05D5\u05D1\u05DE\u05E1\u05E4\u05E8 \u05D7\u05D9\u05E4\u05D5\u05E9\u05D9 \u05D4\u05DE\u05D7\u05D9\u05E8\u05D9\u05DD). \u05D4\u05E2\u05DC\u05D5\u05EA \u05D4\u05DE\u05D3\u05D5\u05D9\u05E7\u05EA \u05DE\u05D5\u05E6\u05D2\u05EA \u05D1\u05EA\u05D5\u05E6\u05D0\u05D4."), 12, Theme.TEXT_TERTIARY, false));
         page.addView(Ui.text(this, T.t("\u05D8\u05D9\u05E4: \u05D0\u05E4\u05E9\u05E8 \u05D2\u05DD \u05DC\u05E9\u05EA\u05E3 \u05D9\u05E9\u05E8 \u05DE\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 / \u05DE\u05D4\u05DE\u05D9\u05D9\u05DC: \u05E9\u05EA\u05E3 \u2190 On IT \u2190 \"\uD83D\uDD0D \u05D1\u05D3\u05D9\u05E7\u05EA \u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8\"."), 12, Theme.TEXT_TERTIARY, false));
         JSONArray h = history(this);
@@ -96,6 +110,33 @@ public class QuoteCheckActivity extends Activity {
         }
     }
 
+    private static final int REQ_SCAN = 62, REQ_PHOTO = 63;
+    private java.io.File camFile;
+
+    /** Google's document scanner: finds the page, straightens and cleans it; all pages -> one PDF. */
+    private void scanDoc() {
+        try {
+            com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions o = new com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions.Builder()
+                    .setGalleryImportAllowed(true).setPageLimit(15)
+                    .setResultFormats(com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions.RESULT_FORMAT_PDF)
+                    .setScannerMode(com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions.SCANNER_MODE_FULL).build();
+            com.google.mlkit.vision.documentscanner.GmsDocumentScanning.getClient(o).getStartScanIntent(this)
+                    .addOnSuccessListener(is -> { try { startIntentSenderForResult(is, REQ_SCAN, null, 0, 0, 0); } catch (Exception e) { photo(); } })
+                    .addOnFailureListener(e -> { Toast.makeText(this, T.t("\u05D4\u05E1\u05D5\u05E8\u05E7 \u05DC\u05D0 \u05D6\u05DE\u05D9\u05DF \u2013 \u05E4\u05D5\u05EA\u05D7 \u05DE\u05E6\u05DC\u05DE\u05D4"), Toast.LENGTH_SHORT).show(); photo(); });
+        } catch (Throwable e) { photo(); }
+    }
+
+    private void photo() {
+        java.io.File dir = new java.io.File(getCacheDir(), "share");
+        dir.mkdirs();
+        camFile = new java.io.File(dir, "quote_" + System.currentTimeMillis() + ".jpg");
+        Uri u = FilesProvider.uriFor(camFile);
+        Intent i = new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE).putExtra(android.provider.MediaStore.EXTRA_OUTPUT, u)
+                .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        i.setClipData(android.content.ClipData.newRawUri("photo", u));
+        try { startActivityForResult(i, REQ_PHOTO); } catch (Exception e) { Toast.makeText(this, T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4 \u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D9\u05EA \u05DE\u05E6\u05DC\u05DE\u05D4"), Toast.LENGTH_SHORT).show(); }
+    }
+
     private void pickFile() {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
                 .putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "image/*"});
@@ -106,6 +147,10 @@ public class QuoteCheckActivity extends Activity {
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
         if (req == REQ_FILE && res == RESULT_OK && data != null && data.getData() != null) ask(data.getData(), getContentResolver().getType(data.getData()));
+        else if (req == REQ_SCAN && res == RESULT_OK && data != null) {
+            com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult r = com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult.fromActivityResultIntent(data);
+            if (r != null && r.getPdf() != null) ask(r.getPdf().getUri(), "application/pdf");
+        } else if (req == REQ_PHOTO && res == RESULT_OK && camFile != null && camFile.length() > 0) ask(FilesProvider.uriFor(camFile), "image/jpeg");
     }
 
     // ------------------------------------------------------------------ send
