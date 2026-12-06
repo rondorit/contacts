@@ -1463,14 +1463,16 @@ async function waHandle(cfg, pid, m, contactName) {
     if (chat.cat) { cl.category = chat.cat; cl.title = (chat.cat + ": " + cl.title).slice(0, 80); }
     const phone = client && client.phone ? client.phone : "0" + phone9(waId);
     const desc = `${chat.kind ? chat.kind + "\n" : ""}${text}\n\n— נפתח מוואטסאפ —\nשם: ${who || "לא מזוהה"}\nטלפון: ${phone}${client && client.address ? "\nכתובת: " + client.address : ""}${!client ? "\n⚠️ המספר לא נמצא ברשימת הלקוחות" : ""}`;
-    const ref = await db.collection(`orgs/${org}/tickets`).add({
+    // the notes (pictures) go in first and the ticket last, so a phone that syncs the new ticket already finds them
+    const ref = db.collection(`orgs/${org}/tickets`).doc();
+    const pics = [chat.pendingImg, img].filter(Boolean);
+    for (const p of pics) await ref.collection("notes").add({ text: "📷 תמונה מהלקוח (וואטסאפ)", img: p, time: now, by: "whatsapp", byName: "WhatsApp" });
+    await ref.set({
       title: cl.title, description: desc, status: "Open", priority: cl.priority, category: cl.category,
       clientName: client ? client.name : (contactName || ""), clientPhone: phone, clientAddress: client ? client.address : "",
       equipment: cl.equipment, mac: "", provider: "", outStatus: "", followupAt: 0, created: now, updated: now,
       updatedBy: "whatsapp", assigneeName: "", assigneeUid: "", source: "whatsapp",
     });
-    const pics = [chat.pendingImg, img].filter(Boolean);
-    for (const p of pics) await db.collection(`orgs/${org}/tickets/${ref.id}/notes`).add({ text: "📷 תמונה מהלקוח (וואטסאפ)", img: p, time: now, by: "whatsapp", byName: "WhatsApp" });
     await chatRef.set({ step: "", cat: "", kind: "", pendingImg: "", ticket: ref.id, ticketAt: now, at: now }, { merge: true });
     await send(await admins(org, ""), `🆕 קריאה מוואטסאפ – ${who || phone}`, `${cl.priority === "Urgent" ? "🔴 דחוף · " : ""}${cl.title}: ${text.slice(0, 120)}`, { kind: "ticket", org, doc: ref.id });
     return waText(cfg, pid, waId, `✅ פתחתי קריאת שירות: "${cl.title}"${cl.priority === "Urgent" ? " (דחוף)" : ""}.\nטכנאי יחזור אליך בהקדם. אפשר להוסיף פרטים או תמונה כאן בהודעה הבאה.`);

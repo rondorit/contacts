@@ -691,11 +691,19 @@ final class Sync {
             applying = false;
         }
         p().edit().putLong(seenKey, cloudUpdated).apply();
-        pullNotes(doc, t.id);
+        pullNotes(doc, t.id, null);
         TicketsWidget.updateAll(app);
     }
 
-    private static void pullNotes(final String doc, final long local) {
+    /** Pulls the cloud notes (and pictures) of a ticket now; {@code onNew} runs if any arrived. */
+    static void refreshNotes(long local, Runnable onNew) {
+        if (!on() || local <= 0) return;
+        String doc = docOf("t", local);
+        if (doc == null || doc.isEmpty()) return;
+        try { pullNotes(doc, local, onNew); } catch (Exception ignored) { }
+    }
+
+    private static void pullNotes(final String doc, final long local, final Runnable onNew) {
         final String key = "nseen_" + doc;
         long since = p().getLong(key, 0);
         Cloud.col("tickets").document(doc).collection("notes").whereGreaterThan("time", since).get()
@@ -720,7 +728,9 @@ final class Sync {
                     } finally {
                         applying = false;
                     }
+                    boolean got = max > p().getLong(key, 0);
                     p().edit().putLong(key, max).apply();
+                    if (got && onNew != null) onNew.run();
                 });
     }
 

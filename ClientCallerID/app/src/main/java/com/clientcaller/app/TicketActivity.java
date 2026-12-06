@@ -956,6 +956,7 @@ public class TicketActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (t != null && t.id > 0) Sync.refreshNotes(t.id, () -> { if (isFinishing() || history == null) return; showHistory(); showPhotos(); });
         if (sProvider != null) {
             int pi = sProvider.getSelectedItemPosition();
             loadProviders(pi <= 0 || pi > providerNames.size() ? "" : providerNames.get(pi - 1));
