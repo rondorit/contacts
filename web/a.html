@@ -332,6 +332,7 @@ async function counters() {
 
 // ---------------------------------------------------------------- the WhatsApp service bot (Meta Cloud API)
 const HOOK = "https://europe-west1-bekis-e82cd.cloudfunctions.net/waWebhook";
+const TPL_HE = { APPROVED: "✅ מאושרת", PENDING: "⏳ ממתינה לאישור Meta", REJECTED: "❌ נדחתה", PAUSED: "⏸️ מושהית", DISABLED: "⛔ מבוטלת" };
 async function waBot() {
   const box = $("wa"), fn = (n) => httpsCallable(getFunctions(app, "europe-west1"), n);
   let list = [], myOrg = "";
@@ -349,12 +350,42 @@ async function waBot() {
     <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="waOn" ${b.pid && !b.on ? "" : "checked"} style="width:auto"> הבוט פעיל</label>
     <div class="row" style="margin-top:8px"><button class="btn" id="waSave">💾 שמור ובדוק חיבור</button></div>
     <div id="waRes" style="margin-top:8px;font-size:13px"></div></div>
+    ${b.pid ? `<div class="card"><b>📤 הודעות ללקוחות</b>
+    <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="waNotify" ${b.notify === false ? "" : "checked"} style="width:auto"> עדכוני סטטוס ללקוח (שיבוץ טכנאי, בטיפול, ממתין, נסגרה)</label>
+    <label style="display:flex;gap:6px;align-items:center;margin-right:22px"><input type="checkbox" id="waNotifyAll" ${b.notifyAll ? "checked" : ""} style="width:auto"> גם בקריאות שלא נפתחו מהבוט (לכל לקוח עם נייד)</label>
+    <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="waRemind" ${b.remind === false ? "" : "checked"} style="width:auto"> תזכורת ביקור – בכל ערב ב-18:00 לפגישות של מחר (מקושרות לקריאה או עם לקוח מהרשימה), עם "מאשר" / "מועד אחר"</label>
+    <div class="row" style="margin-top:8px"><button class="btn ghost" id="waFlags">💾 שמור</button></div>
+    <div style="font-size:13px;margin-top:10px"><b>תבניות הודעה</b> – בלעדיהן אפשר לכתוב ללקוח רק עד 24 שעות מההודעה האחרונה שלו. Meta מאשרת אותן (בדרך כלל תוך דקות עד יום), וכל הודעה בתבנית בתשלום קטן.</div>
+    <div id="waTpl" style="font-size:13px;margin:6px 0">${["onit_update", "onit_visit"].map(n => `${n}: ${TPL_HE[(b.tpl || {})[n]] || "⚪ לא נוצרה"}`).join("<br>")}</div>
+    <div class="row"><button class="btn ghost" id="waTplMake">🧩 צור תבניות</button><button class="btn ghost" id="waTplChk">🔄 בדוק אישור</button></div></div>` : ""}
     <div class="card" id="waMenuCard"></div>
     <div class="card"><b>🔗 להדבקה ב-Meta (WhatsApp ← Configuration ← Webhook)</b>
     <div style="font-size:13px;margin-top:6px">Callback URL:<br><code style="user-select:all">${HOOK}</code></div>
     <div style="font-size:13px;margin-top:6px">Verify token:<br><code style="user-select:all">${esc(b.verify || "יופיע אחרי השמירה")}</code></div>
     <div style="font-size:12px;opacity:.75;margin-top:6px">ואז Webhook fields ← messages ← Subscribe.</div></div>`;
   if (b.pid) waMenuEdit(b.pid, (b.menu || []).map(x => Object.assign({}, x)));
+  if (b.pid) {
+    $("waFlags").onclick = async () => {
+      try { await fn("waSetup")({ pid: b.pid, notify: $("waNotify").checked, notifyAll: $("waNotifyAll").checked, remind: $("waRemind").checked }); toast("נשמר ✓"); }
+      catch (e) { toast("נכשל: " + (e.message || e.code)); }
+    };
+    const tpl = async (create) => {
+      $("waTpl").textContent = "⏳ " + (create ? "יוצר ושולח לאישור…" : "בודק…");
+      try {
+        let x;
+        try { x = (await fn("waTemplates")({ pid: b.pid, create })).data; }
+        catch (e) {
+          if (!/waba/.test(e.message || "")) throw e;
+          const w = prompt("מזהה חשבון ה-WhatsApp Business (WABA ID) – ב-Meta: WhatsApp ← API Setup");
+          if (!w) throw e;
+          x = (await fn("waTemplates")({ pid: b.pid, create, waba: w })).data;
+        }
+        $("waTpl").innerHTML = ["onit_update", "onit_visit"].map(n => `${n}: ${esc((x.made || {})[n] && /^ERROR/.test(x.made[n]) ? "❌ " + x.made[n] : TPL_HE[(x.tpl || {})[n]] || "⚪ לא נוצרה")}`).join("<br>");
+      } catch (e) { $("waTpl").textContent = "❌ " + (e.message || e.code); }
+    };
+    $("waTplMake").onclick = () => tpl(true);
+    $("waTplChk").onclick = () => tpl(false);
+  }
   $("waSave").onclick = async () => {
     const r = $("waRes"); r.textContent = "⏳ בודק מול Meta…";
     try {

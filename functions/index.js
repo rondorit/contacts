@@ -99,6 +99,7 @@ exports.ticketPush = onDocumentWritten("orgs/{org}/tickets/{id}", async (ev) => 
   if (after.portalToken) await portalPage(org, after);
   const client = after.clientName || "";
   const data = { kind: "ticket", org, doc: ev.params.id };
+  if (before) await waStatusNotify(org, ev.params.id, before, after).catch((x) => console.error("waStatusNotify", x.message));
 
   if (tech && changed(before, after, "assigneeUid") && tech !== by) {
     await send([tech], "\uD83C\uDFAB \u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05D4\u05D5\u05E7\u05E6\u05EA\u05D4 \u05DC\u05DA", [title, client, after.clientAddress].filter(Boolean).join(" \u2022 "), data);
@@ -1359,7 +1360,7 @@ async function waImage(cfg, mediaId) {
   } catch (e) { console.error("waImage", e.message); return ""; }
 }
 
-const ST_HE = { Open: "פתוחה", InProgress: "בטיפול", Waiting: "ממתינה", Closed: "סגורה" };
+const ST_HE = { Open: "פתוחה", InProgress: "בטיפול", "In progress": "בטיפול", Waiting: "ממתינה", "Waiting for client": "ממתינה לך", "Waiting for outsourcing": "ממתינה לספק", Closed: "סגורה" };
 
 // The self-service menu (editable in the management page): up to 10 items, each one of
 // ticket (opens a ticket; cat = category, prompt = what to ask), status, addinfo, faq (q|a lines), text (an answer), human.
@@ -1381,16 +1382,24 @@ async function waHandle(cfg, pid, m, contactName) {
   const waId = m.from, org = cfg.org, now = Date.now();
   const chatRef = db.doc(`waBot/${pid}/chats/${waId}`);
   const chat = (await chatRef.get()).data() || {};
+  await chatRef.set({ inAt: now }, { merge: true });   // the 24-hour window for free messages starts again
   const client = await waClient(org, waId);
   const who = client ? client.name : (contactName || "");
   let text = "";
   if (m.type === "text") text = m.text.body || "";
   else if (m.type === "interactive") text = (m.interactive.button_reply || m.interactive.list_reply || {}).id || "";
-  else if (m.type === "button") text = m.button.text || "";
+  else if (m.type === "button") text = m.button.payload || m.button.text || "";
   else text = `[${m.type === "image" ? "תמונה" : m.type === "audio" ? "הודעה קולית" : m.type === "document" ? "קובץ" : m.type}]` + ((m[m.type] || {}).caption ? " " + m[m.type].caption : "");
   const isImg = m.type === "image" || m.type === "sticker" || (m.type === "document" && /^image\//.test((m.document || {}).mime_type || ""));
   const img = isImg ? await waImage(cfg, (m[m.type] || {}).id) : "";
   if (m.type === "image" || m.type === "document") text = ((m[m.type] || {}).caption || "").trim() || (m.type === "image" ? "📷 תמונה" : "📎 " + ((m.document || {}).filename || "קובץ"));
+  let voice = "";
+  if (m.type === "audio") {   // a voice note: transcribed (Hebrew) and used like typed text
+    voice = await waVoice(cfg, (m.audio || {}).id, org);
+    text = voice ? "🎙️ " + voice : "🎙️ הודעה קולית (לא תומללה)";
+    const open = chat.ticket && (now - (chat.ticketAt || 0) < 30 * 60000 || now - (chat.replyAt || 0) < 24 * 3600000);
+    if (voice && !chat.step && !open) { chat.step = "describe"; chat.at = now; chat.cat = chat.cat || ""; }
+  }
   const biz = cfg.name || "השירות";
   const items = (Array.isArray(cfg.menu) && cfg.menu.length ? cfg.menu : WA_MENU).slice(0, 10);
   const menu = (hello) => waList(cfg, pid, waId, (hello ? `שלום${who ? " " + who : ""} 👋\nכאן ${biz}. ` : "") + "במה אפשר לעזור? לחצו על \"תפריט\" ובחרו.",
@@ -1402,6 +1411,8 @@ async function waHandle(cfg, pid, m, contactName) {
   // a number from the menu ("3") works too
   if (/^\d{1,2}$/.test(t0) && !chat.step && items[+t0 - 1]) text = "m:" + items[+t0 - 1].id;
 
+  // the answer to a visit reminder
+  if (/^v:(ok|no):/.test(text)) return waVisitAnswer(cfg, pid, waId, who, text.slice(2, 4) === "ok", text.slice(5));
   // the client chose which ticket to add to
   if (text.startsWith("t:")) {
     await chatRef.set({ step: "", ticket: text.slice(2), ticketAt: now, at: now }, { merge: true });
@@ -1448,10 +1459,12 @@ async function waHandle(cfg, pid, m, contactName) {
   }
 
   // a ticket opened / chosen in the last 30 minutes: more details go into its notes
-  if (chat.ticket && now - (chat.ticketAt || 0) < 30 * 60000 && chat.step !== "describe") {
+  if (chat.ticket && (now - (chat.ticketAt || 0) < 30 * 60000 || now - (chat.replyAt || 0) < 24 * 3600000) && chat.step !== "describe") {
     await db.collection(`orgs/${org}/tickets/${chat.ticket}/notes`).add(Object.assign({ text: "💬 " + (who || waId) + " (וואטסאפ): " + text, time: now, by: "whatsapp", byName: "WhatsApp" }, img ? { img } : {}));
     await db.doc(`orgs/${org}/tickets/${chat.ticket}`).update({ updated: now, updatedBy: "whatsapp" });
     await chatRef.set({ ticketAt: now, at: now }, { merge: true });
+    const tk = (await db.doc(`orgs/${org}/tickets/${chat.ticket}`).get()).data() || {};
+    if (now - (chat.replyAt || 0) < 24 * 3600000) await send([tk.assigneeUid].filter(Boolean).concat(await admins(org, "")), "💬 " + (who || waId) + " ענה בוואטסאפ", (tk.title ? tk.title + ": " : "") + text.slice(0, 120), { kind: "ticket", org, doc: chat.ticket });
     return waText(cfg, pid, waId, (img ? "📷 התמונה צורפה לקריאה." : "✓ הוספתי לקריאה.") + " לתפריט שלחו \"תפריט\".");
   }
   if (chat.step === "describe" && now - (chat.at || 0) < 60 * 60000 && img && !((m.image || {}).caption)) {
@@ -1534,11 +1547,13 @@ exports.waSetup = onCall(async (req) => {
     menu: Array.isArray(d.menu) ? d.menu.slice(0, 10).map((x, i) => ({ id: String(x.id || "i" + i).replace(/[^\w-]/g, "").slice(0, 20) || "i" + i, title: String(x.title || "").slice(0, 24),
       desc: String(x.desc || "").slice(0, 72), type: ["ticket", "status", "addinfo", "faq", "text", "human"].includes(x.type) ? x.type : "text",
       cat: String(x.cat || "").slice(0, 40), prompt: String(x.prompt || "").slice(0, 500), text: String(x.text || "").slice(0, 3000) })).filter((x) => x.title) : (old.menu || null) };
+  for (const k of ["notify", "notifyAll", "remind"]) cfg[k] = d[k] === undefined ? (old[k] === undefined ? k !== "notifyAll" : !!old[k]) : !!d[k];
+  if (d.waba) cfg.waba = String(d.waba).replace(/\D/g, "");
   if (!cfg.org || !cfg.token) throw new HttpsError("invalid-argument", "org/token");
   const chk = await fetch(`${WA_API}/${pid}?fields=display_phone_number,verified_name,quality_rating`, { headers: { Authorization: `Bearer ${cfg.token}` } });
   const info = await chk.json();
   if (!chk.ok) throw new HttpsError("failed-precondition", "meta: " + ((info.error || {}).message || chk.status));
-  await ref.set(cfg);
+  await ref.set(cfg, { merge: true });
   let test = null;
   if (d.testTo) test = await waText(cfg, pid, String(d.testTo).replace(/\D/g, "").replace(/^0/, "972"), "✅ בדיקה: הבוט של " + (cfg.name || "On IT") + " מחובר.");
   return { ok: true, verify: cfg.verify, phone: info.display_phone_number, name: info.verified_name, quality: info.quality_rating, test };
@@ -1547,5 +1562,199 @@ exports.waStatus = onCall(async (req) => {
   const own = await platformOwner();
   if (!req.auth || req.auth.uid !== own) throw new HttpsError("permission-denied", "platform");
   const qs = await db.collection("waBot").get();
-  return qs.docs.map((d) => ({ pid: d.id, org: d.get("org"), name: d.get("name"), on: d.get("on") !== false, verify: d.get("verify"), hasSecret: !!d.get("appSecret"), menu: d.get("menu") || WA_MENU }));
+  return qs.docs.map((d) => ({ pid: d.id, org: d.get("org"), name: d.get("name"), on: d.get("on") !== false, verify: d.get("verify"), hasSecret: !!d.get("appSecret"), menu: d.get("menu") || WA_MENU,
+    notify: d.get("notify") !== false, notifyAll: !!d.get("notifyAll"), remind: d.get("remind") !== false, tpl: d.get("tpl") || {}, waba: d.get("waba") || "" }));
+});
+
+// ------------------------------------------------------------------ messages to clients (from the ticket, status, visits)
+
+const waIntl = (p) => { let d = String(p || "").replace(/\D/g, ""); if (d.startsWith("00")) d = d.slice(2); if (d.startsWith("0")) d = "972" + d.slice(1); else if (d.length === 9) d = "972" + d; return d; };
+const waMobile = (p) => /^9725\d{8}$/.test(waIntl(p));
+const waOne = (s, n) => String(s || "").replace(/[\n\t]+/g, " · ").replace(/ {4,}/g, " ").trim().slice(0, n || 900);
+async function waCfgOf(org) {
+  const qs = await db.collection("waBot").where("org", "==", org).get();
+  const d = qs.docs.find((x) => x.get("on") !== false);
+  return d ? { pid: d.id, cfg: d.data() } : null;
+}
+
+// Template messages (needed when the client has not written in the last 24 hours), created once from the management page.
+const WA_TPL = {
+  onit_update: { body: "שלום {{1}}, עדכון לגבי הקריאה \"{{2}}\": {{3}}\n\nאפשר לענות כאן בהודעה.", ex: ["ישראל", "המדפסת לא מדפיסה", "הטכנאי בדרך אליך"] },
+  onit_visit: { body: "שלום {{1}}, תזכורת: ביקור טכנאי בנושא \"{{2}}\" מתוכנן ל{{3}}.\nנא לאשר, או לבקש מועד אחר.", ex: ["ישראל", "התקנת ראוטר", "מחר (יום ג' 08/12) בשעה 10:00"], btns: ["מאשר", "לתאם מועד אחר"] },
+};
+async function waTplStatus(pid, cfg, force) {
+  if (!cfg.waba) return cfg.tpl || {};
+  if (!force && Date.now() - (cfg.tplAt || 0) < 3600000) return cfg.tpl || {};
+  const r = await fetch(`${WA_API}/${cfg.waba}/message_templates?fields=name,status&limit=100`, { headers: { Authorization: `Bearer ${cfg.token}` } });
+  const j = await r.json().catch(() => ({}));
+  const tpl = {};
+  for (const t of j.data || []) if (WA_TPL[t.name]) tpl[t.name] = t.status;
+  cfg.tpl = tpl; cfg.tplAt = Date.now();
+  await db.doc(`waBot/${pid}`).set({ tpl, tplAt: cfg.tplAt }, { merge: true });
+  return tpl;
+}
+
+/** Sends to a client: a free message inside the 24-hour window, else the template (if approved). -> "text" | "template" | "" */
+async function waTell(pid, cfg, to, free, tpl) {
+  const chat = (await db.doc(`waBot/${pid}/chats/${to}`).get()).data() || {};
+  if (Date.now() - (chat.inAt || chat.at || 0) < 23.5 * 3600000) {
+    const ok = free.buttons ? await waButtons(cfg, pid, to, free.text, free.buttons) : await waText(cfg, pid, to, free.text);
+    if (ok) return "text";
+  }
+  if (!tpl) return "";
+  let st = (cfg.tpl || {})[tpl.name];
+  if (st !== "APPROVED") st = (await waTplStatus(pid, cfg, false))[tpl.name];
+  if (st !== "APPROVED") return "";
+  const comps = [{ type: "body", parameters: tpl.params.map((t) => ({ type: "text", text: waOne(t, 600) || "-" })) }];
+  (tpl.payloads || []).forEach((p, i) => comps.push({ type: "button", sub_type: "quick_reply", index: String(i), parameters: [{ type: "payload", payload: p }] }));
+  return (await waSend(cfg, pid, to, { type: "template", template: { name: tpl.name, language: { code: "he" }, components: comps } })) ? "template" : "";
+}
+const firstName = (n) => String(n || "").trim().split(/\s+/)[0] || "לקוח";
+
+// The technician writes to the client from the ticket (app / web app): orgs/{org}/tickets/{id}/waOut/{m} {text, by, byName}.
+exports.waOut = onDocumentCreated("orgs/{org}/tickets/{id}/waOut/{m}", async (ev) => {
+  const ref = ev.data.ref, d = ev.data.data() || {}, org = ev.params.org, id = ev.params.id, now = Date.now();
+  const tref = db.doc(`orgs/${org}/tickets/${id}`);
+  const t = (await tref.get()).data();
+  const bot = await waCfgOf(org);
+  const to = waIntl(t && t.clientPhone);
+  if (!t || !bot) return ref.update({ status: "nobot", at: now });
+  if (!waMobile(to)) return ref.update({ status: "nophone", at: now });
+  const text = String(d.text || "").trim().slice(0, 1500);
+  if (!text) return ref.update({ status: "empty", at: now });
+  const via = await waTell(bot.pid, bot.cfg, to, { text: "👷 " + (d.byName || "טכנאי") + ":\n" + text },
+    { name: "onit_update", params: [firstName(t.clientName), t.title || "קריאת שירות", (d.byName ? d.byName + ": " : "") + text] });
+  if (!via) return ref.update({ status: "window", phone: to, at: now });
+  await db.doc(`waBot/${bot.pid}/chats/${to}`).set({ ticket: id, replyAt: now, ticketAt: now }, { merge: true });
+  await tref.collection("notes").add({ text: "📤 " + (d.byName || "") + " ← ללקוח (וואטסאפ): " + text, time: now, by: "whatsapp", byName: "WhatsApp" });
+  await tref.update({ updated: now, updatedBy: "whatsapp" });
+  return ref.update({ status: "sent", via, at: now });
+});
+
+// Ticket status changes -> a short update to the client (tickets opened from the bot, or all tickets if chosen).
+const WA_ST = { InProgress: "🔧 הקריאה בטיפול.", "In progress": "🔧 הקריאה בטיפול.", Waiting: "⏳ הקריאה ממתינה. נעדכן כשתתקדם.", "Waiting for client": "⏳ הקריאה ממתינה לתשובה או לפעולה מצדך – אפשר לענות כאן.",
+  "Waiting for outsourcing": "⏳ הקריאה ממתינה לספק / לנותן שירות חיצוני. נעדכן כשתתקדם.",
+  Closed: "✅ הקריאה טופלה ונסגרה. תודה! אם משהו עדיין לא תקין – כתבו כאן." };
+async function waStatusNotify(org, id, before, after) {
+  if (after.updatedBy === "whatsapp") return;
+  const msgs = [];
+  if (after.assigneeName && changed(before, after, "assigneeUid")) msgs.push("👷 הקריאה שובצה לטכנאי " + after.assigneeName + ".");
+  if (changed(before, after, "status") && WA_ST[after.status]) msgs.push(WA_ST[after.status]);
+  if (!msgs.length || !waMobile(after.clientPhone)) return;
+  const bot = await waCfgOf(org);
+  if (!bot || bot.cfg.notify === false) return;
+  if (after.source !== "whatsapp" && !bot.cfg.notifyAll) return;
+  const to = waIntl(after.clientPhone), title = after.title || "קריאת שירות", msg = msgs.join(" ");
+  const via = await waTell(bot.pid, bot.cfg, to, { text: `עדכון לקריאה "${title}":\n${msgs.join("\n")}` },
+    { name: "onit_update", params: [firstName(after.clientName), title, msg] });
+  if (!via) return;
+  const now = Date.now();
+  await db.doc(`waBot/${bot.pid}/chats/${to}`).set({ ticket: id, replyAt: now, ticketAt: now }, { merge: true });
+  await db.collection(`orgs/${org}/tickets/${id}/notes`).add({ text: "📤 עדכון נשלח ללקוח (וואטסאפ): " + msg, time: now, by: "whatsapp", byName: "WhatsApp" });
+}
+
+// Every evening: a reminder for tomorrow's meetings (linked to a ticket, or with a client from the clients list).
+exports.waVisitRemind = onSchedule({ schedule: "0 18 * * *", timeZone: "Asia/Jerusalem" }, async () => {
+  const bots = await db.collection("waBot").get();
+  const tz = (ms) => new Date(new Date(ms).toLocaleString("en-US", { timeZone: "Asia/Jerusalem" }));
+  const now = Date.now(), loc = tz(now), off = loc.getTime() - now;
+  const day0 = new Date(loc.getFullYear(), loc.getMonth(), loc.getDate() + 1).getTime() - off, day1 = day0 + 86400000;
+  for (const b of bots.docs) {
+    const cfg = b.data(), pid = b.id, org = cfg.org;
+    if (!org || cfg.on === false || cfg.remind === false) continue;
+    const qs = await db.collection(`orgs/${org}/meetings`).where("start", ">=", day0).where("start", "<", day1).get().catch(() => null);
+    for (const md of (qs ? qs.docs : [])) {
+      const mt = md.data();
+      if (mt.deleted || mt.extCopy || mt.noRemind) continue;
+      let phone = "", name = mt.client || "", topic = mt.title || "ביקור", tid = "";
+      const ln = mt.link || {};
+      if (ln.kind === "ticket" && ln.cid) {
+        const t = (await db.doc(`orgs/${org}/tickets/${ln.cid}`).get()).data();
+        if (t && t.status !== "Closed") { phone = t.clientPhone; name = t.clientName || name; topic = t.title || topic; tid = ln.cid; }
+      }
+      if (!phone && name) {
+        await waClient(org, "0");   // loads the clients list
+        const c = ((waClients.get(org) || {}).list || []).find((x) => (x.n || "").trim() === name.trim());
+        if (c) phone = c.ph;
+      }
+      if (!waMobile(phone)) continue;
+      try { await db.doc(`waBot/${pid}/sent/v_${md.id}_${day0}`).create({ at: now }); } catch (x) { continue; }
+      const t = tz(mt.start), when = `מחר (יום ${"אבגדהוש"[t.getDay()]}' ${String(t.getDate()).padStart(2, "0")}/${String(t.getMonth() + 1).padStart(2, "0")}) בשעה ${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")}`;
+      const to = waIntl(phone);
+      const via = await waTell(pid, cfg, to, { text: `שלום ${firstName(name)}, תזכורת: ביקור טכנאי בנושא "${topic}" מתוכנן ל${when}.`, buttons: [["v:ok:" + md.id, "✅ מאשר"], ["v:no:" + md.id, "📅 מועד אחר"]] },
+        { name: "onit_visit", params: [firstName(name), topic, when], payloads: ["v:ok:" + md.id, "v:no:" + md.id] });
+      if (via && tid) await db.collection(`orgs/${org}/tickets/${tid}/notes`).add({ text: "📤 נשלחה ללקוח תזכורת לביקור " + when, time: Date.now(), by: "whatsapp", byName: "WhatsApp" });
+    }
+  }
+});
+
+async function waVisitAnswer(cfg, pid, waId, who, ok, mid) {
+  const org = cfg.org, now = Date.now();
+  const mt = (await db.doc(`orgs/${org}/meetings/${mid}`).get()).data() || {};
+  const ln = mt.link || {}, tid = ln.kind === "ticket" ? ln.cid || "" : "";
+  const what = (mt.title || "הביקור") + (mt.start ? " " + new Date(mt.start).toLocaleString("he-IL", { timeZone: "Asia/Jerusalem", weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "");
+  if (tid) {
+    await db.collection(`orgs/${org}/tickets/${tid}/notes`).add({ text: ok ? "✅ הלקוח אישר בוואטסאפ את הביקור: " + what : "📅 הלקוח ביקש בוואטסאפ מועד אחר לביקור: " + what, time: now, by: "whatsapp", byName: "WhatsApp" });
+    await db.doc(`orgs/${org}/tickets/${tid}`).update({ updated: now, updatedBy: "whatsapp" }).catch(() => {});
+    await db.doc(`waBot/${pid}/chats/${waId}`).set({ ticket: tid, ticketAt: now, replyAt: now }, { merge: true });
+  }
+  await send(await admins(org, ""), (ok ? "✅ " : "📅 ") + (who || waId) + (ok ? " אישר את הביקור" : " מבקש מועד אחר"), what, tid ? { kind: "ticket", org, doc: tid } : { kind: "wa", org });
+  return waText(cfg, pid, waId, ok ? "תודה, הביקור מאושר ✓" : "רשמתי. נחזור אליך לתיאום מועד חדש. אפשר לכתוב כאן מתי נוח לך.");
+}
+
+// A voice note from the client -> Hebrew text (Gemini on Vertex AI, like the other transcriptions).
+async function waVoice(cfg, mediaId, org) {
+  try {
+    const meta = await (await fetch(`${WA_API}/${mediaId}`, { headers: { Authorization: `Bearer ${cfg.token}` } })).json();
+    if (!meta.url) return "";
+    const r = await fetch(meta.url, { headers: { Authorization: `Bearer ${cfg.token}` } });
+    if (!r.ok) return "";
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (buf.length > 12e6) return "";
+    const { token, project } = await gcpToken();
+    const prompt = "Transcribe this WhatsApp voice message from a client of an IT service (mostly Hebrew; keep English technical terms as spoken) word for word. Write only the text, with no introduction. If there is no speech, answer only: [אין דיבור].";
+    for (const model of GEMINI_MODELS) {
+      const g = await fetch(`https://aiplatform.googleapis.com/v1/projects/${project}/locations/global/publishers/google/models/${model}:generateContent`, {
+        method: "POST", headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+        body: JSON.stringify({ contents: [{ role: "user", parts: [{ inlineData: { mimeType: String(meta.mime_type || "audio/ogg").split(";")[0], data: buf.toString("base64") } }, { text: prompt }] }],
+          generationConfig: { maxOutputTokens: 4096, temperature: 0.1 } }) });
+      const j = await g.json();
+      if (!g.ok) { if (g.status === 404 || g.status === 400) continue; console.error("waVoice", g.status, JSON.stringify(j).slice(0, 200)); return ""; }
+      const u = j.usageMetadata || {};
+      try { costAdd(org, "transcribe", (u.promptTokenCount || 0) * GEM_IN + (u.candidatesTokenCount || 0) * GEM_OUT); } catch (x) { /* only a counter */ }
+      const text = ((j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts) || []).map((x) => x.text || "").join("").trim();
+      return /^\[אין דיבור\]$/.test(text) ? "" : text.slice(0, 3000);
+    }
+  } catch (e) { console.error("waVoice", e.message); }
+  return "";
+}
+
+// The management page: create the two message templates in Meta (once) and read their approval status.
+exports.waTemplates = onCall({ timeoutSeconds: 60 }, async (req) => {
+  const own = await platformOwner();
+  if (!req.auth || req.auth.uid !== own) throw new HttpsError("permission-denied", "platform");
+  const pid = String((req.data || {}).pid || "").replace(/\D/g, "");
+  const ref = db.doc(`waBot/${pid}`);
+  const cfg = (await ref.get()).data();
+  if (!cfg) throw new HttpsError("not-found", "pid");
+  if ((req.data || {}).waba) cfg.waba = String(req.data.waba).replace(/\D/g, "");
+  if (!cfg.waba) {   // the WhatsApp business account of this token
+    const dj = await (await fetch(`${WA_API}/debug_token?input_token=${cfg.token}&access_token=${cfg.token}`)).json().catch(() => ({}));
+    for (const g of ((dj.data || {}).granular_scopes || [])) if (g.scope === "whatsapp_business_management" && (g.target_ids || []).length) cfg.waba = String(g.target_ids[0]);
+  }
+  if (!cfg.waba) throw new HttpsError("failed-precondition", "waba");
+  await ref.set({ waba: cfg.waba }, { merge: true });
+  const have = await waTplStatus(pid, cfg, true);
+  const made = {};
+  if ((req.data || {}).create) for (const [name, t] of Object.entries(WA_TPL)) {
+    if (have[name]) continue;
+    const comps = [{ type: "BODY", text: t.body, example: { body_text: [t.ex] } }];
+    if (t.btns) comps.push({ type: "BUTTONS", buttons: t.btns.map((x) => ({ type: "QUICK_REPLY", text: x })) });
+    const r = await fetch(`${WA_API}/${cfg.waba}/message_templates`, { method: "POST", headers: { Authorization: `Bearer ${cfg.token}`, "content-type": "application/json" },
+      body: JSON.stringify({ name, language: "he", category: "UTILITY", components: comps }) });
+    const j = await r.json().catch(() => ({}));
+    made[name] = r.ok ? (j.status || "PENDING") : "ERROR: " + ((j.error || {}).error_user_msg || (j.error || {}).message || r.status);
+  }
+  const tpl = await waTplStatus(pid, cfg, true);
+  return { waba: cfg.waba, tpl, made };
 });

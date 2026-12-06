@@ -119,6 +119,7 @@ public class TicketActivity extends Activity {
         LinearLayout clRow = row(box);
         rowButton(clRow, "\uD83D\uDCCB " + T.t("\u05D1\u05D7\u05E8 \u05DE\u05D4\u05E8\u05E9\u05D9\u05DE\u05D4"), v -> pickClient());
         rowButton(clRow, "\u270F\uFE0F " + T.t("\u05DB\u05E8\u05D8\u05D9\u05E1 \u05D4\u05DC\u05E7\u05D5\u05D7"), v -> openClientForEdit());
+        if (Sync.on()) rowButton(row(box), "\uD83D\uDCAC " + T.t("\u05D4\u05D5\u05D3\u05E2\u05D4 \u05DC\u05DC\u05E7\u05D5\u05D7 (\u05D1\u05D5\u05D8 \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4)"), v -> botMessage());
 
         okButton(box, 0);
         final int stDesc = box.getChildCount();
@@ -2153,6 +2154,78 @@ public class TicketActivity extends Activity {
         } catch (Exception e) {
             toast(T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4 \u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05DC\u05E4\u05E2\u05D5\u05DC\u05D4 \u05D6\u05D5"));
         }
+    }
+
+    // ------------------------------------------------------------------ a message to the client through the WhatsApp bot
+
+    /** Sends a message to the client from the bot's number; the server writes it (and the answers) into the notes. */
+    private void botMessage() {
+        readForm();
+        if (!persist()) return;
+        final String doc = Sync.cloudDoc("t", t.id);
+        if (doc.isEmpty()) { toast(T.t("\u05D4\u05E7\u05E8\u05D9\u05D0\u05D4 \u05E2\u05D5\u05D3 \u05DC\u05D0 \u05E1\u05D5\u05E0\u05DB\u05E8\u05E0\u05D4 \u05DC\u05E2\u05E0\u05DF \u2013 \u05E0\u05E1\u05D4 \u05E9\u05D5\u05D1 \u05D1\u05E2\u05D5\u05D3 \u05E8\u05D2\u05E2")); return; }
+        if (t.clientPhone == null || t.clientPhone.replaceAll("\\D", "").length() < 9) { toast(T.t("\u05D0\u05D9\u05DF \u05DC\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D8\u05DC\u05E4\u05D5\u05DF \u05E0\u05D9\u05D9\u05D3 \u05E9\u05DC \u05DC\u05E7\u05D5\u05D7")); return; }
+        LinearLayout lay = new LinearLayout(this);
+        lay.setOrientation(LinearLayout.VERTICAL);
+        int pad = Ui.dp(this, 16);
+        lay.setPadding(pad, Ui.dp(this, 8), pad, 0);
+        final EditText e = new EditText(this);
+        e.setHint(T.t("\u05D4\u05D4\u05D5\u05D3\u05E2\u05D4 \u05DC\u05DC\u05E7\u05D5\u05D7\u2026"));
+        e.setMinLines(3);
+        e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        final String[] quick = {
+                "\uD83D\uDE97 " + T.t("\u05D0\u05E0\u05D9 \u05D1\u05D3\u05E8\u05DA \u05D0\u05DC\u05D9\u05DA, \u05D0\u05D2\u05D9\u05E2 \u05D1\u05E2\u05D5\u05D3 \u05DB-20 \u05D3\u05E7\u05D5\u05EA."),
+                "\uD83D\uDCDE " + T.t("\u05D0\u05EA\u05E7\u05E9\u05E8 \u05D0\u05DC\u05D9\u05DA \u05D1\u05E7\u05E8\u05D5\u05D1."),
+                "\uD83D\uDCF7 " + T.t("\u05D0\u05E4\u05E9\u05E8 \u05DC\u05E9\u05DC\u05D5\u05D7 \u05DC\u05D9 \u05DB\u05D0\u05DF \u05EA\u05DE\u05D5\u05E0\u05D4 \u05E9\u05DC \u05D4\u05EA\u05E7\u05DC\u05D4?"),
+                "\u2705 " + T.t("\u05D4\u05EA\u05E7\u05DC\u05D4 \u05D8\u05D5\u05E4\u05DC\u05D4. \u05D0\u05DD \u05DE\u05E9\u05D4\u05D5 \u05E2\u05D3\u05D9\u05D9\u05DF \u05DC\u05D0 \u05EA\u05E7\u05D9\u05DF \u2013 \u05DB\u05EA\u05D1\u05D5 \u05DC\u05D9 \u05DB\u05D0\u05DF.")};
+        for (final String q : quick) {
+            TextView c = Ui.text(this, q, 14, Theme.TEXT_PRIMARY, false);
+            c.setPadding(Ui.dp(this, 10), Ui.dp(this, 7), Ui.dp(this, 10), Ui.dp(this, 7));
+            c.setBackground(Theme.shape(Theme.SURFACE_RAISED, 14, this));
+            c.setOnClickListener(v -> { e.setText(q); e.setSelection(q.length()); });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.bottomMargin = Ui.dp(this, 6);
+            lay.addView(c, lp);
+        }
+        lay.addView(e);
+        TextView note = Ui.text(this, T.t("\u05E0\u05E9\u05DC\u05D7 \u05DE\u05D4\u05DE\u05E1\u05E4\u05E8 \u05E9\u05DC \u05D4\u05D1\u05D5\u05D8. \u05D4\u05EA\u05E9\u05D5\u05D1\u05D5\u05EA \u05E9\u05DC \u05D4\u05DC\u05E7\u05D5\u05D7 \u05D9\u05D9\u05DB\u05E0\u05E1\u05D5 \u05DC\u05D4\u05E2\u05E8\u05D5\u05EA \u05D4\u05E7\u05E8\u05D9\u05D0\u05D4."), 12, Ui.MUTED, false);
+        lay.addView(note);
+        new AlertDialog.Builder(this).setTitle("\uD83D\uDCAC " + (t.clientName == null || t.clientName.isEmpty() ? t.clientPhone : t.clientName)).setView(lay)
+                .setPositiveButton(T.t("\u05E9\u05DC\u05D7"), (d, w) -> {
+                    final String msg = e.getText().toString().trim();
+                    if (msg.isEmpty()) return;
+                    java.util.Map<String, Object> m = new java.util.HashMap<>();
+                    m.put("text", msg.length() > 1500 ? msg.substring(0, 1500) : msg);
+                    m.put("by", Cloud.user() == null ? "" : Cloud.user().getUid());
+                    m.put("byName", Sync.myName());
+                    m.put("time", System.currentTimeMillis());
+                    toast(T.t("\u05E9\u05D5\u05DC\u05D7\u2026"));
+                    Cloud.col("tickets").document(doc).collection("waOut").add(m).addOnSuccessListener(ref -> {
+                        final com.google.firebase.firestore.ListenerRegistration[] reg = new com.google.firebase.firestore.ListenerRegistration[1];
+                        reg[0] = ref.addSnapshotListener((snap, err) -> {
+                            if (snap == null || !snap.exists() || snap.getString("status") == null) return;
+                            if (reg[0] != null) reg[0].remove();
+                            if (isFinishing()) return;
+                            String st = snap.getString("status");
+                            if ("sent".equals(st)) {
+                                toast("\u2713 " + T.t("\u05E0\u05E9\u05DC\u05D7 \u05DC\u05DC\u05E7\u05D5\u05D7"));
+                                Sync.refreshNotes(t.id, () -> { if (!isFinishing() && history != null) showHistory(); });
+                            } else if ("window".equals(st)) {
+                                new AlertDialog.Builder(this).setTitle(T.t("\u05DC\u05D0 \u05E0\u05E9\u05DC\u05D7 \u05DE\u05D4\u05D1\u05D5\u05D8"))
+                                        .setMessage(T.t("\u05D4\u05DC\u05E7\u05D5\u05D7 \u05DC\u05D0 \u05DB\u05EA\u05D1 \u05DC\u05D1\u05D5\u05D8 \u05D1-24 \u05D4\u05E9\u05E2\u05D5\u05EA \u05D4\u05D0\u05D7\u05E8\u05D5\u05E0\u05D5\u05EA, \u05D5\u05EA\u05D1\u05E0\u05D9\u05EA \u05D4\u05D4\u05D5\u05D3\u05E2\u05D4 \u05E2\u05D5\u05D3 \u05DC\u05D0 \u05D0\u05D5\u05E9\u05E8\u05D4 \u05D1-Meta. \u05DC\u05E9\u05DC\u05D5\u05D7 \u05DE\u05D4\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05D4\u05E8\u05D2\u05D9\u05DC?"))
+                                        .setPositiveButton(T.t("\u05E4\u05EA\u05D7 \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), (d2, w2) -> {
+                                            String ph = t.clientPhone.replaceAll("\\D", "");
+                                            if (ph.startsWith("0")) ph = "972" + ph.substring(1);
+                                            try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + ph + "?text=" + Uri.encode(msg)))); } catch (Exception ignored) { }
+                                        })
+                                        .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
+                            } else if ("nobot".equals(st)) toast(T.t("\u05D0\u05D9\u05DF \u05D1\u05D5\u05D8 \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DE\u05D7\u05D5\u05D1\u05E8 \u05DC\u05D0\u05E8\u05D2\u05D5\u05DF"));
+                            else if ("nophone".equals(st)) toast(T.t("\u05D4\u05D8\u05DC\u05E4\u05D5\u05DF \u05E9\u05DC \u05D4\u05DC\u05E7\u05D5\u05D7 \u05D0\u05D9\u05E0\u05D5 \u05E0\u05D9\u05D9\u05D3"));
+                            else toast(T.t("\u05DC\u05D0 \u05E0\u05E9\u05DC\u05D7: ") + st);
+                        });
+                    }).addOnFailureListener(x -> toast(T.t("\u05DC\u05D0 \u05E0\u05E9\u05DC\u05D7: ") + x.getMessage()));
+                })
+                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
     }
 
     private void toast(String s) {

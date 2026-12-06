@@ -136,6 +136,13 @@ service cloud.firestore {
           allow read: if admin(o) || (mem(o) && mine());
           allow create: if mem(o) && (request.resource.data.by == request.auth.uid || admin(o)) && (admin(o) || mine());
         }
+        // A message to the client through the WhatsApp bot (the server sends it and writes the status back).
+        match /waOut/{w} {
+          function mine2() { return get(/databases/$(database)/documents/orgs/$(o)/tickets/$(id)).data.assigneeUid == request.auth.uid; }
+          allow read: if admin(o) || (mem(o) && mine2());
+          allow create: if mem(o) && request.resource.data.by == request.auth.uid && (admin(o) || mine2())
+            && request.resource.data.text is string && request.resource.data.text.size() <= 1500;
+        }
       }
 
       // Team map: latest location only; written by the technician himself, read by managers.
