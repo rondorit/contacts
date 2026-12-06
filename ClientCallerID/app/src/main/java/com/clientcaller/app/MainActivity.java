@@ -57,8 +57,10 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         Theme.applyWindow(this);
         // the hub is the first screen (this one stays underneath: "\u2630 all screens" there comes back here)
-        if (savedInstanceState == null && Intent.ACTION_MAIN.equals(getIntent().getAction()) && CallLogger.prefs(this).getBoolean("hub_home", true))
-            startActivity(new Intent(this, HubActivity.class));
+        if (savedInstanceState == null && Intent.ACTION_MAIN.equals(getIntent().getAction())) {
+            Class<?> first = DashActivity.startClass(this);   // chosen in "my board" (default: the hub)
+            if (first != null) startActivity(new Intent(this, first));
+        }
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Ui.BG);

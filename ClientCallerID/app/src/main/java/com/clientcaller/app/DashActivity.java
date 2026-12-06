@@ -33,7 +33,70 @@ public class DashActivity extends Activity {
             {"tickets", "\uD83C\uDFAB", "\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05E4\u05EA\u05D5\u05D7\u05D5\u05EA"},
             {"tasks", "\u2705", "\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA \u05DC\u05D4\u05D9\u05D5\u05DD"},
             {"rem", "\uD83D\uDD14", "\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA \u05E7\u05E8\u05D5\u05D1\u05D5\u05EA"},
-            {"quick", "\u26A1", "\u05E4\u05E2\u05D5\u05DC\u05D5\u05EA \u05DE\u05D4\u05D9\u05E8\u05D5\u05EA"}};
+            {"quick", "\u26A1", "\u05E4\u05E2\u05D5\u05DC\u05D5\u05EA \u05DE\u05D4\u05D9\u05E8\u05D5\u05EA"},
+            {"bar", "\uD83E\uDDF0", "\u05E1\u05E8\u05D2\u05DC \u05E7\u05D9\u05E6\u05D5\u05E8\u05D9\u05DD (\u05DE\u05EA\u05E7\u05E4\u05DC)"},
+            {"next", "\uD83D\uDE97", "\u05D4\u05EA\u05D7\u05E0\u05D4 \u05D4\u05D1\u05D0\u05D4"},
+            {"week", "\uD83D\uDCC6", "\u05E4\u05D2\u05D9\u05E9\u05D5\u05EA \u05D4\u05E9\u05D1\u05D5\u05E2"},
+            {"quotes", "\uD83D\uDCB0", "\u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8 \u05DE\u05DE\u05EA\u05D9\u05E0\u05D5\u05EA"},
+            {"projects", "\uD83D\uDCD0", "\u05E4\u05E8\u05D5\u05D9\u05E7\u05D8\u05D9\u05DD \u05E4\u05E2\u05D9\u05DC\u05D9\u05DD"},
+            {"closed", "\uD83C\uDFC1", "\u05E0\u05E1\u05D2\u05E8\u05D5 \u05D4\u05D9\u05D5\u05DD"},
+            {"loans", "\uD83D\uDCE6", "\u05E6\u05D9\u05D5\u05D3 \u05D1\u05D4\u05E9\u05D0\u05DC\u05D4"},
+            {"lists", "\uD83D\uDCDD", "\u05E8\u05E9\u05D9\u05DE\u05D5\u05EA \u05E4\u05EA\u05D5\u05D7\u05D5\u05EA"},
+            {"note", "\uD83D\uDDD2\uFE0F", "\u05E4\u05EA\u05E7 \u05D0\u05D9\u05E9\u05D9"}};
+
+    /** Shortcuts for the folding bar: id, icon, label. */
+    private static final String[][] SHORTS = {
+            {"tnew", "\uD83C\uDFAB", "\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4"}, {"tickets", "\uD83D\uDCCB", "\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA"}, {"knew", "\u2705", "\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA"},
+            {"meet", "\uD83D\uDCC5", "\u05D9\u05D5\u05DE\u05DF"}, {"rem", "\uD83D\uDD14", "\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA"}, {"day", "\uD83D\uDD52", "\u05DE\u05E1\u05DA \u05D4\u05D9\u05D5\u05DD"},
+            {"route", "\uD83D\uDDFA\uFE0F", "\u05DE\u05E1\u05DC\u05D5\u05DC"}, {"qnew", "\uD83D\uDCB0", "\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8"}, {"qcheck", "\uD83D\uDD0D", "\u05D1\u05D3\u05D9\u05E7\u05EA \u05D4\u05E6\u05E2\u05D4"},
+            {"proj", "\uD83D\uDCD0", "\u05E4\u05E8\u05D5\u05D9\u05E7\u05D8\u05D9\u05DD"}, {"calls", "\uD83C\uDF99\uFE0F", "\u05D4\u05E7\u05DC\u05D8\u05D5\u05EA"}, {"loans", "\uD83D\uDCE6", "\u05D4\u05E9\u05D0\u05DC\u05D5\u05EA"},
+            {"catalog", "\uD83C\uDFF7\uFE0F", "\u05E7\u05D8\u05DC\u05D5\u05D2"}, {"providers", "\uD83D\uDC77", "\u05E0\u05D5\u05EA\u05E0\u05D9 \u05E9\u05D9\u05E8\u05D5\u05EA"}, {"stats", "\uD83D\uDCCA", "\u05E1\u05D8\u05D8\u05D9\u05E1\u05D8\u05D9\u05E7\u05D4"},
+            {"map", "\uD83D\uDCCD", "\u05DE\u05E4\u05EA \u05E6\u05D5\u05D5\u05EA"}, {"guide", "\uD83D\uDCD8", "\u05DE\u05D3\u05E8\u05D9\u05DA"}, {"main", "\u2630", "\u05DB\u05DC \u05D4\u05DE\u05E1\u05DB\u05D9\u05DD"}};
+
+    private void go(String id) {
+        Class<?> c = null;
+        Intent extra = null;
+        switch (id) {
+            case "tnew": c = TicketActivity.class; break;
+            case "tickets": c = TicketsActivity.class; break;
+            case "knew": c = TasksActivity.class; break;
+            case "meet": c = MeetingsActivity.class; break;
+            case "rem": c = RemindersActivity.class; break;
+            case "day": c = DayActivity.class; break;
+            case "route": c = RouteActivity.class; break;
+            case "qnew": c = QuoteActivity.class; break;
+            case "qcheck": c = QuoteCheckActivity.class; break;
+            case "proj": c = ProjectsActivity.class; break;
+            case "calls": c = CallRecsActivity.class; break;
+            case "loans": c = LoansActivity.class; break;
+            case "catalog": c = CatalogActivity.class; break;
+            case "providers": c = ProvidersActivity.class; break;
+            case "stats": c = StatsActivity.class; break;
+            case "map": c = TeamMapActivity.class; break;
+            case "guide": c = GuideActivity.class; break;
+            case "main": c = MainActivity.class; extra = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT); break;
+        }
+        if (extra != null) startActivity(extra);
+        else if (c != null) startActivity(new Intent(this, c));
+    }
+
+    /** Screens that can open when the app starts. */
+    static final String[][] STARTS = {{"hub", "\u05DE\u05E8\u05DB\u05D6 (\u05D1\u05E8\u05D9\u05E8\u05EA \u05D4\u05DE\u05D7\u05D3\u05DC)"}, {"main", "\u05D4\u05DE\u05E1\u05DA \u05D4\u05E8\u05D0\u05E9\u05D9"}, {"dash", "\u05D4\u05DC\u05D5\u05D7 \u05E9\u05DC\u05D9"},
+            {"day", "\u05DE\u05E1\u05DA \u05D4\u05D9\u05D5\u05DD"}, {"route", "\u05DE\u05E1\u05DC\u05D5\u05DC \u05D4\u05D9\u05D5\u05DD"}, {"tickets", "\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA"}, {"tasks", "\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA"}, {"meet", "\u05D9\u05D5\u05DE\u05DF \u05E4\u05D2\u05D9\u05E9\u05D5\u05EA"}};
+
+    static Class<?> startClass(android.content.Context c) {
+        String s = CallLogger.prefs(c).getString("start_screen", CallLogger.prefs(c).getBoolean("hub_home", true) ? "hub" : "main");
+        switch (s) {
+            case "hub": return HubActivity.class;
+            case "dash": return DashActivity.class;
+            case "day": return DayActivity.class;
+            case "route": return RouteActivity.class;
+            case "tickets": return TicketsActivity.class;
+            case "tasks": return TasksActivity.class;
+            case "meet": return MeetingsActivity.class;
+            default: return null;
+        }
+    }
 
     private LinearLayout page;
     private boolean editing;
@@ -98,38 +161,55 @@ public class DashActivity extends Activity {
             if (x == null || !x.optBoolean("on")) continue;
             String[] p = panel(x.optString("id"));
             if (p == null) continue;
-            View card = card(p);
+            View card = card(p, x);
             LinearLayout.LayoutParams lp;
+            int perRow = x.optInt("w", 1) == 3 ? 3 : 2;
             if (x.optInt("w", 1) == 2) {
                 row = null;
                 lp = new LinearLayout.LayoutParams(-1, -2);
                 lp.topMargin = Ui.dp(this, 8);
                 page.addView(card, lp);
             } else {
-                if (row == null || row.getChildCount() >= 2) {
+                if (row == null || row.getChildCount() >= (int) row.getTag()) {
                     row = new LinearLayout(this);
                     row.setOrientation(LinearLayout.HORIZONTAL);
+                    row.setTag(perRow);
                     LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
                     rp.topMargin = Ui.dp(this, 8);
                     page.addView(row, rp);
                 }
                 lp = new LinearLayout.LayoutParams(0, -2, 1f);
-                if (row.getChildCount() == 1) lp.setMarginStart(Ui.dp(this, 8));
+                if (row.getChildCount() >= 1) lp.setMarginStart(Ui.dp(this, 8));
                 row.addView(card, lp);
             }
         }
-        if (row != null && row.getChildCount() == 1) row.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        if (row != null) while (row.getChildCount() < (int) row.getTag()) row.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
     }
 
-    private LinearLayout card(String[] p) {
-        LinearLayout c = new LinearLayout(this);
+    private static final int[] COLORS = {0, 0xFF3DDC97, 0xFF6EA8FE, 0xFFF5B841, 0xFFFF6B6B, 0xFFB388FF, 0xFF4DD0E1};
+    private JSONObject cur;   // the panel being filled (its settings)
+
+    private int maxItems() { int n = cur == null ? 6 : cur.optInt("n", 6); return n <= 0 ? 6 : n; }
+
+    private LinearLayout card(final String[] p, final JSONObject x) {
+        cur = x;
+        final LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        c.setBackground(Theme.cardBg(this));
+        int col = COLORS[Math.max(0, Math.min(COLORS.length - 1, x.optInt("c", 0)))];
+        android.graphics.drawable.GradientDrawable bg = Theme.cardBg(this);
+        if (col != 0) bg.setStroke(Ui.dp(this, 2), col);
+        c.setBackground(bg);
         c.setPadding(Ui.dp(this, 10), Ui.dp(this, 8), Ui.dp(this, 10), Ui.dp(this, 10));
-        c.addView(Ui.text(this, p[1] + " " + T.t(p[2]), 15, Theme.CALL_FG, true));
-        try { fill(p[0], c); } catch (Exception e) { c.addView(line("\u26A0\uFE0F " + e.getMessage(), null)); }
+        final boolean folded = x.optBoolean("fold");
+        String name = x.optString("t").isEmpty() ? T.t(p[2]) : x.optString("t");
+        TextView head = Ui.text(this, (folded ? "\u25B8 " : "\u25BE ") + p[1] + " " + name, x.optBoolean("big") ? 18 : 15, col != 0 ? col : Theme.CALL_FG, true);
+        head.setOnClickListener(v -> { try { x.put("fold", !folded); } catch (Exception ignored) { } saveLayout(); draw(); });   // fold / unfold
+        c.addView(head);
+        if (!folded) try { fill(p[0], c); } catch (Exception e) { c.addView(line("\u26A0\uFE0F " + e.getMessage(), null)); }
         return c;
     }
+
+    private void saveLayout() { CallLogger.prefs(this).edit().putString(KEY, layout.toString()).apply(); }
 
     private TextView line(String s, View.OnClickListener l) {
         TextView t = Ui.text(this, s, 13, Theme.TEXT_PRIMARY, false);
@@ -187,7 +267,7 @@ public class DashActivity extends Activity {
             case "route": {
                 JSONArray st = RouteDay.stops(RouteDay.load(this, d0));
                 if (st.length() == 0) c.addView(line(T.t("\u05D0\u05D9\u05DF \u05EA\u05D7\u05E0\u05D5\u05EA \u05D4\u05D9\u05D5\u05DD"), null));
-                for (int i = 0; i < st.length() && i < 8; i++) {
+                for (int i = 0; i < st.length() && i < maxItems() + 2; i++) {
                     JSONObject x = st.optJSONObject(i);
                     if (x == null) continue;
                     c.addView(line((i + 1) + ". " + (x.optLong("arr") > 0 ? RouteDay.hm(x.optLong("arr")) + "  " : "") + x.optString("title") + (x.optBoolean("done") ? " \u2705" : ""),
@@ -201,7 +281,7 @@ public class DashActivity extends Activity {
                 for (TicketDb.Ticket t : TicketDb.get(this).all()) if (t.isOpen()) l.add(t);
                 java.util.Collections.sort(l, (a, b) -> a.isOverdue() != b.isOverdue() ? (a.isOverdue() ? -1 : 1) : Long.compare(b.updated, a.updated));
                 if (l.isEmpty()) c.addView(line(T.t("\u05D0\u05D9\u05DF \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05E4\u05EA\u05D5\u05D7\u05D5\u05EA"), null));
-                for (int i = 0; i < l.size() && i < 6; i++) {
+                for (int i = 0; i < l.size() && i < maxItems(); i++) {
                     final TicketDb.Ticket t = l.get(i);
                     c.addView(line((t.isOverdue() ? "\u26A0\uFE0F " : "") + "#" + t.id + " " + t.title + (t.clientName.isEmpty() ? "" : " \u00B7 " + t.clientName),
                             v -> startActivity(new Intent(this, TicketActivity.class).putExtra(TicketActivity.EXTRA_TICKET, t.id))));
@@ -214,7 +294,7 @@ public class DashActivity extends Activity {
                 for (Tasks.Task k : Tasks.all(this)) if (!k.isDone() && k.dueAt > 0 && k.dueAt < d1) l.add(k);
                 java.util.Collections.sort(l, (a, b) -> Long.compare(a.dueAt, b.dueAt));
                 if (l.isEmpty()) c.addView(line(T.t("\u05D0\u05D9\u05DF \u05DE\u05E9\u05D9\u05DE\u05D5\u05EA \u05DC\u05D4\u05D9\u05D5\u05DD"), null));
-                for (int i = 0; i < l.size() && i < 6; i++) {
+                for (int i = 0; i < l.size() && i < maxItems(); i++) {
                     final Tasks.Task k = l.get(i);
                     c.addView(line((k.dueAt < now ? "\u26A0\uFE0F " : "") + RouteDay.hm(k.dueAt) + "  " + k.title,
                             v -> startActivity(new Intent(this, TasksActivity.class).putExtra(Tasks.EXTRA_ID, k.id))));
@@ -234,8 +314,141 @@ public class DashActivity extends Activity {
                 java.util.Collections.sort(l, (a, b) -> Long.compare((Long) a[0], (Long) b[0]));
                 if (l.isEmpty()) c.addView(line(T.t("\u05D0\u05D9\u05DF \u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA \u05D1\u05E9\u05D1\u05D5\u05E2 \u05D4\u05E7\u05E8\u05D5\u05D1"), null));
                 java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("d/M HH:mm", java.util.Locale.ROOT);
-                for (int i = 0; i < l.size() && i < 6; i++) c.addView(line(f.format(new java.util.Date((Long) l.get(i)[0])) + "  " + l.get(i)[1], v -> startActivity(new Intent(this, RemindersActivity.class))));
+                for (int i = 0; i < l.size() && i < maxItems(); i++) c.addView(line(f.format(new java.util.Date((Long) l.get(i)[0])) + "  " + l.get(i)[1], v -> startActivity(new Intent(this, RemindersActivity.class))));
                 c.addView(more(T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA"), v -> startActivity(new Intent(this, RemindersActivity.class))));
+                break;
+            }
+            case "bar": {
+                java.util.Set<String> on = new java.util.HashSet<>();
+                JSONArray sel = cur == null ? null : cur.optJSONArray("s");
+                if (sel == null) for (String id2 : new String[]{"tnew", "knew", "meet", "rem", "day", "route", "qnew", "calls"}) on.add(id2);
+                else for (int i = 0; i < sel.length(); i++) on.add(sel.optString(i));
+                android.widget.GridLayout g = new android.widget.GridLayout(this);
+                g.setColumnCount(cur != null && cur.optInt("w", 1) == 2 ? 4 : 2);
+                for (final String[] sh : SHORTS) {
+                    if (!on.contains(sh[0])) continue;
+                    TextView b = Ui.text(this, sh[1] + "\n" + T.t(sh[2]), 12, Theme.TEXT_PRIMARY, true);
+                    b.setGravity(Gravity.CENTER);
+                    b.setBackground(Theme.shape(Theme.SURFACE_RAISED, 10, this));
+                    b.setPadding(Ui.dp(this, 4), Ui.dp(this, 8), Ui.dp(this, 4), Ui.dp(this, 8));
+                    b.setOnClickListener(v -> go(sh[0]));
+                    android.widget.GridLayout.LayoutParams gp = new android.widget.GridLayout.LayoutParams(android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED), android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f));
+                    gp.width = 0;
+                    gp.setMargins(Ui.dp(this, 3), Ui.dp(this, 3), Ui.dp(this, 3), Ui.dp(this, 3));
+                    g.addView(b, gp);
+                }
+                c.addView(g, new LinearLayout.LayoutParams(-1, -2));
+                c.addView(more(T.t("\u05D1\u05D7\u05E8 \u05E7\u05D9\u05E6\u05D5\u05E8\u05D9\u05DD"), v -> pickShorts(cur)));
+                break;
+            }
+            case "next": {
+                JSONArray st = RouteDay.stops(RouteDay.load(this, d0));
+                JSONObject nx = null;
+                for (int i = 0; i < st.length(); i++) { JSONObject x = st.optJSONObject(i); if (x != null && !x.optBoolean("done")) { nx = x; break; } }
+                if (nx == null) { c.addView(line(T.t("\u05D0\u05D9\u05DF \u05EA\u05D7\u05E0\u05D4 \u05D4\u05D1\u05D0\u05D4 \u05D4\u05D9\u05D5\u05DD"), null)); break; }
+                final JSONObject fx = nx;
+                c.addView(line((nx.optLong("arr") > 0 ? RouteDay.hm(nx.optLong("arr")) + "  " : "") + nx.optString("title"), null));
+                if (!nx.optString("addr").isEmpty()) c.addView(line("\uD83D\uDCCD " + nx.optString("addr"), null));
+                c.addView(more("\uD83E\uDDED " + T.t("\u05E0\u05D5\u05D5\u05D8"), v -> {
+                    double la = fx.optDouble("lat", 0), lo = fx.optDouble("lng", 0);
+                    Nav.choose(this, la != 0 || lo != 0 ? la + "," + lo : fx.optString("addr"));
+                }));
+                break;
+            }
+            case "week": {
+                List<Object[]> l = new ArrayList<>();
+                JSONArray ms = MeetingsActivity.Store.all(this);
+                for (int i = 0; i < ms.length(); i++) {
+                    JSONObject m = ms.optJSONObject(i);
+                    if (m != null && !m.optBoolean("deleted") && m.optLong("end") >= now && m.optLong("start") < d0 + 7 * 86400000L) l.add(new Object[]{m.optLong("start"), m.optString("title"), m.optString("id")});
+                }
+                java.util.Collections.sort(l, (a, b) -> Long.compare((Long) a[0], (Long) b[0]));
+                if (l.isEmpty()) c.addView(line(T.t("\u05D0\u05D9\u05DF \u05E4\u05D2\u05D9\u05E9\u05D5\u05EA \u05D4\u05E9\u05D1\u05D5\u05E2"), null));
+                java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("EEE d/M HH:mm", java.util.Locale.getDefault());
+                for (int i = 0; i < l.size() && i < maxItems(); i++) {
+                    final String mid = (String) l.get(i)[2];
+                    c.addView(line(f.format(new java.util.Date((Long) l.get(i)[0])) + "  " + l.get(i)[1], v -> startActivity(new Intent(this, MeetingsActivity.class).putExtra("show", mid))));
+                }
+                c.addView(more(T.t("\u05D9\u05D5\u05DE\u05DF \u05E4\u05D2\u05D9\u05E9\u05D5\u05EA"), v -> startActivity(new Intent(this, MeetingsActivity.class))));
+                break;
+            }
+            case "quotes": {
+                List<QuoteDb.Quote> l = new ArrayList<>();
+                for (QuoteDb.Quote x : QuoteDb.get(this).all()) if ("Sent".equals(x.status) || "Draft".equals(x.status)) l.add(x);
+                java.util.Collections.sort(l, (a, b) -> Long.compare(b.updated, a.updated));
+                if (l.isEmpty()) c.addView(line(T.t("\u05D0\u05D9\u05DF \u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05DE\u05EA\u05D9\u05E0\u05D5\u05EA"), null));
+                for (int i = 0; i < l.size() && i < maxItems(); i++) {
+                    final QuoteDb.Quote x = l.get(i);
+                    c.addView(line(("Sent".equals(x.status) ? "\uD83D\uDCE8 " : "\u270F\uFE0F ") + x.title + (x.clientName.isEmpty() ? "" : " \u00B7 " + x.clientName)
+                            + " \u00B7 \u20AA" + Math.round(x.total()), v -> startActivity(new Intent(this, QuoteActivity.class).putExtra(QuoteActivity.EXTRA_QUOTE, x.id))));
+                }
+                c.addView(more(T.t("\u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8"), v -> startActivity(new Intent(this, QuotesActivity.class))));
+                break;
+            }
+            case "projects": {
+                JSONArray ps = ProjectsActivity.Store.all(this);
+                int n = 0;
+                for (int i = 0; i < ps.length() && n < maxItems(); i++) {
+                    JSONObject pj = ps.optJSONObject(i);
+                    if (pj == null || pj.optBoolean("deleted") || !"active".equals(pj.optString("status", "active"))) continue;
+                    n++;
+                    c.addView(line("\uD83D\uDCD0 " + pj.optString("name") + (pj.optString("client").isEmpty() ? "" : " \u00B7 " + pj.optString("client")), v -> startActivity(new Intent(this, ProjectsActivity.class))));
+                }
+                if (n == 0) c.addView(line(T.t("\u05D0\u05D9\u05DF \u05E4\u05E8\u05D5\u05D9\u05E7\u05D8\u05D9\u05DD \u05E4\u05E2\u05D9\u05DC\u05D9\u05DD"), null));
+                c.addView(more(T.t("\u05E4\u05E8\u05D5\u05D9\u05E7\u05D8\u05D9\u05DD"), v -> startActivity(new Intent(this, ProjectsActivity.class))));
+                break;
+            }
+            case "closed": {
+                int n = 0;
+                for (TicketDb.Ticket t : TicketDb.get(this).all()) {
+                    if (t.isOpen() || t.updated < d0 || n >= maxItems()) continue;
+                    n++;
+                    final long tid = t.id;
+                    c.addView(line("\u2714\uFE0F #" + t.id + " " + t.title, v -> startActivity(new Intent(this, TicketActivity.class).putExtra(TicketActivity.EXTRA_TICKET, tid))));
+                }
+                if (n == 0) c.addView(line(T.t("\u05DC\u05D0 \u05E0\u05E1\u05D2\u05E8\u05D5 \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05D4\u05D9\u05D5\u05DD"), null));
+                break;
+            }
+            case "loans": {
+                int n = 0;
+                for (Loans.Loan l : Loans.all(this)) {
+                    if (!l.isOut() || n >= maxItems()) continue;
+                    n++;
+                    c.addView(line(l.icon() + " " + l.item + " \u2192 " + l.borrower + (l.dueAt > 0 && l.dueAt < now ? " \u26A0\uFE0F" : ""), v -> startActivity(new Intent(this, LoansActivity.class))));
+                }
+                if (n == 0) c.addView(line(T.t("\u05D0\u05D9\u05DF \u05E6\u05D9\u05D5\u05D3 \u05D1\u05D4\u05E9\u05D0\u05DC\u05D4"), null));
+                break;
+            }
+            case "lists": {
+                JSONArray rs = Reminders.all(this);
+                int n = 0;
+                for (int i = 0; i < rs.length() && n < maxItems(); i++) {
+                    JSONObject r = rs.optJSONObject(i);
+                    JSONArray it = r == null ? null : r.optJSONArray("items");
+                    if (it == null || r.optBoolean("done") || !Reminders.mine(r)) continue;
+                    int open = 0;
+                    StringBuilder first = new StringBuilder();
+                    for (int j = 0; j < it.length(); j++) { JSONObject y = it.optJSONObject(j); if (y != null && !y.optBoolean("d")) { open++; if (first.length() < 40) first.append(first.length() > 0 ? ", " : "").append(y.optString("t")); } }
+                    if (open == 0) continue;
+                    n++;
+                    c.addView(line("\uD83D\uDCDD " + r.optString("text") + " (" + open + "): " + first, v -> startActivity(new Intent(this, RemindersActivity.class))));
+                }
+                if (n == 0) c.addView(line(T.t("\u05D0\u05D9\u05DF \u05E8\u05E9\u05D9\u05DE\u05D5\u05EA \u05E4\u05EA\u05D5\u05D7\u05D5\u05EA"), null));
+                break;
+            }
+            case "note": {
+                final android.widget.EditText ed = new android.widget.EditText(this);
+                ed.setText(CallLogger.prefs(this).getString("dash_note", ""));
+                ed.setHint(T.t("\u05DB\u05EA\u05D5\u05D1 \u05DB\u05D0\u05DF \u05DE\u05E9\u05D4\u05D5 \u05DC\u05D6\u05DB\u05D5\u05E8\u2026"));
+                ed.setTextColor(Theme.TEXT_PRIMARY);
+                ed.setMinLines(3);
+                ed.setGravity(Gravity.TOP | Gravity.START);
+                ed.addTextChangedListener(new android.text.TextWatcher() {
+                    public void beforeTextChanged(CharSequence a, int b, int c2, int d) { }
+                    public void onTextChanged(CharSequence a, int b, int c2, int d) { }
+                    public void afterTextChanged(android.text.Editable a) { CallLogger.prefs(DashActivity.this).edit().putString("dash_note", a.toString()).apply(); }
+                });
+                c.addView(ed, new LinearLayout.LayoutParams(-1, -2));
                 break;
             }
             case "quick": {
@@ -254,6 +467,69 @@ public class DashActivity extends Activity {
                 break;
             }
         }
+    }
+
+    private void pickShorts(final JSONObject x) {
+        if (x == null) return;
+        JSONArray sel = x.optJSONArray("s");
+        final boolean[] on = new boolean[SHORTS.length];
+        String[] names = new String[SHORTS.length];
+        for (int i = 0; i < SHORTS.length; i++) {
+            names[i] = SHORTS[i][1] + " " + T.t(SHORTS[i][2]);
+            if (sel == null) on[i] = java.util.Arrays.asList("tnew", "knew", "meet", "rem", "day", "route", "qnew", "calls").contains(SHORTS[i][0]);
+            else for (int j = 0; j < sel.length(); j++) if (SHORTS[i][0].equals(sel.optString(j))) on[i] = true;
+        }
+        new android.app.AlertDialog.Builder(this).setTitle("\uD83E\uDDF0 " + T.t("\u05E7\u05D9\u05E6\u05D5\u05E8\u05D9\u05DD \u05D1\u05E1\u05E8\u05D2\u05DC"))
+                .setMultiChoiceItems(names, on, (d, w, ok) -> on[w] = ok)
+                .setPositiveButton(T.t("\u05E9\u05DE\u05D5\u05E8"), (d, w) -> {
+                    JSONArray out = new JSONArray();
+                    for (int i = 0; i < SHORTS.length; i++) if (on[i]) out.put(SHORTS[i][0]);
+                    try { x.put("s", out); } catch (Exception ignored) { }
+                    saveLayout();
+                    draw();
+                }).setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
+    }
+
+    /** Name, color, number of lines and title size of one panel. */
+    private void design(final JSONObject x, final String[] p, final Runnable after) {
+        LinearLayout f = new LinearLayout(this);
+        f.setOrientation(LinearLayout.VERTICAL);
+        f.setPadding(Ui.dp(this, 18), Ui.dp(this, 6), Ui.dp(this, 18), 0);
+        f.addView(Ui.text(this, T.t("\u05E9\u05DD \u05D4\u05D7\u05DC\u05D5\u05DF"), 13, Ui.MUTED, true));
+        final android.widget.EditText name = new android.widget.EditText(this);
+        name.setText(x.optString("t"));
+        name.setHint(T.t(p[2]));
+        f.addView(name);
+        f.addView(Ui.text(this, T.t("\u05E6\u05D1\u05E2 \u05DE\u05E1\u05D2\u05E8\u05EA"), 13, Ui.MUTED, true));
+        LinearLayout cr = new LinearLayout(this);
+        final int[] pick = {x.optInt("c", 0)};
+        final List<TextView> dots = new ArrayList<>();
+        for (int i = 0; i < COLORS.length; i++) {
+            final int k = i;
+            TextView d = Ui.text(this, i == 0 ? "\u2205" : "\u25CF", 26, i == 0 ? Ui.MUTED : COLORS[i], true);
+            d.setPadding(Ui.dp(this, 6), 0, Ui.dp(this, 6), 0);
+            d.setAlpha(i == pick[0] ? 1f : 0.45f);
+            d.setOnClickListener(v -> { pick[0] = k; for (int j = 0; j < dots.size(); j++) dots.get(j).setAlpha(j == k ? 1f : 0.45f); });
+            dots.add(d);
+            cr.addView(d);
+        }
+        f.addView(cr);
+        f.addView(Ui.text(this, T.t("\u05DB\u05DE\u05D4 \u05E9\u05D5\u05E8\u05D5\u05EA \u05DC\u05D4\u05E6\u05D9\u05D2"), 13, Ui.MUTED, true));
+        final android.widget.Spinner n = new android.widget.Spinner(this);
+        final Integer[] ns = {3, 4, 6, 8, 10, 15};
+        n.setAdapter(new android.widget.ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, ns));
+        n.setSelection(Math.max(0, java.util.Arrays.asList(ns).indexOf(x.optInt("n", 6))));
+        f.addView(n);
+        final CheckBox big = new CheckBox(this);
+        big.setText(T.t("\u05DB\u05D5\u05EA\u05E8\u05EA \u05D2\u05D3\u05D5\u05DC\u05D4"));
+        big.setTextColor(Theme.TEXT_PRIMARY);
+        big.setChecked(x.optBoolean("big"));
+        f.addView(big);
+        new android.app.AlertDialog.Builder(this).setTitle("\uD83C\uDFA8 " + p[1] + " " + T.t(p[2])).setView(f)
+                .setPositiveButton(T.t("\u05E9\u05DE\u05D5\u05E8"), (d, w) -> {
+                    try { x.put("t", name.getText().toString().trim()).put("c", pick[0]).put("n", ns[n.getSelectedItemPosition()]).put("big", big.isChecked()); } catch (Exception ignored) { }
+                    after.run();
+                }).setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
     }
 
     private View num(int n, String label, View.OnClickListener l) {
@@ -276,7 +552,7 @@ public class DashActivity extends Activity {
         editing = true;
         page.removeAllViews();
         page.addView(Theme.header(this, "\u270F\uFE0F " + T.t("\u05E2\u05E8\u05D9\u05DB\u05EA \u05D4\u05DC\u05D5\u05D7")));
-        page.addView(Ui.text(this, T.t("\u05E1\u05DE\u05DF \u05D0\u05D9\u05DC\u05D5 \u05D7\u05DC\u05D5\u05E0\u05D5\u05EA \u05D9\u05D5\u05E4\u05D9\u05E2\u05D5, \u05D1\u05D7\u05E8 \u05E8\u05D5\u05D7\u05D1 (\u05D7\u05E6\u05D9 / \u05DE\u05DC\u05D0), \u05D5\u05D2\u05E8\u05D5\u05E8 \u05D1\u05E2\u05D6\u05E8\u05EA \u2261 \u05DB\u05D3\u05D9 \u05DC\u05E1\u05D3\u05E8."), 13, Ui.MUTED, false));
+        page.addView(Ui.text(this, T.t("\u05E1\u05DE\u05DF \u05D0\u05D9\u05DC\u05D5 \u05D7\u05DC\u05D5\u05E0\u05D5\u05EA \u05D9\u05D5\u05E4\u05D9\u05E2\u05D5, \u05D1\u05D7\u05E8 \u05E8\u05D5\u05D7\u05D1 (\u05D7\u05E6\u05D9 / \u05DE\u05DC\u05D0 / \u05E9\u05DC\u05D9\u05E9), \uD83C\uDFA8 \u05DC\u05E9\u05DD, \u05E6\u05D1\u05E2, \u05DE\u05E1\u05E4\u05E8 \u05E9\u05D5\u05E8\u05D5\u05EA \u05D5\u05D2\u05D5\u05D3\u05DC \u05DB\u05D5\u05EA\u05E8\u05EA, \u05D5\u05D2\u05E8\u05D5\u05E8 \u05D1\u05E2\u05D6\u05E8\u05EA \u2261 \u05DB\u05D3\u05D9 \u05DC\u05E1\u05D3\u05E8. \u05D1\u05DC\u05D5\u05D7: \u05DC\u05D7\u05D9\u05E6\u05D4 \u05E2\u05DC \u05DB\u05D5\u05EA\u05E8\u05EA \u05D7\u05DC\u05D5\u05DF \u05DE\u05E7\u05E4\u05DC\u05EA / \u05E4\u05D5\u05EA\u05D7\u05EA \u05D0\u05D5\u05EA\u05D5."), 13, Ui.MUTED, false));
         editList = new LinearLayout(this);
         editList.setOrientation(LinearLayout.VERTICAL);
         editList.setOnDragListener(this::onDrag);
@@ -286,12 +562,21 @@ public class DashActivity extends Activity {
             if (p != null) editList.addView(editRow(x, p));
         }
         page.addView(editList);
+        page.addView(Ui.text(this, "\uD83D\uDE80 " + T.t("\u05D4\u05DE\u05E1\u05DA \u05E9\u05E0\u05E4\u05EA\u05D7 \u05D1\u05D4\u05E4\u05E2\u05DC\u05EA \u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4"), 14, Theme.CALL_FG, true));
+        final android.widget.Spinner start = new android.widget.Spinner(this);
+        String[] sn = new String[STARTS.length];
+        String curS = CallLogger.prefs(this).getString("start_screen", CallLogger.prefs(this).getBoolean("hub_home", true) ? "hub" : "main");
+        int sel = 0;
+        for (int i = 0; i < STARTS.length; i++) { sn[i] = T.t(STARTS[i][1]); if (STARTS[i][0].equals(curS)) sel = i; }
+        start.setAdapter(new android.widget.ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, sn));
+        start.setSelection(sel);
+        page.addView(start);
         Button done = Theme.primaryButton(this, "\u2714\uFE0F " + T.t("\u05E9\u05DE\u05D5\u05E8 \u05D0\u05EA \u05D4\u05E4\u05E8\u05D9\u05E1\u05D4"));
         done.setOnClickListener(v -> {
             JSONArray out = new JSONArray();
             for (int i = 0; i < editList.getChildCount(); i++) out.put(editList.getChildAt(i).getTag());
             layout = out;
-            CallLogger.prefs(this).edit().putString(KEY, out.toString()).apply();
+            CallLogger.prefs(this).edit().putString(KEY, out.toString()).putString("start_screen", STARTS[start.getSelectedItemPosition()][0]).apply();
             editing = false;
             draw();
         });
@@ -326,10 +611,14 @@ public class DashActivity extends Activity {
         r.addView(cb, new LinearLayout.LayoutParams(0, -2, 1f));
         final TextView w = Ui.text(this, "", 13, Theme.CALL_FG, true);
         w.setPadding(Ui.dp(this, 10), Ui.dp(this, 8), Ui.dp(this, 10), Ui.dp(this, 8));
-        Runnable lbl = () -> w.setText(x.optInt("w", 1) == 2 ? T.t("\u25AD \u05E8\u05D5\u05D7\u05D1 \u05DE\u05DC\u05D0") : T.t("\u25E7 \u05D7\u05E6\u05D9"));
+        Runnable lbl = () -> w.setText(x.optInt("w", 1) == 2 ? T.t("\u25AD \u05DE\u05DC\u05D0") : x.optInt("w", 1) == 3 ? T.t("\u25AF \u05E9\u05DC\u05D9\u05E9") : T.t("\u25E7 \u05D7\u05E6\u05D9"));
         lbl.run();
-        w.setOnClickListener(v -> { try { x.put("w", x.optInt("w", 1) == 2 ? 1 : 2); } catch (Exception ignored) { } lbl.run(); });
+        w.setOnClickListener(v -> { int k = x.optInt("w", 1); try { x.put("w", k == 1 ? 2 : k == 2 ? 3 : 1); } catch (Exception ignored) { } lbl.run(); });
         r.addView(w);
+        TextView des = Ui.text(this, "\uD83C\uDFA8", 20, Theme.TEXT_PRIMARY, false);
+        des.setPadding(Ui.dp(this, 6), Ui.dp(this, 6), Ui.dp(this, 6), Ui.dp(this, 6));
+        des.setOnClickListener(v -> design(x, p, () -> { }));
+        r.addView(des);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.topMargin = Ui.dp(this, 6);
         r.setLayoutParams(lp);
