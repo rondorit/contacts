@@ -239,11 +239,7 @@ public class TicketActivity extends Activity {
         rowButton(sendRow, "\uD83D\uDCAC " + T.t("\u05E9\u05DC\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), v -> sendToProvider(true));
         rowButton(sendRow, "\u2709\uFE0F " + T.t("\u05E9\u05DC\u05D7 \u05D1\u05DE\u05D9\u05D9\u05DC"), v -> sendToProvider(false));
         LinearLayout askProvRow = row(box);
-        rowButton(askProvRow, "\u2753 " + T.t("\u05E9\u05D0\u05DC\u05D4 \u05DC\u05D0\u05D7\u05E8\u05D0\u05D9 \u05D0\u05E6\u05DC \u05E0\u05D5\u05EA\u05DF \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA"), v -> {
-            readForm();
-            if (t.provider.isEmpty()) { toast(T.t("\u05D1\u05D7\u05E8 \u05E7\u05D5\u05D3\u05DD \u05E0\u05D5\u05EA\u05DF \u05E9\u05D9\u05E8\u05D5\u05EA")); return; }
-            if (persist()) Ask.start(this, "t:" + t.id, Ask.about("t:" + t.id, t.title), t.provider);
-        });
+        rowButton(askProvRow, "\uD83D\uDD01 " + T.t("\u05D4\u05DE\u05E9\u05DA \u05DE\u05D5\u05DC \u05E0\u05D5\u05EA\u05DF \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA (\u05E9\u05D0\u05DC\u05D4, \u05EA\u05E9\u05D5\u05D1\u05D4, \u05DE\u05E2\u05E7\u05D1)"), v -> providerThread());
 
         sec("out", box, m2);
         int m3 = box.getChildCount();
@@ -1148,6 +1144,83 @@ public class TicketActivity extends Activity {
             return;
         }
         chooseTemplate(tpl -> askProviderFollowup(() -> doSend(whatsapp, phone, email, tpl)));
+    }
+
+    /** Further messages with the outsourced provider: a question, an answer to his question, asking for an update, or free text;
+     *  to the provider or a person there, by WhatsApp or e-mail. Logged in the notes; his reply comes back into the notes. */
+    private void providerThread() {
+        readForm();
+        if (t.provider.isEmpty()) { toast(T.t("\u05D1\u05D7\u05E8 \u05E7\u05D5\u05D3\u05DD \u05E0\u05D5\u05EA\u05DF \u05E9\u05D9\u05E8\u05D5\u05EA")); return; }
+        if (!persist()) return;
+        final TicketDb.Provider pv = db.providerByName(t.provider);
+        final java.util.List<String[]> to = new java.util.ArrayList<>();   // name, phone, email
+        to.add(new String[]{t.provider, pv == null ? "" : pv.phone.trim(), pv == null ? "" : pv.email.trim()});
+        for (String[] pp : Ask.providerPeople(this, t.provider)) to.add(new String[]{pp[0], pp[1], ""});
+        final String[] kinds = {"\u2753 " + T.t("\u05E9\u05D0\u05DC\u05D4 \u05E0\u05D5\u05E1\u05E4\u05EA"), "\u21A9\uFE0F " + T.t("\u05EA\u05E9\u05D5\u05D1\u05D4 \u05DC\u05E9\u05D0\u05DC\u05D4 \u05E9\u05DC\u05D5"),
+                "\uD83D\uDD14 " + T.t("\u05D1\u05E7\u05E9\u05EA \u05E2\u05D3\u05DB\u05D5\u05DF / \u05DE\u05E2\u05E7\u05D1"), "\u270F\uFE0F " + T.t("\u05D4\u05D5\u05D3\u05E2\u05D4 \u05D7\u05D5\u05E4\u05E9\u05D9\u05EA")};
+        new AlertDialog.Builder(this).setTitle("\uD83D\uDD01 " + t.provider).setItems(kinds, (d0, k) -> {
+            String ref = T.t("\u05DC\u05D2\u05D1\u05D9 \u05E7\u05E8\u05D9\u05D0\u05D4 #") + t.id + (t.title.isEmpty() ? "" : " \u2013 " + t.title)
+                    + (t.outsource.trim().isEmpty() ? "" : "\n" + T.t("\u05D0\u05E6\u05DC\u05DB\u05DD:") + " " + t.outsource.trim().split("\n")[0]) + "\n";
+            String body = k == 0 ? T.t("\u05E9\u05D0\u05DC\u05D4:") + " " : k == 1 ? T.t("\u05D1\u05D4\u05DE\u05E9\u05DA \u05DC\u05E9\u05D0\u05DC\u05EA\u05DA:") + " " : k == 2 ? T.t("\u05D0\u05E4\u05E9\u05E8 \u05DC\u05E7\u05D1\u05DC \u05E2\u05D3\u05DB\u05D5\u05DF \u05DE\u05D4 \u05D4\u05DE\u05E6\u05D1 \u05D5\u05DE\u05EA\u05D9 \u05E6\u05E4\u05D5\u05D9 \u05E4\u05EA\u05E8\u05D5\u05DF? \u05EA\u05D5\u05D3\u05D4") : "";
+            LinearLayout f = new LinearLayout(this);
+            f.setOrientation(LinearLayout.VERTICAL);
+            f.setPadding(dp(18), dp(6), dp(18), 0);
+            f.addView(Ui.text(this, "\uD83D\uDC64 " + T.t("\u05DC\u05DE\u05D9:"), 13, Ui.MUTED, true));
+            final Spinner sp = new Spinner(this);
+            java.util.List<String> names = new java.util.ArrayList<>();
+            for (String[] x : to) names.add(x[0] + (x[1].isEmpty() ? "" : " \u00B7 " + x[1]) + (x[2].isEmpty() ? "" : " \u00B7 \u2709\uFE0F"));
+            names.add(T.t("\u05D0\u05D9\u05E9 \u05E7\u05E9\u05E8 \u05D0\u05D7\u05E8\u2026"));
+            ArrayAdapter<String> ad = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, names);
+            ad.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+            sp.setAdapter(ad);
+            f.addView(sp);
+            final EditText ed = new EditText(this);
+            ed.setText(ref + body);
+            ed.setSelection(ed.getText().length());
+            ed.setMinLines(4);
+            ed.setGravity(android.view.Gravity.TOP | android.view.Gravity.START);
+            f.addView(ed, new LinearLayout.LayoutParams(-1, -2));
+            final String kindName = kinds[k].substring(kinds[k].indexOf(' ') + 1);
+            final AlertDialog dlg = new AlertDialog.Builder(this).setTitle(kinds[k] + " \u00B7 " + t.provider).setView(f)
+                    .setPositiveButton("\uD83D\uDCAC " + T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), null)
+                    .setNeutralButton("\u2709\uFE0F " + T.t("\u05DE\u05D9\u05D9\u05DC"), null)
+                    .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).create();
+            dlg.setOnShowListener(x -> {
+                dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> threadSend(dlg, sp, to, ed, kindName, k, true));
+                dlg.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> threadSend(dlg, sp, to, ed, kindName, k, false));
+            });
+            dlg.show();
+        }).setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
+    }
+
+    private void threadSend(AlertDialog dlg, Spinner sp, java.util.List<String[]> to, EditText ed, String kindName, int kind, boolean wa) {
+        int i = sp.getSelectedItemPosition();
+        final String msg = ed.getText().toString().trim();
+        if (msg.isEmpty()) return;
+        if (i >= to.size()) {   // someone else: the general question form, with this text
+            dlg.dismiss();
+            Ask.start(this, "t:" + t.id, msg, t.provider);
+            return;
+        }
+        final String[] r = to.get(i);
+        if (wa && r[1].isEmpty()) { toast(T.t("\u05D0\u05D9\u05DF \u05D8\u05DC\u05E4\u05D5\u05DF \u2013 \u05D4\u05D5\u05E1\u05E3 \u05D1\u05E0\u05D5\u05EA\u05E0\u05D9 \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA \u05D0\u05D5 \u05D1\u05D7\u05E8 \u05D0\u05D9\u05E9 \u05E7\u05E9\u05E8 \u05D0\u05D7\u05E8")); return; }
+        if (!wa && r[2].isEmpty()) { toast(T.t("\u05D0\u05D9\u05DF \u05DE\u05D9\u05D9\u05DC \u2013 \u05D4\u05D5\u05E1\u05E3 \u05D1\u05E0\u05D5\u05EA\u05E0\u05D9 \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA, \u05D0\u05D5 \u05E9\u05DC\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4")); return; }
+        dlg.dismiss();
+        Runnable go = () -> {
+            db.addNote(t.id, "\uD83D\uDD01 " + kindName + " \u2192 " + r[0] + (wa ? T.t(" (\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4)") : T.t(" (\u05DE\u05D9\u05D9\u05DC)")) + ": " + msg);
+            if (wa) {
+                Ask.register(this, "t:" + t.id, r[0], r[1]);
+                open(WaApp.view(Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(r[1]) + "?text=" + Uri.encode(msg))));
+            } else {
+                String subject = MailReplies.tag(T.t("\u05E7\u05E8\u05D9\u05D0\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA #") + t.id + " - " + t.title, "t:" + t.id);
+                MailReplies.sent(this, "t:" + t.id, t.clientName, r[2]);
+                Intent m = new Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:" + Uri.encode(r[2])))
+                        .putExtra(Intent.EXTRA_SUBJECT, subject).putExtra(Intent.EXTRA_TEXT, msg);
+                open(m);
+            }
+            showHistory();
+        };
+        if (kind == 0 || kind == 2) askProviderFollowup(go); else go.run();
     }
 
     private interface TplChoice {
