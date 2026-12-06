@@ -365,6 +365,17 @@ public class TicketActivity extends Activity {
                 if (persist()) MeetingsActivity.newFor(this, "ticket", "", String.valueOf(t.id), Sync.cloudDoc("t", t.id), "#" + t.id + " " + t.title, t.clientName);
             });
         }
+        LinearLayout crRow = row(box);
+        rowButton(crRow, "\uD83D\uDCDE " + T.t("\u05E9\u05D9\u05D7\u05D5\u05EA \u05DE\u05D5\u05E7\u05DC\u05D8\u05D5\u05EA \u2013 \u05DC\u05E7\u05D5\u05D7"), v -> {
+            readForm();
+            if (persist()) CallRecsActivity.open(this, t.clientName, t.clientPhone, "ticket", String.valueOf(t.id), "#" + t.id + " " + t.title);
+        });
+        if (!t.provider.isEmpty()) rowButton(crRow, "\uD83D\uDCDE " + T.t("\u05E9\u05D9\u05D7\u05D5\u05EA \u2013 \u05E0\u05D5\u05EA\u05DF \u05E9\u05D9\u05E8\u05D5\u05EA"), v -> {
+            readForm();
+            String pp = "";
+            for (TicketDb.Provider pv : TicketDb.get(this).providers()) if (pv.name.equals(t.provider)) pp = pv.phone;
+            if (persist()) CallRecsActivity.open(this, t.provider, pp, "ticket", String.valueOf(t.id), "#" + t.id + " " + t.title);
+        });
         LinearLayout schRow = row(box);
         rowButton(schRow, "\uD83D\uDDD3\uFE0F " + T.t("\u05D4\u05D5\u05E1\u05E3 \u05DC\u05DC\u05D5\"\u05D6"), v -> {
             readForm();

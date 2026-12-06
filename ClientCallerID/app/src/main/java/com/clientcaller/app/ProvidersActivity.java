@@ -112,6 +112,14 @@ public class ProvidersActivity extends Activity {
         fill.setText("\uD83D\uDCC7 " + T.t("\u05DE\u05DC\u05D0 \u05DE\u05D0\u05E0\u05E9\u05D9 \u05D4\u05E7\u05E9\u05E8 \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF"));
         fill.setOnClickListener(v -> { pName = name; pPhone = phone; pMail = email; pickContact(); });
         box.addView(fill);
+        if (pr.id > 0) {
+            Button calls = new Button(this);
+            calls.setAllCaps(false);
+            calls.setTextSize(14);
+            calls.setText("\uD83D\uDCDE " + T.t("\u05E9\u05D9\u05D7\u05D5\u05EA \u05DE\u05D5\u05E7\u05DC\u05D8\u05D5\u05EA \u05D5\u05EA\u05DE\u05DC\u05D5\u05DC"));
+            calls.setOnClickListener(v -> CallRecsActivity.open(this, pr.name, pr.phone, null, null, null));
+            box.addView(calls);
+        }
         box.setLayoutDirection(T.dir());
 
         AlertDialog.Builder b = new AlertDialog.Builder(this)

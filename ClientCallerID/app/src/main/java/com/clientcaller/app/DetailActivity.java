@@ -451,6 +451,11 @@ public class DetailActivity extends Activity {
         ticketBox.removeAllViews();
         ClientStore s = Data.get(this);
         if (row >= s.rows.size()) return;
+        final String cName = s.name(row), cPhone = s.firstPhone(row);
+        TextView cr = Ui.text(this, "\uD83D\uDCDE " + T.t("\u05E9\u05D9\u05D7\u05D5\u05EA \u05DE\u05D5\u05E7\u05DC\u05D8\u05D5\u05EA \u05E2\u05DD \u05D4\u05DC\u05E7\u05D5\u05D7 \u05D5\u05EA\u05DE\u05DC\u05D5\u05DC \u203A"), 14, Theme.CALL_FG, true);
+        cr.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 8));
+        cr.setOnClickListener(v -> CallRecsActivity.open(this, cName, cPhone, null, null, null));
+        ticketBox.addView(cr);
         List<TicketDb.Ticket> list = TicketDb.get(this).forClient(s.name(row), s.keysForRow(row));
         if (list.isEmpty()) return;
         ticketBox.addView(Ui.sectionTitle(this, T.t("\uD83C\uDFAB \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA (") + list.size() + ")"));

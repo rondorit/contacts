@@ -64,7 +64,7 @@ public class MeetingsActivity extends Activity {
                 + "<script src=\"projects.js\"></script><script src=\"calendar.js\"></script><script>"
                 + "CAL.init({save:function(m){App.save(JSON.stringify(m))},remove:function(id){App.remove(id)},"
                 + "clients:function(){return JSON.parse(App.clients())},users:function(){return JSON.parse(App.users())},"
-                + "links:function(k){return JSON.parse(App.links(k))},openLink:function(l){App.openLink(JSON.stringify(l))},share:function(t){App.share(t)},openUrl:function(u){App.openUrl(u)},openExt:function(j){App.openExt(j)},calendars:function(){App.calendars()},lang:App.lang(),"
+                + "links:function(k){return JSON.parse(App.links(k))},openLink:function(l){App.openLink(JSON.stringify(l))},share:function(t){App.share(t)},openUrl:function(u){App.openUrl(u)},openExt:function(j){App.openExt(j)},callRecs:function(j){App.callRecs(j)},calendars:function(){App.calendars()},lang:App.lang(),"
                 + "overpass:function(q,cb){window.__ov=cb;App.overpass(q)},"
                 + "reverse:function(a,b,cb){window.__rv=cb;App.reverse(a,b)},pickGoogle:function(cb){window.__gp=cb;App.pickGoogle()},"
                 + "myPlaces:function(){return JSON.parse(App.myPlaces())},manageMyPlaces:function(cb){window.__mm=cb;App.manageMyPlaces()},"
@@ -161,6 +161,15 @@ public class MeetingsActivity extends Activity {
         @JavascriptInterface public String me() { return Cloud.user() == null ? "" : Sync.myName(); }
         @JavascriptInterface public String meId() { return Cloud.user() == null ? "" : Cloud.user().getUid(); }
         @JavascriptInterface public void close() { runOnUiThread(MeetingsActivity.this::finish); }
+        @JavascriptInterface public void callRecs(String json) {
+            try {
+                JSONObject j = new JSONObject(json);
+                String cl = j.optString("client"), ph = "";
+                try { int r = CallPopup.findClientRow(MeetingsActivity.this, cl); if (r >= 0) ph = Data.get(MeetingsActivity.this).firstPhone(r); } catch (Exception ignored) { }
+                final String phone = ph;
+                runOnUiThread(() -> CallRecsActivity.open(MeetingsActivity.this, cl, phone, "meeting", j.optString("id"), j.optString("title")));
+            } catch (Exception ignored) { }
+        }
         @JavascriptInterface public void extLoad() { loadExternal(); }
         @JavascriptInterface public void openExt(String json) { runOnUiThread(() -> { try { CalSync.open(MeetingsActivity.this, new JSONObject(json)); } catch (Exception ignored) { } }); }
         @JavascriptInterface public void calendars() { runOnUiThread(() -> CalSync.choose(MeetingsActivity.this, MeetingsActivity.this::loadExternal)); }

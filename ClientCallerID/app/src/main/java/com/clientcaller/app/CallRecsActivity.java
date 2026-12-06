@@ -3,6 +3,7 @@ package com.clientcaller.app;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ContentUris;
+import android.content.Context;
 import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
@@ -23,6 +24,28 @@ public class CallRecsActivity extends Activity {
     private LinearLayout list;
     private String filter = "all", q = "";
     private final List<Rec> recs = new ArrayList<>();
+    /** Opened from a ticket / task / meeting / client / provider: only the calls with forName / forPhone, attached to the link. */
+    private String forName = "", forPhone = "", lKind, lId, lTitle;
+
+    static void open(Context c, String name, String phone, String kind, String id, String title) {
+        c.startActivity(new Intent(c, CallRecsActivity.class).putExtra("forName", name == null ? "" : name).putExtra("forPhone", phone == null ? "" : phone)
+                .putExtra("linkKind", kind).putExtra("linkId", id).putExtra("linkTitle", title));
+    }
+
+    private static String digits9(String p) {
+        String d = p == null ? "" : p.replaceAll("\\D", "");
+        return d.length() > 9 ? d.substring(d.length() - 9) : d;
+    }
+
+    private boolean matchesFor(Rec r) {
+        if (forName.isEmpty() && forPhone.isEmpty()) return true;
+        String fp = digits9(forPhone);
+        if (fp.length() >= 7 && fp.equals(digits9(r.number))) return true;
+        if (forName.isEmpty()) return false;
+        String n = forName.trim().toLowerCase(java.util.Locale.ROOT);
+        return n.equals(r.client.trim().toLowerCase(java.util.Locale.ROOT)) || n.equals(r.supplier.trim().toLowerCase(java.util.Locale.ROOT))
+                || (n.length() >= 3 && r.who.toLowerCase(java.util.Locale.ROOT).contains(n));
+    }
 
     static final class Rec {
         Uri uri;
@@ -34,6 +57,11 @@ public class CallRecsActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        forName = String.valueOf(getIntent().getStringExtra("forName") == null ? "" : getIntent().getStringExtra("forName"));
+        forPhone = String.valueOf(getIntent().getStringExtra("forPhone") == null ? "" : getIntent().getStringExtra("forPhone"));
+        lKind = getIntent().getStringExtra("linkKind");
+        lId = getIntent().getStringExtra("linkId");
+        lTitle = getIntent().getStringExtra("linkTitle");
         setTitle(T.t("\u05D4\u05E7\u05DC\u05D8\u05D5\u05EA \u05E9\u05D9\u05D7\u05D5\u05EA"));
         ScrollView sv = new ScrollView(this);
         LinearLayout box = new LinearLayout(this);
@@ -41,6 +69,10 @@ public class CallRecsActivity extends Activity {
         int p = Ui.dp(this, 12);
         box.setPadding(p, p, p, p);
         box.addView(Theme.header(this, T.t("\uD83C\uDF99\uFE0F \u05D4\u05E7\u05DC\u05D8\u05D5\u05EA \u05E9\u05D9\u05D7\u05D5\u05EA")));
+        if (!forName.isEmpty() || !forPhone.isEmpty()) {
+            box.addView(Ui.text(this, "\uD83D\uDCDE " + T.t("\u05E9\u05D9\u05D7\u05D5\u05EA \u05DE\u05D5\u05E7\u05DC\u05D8\u05D5\u05EA \u05E2\u05DD") + " " + (forName.isEmpty() ? forPhone : forName)
+                    + (lTitle == null ? "" : "\n\uD83D\uDD17 " + T.t("\u05EA\u05DE\u05DC\u05D5\u05DC \u05E9\u05EA\u05D1\u05D7\u05E8 \u05D9\u05E6\u05D5\u05E8\u05E3 \u05DC:") + " " + lTitle), 14, Theme.CALL_FG, true));
+        }
         final EditText search = new EditText(this);
         search.setHint(T.t("\u05D7\u05D9\u05E4\u05D5\u05E9 \u05DC\u05E4\u05D9 \u05E9\u05DD \u05D0\u05D5 \u05DE\u05E1\u05E4\u05E8"));
         search.setSingleLine(true);
@@ -102,7 +134,7 @@ public class CallRecsActivity extends Activity {
         String where = MediaStore.Audio.Media.DATE_ADDED + ">=? AND (" + (Build.VERSION.SDK_INT >= 29 ? MediaStore.Audio.Media.RELATIVE_PATH + " LIKE ? OR " : "")
                 + MediaStore.Audio.Media.DATA + " LIKE ?)";
         List<String> args = new ArrayList<>();
-        args.add(String.valueOf(System.currentTimeMillis() / 1000 - 180L * 86400));
+        args.add(String.valueOf(System.currentTimeMillis() / 1000 - (forName.isEmpty() && forPhone.isEmpty() ? 180L : 730L) * 86400));
         if (Build.VERSION.SDK_INT >= 29) args.add("%Call%");
         args.add("%/Call/%");
         ClientStore cs = Data.get(this);
@@ -171,7 +203,7 @@ public class CallRecsActivity extends Activity {
         for (final Rec r : recs) {
             boolean ok = filter.equals("all") || (filter.equals("client") && !r.client.isEmpty()) || (filter.equals("supplier") && !r.supplier.isEmpty())
                     || (filter.equals("none") && r.client.isEmpty() && r.supplier.isEmpty()) || (filter.equals("done") && r.done);
-            if (!ok) continue;
+            if (!ok || !matchesFor(r)) continue;
             if (!q.isEmpty() && !(r.who + " " + r.number + " " + r.client + " " + r.supplier).toLowerCase(java.util.Locale.ROOT).contains(q)) continue;
             shown++;
             String party = !r.client.isEmpty() ? "\uD83D\uDC64 " + r.client : !r.supplier.isEmpty() ? "\uD83C\uDFED " + r.supplier : T.t("\u2754 \u05DC\u05D0 \u05DE\u05E9\u05D5\u05D9\u05DA");
@@ -184,6 +216,33 @@ public class CallRecsActivity extends Activity {
     }
 
     private void act(final Rec r) {
+        if (lKind != null && lId != null) {
+            final boolean meeting = "meeting".equals(lKind);
+            String doneId0 = null;
+            if (r.done) { doneId0 = "call" + r.date; if (MeetRec.meeting(this, doneId0) == null) doneId0 = doneIdFor(r); }
+            final String doneId = doneId0;
+            List<String> L = new ArrayList<>();
+            L.add((r.done ? "\uD83D\uDD17 " + T.t("\u05E6\u05E8\u05E3 \u05D0\u05EA \u05D4\u05EA\u05DE\u05DC\u05D5\u05DC \u05DC-") : "\uD83C\uDF99\uFE0F " + T.t("\u05EA\u05DE\u05DC\u05DC \u05D5\u05E6\u05E8\u05E3 \u05DC-")) + lTitle);
+            L.add("\u25B6\uFE0F " + T.t("\u05D4\u05E9\u05DE\u05E2"));
+            L.add("\u2699\uFE0F " + T.t("\u05D0\u05E4\u05E9\u05E8\u05D5\u05D9\u05D5\u05EA \u05E0\u05D5\u05E1\u05E4\u05D5\u05EA\u2026"));
+            new AlertDialog.Builder(this).setTitle(r.who).setItems(L.toArray(new String[0]), (d, w) -> {
+                if (w == 0) {
+                    if (doneId != null) {
+                        new Thread(() -> {
+                            CallRec.attach(getApplicationContext(), doneId, lKind, lId, lTitle);
+                            runOnUiThread(() -> android.widget.Toast.makeText(this, T.t("\u05E6\u05D5\u05E8\u05E3 \u2713"), android.widget.Toast.LENGTH_SHORT).show());
+                        }).start();
+                    } else go(r, r.client.isEmpty() && r.supplier.isEmpty() ? forName : r.client, r.supplier, lKind, lId, lTitle);
+                } else if (w == 1) {
+                    try { startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(r.uri, "audio/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)); } catch (Exception ignored) { }
+                } else actAll(r);
+            }).setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
+            return;
+        }
+        actAll(r);
+    }
+
+    private void actAll(final Rec r) {
         if (r.done) {
             String id0 = "call" + r.date;
             if (MeetRec.meeting(this, id0) == null) id0 = doneIdFor(r);
@@ -249,7 +308,7 @@ public class CallRecsActivity extends Activity {
         Intent w = new Intent(this, CallRec.Work.class).putExtra("uri", r.uri.toString()).putExtra("date", r.date).putExtra("dur", r.dur)
                 .putExtra("name", !client.isEmpty() ? client : !supplier.isEmpty() ? supplier : r.who).putExtra("client", client).putExtra("supplier", supplier)
                 .putExtra("number", r.number).putExtra("mime", r.mime).putExtra("title", r.uri.getScheme() != null && r.uri.getScheme().equals("file") ? r.who : null);
-        if ("meeting".equals(kind)) w.putExtra("meetingId", id);
+        if ("meeting".equals(kind) && lKind == null) w.putExtra("meetingId", id);   // from a ticket etc.: kept apart, then appended to the meeting
         else if (kind != null) w.putExtra("linkKind", kind).putExtra("linkId", id).putExtra("linkTitle", title);
         startForegroundService(w);
         r.done = true;
