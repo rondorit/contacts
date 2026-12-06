@@ -1343,6 +1343,22 @@ Return only JSON in <json></json>: {"title":"","category":"","priority":"Normal"
   return o;
 }
 
+// A picture the client sent: downloaded from Meta, made smaller (JPEG, up to 1280 px) and kept as base64 in the ticket
+// note's img field, which the app and the web app already show.
+async function waImage(cfg, mediaId) {
+  try {
+    const meta = await (await fetch(`${WA_API}/${mediaId}`, { headers: { Authorization: `Bearer ${cfg.token}` } })).json();
+    if (!meta.url) return "";
+    const r = await fetch(meta.url, { headers: { Authorization: `Bearer ${cfg.token}` } });
+    if (!r.ok) return "";
+    const buf = Buffer.from(await r.arrayBuffer());
+    const sharp = require("sharp");
+    let q = 72, out = await sharp(buf).rotate().resize({ width: 1280, height: 1280, fit: "inside", withoutEnlargement: true }).jpeg({ quality: q }).toBuffer();
+    while (out.length > 650000 && q > 35) { q -= 12; out = await sharp(buf).rotate().resize({ width: 1024, height: 1024, fit: "inside" }).jpeg({ quality: q }).toBuffer(); }
+    return out.toString("base64");
+  } catch (e) { console.error("waImage", e.message); return ""; }
+}
+
 const ST_HE = { Open: "פתוחה", InProgress: "בטיפול", Waiting: "ממתינה", Closed: "סגורה" };
 
 // The self-service menu (editable in the management page): up to 10 items, each one of
@@ -1372,6 +1388,9 @@ async function waHandle(cfg, pid, m, contactName) {
   else if (m.type === "interactive") text = (m.interactive.button_reply || m.interactive.list_reply || {}).id || "";
   else if (m.type === "button") text = m.button.text || "";
   else text = `[${m.type === "image" ? "תמונה" : m.type === "audio" ? "הודעה קולית" : m.type === "document" ? "קובץ" : m.type}]` + ((m[m.type] || {}).caption ? " " + m[m.type].caption : "");
+  const isImg = m.type === "image" || m.type === "sticker" || (m.type === "document" && /^image\//.test((m.document || {}).mime_type || ""));
+  const img = isImg ? await waImage(cfg, (m[m.type] || {}).id) : "";
+  if (m.type === "image" || m.type === "document") text = ((m[m.type] || {}).caption || "").trim() || (m.type === "image" ? "📷 תמונה" : "📎 " + ((m.document || {}).filename || "קובץ"));
   const biz = cfg.name || "השירות";
   const items = (Array.isArray(cfg.menu) && cfg.menu.length ? cfg.menu : WA_MENU).slice(0, 10);
   const menu = (hello) => waList(cfg, pid, waId, (hello ? `שלום${who ? " " + who : ""} 👋\nכאן ${biz}. ` : "") + "במה אפשר לעזור? לחצו על \"תפריט\" ובחרו.",
@@ -1430,10 +1449,14 @@ async function waHandle(cfg, pid, m, contactName) {
 
   // a ticket opened / chosen in the last 30 minutes: more details go into its notes
   if (chat.ticket && now - (chat.ticketAt || 0) < 30 * 60000 && chat.step !== "describe") {
-    await db.collection(`orgs/${org}/tickets/${chat.ticket}/notes`).add({ text: "💬 " + (who || waId) + " (וואטסאפ): " + text, time: now, by: "whatsapp", byName: "WhatsApp" });
+    await db.collection(`orgs/${org}/tickets/${chat.ticket}/notes`).add(Object.assign({ text: "💬 " + (who || waId) + " (וואטסאפ): " + text, time: now, by: "whatsapp", byName: "WhatsApp" }, img ? { img } : {}));
     await db.doc(`orgs/${org}/tickets/${chat.ticket}`).update({ updated: now, updatedBy: "whatsapp" });
     await chatRef.set({ ticketAt: now, at: now }, { merge: true });
-    return waText(cfg, pid, waId, "✓ הוספתי לקריאה. לתפריט שלחו \"תפריט\".");
+    return waText(cfg, pid, waId, (img ? "📷 התמונה צורפה לקריאה." : "✓ הוספתי לקריאה.") + " לתפריט שלחו \"תפריט\".");
+  }
+  if (chat.step === "describe" && now - (chat.at || 0) < 60 * 60000 && img && !((m.image || {}).caption)) {
+    await chatRef.set({ pendingImg: img, at: now }, { merge: true });   // a picture first: wait for the words
+    return waText(cfg, pid, waId, "📷 קיבלתי את התמונה. כתבו במשפט מה הבעיה, ואפתח קריאה עם התמונה.");
   }
   if (chat.step === "describe" && now - (chat.at || 0) < 60 * 60000) {
     const cl = await waClassify(text, org);
@@ -1446,9 +1469,15 @@ async function waHandle(cfg, pid, m, contactName) {
       equipment: cl.equipment, mac: "", provider: "", outStatus: "", followupAt: 0, created: now, updated: now,
       updatedBy: "whatsapp", assigneeName: "", assigneeUid: "", source: "whatsapp",
     });
-    await chatRef.set({ step: "", cat: "", kind: "", ticket: ref.id, ticketAt: now, at: now }, { merge: true });
+    const pics = [chat.pendingImg, img].filter(Boolean);
+    for (const p of pics) await db.collection(`orgs/${org}/tickets/${ref.id}/notes`).add({ text: "📷 תמונה מהלקוח (וואטסאפ)", img: p, time: now, by: "whatsapp", byName: "WhatsApp" });
+    await chatRef.set({ step: "", cat: "", kind: "", pendingImg: "", ticket: ref.id, ticketAt: now, at: now }, { merge: true });
     await send(await admins(org, ""), `🆕 קריאה מוואטסאפ – ${who || phone}`, `${cl.priority === "Urgent" ? "🔴 דחוף · " : ""}${cl.title}: ${text.slice(0, 120)}`, { kind: "ticket", org, doc: ref.id });
     return waText(cfg, pid, waId, `✅ פתחתי קריאת שירות: "${cl.title}"${cl.priority === "Urgent" ? " (דחוף)" : ""}.\nטכנאי יחזור אליך בהקדם. אפשר להוסיף פרטים או תמונה כאן בהודעה הבאה.`);
+  }
+  if (img) {
+    await chatRef.set({ step: "describe", cat: "", kind: "", pendingImg: img, at: now, name: who }, { merge: true });
+    return waText(cfg, pid, waId, "📷 קיבלתי את התמונה. כתבו במשפט מה הבעיה, ואפתח קריאה עם התמונה.");
   }
   await chatRef.set({ step: "", at: now, name: who }, { merge: true });
   return menu(true);
