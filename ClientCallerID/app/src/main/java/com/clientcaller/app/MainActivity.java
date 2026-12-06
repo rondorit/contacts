@@ -249,6 +249,7 @@ public class MainActivity extends Activity {
         quick.add(Ui.tile(this, "\uD83D\uDC64", T.t("\u05DC\u05E7\u05D5\u05D7 \u05D7\u05D3\u05E9"), "", 0, v -> startActivity(new Intent(this, ClientEditActivity.class))));
         if (Modules.on(this, Modules.QUOTES)) quick.add(Ui.tile(this, "\uD83D\uDCB0", T.t("\u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8"), "", 0, v -> startActivity(new Intent(this, QuotesActivity.class))));
         quick.add(Ui.tile(this, "\uD83D\uDCC5", T.t("\u05D4\u05D9\u05D5\u05DD \u05E9\u05DC\u05D9"), "", 0, v -> startActivity(new Intent(this, TodayActivity.class))));
+        quick.add(Ui.tile(this, "\uD83D\uDCC5", T.t("\u05DE\u05E1\u05DA \u05D4\u05D9\u05D5\u05DD"), "", 0, v -> startActivity(new Intent(this, DayActivity.class))));
         quick.add(Ui.tile(this, "\uD83D\uDDFA\uFE0F", T.t("\u05DE\u05E1\u05DC\u05D5\u05DC \u05D4\u05D9\u05D5\u05DD"), "", 0, v -> startActivity(new Intent(this, RouteActivity.class))));
         if (Modules.on(this, Modules.TICKETS) || Modules.on(this, Modules.TASKS)) {
             int closedN = ClosedActivity.count(this);
