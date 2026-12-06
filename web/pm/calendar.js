@@ -643,8 +643,34 @@
   function tap(id) {
     var m = byId(id);
     if (!m) return;
-    if (m.ext) { if (S.openExt) S.openExt(JSON.stringify(m.raw)); return; }
+    if (m.ext) { extSheet(m); return; }
     show(m);
+  }
+  /** An event of another calendar: open it there, or make it an On IT meeting (call transcripts, recording, notes, AI summary). */
+  function extSheet(m) {
+    var ov = sheet("<h3>" + esc(m.title || tr("אירוע")) + "</h3>"
+      + '<div class="pm-sub">🕒 ' + dayLabel(m.start) + " · " + hm(m.start) + "–" + hm(m.end) + (m.place ? "<br>📍 " + esc(m.place) : "") + "<br>" + srcChip(m) + "</div>"
+      + '<div class="pm-sub" style="margin:8px 0">' + tr("כדי לצרף תמלול שיחה, להקליט או לרשום סיכום – הופכים את האירוע לפגישת On IT. האירוע המקורי נשאר ביומן שלו.") + "</div>"
+      + (S.callRecs ? '<button class="pm-btn pri" data-xa="calls" style="width:100%;margin:4px 0">📞 ' + tr("צרף תמלול שיחה") + "</button>" : "")
+      + '<button class="pm-btn" data-xa="conv" style="width:100%;margin:4px 0">📅 ' + tr("הפוך לפגישת On IT") + "</button>"
+      + (S.openExt ? '<button class="pm-btn" data-xa="open" style="width:100%;margin:4px 0">🔗 ' + tr("פתח ביומן המקורי") + "</button>" : "")
+      + '<button class="pm-btn" data-xa="close" style="width:100%;margin:4px 0">' + tr("סגור") + "</button>");
+    ov.onclick = function (e) {
+      if (e.target === ov) { close(ov); return; }
+      var b = e.target.closest("[data-xa]");
+      if (!b) return;
+      var a = b.dataset.xa;
+      if (a === "close") { close(ov); return; }
+      if (a === "open") { close(ov); S.openExt(JSON.stringify(m.raw)); return; }
+      var x = m.raw || {}, mt = { id: "e" + String(x.id || Date.now()).replace(/[^A-Za-z0-9_]/g, ""), title: m.title || "", start: m.start, end: m.end,
+        place: m.place || "", address: "", client: "", notes: "", from: m.from, calEv: x.ev || 0, extCopy: true, updated: Date.now() };
+      var ex = byId(mt.id);
+      if (!ex || ex.ext) { S.save(mt); meetings.push(mt); ext = ext.filter(function (y) { return y.id !== m.id; }); }
+      close(ov);
+      draw();
+      if (a === "calls") S.callRecs(JSON.stringify({ id: mt.id, title: mt.title, client: "" }));
+      else show(byId(mt.id) || mt);
+    };
   }
 
   function sheet(html) {

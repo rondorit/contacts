@@ -812,6 +812,7 @@ public class MeetingsActivity extends Activity {
         static void phone(Context c, JSONObject p) {
             MeetLeave.schedule(c, p);
             if (p.optLong("calEv") > 0) return;   // came from the phone's calendar (an invitation): it is there already
+            if (p.optBoolean("extCopy")) return;   // made from an event of another calendar (Outlook...): it lives there
             try {
                 if (c.checkSelfPermission(Manifest.permission.WRITE_CALENDAR) != PackageManager.PERMISSION_GRANTED) return;
                 String id = p.optString("id");
