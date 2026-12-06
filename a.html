@@ -115,13 +115,13 @@ function render() {
     $("app").innerHTML = `<div class="card">${aff.status === "rejected" ? "❌ הבקשה לא אושרה." : "⏳ הבקשה שלך להצטרף כשותף התקבלה וממתינה לאישור. אחרי האישור ייפתח כאן הקישור האישי שלך (רענן את הדף)."}</div>` + out;
     bindOut(); return;
   }
-  const tabs = plat ? [["count", "📊 מונים"], ["affs", "🤝 שותפים"], ["leads", "🎯 לידים"], ["ideas", "💡 הצעות לשיפור"], ["costs", "💰 עלויות ותמחור"]] : [["mine", "🎯 הקישור והלידים שלי"], ["ideas", "💡 הצעות לשיפור"]];
+  const tabs = plat ? [["count", "📊 מונים"], ["wa", "🤖 בוט וואטסאפ"], ["affs", "🤝 שותפים"], ["leads", "🎯 לידים"], ["ideas", "💡 הצעות לשיפור"], ["costs", "💰 עלויות ותמחור"]] : [["mine", "🎯 הקישור והלידים שלי"], ["ideas", "💡 הצעות לשיפור"]];
   const h = `<div class="tabs">${tabs.map(([k, t]) => `<button class="tab ${tab === k ? "on" : ""}" data-t="${k}">${t}</button>`).join("")}</div>`
-    + (tab === "count" ? '<div id="count"><div class="card">טוען מונים…</div></div>' : tab === "affs" ? affsView() : tab === "ideas" ? ideasView() : tab === "costs" ? '<div id="costs"><div class="card">טוען עלויות…</div></div>' : leadsView()) + out;
+    + (tab === "count" ? '<div id="count"><div class="card">טוען מונים…</div></div>' : tab === "wa" ? '<div id="wa"><div class="card">טוען…</div></div>' : tab === "affs" ? affsView() : tab === "ideas" ? ideasView() : tab === "costs" ? '<div id="costs"><div class="card">טוען עלויות…</div></div>' : leadsView()) + out;
   $("app").innerHTML = h;
   document.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { tab = b.dataset.t; render(); });
   bindOut();
-  if (tab === "count") counters(); else if (tab === "affs") bindAffs(); else if (tab === "ideas") bindIdeas(); else if (tab === "costs") costs(); else bindLeads();
+  if (tab === "count") counters(); else if (tab === "wa") waBot(); else if (tab === "affs") bindAffs(); else if (tab === "ideas") bindIdeas(); else if (tab === "costs") costs(); else bindLeads();
 }
 function bindOut() { $("out").onclick = () => signOut(auth); }
 
@@ -328,6 +328,40 @@ async function counters() {
   box.innerHTML = h;
   box.querySelectorAll("[data-cn]").forEach(b => b.onclick = () => { cntDays = +b.dataset.cn; counters(); });
   const bn = $("billNow"); if (bn) bn.onclick = async () => { bn.disabled = true; bn.textContent = "⏳ בודק…"; try { await httpsCallable(getFunctions(app, "europe-west1"), "billingNow")({}); } catch (e) { toast("נכשל: " + (e.code || e.message)); } counters(); };
+}
+
+// ---------------------------------------------------------------- the WhatsApp service bot (Meta Cloud API)
+const HOOK = "https://europe-west1-bekis-e82cd.cloudfunctions.net/waWebhook";
+async function waBot() {
+  const box = $("wa"), fn = (n) => httpsCallable(getFunctions(app, "europe-west1"), n);
+  let list = [], myOrg = "";
+  try { list = (await fn("waStatus")({})).data || []; } catch (e) { }
+  try { const u = await getDoc(doc(db, "users", me.uid)); myOrg = u.exists() ? (u.get("org") || "") : ""; } catch (e) { }
+  const b = list[0] || {};
+  box.innerHTML = `<div class="card"><b>🤖 בוט השירות בוואטסאפ</b>
+    <div style="font-size:13px;opacity:.85;margin:6px 0">הבוט עונה ללקוחות במספר העסקי (בלי טלפון), מזהה אותם לפי רשימת הלקוחות, ופותח קריאות שירות מסווגות ב-On IT. ${b.pid ? "✅ מחובר – מספר " + esc(b.pid) + (b.on ? "" : " (מושהה)") : "⚪ עוד לא מחובר"}</div>
+    <label>Phone number ID (מ-Meta: WhatsApp ← API Setup)</label><input id="waPid" value="${esc(b.pid || "")}" inputmode="numeric">
+    <label>Access token קבוע (System User)</label><input id="waTok" placeholder="${b.pid ? "נשמר – השאר ריק כדי לא לשנות" : "EAA…"}">
+    <label>App secret (מומלץ – לאימות שההודעות מ-Meta)</label><input id="waSec" placeholder="${b.hasSecret ? "נשמר – השאר ריק כדי לא לשנות" : ""}">
+    <label>שם העסק שיופיע בברכה</label><input id="waName" value="${esc(b.name || "")}" placeholder="למשל: התמיכה של רון">
+    <label>ארגון (מזהה)</label><input id="waOrg" value="${esc(b.org || myOrg)}">
+    <label>מספר לשליחת הודעת בדיקה (לא חובה)</label><input id="waTest" placeholder="05…" inputmode="tel">
+    <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="waOn" ${b.pid && !b.on ? "" : "checked"} style="width:auto"> הבוט פעיל</label>
+    <div class="row" style="margin-top:8px"><button class="btn" id="waSave">💾 שמור ובדוק חיבור</button></div>
+    <div id="waRes" style="margin-top:8px;font-size:13px"></div></div>
+    <div class="card"><b>🔗 להדבקה ב-Meta (WhatsApp ← Configuration ← Webhook)</b>
+    <div style="font-size:13px;margin-top:6px">Callback URL:<br><code style="user-select:all">${HOOK}</code></div>
+    <div style="font-size:13px;margin-top:6px">Verify token:<br><code style="user-select:all">${esc(b.verify || "יופיע אחרי השמירה")}</code></div>
+    <div style="font-size:12px;opacity:.75;margin-top:6px">ואז Webhook fields ← messages ← Subscribe.</div></div>`;
+  $("waSave").onclick = async () => {
+    const r = $("waRes"); r.textContent = "⏳ בודק מול Meta…";
+    try {
+      const x = (await fn("waSetup")({ pid: $("waPid").value.trim(), token: $("waTok").value.trim(), appSecret: $("waSec").value.trim(),
+        name: $("waName").value.trim(), org: $("waOrg").value.trim(), testTo: $("waTest").value.trim(), on: $("waOn").checked })).data;
+      r.innerHTML = `✅ מחובר: ${esc(x.name || "")} ${esc(x.phone || "")} · איכות: ${esc(x.quality || "—")}${x.test === null ? "" : x.test ? " · הודעת בדיקה נשלחה" : " · ⚠️ הודעת הבדיקה נכשלה (בחשבון חדש אפשר לשלוח רק למספרים שאושרו ב-Meta)"}`;
+      setTimeout(waBot, 1500);
+    } catch (e) { r.textContent = "❌ " + (e.message || e.code); }
+  };
 }
 
 const DEF_FIXED = [
