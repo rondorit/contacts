@@ -212,7 +212,65 @@ public class CallRecsActivity extends Activity {
             list.addView(Ui.rowCard(this, "\uD83C\uDF99\uFE0F " + r.who + (r.number.isEmpty() || r.who.equals(r.number) ? "" : " \u00B7 " + r.number), sub, "", 0, v -> act(r)),
                     Ui.cardParams(this));
         }
-        if (shown == 0) list.addView(Ui.text(this, recs.isEmpty() ? T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D5 \u05D4\u05E7\u05DC\u05D8\u05D5\u05EA \u05E9\u05D9\u05D7\u05D5\u05EA \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF (\u05D1\u05D3\u05D5\u05E7 \u05E9\u05D4\u05E7\u05DC\u05D8\u05EA \u05D4\u05E9\u05D9\u05D7\u05D5\u05EA \u05E4\u05D5\u05E2\u05DC\u05EA \u05D1\u05D7\u05D9\u05D9\u05D2\u05DF)") : T.t("\u05D0\u05D9\u05DF \u05D4\u05E7\u05DC\u05D8\u05D5\u05EA \u05D1\u05E1\u05D9\u05E0\u05D5\u05DF \u05D4\u05D6\u05D4"), 14, Ui.MUTED, false));
+        if (!forName.isEmpty() || !forPhone.isEmpty()) {
+            // calls with him in the phone's call log, and the way out when there is no recording of them
+            if (shown == 0) list.addView(Ui.text(this, recs.isEmpty() ? T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D5 \u05D4\u05E7\u05DC\u05D8\u05D5\u05EA \u05E9\u05D9\u05D7\u05D5\u05EA \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF.")
+                    : T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4 \u05D4\u05E7\u05DC\u05D8\u05D4 \u05E9\u05DE\u05D6\u05D5\u05D4\u05D4 \u05E2\u05DD") + " " + (forName.isEmpty() ? forPhone : forName) + " (" + recs.size() + " " + T.t("\u05D4\u05E7\u05DC\u05D8\u05D5\u05EA \u05D1\u05E1\u05DA \u05D4\u05DB\u05D5\u05DC") + ")", 14, Ui.MUTED, false));
+            if (!recs.isEmpty()) list.addView(Ui.rowCard(this, "\uD83D\uDCC2 " + T.t("\u05D4\u05E6\u05D2 \u05D0\u05EA \u05DB\u05DC \u05D4\u05D4\u05E7\u05DC\u05D8\u05D5\u05EA") + " (" + recs.size() + ")",
+                    T.t("\u05D5\u05D1\u05D7\u05E8 \u05D1\u05E2\u05E6\u05DE\u05DA \u05D0\u05EA \u05D4\u05E9\u05D9\u05D7\u05D4 \u2013 \u05D4\u05D9\u05D0 \u05EA\u05E6\u05D5\u05E8\u05E3 \u05DC:") + " " + (lTitle == null ? "" : lTitle), "", 0, v -> { forName = ""; forPhone = ""; draw(); }), Ui.cardParams(this));
+            list.addView(Ui.rowCard(this, "\uD83D\uDCCE " + T.t("\u05D1\u05D7\u05E8 \u05E7\u05D5\u05D1\u05E5 \u05D4\u05E7\u05DC\u05D8\u05D4 \u05DE\u05D4\u05D8\u05DC\u05E4\u05D5\u05DF"), T.t("\u05D4\u05E7\u05DC\u05D8\u05D4 \u05DE\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05D0\u05D7\u05E8\u05EA, \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05D0\u05D5 \u05DE\u05D4\u05DE\u05D7\u05E9\u05D1"), "", 0, v -> {
+                try { startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*"), 79); } catch (Exception ignored) { }
+            }), Ui.cardParams(this));
+            callLog();
+            if (recs.isEmpty()) list.addView(Ui.text(this, T.t("\u05DB\u05D3\u05D9 \u05E9\u05D4\u05E9\u05D9\u05D7\u05D5\u05EA \u05D9\u05D5\u05E7\u05DC\u05D8\u05D5: \u05D1\u05D7\u05D9\u05D9\u05D2\u05DF \u05E9\u05DC Samsung \u2190 \u22EE \u2190 \u05D4\u05D2\u05D3\u05E8\u05D5\u05EA \u2190 \u05D4\u05E7\u05DC\u05D8\u05EA \u05E9\u05D9\u05D7\u05D5\u05EA \u2190 \u05D4\u05E7\u05DC\u05D8\u05D4 \u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9\u05EA \u2190 \u05DB\u05DC \u05D4\u05E9\u05D9\u05D7\u05D5\u05EA."), 13, Ui.MUTED, false));
+        } else if (shown == 0) list.addView(Ui.text(this, recs.isEmpty() ? T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D5 \u05D4\u05E7\u05DC\u05D8\u05D5\u05EA \u05E9\u05D9\u05D7\u05D5\u05EA \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF (\u05D1\u05D3\u05D5\u05E7 \u05E9\u05D4\u05E7\u05DC\u05D8\u05EA \u05D4\u05E9\u05D9\u05D7\u05D5\u05EA \u05E4\u05D5\u05E2\u05DC\u05EA \u05D1\u05D7\u05D9\u05D9\u05D2\u05DF)") : T.t("\u05D0\u05D9\u05DF \u05D4\u05E7\u05DC\u05D8\u05D5\u05EA \u05D1\u05E1\u05D9\u05E0\u05D5\u05DF \u05D4\u05D6\u05D4"), 14, Ui.MUTED, false));
+    }
+
+    /** The calls with him in the call log (last 60 days), with whether a recording exists. */
+    private void callLog() {
+        String fp = digits9(forPhone);
+        if (fp.length() < 7 || checkSelfPermission(android.Manifest.permission.READ_CALL_LOG) != android.content.pm.PackageManager.PERMISSION_GRANTED) return;
+        java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat("dd/MM/yy HH:mm", java.util.Locale.ROOT);
+        int n = 0;
+        try (Cursor c = getContentResolver().query(android.provider.CallLog.Calls.CONTENT_URI, new String[]{android.provider.CallLog.Calls.NUMBER, android.provider.CallLog.Calls.DATE,
+                android.provider.CallLog.Calls.DURATION, android.provider.CallLog.Calls.TYPE}, android.provider.CallLog.Calls.DATE + ">?",
+                new String[]{String.valueOf(System.currentTimeMillis() - 60L * 86400000L)}, android.provider.CallLog.Calls.DATE + " DESC")) {
+            while (c != null && c.moveToNext() && n < 15) {
+                if (!fp.equals(digits9(c.getString(0))) || c.getLong(2) <= 0) continue;
+                long d = c.getLong(1);
+                boolean rec = false;
+                for (Rec r : recs) if (Math.abs(r.date - d) < 5 * 60000L) rec = true;
+                if (n == 0) list.addView(Ui.sectionTitle(this, "\uD83D\uDCF1 " + T.t("\u05E9\u05D9\u05D7\u05D5\u05EA \u05D0\u05D7\u05E8\u05D5\u05E0\u05D5\u05EA \u05D0\u05D9\u05EA\u05D5 \u05D1\u05D9\u05D5\u05DE\u05DF \u05D4\u05E9\u05D9\u05D7\u05D5\u05EA")));
+                n++;
+                int type = c.getInt(3);
+                list.addView(Ui.text(this, (type == android.provider.CallLog.Calls.OUTGOING_TYPE ? "\u2197\uFE0F " : "\u2199\uFE0F ") + fmt.format(new java.util.Date(d)) + " \u00B7 "
+                        + Math.max(1, Math.round(c.getLong(2) / 60.0)) + " " + T.t("\u05D3\u05E7'") + " \u00B7 " + (rec ? T.t("\uD83C\uDF99\uFE0F \u05D9\u05E9 \u05D4\u05E7\u05DC\u05D8\u05D4") : T.t("\u05DC\u05D0 \u05D4\u05D5\u05E7\u05DC\u05D8\u05D4")), 13, Theme.TEXT_PRIMARY, false));
+            }
+        } catch (Exception ignored) { }
+    }
+
+    @Override
+    protected void onActivityResult(int rq, int rc, Intent data) {
+        super.onActivityResult(rq, rc, data);
+        if (rq != 79 || rc != RESULT_OK || data == null || data.getData() == null) return;
+        Uri u = data.getData();
+        try { getContentResolver().takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Exception ignored) { }
+        Rec r = new Rec();
+        r.uri = u;
+        r.file = String.valueOf(u.getLastPathSegment());
+        try (Cursor c = getContentResolver().query(u, new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) { if (c != null && c.moveToFirst()) r.file = c.getString(0); } catch (Exception ignored) { }
+        r.mime = String.valueOf(getContentResolver().getType(u));
+        r.date = System.currentTimeMillis();
+        try {
+            android.media.MediaMetadataRetriever mr = new android.media.MediaMetadataRetriever();
+            mr.setDataSource(this, u);
+            r.dur = Long.parseLong(String.valueOf(mr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)));
+            mr.release();
+        } catch (Exception ignored) { }
+        parse(r);
+        if (r.who.isEmpty()) r.who = r.file;
+        if (r.client.isEmpty() && r.supplier.isEmpty()) r.client = forName;
+        act(r);
     }
 
     private void act(final Rec r) {
