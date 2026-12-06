@@ -1276,3 +1276,190 @@ exports.billingNow = onCall({ timeoutSeconds: 120 }, async (req) => {
   try { await billingRead(); } catch (e) { await db.doc("costs/_billing").set({ at: Date.now(), err: String(e.message || e).slice(0, 300) }); }
   return (await db.doc("costs/_billing").get()).data();
 });
+
+// ================================================================== WhatsApp service bot (Meta WhatsApp Cloud API)
+// The business number lives at Meta (no phone). Meta calls waWebhook for every message; the bot greets the client
+// (found by phone in orgs/{org}/clients), offers: new fault / status of my tickets / talk to a technician; a fault is
+// classified by AI (title, category, urgency) and opened as a ticket in the team's cloud, with the client's details;
+// further messages in the next 30 minutes go into that ticket's notes. Settings (from the management page, platform
+// owner only): waBot/{phoneNumberId} = {org, token, verify, appSecret, name, on}; chats: waBot/{pid}/chats/{waId}.
+const { onRequest } = require("firebase-functions/v2/https");
+const WA_API = "https://graph.facebook.com/v21.0";
+const waClients = new Map();   // org -> {at, list}
+
+async function waSend(cfg, pid, to, msg) {
+  const r = await fetch(`${WA_API}/${pid}/messages`, {
+    method: "POST", headers: { Authorization: `Bearer ${cfg.token}`, "content-type": "application/json" },
+    body: JSON.stringify(Object.assign({ messaging_product: "whatsapp", to }, msg)),
+  });
+  if (!r.ok) console.error("waSend", r.status, (await r.text()).slice(0, 300));
+  return r.ok;
+}
+const waText = (cfg, pid, to, body) => waSend(cfg, pid, to, { type: "text", text: { body: String(body).slice(0, 4000) } });
+const waButtons = (cfg, pid, to, body, btns) => waSend(cfg, pid, to, { type: "interactive", interactive: { type: "button", body: { text: String(body).slice(0, 1000) },
+  action: { buttons: btns.slice(0, 3).map(([id, title]) => ({ type: "reply", reply: { id, title: String(title).slice(0, 20) } })) } } });
+
+const phone9 = (p) => { const d = String(p || "").replace(/\D/g, ""); return d.length > 9 ? d.slice(-9) : d; };
+async function waClient(org, waId) {
+  let c = waClients.get(org);
+  if (!c || Date.now() - c.at > 10 * 60000) {
+    const qs = await db.collection(`orgs/${org}/clients`).get();
+    c = { at: Date.now(), list: qs.docs.map((d) => d.data()) };
+    waClients.set(org, c);
+  }
+  const k = phone9(waId);
+  for (const x of c.list) {
+    const phones = [x.ph].concat((x.f || []).map((f) => f.v)).join(" ").match(/[\d\-+ ]{8,}/g) || [];
+    if (phones.some((p) => phone9(p) === k)) return { name: x.n || "", phone: x.ph || "", address: x.ad || "" };
+  }
+  return null;
+}
+
+async function waClassify(text, org) {
+  const key = process.env.ANTHROPIC_API_KEY;
+  const o = { title: String(text).split("\n")[0].slice(0, 60), category: "Other", priority: "Normal", equipment: "" };
+  if (!key) return o;
+  try {
+    const cats = new Set();
+    (await db.collection(`orgs/${org}/tickets`).orderBy("updated", "desc").limit(150).get()).forEach((d) => { if (d.get("category")) cats.add(d.get("category")); });
+    const prompt = `A client wrote to an IT services company on WhatsApp. Classify the request for a service ticket.
+Message: "${String(text).slice(0, 1500)}"
+Categories in use: ${[...cats].join(", ").slice(0, 1500)}
+Return only JSON in <json></json>: {"title":"","category":"","priority":"Normal","equipment":""}
+- title: 2-6 words in Hebrew, no client name. - category: one of the categories in use if any fits, else a short new one in Hebrew.
+- priority: "Urgent" if work stopped / security / many users; "Low" if "when you can"; else "Normal". - equipment: device named, else "".`;
+    const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST",
+      headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      body: JSON.stringify({ model: AI_MODEL, max_tokens: 300, messages: [{ role: "user", content: prompt }] }) });
+    const j = await r.json();
+    const t = (j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
+    const p = readJson(t) || {};
+    const c = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
+    if (c(p.title, 80)) o.title = c(p.title, 80);
+    if (c(p.category, 40)) o.category = c(p.category, 40);
+    if (["Urgent", "Normal", "Low"].includes(p.priority)) o.priority = p.priority;
+    o.equipment = c(p.equipment, 120);
+  } catch (e) { console.error("waClassify", e.message); }
+  return o;
+}
+
+const ST_HE = { Open: "פתוחה", InProgress: "בטיפול", Waiting: "ממתינה", Closed: "סגורה" };
+
+async function waHandle(cfg, pid, m, contactName) {
+  const waId = m.from, org = cfg.org, now = Date.now();
+  const chatRef = db.doc(`waBot/${pid}/chats/${waId}`);
+  const chat = (await chatRef.get()).data() || {};
+  const client = await waClient(org, waId);
+  const who = client ? client.name : (contactName || "");
+  let text = "";
+  if (m.type === "text") text = m.text.body || "";
+  else if (m.type === "interactive") text = (m.interactive.button_reply || m.interactive.list_reply || {}).id || "";
+  else if (m.type === "button") text = m.button.text || "";
+  else text = `[${m.type === "image" ? "תמונה" : m.type === "audio" ? "הודעה קולית" : m.type === "document" ? "קובץ" : m.type}]` + ((m[m.type] || {}).caption ? " " + m[m.type].caption : "");
+  const biz = cfg.name || "השירות";
+  const menu = () => waButtons(cfg, pid, waId, `שלום${who ? " " + who : ""} 👋\nכאן ${biz}. במה אפשר לעזור?`,
+    [["new", "🛠️ תקלה חדשה"], ["status", "📋 מצב הקריאות שלי"], ["human", "👤 לדבר עם טכנאי"]]);
+
+  // a ticket opened in the last 30 minutes: more details go into its notes
+  if (chat.ticket && now - (chat.ticketAt || 0) < 30 * 60000 && !["new", "status", "human", "menu"].includes(text) && chat.step !== "describe") {
+    await db.collection(`orgs/${org}/tickets/${chat.ticket}/notes`).add({ text: "💬 " + (who || waId) + " (וואטסאפ): " + text, time: now, by: "whatsapp", byName: "WhatsApp" });
+    await db.doc(`orgs/${org}/tickets/${chat.ticket}`).update({ updated: now, updatedBy: "whatsapp" });
+    await chatRef.set({ ticketAt: now, at: now }, { merge: true });
+    return waText(cfg, pid, waId, "✓ הוספתי לקריאה. לתפריט שלח \"תפריט\".");
+  }
+  if (text === "new") {
+    await chatRef.set({ step: "describe", at: now }, { merge: true });
+    return waText(cfg, pid, waId, "תאר בקצרה את התקלה: מה לא עובד, איפה, ומאז מתי. אפשר גם לצרף תמונה.");
+  }
+  if (chat.step === "describe" && now - (chat.at || 0) < 60 * 60000) {
+    const cl = await waClassify(text, org);
+    const phone = client && client.phone ? client.phone : "0" + phone9(waId);
+    const desc = `${text}\n\n— נפתח מוואטסאפ —\nשם: ${who || "לא מזוהה"}\nטלפון: ${phone}${client && client.address ? "\nכתובת: " + client.address : ""}${!client ? "\n⚠️ המספר לא נמצא ברשימת הלקוחות" : ""}`;
+    const ref = await db.collection(`orgs/${org}/tickets`).add({
+      title: cl.title, description: desc, status: "Open", priority: cl.priority, category: cl.category,
+      clientName: client ? client.name : (contactName || ""), clientPhone: phone, clientAddress: client ? client.address : "",
+      equipment: cl.equipment, mac: "", provider: "", outStatus: "", followupAt: 0, created: now, updated: now,
+      updatedBy: "whatsapp", assigneeName: "", assigneeUid: "", source: "whatsapp",
+    });
+    await chatRef.set({ step: "", ticket: ref.id, ticketAt: now, at: now }, { merge: true });
+    await send(await admins(org, ""), `🆕 קריאה מוואטסאפ – ${who || phone}`, `${cl.priority === "Urgent" ? "🔴 דחוף · " : ""}${cl.title}: ${text.slice(0, 120)}`, { kind: "ticket", org, doc: ref.id });
+    return waText(cfg, pid, waId, `✅ פתחתי קריאת שירות: "${cl.title}"${cl.priority === "Urgent" ? " (דחוף)" : ""}.\nטכנאי יחזור אליך בהקדם. אפשר להוסיף פרטים או תמונה כאן בהודעה הבאה.`);
+  }
+  if (text === "status") {
+    const k = phone9(waId);
+    const qs = await db.collection(`orgs/${org}/tickets`).orderBy("updated", "desc").limit(400).get();
+    const mine = qs.docs.map((d) => d.data()).filter((t) => t.status !== "Closed" && (phone9(t.clientPhone) === k || (client && t.clientName === client.name)));
+    await chatRef.set({ step: "", at: now }, { merge: true });
+    if (!mine.length) return waText(cfg, pid, waId, "אין לך כרגע קריאות פתוחות. לתקלה חדשה שלח \"תפריט\".");
+    return waText(cfg, pid, waId, "📋 הקריאות הפתוחות שלך:\n" + mine.slice(0, 8).map((t) => `• ${t.title} – ${ST_HE[t.status] || t.status}${t.assigneeName ? " (" + t.assigneeName + ")" : ""}`).join("\n"));
+  }
+  if (text === "human") {
+    await chatRef.set({ step: "", at: now }, { merge: true });
+    await send(await admins(org, ""), `📞 ${who || waId} מבקש לדבר עם טכנאי`, "בוואטסאפ העסקי", { kind: "wa", org });
+    return waText(cfg, pid, waId, "👤 העברתי את הבקשה לטכנאי, הוא יחזור אליך בהקדם.");
+  }
+  await chatRef.set({ step: "", at: now, name: who }, { merge: true });
+  return menu();
+}
+
+exports.waWebhook = onRequest({ timeoutSeconds: 120, maxInstances: 5 }, async (req, res) => {
+  if (req.method === "GET") {   // Meta checks the webhook once
+    const q = req.query;
+    const all = await db.collection("waBot").get();
+    const ok = all.docs.some((d) => d.get("verify") && d.get("verify") === q["hub.verify_token"]);
+    if (q["hub.mode"] === "subscribe" && ok) return res.status(200).send(String(q["hub.challenge"]));
+    return res.sendStatus(403);
+  }
+  try {
+    const body = req.body || {};
+    for (const e of body.entry || []) for (const ch of e.changes || []) {
+      const v = ch.value || {};
+      const pid = v.metadata && v.metadata.phone_number_id;
+      if (!pid || !v.messages) continue;
+      const cs = await db.doc(`waBot/${pid}`).get();
+      if (!cs.exists || cs.get("on") === false) continue;
+      const cfg = cs.data();
+      if (cfg.appSecret) {   // the message really comes from Meta
+        const sig = String(req.get("x-hub-signature-256") || "");
+        const mine = "sha256=" + require("crypto").createHmac("sha256", cfg.appSecret).update(req.rawBody).digest("hex");
+        if (sig !== mine) { console.error("waWebhook: bad signature"); continue; }
+      }
+      const names = {};
+      for (const c of v.contacts || []) names[c.wa_id] = (c.profile || {}).name || "";
+      for (const m of v.messages) {
+        const seen = db.doc(`waBot/${pid}/seen/${m.id}`);
+        try { await seen.create({ at: Date.now() }); } catch (x) { continue; }   // Meta may send a message twice
+        await waHandle(cfg, pid, m, names[m.from]).catch((x) => console.error("waHandle", x.message));
+      }
+    }
+  } catch (e) { console.error("waWebhook", e.message); }
+  res.sendStatus(200);
+});
+
+// The management page saves the bot settings (platform owner) and can send a test message.
+exports.waSetup = onCall(async (req) => {
+  const own = await platformOwner();
+  if (!req.auth || req.auth.uid !== own) throw new HttpsError("permission-denied", "platform");
+  const d = req.data || {};
+  const pid = String(d.pid || "").replace(/\D/g, "");
+  if (!pid) throw new HttpsError("invalid-argument", "pid");
+  const ref = db.doc(`waBot/${pid}`);
+  const old = (await ref.get()).data() || {};
+  const cfg = { org: String(d.org || old.org || ""), name: String(d.name || old.name || "").slice(0, 60), on: d.on !== false,
+    token: String(d.token || old.token || ""), appSecret: String(d.appSecret || old.appSecret || ""),
+    verify: old.verify || require("crypto").randomBytes(12).toString("hex"), at: Date.now() };
+  if (!cfg.org || !cfg.token) throw new HttpsError("invalid-argument", "org/token");
+  const chk = await fetch(`${WA_API}/${pid}?fields=display_phone_number,verified_name,quality_rating`, { headers: { Authorization: `Bearer ${cfg.token}` } });
+  const info = await chk.json();
+  if (!chk.ok) throw new HttpsError("failed-precondition", "meta: " + ((info.error || {}).message || chk.status));
+  await ref.set(cfg);
+  let test = null;
+  if (d.testTo) test = await waText(cfg, pid, String(d.testTo).replace(/\D/g, "").replace(/^0/, "972"), "✅ בדיקה: הבוט של " + (cfg.name || "On IT") + " מחובר.");
+  return { ok: true, verify: cfg.verify, phone: info.display_phone_number, name: info.verified_name, quality: info.quality_rating, test };
+});
+exports.waStatus = onCall(async (req) => {
+  const own = await platformOwner();
+  if (!req.auth || req.auth.uid !== own) throw new HttpsError("permission-denied", "platform");
+  const qs = await db.collection("waBot").get();
+  return qs.docs.map((d) => ({ pid: d.id, org: d.get("org"), name: d.get("name"), on: d.get("on") !== false, verify: d.get("verify"), hasSecret: !!d.get("appSecret") }));
+});
