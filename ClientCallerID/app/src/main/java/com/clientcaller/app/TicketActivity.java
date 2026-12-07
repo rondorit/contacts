@@ -595,6 +595,7 @@ public class TicketActivity extends Activity {
         String sum = open ? "" : summary(i);
         stepSum[i].setText(sum);
         stepSum[i].setVisibility(sum.isEmpty() ? View.GONE : View.VISIBLE);
+        if (open && i == 1 && descArrow != null && !eDesc.getText().toString().trim().isEmpty()) descOpen(true);   // opening the step shows the whole description
         if (open && formScroll != null) stepCard[i].post(() -> scrollToView(stepCard[i]));
     }
 
@@ -607,7 +608,7 @@ public class TicketActivity extends Activity {
             case 1: {
                 String ti = eTitle.getText().toString().trim(), d = eDesc.getText().toString().trim().replace('\n', ' ');
                 if (aiBusy) return "\u23F3 " + T.t("AI \u05DE\u05E1\u05DB\u05DD \u05D0\u05EA \u05D4\u05EA\u05E7\u05DC\u05D4\u2026");
-                return ti.isEmpty() && d.isEmpty() ? T.t("\u05E2\u05D5\u05D3 \u05DC\u05D0 \u05EA\u05D5\u05D0\u05E8\u05D4") : (ti.isEmpty() ? "" : "\uD83D\uDCCC " + ti) + (d.isEmpty() ? "" : (ti.isEmpty() ? "" : "\n") + (d.length() > 90 ? d.substring(0, 90) + "\u2026" : d));
+                return ti.isEmpty() && d.isEmpty() ? T.t("\u05E2\u05D5\u05D3 \u05DC\u05D0 \u05EA\u05D5\u05D0\u05E8\u05D4") : (ti.isEmpty() ? "" : "\uD83D\uDCCC " + ti) + (d.isEmpty() ? "" : (ti.isEmpty() ? "" : "\n") + (d.length() > 300 ? d.substring(0, 300) + "\u2026" : d) + (d.length() > 300 || d.split("\n").length > 4 ? "\n\u25BE \u05D4\u05E7\u05E9 \u05DC\u05EA\u05D9\u05D0\u05D5\u05E8 \u05D4\u05DE\u05DC\u05D0" : ""));
             }
             case 2:
                 return He.status(TicketDb.STATUSES[sStatus.getSelectedItemPosition()]) + "  \u00B7  " + He.priority(TicketDb.PRIORITIES[sPriority.getSelectedItemPosition()])
