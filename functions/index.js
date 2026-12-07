@@ -605,7 +605,8 @@ ${JSON.stringify(tpls)}
 
 Providers: ${JSON.stringify(provs.slice(0, 40))}
 
-Decide whether ONE template clearly fits this request (for example "add a streamer" / "replace the decoder with a streamer" -> the streamer template). If none clearly fits, answer {"name": ""}.
+Pick the ONE template whose subject matches what the client asks for, even if the wording differs (for example "להוסיף סטרימר", "רוצה עוד סטרימר", "סטרימר נוסף" -> a template about a streamer; "לבטל את המנוי" -> a cancellation template; "מנוי חדש" -> a new-subscription template). When two templates are about the same device, take the closer one. Answer {"name": "", "why": "<short Hebrew reason>"} only when no template is about the same subject at all (for example a broken printer or a Wi-Fi problem).
+Copy "name" exactly as it appears in "n".
 If one fits, return it prepared:
 - "body": the template's body, with blanks ("___", "______", "0002-" lines, [optional parts in brackets]) filled ONLY with facts stated in the request (for example the number of streamers); a blank you cannot fill stays as it is; remove a bracketed optional part that clearly does not apply. Keep every {field} placeholder exactly as written (they are filled later from the client's card). Do not invent numbers.
 - "subject": the template's subject, same rules.
@@ -622,8 +623,10 @@ Return only JSON inside <json></json>: {"name": "...", "subject": "...", "body":
   const cost = costOf(j);
   if (!r.ok) return ref.update({ status: "error", error: "api_" + r.status, doneAt: Date.now(), ...cost });
   const out = readJson((j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("")) || {};
-  const t = tpls.find((x) => x.n === out.name);
-  if (!t) return ref.update({ status: "done", tplJson: "{}", doneAt: Date.now(), ...cost });
+  const nm = (x) => String(x || "").replace(/[\s"'״׳]/g, "");
+  const t = tpls.find((x) => x.n === out.name) || tpls.find((x) => out.name && nm(x.n) === nm(out.name)) || tpls.find((x) => out.name && (nm(x.n).includes(nm(out.name)) || nm(out.name).includes(nm(x.n))));
+  console.log("tplpick", JSON.stringify({ req: String(d.text || "").slice(0, 120), names: tpls.map((x) => x.n), out: { name: out.name, why: out.why }, picked: t ? t.n : "" }));
+  if (!t) return ref.update({ status: "done", tplJson: JSON.stringify({ name: "", why: String(out.why || "").slice(0, 300) }), doneAt: Date.now(), ...cost });
   const res = { name: t.n, subject: String(out.subject || t.s || "").slice(0, 300), body: String(out.body || t.b || "").slice(0, 6000),
     provider: provs.includes(out.provider) ? out.provider : "", why: String(out.why || "").slice(0, 300),
     missing: (Array.isArray(out.missing) ? out.missing : []).map((x) => String(x).slice(0, 120)).slice(0, 8) };

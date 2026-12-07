@@ -38,6 +38,9 @@ final class TplSuggest {
         } catch (Exception e) { return null; }
     }
 
+    /** Why the last check found no template (the AI's short reason), or "". */
+    static String lastNo(Context c) { return sp(c).getString("tplsug_no", ""); }
+
     static void clear(Context c, long tid) { sp(c).edit().remove("tplsug_" + tid).apply(); }
 
     /** In the background; {@code done} (may be null) gets whether something was prepared. */
@@ -87,7 +90,7 @@ final class TplSuggest {
         }
         if (js == null) return false;
         JSONObject r = new JSONObject(js);
-        if (r.optString("name").isEmpty()) return false;
+        if (r.optString("name").isEmpty()) { sp(c).edit().putString("tplsug_no", r.optString("why")).apply(); return false; }
         sp(c).edit().putString("tplsug_" + tid, r.toString()).apply();
         String to = r.optString("provider");
         TicketDb.get(c).addNote(tid, "\uD83D\uDCDD " + T.t("\u05D4\u05D5\u05DB\u05E0\u05D4 \u05D1\u05E7\u05E9\u05D4 \u05DC\u05E0\u05D5\u05EA\u05DF \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA \u05DC\u05E4\u05D9 \u05D4\u05EA\u05D1\u05E0\u05D9\u05EA \"") + r.optString("name") + "\""
