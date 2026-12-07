@@ -379,6 +379,10 @@ public class TicketActivity extends Activity {
             for (TicketDb.Provider pv : TicketDb.get(this).providers()) if (pv.name.equals(t.provider)) pp = pv.phone;
             if (persist()) CallRecsActivity.open(this, t.provider, pp, "ticket", String.valueOf(t.id), "#" + t.id + " " + t.title);
         });
+        rowButton(row(box), "\uD83D\uDD0D " + T.t("\u05E6\u05E8\u05E3 \u05D1\u05D3\u05D9\u05E7\u05EA \u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8"), v -> {
+            readForm();
+            if (persist()) QuoteCheckActivity.pickFor(this, t.id, () -> { if (!isFinishing() && history != null) showHistory(); });
+        });
         LinearLayout schRow = row(box);
         rowButton(schRow, "\uD83D\uDDD3\uFE0F " + T.t("\u05D4\u05D5\u05E1\u05E3 \u05DC\u05DC\u05D5\"\u05D6"), v -> {
             readForm();

@@ -405,8 +405,33 @@
       h += '<tr data-e="' + esc(it.id) + '" style="cursor:pointer"><td>' + (r.child ? "· " : "") + esc(it.name) + '</td><td class="num">' + (it.cost ? money(it.cost) : "—") + '</td><td class="num' + (over ? " pm-late" : "") + '">' + (it.actual ? money(it.actual) : "—") + "</td></tr>";
     });
     h += '<tr><th>' + tr("סה״כ") + '</th><th class="num">' + money(m.plan) + '</th><th class="num">' + money(m.act) + "</th></tr></table>";
+    var qs = p.quotes || [], VI = { ok: "✅", high: "🔺", low: "🔻", mixed: "⚖️" };
+    if (qs.length) {
+      h += '<div class="pm-sub" style="margin:14px 0 6px;font-weight:700">🔍 ' + tr("הצעות מחיר שנבדקו") + " (" + qs.length + ")</div>";
+      qs.slice().reverse().forEach(function (q) {
+        var i = qs.indexOf(q);
+        h += '<div class="pm-card" data-q="' + i + '" style="cursor:pointer"><b>' + (VI[q.overall] || "🔍") + " " + esc(q.supplier || q.file || "") + "</b>"
+          + (q.total ? " · " + money(q.total) : "") + '<div class="pm-sub">' + esc(new Date(q.at || 0).toLocaleDateString("he-IL")) + (q.summary ? " · " + esc(q.summary).slice(0, 120) : "") + "</div></div>";
+      });
+    }
     body.innerHTML = h;
-    body.onclick = function (e) { var t = e.target.closest("[data-e]"); if (t) editItem(p, byId(p, t.dataset.e)); };
+    body.onclick = function (e) {
+      var q = e.target.closest("[data-q]");
+      if (q) {
+        var i = +q.dataset.q, x = qs[i];
+        var ov = sheet("<h3>🔍 " + esc(x.supplier || x.file || "") + '</h3><div style="white-space:pre-wrap;font-size:14px;line-height:1.5">' + esc(x.text || x.summary || "") + "</div>"
+          + '<div class="pm-bar" style="margin-top:12px">' + (x.total ? '<button class="pm-btn" data-qa="item">＋ ' + tr("כפריט בתקציב") + "</button>" : "")
+          + '<button class="pm-btn dang" data-qa="del">🗑 ' + tr("הסר מהפרויקט") + '</button><span style="flex:1"></span><button class="pm-btn" data-qa="x">' + tr("סגור") + "</button></div>");
+        ov.onclick = function (ev) {
+          var b = ev.target.closest("[data-qa]"); if (!b) { if (ev.target === ov) ov.remove(); return; }
+          if (b.dataset.qa === "del") { if (!confirm(tr("להסיר את הבדיקה מהפרויקט?"))) return; qs.splice(i, 1); p.quotes = qs; save(p); }
+          else if (b.dataset.qa === "item") { p.items = p.items || []; p.items.push({ id: uid("i"), type: "task", name: tr("הצעת מחיר: ") + (x.supplier || x.file || ""), start: n2d(today()), end: n2d(today()), progress: 0, deps: [], owner: "", cost: String(Math.round(x.total)), actual: "", notes: x.summary || "" }); save(p); }
+          ov.remove(); draw();
+        };
+        return;
+      }
+      var t = e.target.closest("[data-e]"); if (t) editItem(p, byId(p, t.dataset.e));
+    };
   }
 
   function tickets(body, p) {

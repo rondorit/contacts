@@ -426,6 +426,79 @@ public class QuoteCheckActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.topMargin = Ui.dp(this, 14);
         page.addView(bar, lp);
+        android.widget.Button att = Theme.primaryButton(this, "\uD83D\uDCCE " + T.t("\u05E6\u05E8\u05E3 \u05DC\u05E7\u05E8\u05D9\u05D0\u05D4 / \u05DC\u05E4\u05E8\u05D5\u05D9\u05E7\u05D8 \u05E4\u05EA\u05D5\u05D7"));
+        att.setOnClickListener(v -> attach(this, fname, r, null));
+        LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(-1, -2);
+        al.topMargin = Ui.dp(this, 8);
+        page.addView(att, al);
+    }
+
+    // ------------------------------------------------------------------ attach the summary to an open ticket or project
+
+    /** Lets the user pick an open ticket or project and attaches the check's summary to it. */
+    static void attach(final Activity a, final String fname, final JSONObject r, final Runnable done) {
+        final java.util.List<String> names = new java.util.ArrayList<>();
+        final java.util.List<Object> targets = new java.util.ArrayList<>();
+        try {
+            for (TicketDb.Ticket t : TicketDb.get(a).all()) {
+                if ("Closed".equals(t.status)) continue;
+                names.add("\uD83C\uDFAB #" + t.id + " " + t.title + (t.clientName.isEmpty() ? "" : " \u00B7 " + t.clientName));
+                targets.add(t.id);
+            }
+        } catch (Exception ignored) { }
+        JSONArray ps = ProjectsActivity.Store.all(a);
+        for (int i = 0; i < ps.length(); i++) {
+            JSONObject p = ps.optJSONObject(i);
+            if (p == null || "done".equals(p.optString("status")) || p.optBoolean("deleted")) continue;
+            names.add("\uD83D\uDCC1 " + (p.optString("name").isEmpty() ? T.t("\u05E4\u05E8\u05D5\u05D9\u05E7\u05D8 \u05DC\u05DC\u05D0 \u05E9\u05DD") : p.optString("name")) + (p.optString("client").isEmpty() ? "" : " \u00B7 " + p.optString("client")));
+            targets.add(p);
+        }
+        if (names.isEmpty()) { Toast.makeText(a, T.t("\u05D0\u05D9\u05DF \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05D0\u05D5 \u05E4\u05E8\u05D5\u05D9\u05E7\u05D8\u05D9\u05DD \u05E4\u05EA\u05D5\u05D7\u05D9\u05DD"), Toast.LENGTH_LONG).show(); return; }
+        final String sup = r.optString("supplier").isEmpty() ? fname : r.optString("supplier");
+        new AlertDialog.Builder(a).setTitle("\uD83D\uDCCE " + T.t("\u05DC\u05E6\u05E8\u05E3 \u05D0\u05EA \u05D4\u05D1\u05D3\u05D9\u05E7\u05D4 \u05E9\u05DC ") + sup)
+                .setItems(names.toArray(new String[0]), (d, w) -> {
+                    Object o = targets.get(w);
+                    if (o instanceof Long) {
+                        TicketDb.get(a).addNote((Long) o, text(fname, r));
+                        Toast.makeText(a, "\u2713 " + T.t("\u05E6\u05D5\u05E8\u05E3 \u05DC\u05D4\u05E2\u05E8\u05D5\u05EA \u05D4\u05E7\u05E8\u05D9\u05D0\u05D4"), Toast.LENGTH_SHORT).show();
+                    } else {
+                        try {
+                            JSONObject p = (JSONObject) o;
+                            JSONArray q = p.optJSONArray("quotes");
+                            if (q == null) q = new JSONArray();
+                            JSONObject tot = r.optJSONObject("totals");
+                            q.put(new JSONObject().put("at", System.currentTimeMillis()).put("file", fname).put("supplier", sup)
+                                    .put("overall", r.optString("overall")).put("summary", r.optString("summary"))
+                                    .put("total", tot == null ? 0 : tot.optDouble("stated_total", 0)).put("text", text(fname, r)));
+                            p.put("quotes", q);
+                            p.put("updated", System.currentTimeMillis());
+                            ProjectsActivity.Store.save(a, p.toString());
+                            Toast.makeText(a, "\u2713 " + T.t("\u05E6\u05D5\u05E8\u05E3 \u05DC\u05E4\u05E8\u05D5\u05D9\u05E7\u05D8 (\u05DC\u05E9\u05D5\u05E0\u05D9\u05EA \u05EA\u05E7\u05E6\u05D9\u05D1)"), Toast.LENGTH_SHORT).show();
+                        } catch (Exception e) { Toast.makeText(a, T.t("\u05DC\u05D0 \u05E6\u05D5\u05E8\u05E3: ") + e.getMessage(), Toast.LENGTH_LONG).show(); }
+                    }
+                    if (done != null) done.run();
+                })
+                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
+    }
+
+    /** From a ticket: pick one of the saved checks and attach its summary to this ticket. */
+    static void pickFor(final Activity a, final long ticketId, final Runnable done) {
+        final JSONArray h = history(a);
+        if (h.length() == 0) { Toast.makeText(a, T.t("\u05D0\u05D9\u05DF \u05E2\u05D3\u05D9\u05D9\u05DF \u05D1\u05D3\u05D9\u05E7\u05D5\u05EA \u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 \u2013 \u05D1\u05D5\u05D3\u05E7\u05D9\u05DD \u05D1\"\u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8\" \u2190 \"\u05D1\u05D3\u05D9\u05E7\u05EA \u05D4\u05E6\u05E2\u05D4 \u05E9\u05E7\u05D9\u05D1\u05DC\u05EA\u05D9\""), Toast.LENGTH_LONG).show(); return; }
+        String[] items = new String[h.length()];
+        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("dd/MM HH:mm", Locale.getDefault());
+        for (int i = 0; i < h.length(); i++) {
+            JSONObject x = h.optJSONObject(i), r = Store.obj(x.optString("json"));
+            items[i] = verdictIcon(r.optString("overall")) + " " + (r.optString("supplier").isEmpty() ? x.optString("name") : r.optString("supplier")) + " \u00B7 " + f.format(new java.util.Date(x.optLong("at")));
+        }
+        new AlertDialog.Builder(a).setTitle("\uD83D\uDD0D " + T.t("\u05D0\u05D9\u05D6\u05D5 \u05D1\u05D3\u05D9\u05E7\u05D4 \u05DC\u05E6\u05E8\u05E3?"))
+                .setItems(items, (d, w) -> {
+                    JSONObject x = h.optJSONObject(w);
+                    TicketDb.get(a).addNote(ticketId, text(x.optString("name"), Store.obj(x.optString("json"))));
+                    Toast.makeText(a, "\u2713 " + T.t("\u05E6\u05D5\u05E8\u05E3 \u05DC\u05D4\u05E2\u05E8\u05D5\u05EA \u05D4\u05E7\u05E8\u05D9\u05D0\u05D4"), Toast.LENGTH_SHORT).show();
+                    if (done != null) done.run();
+                })
+                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
     }
 
     private static String fmtQty(double q) { return q == Math.rint(q) ? String.valueOf((long) q) : String.valueOf(q); }
