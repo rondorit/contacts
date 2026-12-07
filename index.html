@@ -787,6 +787,10 @@ function sheet(title, html) { $("sheetTitle").textContent = title; $("sheetBody"
 $("back").onclick = () => { $("sheet").classList.remove("open"); if (noteUnsub) { noteUnsub(); noteUnsub = null; } };
 let noteUnsub = null;
 
+const noteAsk = {};
+const aiAsk = (data, done) => addDoc(col("aiReq"), { ...data, by: me.uid, at: Date.now() }).then(ref => {
+  const un = onSnapshot(ref, d => { const r = d.data() || {}; if (!r.status) return; un(); done(r.status === "error" ? { error: r.error } : r); });
+}).catch(e => done({ error: e.code || "failed" }));
 function openTicket(id) {
   const t = tickets.find(x => x.id === id); if (!t) return;
   const [sl] = STATUS[t.status] || [t.status];
@@ -877,11 +881,38 @@ function openTicket(id) {
   };
   $("addn").onclick = async () => { const v = $("nt").value.trim(); if (!v) return; await addNote(id, v); $("nt").value = ""; };
   const nq = query(col("tickets", id, "notes"), orderBy("time", "desc"));
-  noteUnsub = onSnapshot(nq, s => {
-    $("notes").innerHTML = s.empty ? '<div class="sub">אין הערות</div>' : s.docs.map(d => {
-      const n = d.data(); return `<div class="note"><div class="t">${fmt(n.time)} • ${esc(n.byName || "")}</div>${esc(n.text).replace(/\n/g, "<br>")}${n.img ? `<img src="data:image/jpeg;base64,${n.img}" onclick="window.open(this.src)">` : ""}</div>`;
-    }).join("");
-  }, e => { $("notes").innerHTML = '<div class="sub">אין גישה להערות</div>'; });
+  let noteDocs = [], noteOpen = false;
+  const one = n => `<div class="note"><div class="t">${fmt(n.time)} • ${esc(n.byName || "")}</div>${esc(n.text).replace(/\n/g, "<br>")}${n.img ? `<img src="data:image/jpeg;base64,${n.img}" onclick="window.open(this.src)">` : ""}</div>`;
+  const drawNotes = () => {
+    const ns = noteDocs;   // newest first
+    if (!ns.length) { $("notes").innerHTML = '<div class="sub">אין הערות</div>'; return; }
+    if (ns.length <= 5) { $("notes").innerHTML = ns.map(one).join(""); return; }
+    // a long history: the AI summary, the 3 newest and the important notes; the rest folded
+    const chrono = ns.slice().reverse().map(n => fmt(n.time) + "  " + (n.byName ? n.byName + ": " : "") + String(n.text || "").slice(0, 700));
+    const key = "nsum_t" + id, h = chrono.length + ":" + chrono.join("\u0001").length + ":" + chrono[chrono.length - 1].length;
+    let c = null; try { c = JSON.parse(localStorage.getItem(key) || "null"); } catch (e) { }
+    const fresh = c && c.h === h, imp = new Set(fresh ? c.imp : []);
+    if (!fresh && !noteAsk[key]) {
+      noteAsk[key] = 1;
+      let from = chrono.length, tot = 0;
+      while (from > 0 && tot + chrono[from - 1].length + 8 < 10000 && chrono.length - from < 80) { from--; tot += chrono[from].length + 8; }
+      aiAsk({ kind: "notesum", text: ("קריאת שירות: " + (t.title || "") + " · לקוח: " + (t.clientName || "") + " · סטטוס: " + (t.status || "") + (t.description ? " · " + t.description : "")).slice(0, 900),
+        cands: JSON.stringify(chrono.slice(from)) }, r => {
+        delete noteAsk[key];
+        if (r.error || !r.sumJson) return;
+        try { const o = JSON.parse(r.sumJson); localStorage.setItem(key, JSON.stringify({ h, sum: o.sum, imp: (o.imp || []).map(i => i + from) })); } catch (e) { }
+        drawNotes();
+      });
+    }
+    const n = ns.length, show = ns.map((x, i) => noteOpen || i < 3 || imp.has(n - 1 - i));
+    const hidden = ns.filter((x, i) => !(i < 3 || imp.has(n - 1 - i))).length;
+    $("notes").innerHTML = `<div class="note" id="nsum" style="cursor:pointer;border-color:#3ddc97"><div class="t">🤖 סיכום AI · ${n} הערות${c ? (fresh ? "" : " · מתעדכן…") : ""}</div>${c ? c.sum.map(x => "• " + esc(x)).join("<br>") : "מסכם את ההיסטוריה…"}</div>`
+      + ns.filter((x, i) => show[i]).map(one).join("")
+      + (hidden ? `<div class="sub" id="nfold" style="cursor:pointer;color:#3ddc97;padding:8px 0">${noteOpen ? "▴ קפל את ההיסטוריה" : "▾ עוד " + hidden + " הערות מוקדמות – הצג הכל"}</div>` : "");
+    if ($("nfold")) $("nfold").onclick = () => { noteOpen = !noteOpen; drawNotes(); };
+    $("nsum").onclick = () => { localStorage.removeItem(key); drawNotes(); };
+  };
+  noteUnsub = onSnapshot(nq, s => { noteDocs = s.docs.map(d => d.data()); drawNotes(); }, e => { $("notes").innerHTML = '<div class="sub">אין גישה להערות</div>'; });
 }
 
 async function addNote(id, text, img) {
