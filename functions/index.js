@@ -1328,6 +1328,55 @@ async function waSend(cfg, pid, to, msg) {
     body: JSON.stringify(Object.assign({ messaging_product: "whatsapp", to }, msg)),
   });
   if (!r.ok) console.error("waSend", r.status, (await r.text()).slice(0, 300));
+  // the client sent a voice note -> the answer is also spoken
+  if (r.ok && waVoiceTo.has(pid + ":" + to) && cfg.voiceReply !== false && (msg.type === "text" || msg.type === "interactive")) {
+    const it = msg.interactive || {};
+    let say = msg.type === "text" ? msg.text.body : String((it.body || {}).text || "");
+    const opts = it.type === "button" ? (it.action.buttons || []).map((b) => b.reply.title) : it.type === "list" ? ((it.action.sections || [])[0] || { rows: [] }).rows.map((x) => x.title) : [];
+    if (opts.length) say += ". אפשר לבחור: " + opts.join(", ") + ".";
+    await waSpeak(cfg, pid, to, say).catch((x) => console.error("waSpeak", x.message));
+  }
+  return r.ok;
+}
+const waVoiceTo = new Set();
+
+// Hebrew speech (Gemini TTS on Vertex AI) -> OGG/Opus -> a WhatsApp voice note.
+async function waSpeak(cfg, pid, to, text) {
+  const say = String(text || "").replace(/\p{Extended_Pictographic}|\uFE0F|\u200D|[*_~`]/gu, "").replace(/\n+/g, ". ").replace(/\s{2,}/g, " ").trim().slice(0, 700);
+  if (!say) return false;
+  const { token, project } = await gcpToken();
+  let pcm = null;
+  for (const model of ["gemini-2.5-flash-tts", "gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts"]) {
+    const g = await fetch(`https://aiplatform.googleapis.com/v1/projects/${project}/locations/global/publishers/google/models/${model}:generateContent`, {
+      method: "POST", headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+      body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "Say the following in Hebrew, in a friendly, calm and clear voice of a customer-service representative: " + say }] }],
+        generationConfig: { responseModalities: ["AUDIO"], speechConfig: { languageCode: "he-IL", voiceConfig: { prebuiltVoiceConfig: { voiceName: cfg.voiceName || "Kore" } } } } }) });
+    const j = await g.json().catch(() => ({}));
+    if (!g.ok) { console.error("waSpeak tts", model, g.status, JSON.stringify(j).slice(0, 200)); continue; }
+    const part = ((((j.candidates || [])[0] || {}).content || {}).parts || []).find((x) => x.inlineData);
+    if (part) { pcm = Buffer.from(part.inlineData.data, "base64"); break; }
+  }
+  if (!pcm || pcm.length < 2000) return false;
+  const ogg = await new Promise((ok, no) => {   // 16-bit 24 kHz mono -> Opus in OGG (what WhatsApp plays as a voice note)
+    const f = require("child_process").spawn(require("ffmpeg-static"), ["-loglevel", "error", "-f", "s16le", "-ar", "24000", "-ac", "1", "-i", "pipe:0", "-c:a", "libopus", "-b:a", "32k", "-f", "ogg", "pipe:1"]);
+    const out = [];
+    f.stdout.on("data", (d) => out.push(d));
+    f.on("error", no);
+    f.on("close", (c) => c === 0 ? ok(Buffer.concat(out)) : no(new Error("ffmpeg " + c)));
+    f.stdin.end(pcm);
+  });
+  const fd = new FormData();
+  fd.append("messaging_product", "whatsapp");
+  fd.append("type", "audio/ogg");
+  fd.append("file", new Blob([ogg], { type: "audio/ogg" }), "reply.ogg");
+  const up = await fetch(`${WA_API}/${pid}/media`, { method: "POST", headers: { Authorization: `Bearer ${cfg.token}` }, body: fd });
+  const uj = await up.json().catch(() => ({}));
+  if (!up.ok || !uj.id) { console.error("waSpeak upload", up.status, JSON.stringify(uj).slice(0, 200)); return false; }
+  const send = (voice) => fetch(`${WA_API}/${pid}/messages`, { method: "POST", headers: { Authorization: `Bearer ${cfg.token}`, "content-type": "application/json" },
+    body: JSON.stringify({ messaging_product: "whatsapp", to, type: "audio", audio: voice ? { id: uj.id, voice: true } : { id: uj.id } }) });
+  let r = await send(true);
+  if (!r.ok) r = await send(false);
+  try { costAdd(cfg.org, "tts", say.length * 0.00002); } catch (x) { /* only a counter */ }
   return r.ok;
 }
 const waText = (cfg, pid, to, body) => waSend(cfg, pid, to, { type: "text", text: { body: String(body).slice(0, 4000) } });
@@ -1431,6 +1480,7 @@ async function waHandle(cfg, pid, m, contactName) {
   if (m.type === "audio") {   // a voice note: transcribed (Hebrew) and used like typed text
     voice = await waVoice(cfg, (m.audio || {}).id, org);
     text = voice ? "🎙️ " + voice : "🎙️ הודעה קולית (לא תומללה)";
+    if (voice) waVoiceTo.add(pid + ":" + waId);
     const open = chat.ticket && (now - (chat.ticketAt || 0) < 30 * 60000 || now - (chat.replyAt || 0) < 24 * 3600000);
     if (voice && !chat.step && !open) { chat.step = "describe"; chat.at = now; chat.cat = chat.cat || ""; }
   }
@@ -1560,6 +1610,7 @@ exports.waWebhook = onRequest({ timeoutSeconds: 120, maxInstances: 5 }, async (r
         const seen = db.doc(`waBot/${pid}/seen/${m.id}`);
         try { await seen.create({ at: Date.now() }); } catch (x) { continue; }   // Meta may send a message twice
         await waHandle(cfg, pid, m, names[m.from]).catch((x) => console.error("waHandle", x.message));
+        waVoiceTo.delete(pid + ":" + m.from);
       }
     }
   } catch (e) { console.error("waWebhook", e.message); }
@@ -1581,7 +1632,7 @@ exports.waSetup = onCall(async (req) => {
     menu: Array.isArray(d.menu) ? d.menu.slice(0, 10).map((x, i) => ({ id: String(x.id || "i" + i).replace(/[^\w-]/g, "").slice(0, 20) || "i" + i, title: String(x.title || "").slice(0, 24),
       desc: String(x.desc || "").slice(0, 72), type: ["ticket", "status", "addinfo", "faq", "text", "human"].includes(x.type) ? x.type : "text",
       cat: String(x.cat || "").slice(0, 40), prompt: String(x.prompt || "").slice(0, 500), text: String(x.text || "").slice(0, 3000) })).filter((x) => x.title) : (old.menu || null) };
-  for (const k of ["notify", "notifyAll", "remind"]) cfg[k] = d[k] === undefined ? (old[k] === undefined ? k !== "notifyAll" : !!old[k]) : !!d[k];
+  for (const k of ["notify", "notifyAll", "remind", "voiceReply", "missed"]) cfg[k] = d[k] === undefined ? (old[k] === undefined ? k !== "notifyAll" : !!old[k]) : !!d[k];
   if (d.waba) cfg.waba = String(d.waba).replace(/\D/g, "");
   if (!cfg.org || !cfg.token) throw new HttpsError("invalid-argument", "org/token");
   const chk = await fetch(`${WA_API}/${pid}?fields=display_phone_number,verified_name,quality_rating`, { headers: { Authorization: `Bearer ${cfg.token}` } });
@@ -1597,7 +1648,7 @@ exports.waStatus = onCall(async (req) => {
   if (!req.auth || req.auth.uid !== own) throw new HttpsError("permission-denied", "platform");
   const qs = await db.collection("waBot").get();
   return qs.docs.map((d) => ({ pid: d.id, org: d.get("org"), name: d.get("name"), on: d.get("on") !== false, verify: d.get("verify"), hasSecret: !!d.get("appSecret"), menu: d.get("menu") || WA_MENU,
-    notify: d.get("notify") !== false, notifyAll: !!d.get("notifyAll"), remind: d.get("remind") !== false, tpl: d.get("tpl") || {}, waba: d.get("waba") || "" }));
+    notify: d.get("notify") !== false, notifyAll: !!d.get("notifyAll"), remind: d.get("remind") !== false, voiceReply: d.get("voiceReply") !== false, missed: d.get("missed") !== false, tpl: d.get("tpl") || {}, waba: d.get("waba") || "" }));
 });
 
 // ------------------------------------------------------------------ messages to clients (from the ticket, status, visits)
@@ -1614,6 +1665,7 @@ async function waCfgOf(org) {
 // Template messages (needed when the client has not written in the last 24 hours), created once from the management page.
 const WA_TPL = {
   onit_update: { body: "שלום {{1}}, עדכון לגבי הקריאה \"{{2}}\": {{3}}\n\nאפשר לענות כאן בהודעה.", ex: ["ישראל", "המדפסת לא מדפיסה", "הטכנאי בדרך אליך"] },
+  onit_missed: { body: "שלום {{1}}, ראינו שהתקשרת ל{{2}} ולא הספקנו לענות.\nאפשר לכתוב כאן במה מדובר, לפתוח קריאת שירות או לבקש שנחזור אליך.", ex: ["ישראל", "On IT"], btns: ["פתיחת קריאה", "שיחה חוזרת"] },
   onit_visit: { body: "שלום {{1}}, תזכורת: ביקור טכנאי בנושא \"{{2}}\" מתוכנן ל{{3}}.\nנא לאשר, או לבקש מועד אחר.", ex: ["ישראל", "התקנת ראוטר", "מחר (יום ג' 08/12) בשעה 10:00"], btns: ["מאשר", "לתאם מועד אחר"] },
 };
 async function waTplStatus(pid, cfg, force) {
@@ -1791,4 +1843,21 @@ exports.waTemplates = onCall({ timeoutSeconds: 60 }, async (req) => {
   }
   const tpl = await waTplStatus(pid, cfg, true);
   return { waba: cfg.waba, tpl, made };
+});
+
+// A call the phone did not answer (reported by the app: orgs/{org}/missed/{id} {phone, name, by}) -> a WhatsApp message from the bot.
+exports.waMissed = onDocumentCreated("orgs/{org}/missed/{id}", async (ev) => {
+  const ref = ev.data.ref, d = ev.data.data() || {}, org = ev.params.org, now = Date.now();
+  const bot = await waCfgOf(org);
+  if (!bot || bot.cfg.missed === false) return ref.update({ status: "off" });
+  const to = waIntl(d.phone);
+  if (!waMobile(to)) return ref.update({ status: "nophone" });
+  try { await db.doc(`waBot/${bot.pid}/sent/miss_${to}_${Math.floor(now / (6 * 3600000))}`).create({ at: now }); } catch (x) { return ref.update({ status: "dup" }); }
+  const biz = bot.cfg.name || "On IT", who = firstName(d.name && !/^[\d+\s-]+$/.test(d.name) ? d.name : "");
+  const via = await waTell(bot.pid, bot.cfg, to,
+    { text: `שלום${who !== "לקוח" ? " " + who : ""}, ראינו שהתקשרת ל${biz} ולא הספקנו לענות 🙏\nאפשר לכתוב כאן במה מדובר (גם בהודעה קולית), לפתוח קריאת שירות או לבקש שנחזור אליך.`,
+      buttons: [["m:new", "🛠️ פתיחת קריאה"], ["m:human", "📞 שיחה חוזרת"], ["m:status", "📋 מצב קריאות"]] },
+    { name: "onit_missed", params: [who, biz], payloads: ["m:new", "m:human"] });
+  await db.doc(`waBot/${bot.pid}/chats/${to}`).set({ missedAt: now }, { merge: true });
+  return ref.update({ status: via || "window", at: now });
 });

@@ -24,9 +24,13 @@ final class MissedCalls {
         return CallLogger.prefs(c).getInt(KEY_MODE, 1);
     }
 
+    static final String KEY_BOT = "missed_bot_mode"; // 0 off, 1 clients from the list, 2 clients and unknown numbers
+
+    static int botMode(Context c) { return CallLogger.prefs(c).getInt(KEY_BOT, 1); }
+
     /** Called a few seconds after a call ends. */
     static void check(Context c) {
-        if (mode(c) == 0) return;
+        if (mode(c) == 0 && (botMode(c) == 0 || !Sync.on())) return;
         if (c.checkSelfPermission(Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED) return;
         SharedPreferences p = CallLogger.prefs(c);
         String[] proj = {CallLog.Calls._ID, CallLog.Calls.NUMBER, CallLog.Calls.TYPE, CallLog.Calls.DATE};
@@ -44,6 +48,8 @@ final class MissedCalls {
             ClientStore s = Data.get(c);
             int row = s.find(number);
             String contact = row < 0 ? PhoneContacts.name(c, number) : null;
+            toBot(c, number, row >= 0 ? s.name(row) : "", row >= 0, contact != null);
+            if (mode(c) == 0) return;
             if (row < 0 && contact == null && mode(c) != 2) return;
             String who = row >= 0 ? s.name(row) : contact != null ? contact : number;
             add(c, who, number, "\uD83D\uDCDE", date);
@@ -135,6 +141,33 @@ final class MissedCalls {
         next.set(Calendar.MINUTE, 0);
         next.set(Calendar.SECOND, 0);
         return next.getTimeInMillis();
+    }
+
+    /** Reports the missed call to the cloud; the WhatsApp bot writes to the caller (clients only, never private contacts). */
+    private static void toBot(Context c, String number, String name, boolean client, boolean contact) {
+        int m = botMode(c);
+        if (m == 0 || !Sync.on() || Cloud.user() == null) return;
+        if (!client && (m != 2 || contact)) return;
+        if (!ClientStore.mobile(number)) return;
+        java.util.Map<String, Object> d = new java.util.HashMap<>();
+        d.put("phone", number.length() > 24 ? number.substring(0, 24) : number);
+        d.put("name", name.length() > 80 ? name.substring(0, 80) : name);
+        d.put("by", Cloud.user().getUid());
+        d.put("at", System.currentTimeMillis());
+        try { Cloud.col("missed").add(d); } catch (Exception ignored) { }
+    }
+
+    static void botSettings(final Activity a, final Runnable after) {
+        String[] opts = {T.t("\u05DB\u05D1\u05D5\u05D9"), T.t("\u05E8\u05E7 \u05DC\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u05DE\u05E8\u05E9\u05D9\u05DE\u05EA \u05D4\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA"), T.t("\u05DC\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u05D5\u05DC\u05DE\u05E1\u05E4\u05E8\u05D9\u05DD \u05DC\u05D0 \u05DE\u05D5\u05DB\u05E8\u05D9\u05DD (\u05DC\u05D0 \u05DC\u05D0\u05E0\u05E9\u05D9 \u05E7\u05E9\u05E8 \u05E4\u05E8\u05D8\u05D9\u05D9\u05DD)")};
+        new AlertDialog.Builder(a)
+                .setTitle(T.t("\u05E9\u05D9\u05D7\u05D4 \u05E9\u05DC\u05D0 \u05E0\u05E2\u05E0\u05EA\u05D4 \u2190 \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DE\u05D4\u05D1\u05D5\u05D8"))
+                .setSingleChoiceItems(opts, botMode(a), (d, w) -> {
+                    CallLogger.prefs(a).edit().putInt(KEY_BOT, w).apply();
+                    d.dismiss();
+                    if (after != null) after.run();
+                })
+                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null)
+                .show();
     }
 
     static void settings(final Activity a, final Runnable after) {

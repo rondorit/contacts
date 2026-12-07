@@ -184,6 +184,14 @@ service cloud.firestore {
         }
       }
 
+      // A call my phone did not answer: the server sends the caller a WhatsApp message from the bot.
+      match /missed/{id} {
+        allow create: if mem(o) && request.resource.data.by == request.auth.uid
+          && request.resource.data.keys().hasOnly(['phone', 'name', 'by', 'at'])
+          && request.resource.data.phone is string && request.resource.data.phone.size() <= 24
+          && request.resource.data.name is string && request.resource.data.name.size() <= 80;
+      }
+
       // Reminders: mine (for me) and the ones I sent; nobody else sees them.
       match /reminders/{id} {
         allow read: if mem(o) && (resource.data.get('for', '') == request.auth.uid || resource.data.get('by', '') == request.auth.uid);
