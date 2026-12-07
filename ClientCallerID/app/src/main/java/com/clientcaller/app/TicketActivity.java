@@ -100,12 +100,14 @@ public class TicketActivity extends Activity {
 
         TextView head = Theme.title(this, "\uD83D\uDEE0\uFE0F " + (t.id > 0 ? T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 #") + t.id + T.t("  \u00B7  \u05E0\u05E4\u05EA\u05D7\u05D4 ") + TicketDb.fmt(t.created) : T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4")), Theme.TEXT_PRIMARY);
         box.addView(head);
-        final LinearLayout jumps = new LinearLayout(this);
-        jumps.setPadding(0, dp(8), 0, dp(2));
-        android.widget.HorizontalScrollView jsv = new android.widget.HorizontalScrollView(this);
-        jsv.setHorizontalScrollBarEnabled(false);
-        jsv.addView(jumps);
-        box.addView(jsv);
+        final Flow jumps = new Flow(this, dp(8), dp(8));
+        jumps.setPadding(0, dp(4), 0, dp(2));
+        toolsHead = Ui.text(this, "", 15, Theme.MINT, true);
+        toolsHead.setPadding(0, dp(10), 0, dp(4));
+        toolsBody = jumps;
+        toolsHead.setOnClickListener(v -> { CallLogger.prefs(this).edit().putBoolean("t_tools_open", jumps.getVisibility() != View.VISIBLE).apply(); toolsState(); });
+        box.addView(toolsHead);
+        box.addView(jumps, new LinearLayout.LayoutParams(-1, -2));
 
         final int stClient = box.getChildCount();
         eClient = field(box, "\uD83D\uDC64 " + T.t("\u05DC\u05E7\u05D5\u05D7 (\u05DC\u05D7\u05D9\u05E6\u05D4 \u05D0\u05E8\u05D5\u05DB\u05D4 \u2013 \u05D1\u05D7\u05D9\u05E8\u05D4 \u05DE\u05D4\u05E8\u05E9\u05D9\u05DE\u05D4)"), t.clientName, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
@@ -718,9 +720,23 @@ public class TicketActivity extends Activity {
     }
 
     /** The tools bar: the sections outside the steps open from here; the note field stays in the bottom bar. */
-    private void jumpChips(LinearLayout jumps) {
+    private TextView toolsHead;
+    private View toolsBody;
+    private boolean toolsReady;
+
+    /** The tools bar folded to one line (its header) or open (the chips, wrapping). */
+    private void toolsState() {
+        if (toolsHead == null) return;
+        boolean open = CallLogger.prefs(this).getBoolean("t_tools_open", false);
+        toolsBody.setVisibility(open ? View.VISIBLE : View.GONE);
+        toolsHead.setText((open ? "\u25B4 " : "\u25BE ") + "\uD83E\uDDF0 \u05E1\u05E8\u05D2\u05DC \u05DB\u05DC\u05D9\u05DD"
+                + (toolsReady && !open ? "  \u00B7  \uD83D\uDCDD \u05D1\u05E7\u05E9\u05D4 \u05DE\u05D5\u05DB\u05E0\u05D4 \u05DC\u05E0\u05D5\u05EA\u05DF \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA" : ""));
+    }
+
+    private void jumpChips(ViewGroup jumps) {
         jumps.removeAllViews();
         boolean ready = t != null && t.id > 0 && TplSuggest.get(this, t.id) != null;
+        toolsReady = ready;
         Object[][] js0 = {
                 {"\uD83D\uDCAC " + T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC\u05DC\u05E7\u05D5\u05D7"), -4},
                 {"\u2708\uFE0F " + T.t("\u05D8\u05DC\u05D2\u05E8\u05DD \u05DC\u05DC\u05E7\u05D5\u05D7"), -6},
@@ -777,10 +793,9 @@ public class TicketActivity extends Activity {
                 final View target = k == -1 ? actionsBody : sec;
                 if (open) target.post(() -> scrollToView(target));
             });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-            lp.setMarginEnd(dp(8));
-            jumps.addView(c, lp);
+            jumps.addView(c, new ViewGroup.MarginLayoutParams(-2, -2));
         }
+        toolsState();
     }
 
     // ------------------------------------------------------------------ client: pick from the list, e-mail
@@ -907,15 +922,49 @@ public class TicketActivity extends Activity {
         actionsHead.setOnClickListener(v -> toggleActions());
         actionsBody = new LinearLayout(this);
         actionsBody.setOrientation(LinearLayout.VERTICAL);
-        for (View v : all) actionsBody.addView(v);
+        Flow chips = new Flow(this, dp(8), dp(8));
+        chips.setPadding(0, dp(4), 0, dp(4));
+        for (View v : all) {
+            // a row of buttons -> its buttons become compact chips that wrap (no long list, nothing off the screen)
+            if (v instanceof LinearLayout && ((LinearLayout) v).getOrientation() == LinearLayout.HORIZONTAL && allButtons((LinearLayout) v)) {
+                LinearLayout r = (LinearLayout) v;
+                java.util.List<View> bs = new java.util.ArrayList<>();
+                for (int i = 0; i < r.getChildCount(); i++) bs.add(r.getChildAt(i));
+                r.removeAllViews();
+                for (View b : bs) { chipStyle((Button) b); chips.addView(b, new ViewGroup.MarginLayoutParams(-2, -2)); }
+            } else actionsBody.addView(v);
+        }
+        actionsBody.addView(chips, 0, new LinearLayout.LayoutParams(-1, -2));
         int at = Math.min(from, box.getChildCount());
         box.addView(actionsHead, at);
         box.addView(actionsBody, at + 1);
         jActions = actionsHead;
-        actionsHead.setVisibility(View.GONE);   // opened from the tools bar
+        actionsHead.setVisibility(View.VISIBLE);
         boolean open = CallLogger.prefs(this).getBoolean("t_actions_open", false);
         actionsBody.setVisibility(open ? View.VISIBLE : View.GONE);
         actionsHead.setText((open ? "\u25B4 " : "\u25BE ") + "\u2699\uFE0F " + T.t("\u05E4\u05E2\u05D5\u05DC\u05D5\u05EA: \u05D4\u05EA\u05E7\u05E9\u05E8, \u05E9\u05EA\u05E3, \u05E1\u05D9\u05DB\u05D5\u05DD \u05DC\u05DC\u05E7\u05D5\u05D7, \u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8, \u05DE\u05E9\u05D9\u05DE\u05D4, \u05E1\u05E4\u05E7\u05D9\u05DD, \u05E4\u05D2\u05D9\u05E9\u05D4\u2026"));
+    }
+
+    private static boolean allButtons(LinearLayout r) {
+        if (r.getChildCount() == 0) return false;
+        for (int i = 0; i < r.getChildCount(); i++) if (!(r.getChildAt(i) instanceof Button)) return false;
+        return true;
+    }
+
+    private void chipStyle(Button b) {
+        b.setTextSize(13);
+        b.setMinHeight(0);
+        b.setMinimumHeight(0);
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setPadding(dp(12), dp(8), dp(12), dp(8));
+        b.setStateListAnimator(null);
+        b.setTextColor(Theme.TEXT_PRIMARY);
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+        g.setColor(Theme.SURFACE_RAISED);
+        g.setCornerRadius(dp(16));
+        g.setStroke(dp(1), Theme.HAIRLINE);
+        b.setBackground(g);
     }
 
     private void toggleActions() {
