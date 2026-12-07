@@ -45,6 +45,10 @@ final class WaBot {
 
     private static String owner(Context c) {
         String n = sp(c).getString("bot_owner", "").trim();
+        // a whole sentence was typed ("\u05DB\u05D0\u05DF \u05D4\u05E2\u05D5\u05D6\u05E8 \u05E9\u05DC \u05E8\u05D5\u05DF, \u05D0\u05E9\u05D9\u05D1 \u05D1\u05DE\u05D4\u05E8\u05D4"): keep only the name
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?:\u05D4\u05E2\u05D5\u05D6\u05E8|\u05D4\u05E2\u05D5\u05D6\u05E8\u05EA|\u05D4\u05D1\u05D5\u05D8)\\s+\u05E9\u05DC\\s+([^\\s,.!?]+)").matcher(n);
+        if (m.find()) n = m.group(1);
+        else if (n.split("[\\s,]+").length > 3) n = n.split("[\\s,]+")[0];
         if (n.isEmpty()) n = Sync.myName();
         return n == null || n.isEmpty() ? T.t("\u05D4\u05D8\u05DB\u05E0\u05D0\u05D9") : n;
     }
@@ -88,7 +92,7 @@ final class WaBot {
         if (text.equals(sp(c).getString(key + "_last", "")) && now - sp(c).getLong(key + "_lastAt", 0) < 10 * 60_000L) return T.t("\u05D1\u05D5\u05D8: \u05DB\u05D1\u05E8 \u05D8\u05D5\u05E4\u05DC");
         sp(c).edit().putString(key + "_last", text).putLong(key + "_lastAt", now).apply();
 
-        String first = name.split("\\s+")[0];
+        String first = firstName(sender, name);
         String low = text.toLowerCase(Locale.ROOT).trim();
         // commands
         if (low.matches("^(0|\u05E0\u05E6\u05D9\u05D2|\u05D0\u05D3\u05DD|\u05D1\u05DF \u05D0\u05D3\u05DD|human|agent|\u05E8\u05D5\u05DF)[.!]?$")) {
@@ -143,6 +147,16 @@ final class WaBot {
                 + T.t("\u05DB\u05D3\u05D9 \u05DC\u05E4\u05EA\u05D5\u05D7 \u05E7\u05E8\u05D9\u05D0\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA \u2013 \u05DB\u05EA\u05D5\u05D1 \u05D1\u05E7\u05E6\u05E8\u05D4 \u05DE\u05D4 \u05D4\u05D1\u05E2\u05D9\u05D4 (\u05D0\u05E4\u05E9\u05E8 \u05D2\u05DD \u05EA\u05DE\u05D5\u05E0\u05D4).") + "\n"
                 + T.t("\u05DC\u05E1\u05D8\u05D8\u05D5\u05E1 \u05E9\u05DC \u05E7\u05E8\u05D9\u05D0\u05D4 \u2013 \u05DB\u05EA\u05D5\u05D1 \"\u05E1\u05D8\u05D8\u05D5\u05E1\". \u05DC\u05D3\u05D1\u05E8 \u05E2\u05DD ") + owner(c) + T.t(" \u2013 \u05DB\u05EA\u05D5\u05D1 0."));
         return T.t("\u05D1\u05D5\u05D8: \u05D1\u05E8\u05DB\u05D4 \u05D5\u05E9\u05D0\u05DC\u05D4 \u2013 ") + name;
+    }
+
+    /** The first name to greet: the WhatsApp name when it is a name, else the list's; skips titles ("\u05DE\u05E0\u05D4\u05DC\u05EA", "\u05DE\u05E9\u05E8\u05D3"\u2026). */
+    private static String firstName(String sender, String listName) {
+        String src = sender.replaceAll("[^0-9]", "").length() >= 7 || sender.trim().isEmpty() ? listName : sender;
+        for (String w : src.trim().split("[\\s,.\\-\u2013]+")) {
+            if (w.isEmpty() || w.matches("(?i)(\u05DE\u05E0\u05D4\u05DC|\u05DE\u05E0\u05D4\u05DC\u05EA|\u05DE\u05E9\u05E8\u05D3|\u05D7\u05D1\u05E8\u05EA|\u05D7\u05D1\u05E8\u05D4|\u05DE\u05E8|\u05D2\u05D1'|\u05D2\u05D1\u05F3|\u05D3\"\u05E8|\u05D3\u05F4\u05E8|\u05E2\u05D5\"\u05D3|\u05E2\u05D5\u05F4\u05D3|\u05E8\u05D5\"\u05D7|\u05E8\u05D5\u05F4\u05D7|\u05D4\u05E0\u05D4\u05DC\u05EA|\u05DE\u05D6\u05DB\u05D9\u05E8\u05D5\u05EA|\u05DE\u05D6\u05DB\u05D9\u05E8\u05D4|\u05DE\u05D7\u05DC\u05E7\u05EA|\u05E6\u05D5\u05D5\u05EA|\u05E7\u05D9\u05D1\u05D5\u05E5|\u05DE\u05D5\u05E9\u05D1)")) continue;
+            return w;
+        }
+        return src.trim().isEmpty() ? T.t("\u05E9\u05DC\u05D5\u05DD") : src.trim().split("\\s+")[0];
     }
 
     private static boolean isMedia(String low) {
@@ -285,7 +299,7 @@ final class WaBot {
         who.addView(w1); who.addView(w2);
         who.check("all".equals(sp(a).getString("bot_who", "clients")) ? 4 : 3);
         box.addView(who);
-        box.addView(Ui.text(a, T.t("\u05D4\u05E9\u05DD \u05E9\u05D4\u05D1\u05D5\u05D8 \u05D0\u05D5\u05DE\u05E8 (\"\u05DB\u05D0\u05DF \u05D4\u05E2\u05D5\u05D6\u05E8 \u05E9\u05DC\u2026\")"), 13, Ui.MUTED, true));
+        box.addView(Ui.text(a, T.t("\u05D4\u05E9\u05DD \u05E9\u05DC\u05DA \u05D1\u05DC\u05D1\u05D3, \u05DC\u05DE\u05E9\u05DC: \u05E8\u05D5\u05DF (\u05D4\u05D1\u05D5\u05D8 \u05D0\u05D5\u05DE\u05E8 \"\u05DB\u05D0\u05DF \u05D4\u05E2\u05D5\u05D6\u05E8 \u05E9\u05DC \u05E8\u05D5\u05DF\")"), 13, Ui.MUTED, true));
         final EditText ow = new EditText(a);
         ow.setSingleLine(true);
         ow.setText(sp(a).getString("bot_owner", ""));
