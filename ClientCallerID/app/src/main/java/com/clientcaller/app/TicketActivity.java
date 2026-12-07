@@ -237,16 +237,7 @@ public class TicketActivity extends Activity {
         eOutsource = field(box, T.t("\u05E4\u05E8\u05D8\u05D9\u05DD \u05DC\u05DE\u05D9\u05E7\u05D5\u05E8 \u05D7\u05D5\u05E5 (\u05DE\u05E1\u05E4\u05E8 \u05E7\u05E8\u05D9\u05D0\u05D4 \u05D0\u05E6\u05DC\u05DD, \u05D0\u05D9\u05E9 \u05E7\u05E9\u05E8)"), t.outsource,
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         LinearLayout sendRow = row(box);
-        if (Sync.on() && t.id > 0) rowButton(row(box), "\uD83D\uDCDD " + T.t("\u05D4\u05DB\u05DF \u05D1\u05E7\u05E9\u05D4 \u05DC\u05E0\u05D5\u05EA\u05DF \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA (AI \u05DC\u05E4\u05D9 \u05D4\u05EA\u05D1\u05E0\u05D9\u05EA)"), v -> {
-            readForm();
-            if (!persist()) return;
-            if (TplSuggest.get(this, t.id) != null) { approveSuggestion(); return; }
-            toast(T.t("\u05D4-AI \u05DE\u05D7\u05E4\u05E9 \u05EA\u05D1\u05E0\u05D9\u05EA \u05DE\u05EA\u05D0\u05D9\u05DE\u05D4\u2026"));
-            TplSuggest.check(this, t.id, false, ok -> runOnUiThread(() -> {
-                if (isFinishing()) return;
-                if (ok) { showHistory(); approveSuggestion(); } else toast(T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4 \u05EA\u05D1\u05E0\u05D9\u05EA \u05E9\u05DE\u05EA\u05D0\u05D9\u05DE\u05D4 \u05DC\u05D1\u05E7\u05E9\u05D4") + (TplSuggest.lastNo(this).isEmpty() ? "" : ": " + TplSuggest.lastNo(this)));
-            }));
-        });
+        if (Sync.on() && t.id > 0) rowButton(row(box), "\uD83D\uDCDD " + T.t("\u05D4\u05DB\u05DF \u05D1\u05E7\u05E9\u05D4 \u05DC\u05E0\u05D5\u05EA\u05DF \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA (AI \u05DC\u05E4\u05D9 \u05D4\u05EA\u05D1\u05E0\u05D9\u05EA)"), v -> prepareRequest());
         rowButton(sendRow, "\uD83D\uDCAC " + T.t("\u05E9\u05DC\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), v -> sendToProvider(true));
         rowButton(sendRow, "\u2709\uFE0F " + T.t("\u05E9\u05DC\u05D7 \u05D1\u05DE\u05D9\u05D9\u05DC"), v -> sendToProvider(false));
         LinearLayout askProvRow = row(box);
@@ -729,7 +720,8 @@ public class TicketActivity extends Activity {
     /** The tools bar: the sections outside the steps open from here; the note field stays in the bottom bar. */
     private void jumpChips(LinearLayout jumps) {
         jumps.removeAllViews();
-        Object[][] js = {
+        boolean ready = t != null && t.id > 0 && TplSuggest.get(this, t.id) != null;
+        Object[][] js0 = {
                 {"\uD83D\uDCAC " + T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC\u05DC\u05E7\u05D5\u05D7"), -4},
                 {"\u2708\uFE0F " + T.t("\u05D8\u05DC\u05D2\u05E8\u05DD \u05DC\u05DC\u05E7\u05D5\u05D7"), -6},
                 {"\uD83D\uDCF7 " + T.t("\u05EA\u05DE\u05D5\u05E0\u05D5\u05EA"), 0},
@@ -740,6 +732,10 @@ public class TicketActivity extends Activity {
                 {"\uD83D\uDCB0 " + T.t("\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8"), -2},
                 {"\uD83D\uDC65 " + T.t("\u05D0\u05E0\u05E9\u05D9 \u05E7\u05E9\u05E8"), 3},
                 {"\u2699\uFE0F " + T.t("\u05E4\u05E2\u05D5\u05DC\u05D5\u05EA"), -1}};
+        java.util.List<Object[]> jl = new java.util.ArrayList<>(java.util.Arrays.asList(js0));
+        if (ready) jl.add(0, new Object[]{"\uD83D\uDCDD \u05D1\u05E7\u05E9\u05D4 \u05DE\u05D5\u05DB\u05E0\u05D4 \u05DC\u05E0\u05D5\u05EA\u05DF \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA", -7});
+        else if (Sync.on() && t != null && t.id > 0) jl.add(jl.size() - 1, new Object[]{"\uD83D\uDCDD \u05D1\u05E7\u05E9\u05D4 \u05DC\u05E0\u05D5\u05EA\u05DF \u05E9\u05D9\u05E8\u05D5\u05EA (AI)", -8});
+        Object[][] js = jl.toArray(new Object[0][]);
         for (Object[] j : js) {
             final int k = (Integer) j[1];
             final TextView c = Ui.text(this, (String) j[0], 13, Theme.TEXT_PRIMARY, true);
@@ -747,9 +743,10 @@ public class TicketActivity extends Activity {
             final android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
             g.setColor(Theme.SURFACE_RAISED);
             g.setCornerRadius(dp(16));
-            g.setStroke(dp(1), Theme.HAIRLINE);
+            g.setStroke(dp(k == -7 ? 2 : 1), k == -7 ? Theme.MINT : Theme.HAIRLINE);
             c.setBackground(g);
             c.setOnClickListener(v -> {
+                if (k == -7 || k == -8) { prepareRequest(); return; }
                 if (k == -4) { WaApp.clearNext(); waClient(); return; }
                 if (k == -6) { WaApp.telegramNext(); waClient(); return; }
                 if (k == -3) {   // a reminder linked to this ticket
@@ -972,9 +969,10 @@ public class TicketActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (getIntent().getBooleanExtra(TplSuggest.EXTRA, false) && t != null && t.id > 0 && TplSuggest.get(this, t.id) != null) {
+        if (!sugShown && t != null && t.id > 0 && TplSuggest.get(this, t.id) != null) {
+            sugShown = true;
             getIntent().removeExtra(TplSuggest.EXTRA);
-            approveSuggestion();
+            if (history != null) history.post(this::approveSuggestion);
         }
         if (t != null && t.id > 0) Sync.refreshNotes(t.id, () -> { if (isFinishing() || history == null) return; showHistory(); showPhotos(); });
         if (sProvider != null) {
@@ -1138,6 +1136,7 @@ public class TicketActivity extends Activity {
             tv.setLetterSpacing(0f);
             tv.setLineSpacing(dp(4), 1f);
             tv.setPadding(0, dp(8), 0, dp(8));
+            if (n.text.startsWith("\uD83D\uDCDD") && TplSuggest.get(this, t.id) != null) { tv.setOnClickListener(v -> approveSuggestion()); } else
             tv.setOnClickListener(v -> new AlertDialog.Builder(this)
                     .setMessage(T.t("\u05DC\u05DE\u05D7\u05D5\u05E7 \u05D0\u05EA \u05D4\u05E9\u05D5\u05E8\u05D4 \u05D4\u05D6\u05D0\u05EA \u05DE\u05D4\u05D4\u05D9\u05E1\u05D8\u05D5\u05E8\u05D9\u05D4?\n\n") + n.text)
                     .setPositiveButton(T.t("\u05DE\u05D7\u05E7"), (d, w) -> Auth.confirm(this, T.t("\u05DE\u05D7\u05D9\u05E7\u05EA \u05D4\u05E2\u05E8\u05D4"), () -> {
@@ -2255,6 +2254,21 @@ public class TicketActivity extends Activity {
     }
 
     // ------------------------------------------------------------------ a request prepared by the AI from a template
+
+    /** The prepared request if there is one, else asks the AI to prepare it now. */
+    private boolean sugShown;
+
+    private void prepareRequest() {
+        readForm();
+        if (!persist()) return;
+        if (TplSuggest.get(this, t.id) != null) { approveSuggestion(); return; }
+        toast(T.t("\u05D4-AI \u05DE\u05D7\u05E4\u05E9 \u05EA\u05D1\u05E0\u05D9\u05EA \u05DE\u05EA\u05D0\u05D9\u05DE\u05D4\u2026"));
+        TplSuggest.check(this, t.id, false, ok -> runOnUiThread(() -> {
+            if (isFinishing()) return;
+            if (ok) { showHistory(); approveSuggestion(); }
+            else toast(T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4 \u05EA\u05D1\u05E0\u05D9\u05EA \u05E9\u05DE\u05EA\u05D0\u05D9\u05DE\u05D4 \u05DC\u05D1\u05E7\u05E9\u05D4") + (TplSuggest.lastNo(this).isEmpty() ? "" : ": " + TplSuggest.lastNo(this)));
+        }));
+    }
 
     /** Shows the prepared request (editable), the provider, and sends it by WhatsApp / e-mail after approval. */
     private void approveSuggestion() {
