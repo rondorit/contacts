@@ -56,12 +56,16 @@ final class WaBot {
     private static final long ASK_FOR = 2 * 3600_000L, ADD_FOR = 30 * 60_000L, GREET_GAP = 12 * 3600_000L, PAUSE = 12 * 3600_000L;
 
     /** null = not for the bot (the usual "open a ticket?" offer follows). */
+    /** Why the bot let the last message pass (shown in the WhatsApp log). */
+    static String why = "";
+
     static String onMessage(Context c, String pkg, Notification n, String title) {
-        if (!on(c)) return null;
-        if (!"both".equals(sp(c).getString("bot_app", "w4b")) && !"com.whatsapp.w4b".equals(pkg)) return null;
+        why = "";
+        if (!on(c)) { why = "\u05D4\u05D1\u05D5\u05D8 \u05DB\u05D1\u05D5\u05D9"; return null; }
+        if (!"both".equals(sp(c).getString("bot_app", "w4b")) && !"com.whatsapp.w4b".equals(pkg)) { why = "\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05E4\u05E8\u05D8\u05D9 \u2013 \u05D4\u05D1\u05D5\u05D8 \u05DE\u05D5\u05D2\u05D3\u05E8 \u05DC-Business \u05D1\u05DC\u05D1\u05D3"; return null; }
         if ((n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return null;
         Bundle ex = n.extras;
-        if (ex.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false)) return null;
+        if (ex.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false)) { why = "\u05E7\u05D1\u05D5\u05E6\u05D4"; return null; }
         String sender = title == null ? "" : title.trim();
         String text = ex.getCharSequence(Notification.EXTRA_TEXT) == null ? "" : ex.getCharSequence(Notification.EXTRA_TEXT).toString();
         Parcelable[] msgs = ex.getParcelableArray(Notification.EXTRA_MESSAGES);
@@ -73,7 +77,7 @@ final class WaBot {
             if (last.getCharSequence("sender") != null && last.getCharSequence("sender").length() > 0) sender = last.getCharSequence("sender").toString();
         }
         text = text.trim();
-        if (sender.isEmpty() || text.isEmpty() || replyAction(n) == null) return null;
+        if (sender.isEmpty() || text.isEmpty() || replyAction(n) == null) { why = "\u05D0\u05D9\u05DF \u05DB\u05E4\u05EA\u05D5\u05E8 "\u05D4\u05E9\u05D1" \u05D1\u05D4\u05EA\u05E8\u05D0\u05D4"; return null; }
         if (sp(c).getString("bot_mine", "").contains("\u0001" + text.hashCode() + "\u0001")) return T.t("\u05D1\u05D5\u05D8: \u05D4\u05D5\u05D3\u05E2\u05D4 \u05E9\u05DC\u05D9");
 
         // who: a client from the list (or anyone, by the setting)
@@ -81,13 +85,13 @@ final class WaBot {
         int row = CallPopup.findClientRow(c, sender);
         String name = row >= 0 ? s.name(row) : sender, phone = row >= 0 ? s.firstPhone(row) : "";
         if (row < 0) {
-            if (!"all".equals(sp(c).getString("bot_who", "clients"))) return null;
+            if (!"all".equals(sp(c).getString("bot_who", "clients"))) { why = "\u05DC\u05D0 \u05D1\u05E8\u05E9\u05D9\u05DE\u05EA \u05D4\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA (\u05D4\u05D2\u05D3\u05E8\u05D4: \u05E8\u05E7 \u05DC\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA)"; return null; }
             if (sender.replaceAll("[^0-9]", "").length() >= 8) phone = sender;
             else try { java.util.List<String> ns = PhoneContacts.numbersForName(c, sender); if (!ns.isEmpty()) phone = ns.get(0); } catch (Exception ignored) { }
         }
         String key = "bot_" + Integer.toHexString(sender.toLowerCase(Locale.ROOT).hashCode());
         long now = System.currentTimeMillis();
-        if (sp(c).getLong(key + "_pause", 0) > now) return null;
+        if (sp(c).getLong(key + "_pause", 0) > now) { why = "\u05D4\u05E9\u05D9\u05D7\u05D4 \u05D4\u05D5\u05E2\u05D1\u05E8\u05D4 \u05D0\u05DC\u05D9\u05DA (0) \u2013 \u05D4\u05D1\u05D5\u05D8 \u05E9\u05D5\u05EA\u05E7 12 \u05E9\u05E2\u05D5\u05EA"; return null; }
         // WhatsApp posts the same message again when the notification is updated
         if (text.equals(sp(c).getString(key + "_last", "")) && now - sp(c).getLong(key + "_lastAt", 0) < 10 * 60_000L) return T.t("\u05D1\u05D5\u05D8: \u05DB\u05D1\u05E8 \u05D8\u05D5\u05E4\u05DC");
         sp(c).edit().putString(key + "_last", text).putLong(key + "_lastAt", now).apply();
@@ -106,7 +110,7 @@ final class WaBot {
                 || ("ask".equals(step0) && now - sp(c).getLong(key + "_at", 0) < ASK_FOR);
         // "redirect": a greeting gets the link to the business bot's WhatsApp (once in 12 hours); a real request still opens a ticket here
         if (redirect(c) && !request && !"done".equals(step0)) {
-            if (now - sp(c).getLong(key + "_greet", 0) < GREET_GAP) return null;
+            if (now - sp(c).getLong(key + "_greet", 0) < GREET_GAP) { why = "\u05D1\u05E8\u05DB\u05D4 \u2013 \u05DB\u05D1\u05E8 \u05E0\u05E9\u05DC\u05D7\u05D4 \u05D1-12 \u05D4\u05E9\u05E2\u05D5\u05EA \u05D4\u05D0\u05D7\u05E8\u05D5\u05E0\u05D5\u05EA"; return null; }
             sp(c).edit().putLong(key + "_greet", now).putString(key + "_step", "ask").putLong(key + "_at", now).apply();
             reply(c, n, T.t("\u05E9\u05DC\u05D5\u05DD ") + first + "! \uD83E\uDD16 " + T.t("\u05DB\u05D0\u05DF \u05D4\u05E2\u05D5\u05D6\u05E8 \u05E9\u05DC ") + owner(c) + ".\n"
                     + T.t("\u05DC\u05E4\u05EA\u05D9\u05D7\u05EA \u05E7\u05E8\u05D9\u05D0\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA, \u05DE\u05E6\u05D1 \u05E7\u05E8\u05D9\u05D0\u05D4 \u05D5\u05DE\u05E2\u05E0\u05D4 \u05DE\u05D4\u05D9\u05E8 \u2013 \u05DB\u05EA\u05D1\u05D5 \u05DC\u05E0\u05D5 \u05D1\u05DE\u05E1\u05E4\u05E8 \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA (\u05D0\u05E4\u05E9\u05E8 \u05D2\u05DD \u05D4\u05D5\u05D3\u05E2\u05D4 \u05E7\u05D5\u05DC\u05D9\u05EA \u05D0\u05D5 \u05EA\u05DE\u05D5\u05E0\u05D4):") + "\n"

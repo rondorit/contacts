@@ -64,6 +64,7 @@ public class WaCallListener extends NotificationListenerService {
             String result;
             if (!isCall) {
                 // An answer to a question we asked from a ticket / task goes there first.
+                WaBot.why = "";
                 String q = Ask.fromWhatsApp(this, n, title);
                 if (q == null && isMessage) WaTicketLog.onMessage(this, n, title);   // a client with an open ticket: into its notes
                 if (q == null) q = Team.fromWhatsApp(this, n, title);
@@ -86,7 +87,8 @@ public class WaCallListener extends NotificationListenerService {
                 else result = names.isEmpty() ? T.t("\u05D0\u05D9\u05DF \u05E9\u05DD \u05D1\u05D4\u05EA\u05E8\u05D0\u05D4") : CallPopup.onWhatsApp(this, names);
             }
             log(T.t("\u05E7\u05D8\u05D2\u05D5\u05E8\u05D9\u05D4=") + n.category + T.t(" | \u05E1\u05D5\u05D2=") + callType + T.t(" | \u05D0\u05D3\u05DD=") + person + T.t(" | \u05DB\u05D5\u05EA\u05E8\u05EA=") + title
-                    + T.t(" | \u05D8\u05E7\u05E1\u05D8=") + (text.length() > 40 ? text.substring(0, 40) : text) + "\n\u2192 " + result);
+                    + T.t(" | \u05D8\u05E7\u05E1\u05D8=") + (text.length() > 40 ? text.substring(0, 40) : text) + "\n\u2192 " + result
+                    + (WaBot.why.isEmpty() ? "" : "\n\uD83E\uDD16 " + WaBot.why));
         } catch (Exception e) {
             log(T.t("\u05E9\u05D2\u05D9\u05D0\u05D4: ") + e);
         }
