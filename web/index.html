@@ -87,6 +87,7 @@
     <button class="tab" data-v="closed">🏁 נסגרו</button>
     <button class="tab" data-v="clients" style="display:none">👥 לקוחות</button>
     <button class="tab" data-v="dash" id="dashTab" style="display:none">📊 לוח ומפה</button>
+    <button class="tab" data-v="search">🔎 חיפוש</button>
     <button class="tab" data-v="me">👤 חשבון</button>
   </div>
 </header>
@@ -403,6 +404,7 @@ function render() {
   if (view === "projects") { if ($("main").dataset.mod !== "projects") { $("main").dataset.mod = "projects"; PM.render($("main")); } return; }
   $("main").dataset.mod = "";
   if (view === "clients") { if (!$("cq")) renderClients(); return; }
+  if (view === "search") { if (!$("gq")) renderSearch(); return; }
   if (view === "tickets") renderTickets(); else if (view === "tasks") renderTasks(); else if (view === "closed") renderClosed(); else if (view === "dash") renderDash(); else renderMe();
   const ps = pushState();
   if (view !== "me" && view !== "dash" && (ps === "default" || ps === "home")) {
@@ -791,6 +793,46 @@ const noteAsk = {};
 const aiAsk = (data, done) => addDoc(col("aiReq"), { ...data, by: me.uid, at: Date.now() }).then(ref => {
   const un = onSnapshot(ref, d => { const r = d.data() || {}; if (!r.status) return; un(); done(r.status === "error" ? { error: r.error } : r); });
 }).catch(e => done({ error: e.code || "failed" }));
+// ------------------------------------------------------------------ one search over everything
+let gq = "";
+function goTab(v) { view = v; document.querySelectorAll("#tabs .tab").forEach(x => x.classList.toggle("on", x.dataset.v === v)); render(); }
+function renderSearch() {
+  $("main").innerHTML = `<input id="gq" placeholder="🔎 שם, טלפון, נושא, MAC, מילה מהערה…" value="${esc(gq)}" style="margin:6px 0 10px"><div id="gres"></div>`;
+  const inp = $("gq");
+  let tm = 0;
+  inp.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { gq = inp.value; searchNow(); }, 200); };
+  inp.focus();
+  searchNow();
+}
+function searchNow() {
+  const raw = gq.trim(), q = raw.toLowerCase();
+  const dg = x => { let d = String(x || "").replace(/\D/g, ""); if (d.startsWith("972")) d = d.slice(3); return d.replace(/^0/, ""); };
+  const qd = dg(raw).length * 2 >= raw.replace(/ /g, "").length ? dg(raw) : "";
+  const hit = (...fs) => fs.some(f => f && (String(f).toLowerCase().includes(q) || (qd.length >= 4 && dg(f).includes(qd))));
+  const around = t => { const o = String(t || "").replace(/\n/g, " "), i = o.toLowerCase().indexOf(q); if (i < 0) return o.slice(0, 90); const a = Math.max(0, i - 35); return (a ? "…" : "") + o.slice(a, i + q.length + 55) + (i + q.length + 55 < o.length ? "…" : ""); };
+  if (q.length < 2) { $("gres").innerHTML = '<div class="sub">כותבים לפחות 2 אותיות. החיפוש עובר על קריאות (גם ההערה האחרונה), משימות, פרויקטים, פגישות, תזכורות ולקוחות.</div>'; return; }
+  const gs = [];
+  const G = (title, rows) => { if (rows.length) gs.push([title, rows]); };
+  G("🎫 קריאות", tickets.filter(t => hit(t.title, t.clientName, t.clientPhone, t.description, t.equipment, t.mac, t.provider, t.lastNote, t.assigneeName)).map(t => ({
+    a: (t.status === "Closed" ? "⚪ " : "🟢 ") + (t.title || ""), b: hit(t.title, t.clientName, t.clientPhone) ? t.clientName : around(hit(t.description) ? t.description : t.lastNote || t.equipment || t.mac), go: () => openTicket(t.id) })));
+  G("✅ משימות", tasks.filter(k => hit(k.title, k.notes, k.client, k.phone, k.place)).map(k => ({
+    a: (k.doneAt ? "✔️ " : "") + (k.title || ""), b: hit(k.title, k.client) ? k.client : around(k.notes), go: () => { goTab("tasks"); setTimeout(() => { const c = document.querySelector(`[data-kdone="${CSS.escape(k.id)}"]`); const card = c && c.closest(".card"); if (card) { card.scrollIntoView({ block: "center" }); card.style.outline = "2px solid #3ddc97"; } }, 150); } })));
+  G("📐 פרויקטים", projects.filter(p => !p.deleted && (hit(p.name, p.client, p.notes) || (p.items || []).some(it => hit(it.name, it.notes, it.owner)) || (p.quotes || []).some(x => hit(x.supplier, x.text)))).map(p => ({
+    a: (p.status === "done" ? "⚪ " : "🟢 ") + (p.name || ""), b: p.client || "", go: () => { goTab("projects"); PM.open(p.id); } })));
+  G("📅 פגישות", (meetingsList || []).filter(m => !m.deleted && hit(m.title, m.client, m.address, m.notes, m.summary)).sort((a, b) => b.start - a.start).map(m => ({
+    a: m.title || "", b: new Date(m.start).toLocaleString("he-IL", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" }) + (m.client ? " · " + m.client : ""), go: () => { goTab("calendar"); setTimeout(() => CAL.open(m.id), 150); } })));
+  const rems = [...new Map(remFor.concat(remBy).map(r => [r.id, r])).values()];
+  G("🔔 תזכורות ורשימות", rems.filter(r => !r.deleted && (hit(r.text, r.notes) || (r.items || []).some(it => hit(it.t, it.text)))).map(r => ({
+    a: (r.done ? "✔️ " : "") + (r.text || ""), b: r.items ? "רשימה" : "", go: () => { goTab("reminders"); setTimeout(() => REM.openId(r.id), 150); } })));
+  if (clientsReadable && clientsReadable()) G("👥 לקוחות", clients.filter(c => hit(c.n, c.ph, c.ad, c.k, ...(c.f ? Object.values(c.f) : []))).map(c => ({ a: c.n || "", b: c.ph || "", go: () => openClient(c) })));
+  if (!gs.length) { $("gres").innerHTML = `<div class="sub">לא נמצא דבר עבור "${esc(raw)}"</div>`; return; }
+  const acts = [];
+  $("gres").innerHTML = gs.map(([title, rows]) => `<h3 style="margin:14px 0 6px;color:#3ddc97;font-size:15px">${title} (${rows.length})</h3>`
+    + rows.slice(0, 40).map(r => { acts.push(r.go); return `<div class="card" data-gi="${acts.length - 1}" style="cursor:pointer;padding:10px 12px;margin:5px 0;display:block"><b>${esc(r.a)}</b>${r.b ? `<div class="sub">${esc(r.b)}</div>` : ""}</div>`; }).join("")
+    + (rows.length > 40 ? `<div class="sub">ועוד ${rows.length - 40} – חדדו את החיפוש</div>` : "")).join("");
+  $("gres").querySelectorAll("[data-gi]").forEach(el => el.onclick = () => acts[+el.dataset.gi]());
+}
+
 function openTicket(id) {
   const t = tickets.find(x => x.id === id); if (!t) return;
   const [sl] = STATUS[t.status] || [t.status];

@@ -73,6 +73,11 @@ public class MainActivity extends Activity {
         LinearLayout titleRow = new LinearLayout(this);
         titleRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
         titleRow.addView(Theme.title(this, "On IT", Theme.TEXT_PRIMARY), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView find = Theme.title(this, "\uD83D\uDD0E", Theme.TEXT_PRIMARY);
+        find.setPadding(dp(12), 0, dp(12), 0);
+        find.setContentDescription(T.t("\u05D7\u05D9\u05E4\u05D5\u05E9 \u05DB\u05DC\u05DC\u05D9"));
+        find.setOnClickListener(v -> startActivity(new Intent(this, SearchActivity.class)));
+        titleRow.addView(find);
         if (T.showLangButton()) titleRow.addView(T.langButton(this));
         header.addView(titleRow);
         headerSub = Theme.caption(this, "", Theme.TEXT_SECONDARY);

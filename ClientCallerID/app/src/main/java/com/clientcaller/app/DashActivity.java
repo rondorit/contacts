@@ -46,7 +46,7 @@ public class DashActivity extends Activity {
 
     /** Shortcuts for the folding bar: id, icon, label. */
     private static final String[][] SHORTS = {
-            {"tnew", "\uD83C\uDFAB", "\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4"}, {"tickets", "\uD83D\uDCCB", "\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA"}, {"knew", "\u2705", "\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA"},
+            {"search", "\uD83D\uDD0E", "\u05D7\u05D9\u05E4\u05D5\u05E9"}, {"tnew", "\uD83C\uDFAB", "\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4"}, {"tickets", "\uD83D\uDCCB", "\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA"}, {"knew", "\u2705", "\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA"},
             {"meet", "\uD83D\uDCC5", "\u05D9\u05D5\u05DE\u05DF"}, {"rem", "\uD83D\uDD14", "\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA"}, {"day", "\uD83D\uDD52", "\u05DE\u05E1\u05DA \u05D4\u05D9\u05D5\u05DD"},
             {"route", "\uD83D\uDDFA\uFE0F", "\u05DE\u05E1\u05DC\u05D5\u05DC"}, {"qnew", "\uD83D\uDCB0", "\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8"}, {"qcheck", "\uD83D\uDD0D", "\u05D1\u05D3\u05D9\u05E7\u05EA \u05D4\u05E6\u05E2\u05D4"},
             {"proj", "\uD83D\uDCD0", "\u05E4\u05E8\u05D5\u05D9\u05E7\u05D8\u05D9\u05DD"}, {"calls", "\uD83C\uDF99\uFE0F", "\u05D4\u05E7\u05DC\u05D8\u05D5\u05EA"}, {"loans", "\uD83D\uDCE6", "\u05D4\u05E9\u05D0\u05DC\u05D5\u05EA"},
@@ -66,6 +66,7 @@ public class DashActivity extends Activity {
             case "route": c = RouteActivity.class; break;
             case "qnew": c = QuoteActivity.class; break;
             case "qcheck": c = QuoteCheckActivity.class; break;
+            case "search": c = SearchActivity.class; break;
             case "proj": c = ProjectsActivity.class; break;
             case "calls": c = CallRecsActivity.class; break;
             case "loans": c = LoansActivity.class; break;

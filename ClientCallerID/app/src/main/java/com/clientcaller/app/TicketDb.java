@@ -285,6 +285,16 @@ final class TicketDb extends SQLiteOpenHelper {
         try { Sync.noteAdded(ticketId, text, v.getAsLong("time")); } catch (Throwable ignored) { }
     }
 
+    /** Search: ticket id -> the first note that contains the text. */
+    java.util.Map<Long, String> noteHits(String q) {
+        java.util.Map<Long, String> out = new java.util.LinkedHashMap<>();
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT ticket_id, text FROM notes WHERE text LIKE ? ORDER BY time DESC LIMIT 400",
+                new String[]{"%" + q.replace("%", "").replace("_", "") + "%"})) {
+            while (c.moveToNext()) if (!out.containsKey(c.getLong(0))) out.put(c.getLong(0), c.getString(1));
+        } catch (Exception ignored) { }
+        return out;
+    }
+
     List<Note> notes(long ticketId) {
         List<Note> out = new ArrayList<>();
         try (Cursor c = getReadableDatabase().query("notes", new String[]{"time", "text", "_id"},
