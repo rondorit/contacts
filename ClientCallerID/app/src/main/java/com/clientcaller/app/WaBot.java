@@ -33,6 +33,16 @@ final class WaBot {
 
     static boolean on(Context c) { return sp(c).getBoolean("bot_on", false); }
 
+    /** Send clients to the business bot (WhatsApp Cloud API number) instead of opening tickets here. */
+    static boolean redirect(Context c) { return sp(c).getBoolean("bot_redirect", true) && !botNumber(c).isEmpty(); }
+
+    static String botNumber(Context c) { return sp(c).getString("bot_number", "0533742727").trim(); }
+
+    private static String botIntl(Context c) {
+        String d = botNumber(c).replaceAll("\\D", "");
+        return d.startsWith("0") ? "972" + d.substring(1) : d;
+    }
+
     private static String owner(Context c) {
         String n = sp(c).getString("bot_owner", "").trim();
         if (n.isEmpty()) n = Sync.myName();
@@ -86,6 +96,16 @@ final class WaBot {
             reply(c, n, "\uD83D\uDC4D " + T.t("\u05D1\u05E1\u05D3\u05E8, \u05D4\u05E2\u05D1\u05E8\u05EA\u05D9 \u05DC") + owner(c) + T.t(" \u2013 \u05D9\u05D7\u05D6\u05D5\u05E8 \u05D0\u05DC\u05D9\u05DA \u05D1\u05D4\u05E7\u05D3\u05DD."));
             notifyMe(c, "\uD83D\uDE4B " + name + " " + T.t("\u05D1\u05D9\u05E7\u05E9 \u05DC\u05D3\u05D1\u05E8 \u05D0\u05D9\u05EA\u05DA (\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4)"), text, 0, row, name, phone);
             return T.t("\u05D1\u05D5\u05D8: \u05D4\u05D5\u05E2\u05D1\u05E8 \u05DC\u05D0\u05D3\u05DD \u2013 ") + name;
+        }
+        // "redirect": the phone does not open tickets itself; it sends the client to the business bot's WhatsApp (once in 12 hours)
+        if (redirect(c)) {
+            if (now - sp(c).getLong(key + "_greet", 0) < GREET_GAP) return null;
+            sp(c).edit().putLong(key + "_greet", now).apply();
+            reply(c, n, T.t("\u05E9\u05DC\u05D5\u05DD ") + first + "! \uD83E\uDD16 " + T.t("\u05DB\u05D0\u05DF \u05D4\u05E2\u05D5\u05D6\u05E8 \u05E9\u05DC ") + owner(c) + ".\n"
+                    + T.t("\u05DC\u05E4\u05EA\u05D9\u05D7\u05EA \u05E7\u05E8\u05D9\u05D0\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA, \u05DE\u05E6\u05D1 \u05E7\u05E8\u05D9\u05D0\u05D4 \u05D5\u05DE\u05E2\u05E0\u05D4 \u05DE\u05D4\u05D9\u05E8 \u2013 \u05DB\u05EA\u05D1\u05D5 \u05DC\u05E0\u05D5 \u05D1\u05DE\u05E1\u05E4\u05E8 \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA (\u05D0\u05E4\u05E9\u05E8 \u05D2\u05DD \u05D4\u05D5\u05D3\u05E2\u05D4 \u05E7\u05D5\u05DC\u05D9\u05EA \u05D0\u05D5 \u05EA\u05DE\u05D5\u05E0\u05D4):") + "\n"
+                    + "https://wa.me/" + botIntl(c) + "?text=" + android.net.Uri.encode(T.t("\u05E9\u05DC\u05D5\u05DD")) + "\n"
+                    + T.t("\u05DC\u05E9\u05D9\u05D7\u05D4 \u05E2\u05DD ") + owner(c) + T.t(" \u2013 \u05DB\u05EA\u05D1\u05D5 \u05DB\u05D0\u05DF 0."));
+            return T.t("\u05D1\u05D5\u05D8: \u05D4\u05E4\u05E0\u05D9\u05D4 \u05DC\u05D1\u05D5\u05D8 \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA \u2013 ") + name;
         }
         if (low.matches("^(\u05E1\u05D8\u05D8\u05D5\u05E1|status|\u05DE\u05D4 \u05D4\u05DE\u05E6\u05D1|\u05DE\u05D4 \u05E7\u05D5\u05E8\u05D4 \u05E2\u05DD \u05D4\u05E7\u05E8\u05D9\u05D0\u05D4)[?.!]*$")) {
             reply(c, n, status(c, name, phone));
@@ -238,6 +258,19 @@ final class WaBot {
         onBox.setText(T.t("\u05D4\u05D1\u05D5\u05D8 \u05E4\u05E2\u05D9\u05DC"));
         onBox.setChecked(on(a));
         box.addView(onBox);
+        box.addView(Ui.text(a, T.t("\u05DE\u05D4 \u05D4\u05D1\u05D5\u05D8 \u05E2\u05D5\u05E9\u05D4"), 13, Ui.MUTED, true));
+        final RadioGroup mode = new RadioGroup(a);
+        RadioButton m1 = new RadioButton(a); m1.setText(T.t("\u05DE\u05E4\u05E0\u05D4 \u05DC\u05D1\u05D5\u05D8 \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 (\u05DE\u05E1\u05E4\u05E8 \u05E0\u05E4\u05E8\u05D3)")); m1.setId(5);
+        RadioButton m2 = new RadioButton(a); m2.setText(T.t("\u05E4\u05D5\u05EA\u05D7 \u05E7\u05E8\u05D9\u05D0\u05D4 \u05D1\u05E2\u05E6\u05DE\u05D5, \u05DB\u05D0\u05DF")); m2.setId(6);
+        mode.addView(m1); mode.addView(m2);
+        mode.check(sp(a).getBoolean("bot_redirect", true) ? 5 : 6);
+        box.addView(mode);
+        box.addView(Ui.text(a, T.t("\u05DE\u05E1\u05E4\u05E8 \u05D4\u05D1\u05D5\u05D8 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), 13, Ui.MUTED, true));
+        final EditText num = new EditText(a);
+        num.setSingleLine(true);
+        num.setInputType(android.text.InputType.TYPE_CLASS_PHONE);
+        num.setText(botNumber(a));
+        box.addView(num);
         box.addView(Ui.text(a, T.t("\u05DE\u05D0\u05D9\u05D6\u05D4 \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC\u05E2\u05E0\u05D5\u05EA"), 13, Ui.MUTED, true));
         final RadioGroup app = new RadioGroup(a);
         RadioButton b1 = new RadioButton(a); b1.setText(T.t("WhatsApp Business \u05D1\u05DC\u05D1\u05D3")); b1.setId(1);
@@ -266,6 +299,7 @@ final class WaBot {
                 .setPositiveButton(T.t("\u05E9\u05DE\u05D5\u05E8"), (d, w) -> {
                     sp(a).edit().putBoolean("bot_on", onBox.isChecked()).putString("bot_app", app.getCheckedRadioButtonId() == 2 ? "both" : "w4b")
                             .putString("bot_who", who.getCheckedRadioButtonId() == 4 ? "all" : "clients").putString("bot_owner", ow.getText().toString().trim())
+                            .putBoolean("bot_redirect", mode.getCheckedRadioButtonId() == 5).putString("bot_number", num.getText().toString().trim())
                             .remove("bot_err").apply();
                     if (onBox.isChecked() && !listening(a))
                         new AlertDialog.Builder(a).setMessage(T.t("\u05DB\u05D3\u05D9 \u05E9\u05D4\u05D1\u05D5\u05D8 \u05D9\u05E8\u05D0\u05D4 \u05D0\u05EA \u05D4\u05D4\u05D5\u05D3\u05E2\u05D5\u05EA \u2013 \u05D4\u05E4\u05E2\u05DC \u05D0\u05EA \"\u05D6\u05D9\u05D4\u05D5\u05D9 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4\" (\u05D2\u05D9\u05E9\u05D4 \u05DC\u05D4\u05EA\u05E8\u05D0\u05D5\u05EA \u05DC-On IT)."))
