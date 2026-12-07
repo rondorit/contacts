@@ -77,7 +77,7 @@ final class WaBot {
             if (last.getCharSequence("sender") != null && last.getCharSequence("sender").length() > 0) sender = last.getCharSequence("sender").toString();
         }
         text = text.trim();
-        if (sender.isEmpty() || text.isEmpty() || replyAction(n) == null) { why = "\u05D0\u05D9\u05DF \u05DB\u05E4\u05EA\u05D5\u05E8 "\u05D4\u05E9\u05D1" \u05D1\u05D4\u05EA\u05E8\u05D0\u05D4"; return null; }
+        if (sender.isEmpty() || text.isEmpty() || replyAction(n) == null) { why = "\u05D0\u05D9\u05DF \u05DB\u05E4\u05EA\u05D5\u05E8 \"\u05D4\u05E9\u05D1\" \u05D1\u05D4\u05EA\u05E8\u05D0\u05D4"; return null; }
         if (sp(c).getString("bot_mine", "").contains("\u0001" + text.hashCode() + "\u0001")) return T.t("\u05D1\u05D5\u05D8: \u05D4\u05D5\u05D3\u05E2\u05D4 \u05E9\u05DC\u05D9");
 
         // who: a client from the list (or anyone, by the setting)
