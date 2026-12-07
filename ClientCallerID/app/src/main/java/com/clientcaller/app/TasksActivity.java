@@ -537,11 +537,23 @@ public class TasksActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(Ui.dp(this, 8), Ui.dp(this, 4), Ui.dp(this, 8), Ui.dp(this, 4));
         box.setBackgroundColor(0x14FFFFFF);
-        for (int i = lines.size() - 1; i >= 0; i--) {
-            TextView v = Ui.text(this, lines.get(i), 13, Ui.TEXT, false);
-            v.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 4));
-            box.addView(v);
-        }
+        final java.util.List<String> shown = new java.util.ArrayList<>();
+        for (int i = lines.size() - 1; i >= 0; i--) shown.add(lines.get(i));   // newest first
+        final NoteSum.State st = new NoteSum.State();
+        final LinearLayout entries = new LinearLayout(this);
+        entries.setOrientation(LinearLayout.VERTICAL);
+        box.addView(entries);
+        final String ctx = "\u05DE\u05E9\u05D9\u05DE\u05D4: " + t.title + (t.client == null || t.client.isEmpty() ? "" : " \u00B7 " + t.client);
+        final Runnable[] draw = new Runnable[1];
+        draw[0] = () -> {
+            entries.removeAllViews();
+            NoteSum.render(this, entries, "k" + t.id, ctx, shown, true, st, (into, i) -> {
+                TextView v = Ui.text(this, shown.get(i), 13, Ui.TEXT, false);
+                v.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 4));
+                into.addView(v);
+            }, () -> draw[0].run());
+        };
+        draw[0].run();
         for (final org.json.JSONObject r : lists) {
             org.json.JSONArray its = r.optJSONArray("items");
             int dn = 0;
@@ -581,6 +593,8 @@ public class TasksActivity extends Activity {
         notes.setHint("\uD83D\uDCDD " + T.t("\u05E4\u05E8\u05D8\u05D9\u05DD (\u05DC\u05D0 \u05D7\u05D5\u05D1\u05D4)"));
         notes.setText(t.notes);
         notes.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        notes.setMaxLines(6);   // a long log scrolls inside the field; the history below is summarised and folded
+        notes.setVerticalScrollBarEnabled(true);
         lay.addView(notes);
         if (t.id > 0) history(lay, t);
 

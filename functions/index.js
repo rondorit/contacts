@@ -588,6 +588,37 @@ Transcript:
 }
 
 // A quote's own texts (title, notes, client, issuer, line names) in the client's language: d.q = {"to":"ru","texts":[...]}.
+// The history of a ticket / task / card -> a short summary of what matters + which entries are important (the rest is folded).
+// d.text = what the card is (title, client, status), d.cands = JSON array of the entries ("dd/MM HH:mm  text"), oldest first.
+async function aiNoteSum(ref, d, key) {
+  let es = [];
+  try { es = JSON.parse(String(d.cands || "[]")); } catch (e) { es = []; }
+  es = (Array.isArray(es) ? es : []).slice(-80).map((x) => String(x == null ? "" : x).slice(0, 700));
+  if (!es.length) return ref.update({ status: "error", error: "no_text", doneAt: Date.now() });
+  const prompt = `You summarize the history of a card in a field-service / IT management app (a service ticket, a task or a client card).
+Card: ${String(d.text || "").slice(0, 600)}
+Entries, oldest first, numbered from 0:
+${es.map((x, i) => `[${i}] ${x}`).join("\n")}
+
+Write in Hebrew, short and concrete, for a technician who opens the card now:
+- "sum": 2-5 short lines: what the problem / subject is, what has been done, the current state, and what is still open (and who it waits for). Include specific facts that matter (equipment, model, prices, dates, promises to the client, decisions). No passwords or secrets even if they appear. No generic phrases.
+- "imp": the numbers of up to 4 entries a technician must still see in full (a decision, a promise, a price, an important technical detail, the latest answer from the client or supplier). Not routine or automatic entries.
+Return only JSON inside <json></json>: {"sum": ["...", "..."], "imp": [3, 7]}`;
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: AI_MODEL, max_tokens: 1200, messages: [{ role: "user", content: prompt }] })
+  });
+  const j = await r.json();
+  const cost = costOf(j);
+  if (!r.ok) return ref.update({ status: "error", error: "api_" + r.status, doneAt: Date.now(), ...cost });
+  const out = readJson((j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("")) || {};
+  const sum = (Array.isArray(out.sum) ? out.sum : [out.sum]).filter(Boolean).map((x) => String(x).slice(0, 400)).slice(0, 6);
+  if (!sum.length) return ref.update({ status: "error", error: "not_read", doneAt: Date.now(), ...cost });
+  const imp = (Array.isArray(out.imp) ? out.imp : []).map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n < es.length).slice(0, 4);
+  return ref.update({ status: "done", sumJson: JSON.stringify({ sum, imp }), doneAt: Date.now(), ...cost });
+}
+
 async function aiTranslate(ref, d, key) {
   let req = {};
   try { req = JSON.parse(String(d.q || "{}")); } catch (e) { req = {}; }
@@ -1125,6 +1156,9 @@ async function aiRequest(e) {
   }
   if (d.kind === "recipe") {
     try { return await aiRecipe(ref, d, key); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
+  }
+  if (d.kind === "notesum") {
+    try { return await aiNoteSum(ref, d, key); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
   }
   if (d.kind === "ticket") {
     try { return await aiTicket(ref, d, key); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }

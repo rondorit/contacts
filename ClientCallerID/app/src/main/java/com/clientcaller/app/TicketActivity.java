@@ -1072,41 +1072,48 @@ public class TicketActivity extends Activity {
     }
 
     /** Notes history; tap a note to delete it. */
+    private final NoteSum.State histState = new NoteSum.State();
+
     private void showHistory() {
         history.removeAllViews();
         java.util.List<TicketDb.Note> notes = t.id > 0 ? db.notes(t.id) : new java.util.ArrayList<>();
         // Linked tasks / meetings / reminders / files show in the history too, by their time (tap = open).
         java.util.List<Related.Item> rel = Related.forTicket(this, t);
+        final java.util.List<Object> merged = new java.util.ArrayList<>();
         if (!rel.isEmpty()) {
-            TextView head = Theme.body(this, "\uD83D\uDD17 " + T.t("\u05DE\u05E7\u05D5\u05E9\u05E8 \u05DC\u05E7\u05E8\u05D9\u05D0\u05D4: ") + rel.size(), Theme.TEXT_SECONDARY);
-            history.addView(head);
+            history.addView(Theme.body(this, "\uD83D\uDD17 " + T.t("\u05DE\u05E7\u05D5\u05E9\u05E8 \u05DC\u05E7\u05E8\u05D9\u05D0\u05D4: ") + rel.size(), Theme.TEXT_SECONDARY));
             java.util.Collections.reverse(rel);
             int ni = 0;
-            java.util.List<Object> merged = new java.util.ArrayList<>();
             for (Related.Item it : rel) {
                 while (ni < notes.size() && notes.get(ni).time <= it.at) merged.add(notes.get(ni++));
                 merged.add(it);
             }
             while (ni < notes.size()) merged.add(notes.get(ni++));
-            for (Object o : merged) {
-                if (o instanceof Related.Item) {
-                    history.addView(Related.row(this, (Related.Item) o));
-                    android.view.View line = new android.view.View(this);
-                    line.setBackgroundColor(Theme.HAIRLINE);
-                    history.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1) / 2 + 1)));
-                } else noteRow((TicketDb.Note) o);
-            }
+        } else merged.addAll(notes);
+        if (merged.isEmpty()) {
+            history.addView(Theme.body(this, T.t("\u05D0\u05D9\u05DF \u05D4\u05E2\u05E8\u05D5\u05EA \u05E2\u05D3\u05D9\u05D9\u05DF."), Theme.TEXT_SECONDARY));
             return;
         }
-        if (notes.isEmpty()) {
-            TextView none = Theme.body(this, T.t("\u05D0\u05D9\u05DF \u05D4\u05E2\u05E8\u05D5\u05EA \u05E2\u05D3\u05D9\u05D9\u05DF."), Theme.TEXT_SECONDARY);
-            history.addView(none);
-            return;
+        java.util.List<String> texts = new java.util.ArrayList<>();
+        for (Object o : merged) {
+            if (o instanceof Related.Item) { Related.Item it = (Related.Item) o; texts.add(TicketDb.fmt(it.at) + "  " + it.icon + " " + it.text + (it.sub.isEmpty() ? "" : " \u00B7 " + it.sub)); }
+            else { TicketDb.Note n = (TicketDb.Note) o; texts.add(TicketDb.fmt(n.time) + "  " + n.text); }
         }
-        for (final TicketDb.Note n : notes) noteRow(n);
+        String ctx = T.t("\u05E7\u05E8\u05D9\u05D0\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA: ") + t.title + " \u00B7 " + T.t("\u05DC\u05E7\u05D5\u05D7: ") + t.clientName + " \u00B7 " + T.t("\u05E1\u05D8\u05D8\u05D5\u05E1: ") + t.status
+                + (t.provider.isEmpty() ? "" : " \u00B7 " + T.t("\u05E0\u05D5\u05EA\u05DF \u05E9\u05D9\u05E8\u05D5\u05EA: ") + t.provider)
+                + (t.description.isEmpty() ? "" : " \u00B7 " + (t.description.length() > 300 ? t.description.substring(0, 300) : t.description));
+        NoteSum.render(this, history, "t" + t.id, ctx, texts, false, histState, (into, i) -> {
+            Object o = merged.get(i);
+            if (o instanceof Related.Item) {
+                into.addView(Related.row(this, (Related.Item) o));
+                android.view.View line = new android.view.View(this);
+                line.setBackgroundColor(Theme.HAIRLINE);
+                into.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1) / 2 + 1)));
+            } else noteRow(into, (TicketDb.Note) o);
+        }, this::showHistory);
     }
 
-    private void noteRow(final TicketDb.Note n) {
+    private void noteRow(LinearLayout into, final TicketDb.Note n) {
         {
             TextView tv = new TextView(this);
             tv.setText(TicketDb.fmt(n.time) + "\n" + n.text);
@@ -1124,10 +1131,10 @@ public class TicketActivity extends Activity {
                     }))
                     .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null)
                     .show());
-            history.addView(tv);
+            into.addView(tv);
             android.view.View line = new android.view.View(this);
             line.setBackgroundColor(Theme.HAIRLINE);
-            history.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1) / 2 + 1)));
+            into.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1) / 2 + 1)));
         }
     }
 
