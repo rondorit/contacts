@@ -147,7 +147,10 @@ final class CarVoiceNote extends Screen {
     }
 
     /** Through the same server step as meeting recordings (Gemini), as a short note. */
-    private static String transcribe(Context c, byte[] wav) throws Exception {
+    private static String transcribe(Context c, byte[] wav) throws Exception { return transcribe(c, wav, "audio/wav"); }
+
+    /** An audio file -> Hebrew text (the server's "transcribe" request, the short-note prompt). */
+    static String transcribe(Context c, byte[] wav, String mime) throws Exception {
         String uid = Cloud.user().getUid();
         String b64 = Base64.encodeToString(wav, Base64.NO_WRAP);
         int n = (b64.length() + PART - 1) / PART;
@@ -163,7 +166,7 @@ final class CarVoiceNote extends Screen {
         Map<String, Object> q = new HashMap<>();
         q.put("text", "transcribe");
         q.put("q", new JSONObject().put("note", 1).toString());
-        q.put("kind", "transcribe"); q.put("mime", "audio/wav"); q.put("parts", n);
+        q.put("kind", "transcribe"); q.put("mime", mime); q.put("parts", n);
         q.put("lang", "he"); q.put("by", uid); q.put("at", System.currentTimeMillis());
         Tasks.await(ref.set(q), 2, TimeUnit.MINUTES);
         long t0 = System.currentTimeMillis();

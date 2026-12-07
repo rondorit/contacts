@@ -639,6 +639,7 @@ public class MainActivity extends Activity {
         perms.add(Ui.tile(this, "\uD83D\uDCCD", T.t("\u05D1\u05D3\u05D9\u05E7\u05EA \u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA \u05DE\u05D9\u05E7\u05D5\u05DD"), "", 0, v -> Geo.diagnose(this)));
         perms.add(Ui.tile(this, "\uD83D\uDCE7", T.t("\u05D7\u05D9\u05D1\u05D5\u05E8 Outlook"), OutlookMail.summary(this), 0, v -> OutlookMail.manage(this, () -> recreate())));
         perms.add(Ui.tile(this, "\uD83E\uDD16", T.t("\u05D1\u05D5\u05D8 \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), WaBot.summary(this), 0, v -> WaBot.settings(this, () -> recreate())));
+        perms.add(Ui.tile(this, "\uD83D\uDCC2", T.t("\u05EA\u05DE\u05D5\u05E0\u05D5\u05EA \u05D5\u05D4\u05E7\u05DC\u05D8\u05D5\u05EA \u05DE\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), WaMedia.summary(this), WaMedia.granted(this) ? 0 : Ui.MUTED, v -> WaMedia.settings(this, this::refresh)));
         perms.add(Ui.tile(this, "\uD83C\uDFE0", T.t("\u05DE\u05E1\u05DA \u05E4\u05EA\u05D9\u05D7\u05D4"), CallLogger.prefs(this).getBoolean("hub_home", true) ? T.t("\u05D4\u05DE\u05E1\u05DA \u05D4\u05DE\u05E8\u05D5\u05DB\u05D6") : T.t("\u05D4\u05DE\u05E1\u05DA \u05D4\u05E8\u05D2\u05D9\u05DC"), 0, v -> {
             boolean on = !CallLogger.prefs(this).getBoolean("hub_home", true);
             CallLogger.prefs(this).edit().putBoolean("hub_home", on).apply();
@@ -821,6 +822,7 @@ public class MainActivity extends Activity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (Daily.onResult(this, requestCode, resultCode, data)) { refresh(); return; }
+        if (WaMedia.onResult(this, requestCode, resultCode, data)) { refresh(); return; }
         if (requestCode == REQ_FILE && resultCode == RESULT_OK && data != null && data.getData() != null) {
             final Uri uri = data.getData();
             Toast.makeText(this, T.t("\u05E7\u05D5\u05E8\u05D0 \u05D0\u05EA \u05D4\u05E7\u05D5\u05D1\u05E5\u2026"), Toast.LENGTH_SHORT).show();

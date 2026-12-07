@@ -59,6 +59,7 @@ final class WaTicketLog {
                 seen.add(h);
                 changed = true;
                 boolean mine = m.getCharSequence("sender") == null && m.getParcelable("sender_person") == null;
+                if (!mine && WaMedia.kind(text) != null) WaMedia.onMedia(c, hit.id, WaMedia.kind(text), time, hit.clientName.isEmpty() ? name : hit.clientName);
                 TicketDb.get(c).addNote(hit.id, "\uD83D\uDCAC " + (mine ? T.t("\u05E2\u05E0\u05D9\u05EA \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4:") : (hit.clientName.isEmpty() ? name : hit.clientName) + " " + T.t("\u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4:")) + " " + text);
             }
             if (changed) {
