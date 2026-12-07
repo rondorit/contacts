@@ -928,7 +928,7 @@ function openTicket(id) {
   const drawNotes = () => {
     const ns = noteDocs;   // newest first
     if (!ns.length) { $("notes").innerHTML = '<div class="sub">אין הערות</div>'; return; }
-    if (ns.length <= 5) { $("notes").innerHTML = ns.map(one).join(""); return; }
+    if (ns.length <= 3) { $("notes").innerHTML = ns.map(one).join(""); return; }
     // a long history: the AI summary, the 3 newest and the important notes; the rest folded
     const chrono = ns.slice().reverse().map(n => fmt(n.time) + "  " + (n.byName ? n.byName + ": " : "") + String(n.text || "").slice(0, 700));
     const key = "nsum_t" + id, h = chrono.length + ":" + chrono.join("\u0001").length + ":" + chrono[chrono.length - 1].length;
@@ -946,11 +946,10 @@ function openTicket(id) {
         drawNotes();
       });
     }
-    const n = ns.length, show = ns.map((x, i) => noteOpen || i < 3 || imp.has(n - 1 - i));
-    const hidden = ns.filter((x, i) => !(i < 3 || imp.has(n - 1 - i))).length;
+    const n = ns.length;   // folded: only the summary; the arrow opens the whole history
     $("notes").innerHTML = `<div class="note" id="nsum" style="cursor:pointer;border-color:#3ddc97"><div class="t">🤖 סיכום AI · ${n} הערות${c ? (fresh ? "" : " · מתעדכן…") : ""}</div>${c ? c.sum.map(x => "• " + esc(x)).join("<br>") : "מסכם את ההיסטוריה…"}</div>`
-      + ns.filter((x, i) => show[i]).map(one).join("")
-      + (hidden ? `<div class="sub" id="nfold" style="cursor:pointer;color:#3ddc97;padding:8px 0">${noteOpen ? "▴ קפל את ההיסטוריה" : "▾ עוד " + hidden + " הערות מוקדמות – הצג הכל"}</div>` : "");
+      + `<div class="sub" id="nfold" style="cursor:pointer;color:#3ddc97;padding:8px 0;font-weight:700">${noteOpen ? "▴ קפל – רק הסיכום" : "▾ הצג את כל ההיסטוריה (" + n + ")"}</div>`
+      + (noteOpen ? ns.map(one).join("") : "");
     if ($("nfold")) $("nfold").onclick = () => { noteOpen = !noteOpen; drawNotes(); };
     $("nsum").onclick = () => { localStorage.removeItem(key); drawNotes(); };
   };

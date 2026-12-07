@@ -22,7 +22,7 @@ final class NoteSum {
     private NoteSum() { }
 
     /** Entries above this are folded. */
-    static final int FOLD = 5;
+    static final int FOLD = 3;
     /** How many of the newest entries always stay open. */
     static final int KEEP = 3;
 
@@ -78,20 +78,12 @@ final class NoteSum {
         final java.util.List<String> chrono = new java.util.ArrayList<>(texts);
         if (newestFirst) java.util.Collections.reverse(chrono);
         card(a, into, key, ctx, chrono, redraw);
-        Sum s = cached(a, key, chrono);
-        boolean[] show = new boolean[n];
-        int hidden = 0;
-        for (int i = 0; i < n; i++) {
-            int c = newestFirst ? n - 1 - i : i;   // its place in the chronological list
-            show[i] = st.open || visible(s, c, n);
-            if (!visible(s, c, n)) hidden++;
-        }
-        TextView fold = Ui.text(a, st.open ? "\u25B4 " + T.t("\u05E7\u05E4\u05DC \u05D0\u05EA \u05D4\u05D4\u05D9\u05E1\u05D8\u05D5\u05E8\u05D9\u05D4") : "\u25BE " + T.t("\u05E2\u05D5\u05D3 ") + hidden + T.t(" \u05E8\u05E9\u05D5\u05DE\u05D5\u05EA \u05DE\u05D5\u05E7\u05D3\u05DE\u05D5\u05EA \u2013 \u05D4\u05E6\u05D2 \u05D4\u05DB\u05DC"), 14, Theme.MINT, true);
+        // folded: only the summary; the arrow opens the whole history
+        TextView fold = Ui.text(a, st.open ? "\u25B4 " + T.t("\u05E7\u05E4\u05DC \u2013 \u05E8\u05E7 \u05D4\u05E1\u05D9\u05DB\u05D5\u05DD") : "\u25BE " + T.t("\u05D4\u05E6\u05D2 \u05D0\u05EA \u05DB\u05DC \u05D4\u05D4\u05D9\u05E1\u05D8\u05D5\u05E8\u05D9\u05D4") + " (" + n + ")", 14, Theme.MINT, true);
         fold.setPadding(0, Ui.dp(a, 6), 0, Ui.dp(a, 6));
         fold.setOnClickListener(x -> { st.open = !st.open; redraw.run(); });
-        if (hidden > 0 && !newestFirst) into.addView(fold);
-        for (int i = 0; i < n; i++) if (show[i]) row.add(into, i);
-        if (hidden > 0 && newestFirst) into.addView(fold);
+        into.addView(fold);
+        if (st.open) for (int i = 0; i < n; i++) row.add(into, i);
     }
 
     static boolean expanded(String key) { return open.contains(key); }
