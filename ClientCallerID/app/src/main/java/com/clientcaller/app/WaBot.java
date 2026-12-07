@@ -179,6 +179,7 @@ final class WaBot {
             if (g.provider != null) t.provider = g.provider;
         } catch (Exception ignored) { }
         long id = TicketDb.get(c).save(t);
+        TplSuggest.check(c, id, true, null);
         notifyMe(c, "\uD83E\uDD16 " + T.t("\u05D4\u05D1\u05D5\u05D8 \u05E4\u05EA\u05D7 \u05E7\u05E8\u05D9\u05D0\u05D4 #") + id + " \u2013 " + name, text, id, row, name, phone);
         return id;
     }

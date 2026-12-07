@@ -683,6 +683,7 @@ final class Sync {
             if (isNew) {
                 map("t", t.id, doc);
                 db.addNote(t.id, T.t("\u2601\uFE0F \u05D4\u05EA\u05E7\u05D1\u05DC\u05D4 \u05DE\u05D4\u05E2\u05E0\u05DF"));
+                if ("whatsapp".equals(str(d, "source")) && admin()) { final long nt = t.id; TplSuggest.check(app, nt, true, null); }
             } else if (!prevStatus.equals(t.status)) {
                 db.addNote(t.id, T.t("\u2601\uFE0F \u05E1\u05D8\u05D8\u05D5\u05E1: ") + He.status(prevStatus) + " \u2190 " + He.status(t.status));
             }

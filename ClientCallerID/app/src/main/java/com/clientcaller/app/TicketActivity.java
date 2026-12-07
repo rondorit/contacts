@@ -237,6 +237,16 @@ public class TicketActivity extends Activity {
         eOutsource = field(box, T.t("\u05E4\u05E8\u05D8\u05D9\u05DD \u05DC\u05DE\u05D9\u05E7\u05D5\u05E8 \u05D7\u05D5\u05E5 (\u05DE\u05E1\u05E4\u05E8 \u05E7\u05E8\u05D9\u05D0\u05D4 \u05D0\u05E6\u05DC\u05DD, \u05D0\u05D9\u05E9 \u05E7\u05E9\u05E8)"), t.outsource,
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         LinearLayout sendRow = row(box);
+        if (Sync.on() && t.id > 0) rowButton(row(box), "\uD83D\uDCDD " + T.t("\u05D4\u05DB\u05DF \u05D1\u05E7\u05E9\u05D4 \u05DC\u05E0\u05D5\u05EA\u05DF \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA (AI \u05DC\u05E4\u05D9 \u05D4\u05EA\u05D1\u05E0\u05D9\u05EA)"), v -> {
+            readForm();
+            if (!persist()) return;
+            if (TplSuggest.get(this, t.id) != null) { approveSuggestion(); return; }
+            toast(T.t("\u05D4-AI \u05DE\u05D7\u05E4\u05E9 \u05EA\u05D1\u05E0\u05D9\u05EA \u05DE\u05EA\u05D0\u05D9\u05DE\u05D4\u2026"));
+            TplSuggest.check(this, t.id, false, ok -> runOnUiThread(() -> {
+                if (isFinishing()) return;
+                if (ok) { showHistory(); approveSuggestion(); } else toast(T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4 \u05EA\u05D1\u05E0\u05D9\u05EA \u05E9\u05DE\u05EA\u05D0\u05D9\u05DE\u05D4 \u05DC\u05D1\u05E7\u05E9\u05D4"));
+            }));
+        });
         rowButton(sendRow, "\uD83D\uDCAC " + T.t("\u05E9\u05DC\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), v -> sendToProvider(true));
         rowButton(sendRow, "\u2709\uFE0F " + T.t("\u05E9\u05DC\u05D7 \u05D1\u05DE\u05D9\u05D9\u05DC"), v -> sendToProvider(false));
         LinearLayout askProvRow = row(box);
@@ -962,6 +972,10 @@ public class TicketActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (getIntent().getBooleanExtra(TplSuggest.EXTRA, false) && t != null && t.id > 0 && TplSuggest.get(this, t.id) != null) {
+            getIntent().removeExtra(TplSuggest.EXTRA);
+            approveSuggestion();
+        }
         if (t != null && t.id > 0) Sync.refreshNotes(t.id, () -> { if (isFinishing() || history == null) return; showHistory(); showPhotos(); });
         if (sProvider != null) {
             int pi = sProvider.getSelectedItemPosition();
@@ -2238,6 +2252,67 @@ public class TicketActivity extends Activity {
                     }).addOnFailureListener(x -> toast(T.t("\u05DC\u05D0 \u05E0\u05E9\u05DC\u05D7: ") + x.getMessage()));
                 })
                 .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
+    }
+
+    // ------------------------------------------------------------------ a request prepared by the AI from a template
+
+    /** Shows the prepared request (editable), the provider, and sends it by WhatsApp / e-mail after approval. */
+    private void approveSuggestion() {
+        final org.json.JSONObject r = TplSuggest.get(this, t.id);
+        if (r == null) return;
+        readForm();
+        final java.util.List<TicketDb.Provider> ps = db.providers();
+        LinearLayout f = new LinearLayout(this);
+        f.setOrientation(LinearLayout.VERTICAL);
+        f.setPadding(dp(18), dp(6), dp(18), 0);
+        if (!r.optString("why").isEmpty()) f.addView(Ui.text(this, "\uD83D\uDCA1 " + r.optString("why"), 13, Ui.MUTED, false));
+        String miss = TplSuggest.missing(r);
+        if (!miss.isEmpty()) f.addView(Ui.text(this, "\u26A0\uFE0F " + miss, 13, Theme.WARNING, false));
+        f.addView(Ui.text(this, T.t("\u05E0\u05D5\u05EA\u05DF \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA"), 13, Ui.MUTED, true));
+        final Spinner sp = new Spinner(this);
+        String[] names = new String[ps.size()];
+        int sel = 0;
+        String want = t.provider.isEmpty() ? r.optString("provider") : t.provider;
+        for (int i = 0; i < ps.size(); i++) { names[i] = ps.get(i).name; if (ps.get(i).name.equals(want)) sel = i; }
+        sp.setAdapter(new android.widget.ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, names));
+        if (names.length > 0) sp.setSelection(sel);
+        f.addView(sp);
+        final EditText subj = new EditText(this);
+        subj.setText(Templates.fill(this, t, r.optString("subject")));
+        f.addView(subj);
+        final EditText ed = new EditText(this);
+        ed.setText(Templates.fill(this, t, r.optString("body")));
+        ed.setMinLines(6);
+        ed.setGravity(android.view.Gravity.TOP | android.view.Gravity.START);
+        f.addView(ed, new LinearLayout.LayoutParams(-1, -2));
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        sv.addView(f);
+        final AlertDialog dlg = new AlertDialog.Builder(this).setTitle("\uD83D\uDCDD " + r.optString("name")).setView(sv)
+                .setPositiveButton("\uD83D\uDCAC " + T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), null)
+                .setNeutralButton("\u2709\uFE0F " + T.t("\u05DE\u05D9\u05D9\u05DC"), null)
+                .setNegativeButton(T.t("\u05DC\u05D0 \u05E2\u05DB\u05E9\u05D9\u05D5"), null).create();
+        dlg.setOnShowListener(x -> {
+            for (final boolean wa : new boolean[]{true, false}) {
+                dlg.getButton(wa ? AlertDialog.BUTTON_POSITIVE : AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
+                    if (ps.isEmpty()) { toast(T.t("\u05D0\u05D9\u05DF \u05E0\u05D5\u05EA\u05E0\u05D9 \u05E9\u05D9\u05E8\u05D5\u05EA \u2013 \u05D4\u05D5\u05E1\u05E3 \u05D1'\u05E0\u05D9\u05D4\u05D5\u05DC'")); return; }
+                    TicketDb.Provider p = ps.get(sp.getSelectedItemPosition());
+                    if (wa && p.phone.trim().isEmpty()) { toast(T.t("\u05D0\u05D9\u05DF \u05D8\u05DC\u05E4\u05D5\u05DF \u05DC\u05E0\u05D5\u05EA\u05DF \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA \u2013 \u05D4\u05D5\u05E1\u05E3 \u05D1'\u05E0\u05D9\u05D4\u05D5\u05DC' \u05D0\u05D5 \u05E9\u05DC\u05D7 \u05D1\u05DE\u05D9\u05D9\u05DC")); return; }
+                    if (!wa && p.email.trim().isEmpty()) { toast(T.t("\u05D0\u05D9\u05DF \u05DE\u05D9\u05D9\u05DC \u05DC\u05E0\u05D5\u05EA\u05DF \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA \u2013 \u05D4\u05D5\u05E1\u05E3 \u05D1'\u05E0\u05D9\u05D4\u05D5\u05DC' \u05D0\u05D5 \u05E9\u05DC\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4")); return; }
+                    t.provider = p.name;
+                    loadProviders(p.name);   // the form's provider too (doSend reads the form)
+                    Templates.Tpl tpl = new Templates.Tpl();
+                    tpl.name = r.optString("name");
+                    tpl.subject = subj.getText().toString();
+                    tpl.body = ed.getText().toString();
+                    dlg.dismiss();
+                    TplSuggest.clear(this, t.id);
+                    final String phone = p.phone.trim(), email = p.email.trim();
+                    askProviderFollowup(() -> doSend(wa, phone, email, tpl));
+                });
+            }
+            dlg.getButton(AlertDialog.BUTTON_NEGATIVE).setOnLongClickListener(v -> { TplSuggest.clear(this, t.id); dlg.dismiss(); toast(T.t("\u05D4\u05D4\u05E6\u05E2\u05D4 \u05E0\u05DE\u05D7\u05E7\u05D4")); return true; });
+        });
+        dlg.show();
     }
 
     private void toast(String s) {

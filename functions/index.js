@@ -588,6 +588,48 @@ Transcript:
 }
 
 // A quote's own texts (title, notes, client, issuer, line names) in the client's language: d.q = {"to":"ru","texts":[...]}.
+// A client's request (a ticket from the WhatsApp bot) -> the matching message template for the outsourcing provider, prepared.
+// d.text = title + description, d.cands = JSON [{n, s, b}] the user's templates, d.items = JSON [provider names].
+async function aiTplPick(ref, d, key) {
+  let tpls = [], provs = [];
+  try { tpls = JSON.parse(String(d.cands || "[]")); } catch (e) { tpls = []; }
+  try { provs = JSON.parse(String(d.items || "[]")); } catch (e) { provs = []; }
+  tpls = (Array.isArray(tpls) ? tpls : []).filter((x) => x && x.n).slice(0, 40);
+  if (!tpls.length) return ref.update({ status: "done", tplJson: "{}", doneAt: Date.now() });
+  const prompt = `An IT / communications manager handles requests from residents (clients). Some requests are forwarded to an outsourcing provider (TV / internet / phone company) with a fixed message template.
+The client's request (Hebrew):
+"""${String(d.text || "").slice(0, 1000)}"""
+
+The manager's templates (n = name, s = subject, b = body):
+${JSON.stringify(tpls)}
+
+Providers: ${JSON.stringify(provs.slice(0, 40))}
+
+Decide whether ONE template clearly fits this request (for example "add a streamer" / "replace the decoder with a streamer" -> the streamer template). If none clearly fits, answer {"name": ""}.
+If one fits, return it prepared:
+- "body": the template's body, with blanks ("___", "______", "0002-" lines, [optional parts in brackets]) filled ONLY with facts stated in the request (for example the number of streamers); a blank you cannot fill stays as it is; remove a bracketed optional part that clearly does not apply. Keep every {field} placeholder exactly as written (they are filled later from the client's card). Do not invent numbers.
+- "subject": the template's subject, same rules.
+- "provider": the provider (exactly as in the list) the request should go to, or "" if unsure.
+- "why": one short Hebrew sentence – why this template.
+- "missing": a short Hebrew list of details still missing for the request (for example "מספר הכרטיס בממיר הקיים"), or [].
+Return only JSON inside <json></json>: {"name": "...", "subject": "...", "body": "...", "provider": "...", "why": "...", "missing": []}`;
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: AI_MODEL, max_tokens: 3000, messages: [{ role: "user", content: prompt }] })
+  });
+  const j = await r.json();
+  const cost = costOf(j);
+  if (!r.ok) return ref.update({ status: "error", error: "api_" + r.status, doneAt: Date.now(), ...cost });
+  const out = readJson((j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("")) || {};
+  const t = tpls.find((x) => x.n === out.name);
+  if (!t) return ref.update({ status: "done", tplJson: "{}", doneAt: Date.now(), ...cost });
+  const res = { name: t.n, subject: String(out.subject || t.s || "").slice(0, 300), body: String(out.body || t.b || "").slice(0, 6000),
+    provider: provs.includes(out.provider) ? out.provider : "", why: String(out.why || "").slice(0, 300),
+    missing: (Array.isArray(out.missing) ? out.missing : []).map((x) => String(x).slice(0, 120)).slice(0, 8) };
+  return ref.update({ status: "done", tplJson: JSON.stringify(res), doneAt: Date.now(), ...cost });
+}
+
 // The history of a ticket / task / card -> a short summary of what matters + which entries are important (the rest is folded).
 // d.text = what the card is (title, client, status), d.cands = JSON array of the entries ("dd/MM HH:mm  text"), oldest first.
 async function aiNoteSum(ref, d, key) {
@@ -1156,6 +1198,9 @@ async function aiRequest(e) {
   }
   if (d.kind === "recipe") {
     try { return await aiRecipe(ref, d, key); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
+  }
+  if (d.kind === "tplpick") {
+    try { return await aiTplPick(ref, d, key); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
   }
   if (d.kind === "notesum") {
     try { return await aiNoteSum(ref, d, key); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
