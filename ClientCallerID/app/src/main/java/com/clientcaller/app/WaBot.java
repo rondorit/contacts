@@ -101,10 +101,13 @@ final class WaBot {
             notifyMe(c, "\uD83D\uDE4B " + name + " " + T.t("\u05D1\u05D9\u05E7\u05E9 \u05DC\u05D3\u05D1\u05E8 \u05D0\u05D9\u05EA\u05DA (\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4)"), text, 0, row, name, phone);
             return T.t("\u05D1\u05D5\u05D8: \u05D4\u05D5\u05E2\u05D1\u05E8 \u05DC\u05D0\u05D3\u05DD \u2013 ") + name;
         }
-        // "redirect": the phone does not open tickets itself; it sends the client to the business bot's WhatsApp (once in 12 hours)
-        if (redirect(c)) {
+        String step0 = sp(c).getString(key + "_step", "");
+        boolean request = WaMessages.isFault(text) || text.split("\\s+").length >= 5 || isMedia(low) || isRequest(low)
+                || ("ask".equals(step0) && now - sp(c).getLong(key + "_at", 0) < ASK_FOR);
+        // "redirect": a greeting gets the link to the business bot's WhatsApp (once in 12 hours); a real request still opens a ticket here
+        if (redirect(c) && !request && !"done".equals(step0)) {
             if (now - sp(c).getLong(key + "_greet", 0) < GREET_GAP) return null;
-            sp(c).edit().putLong(key + "_greet", now).apply();
+            sp(c).edit().putLong(key + "_greet", now).putString(key + "_step", "ask").putLong(key + "_at", now).apply();
             reply(c, n, T.t("\u05E9\u05DC\u05D5\u05DD ") + first + "! \uD83E\uDD16 " + T.t("\u05DB\u05D0\u05DF \u05D4\u05E2\u05D5\u05D6\u05E8 \u05E9\u05DC ") + owner(c) + ".\n"
                     + T.t("\u05DC\u05E4\u05EA\u05D9\u05D7\u05EA \u05E7\u05E8\u05D9\u05D0\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA, \u05DE\u05E6\u05D1 \u05E7\u05E8\u05D9\u05D0\u05D4 \u05D5\u05DE\u05E2\u05E0\u05D4 \u05DE\u05D4\u05D9\u05E8 \u2013 \u05DB\u05EA\u05D1\u05D5 \u05DC\u05E0\u05D5 \u05D1\u05DE\u05E1\u05E4\u05E8 \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA (\u05D0\u05E4\u05E9\u05E8 \u05D2\u05DD \u05D4\u05D5\u05D3\u05E2\u05D4 \u05E7\u05D5\u05DC\u05D9\u05EA \u05D0\u05D5 \u05EA\u05DE\u05D5\u05E0\u05D4):") + "\n"
                     + "https://wa.me/" + botIntl(c) + "?text=" + android.net.Uri.encode(T.t("\u05E9\u05DC\u05D5\u05DD")) + "\n"
@@ -129,15 +132,15 @@ final class WaBot {
                 return T.t("\u05D1\u05D5\u05D8: \u05E0\u05D5\u05E1\u05E3 \u05DC\u05E7\u05E8\u05D9\u05D0\u05D4 #") + tid;
             }
         }
-        boolean detailed = WaMessages.isFault(text) || text.split("\\s+").length >= 5 || isMedia(low);
-        if ("ask".equals(step) && now - stepAt < ASK_FOR || detailed) {
+        if (request) {
             long tid = open(c, name, phone, text, row);
             sp(c).edit().putString(key + "_step", "done").putLong(key + "_at", now).putLong(key + "_tid", tid).putBoolean(key + "_added", false).apply();
             String link = null;
             try { link = Sync.on() ? Sync.portalLink(tid) : null; } catch (Exception ignored) { }
             reply(c, n, "\u2705 " + T.t("\u05E0\u05E4\u05EA\u05D7\u05D4 \u05E7\u05E8\u05D9\u05D0\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA #") + tid + ".\n" + owner(c) + T.t(" \u05D9\u05D7\u05D6\u05D5\u05E8 \u05D0\u05DC\u05D9\u05DA \u05D1\u05D4\u05E7\u05D3\u05DD.")
                     + (link == null ? "" : "\n" + T.t("\u05DE\u05E2\u05E7\u05D1 \u05D0\u05D7\u05E8\u05D9 \u05D4\u05E7\u05E8\u05D9\u05D0\u05D4: ") + link)
-                    + "\n" + T.t("\u05E8\u05D5\u05E6\u05D4 \u05DC\u05D4\u05D5\u05E1\u05D9\u05E3 \u05E4\u05E8\u05D8\u05D9\u05DD \u05D0\u05D5 \u05EA\u05DE\u05D5\u05E0\u05D4? \u05E4\u05E9\u05D5\u05D8 \u05E9\u05DC\u05D7 \u05DB\u05D0\u05DF."));
+                    + "\n" + T.t("\u05E8\u05D5\u05E6\u05D4 \u05DC\u05D4\u05D5\u05E1\u05D9\u05E3 \u05E4\u05E8\u05D8\u05D9\u05DD \u05D0\u05D5 \u05EA\u05DE\u05D5\u05E0\u05D4? \u05E4\u05E9\u05D5\u05D8 \u05E9\u05DC\u05D7 \u05DB\u05D0\u05DF.")
+                    + (redirect(c) ? "\n" + T.t("\u05D1\u05E4\u05E2\u05DD \u05D4\u05D1\u05D0\u05D4 \u05D0\u05E4\u05E9\u05E8 \u05DC\u05E4\u05E0\u05D5\u05EA \u05D9\u05E9\u05E8 \u05DC\u05D1\u05D5\u05D8 \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA: ") + "https://wa.me/" + botIntl(c) : ""));
             return T.t("\u05D1\u05D5\u05D8: \u05E0\u05E4\u05EA\u05D7\u05D4 \u05E7\u05E8\u05D9\u05D0\u05D4 #") + tid + " \u2013 " + name;
         }
         // a short first message ("\u05D4\u05D9\u05D9", "\u05E9\u05DC\u05D5\u05DD"): greet once and ask what happened
@@ -157,6 +160,12 @@ final class WaBot {
             return w;
         }
         return src.trim().isEmpty() ? T.t("\u05E9\u05DC\u05D5\u05DD") : src.trim().split("\\s+")[0];
+    }
+
+    /** "\u05D0\u05E4\u05E9\u05E8 \u05DC\u05D4\u05D5\u05E1\u05D9\u05E3 \u05E1\u05D8\u05E8\u05D9\u05DE\u05E8", "\u05E8\u05D5\u05E6\u05D4 \u05DE\u05E0\u05D5\u05D9 \u05D7\u05D3\u05E9": a request even when short (not just a greeting). */
+    private static boolean isRequest(String low) {
+        if (low.split("\\s+").length < 2) return false;
+        return low.matches(".*(\u05D0\u05E4\u05E9\u05E8|\u05E8\u05D5\u05E6\u05D4|\u05E6\u05E8\u05D9\u05DA|\u05E6\u05E8\u05D9\u05DB\u05D4|\u05D1\u05D1\u05E7\u05E9\u05D4|\u05DC\u05D4\u05D5\u05E1\u05D9\u05E3|\u05DC\u05D4\u05D7\u05DC\u05D9\u05E3|\u05DC\u05D1\u05D8\u05DC|\u05DC\u05E9\u05E0\u05D5\u05EA|\u05DC\u05D7\u05D1\u05E8|\u05DC\u05D4\u05EA\u05E7\u05D9\u05DF|\u05DC\u05D4\u05E2\u05D1\u05D9\u05E8|\u05DE\u05E0\u05D5\u05D9|\u05E1\u05D8\u05E8\u05D9\u05DE\u05E8|\u05DE\u05DE\u05D9\u05E8|\u05E8\u05D0\u05D5\u05D8\u05E8|\u05E0\u05EA\u05D1|\u05D0\u05D9\u05E0\u05D8\u05E8\u05E0\u05D8|\u05D8\u05DC\u05D5\u05D5\u05D9\u05D6\u05D9\u05D4|\u05D8\u05DC\u05D5\u05D9\u05D6\u05D9\u05D4|\u05E2\u05E8\u05D5\u05E5|\u05E2\u05E8\u05D5\u05E6\u05D9\u05DD|\u05DE\u05E1\u05DC\u05D5\u05DC|\u05D7\u05E9\u05D1\u05D5\u05E0\u05D9\u05EA|\u05DC\u05D0 \u05E2\u05D5\u05D1\u05D3|\u05DC\u05D0 \u05E2\u05D5\u05D1\u05D3\u05EA|\u05EA\u05E7\u05D5\u05DC|\u05E0\u05E4\u05DC|\u05D0\u05D9\u05DF \u05E7\u05DC\u05D9\u05D8\u05D4|\u05D0\u05D9\u05DF \u05D0\u05D9\u05E0\u05D8\u05E8\u05E0\u05D8|\u05DE\u05E6\u05DC\u05DE\u05D4|\u05DE\u05D7\u05E9\u05D1|\u05DE\u05D3\u05E4\u05E1\u05EA|\u05D8\u05DC\u05E4\u05D5\u05DF).*");
     }
 
     private static boolean isMedia(String low) {
