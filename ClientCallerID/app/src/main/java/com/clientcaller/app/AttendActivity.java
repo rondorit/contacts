@@ -54,6 +54,7 @@ public class AttendActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        if (!Modules.gate(this, Modules.ATTEND)) return;
         month.set(Calendar.DAY_OF_MONTH, 1);
         ScrollView sv = new ScrollView(this);
         sv.setBackgroundColor(Theme.CANVAS);

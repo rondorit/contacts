@@ -204,7 +204,7 @@ final class Attend {
         AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
         if (am == null) return;
         am.cancel(checkPi(c));
-        if (!remind(c) || !ready()) return;
+        if (!remind(c) || !ready() || !Modules.on(c, Modules.ATTEND)) return;
         long now = System.currentTimeMillis(), best = Long.MAX_VALUE;
         for (int d = 0; d < 8; d++) for (int min : new int[]{remIn(c), remOut(c)}) {
             Calendar k = Calendar.getInstance();
@@ -244,7 +244,7 @@ final class Attend {
     /** Arriving at / leaving the workplace suggests a punch. Needs location "all the time". */
     static void geofence(Context c) {
         try { LocationServices.getGeofencingClient(c).removeGeofences(geoPi(c)); } catch (Exception ignored) { }
-        if (!hasWork(c) || !ready() || !Geo.fineGranted(c) || !Geo.backgroundGranted(c)) return;
+        if (!hasWork(c) || !ready() || !Modules.on(c, Modules.ATTEND) || !Geo.fineGranted(c) || !Geo.backgroundGranted(c)) return;
         Geofence g = new Geofence.Builder().setRequestId("attend_work")
                 .setCircularRegion(Double.longBitsToDouble(p(c).getLong("w_lat", 0)), Double.longBitsToDouble(p(c).getLong("w_lng", 0)), p(c).getInt("w_r", 300))
                 .setExpirationDuration(Geofence.NEVER_EXPIRE)

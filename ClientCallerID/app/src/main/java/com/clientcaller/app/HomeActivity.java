@@ -104,7 +104,7 @@ public class HomeActivity extends DayActivity {
         rows.removeAllViews();
         long now = System.currentTimeMillis(), day = 86_400_000L;
         // attendance: one tap in / out, the report next to it
-        if (Attend.ready()) {
+        if (Attend.ready() && Modules.on(this, Modules.ATTEND)) {
             boolean in = Attend.isIn(this);
             TextView ab = big(in ? "\uD83D\uDC4B \u05D9\u05E6\u05D9\u05D0\u05D4 \u00B7 " + Attend.hm(Attend.inAt(this)) + " \u00B7 " + Attend.dur(now - Attend.inAt(this)) : "\u2705 \u05DB\u05E0\u05D9\u05E1\u05D4", -1,
                     v -> Attend.toggle(this, this::buttons));
