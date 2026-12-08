@@ -248,6 +248,8 @@ public class QuickTicketActivity extends Activity {
         desc.setMinLines(2);
         desc.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         box.addView(withMic(desc, true));
+        // \uD83C\uDFA4 from the field home: the microphone opens right away \u2013 say the request
+        if (getIntent().getBooleanExtra("voice", false)) desc.postDelayed(() -> dictate(desc), 450);
 
         List<String> mand = mandatory(this);
         boolean any = false;

@@ -122,6 +122,7 @@ public class HomeActivity extends DayActivity {
         row(T.t("\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA"),
                 big("\uD83C\uDFAB " + T.t("\u05E4\u05EA\u05D5\u05D7\u05D5\u05EA"), open.size(), v -> startActivity(new Intent(this, TicketsActivity.class).putExtra(TicketsActivity.EXTRA_FILTER, TicketsActivity.OPEN))),
                 big("\u2795 " + T.t("\u05D7\u05D3\u05E9\u05D4"), -1, v -> startActivity(new Intent(this, QuickTicketActivity.class))),
+                mic(T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05D1\u05E7\u05D5\u05DC"), v -> startActivity(new Intent(this, QuickTicketActivity.class).putExtra("voice", true))),
                 big("\uD83C\uDD95 " + T.t("\u05E0\u05D5\u05E1\u05E4\u05D5"), added.size(), v -> listTickets(added)));
         // tasks
         List<Tasks.Task> todo = new ArrayList<>(), tAdded = new ArrayList<>();
@@ -134,6 +135,7 @@ public class HomeActivity extends DayActivity {
         row(T.t("\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA"),
                 big("\u2705 " + T.t("\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA"), todo.size(), v -> startActivity(new Intent(this, TasksActivity.class))),
                 big("\u2795 " + T.t("\u05D7\u05D3\u05E9\u05D4"), -1, v -> startActivity(new Intent(this, TasksActivity.class).putExtra("new", true))),
+                mic(T.t("\u05DE\u05E9\u05D9\u05DE\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05D1\u05E7\u05D5\u05DC"), v -> startActivity(new Intent(this, TasksActivity.class).putExtra("new", true).putExtra("voice", true))),
                 big("\uD83C\uDD95 " + T.t("\u05E0\u05D5\u05E1\u05E4\u05D5"), tAdded.size(), v -> listTasks(tAdded)));
         // meetings: the next one today
         JSONObject next = null;
@@ -168,11 +170,25 @@ public class HomeActivity extends DayActivity {
         LinearLayout r = new LinearLayout(this);
         r.setOrientation(LinearLayout.HORIZONTAL);
         for (int i = 0; i < bs.length; i++) {
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(58), bs.length == 2 && i == 0 ? 2f : 1f);
+            boolean narrow = "mic".equals(bs[i].getTag());
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(58), narrow ? 0.6f : bs.length == 2 && i == 0 ? 2f : 1f);
             if (i < bs.length - 1) lp.setMarginEnd(dp(8));
             r.addView(bs[i], lp);
         }
         rows.addView(r, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    /** \uD83C\uDFA4 A narrow microphone button: a new ticket / task by voice. */
+    private TextView mic(String what, View.OnClickListener l) {
+        TextView b = big("\uD83C\uDFA4", -1, l);
+        b.setTextSize(24);
+        b.setTag("mic");
+        b.setContentDescription(what);
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+        g.setColor(Theme.MINT);
+        g.setCornerRadius(dp(16));
+        b.setBackground(g);
+        return b;
     }
 
     /** A big button; n >= 0 shows a count. */
