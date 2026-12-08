@@ -20,6 +20,7 @@ export function init(hooks) {
   D.agent.onRows(rows => upload(rows).catch(e => state("error", "ההעלאה נכשלה: " + (e.code || e.message))));
   D.agent.get().then(a => { if (a.state) agentState = a.state; status(); if (a.on) D.agent.now(); }).catch(() => {});
   watchNew();
+  setTimeout(status, 2500);
   window.addEventListener("online", status);
   window.addEventListener("offline", status);
   setInterval(status, 30000);
@@ -54,6 +55,7 @@ function toolbar() {
     <button data-c="search">🔎 חיפוש<span class="k">Ctrl+F</span></button>
     <button data-c="cmd">🖥️ מסך פיקוד<span class="k">Ctrl+Shift+D</span></button>
     <span class="sp"></span>
+    <button data-c="plat" id="dkPlat" style="display:none">👑 ניהול הפלטפורמה<span class="k">Ctrl+Shift+P</span></button>
     <button data-c="agent">🗂️ סוכן לקוחות</button>
     <button data-c="reload" title="F5">🔄</button>`;
   const tabs = document.getElementById("tabs");
@@ -61,6 +63,7 @@ function toolbar() {
   bar.querySelectorAll("[data-c]").forEach(b => b.onclick = () => {
     const c = b.dataset.c;
     if (c === "cmd") D.openCommand();
+    else if (c === "plat") D.openPlatform("a.html?tab=count");
     else if (c === "reload") location.reload();
     else if (c === "search") onCommand({ cmd: "tab", arg: "search" });
     else onCommand({ cmd: c });
@@ -75,6 +78,8 @@ function statusBar() {
 }
 
 function status() {
+  const pb = document.getElementById("dkPlat");   // the platform owner (owner of Beki Projects) only
+  if (pb && H) pb.style.display = H.isRealOwner() && H.org() === "beki" && D.openPlatform ? "" : "none";
   const el = document.getElementById("deskStatus"); if (!el || !H) return;
   const me = H.me(), dot = { ok: "🟢", busy: "🔄", error: "🔴", wait: "🟠", off: "⚪" }[agentState.status] || "⚪";
   el.innerHTML = `<span>${navigator.onLine ? "🟢 מחובר" : "🔴 אין אינטרנט"}${me ? ": <b>" + H.esc(me.displayName || me.email) + "</b>" : ""}</span>
