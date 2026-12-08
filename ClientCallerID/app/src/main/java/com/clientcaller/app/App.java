@@ -10,6 +10,7 @@ public class App extends Application {
         WaApp.app = getApplicationContext();
         T.init(this);
         AppLock.install(this);
+        Sim.install(this);
         Car.apply(this);
         Triggers.ensure(this);
         ClientCloud.soon(this);
