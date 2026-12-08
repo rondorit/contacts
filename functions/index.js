@@ -1241,6 +1241,10 @@ async function aiRequest(e) {
   if (d.kind === "tplpick") {
     try { return await aiTplPick(ref, d, key); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
   }
+  if (d.kind === "newreq") {   // the phone's WhatsApp log: is this client message a new request? (text = ticket, items = message)
+    const v = await waIsNewRequest({ title: String(d.text || "").split("\n")[0], description: String(d.text || "") }, String(d.items || ""));
+    return ref.update({ status: "done", sumJson: JSON.stringify({ isNew: !!v.isNew, title: v.title || "" }), doneAt: Date.now() });
+  }
   if (d.kind === "outsum") {
     try { return await aiOutSum(ref, d, key); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
   }
@@ -1548,6 +1552,27 @@ const WA_MENU = [
 const waList = (cfg, pid, to, body, button, rows, title) => waSend(cfg, pid, to, { type: "interactive", interactive: { type: "list", body: { text: String(body).slice(0, 1000) },
   action: { button: String(button).slice(0, 20), sections: [{ title: String(title || "תפריט").slice(0, 24), rows: rows.slice(0, 10).map((r) => ({ id: String(r.id).slice(0, 200), title: String(r.title).slice(0, 24), description: String(r.desc || "").slice(0, 72) })) }] } } });
 
+// A client message while a ticket is open: is it about that ticket, or a NEW, separate request?
+async function waIsNewRequest(tk, text) {
+  const key = process.env.ANTHROPIC_API_KEY;
+  const t = String(text || "").trim();
+  if (!key || t.length < 12 || /^(🎙️ הודעה קולית|📷 תמונה|📎)/.test(t)) return { isNew: false };
+  try {
+    const prompt = `A client of an IT / communications service wrote on WhatsApp while he has an OPEN service ticket.
+Open ticket: "${String(tk.title || "").slice(0, 120)}" — ${String(tk.description || "").slice(0, 600)}
+New message: "${t.slice(0, 800)}"
+Is the new message a NEW, separate request (a different problem or a different service: e.g. the ticket is about e-mail and he asks to add a streamer, replace a converter, a new subscription) - or is it about the open ticket (details, answers, thanks, "is it fixed?", a photo description, an answer to our question)?
+Only "new" when clearly a different subject. When unsure: "same".
+Return only JSON in <json></json>: {"verdict":"same|new","title":"2-6 Hebrew words for the new request, else empty"}`;
+    const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST",
+      headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      body: JSON.stringify({ model: AI_MODEL, max_tokens: 200, messages: [{ role: "user", content: prompt }] }) });
+    const j = await r.json();
+    const o = readJson((j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("")) || {};
+    return { isNew: o.verdict === "new", title: String(o.title || "").slice(0, 60) };
+  } catch (e) { console.error("waIsNewRequest", e.message); return { isNew: false }; }
+}
+
 async function waHandle(cfg, pid, m, contactName) {
   const waId = m.from, org = cfg.org, now = Date.now();
   const chatRef = db.doc(`waBot/${pid}/chats/${waId}`);
@@ -1584,6 +1609,22 @@ async function waHandle(cfg, pid, m, contactName) {
 
   // the answer to a visit reminder
   if (/^v:(ok|no):/.test(text)) return waVisitAnswer(cfg, pid, waId, who, text.slice(2, 4) === "ok", text.slice(5));
+  // the answer to "a new request?" (see below)
+  if (text === "nr:new" || text === "nr:same") {
+    const pend = String(chat.pendText || ""), pimg = String(chat.pendImg || "");
+    await chatRef.set({ pendText: "", pendImg: "" }, { merge: true });
+    if (!pend) return menu(false);
+    if (text === "nr:same" && chat.ticket) {
+      await db.collection(`orgs/${org}/tickets/${chat.ticket}/notes`).add(Object.assign({ text: "💬 " + (who || waId) + " (וואטסאפ): " + pend, time: now, by: "whatsapp", byName: "WhatsApp" }, pimg ? { img: pimg } : {}));
+      await db.doc(`orgs/${org}/tickets/${chat.ticket}`).update({ updated: now, updatedBy: "whatsapp" });
+      await chatRef.set({ ticketAt: now, at: now }, { merge: true });
+      return waText(cfg, pid, waId, "✓ הוספתי לקריאה הקיימת.");
+    }
+    // open a new ticket from the saved message: the "describe" step below does it
+    text = pend;
+    chat.step = "describe"; chat.at = now; chat.cat = ""; chat.kind = ""; chat.pendingImg = pimg;
+    chat.ticket = "";
+  }
   // the client chose which ticket to add to
   if (text.startsWith("t:")) {
     await chatRef.set({ step: "", ticket: text.slice(2), ticketAt: now, at: now }, { merge: true });
@@ -1631,6 +1672,14 @@ async function waHandle(cfg, pid, m, contactName) {
 
   // a ticket opened / chosen in the last 30 minutes: more details go into its notes
   if (chat.ticket && (now - (chat.ticketAt || 0) < 30 * 60000 || now - (chat.replyAt || 0) < 24 * 3600000) && chat.step !== "describe") {
+    // a different subject? ask before mixing it into the open ticket
+    const tk0 = (await db.doc(`orgs/${org}/tickets/${chat.ticket}`).get()).data() || {};
+    const nr = tk0.status === "Closed" ? { isNew: true, title: "" } : await waIsNewRequest(tk0, text);
+    if (nr.isNew) {
+      await chatRef.set({ pendText: text, pendImg: img || "", at: now }, { merge: true });
+      return waButtons(cfg, pid, waId, `נראה שזו בקשה חדשה${nr.title ? " (" + nr.title + ")" : ""}, לא קשורה לקריאה הפתוחה "${String(tk0.title || "").slice(0, 50)}".\nלפתוח עליה קריאה נפרדת?`,
+        [["nr:new", "🆕 קריאה חדשה"], ["nr:same", "➕ לקריאה הקיימת"]]);
+    }
     await db.collection(`orgs/${org}/tickets/${chat.ticket}/notes`).add(Object.assign({ text: "💬 " + (who || waId) + " (וואטסאפ): " + text, time: now, by: "whatsapp", byName: "WhatsApp" }, img ? { img } : {}));
     await db.doc(`orgs/${org}/tickets/${chat.ticket}`).update({ updated: now, updatedBy: "whatsapp" });
     await chatRef.set({ ticketAt: now, at: now }, { merge: true });
