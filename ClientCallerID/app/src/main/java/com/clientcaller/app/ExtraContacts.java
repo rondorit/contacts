@@ -281,13 +281,13 @@ final class ExtraContacts {
                 mailNote.setText("\u2709\uFE0F " + T.t("\u05D4\u05DE\u05D9\u05D9\u05DC \u05E0\u05DE\u05E6\u05D0 \u05D1") + T.t(where));
             });
         };
-        android.text.TextWatcher w = new android.text.TextWatcher() {
+        android.text.TextWatcher relook = new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence q, int x, int y, int z) { }
             @Override public void onTextChanged(CharSequence q, int x, int y, int z) { }
             @Override public void afterTextChanged(android.text.Editable e) { h.removeCallbacks(look); h.postDelayed(look, 900); }
         };
-        who.addTextChangedListener(w);
-        phone.addTextChangedListener(w);
+        who.addTextChangedListener(relook);
+        phone.addTextChangedListener(relook);
         who.setAdapter(new ArrayAdapter<>(a, android.R.layout.simple_dropdown_item_1line, names));
         who.setOnItemClickListener((parent, view, pos, id) -> {
             String n = String.valueOf(parent.getItemAtPosition(pos));
