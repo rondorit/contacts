@@ -387,7 +387,7 @@ final class Geo {
         all[1] = "\uD83D\uDDFA\uFE0F " + T.t("\u05D1\u05D7\u05D9\u05E8\u05D4 \u05E2\u05DC \u05DE\u05E4\u05D4 (\u05DE\u05E7\u05D5\u05DD \u05D0\u05D7\u05D3 \u05D0\u05D5 \u05DB\u05DE\u05D4)");
         all[2] = "\uD83E\uDDED " + T.t("\u05DE\u05EA\u05D5\u05DA Google Maps");
         System.arraycopy(opts, 0, all, 3, opts.length);
-        new AlertDialog.Builder(a).setTitle(T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D1\u05D4\u05D2\u05E2\u05D4 \u05DC\u2026")).setItems(all, (d, w0) -> {
+        new AlertDialog.Builder(a).setTitle(T.t("\uD83D\uDCCD \u05D1\u05D7\u05D9\u05E8\u05EA \u05D4\u05DE\u05E7\u05D5\u05DD (\u05DC\u05D4\u05D2\u05E2\u05D4 \u05D0\u05D5 \u05DC\u05D9\u05E6\u05D9\u05D0\u05D4)")).setItems(all, (d, w0) -> {
             if (w0 == 0) { MyPlaces.pick(a, (n, ad, la, lo) -> nameAndRadius(a, n, la, lo, cb)); return; }
             if (w0 == 1) { map(a, cb); return; }
             if (w0 == 2) { gmaps(a, cb); return; }
