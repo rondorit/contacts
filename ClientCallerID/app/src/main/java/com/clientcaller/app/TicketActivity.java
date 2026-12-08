@@ -34,6 +34,7 @@ public class TicketActivity extends Activity {
     static final String EXTRA_SUMMARY = "send_summary";
     static final String EXTRA_EQUIP = "equipment";
     static final String EXTRA_MAC = "mac";
+    static final String EXTRA_FROM_QUICK = "from_quick";
 
     private TicketDb db;
     private TicketDb.Ticket t;
@@ -98,6 +99,16 @@ public class TicketActivity extends Activity {
         int p = dp(16);
         box.setPadding(p, p, p, p);
 
+        if (getIntent().getBooleanExtra(EXTRA_FROM_QUICK, false)) {   // opened from the quick screen: the way back
+            TextView back = Ui.text(this, "\u26A1 \u21A9 \u05D7\u05D6\u05E8\u05D4 \u05DC\u05E4\u05EA\u05D9\u05D7\u05D4 \u05D4\u05DE\u05D4\u05D9\u05E8\u05D4", 16, Theme.MINT, true);
+            back.setPadding(0, dp(4), 0, dp(10));
+            back.setOnClickListener(v -> {
+                Intent r = new Intent().putExtra("desc", eDesc == null ? "" : eDesc.getText().toString());
+                setResult(RESULT_CANCELED, r);
+                super.finish();
+            });
+            box.addView(back);
+        }
         TextView head = Theme.title(this, "\uD83D\uDEE0\uFE0F " + (t.id > 0 ? T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 #") + t.id + T.t("  \u00B7  \u05E0\u05E4\u05EA\u05D7\u05D4 ") + TicketDb.fmt(t.created) : T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4")), Theme.TEXT_PRIMARY);
         box.addView(head);
         final Flow jumps = new Flow(this, dp(8), dp(8));
@@ -1965,6 +1976,7 @@ public class TicketActivity extends Activity {
             Classify.learn(this, t.title + " \n" + t.description, t.category, t.provider);
             learnedKey = lk;
         }
+        if (getIntent().getBooleanExtra(EXTRA_FROM_QUICK, false)) setResult(RESULT_OK);   // saved: the quick screen closes too
         return true;
     }
 

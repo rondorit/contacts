@@ -137,7 +137,7 @@ public class QuickTicketActivity extends Activity {
     private ScrollView scroll;
     private View step2;
     private EditText voiceTarget;
-    private static final int REQ_VOICE = 72;
+    private static final int REQ_VOICE = 72, REQ_FULL = 73;
 
     private int dp(int v) { return Ui.dp(this, v); }
 
@@ -279,9 +279,9 @@ public class QuickTicketActivity extends Activity {
         full.setGravity(android.view.Gravity.CENTER);
         full.setPadding(dp(12), 0, dp(12), 0);
         full.setOnClickListener(v -> {
-            startActivity(new Intent(this, TicketActivity.class).putExtra(TicketActivity.EXTRA_NAME, name).putExtra(TicketActivity.EXTRA_PHONE, phone)
-                    .putExtra(TicketActivity.EXTRA_DESC, desc.getText().toString()));
-            finish();
+            if (eName != null) { name = eName.getText().toString().trim(); phone = ePhone.getText().toString().trim(); }
+            startActivityForResult(new Intent(this, TicketActivity.class).putExtra(TicketActivity.EXTRA_NAME, name).putExtra(TicketActivity.EXTRA_PHONE, phone)
+                    .putExtra(TicketActivity.EXTRA_DESC, desc.getText().toString()).putExtra(TicketActivity.EXTRA_FROM_QUICK, true), REQ_FULL);
         });
         bar.addView(go, new LinearLayout.LayoutParams(0, -2, 1f));
         bar.addView(full, new LinearLayout.LayoutParams(-2, dp(60)));
@@ -318,6 +318,11 @@ public class QuickTicketActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == REQ_FULL) {   // back from the full form: saved there -> done; "back to the quick screen" -> continue here
+            if (res == RESULT_OK) { finish(); return; }
+            if (data != null && data.hasExtra("desc")) desc.setText(data.getStringExtra("desc"));
+            return;
+        }
         if (req != REQ_VOICE || res != RESULT_OK || data == null || voiceTarget == null) return;
         java.util.ArrayList<String> r = data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
         if (r == null || r.isEmpty()) return;
