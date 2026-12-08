@@ -50,6 +50,8 @@ public class MainActivity extends Activity {
     private final LinearLayout[] tabButtons = new LinearLayout[4];
     private TextView headerSub;
     private EditText search;
+    private View tilesGap;
+    private LinearLayout clientTiles;   // client action tiles: above the list, or below the results while searching
     private LinearLayout listBox;
 
     @Override
@@ -125,8 +127,12 @@ public class MainActivity extends Activity {
         clientActions.add(Ui.tile(this, "\u2753", T.t("\u05DE\u05D9 \u05D6\u05D4?"), T.t("\u05DE\u05E1\u05E4\u05E8 \u05DC\u05D0 \u05DE\u05D5\u05DB\u05E8"), Ui.MUTED, v -> startActivity(new Intent(this, TeamNames.Who.class))));
         clientActions.add(Ui.tile(this, "\uD83D\uDCE5", T.t("\u05DC\u05D9\u05D3\u05D9\u05DD"), T.t("\u05E4\u05E0\u05D9\u05D5\u05EA \u05D7\u05D3\u05E9\u05D5\u05EA"), Ui.MUTED, v -> startActivity(new Intent(this, Leads.Board.class))));
         clientActions.add(Ui.tile(this, "\uD83E\uDD1D", T.t("\u05D4\u05E4\u05E0\u05D9\u05D5\u05EA"), T.t("\u05E2\u05DE\u05DC\u05D5\u05EA \u05D5\u05DE\u05D9\u05D3\u05E8\u05D2"), Ui.MUTED, v -> startActivity(new Intent(this, Referrals.Report.class))));
-        Ui.grid(this, pages[1], clientActions, 4);
-        pages[1].addView(Ui.text(this, T.t("  \u05DC\u05D7\u05D9\u05E6\u05D4 \u05E2\u05DC \u05DC\u05E7\u05D5\u05D7 \u05E4\u05D5\u05EA\u05D7\u05EA \u05D0\u05EA \u05D4\u05DB\u05E8\u05D8\u05D9\u05E1, \u05DC\u05D7\u05D9\u05E6\u05D4 \u05D0\u05E8\u05D5\u05DB\u05D4 - \u05E2\u05E8\u05D9\u05DB\u05D4"), 12, Ui.MUTED, false));
+        tilesGap = new View(this);
+        clientTiles = new LinearLayout(this);
+        clientTiles.setOrientation(LinearLayout.VERTICAL);
+        Ui.grid(this, clientTiles, clientActions, 4);
+        pages[1].addView(clientTiles);
+        clientTiles.addView(Ui.text(this, T.t("  \u05DC\u05D7\u05D9\u05E6\u05D4 \u05E2\u05DC \u05DC\u05E7\u05D5\u05D7 \u05E4\u05D5\u05EA\u05D7\u05EA \u05D0\u05EA \u05D4\u05DB\u05E8\u05D8\u05D9\u05E1, \u05DC\u05D7\u05D9\u05E6\u05D4 \u05D0\u05E8\u05D5\u05DB\u05D4 - \u05E2\u05E8\u05D9\u05DB\u05D4"), 12, Ui.MUTED, false));
         listBox = new LinearLayout(this);
         listBox.setOrientation(LinearLayout.VERTICAL);
         pages[1].addView(listBox);
@@ -714,6 +720,18 @@ public class MainActivity extends Activity {
         ClientStore s = Data.get(this);
         List<Integer> rows = s.search(search.getText().toString());
         listBox.removeAllViews();
+        // While searching: results right under the search box, tiles moved below them
+        boolean searching = search.getText().toString().trim().length() > 0;
+        if (clientTiles != null) {
+            pages[1].removeView(clientTiles);
+            pages[1].removeView(tilesGap);
+            if (searching) {   // results first, a stretch gap, then the tiles at the bottom of the screen
+                pages[1].addView(tilesGap, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+                pages[1].addView(clientTiles);
+            } else {
+                pages[1].addView(clientTiles, pages[1].indexOfChild(search) + 1);
+            }
+        }
         int count = 0;
         for (final int r : rows) {
             if (count >= 300) {
