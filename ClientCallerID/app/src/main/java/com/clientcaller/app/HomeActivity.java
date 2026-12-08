@@ -23,7 +23,7 @@ import java.util.List;
  * management and a page of your choice. Everything one-handed.
  */
 public class HomeActivity extends DayActivity {
-    private TextView clock;
+    private TextView clock, day;
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Runnable tick = new Runnable() { @Override public void run() { setClock(); h.postDelayed(this, 30_000); } };
     private LinearLayout rows;
@@ -37,13 +37,29 @@ public class HomeActivity extends DayActivity {
         head.setGravity(Gravity.CENTER);
         head.setBackground(Theme.cardBg(this));
         head.setPadding(dp(12), dp(8), dp(12), dp(8));
-        clock = Ui.text(this, "", 20, Theme.TEXT_PRIMARY, true);
-        clock.setGravity(Gravity.CENTER);
-        head.addView(clock);
+        // One row: the time big on the right, the day and dates on the left
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        clock = Ui.text(this, "", 38, Theme.TEXT_PRIMARY, true);
+        clock.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
+        clock.setTextDirection(View.TEXT_DIRECTION_LTR);
+        head.addView(clock, new LinearLayout.LayoutParams(-2, -2));
+        LinearLayout dates = new LinearLayout(this);
+        dates.setOrientation(LinearLayout.VERTICAL);
+        dates.setGravity(Gravity.LEFT);
+        day = Ui.text(this, "", 17, Theme.TEXT_PRIMARY, true);
+        day.setGravity(Gravity.LEFT);
+        day.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        dates.addView(day);
         String heb = JewishDates.hebrewToday(), hol = JewishDates.holidayToday();
         TextView hd = Ui.text(this, heb + (hol.isEmpty() ? "" : "  \u00B7  \uD83D\uDD4E " + hol), 14, hol.isEmpty() ? Theme.TEXT_SECONDARY : Theme.MINT, !hol.isEmpty());
-        hd.setGravity(Gravity.CENTER);
-        head.addView(hd);
+        hd.setGravity(Gravity.LEFT);
+        hd.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        dates.addView(hd);
+        LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(0, -2, 1f);
+        dl.setMarginStart(dp(12));
+        head.addView(dates, dl);
         page.addView(head, new LinearLayout.LayoutParams(-1, -2));
         rows = new LinearLayout(this);
         rows.setOrientation(LinearLayout.VERTICAL);
@@ -53,7 +69,12 @@ public class HomeActivity extends DayActivity {
 
     private void setClock() {
         if (clock == null) return;
-        clock.setText(new java.text.SimpleDateFormat("EEEE d/M/yyyy  \u00B7  HH:mm", java.util.Locale.getDefault()).format(new java.util.Date()));
+        java.util.Date now = new java.util.Date();
+        clock.setText(new java.text.SimpleDateFormat("HH:mm", java.util.Locale.ROOT).format(now));
+        String[] days = {"\u05E8\u05D0\u05E9\u05D5\u05DF", "\u05E9\u05E0\u05D9", "\u05E9\u05DC\u05D9\u05E9\u05D9", "\u05E8\u05D1\u05D9\u05E2\u05D9", "\u05D7\u05DE\u05D9\u05E9\u05D9", "\u05E9\u05D9\u05E9\u05D9", "\u05E9\u05D1\u05EA"};
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        if (day != null) day.setText(T.t("\u05D9\u05D5\u05DD ") + T.t(days[c.get(java.util.Calendar.DAY_OF_WEEK) - 1]) + "  "
+                + c.get(java.util.Calendar.DAY_OF_MONTH) + "/" + (c.get(java.util.Calendar.MONTH) + 1) + "/" + c.get(java.util.Calendar.YEAR));
     }
 
     @Override protected String rightTitle() { return "\uD83D\uDD52 " + T.t("\u05DC\u05D5\"\u05D6"); }
