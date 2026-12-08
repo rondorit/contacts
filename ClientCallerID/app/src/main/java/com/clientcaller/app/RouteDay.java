@@ -61,9 +61,45 @@ final class RouteDay {
     }
 
     static JSONObject load(Context c, long day) {
-        try { return new JSONObject(CallLogger.prefs(c).getString(key(day), "")); } catch (Exception e) {
-            try { return new JSONObject().put("day", dayStart(day)).put("stops", new JSONArray()); } catch (Exception x) { return new JSONObject(); }
+        JSONObject r;
+        try { r = new JSONObject(CallLogger.prefs(c).getString(key(day), "")); } catch (Exception e) {
+            try { r = new JSONObject().put("day", dayStart(day)).put("stops", new JSONArray()); } catch (Exception x) { return new JSONObject(); }
         }
+        applyDefaultStart(c, r);
+        return r;
+    }
+
+    // ------------------------------------------------------------------ where the day starts: home, unless set otherwise
+
+    static final String DEF_START = "route_def_start";   // {"n","la","lo"}; "" = home from my places
+
+    /** The fixed start point: the one set in the route, else "\uD83C\uDFE0 \u05D1\u05D9\u05EA" from my places; null = none known. */
+    static JSONObject defaultStart(Context c) {
+        try {
+            String s = CallLogger.prefs(c).getString(DEF_START, "");
+            if (!s.isEmpty()) {
+                JSONObject o = new JSONObject(s);
+                if (o.optDouble("la", 0) != 0 || o.optDouble("lo", 0) != 0) return o;
+            }
+            for (MyPlaces.P p : MyPlaces.list(c))
+                if (p.name.equals(MyPlaces.HOME) || p.name.replaceAll("[^\\p{L} ]", "").trim().equals("\u05D1\u05D9\u05EA"))
+                    return new JSONObject().put("n", p.name).put("la", p.lat).put("lo", p.lng);
+        } catch (Exception ignored) { }
+        return null;
+    }
+
+    static void setDefaultStart(Context c, String name, double lat, double lng) {
+        try {
+            CallLogger.prefs(c).edit().putString(DEF_START, name == null ? "" : new JSONObject().put("n", name).put("la", lat).put("lo", lng).toString()).apply();
+        } catch (Exception ignored) { }
+    }
+
+    /** A day whose start was never chosen starts from the default (home). Each next stop starts from the stop before it. */
+    static void applyDefaultStart(Context c, JSONObject r) {
+        if (r.has("sfixed")) return;   // chosen for this day (a place, or "my location now")
+        JSONObject d = defaultStart(c);
+        if (d == null) return;
+        try { r.put("sfixed", true).put("sdef", true).put("sname", d.optString("n")).put("slat", d.optDouble("la")).put("slng", d.optDouble("lo")); } catch (Exception ignored) { }
     }
 
     static void save(Context c, JSONObject r) {

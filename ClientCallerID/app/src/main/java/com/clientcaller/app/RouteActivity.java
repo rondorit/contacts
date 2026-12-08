@@ -139,6 +139,7 @@ public class RouteActivity extends Activity {
         LinearLayout startRow = card(0);
         String sname = r.optString("sname");
         if (sname.isEmpty()) sname = r.optDouble("slat", 0) != 0 ? T.t("\u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D1\u05D6\u05DE\u05DF \u05D4\u05EA\u05DB\u05E0\u05D5\u05DF") : T.t("\u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D4\u05E0\u05D5\u05DB\u05D7\u05D9 (\u05D1\u05EA\u05DB\u05E0\u05D5\u05DF)");
+        else if (r.optBoolean("sdef")) sname = sname + " (" + T.t("\u05D1\u05E8\u05D9\u05E8\u05EA \u05DE\u05D7\u05D3\u05DC") + ")";
         startRow.addView(Ui.text(this, "\uD83D\uDEA9 " + T.t("\u05D9\u05E6\u05D9\u05D0\u05D4: ") + (r.optLong("startAt") > 0 ? RouteDay.hm(r.optLong("startAt")) : today() ? T.t("\u05E2\u05DB\u05E9\u05D9\u05D5") : "08:00") + "  \u00B7  " + sname + "   \u270F\uFE0F", 14, Theme.CALL_FG, true));
         startRow.setOnClickListener(v -> editStart());
         page.addView(startRow);
@@ -275,24 +276,46 @@ public class RouteActivity extends Activity {
         final TextView where = Ui.text(this, r.optBoolean("sfixed") ? r.optString("sname") : T.t("\u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D4\u05E0\u05D5\u05DB\u05D7\u05D9 \u05D1\u05D6\u05DE\u05DF \u05D4\u05EA\u05DB\u05E0\u05D5\u05DF"), 15, Theme.TEXT_PRIMARY, true);
         f.addView(where);
         final Object[] chosen = {null};   // {name, lat, lng}, or "now"
+        // \uD83C\uDFE0 the default start of every day (home, unless set otherwise)
+        final JSONObject def = RouteDay.defaultStart(this);
+        Button home = Theme.secondaryButton(this, def != null ? "\uD83C\uDFE0 " + def.optString("n") + " \u2013 " + T.t("\u05E0\u05E7\u05D5\u05D3\u05EA \u05D4\u05D9\u05E6\u05D9\u05D0\u05D4 \u05D4\u05E7\u05D1\u05D5\u05E2\u05D4") : "\uD83C\uDFE0 " + T.t("\u05D4\u05D2\u05D3\u05E8 \u05D0\u05EA \u05D4\u05D1\u05D9\u05EA \u05DB\u05E0\u05E7\u05D5\u05D3\u05EA \u05D4\u05D9\u05E6\u05D9\u05D0\u05D4"));
+        home.setOnClickListener(v -> {
+            if (def != null) { chosen[0] = new Object[]{def.optString("n"), def.optDouble("la"), def.optDouble("lo")}; where.setText(def.optString("n")); return; }
+            MyPlaces.add(this, MyPlaces.HOME, (name, address, la, lo) -> {
+                if (la == 0 && lo == 0) return;
+                RouteDay.setDefaultStart(this, MyPlaces.HOME, la, lo);
+                chosen[0] = new Object[]{MyPlaces.HOME, la, lo};
+                where.setText(MyPlaces.HOME);
+            });
+        });
+        f.addView(home);
+        final android.widget.CheckBox keep = new android.widget.CheckBox(this);
+        keep.setText(T.t("\u2B50 \u05E7\u05D1\u05E2 \u05D0\u05EA \u05D4\u05DE\u05E7\u05D5\u05DD \u05E9\u05D1\u05D7\u05E8\u05EA\u05D9 \u05DB\u05E0\u05E7\u05D5\u05D3\u05EA \u05D4\u05D9\u05E6\u05D9\u05D0\u05D4 \u05D4\u05E7\u05D1\u05D5\u05E2\u05D4 \u05DC\u05DB\u05DC \u05D9\u05D5\u05DD"));
+        keep.setTextColor(Theme.TEXT_PRIMARY);
         placeButtons(f, r.optDouble("slat", 0), r.optDouble("slng", 0), (name, address, la, lo) -> {
             String n = name == null || name.isEmpty() ? address : name + (address == null || address.isEmpty() || address.equals(name) ? "" : " \u00B7 " + address);
             chosen[0] = new Object[]{n, la, lo};
             where.setText(n);
         });
-        Button now = Theme.secondaryButton(this, "\uD83D\uDD04 " + T.t("\u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D4\u05E0\u05D5\u05DB\u05D7\u05D9 \u05D1\u05D6\u05DE\u05DF \u05D4\u05EA\u05DB\u05E0\u05D5\u05DF (\u05D1\u05E8\u05D9\u05E8\u05EA \u05DE\u05D7\u05D3\u05DC)"));
+        Button now = Theme.secondaryButton(this, "\uD83D\uDD04 " + T.t("\u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D4\u05E0\u05D5\u05DB\u05D7\u05D9 \u05D1\u05D6\u05DE\u05DF \u05D4\u05EA\u05DB\u05E0\u05D5\u05DF"));
         now.setOnClickListener(v -> { chosen[0] = "now"; where.setText(T.t("\u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D4\u05E0\u05D5\u05DB\u05D7\u05D9 \u05D1\u05D6\u05DE\u05DF \u05D4\u05EA\u05DB\u05E0\u05D5\u05DF")); });
         f.addView(now);
+        f.addView(keep);
+        f.addView(Ui.text(this, T.t("\u05DB\u05DC \u05EA\u05D7\u05E0\u05D4 \u05D9\u05D5\u05E6\u05D0\u05EA \u05DE\u05D4\u05EA\u05D7\u05E0\u05D4 \u05E9\u05DC\u05E4\u05E0\u05D9\u05D4 (\u05DE\u05E7\u05D5\u05DD \u05D4\u05E4\u05D2\u05D9\u05E9\u05D4 \u05D4\u05E7\u05D5\u05D3\u05DE\u05EA)."), 12, Theme.TEXT_TERTIARY, false));
         new AlertDialog.Builder(this).setTitle("\uD83D\uDEA9 " + T.t("\u05D9\u05E6\u05D9\u05D0\u05D4")).setView(f)
                 .setPositiveButton(T.t("\u05E9\u05DE\u05D5\u05E8"), (d, w) -> {
                     try {
                         long t = time(time.getText().toString().trim());
                         r.put("tfixed", t > 0);
                         if (t > 0) r.put("startAt", t);
-                        if ("now".equals(chosen[0])) r.put("sfixed", false).put("sname", "");
+                        if ("now".equals(chosen[0])) r.put("sfixed", false).put("sname", "").remove("sdef");
                         else if (chosen[0] instanceof Object[]) {
                             Object[] o = (Object[]) chosen[0];
-                            r.put("sfixed", true).put("sname", o[0]).put("slat", o[1]).put("slng", o[2]);
+                            r.put("sfixed", true).put("sname", o[0]).put("slat", o[1]).put("slng", o[2]).remove("sdef");
+                            if (keep.isChecked()) {
+                                RouteDay.setDefaultStart(this, String.valueOf(o[0]), ((Number) o[1]).doubleValue(), ((Number) o[2]).doubleValue());
+                                toast(T.t("\u05E0\u05E9\u05DE\u05E8: \u05DB\u05DC \u05D9\u05D5\u05DD \u05D9\u05D5\u05E6\u05D0 \u05DE") + o[0]);
+                            }
                         }
                         r.remove("planned");
                     } catch (Exception ignored) { }
