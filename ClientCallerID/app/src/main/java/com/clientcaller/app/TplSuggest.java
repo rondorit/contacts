@@ -43,6 +43,9 @@ final class TplSuggest {
 
     static void clear(Context c, long tid) { sp(c).edit().remove("tplsug_" + tid).apply(); }
 
+    /** Removed as not relevant: automatic checks (bot messages) don't prepare it again; the manual button still can. */
+    static void keepDropped(Context c, long tid) { sp(c).edit().putBoolean("tpldrop_" + tid, true).apply(); }
+
     /** In the background; {@code done} (may be null) gets whether something was prepared. */
     static void check(final Context c0, final long tid, final boolean notify, final java.util.function.Consumer<Boolean> done) {
         final Context c = c0.getApplicationContext();
@@ -57,6 +60,7 @@ final class TplSuggest {
         if (!Sync.on() || Cloud.user() == null) return false;
         TicketDb.Ticket t = TicketDb.get(c).load(tid);
         if (t == null) return false;
+        if (notify && sp(c).getBoolean("tpldrop_" + tid, false)) return false;
         JSONArray tp = new JSONArray();
         int size = 0;
         java.util.List<String> own = Templates.ofProvider(c, t.provider);   // the ticket's provider: only its default templates

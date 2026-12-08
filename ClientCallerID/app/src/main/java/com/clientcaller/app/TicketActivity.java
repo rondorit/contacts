@@ -2411,12 +2411,25 @@ public class TicketActivity extends Activity {
         ed.setMinLines(6);
         ed.setGravity(android.view.Gravity.TOP | android.view.Gravity.START);
         f.addView(ed, new LinearLayout.LayoutParams(-1, -2));
+        final TextView drop = Ui.text(this, "\uD83D\uDDD1\uFE0F " + T.t("\u05D4\u05E1\u05E8 \u05D0\u05EA \u05D4\u05EA\u05D1\u05E0\u05D9\u05EA \u2013 \u05DC\u05D0 \u05E8\u05DC\u05D5\u05D5\u05E0\u05D8\u05D9\u05EA \u05DC\u05E7\u05E8\u05D9\u05D0\u05D4"), 15, Theme.DANGER, true);
+        drop.setPadding(0, dp(14), 0, dp(14));
+        drop.setMinHeight(dp(48));
+        f.addView(drop);
         android.widget.ScrollView sv = new android.widget.ScrollView(this);
         sv.addView(f);
         final AlertDialog dlg = new AlertDialog.Builder(this).setTitle("\uD83D\uDCDD " + r.optString("name")).setView(sv)
                 .setPositiveButton("\uD83D\uDCAC " + T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), null)
                 .setNeutralButton("\u2709\uFE0F " + T.t("\u05DE\u05D9\u05D9\u05DC"), null)
                 .setNegativeButton(T.t("\u05DC\u05D0 \u05E2\u05DB\u05E9\u05D9\u05D5"), null).create();
+        drop.setOnClickListener(v -> {   // not relevant: remove the prepared request from this ticket
+            dlg.dismiss();
+            TplSuggest.clear(this, t.id);
+            TplSuggest.keepDropped(this, t.id);
+            db.addNote(t.id, "\uD83D\uDDD1\uFE0F " + T.t("\u05D4\u05EA\u05D1\u05E0\u05D9\u05EA "") + r.optString("name") + T.t("" \u05D4\u05D5\u05E1\u05E8\u05D4 \u05DE\u05D4\u05E7\u05E8\u05D9\u05D0\u05D4 (\u05DC\u05D0 \u05E8\u05DC\u05D5\u05D5\u05E0\u05D8\u05D9\u05EA)"));
+            toolsState();
+            showHistory();
+            toast(T.t("\u05D4\u05EA\u05D1\u05E0\u05D9\u05EA \u05D4\u05D5\u05E1\u05E8\u05D4 \u05DE\u05D4\u05E7\u05E8\u05D9\u05D0\u05D4"));
+        });
         if (again != null) again.setOnClickListener(v -> {
             dlg.dismiss();
             TplSuggest.clear(this, t.id);
