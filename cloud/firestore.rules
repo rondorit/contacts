@@ -98,9 +98,16 @@ service cloud.firestore {
 
     match /orgs/{o} {
       allow read: if mem(o) || platform();   // the platform manager: names / plans for the costs report
-      allow create: if signedIn() && request.resource.data.owner == request.auth.uid;
+      allow create: if signedIn() && request.resource.data.owner == request.auth.uid
+        && !('aiDailyLimit' in request.resource.data) && !('pilot' in request.resource.data);
       // Managers may change only the technicians' module settings; the owner changes everything.
-      allow update: if owner(o) || (admin(o) && request.resource.data.owner == resource.data.owner
+      // The AI limit and the "pilot" mark are the platform manager's only (the AI is paid by the platform).
+      allow update: if (owner(o)
+          && request.resource.data.get('aiDailyLimit', null) == resource.data.get('aiDailyLimit', null)
+          && request.resource.data.get('pilot', null) == resource.data.get('pilot', null))
+        || (platform() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['aiDailyLimit', 'pilot', 'pilotNote']))
+        || (admin(o) && request.resource.data.owner == resource.data.owner
+        && request.resource.data.get('pilot', null) == resource.data.get('pilot', null)
         && request.resource.data.get('name', '') == resource.data.get('name', '')
         && request.resource.data.get('modules', {}).get('role_admin', null) == resource.data.get('modules', {}).get('role_admin', null)
         && request.resource.data.get('clients', null) == resource.data.get('clients', null)

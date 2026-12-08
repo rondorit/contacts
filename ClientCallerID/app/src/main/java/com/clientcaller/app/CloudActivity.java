@@ -247,6 +247,7 @@ public class CloudActivity extends Activity {
     /** The organisation's daily AI limit (transcripts, meeting summaries, quotes, AI searches): today's use; the super user changes it. */
     static final int AI_DEFAULT = 200;   // same as AI_DAILY_LIMIT in functions/index.js
     private void aiLimitDialog() {
+        final boolean plat = "beki".equals(Cloud.org()) && Cloud.isOwner();   // the AI is paid by the platform
         final String day = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT) {{ setTimeZone(java.util.TimeZone.getTimeZone("UTC")); }}.format(new java.util.Date());
         Cloud.db().collection("orgs").document(Cloud.org()).get().addOnCompleteListener(t0 -> {
             Long l = t0.isSuccessful() && t0.getResult() != null ? t0.getResult().getLong("aiDailyLimit") : null;
@@ -262,11 +263,11 @@ public class CloudActivity extends Activity {
                 final EditText in = new EditText(this);
                 in.setInputType(InputType.TYPE_CLASS_NUMBER);
                 in.setText(String.valueOf(limit));
-                in.setEnabled(Cloud.isOwner());
+                in.setEnabled(plat);
                 lay.addView(in);
-                if (!Cloud.isOwner()) lay.addView(Ui.text(this, T.t("\u05E8\u05E7 \u05DE\u05E0\u05D4\u05DC-\u05D4\u05E2\u05DC \u05DE\u05E9\u05E0\u05D4 \u05D0\u05EA \u05D4\u05EA\u05E7\u05E8\u05D4"), 13, Ui.MUTED, false));
+                if (!plat) lay.addView(Ui.text(this, T.t("\u05D4\u05EA\u05E7\u05E8\u05D4 \u05E0\u05E7\u05D1\u05E2\u05EA \u05E2\u05DC \u05D9\u05D3\u05D9 \u05DE\u05E4\u05E2\u05D9\u05DC \u05D4\u05E4\u05DC\u05D8\u05E4\u05D5\u05E8\u05DE\u05D4 (On IT)"), 13, Ui.MUTED, false));
                 AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle("\uD83E\uDD16 " + T.t("\u05EA\u05E7\u05E8\u05EA AI \u05D9\u05D5\u05DE\u05D9\u05EA")).setView(lay).setNegativeButton(T.t("\u05E1\u05D2\u05D5\u05E8"), null);
-                if (Cloud.isOwner()) b.setPositiveButton(T.t("\u05E9\u05DE\u05D5\u05E8"), (d, w) -> {
+                if (plat) b.setPositiveButton(T.t("\u05E9\u05DE\u05D5\u05E8"), (d, w) -> {
                     int v;
                     try { v = Integer.parseInt(in.getText().toString().trim()); } catch (Exception ex) { v = 0; }
                     if (v < 1 || v > 5000) { Toast.makeText(this, T.t("\u05DE\u05E1\u05E4\u05E8 \u05D1\u05D9\u05DF 1 \u05DC-5000"), Toast.LENGTH_LONG).show(); return; }
