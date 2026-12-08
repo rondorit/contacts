@@ -555,7 +555,11 @@ final class RouteDay {
             if (x == null) continue;
             long drive;
             int mi = x.optInt("mi", -1);
-            if (x.has("leg") && prevId.equals(x.optString("legFrom"))) drive = x.optLong("leg");
+            // this stop leaves from another place than the stop before it (set by hand)
+            boolean ownFrom = x.optDouble("fla", 0) != 0 || x.optDouble("flo", 0) != 0;
+            if (ownFrom) { pl = x.optDouble("fla"); pg = x.optDouble("flo"); }
+            if (ownFrom) drive = crow(pl, pg, x.optDouble("lat", 0), x.optDouble("lng", 0));
+            else if (x.has("leg") && prevId.equals(x.optString("legFrom"))) drive = x.optLong("leg");
             else if (mx != null && mi > 0 && prevMi >= 0 && prevMi < mx.length() && mx.optJSONArray(prevMi) != null)
                 drive = Math.round(mx.optJSONArray(prevMi).optDouble(mi, 0) * r.optDouble("traffic", 1));
             else drive = crow(pl, pg, x.optDouble("lat", 0), x.optDouble("lng", 0));

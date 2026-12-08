@@ -572,6 +572,7 @@ public class RouteActivity extends Activity {
         else info(c, "\uD83D\uDE97 " + T.t("\u05E0\u05E1\u05D9\u05E2\u05D4 ") + x.optLong("drive") + T.t(" \u05D3\u05E7'") + "     \u2192     " + T.t("\u05D4\u05D2\u05E2\u05D4 ") + RouteDay.hm(x.optLong("arr")), Theme.TEXT_PRIMARY);
         if (x.optLong("fix") > 0) info(c, "\uD83D\uDD52 " + T.t("\u05E9\u05E2\u05D4 \u05E9\u05E0\u05E7\u05D1\u05E2\u05D4: ") + RouteDay.hm(x.optLong("fix")), Theme.TEXT_SECONDARY);
         else if (x.optLong("promised") > 0) info(c, "\uD83D\uDCF2 " + T.t("\u05E0\u05DE\u05E1\u05E8 \u05DC\u05DC\u05E7\u05D5\u05D7: ") + RouteDay.hm(x.optLong("promised")), Theme.TEXT_SECONDARY);
+        if (x.optDouble("fla", 0) != 0 || x.optDouble("flo", 0) != 0) info(c, "\uD83D\uDEA9 " + T.t("\u05D9\u05D5\u05E6\u05D0\u05D9\u05DD \u05D0\u05DC\u05D9\u05D4 \u05DE") + x.optString("fname"), Theme.CALL_FG);
         info(c, "\u23F1 " + T.t("\u05D6\u05DE\u05DF \u05D0\u05E6\u05DC \u05D4\u05DC\u05E7\u05D5\u05D7: ") + x.optInt("dur", RouteDay.DEFAULT_DUR) + T.t(" \u05D3\u05E7'") + (done ? "" : "     \u00B7     " + T.t("\u05D9\u05E6\u05D9\u05D0\u05D4 ") + RouteDay.hm(x.optLong("dep"))), Theme.TEXT_SECONDARY);
         if (late > 0 && !done) c.addView(Ui.text(this, "\u26A0\uFE0F " + T.t("\u05D0\u05D9\u05D7\u05D5\u05E8 \u05E6\u05E4\u05D5\u05D9 \u05E9\u05DC ") + late + T.t(" \u05D3\u05E7' \u05D1\u05E1\u05D3\u05E8 \u05D4\u05D6\u05D4"), 13, Theme.WARNING, true));
         if (x.optLong("delay") >= RouteDay.LATE_MIN && !done) c.addView(Ui.text(this, "\uD83D\uDEA6 " + T.t("\u05DC\u05E4\u05D9 \u05D4\u05EA\u05E0\u05D5\u05E2\u05D4 \u05E2\u05DB\u05E9\u05D9\u05D5: \u05D4\u05D2\u05E2\u05D4 ") + RouteDay.hm(x.optLong("expect")) + " (+" + x.optLong("delay") + T.t(" \u05D3\u05E7')"), 13, Theme.DANGER, true));
@@ -847,6 +848,23 @@ public class RouteActivity extends Activity {
             picked[1] = lo;
             pickedText[0] = t;
         });
+        // \uD83D\uDEA9 where this stop is driven from: the stop before it (default), or another place
+        f.addView(Ui.text(this, "\uD83D\uDEA9 " + T.t("\u05D9\u05E6\u05D9\u05D0\u05D4 \u05DC\u05EA\u05D7\u05E0\u05D4 \u05D4\u05D6\u05D0\u05EA \u05DE:"), 12, Theme.TEXT_SECONDARY, false));
+        final Object[] from = {x.optDouble("fla", 0) != 0 || x.optDouble("flo", 0) != 0 ? new Object[]{x.optString("fname"), x.optDouble("fla"), x.optDouble("flo")} : null};
+        final TextView fromTv = Ui.text(this, from[0] == null ? T.t("\u2B06\uFE0F \u05D4\u05EA\u05D7\u05E0\u05D4 \u05D4\u05E7\u05D5\u05D3\u05DE\u05EA (\u05D1\u05E8\u05D9\u05E8\u05EA \u05DE\u05D7\u05D3\u05DC)") : x.optString("fname"), 15, Theme.TEXT_PRIMARY, true);
+        f.addView(fromTv);
+        final Geo.PlaceCb fromCb = (name, address, la, lo) -> {
+            String n = name == null || name.isEmpty() ? address : name;
+            from[0] = new Object[]{n, la, lo};
+            fromTv.setText(n);
+        };
+        LinearLayout fr = new LinearLayout(this);
+        final JSONObject home = RouteDay.defaultStart(this);
+        if (home != null) smallBtn(fr, "\uD83C\uDFE0 " + T.t("\u05D4\u05D1\u05D9\u05EA"), v -> fromCb.on(home.optString("n"), "", home.optDouble("la"), home.optDouble("lo")));
+        smallBtn(fr, "\u2B50 " + T.t("\u05DE\u05E7\u05D5\u05DD \u05E7\u05D1\u05D5\u05E2"), v -> MyPlaces.pick(this, fromCb));
+        smallBtn(fr, "\uD83D\uDDFA\uFE0F " + T.t("\u05DE\u05E4\u05D4"), v -> map(x.optDouble("lat", 0), x.optDouble("lng", 0), fromCb));
+        smallBtn(fr, "\u2B06\uFE0F " + T.t("\u05D4\u05E7\u05D5\u05D3\u05DE\u05EA"), v -> { from[0] = null; fromTv.setText(T.t("\u2B06\uFE0F \u05D4\u05EA\u05D7\u05E0\u05D4 \u05D4\u05E7\u05D5\u05D3\u05DE\u05EA (\u05D1\u05E8\u05D9\u05E8\u05EA \u05DE\u05D7\u05D3\u05DC)")); });
+        f.addView(fr);
         final EditText dur = field(f, T.t("\u05D6\u05DE\u05DF \u05D0\u05E6\u05DC \u05D4\u05DC\u05E7\u05D5\u05D7 (\u05D3\u05E7')"), String.valueOf(x.optInt("dur", RouteDay.DEFAULT_DUR)), InputType.TYPE_CLASS_NUMBER);
         final EditText fix = field(f, T.t("\u05E9\u05E2\u05D4 \u05E7\u05D1\u05D5\u05E2\u05D4 (\u05DC\u05DE\u05E9\u05DC 10:30, \u05E8\u05D9\u05E7 = \u05D2\u05DE\u05D9\u05E9)"), x.optLong("fix") > 0 ? RouteDay.hm(x.optLong("fix")) : "", InputType.TYPE_CLASS_DATETIME | InputType.TYPE_DATETIME_VARIATION_TIME);
         AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle(isNew ? "\uD83D\uDCCD " + T.t("\u05EA\u05D7\u05E0\u05D4 \u05D7\u05D3\u05E9\u05D4") : "\u270F\uFE0F " + T.t("\u05E2\u05E8\u05D9\u05DB\u05EA \u05EA\u05D7\u05E0\u05D4")).setView(f)
@@ -860,6 +878,8 @@ public class RouteActivity extends Activity {
                             x.put("addr", a).put("lat", picked[0]).put("lng", picked[1]).remove("mi");
                         else if (!a.equals(x.optString("addr"))) x.put("addr", a).put("lat", 0).put("lng", 0).remove("mi");
                         x.put("dur", Math.max(0, (int) QuoteActivity.parse(dur.getText().toString(), RouteDay.DEFAULT_DUR)));
+                        if (from[0] == null) { x.remove("fla"); x.remove("flo"); x.remove("fname"); }
+                        else { Object[] o = (Object[]) from[0]; x.put("fname", o[0]).put("fla", o[1]).put("flo", o[2]); }
                         long fx = time(fix.getText().toString().trim());
                         x.put("fix", fx);
                         if (fx > 0) x.put("promised", fx);
