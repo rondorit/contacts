@@ -203,6 +203,24 @@ final class Templates {
         return out;
     }
 
+    /** The default templates of a provider (names), set in the provider's card. */
+    static List<String> ofProvider(Context c, String provider) {
+        List<String> out = new ArrayList<>();
+        if (provider == null || provider.trim().isEmpty()) return out;
+        for (String x : CallLogger.prefs(c).getString("ptpl_" + provider.trim(), "").split("\t")) if (!x.trim().isEmpty()) out.add(x.trim());
+        return out;
+    }
+
+    static void setOfProvider(Context c, String provider, List<String> names) {
+        CallLogger.prefs(c).edit().putString("ptpl_" + provider.trim(), String.join("\t", names)).apply();
+    }
+
+    /** The provider a template belongs to by default, or "". */
+    static String providerOf(Context c, String template) {
+        for (TicketDb.Provider p : TicketDb.get(c).providers()) if (ofProvider(c, p.name).contains(template)) return p.name;
+        return "";
+    }
+
     static String fill(Context c, TicketDb.Ticket t, String text) {
         TicketDb db = TicketDb.get(c);
         StringBuilder notes = new StringBuilder();

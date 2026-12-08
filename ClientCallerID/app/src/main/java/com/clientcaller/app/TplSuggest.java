@@ -59,8 +59,10 @@ final class TplSuggest {
         if (t == null) return false;
         JSONArray tp = new JSONArray();
         int size = 0;
+        java.util.List<String> own = Templates.ofProvider(c, t.provider);   // the ticket's provider: only its default templates
         for (Templates.Tpl x : Templates.list(c)) {
             if (Templates.SUMMARY_TEMPLATE.equals(x.name)) continue;
+            if (!own.isEmpty() && !own.contains(x.name)) continue;
             JSONObject o = new JSONObject().put("n", x.name).put("s", x.subject).put("b", x.body.length() > 1500 ? x.body.substring(0, 1500) : x.body);
             size += o.toString().length();
             if (size > 10500) break;
@@ -109,6 +111,8 @@ final class TplSuggest {
             sp(c).edit().putBoolean("tplask_" + tid, true).apply();
             TicketDb.get(c).addNote(tid, "\uD83E\uDD16 " + T.t("\u05D4\u05D1\u05D5\u05D8 \u05D1\u05D9\u05E7\u05E9 \u05DE\u05D4\u05DC\u05E7\u05D5\u05D7 \u05DC\u05D4\u05E9\u05DC\u05D9\u05DD: ") + String.join(", ", miss));
         } else if (asked) r.put("asked", true);
+        if (!t.provider.isEmpty()) r.put("provider", t.provider);
+        else if (r.optString("provider").isEmpty()) r.put("provider", Templates.providerOf(c, r.optString("name")));
         sp(c).edit().putString("tplsug_" + tid, r.toString()).apply();
         String to = r.optString("provider");
         TicketDb.get(c).addNote(tid, "\uD83D\uDCDD " + T.t("\u05D4\u05D5\u05DB\u05E0\u05D4 \u05D1\u05E7\u05E9\u05D4 \u05DC\u05E0\u05D5\u05EA\u05DF \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA \u05DC\u05E4\u05D9 \u05D4\u05EA\u05D1\u05E0\u05D9\u05EA \"") + r.optString("name") + "\""

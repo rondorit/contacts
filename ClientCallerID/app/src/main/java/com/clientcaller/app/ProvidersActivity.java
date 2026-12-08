@@ -120,6 +120,25 @@ public class ProvidersActivity extends Activity {
             calls.setOnClickListener(v -> CallRecsActivity.open(this, pr.name, pr.phone, null, null, null));
             box.addView(calls);
         }
+        final java.util.List<String> chosen = Templates.ofProvider(this, pr.name);
+        final Button tpls = new Button(this);
+        tpls.setAllCaps(false);
+        tpls.setTextSize(14);
+        final Runnable tplLabel = () -> tpls.setText("\uD83D\uDCDD " + T.t("\u05EA\u05D1\u05E0\u05D9\u05D5\u05EA \u05D1\u05E8\u05D9\u05E8\u05EA \u05DE\u05D7\u05D3\u05DC: ") + (chosen.isEmpty() ? T.t("\u05D0\u05D9\u05DF") : String.join(", ", chosen)));
+        tplLabel.run();
+        tpls.setOnClickListener(v -> {
+            java.util.List<String> names = new java.util.ArrayList<>();
+            for (Templates.Tpl x : Templates.list(this)) if (!Templates.SUMMARY_TEMPLATE.equals(x.name)) names.add(x.name);
+            if (names.isEmpty()) { Toast.makeText(this, T.t("\u05D0\u05D9\u05DF \u05EA\u05D1\u05E0\u05D9\u05D5\u05EA \u2013 \u05D4\u05D5\u05E1\u05E3 \u05D1\u05E0\u05D9\u05D4\u05D5\u05DC \u2190 \u05EA\u05D1\u05E0\u05D9\u05D5\u05EA"), Toast.LENGTH_LONG).show(); return; }
+            final String[] arr = names.toArray(new String[0]);
+            final boolean[] on = new boolean[arr.length];
+            for (int i = 0; i < arr.length; i++) on[i] = chosen.contains(arr[i]);
+            new AlertDialog.Builder(this).setTitle("\uD83D\uDCDD " + T.t("\u05EA\u05D1\u05E0\u05D9\u05D5\u05EA \u05E9\u05DC \u05E0\u05D5\u05EA\u05DF \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA"))
+                    .setMultiChoiceItems(arr, on, (d, w, ch) -> on[w] = ch)
+                    .setPositiveButton(T.t("\u05D0\u05D9\u05E9\u05D5\u05E8"), (d, w) -> { chosen.clear(); for (int i = 0; i < arr.length; i++) if (on[i]) chosen.add(arr[i]); tplLabel.run(); })
+                    .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
+        });
+        box.addView(tpls);
         box.setLayoutDirection(T.dir());
 
         AlertDialog.Builder b = new AlertDialog.Builder(this)
@@ -131,6 +150,8 @@ public class ProvidersActivity extends Activity {
                         Toast.makeText(this, T.t("\u05D7\u05E1\u05E8 \u05E9\u05DD"), Toast.LENGTH_SHORT).show();
                         return;
                     }
+                    if (!pr.name.isEmpty() && !pr.name.equals(n)) Templates.setOfProvider(this, pr.name, new java.util.ArrayList<>());
+                    Templates.setOfProvider(this, n, chosen);
                     pr.name = n;
                     pr.phone = phone.getText().toString().trim();
                     pr.email = email.getText().toString().trim();

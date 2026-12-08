@@ -86,6 +86,10 @@ public class QuickTicketActivity extends Activity {
     private EditText desc;
     private final Map<String, EditText> fields = new LinkedHashMap<>();
     private CheckBox askBot;
+    private final List<TextView> pchips = new ArrayList<>();
+    private final List<String> pnames = new ArrayList<>();
+    private int prov = -1;
+    private boolean provTouched;
     private TextView status;
 
     private int dp(int v) { return Ui.dp(this, v); }
@@ -125,11 +129,28 @@ public class QuickTicketActivity extends Activity {
             TextView c = Ui.text(this, T.t(TOPICS[i][0]), 15, Theme.TEXT_PRIMARY, true);
             c.setPadding(dp(14), dp(10), dp(14), dp(10));
             chips.add(c);
-            c.setOnClickListener(v -> { topic = k; paint(); });
+            c.setOnClickListener(v -> { topic = k; autoProvider(); paint(); });
             topics.addView(c, new ViewGroup.MarginLayoutParams(-2, -2));
         }
         box.addView(topics, new LinearLayout.LayoutParams(-1, -2));
         paint();
+        // the provider (optional; HOT is chosen by itself for the HOT subject)
+        for (TicketDb.Provider p : TicketDb.get(this).providers()) pnames.add(p.name);
+        if (!pnames.isEmpty()) {
+            box.addView(label(T.t("\u05E0\u05D5\u05EA\u05DF \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA (\u05DC\u05D0 \u05D7\u05D5\u05D1\u05D4)")));
+            Flow pf = new Flow(this, dp(8), dp(8));
+            for (int i = 0; i < pnames.size(); i++) {
+                final int k = i;
+                List<String> own = Templates.ofProvider(this, pnames.get(i));
+                TextView c = Ui.text(this, pnames.get(i) + (own.isEmpty() ? "" : " \u00B7 \uD83D\uDCDD" + own.size()), 14, Theme.TEXT_PRIMARY, true);
+                c.setPadding(dp(12), dp(8), dp(12), dp(8));
+                pchips.add(c);
+                c.setOnClickListener(v -> { prov = prov == k ? -1 : k; provTouched = true; paint(); });
+                pf.addView(c, new ViewGroup.MarginLayoutParams(-2, -2));
+            }
+            box.addView(pf, new LinearLayout.LayoutParams(-1, -2));
+            paint();
+        }
         box.addView(label("2. " + T.t("\u05DE\u05D4 \u05D4\u05D1\u05E7\u05E9\u05D4 / \u05D4\u05EA\u05E7\u05DC\u05D4")));
         desc = new EditText(this);
         desc.setHint(T.t("\u05DC\u05DE\u05E9\u05DC: \u05D0\u05D9\u05DF \u05E9\u05D9\u05D3\u05D5\u05E8 \u05D1\u05E1\u05DC\u05D5\u05DF, \u05DC\u05D4\u05D5\u05E1\u05D9\u05E3 \u05E1\u05D8\u05E8\u05D9\u05DE\u05E8, \u05D7\u05D9\u05D5\u05D1 \u05DB\u05E4\u05D5\u05DC\u2026"));
@@ -180,7 +201,25 @@ public class QuickTicketActivity extends Activity {
         return v;
     }
 
+    /** The HOT subject -> the provider called HOT (unless one was chosen by hand). */
+    private void autoProvider() {
+        if (provTouched || topic < 0) return;
+        prov = -1;
+        if (TOPICS[topic][1].contains("\u05D4\u05D5\u05D8")) for (int i = 0; i < pnames.size(); i++) {
+            String n = pnames.get(i).toLowerCase(java.util.Locale.ROOT);
+            if (n.contains("\u05D4\u05D5\u05D8") || n.contains("hot")) { prov = i; break; }
+        }
+    }
+
     private void paint() {
+        for (int i = 0; i < pchips.size(); i++) {
+            android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+            g.setColor(i == prov ? Theme.MINT : Theme.SURFACE_RAISED);
+            g.setCornerRadius(dp(16));
+            g.setStroke(dp(1), Theme.HAIRLINE);
+            pchips.get(i).setBackground(g);
+            pchips.get(i).setTextColor(i == prov ? Theme.ON_MINT : Theme.TEXT_PRIMARY);
+        }
         for (int i = 0; i < chips.size(); i++) {
             android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
             g.setColor(i == topic ? Theme.MINT : Theme.SURFACE_RAISED);
@@ -237,13 +276,15 @@ public class QuickTicketActivity extends Activity {
         t.description = (d.isEmpty() ? sub : d) + lines;
         t.category = tp[1];
         t.equipment = equip;
+        if (prov >= 0) t.provider = pnames.get(prov);
         final long id = TicketDb.get(this).save(t);
         if (!email.isEmpty()) CallLogger.prefs(this).edit().putString("tmail_" + id, email).apply();
         TicketDb.get(this).addNote(id, "\uD83D\uDCDE " + T.t("\u05E0\u05E4\u05EA\u05D7\u05D4 \u05DE\u05E9\u05D9\u05D7\u05D4 \u2013 ") + T.t(tp[0]) + (missing.isEmpty() ? "" : "\n" + T.t("\u05D7\u05E1\u05E8: ") + String.join(", ", missing)));
         final boolean tech = "1".equals(tp[2]);
         if (tech) followupToday(this, t, id);
         if (!missing.isEmpty() && askBot.isChecked()) askClient(getApplicationContext(), id, missing);
-        if (!tech && Sync.on()) {   // office: the template for the provider, prepared for approval
+        boolean provTpl = prov >= 0 && !Templates.ofProvider(this, pnames.get(prov)).isEmpty();
+        if ((!tech || provTpl) && Sync.on()) {   // office: the template for the provider, prepared for approval
             status.setText("\u23F3 " + T.t("\u05DE\u05DB\u05D9\u05DF \u05D0\u05EA \u05D4\u05EA\u05D1\u05E0\u05D9\u05EA \u05D4\u05DE\u05EA\u05D0\u05D9\u05DE\u05D4\u2026"));
             TplSuggest.check(this, id, false, ok -> runOnUiThread(() -> openTicket(id)));
         } else openTicket(id);
