@@ -54,28 +54,68 @@ public class QuickTicketActivity extends Activity {
         return out;
     }
 
-    static String summary(Context c) {
-        List<String> m = mandatory(c);
+    /** Every field the user can make mandatory: the fixed ones, MAC, each client-card column, and own fields ("custom:"). */
+    static List<String[]> catalog(Context c) {
+        List<String[]> out = new ArrayList<>();
         String[] nm = fieldNames();
+        for (int i = 0; i < FIELD_KEYS.length; i++) out.add(new String[]{FIELD_KEYS[i], nm[i]});
+        out.add(new String[]{"mac", T.t("\u05DB\u05EA\u05D5\u05D1\u05EA MAC")});
+        try {
+            ClientStore s = Data.get(c);
+            for (String h : s.headers) if (!h.trim().isEmpty()) out.add(new String[]{"col:" + h, "\uD83D\uDCC7 " + h});
+        } catch (Exception ignored) { }
+        for (String k : mandatory(c)) if (k.startsWith("custom:")) out.add(new String[]{k, "\u270F\uFE0F " + k.substring(7)});
+        return out;
+    }
+
+    static String labelOf(Context c, String key) {
+        for (String[] x : catalog(c)) if (x[0].equals(key)) return x[1].replaceAll("^(\uD83D\uDCC7|\u270F\uFE0F) ", "");
+        return key.replaceAll("^(col|custom):", "");
+    }
+
+    static String summary(Context c) {
         StringBuilder b = new StringBuilder();
-        for (int i = 0; i < FIELD_KEYS.length; i++) if (m.contains(FIELD_KEYS[i])) b.append(b.length() == 0 ? "" : ", ").append(nm[i]);
+        for (String k : mandatory(c)) b.append(b.length() == 0 ? "" : ", ").append(labelOf(c, k));
         return b.length() == 0 ? T.t("\u05DC\u05DC\u05D0") : b.toString();
     }
 
     static void settings(final Activity a, final Runnable after) {
-        final String[] nm = fieldNames();
-        final boolean[] on = new boolean[FIELD_KEYS.length];
-        List<String> m = mandatory(a);
-        for (int i = 0; i < on.length; i++) on[i] = m.contains(FIELD_KEYS[i]);
-        new AlertDialog.Builder(a).setTitle("\uD83D\uDCCB " + T.t("\u05E9\u05D3\u05D5\u05EA \u05D7\u05D5\u05D1\u05D4 \u05D1\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4"))
-                .setMultiChoiceItems(nm, on, (d, w, ch) -> on[w] = ch)
+        final List<String[]> cat = catalog(a);
+        final List<String> chosen = new ArrayList<>(mandatory(a));
+        final String[] names = new String[cat.size() + 1];
+        final boolean[] on = new boolean[cat.size() + 1];
+        for (int i = 0; i < cat.size(); i++) { names[i] = cat.get(i)[1]; on[i] = chosen.contains(cat.get(i)[0]); }
+        names[cat.size()] = "\u2795 " + T.t("\u05E9\u05D3\u05D4 \u05D7\u05D3\u05E9 \u05DE\u05E9\u05DC\u05D9\u2026");
+        final AlertDialog[] dlg = new AlertDialog[1];
+        dlg[0] = new AlertDialog.Builder(a).setTitle("\uD83D\uDCCB " + T.t("\u05E9\u05D3\u05D5\u05EA \u05D7\u05D5\u05D1\u05D4 \u05D1\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4"))
+                .setMultiChoiceItems(names, on, (d, w, ch) -> {
+                    if (w == cat.size()) {   // a new field of my own
+                        dlg[0].getListView().setItemChecked(w, false);
+                        final EditText e = new EditText(a);
+                        e.setHint(T.t("\u05DC\u05DE\u05E9\u05DC: \u05DE\u05E1\u05E4\u05E8 \u05DB\u05E8\u05D8\u05D9\u05E1 \u05D1\u05DE\u05DE\u05D9\u05E8"));
+                        new AlertDialog.Builder(a).setTitle(T.t("\u05E9\u05D3\u05D4 \u05D7\u05D5\u05D1\u05D4 \u05D7\u05D3\u05E9")).setView(e)
+                                .setPositiveButton(T.t("\u05D4\u05D5\u05E1\u05E3"), (d2, w2) -> {
+                                    String n = e.getText().toString().trim().replace(",", " ");
+                                    if (n.isEmpty()) return;
+                                    List<String> m = new ArrayList<>();
+                                    for (int i = 0; i < cat.size(); i++) if (on[i]) m.add(cat.get(i)[0]);
+                                    if (!m.contains("custom:" + n)) m.add("custom:" + n);
+                                    CallLogger.prefs(a).edit().putString("mand_fields", String.join(",", m)).apply();
+                                    dlg[0].dismiss();
+                                    settings(a, after);
+                                }).setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
+                        return;
+                    }
+                    on[w] = ch;
+                })
                 .setPositiveButton(T.t("\u05E9\u05DE\u05D5\u05E8"), (d, w) -> {
-                    StringBuilder b = new StringBuilder();
-                    for (int i = 0; i < on.length; i++) if (on[i]) b.append(b.length() == 0 ? "" : ",").append(FIELD_KEYS[i]);
-                    CallLogger.prefs(a).edit().putString("mand_fields", b.toString()).apply();
+                    List<String> m = new ArrayList<>();
+                    for (int i = 0; i < cat.size(); i++) if (on[i]) m.add(cat.get(i)[0]);
+                    CallLogger.prefs(a).edit().putString("mand_fields", String.join(",", m)).apply();
                     if (after != null) after.run();
                 })
-                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
+                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).create();
+        dlg[0].show();
     }
 
     // ------------------------------------------------------------------ the screen
@@ -159,18 +199,18 @@ public class QuickTicketActivity extends Activity {
         box.addView(desc);
 
         List<String> mand = mandatory(this);
-        String[] nm = fieldNames();
         boolean any = false;
-        for (int i = 0; i < FIELD_KEYS.length; i++) {
-            String k = FIELD_KEYS[i];
-            if (!mand.contains(k) || "desc".equals(k)) continue;
+        for (String k : mand) {
+            if ("desc".equals(k)) continue;
+            String lb = labelOf(this, k);
             if (!any) { box.addView(label("3. " + T.t("\u05E4\u05E8\u05D8\u05D9 \u05D7\u05D5\u05D1\u05D4 (\u05DE\u05D4 \u05E9\u05D7\u05E1\u05E8 \u2013 \u05D4\u05D1\u05D5\u05D8 \u05D9\u05E9\u05D0\u05DC \u05D0\u05EA \u05D4\u05DC\u05E7\u05D5\u05D7)"))); any = true; }
             EditText e = new EditText(this);
-            e.setHint(nm[i]);
-            e.setSingleLine("avail".equals(k) || "email".equals(k) || "sub".equals(k));
+            e.setHint(lb);
+            e.setSingleLine(!"site".equals(k));
             if ("email".equals(k)) { e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS); e.setTextDirection(View.TEXT_DIRECTION_LTR); }
+            if ("mac".equals(k)) e.setTextDirection(View.TEXT_DIRECTION_LTR);
             e.setText(prefill(s, row, k));
-            box.addView(Ui.text(this, nm[i], 12, Ui.MUTED, false));
+            box.addView(Ui.text(this, lb, 12, Ui.MUTED, false));
             box.addView(e);
             fields.put(k, e);
         }
@@ -233,6 +273,11 @@ public class QuickTicketActivity extends Activity {
     /** What the client card already has for this detail (by its column title). */
     private String prefill(ClientStore s, int row, String k) {
         if (s == null || row < 0 || row >= s.rows.size()) return "";
+        if (k.startsWith("col:")) {
+            int col = s.headers.indexOf(k.substring(4));
+            List<String> r0 = s.rows.get(row);
+            return col >= 0 && col < r0.size() ? r0.get(col).trim() : "";
+        }
         String[] words;
         switch (k) {
             case "site": words = new String[]{"\u05DB\u05EA\u05D5\u05D1\u05EA", "\u05D0\u05EA\u05E8", "\u05D1\u05D9\u05EA", "\u05DE\u05D2\u05E8\u05E9", "\u05E9\u05DB\u05D5\u05E0\u05D4", "address"}; break;
@@ -258,13 +303,15 @@ public class QuickTicketActivity extends Activity {
         if (d.isEmpty() && mand.contains("desc")) missing.add(nm[1]);
         StringBuilder lines = new StringBuilder();
         String email = "", equip = "";
+        String mac = "";
         for (Map.Entry<String, EditText> f : fields.entrySet()) {
             String v = f.getValue().getText().toString().trim();
-            int i = java.util.Arrays.asList(FIELD_KEYS).indexOf(f.getKey());
-            if (v.isEmpty()) { missing.add(nm[i]); continue; }
+            String lb = labelOf(this, f.getKey());
+            if (v.isEmpty()) { missing.add(lb); continue; }
             if ("email".equals(f.getKey())) email = v;
             else if ("equip".equals(f.getKey())) equip = v;
-            else lines.append("\n").append("\u2022 ").append(nm[i]).append(": ").append(v);
+            else if ("mac".equals(f.getKey())) mac = v;
+            else lines.append("\n").append("\u2022 ").append(lb).append(": ").append(v);
         }
         final String[] tp = TOPICS[topic];
         ensureCategory(tp[1]);
@@ -276,6 +323,7 @@ public class QuickTicketActivity extends Activity {
         t.description = (d.isEmpty() ? sub : d) + lines;
         t.category = tp[1];
         t.equipment = equip;
+        t.mac = mac;
         if (prov >= 0) t.provider = pnames.get(prov);
         final long id = TicketDb.get(this).save(t);
         if (!email.isEmpty()) CallLogger.prefs(this).edit().putString("tmail_" + id, email).apply();
