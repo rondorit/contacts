@@ -70,6 +70,30 @@ final class RouteDay {
         CallLogger.prefs(c).edit().putString(key(r.optLong("day")), r.toString()).apply();
     }
 
+    /** Stops removed by hand from this day ("kind|ref"): a refresh from the calendars / tasks does not bring them back. */
+    static java.util.Set<String> hidden(JSONObject r) {
+        java.util.Set<String> s = new java.util.HashSet<>();
+        JSONArray a = r.optJSONArray("hidden");
+        if (a != null) for (int i = 0; i < a.length(); i++) s.add(a.optString(i));
+        return s;
+    }
+
+    /** Removes a stop from the day and remembers it, so it stays out. */
+    static void removeStop(JSONObject r, JSONObject x) {
+        JSONArray a = stops(r);
+        for (int i = a.length() - 1; i >= 0; i--) {
+            JSONObject o = a.optJSONObject(i);
+            if (o == x || (o != null && !x.optString("ref").isEmpty() && x.optString("kind").equals(o.optString("kind")) && x.optString("ref").equals(o.optString("ref")))) a.remove(i);
+        }
+        if (x.optString("ref").isEmpty()) return;
+        try {
+            JSONArray h = r.optJSONArray("hidden");
+            if (h == null) { h = new JSONArray(); r.put("hidden", h); }
+            String k = x.optString("kind") + "|" + x.optString("ref");
+            if (!hidden(r).contains(k)) h.put(k);
+        } catch (Exception ignored) { }
+    }
+
     static JSONArray stops(JSONObject r) {
         JSONArray a = r.optJSONArray("stops");
         if (a == null) {
@@ -195,10 +219,12 @@ final class RouteDay {
         }
         // what was removed from its source (or moved to another day / went online) leaves the route, if not done yet
         JSONArray out = new JSONArray();
+        java.util.Set<String> hid = hidden(r);
         for (int i = 0; i < st.length(); i++) {
             JSONObject x = st.optJSONObject(i);
             if (x == null) continue;
             String k = x.optString("kind");
+            if (hid.contains(k + "|" + x.optString("ref")) && !x.optBoolean("done")) continue;   // removed by hand: stays out
             boolean gone = read.contains(k) && !x.optBoolean("done") && !x.optBoolean("manual") && !seen.contains(k + "|" + x.optString("ref"));
             if (!gone) out.put(x);
         }

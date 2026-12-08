@@ -73,7 +73,7 @@ final class Auth {
                                 // No fingerprint / lock set up on this phone: the confirm dialog is enough.
                                 action.run();
                             } else if (code == BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED
-                                    || code == BiometricPrompt.BIOMETRIC_ERROR_NEGATIVE_BUTTON) {
+                                    || code == 13 /* negative button */) {
                                 Toast.makeText(a, T.t("\u05D1\u05D5\u05D8\u05DC \u2013 \u05DC\u05D0 \u05E0\u05DE\u05D7\u05E7"), Toast.LENGTH_SHORT).show();
                             } else {
                                 // cancelled by the system, lockout, timeout, \u2026: don't leave the user stuck
