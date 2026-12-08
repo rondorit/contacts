@@ -86,6 +86,7 @@ public class HomeActivity extends DayActivity {
         buttons();
         Attend.refresh(this, this::buttons);
         Attend.schedule(this);
+        Updater.auto(this);
         h.removeCallbacks(tick);
         h.post(tick);
     }

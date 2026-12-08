@@ -61,6 +61,7 @@ public class FilesProvider extends ContentProvider {
         String n = uri.getLastPathSegment();
         if (n == null) return "application/octet-stream";
         if (n.endsWith(".pdf")) return "application/pdf";
+        if (n.endsWith(".apk")) return "application/vnd.android.package-archive";
         if (n.endsWith(".jpg") || n.endsWith(".jpeg")) return "image/jpeg";
         if (n.endsWith(".png")) return "image/png";
         return TaskFiles.mime(n);
