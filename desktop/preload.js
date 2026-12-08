@@ -1,0 +1,20 @@
+// The bridge between the On IT pages and the Windows app (menu commands, command center, client agent).
+const { contextBridge, ipcRenderer } = require("electron");
+
+contextBridge.exposeInMainWorld("onitDesktop", {
+  info: () => ipcRenderer.invoke("app-info"),
+  openCommand: () => ipcRenderer.send("open-command"),
+  openTicket: id => ipcRenderer.send("open-ticket", String(id || "")),
+  mainCmd: (cmd, arg) => ipcRenderer.send("main-cmd", { cmd: String(cmd || ""), arg }),
+  onCommand: cb => ipcRenderer.on("onit-cmd", (e, c) => cb(c)),
+  agent: {
+    get: () => ipcRenderer.invoke("agent-get"),
+    choose: () => ipcRenderer.invoke("agent-choose"),
+    preview: (file, table) => ipcRenderer.invoke("agent-preview", String(file || ""), String(table || "")),
+    set: cfg => ipcRenderer.invoke("agent-set", { file: String(cfg.file || ""), table: String(cfg.table || ""), on: !!cfg.on }),
+    now: () => ipcRenderer.invoke("agent-now"),
+    onRows: cb => ipcRenderer.on("onit-agent-rows", (e, d) => cb(d)),
+    onState: cb => ipcRenderer.on("onit-agent-state", (e, s) => cb(s)),
+    state: s => ipcRenderer.send("agent-state", s)
+  }
+});

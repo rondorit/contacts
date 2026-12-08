@@ -147,6 +147,8 @@ final class ClientCloud {
     /** Uploads changed rows and removes rows that are gone; turned off = removes everything uploaded. */
     static synchronized void run(final Context c, final Done done) {
         if (!Sync.on() || !Cloud.isOwner()) { if (done != null) done.on(0, 0, T.t("\u05E8\u05E7 \u05DE\u05E0\u05D4\u05DC-\u05D4\u05E2\u05DC \u05DE\u05E2\u05DC\u05D4 \u05D0\u05EA \u05E8\u05E9\u05D9\u05DE\u05EA \u05D4\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA")); return; }
+        // The Windows app's client agent is the source: this phone does not upload (the two would overwrite each other).
+        if ("pc".equals(cfg(c).optString("src"))) { if (done != null) done.on(0, 0, T.t("\u05E8\u05E9\u05D9\u05DE\u05EA \u05D4\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u05DE\u05D5\u05E2\u05DC\u05D9\u05EA \u05DE\u05D4\u05DE\u05D7\u05E9\u05D1 (\u05E1\u05D5\u05DB\u05DF \u05D4\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u05E9\u05DC On IT \u05DC-Windows)")); return; }
         final JSONObject old = hashes(c);
         final Map<String, Map<String, Object>> docs = new HashMap<>();
         final Map<String, String> now = new HashMap<>();

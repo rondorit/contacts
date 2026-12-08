@@ -1,72 +1,252 @@
-// On IT for Windows: the team web app (rondorit.github.io/contacts) in its own window,
-// with links (WhatsApp, maps, Waze, phone) opening in their own apps and Google sign-in in a popup.
-const { app, BrowserWindow, shell, Menu, session } = require("electron");
+// On IT for Windows: the team web app (rondorit.github.io/contacts) in its own window, plus
+//  - a command center window (cmd.html): the whole team on one screen,
+//  - a menu with keyboard shortcuts and a tray icon (the app keeps running in the background),
+//  - a local agent: watches the client Excel / Access file on this PC and hands its rows to the web app,
+//    which uploads the changed rows to the team cloud (same format as the Android app).
+// Links (WhatsApp, maps, Waze, phone) open in their own apps; Google sign-in stays in a popup.
+const { app, BrowserWindow, shell, Menu, Tray, session, ipcMain, dialog, globalShortcut, nativeImage, Notification } = require("electron");
 const path = require("path");
 const fs = require("fs");
 
 const HOME = "https://rondorit.github.io/contacts/";
+const CMD = HOME + "cmd.html";
 const SITE = "rondorit.github.io";
 // sign-in windows that must stay inside the app (Firebase / Google / Microsoft)
 const AUTH = [/\.firebaseapp\.com$/, /^accounts\.google\.com$/, /\.googleapis\.com$/, /^login\.microsoftonline\.com$/, /^login\.live\.com$/];
 // Google refuses sign-in from browsers that say "Electron": present as plain Chrome
 const UA = () => session.defaultSession.getUserAgent().replace(/\s?Electron\/\S+/, "").replace(/\s?on-it-desktop\/\S+/, "");
+const ICON = path.join(__dirname, "build", "icon.png");
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
-const stateFile = () => path.join(app.getPath("userData"), "window.json");
-function loadState() { try { return JSON.parse(fs.readFileSync(stateFile(), "utf8")); } catch (e) { return { width: 1280, height: 860 }; } }
-function saveState(w) { try { if (!w.isMinimized()) fs.writeFileSync(stateFile(), JSON.stringify({ ...w.getNormalBounds(), max: w.isMaximized() })); } catch (e) { } }
+const dataFile = n => path.join(app.getPath("userData"), n);
+function readJson(n, def) { try { return JSON.parse(fs.readFileSync(dataFile(n), "utf8")); } catch (e) { return def; } }
+function writeJson(n, v) { try { fs.writeFileSync(dataFile(n), JSON.stringify(v, null, 1)); } catch (e) { } }
+function saveState(w, n) { try { if (!w.isDestroyed() && !w.isMinimized()) writeJson(n, { ...w.getNormalBounds(), max: w.isMaximized() }); } catch (e) { } }
+
+let prefs = readJson("prefs.json", { tray: true, trayHint: false });
+const savePrefs = () => writeJson("prefs.json", prefs);
 
 function host(u) { try { return new URL(u).hostname; } catch (e) { return ""; } }
 function inApp(u) { const h = host(u); return h === SITE || AUTH.some(r => r.test(h)); }
 
-let win;
-function create() {
-  const st = loadState();
-  win = new BrowserWindow({
-    ...st, minWidth: 380, minHeight: 500, title: "On IT", backgroundColor: "#0D1117",
-    icon: path.join(__dirname, "build", "icon.png"), autoHideMenuBar: true, show: false,
-    webPreferences: { contextIsolation: true, sandbox: true, spellcheck: false }
-  });
-  if (st.max) win.maximize();
-  win.once("ready-to-show", () => win.show());
-  win.webContents.setUserAgent(UA());
-  win.loadURL(HOME);
+let win = null, cmdWin = null, tray = null, quitting = false;
 
-  // new windows: sign-in popups stay in the app, everything else opens outside (browser, WhatsApp, maps…)
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    if (AUTH.some(r => r.test(host(url)))) return { action: "allow", overrideBrowserWindowOptions: { width: 520, height: 700, autoHideMenuBar: true, parent: win } };
-    if (host(url) === SITE) return { action: "allow", overrideBrowserWindowOptions: { width: 1100, height: 800, autoHideMenuBar: true, icon: path.join(__dirname, "build", "icon.png") } };
+function wire(w) {
+  w.webContents.setUserAgent(UA());
+  // new windows: sign-in popups stay in the app, the app's own pages open as app windows, the rest opens outside
+  w.webContents.setWindowOpenHandler(({ url }) => {
+    if (AUTH.some(r => r.test(host(url)))) return { action: "allow", overrideBrowserWindowOptions: { width: 520, height: 700, autoHideMenuBar: true, parent: w } };
+    if (host(url) === SITE) {
+      if (/\/cmd\.html/.test(url)) { openCommand(); return { action: "deny" }; }
+      return { action: "allow", overrideBrowserWindowOptions: { width: 1100, height: 800, autoHideMenuBar: true, icon: ICON, webPreferences: webPrefs() } };
+    }
     shell.openExternal(url);
     return { action: "deny" };
   });
-  win.webContents.on("will-navigate", (e, url) => { if (!inApp(url)) { e.preventDefault(); shell.openExternal(url); } });
+  w.webContents.on("will-navigate", (e, url) => { if (!inApp(url)) { e.preventDefault(); shell.openExternal(url); } });
   // no connection: a page with "try again"
-  win.webContents.on("did-fail-load", (e, code, desc, url, main) => { if (main && code !== -3) win.loadFile(path.join(__dirname, "offline.html")); });
-  ["resize", "move", "close"].forEach(ev => win.on(ev, () => saveState(win)));
+  w.webContents.on("did-fail-load", (e, code, desc, url, main) => { if (main && code !== -3) w.loadFile(path.join(__dirname, "offline.html")); });
 }
 
-app.on("second-instance", () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
-app.on("web-contents-created", (e, wc) => wc.setUserAgent(UA()));
-app.whenReady().then(() => {
-  app.setAppUserModelId("il.org.kmetzer.onit");
-  // microphone / location / notifications for the app's own site
-  session.defaultSession.setPermissionRequestHandler((wc, perm, cb, d) => cb(host(d.requestingUrl || wc.getURL()) === SITE || ["notifications"].includes(perm)));
+const webPrefs = () => ({ contextIsolation: true, sandbox: true, spellcheck: false, preload: path.join(__dirname, "preload.js") });
+
+function create() {
+  const st = readJson("window.json", { width: 1280, height: 860 });
+  win = new BrowserWindow({
+    ...st, minWidth: 380, minHeight: 500, title: "On IT", backgroundColor: "#0D1117",
+    icon: ICON, autoHideMenuBar: false, show: false, webPreferences: webPrefs()
+  });
+  if (st.max) win.maximize();
+  // started with Windows (--hidden): stays in the tray
+  win.once("ready-to-show", () => { if (!(process.argv.includes("--hidden") && prefs.tray)) win.show(); });
+  wire(win);
+  win.loadURL(HOME);
+  ["resize", "move"].forEach(ev => win.on(ev, () => saveState(win, "window.json")));
+  // closing hides to the tray (the agent and the notifications keep working); "יציאה" really quits
+  win.on("close", e => {
+    saveState(win, "window.json");
+    if (quitting || !prefs.tray || !tray) return;
+    e.preventDefault();
+    win.hide();
+    if (!prefs.trayHint) {
+      prefs.trayHint = true; savePrefs();
+      try { new Notification({ title: "On IT ממשיכה לעבוד ברקע", body: "האייקון ליד השעון פותח אותה. יציאה מלאה: קליק ימני על האייקון ← יציאה.", icon: ICON }).show(); } catch (err) { }
+    }
+  });
+}
+
+function showMain() { if (!win) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
+
+function openCommand() {
+  if (cmdWin && !cmdWin.isDestroyed()) { if (cmdWin.isMinimized()) cmdWin.restore(); cmdWin.show(); cmdWin.focus(); return; }
+  const st = readJson("command.json", { width: 1600, height: 950, max: true });
+  cmdWin = new BrowserWindow({
+    ...st, minWidth: 900, minHeight: 600, title: "On IT – מסך פיקוד", backgroundColor: "#0D1117",
+    icon: ICON, autoHideMenuBar: true, show: false, webPreferences: webPrefs()
+  });
+  if (st.max) cmdWin.maximize();
+  cmdWin.once("ready-to-show", () => cmdWin.show());
+  wire(cmdWin);
+  cmdWin.loadURL(CMD);
+  ["resize", "move", "close"].forEach(ev => cmdWin.on(ev, () => saveState(cmdWin, "command.json")));
+  cmdWin.on("closed", () => { cmdWin = null; });
+}
+
+// A command for the main window's page (new ticket, go to a tab, open a ticket…)
+function toMain(cmd, arg) { showMain(); if (win) win.webContents.send("onit-cmd", { cmd, arg }); }
+
+// ------------------------------------------------------------------ local agent: the client list file on this PC
+let agent = readJson("agent.json", { file: "", table: "", on: false });
+let agentState = { status: "off", text: "כבוי", at: 0, count: 0 };
+let lastMtime = 0, watchTimer = null, debounce = null;
+
+function setAgentState(s) {
+  agentState = { ...agentState, ...s };
+  [win, cmdWin].forEach(w => { if (w && !w.isDestroyed()) w.webContents.send("onit-agent-state", agentState); });
+  buildTray();
+}
+
+const { readClients, accessTables } = require("./clients-file");
+
+async function agentRead(reason) {
+  if (!agent.file) return null;
+  try {
+    const data = await readClients(agent.file, agent.table);
+    lastMtime = fs.statSync(agent.file).mtimeMs;
+    if (agent.on && win && !win.isDestroyed()) win.webContents.send("onit-agent-rows", { ...data, file: path.basename(agent.file), reason });
+    return data;
+  } catch (e) {
+    setAgentState({ status: "error", text: "קריאת הקובץ נכשלה: " + String(e.message || e).slice(0, 160), at: Date.now() });
+    return null;
+  }
+}
+
+// Excel saves through temporary files, so the file is polled (every 5 s) rather than watched.
+function agentWatch() {
+  if (watchTimer) clearInterval(watchTimer);
+  watchTimer = null;
+  if (!agent.on || !agent.file) { setAgentState({ status: "off", text: "כבוי" }); return; }
+  watchTimer = setInterval(() => {
+    let m = 0;
+    try { m = fs.statSync(agent.file).mtimeMs; } catch (e) { setAgentState({ status: "error", text: "הקובץ לא נמצא: " + agent.file }); return; }
+    if (m === lastMtime) return;
+    lastMtime = m;
+    clearTimeout(debounce);
+    debounce = setTimeout(() => agentRead("change"), 8000);   // let the save finish
+  }, 5000);
+}
+
+ipcMain.handle("agent-get", () => ({ ...agent, state: agentState }));
+ipcMain.handle("agent-choose", async () => {
+  const r = await dialog.showOpenDialog(win, {
+    title: "בחירת קובץ הלקוחות", properties: ["openFile"],
+    filters: [{ name: "Excel / Access / CSV", extensions: ["xlsx", "xlsm", "xls", "csv", "accdb", "mdb"] }]
+  });
+  if (r.canceled || !r.filePaths[0]) return null;
+  const file = r.filePaths[0], ext = path.extname(file).toLowerCase();
+  let tables = [];
+  try {
+    if (ext === ".accdb" || ext === ".mdb") tables = await accessTables(file);
+    else { const XLSX = require("xlsx"); tables = XLSX.read(fs.readFileSync(file), { type: "buffer", bookSheets: true }).SheetNames; }
+  } catch (e) { return { file, error: String(e.message || e) }; }
+  return { file, tables };
+});
+ipcMain.handle("agent-preview", async (e, file, table) => {
+  try { const d = await readClients(file, table); return { headers: d.headers, rows: d.rows.slice(0, 5), count: d.rows.length }; }
+  catch (err) { return { error: String(err.message || err) }; }
+});
+ipcMain.handle("agent-set", (e, cfg) => {
+  agent = { file: String(cfg.file || ""), table: String(cfg.table || ""), on: !!cfg.on };
+  writeJson("agent.json", agent);
+  lastMtime = 0;
+  agentWatch();
+  if (agent.on) agentRead("settings");
+  return true;
+});
+ipcMain.handle("agent-now", () => agentRead("manual").then(d => !!d));
+ipcMain.on("agent-state", (e, s) => setAgentState(s));
+ipcMain.on("open-command", () => openCommand());
+ipcMain.on("open-ticket", (e, id) => toMain("ticket", String(id || "")));
+ipcMain.on("main-cmd", (e, c) => toMain(String(c && c.cmd || ""), c && c.arg));
+ipcMain.handle("app-info", () => ({ version: app.getVersion(), tray: !!prefs.tray, login: app.getLoginItemSettings().openAtLogin }));
+
+// ------------------------------------------------------------------ tray and menu
+function buildTray() {
+  if (!tray) return;
+  const dot = { ok: "🟢", busy: "🔄", error: "🔴", off: "⚪" }[agentState.status] || "⚪";
+  tray.setToolTip("On IT" + (agent.on ? ` · סוכן לקוחות: ${agentState.text}` : ""));
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: "פתח את On IT", click: showMain },
+    { label: "🖥️ מסך פיקוד", click: openCommand },
+    { label: "➕ קריאה חדשה", click: () => toMain("newTicket") },
+    { type: "separator" },
+    { label: `${dot} סוכן הלקוחות: ${agent.on ? agentState.text : "כבוי"}`, enabled: false },
+    { label: "סנכרן את הלקוחות עכשיו", enabled: !!(agent.on && agent.file), click: () => agentRead("manual") },
+    { label: "הגדרות הסוכן…", click: () => toMain("agent") },
+    { type: "separator" },
+    { label: "יציאה", click: () => { quitting = true; app.quit(); } }
+  ]));
+}
+
+function buildMenu() {
+  const tab = (label, v, key) => ({ label, accelerator: key, click: () => toMain("tab", v) });
   Menu.setApplicationMenu(Menu.buildFromTemplate([
-    { label: "On IT", submenu: [
-      { label: "רענון", accelerator: "F5", click: () => win && win.reload() },
-      { label: "דף הבית", accelerator: "Alt+Home", click: () => win && win.loadURL(HOME) },
-      { label: "פתח בדפדפן", click: () => shell.openExternal(HOME) },
+    { label: "קובץ", submenu: [
+      { label: "➕ קריאה חדשה", accelerator: "CmdOrCtrl+N", click: () => toMain("newTicket") },
+      { label: "✅ משימה חדשה", accelerator: "CmdOrCtrl+Shift+N", click: () => toMain("newTask") },
       { type: "separator" },
+      { label: "🖥️ מסך פיקוד", accelerator: "CmdOrCtrl+Shift+D", click: openCommand },
+      { label: "🗂️ סוכן הלקוחות…", click: () => toMain("agent") },
+      { type: "separator" },
+      { label: "השאר פעיל ברקע כשסוגרים את החלון", type: "checkbox", checked: !!prefs.tray, click: m => { prefs.tray = m.checked; savePrefs(); } },
+      { label: "הפעל עם Windows", type: "checkbox", checked: app.getLoginItemSettings().openAtLogin,
+        click: m => app.setLoginItemSettings({ openAtLogin: m.checked, args: ["--hidden"] }) },
+      { type: "separator" },
+      { label: "יציאה", accelerator: "CmdOrCtrl+Q", click: () => { quitting = true; app.quit(); } }
+    ] },
+    { label: "מעבר", submenu: [
+      tab("🎫 קריאות", "tickets", "CmdOrCtrl+1"), tab("✅ משימות", "tasks", "CmdOrCtrl+2"), tab("📐 פרויקטים", "projects", "CmdOrCtrl+3"),
+      tab("📅 יומן", "calendar", "CmdOrCtrl+4"), tab("🔔 תזכורות", "reminders", "CmdOrCtrl+5"), tab("🏁 נסגרו", "closed", "CmdOrCtrl+6"),
+      tab("📊 לוח ומפה", "dash", "CmdOrCtrl+7"), tab("👥 לקוחות", "clients", "CmdOrCtrl+8"), tab("👤 חשבון", "me", "CmdOrCtrl+9"),
+      { type: "separator" },
+      { label: "🔎 חיפוש", accelerator: "CmdOrCtrl+F", click: () => toMain("tab", "search") },
+      { label: "דף הבית", accelerator: "Alt+Home", click: () => { showMain(); win.loadURL(HOME); } }
+    ] },
+    { label: "תצוגה", submenu: [
+      { label: "רענון", accelerator: "F5", click: () => { const w = BrowserWindow.getFocusedWindow() || win; w && w.reload(); } },
       { label: "הגדלה", accelerator: "CmdOrCtrl+=", role: "zoomIn" },
       { label: "הקטנה", accelerator: "CmdOrCtrl+-", role: "zoomOut" },
       { label: "גודל רגיל", accelerator: "CmdOrCtrl+0", role: "resetZoom" },
       { label: "מסך מלא", accelerator: "F11", role: "togglefullscreen" },
-      { label: "כלי מפתחים", accelerator: "CmdOrCtrl+Shift+I", role: "toggleDevTools" },
-      { type: "separator" },
-      { label: "יציאה", role: "quit" }
+      { label: "פתח בדפדפן", click: () => shell.openExternal(HOME) },
+      { label: "כלי מפתחים", accelerator: "CmdOrCtrl+Shift+I", role: "toggleDevTools" }
+    ] },
+    { label: "עזרה", submenu: [
+      { label: "קיצורי מקלדת", click: () => dialog.showMessageBox(win, { title: "קיצורי מקלדת", message: "קיצורי מקלדת – On IT", detail:
+        "Ctrl+N – קריאה חדשה\nCtrl+Shift+N – משימה חדשה\nCtrl+F – חיפוש\nCtrl+1…9 – מעבר בין הלשוניות\nCtrl+Shift+D – מסך פיקוד\nCtrl+Alt+O – הקפצת On IT מכל מקום\nF5 – רענון · F11 – מסך מלא\nCtrl + / Ctrl - – הגדלה / הקטנה" }) },
+      { label: "מדריך למשתמש", click: () => shell.openExternal("https://github.com/rondorit/contacts/releases/download/preview/user-guide.pdf") },
+      { label: `גרסה ${app.getVersion()}`, enabled: false }
     ] }
   ]));
+}
+
+app.on("second-instance", showMain);
+app.on("web-contents-created", (e, wc) => wc.setUserAgent(UA()));
+app.on("before-quit", () => { quitting = true; });
+app.whenReady().then(() => {
+  app.setAppUserModelId("il.org.kmetzer.onit");
+  // microphone / location / notifications for the app's own site
+  session.defaultSession.setPermissionRequestHandler((wc, perm, cb, d) => cb(host(d.requestingUrl || wc.getURL()) === SITE || ["notifications"].includes(perm)));
+  buildMenu();
   create();
+  try {
+    tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 }));
+    tray.on("click", showMain);
+    buildTray();
+  } catch (e) { tray = null; }
+  globalShortcut.register("CommandOrControl+Alt+O", showMain);
+  agentWatch();
 });
-app.on("window-all-closed", () => app.quit());
+app.on("will-quit", () => globalShortcut.unregisterAll());
+app.on("window-all-closed", () => { if (quitting || !tray) app.quit(); });

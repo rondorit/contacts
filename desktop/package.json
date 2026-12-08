@@ -1,8 +1,8 @@
 {
   "name": "on-it-desktop",
   "productName": "On IT",
-  "version": "1.0.1",
-  "description": "On IT – the team app on the PC (tickets, tasks, projects, calendar, reminders, clients)",
+  "version": "1.1.0",
+  "description": "On IT – the team app on the PC: command center, toolbars and shortcuts, tray, and a local agent that syncs the client Excel / Access to the team cloud",
   "author": "Ron Solomon",
   "main": "main.js",
   "scripts": {
@@ -23,8 +23,11 @@
     },
     "files": [
       "main.js",
+      "clients-file.js",
+      "preload.js",
       "offline.html",
-      "build/icon.png"
+      "build/icon.png",
+      "node_modules/**/*"
     ],
     "win": {
       "target": "nsis",
@@ -44,5 +47,9 @@
       ],
       "language": "1037"
     }
+  },
+  "dependencies": {
+    "xlsx": "^0.18.5",
+    "mdb-reader": "^3.0.0"
   }
 }
