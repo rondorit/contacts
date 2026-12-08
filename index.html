@@ -135,8 +135,8 @@ const AI_DEFAULT = 200;   // same as AI_DAILY_LIMIT in functions/index.js
 const isOwner = () => !!me && orgOwner === me.uid;   // super user: above the managers
 // Modules the manager opens per role ("role_admin" / "role_tech") and per member ("u_<uid>", wins over the role).
 const MODS = [["tickets", "🎫 קריאות שירות"], ["tasks", "✅ משימות"], ["projects", "📐 פרויקטים וגאנט"], ["quotes", "💰 הצעות מחיר ומחירון"],
-  ["maint", "🔧 תחזוקה, ציוד והשאלות"], ["reports", "📊 דוחות, נתונים ומפת צוות"], ["clients", "👥 לקוחות בענן (מחשב / אייפון)"], ["ai", "🤖 חיפוש ספקים עם AI"], ["calendar", "📅 יומן פגישות"], ["reminders", "🔔 תזכורות"]];
-const TAB_MOD = { tickets: "tickets", tasks: "tasks", projects: "projects", dash: "reports", clients: "clients", calendar: "calendar", reminders: "reminders" };
+  ["maint", "🔧 תחזוקה, ציוד והשאלות"], ["reports", "📊 דוחות, נתונים ומפת צוות"], ["clients", "👥 לקוחות בענן (מחשב / אייפון)"], ["ai", "🤖 חיפוש ספקים עם AI"], ["calendar", "📅 יומן פגישות"], ["reminders", "🔔 תזכורות"], ["attend", "⏱️ שעון נוכחות"]];
+const TAB_MOD = { tickets: "tickets", tasks: "tasks", projects: "projects", dash: "reports", clients: "clients", calendar: "calendar", reminders: "reminders", attend: "attend" };
 const clientsReadable = () => !!clientsCfg.on && (isAdmin() || (clientsCfg.who || "all") === "all");
 function modOn(k) {
   if (isOwner()) return true;
