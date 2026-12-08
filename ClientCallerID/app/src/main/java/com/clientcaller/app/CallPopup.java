@@ -209,6 +209,8 @@ final class CallPopup {
         ph.setPadding(0, (int) (4 * d), 0, (int) (8 * d));
         box.addView(ph);
 
+        final long[] openId = {0};
+        final String[] openLabel = {""};
         try {
             java.util.List<String> keys = new java.util.ArrayList<>();
             keys.add(ClientStore.key(number));
@@ -216,7 +218,7 @@ final class CallPopup {
             String last = "";
             for (TicketDb.Ticket t : TicketDb.get(app).forClient(name, keys)) {
                 if (!t.isOpen()) continue;
-                if (openCount == 0) last = "#" + t.id + " " + t.title + " (" + He.status(t.status) + ")";
+                if (openCount == 0) { last = "#" + t.id + " " + t.title + " (" + He.status(t.status) + ")"; openId[0] = t.id; openLabel[0] = last; }
                 openCount++;
             }
             if (openCount > 0) {
@@ -234,14 +236,15 @@ final class CallPopup {
         ticket.setText(T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4"));
         ticket.setAllCaps(false);
         ticket.setTextSize(18);
-        ticket.setOnClickListener(v -> {
+        final Runnable newTicket = () -> {
             removeOverlay();
             Intent i = new Intent(app, TicketActivity.class)
                     .putExtra(TicketActivity.EXTRA_NAME, name)
                     .putExtra(TicketActivity.EXTRA_PHONE, number)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             try { app.startActivity(i); } catch (Exception ignored) { }
-        });
+        };
+        ticket.setOnClickListener(v -> { if (openId[0] > 0) askAnother(app, box, buttons, openId[0], openLabel[0], newTicket); else newTicket.run(); });
         Button close = new Button(app);
         close.setText(T.t("\u05E1\u05D2\u05D5\u05E8"));
         close.setAllCaps(false);
@@ -298,12 +301,14 @@ final class CallPopup {
         box.addView(body);
 
         // Open tickets of this client, so you know what the call is probably about.
+        final long[] openId = {0};
+        final String[] openLabel = {""};
         try {
             int openCount = 0;
             String last = "";
             for (TicketDb.Ticket t : TicketDb.get(app).forClient(s.name(row), s.keysForRow(row))) {
                 if (!t.isOpen()) continue;
-                if (openCount == 0) last = "#" + t.id + " " + t.title + " (" + He.status(t.status) + ")";
+                if (openCount == 0) { last = "#" + t.id + " " + t.title + " (" + He.status(t.status) + ")"; openId[0] = t.id; openLabel[0] = last; }
                 openCount++;
             }
             if (openCount > 0) {
@@ -322,12 +327,15 @@ final class CallPopup {
         ticket.setText(T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4"));
         ticket.setAllCaps(false);
         ticket.setTextSize(18);
-        ticket.setOnClickListener(v -> {
+        final Runnable newTicket = () -> {
             removeOverlay();
             Intent i = new Intent(app, TicketActivity.class)
                     .putExtra(DetailActivity.EXTRA_ROW, row)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             try { app.startActivity(i); } catch (Exception ignored) { }
+        };
+        ticket.setOnClickListener(v -> {
+            if (openId[0] > 0) askAnother(app, box, buttons, openId[0], openLabel[0], newTicket); else newTicket.run();
         });
         buttons.addView(ticket, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         Button open = new Button(app);
@@ -407,6 +415,43 @@ final class CallPopup {
                 } catch (Exception ignored) { }
             }, ms);
         }
+    }
+
+    /**
+     * The client already has an open ticket: the tile asks "open another ticket?" in place of its buttons.
+     * Yes \u2013 a new ticket; No \u2013 no new ticket, the open one opens; Cancel \u2013 back to the tile.
+     */
+    private static void askAnother(final Context app, final LinearLayout box, final LinearLayout buttons, final long openId, String label, final Runnable newTicket) {
+        float d = app.getResources().getDisplayMetrics().density;
+        final LinearLayout q = new LinearLayout(app);
+        q.setOrientation(LinearLayout.VERTICAL);
+        TextView msg = Theme.body(app, T.t("\u05DC\u05DC\u05E7\u05D5\u05D7 \u05D9\u05E9 \u05E7\u05E8\u05D9\u05D0\u05D4 \u05E4\u05EA\u05D5\u05D7\u05D4:") + "\n" + label + "\n\n" + T.t("\u05DC\u05E4\u05EA\u05D5\u05D7 \u05E7\u05E8\u05D9\u05D0\u05D4 \u05E0\u05D5\u05E1\u05E4\u05EA?"), Theme.TEXT_PRIMARY);
+        msg.setPadding(0, (int) (4 * d), 0, (int) (8 * d));
+        q.addView(msg);
+        LinearLayout row = new LinearLayout(app);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        Button yes = new Button(app);
+        yes.setText(T.t("\u05DB\u05DF \u2013 \u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4"));
+        yes.setAllCaps(false);
+        yes.setOnClickListener(v -> newTicket.run());
+        Button no = new Button(app);
+        no.setText(T.t("\u05DC\u05D0 \u2013 \u05DC\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D4\u05E4\u05EA\u05D5\u05D7\u05D4"));
+        no.setAllCaps(false);
+        no.setOnClickListener(v -> {
+            removeOverlay();
+            try { app.startActivity(new Intent(app, TicketActivity.class).putExtra(TicketActivity.EXTRA_TICKET, openId).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception ignored) { }
+        });
+        Button cancel = new Button(app);
+        cancel.setText(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"));
+        cancel.setAllCaps(false);
+        cancel.setOnClickListener(v -> { box.removeView(q); buttons.setVisibility(android.view.View.VISIBLE); });
+        row.addView(yes, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(no, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        q.addView(row);
+        q.addView(cancel, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        buttons.setVisibility(android.view.View.GONE);
+        int at = box.indexOfChild(buttons);
+        box.addView(q, at < 0 ? box.getChildCount() : at + 1);
     }
 
     private static void notify(Context app, int row) {
