@@ -133,6 +133,10 @@ public class QuickTicketActivity extends Activity {
     private TextView provHead;
     private View provList;
     private TextView status;
+    private ScrollView scroll;
+    private View step2;
+    private EditText voiceTarget;
+    private static final int REQ_VOICE = 72;
 
     private int dp(int v) { return Ui.dp(this, v); }
 
@@ -156,6 +160,7 @@ public class QuickTicketActivity extends Activity {
         root.setLayoutDirection(T.dir());
         root.addView(Theme.header(this, "\uD83C\uDFAB " + T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4") + (name.isEmpty() ? "" : " \u00B7 " + name)));
         ScrollView sv = new ScrollView(this);
+        scroll = sv;
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(16), dp(8), dp(16), dp(24));
@@ -165,16 +170,26 @@ public class QuickTicketActivity extends Activity {
 
         if (!phone.isEmpty()) box.addView(Ui.text(this, "\uD83D\uDCDE " + phone, 14, Theme.TEXT_SECONDARY, false));
         box.addView(label("1. " + T.t("\u05D1\u05DE\u05D4 \u05DE\u05D3\u05D5\u05D1\u05E8?")));
-        Flow topics = new Flow(this, dp(8), dp(8));
-        for (int i = 0; i < TOPICS.length; i++) {
+        LinearLayout pair = null;
+        for (int i = 0; i < TOPICS.length; i++) {   // big buttons, two per row (thumb size)
             final int k = i;
-            TextView c = Ui.text(this, T.t(TOPICS[i][0]), 15, Theme.TEXT_PRIMARY, true);
-            c.setPadding(dp(14), dp(10), dp(14), dp(10));
+            if (i % 2 == 0) {
+                pair = new LinearLayout(this);
+                pair.setOrientation(LinearLayout.HORIZONTAL);
+                LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(-1, -2);
+                pl.bottomMargin = dp(10);
+                box.addView(pair, pl);
+            }
+            TextView c = Ui.text(this, T.t(TOPICS[i][0]), 19, Theme.TEXT_PRIMARY, true);
+            c.setGravity(android.view.Gravity.CENTER);
+            c.setMinHeight(dp(64));
             chips.add(c);
-            c.setOnClickListener(v -> { topic = k; autoProvider(); paint(); });
-            topics.addView(c, new ViewGroup.MarginLayoutParams(-2, -2));
+            c.setOnClickListener(v -> { topic = k; autoProvider(); paint(); next(); });
+            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(0, -2, 1f);
+            cl.setMarginEnd(i % 2 == 0 ? dp(10) : 0);
+            pair.addView(c, cl);
+            if (i == TOPICS.length - 1 && i % 2 == 0) pair.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
         }
-        box.addView(topics, new LinearLayout.LayoutParams(-1, -2));
         paint();
         // the provider (optional; HOT is chosen by itself for the HOT subject)
         for (TicketDb.Provider p : TicketDb.get(this).providers()) pnames.add(p.name);
@@ -204,11 +219,12 @@ public class QuickTicketActivity extends Activity {
             paint();
         }
         box.addView(label("2. " + T.t("\u05DE\u05D4 \u05D4\u05D1\u05E7\u05E9\u05D4 / \u05D4\u05EA\u05E7\u05DC\u05D4")));
+        step2 = box.getChildAt(box.getChildCount() - 1);
         desc = new EditText(this);
         desc.setHint(T.t("\u05DC\u05DE\u05E9\u05DC: \u05D0\u05D9\u05DF \u05E9\u05D9\u05D3\u05D5\u05E8 \u05D1\u05E1\u05DC\u05D5\u05DF, \u05DC\u05D4\u05D5\u05E1\u05D9\u05E3 \u05E1\u05D8\u05E8\u05D9\u05DE\u05E8, \u05D7\u05D9\u05D5\u05D1 \u05DB\u05E4\u05D5\u05DC\u2026"));
         desc.setMinLines(2);
         desc.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        box.addView(desc);
+        box.addView(withMic(desc, true));
 
         List<String> mand = mandatory(this);
         boolean any = false;
@@ -223,7 +239,7 @@ public class QuickTicketActivity extends Activity {
             if ("mac".equals(k)) e.setTextDirection(View.TEXT_DIRECTION_LTR);
             e.setText(prefill(s, row, k));
             box.addView(Ui.text(this, lb, 12, Ui.MUTED, false));
-            box.addView(e);
+            box.addView(withMic(e, false));
             fields.put(k, e);
         }
         askBot = new CheckBox(this);
@@ -233,18 +249,76 @@ public class QuickTicketActivity extends Activity {
         box.addView(askBot);
         status = Ui.text(this, "", 13, Theme.TEXT_SECONDARY, false);
         box.addView(status);
-        android.widget.Button go = Theme.primaryButton(this, "\u2705 " + T.t("\u05E4\u05EA\u05D7 \u05E7\u05E8\u05D9\u05D0\u05D4"));
+        // the main action stays at the bottom of the screen, in thumb reach
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setPadding(dp(12), dp(8), dp(12), dp(12));
+        bar.setBackgroundColor(Ui.BG);
+        bar.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        TextView go = Ui.text(this, "\u2705 " + T.t("\u05E4\u05EA\u05D7 \u05E7\u05E8\u05D9\u05D0\u05D4"), 20, Theme.ON_MINT, true);
+        go.setGravity(android.view.Gravity.CENTER);
+        go.setMinHeight(dp(60));
+        android.graphics.drawable.GradientDrawable gg = new android.graphics.drawable.GradientDrawable();
+        gg.setColor(Theme.MINT);
+        gg.setCornerRadius(dp(18));
+        go.setBackground(gg);
         go.setOnClickListener(v -> create());
-        LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(-1, -2);
-        gl.topMargin = dp(12);
-        box.addView(go, gl);
-        android.widget.Button full = Theme.secondaryButton(this, T.t("\u05D8\u05D5\u05E4\u05E1 \u05E7\u05E8\u05D9\u05D0\u05D4 \u05DE\u05DC\u05D0"));
+        TextView full = Ui.text(this, T.t("\u05D8\u05D5\u05E4\u05E1\n\u05DE\u05DC\u05D0"), 13, Theme.TEXT_SECONDARY, true);
+        full.setGravity(android.view.Gravity.CENTER);
+        full.setPadding(dp(12), 0, dp(12), 0);
         full.setOnClickListener(v -> {
             startActivity(new Intent(this, TicketActivity.class).putExtra(TicketActivity.EXTRA_NAME, name).putExtra(TicketActivity.EXTRA_PHONE, phone)
                     .putExtra(TicketActivity.EXTRA_DESC, desc.getText().toString()));
             finish();
         });
-        box.addView(full, new LinearLayout.LayoutParams(-1, -2));
+        bar.addView(go, new LinearLayout.LayoutParams(0, -2, 1f));
+        bar.addView(full, new LinearLayout.LayoutParams(-2, dp(60)));
+        root.addView(bar, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    /** A field with a big microphone next to it: one tap and speak (Hebrew). */
+    private View withMic(final EditText e, boolean big) {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        r.addView(e, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView mic = Ui.text(this, "\uD83C\uDFA4", big ? 26 : 22, Theme.TEXT_PRIMARY, false);
+        mic.setGravity(android.view.Gravity.CENTER);
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+        g.setColor(Theme.SURFACE_RAISED);
+        g.setCornerRadius(dp(30));
+        g.setStroke(dp(1), Theme.HAIRLINE);
+        mic.setBackground(g);
+        mic.setOnClickListener(v -> dictate(e));
+        int sz = dp(big ? 60 : 50);
+        LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(sz, sz);
+        ml.setMarginStart(dp(8));
+        r.addView(mic, ml);
+        return r;
+    }
+
+    private void dictate(EditText target) {
+        voiceTarget = target;
+        try { startActivityForResult(ListenActivity.intent(this, T.t("\u05D3\u05D1\u05E8 \u05E2\u05DB\u05E9\u05D9\u05D5\u2026")), REQ_VOICE); }
+        catch (Exception x) { Toast.makeText(this, T.t("\u05D6\u05D9\u05D4\u05D5\u05D9 \u05D3\u05D9\u05D1\u05D5\u05E8 \u05DC\u05D0 \u05D6\u05DE\u05D9\u05DF \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF"), Toast.LENGTH_LONG).show(); }
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != REQ_VOICE || res != RESULT_OK || data == null || voiceTarget == null) return;
+        java.util.ArrayList<String> r = data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
+        if (r == null || r.isEmpty()) return;
+        String cur = voiceTarget.getText().toString().trim();
+        voiceTarget.setText(cur.isEmpty() ? r.get(0) : cur + " " + r.get(0));
+        voiceTarget.setSelection(voiceTarget.getText().length());
+    }
+
+    /** After the subject: on to the request \u2013 scrolled into view, and the microphone opens right away when it is empty. */
+    private void next() {
+        if (scroll == null || step2 == null) return;
+        scroll.post(() -> scroll.smoothScrollTo(0, Math.max(0, step2.getTop() - dp(8))));
+        if (desc.getText().toString().trim().isEmpty()) scroll.postDelayed(() -> dictate(desc), 350);
     }
 
     private TextView label(String s) {
@@ -278,7 +352,7 @@ public class QuickTicketActivity extends Activity {
         for (int i = 0; i < chips.size(); i++) {
             android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
             g.setColor(i == topic ? Theme.MINT : Theme.SURFACE_RAISED);
-            g.setCornerRadius(dp(18));
+            g.setCornerRadius(dp(16));
             g.setStroke(dp(1), Theme.HAIRLINE);
             chips.get(i).setBackground(g);
             chips.get(i).setTextColor(i == topic ? Theme.ON_MINT : Theme.TEXT_PRIMARY);
