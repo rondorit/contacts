@@ -105,8 +105,8 @@ public class HomeActivity extends DayActivity {
         if (rows == null) return;
         rows.removeAllViews();
         long now = System.currentTimeMillis(), day = 86_400_000L;
-        // attendance: one tap in / out, the report next to it
-        if (Attend.ready() && Modules.on(this, Modules.ATTEND)) {
+        // attendance is not on this screen any more (Ron's request): one of the 4 tiles can open it ("\u23F1\uFE0F \u05E0\u05D5\u05DB\u05D7\u05D5\u05EA")
+        if (false && Attend.ready() && Modules.on(this, Modules.ATTEND)) {
             boolean in = Attend.isIn(this);
             TextView ab = big(in ? "\uD83D\uDC4B \u05D9\u05E6\u05D9\u05D0\u05D4 \u00B7 " + Attend.hm(Attend.inAt(this)) + " \u00B7 " + Attend.dur(now - Attend.inAt(this)) : "\u2705 \u05DB\u05E0\u05D9\u05E1\u05D4", -1,
                     v -> Attend.toggle(this, this::buttons));
@@ -187,7 +187,8 @@ public class HomeActivity extends DayActivity {
                 big("\u2795 " + T.t("\u05D7\u05D3\u05E9\u05D4"), -1, v -> startActivity(new Intent(this, RemindersActivity.class).putExtra("new_rem", true))),
                 mic(T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D7\u05D3\u05E9\u05D4 \u05D1\u05E7\u05D5\u05DC"), v -> startActivity(new Intent(this, RemindersActivity.class).putExtra("voice", true))),
                 big("\uD83D\uDDD3\uFE0F " + T.t("\u05D4\u05D9\u05D5\u05DD"), remToday, v -> startActivity(new Intent(this, RemindersActivity.class))));
-        // \u23F3 the countdown: to leaving for the next stop of the route, to the next meeting, or my own timer
+        // \u23F3 the countdown tile was taken off (Ron's request) \u2013 the timer is one of the screens for the 4 tiles
+        if (false) {
         cd = big("", -1, v -> { if (cdOpen != null) cdOpen.run(); else timerMenu(); });
         if (android.os.Build.VERSION.SDK_INT >= 26) cd.setAutoSizeTextTypeWithDefaults(TextView.AUTO_SIZE_TEXT_TYPE_NONE);
         cd.setTextSize(16);
@@ -199,11 +200,12 @@ public class HomeActivity extends DayActivity {
         cdAt = 0;
         h.removeCallbacks(cdTick);
         h.post(cdTick);
+        }
         // 4 tiles, each opens a screen of your choice (long press \u2013 change)
         LinearLayout g1 = new LinearLayout(this), g2 = new LinearLayout(this);
         for (LinearLayout g : new LinearLayout[]{g1, g2}) { g.setOrientation(LinearLayout.HORIZONTAL); g.setBaselineAligned(false); }
         for (int i = 0; i < 4; i++) {
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(58), 1f);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(TILE), 1f);
             if (i % 2 == 0) lp.setMarginEnd(dp(8));
             (i < 2 ? g1 : g2).addView(slot("home_slot_" + i), lp);
         }
@@ -357,16 +359,20 @@ public class HomeActivity extends DayActivity {
         return b;
     }
 
+    /** Tile height: bigger since attendance and the countdown left the screen. */
+    private static final int TILE = 80;
+
     private void row(String label, TextView... bs) {
         TextView l = Ui.text(this, label, 13, Theme.MINT, true);
-        l.setPadding(dp(4), dp(8), dp(4), dp(3));
+        l.setPadding(dp(4), dp(12), dp(4), dp(4));
+        l.setTextSize(15);
         rows.addView(l);
         LinearLayout r = new LinearLayout(this);
         r.setOrientation(LinearLayout.HORIZONTAL);
         r.setBaselineAligned(false);   // a tile whose text wraps must not drop below the others
         for (int i = 0; i < bs.length; i++) {
             boolean narrow = "mic".equals(bs[i].getTag());
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(58), narrow ? 0.6f : bs.length == 2 && i == 0 ? 2f : 1f);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(TILE), narrow ? 0.6f : bs.length == 2 && i == 0 ? 2f : 1f);
             if (i < bs.length - 1) lp.setMarginEnd(dp(8));
             r.addView(bs[i], lp);
         }
@@ -377,7 +383,7 @@ public class HomeActivity extends DayActivity {
     private TextView mic(String what, View.OnClickListener l) {
         TextView b = big("\uD83C\uDFA4", -1, l);
         if (android.os.Build.VERSION.SDK_INT >= 26) b.setAutoSizeTextTypeWithDefaults(TextView.AUTO_SIZE_TEXT_TYPE_NONE);
-        b.setTextSize(24);
+        b.setTextSize(31);
         b.setTag("mic");
         b.setContentDescription(what);
         android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
@@ -389,12 +395,12 @@ public class HomeActivity extends DayActivity {
 
     /** A big button; n >= 0 shows a count. */
     private TextView big(String text, int n, View.OnClickListener l) {
-        TextView b = Ui.text(this, text + (n >= 0 ? "  " + n : ""), 17, Theme.TEXT_PRIMARY, true);
+        TextView b = Ui.text(this, text + (n >= 0 ? "  " + n : ""), 21, Theme.TEXT_PRIMARY, true);
         b.setGravity(Gravity.CENTER);
         b.setMaxLines(2);
         // shrinks to fit the tile (narrow tiles: "\u05E4\u05EA\u05D5\u05D7\u05D5\u05EA 7", "\u05D0\u05D9\u05DF \u05E2\u05D5\u05D3 \u05E4\u05D2\u05D9\u05E9\u05D5\u05EA \u05D4\u05D9\u05D5\u05DD") instead of cutting the text
         if (android.os.Build.VERSION.SDK_INT >= 26)
-            b.setAutoSizeTextTypeUniformWithConfiguration(10, 17, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+            b.setAutoSizeTextTypeUniformWithConfiguration(11, 21, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
         b.setEllipsize(android.text.TextUtils.TruncateAt.END);
         b.setPadding(dp(6), 0, dp(6), 0);
         android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
@@ -450,7 +456,7 @@ public class HomeActivity extends DayActivity {
     private static final String[][] PAGES = {
             {"tickets", "\uD83C\uDFAB \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA"}, {"tasks", "\u2705 \u05DE\u05E9\u05D9\u05DE\u05D5\u05EA"}, {"meet", "\uD83D\uDCC5 \u05D9\u05D5\u05DE\u05DF \u05E4\u05D2\u05D9\u05E9\u05D5\u05EA"}, {"route", "\uD83D\uDDFA\uFE0F \u05DE\u05E1\u05DC\u05D5\u05DC \u05D4\u05D9\u05D5\u05DD"},
             {"dash", "\uD83E\uDDE9 \u05D4\u05DC\u05D5\u05D7 \u05E9\u05DC\u05D9"}, {"hub", "\uD83C\uDFE0 \u05DE\u05E8\u05DB\u05D6"}, {"search", "\uD83D\uDD0E \u05D7\u05D9\u05E4\u05D5\u05E9"}, {"quotes", "\uD83D\uDCB0 \u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8"}, {"rem", "\uD83D\uDD14 \u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA"},
-            {"day", "\uD83D\uDCCB \u05E1\u05D9\u05DB\u05D5\u05DD \u05D9\u05D5\u05DE\u05D9"}, {"attend", "\u23F1\uFE0F \u05E0\u05D5\u05DB\u05D7\u05D5\u05EA"}, {"team", "\u2601\uFE0F \u05E6\u05D5\u05D5\u05EA \u05D1\u05E2\u05E0\u05DF"}, {"lists", "\uD83D\uDCDD \u05E8\u05E9\u05D9\u05DE\u05D5\u05EA"}};
+            {"day", "\uD83D\uDCCB \u05E1\u05D9\u05DB\u05D5\u05DD \u05D9\u05D5\u05DE\u05D9"}, {"attend", "\u23F1\uFE0F \u05E0\u05D5\u05DB\u05D7\u05D5\u05EA"}, {"timer", "\u23F3 \u05D8\u05D9\u05D9\u05DE\u05E8"}, {"team", "\u2601\uFE0F \u05E6\u05D5\u05D5\u05EA \u05D1\u05E2\u05E0\u05DF"}, {"lists", "\uD83D\uDCDD \u05E8\u05E9\u05D9\u05DE\u05D5\u05EA"}};
 
     @Override
     protected void bottom(LinearLayout page) {
@@ -498,6 +504,7 @@ public class HomeActivity extends DayActivity {
             case "search": c = SearchActivity.class; break;
             case "quotes": c = QuotesActivity.class; break;
             case "day": c = DayActivity.class; break;
+            case "timer": timerMenu(); return;
             case "attend": c = AttendActivity.class; break;
             case "team": c = CloudActivity.class; break;
             case "lists": startActivity(new Intent(this, RemindersActivity.class).putExtra("new_list", false)); return;
