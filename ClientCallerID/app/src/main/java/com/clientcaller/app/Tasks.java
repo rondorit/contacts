@@ -28,6 +28,8 @@ final class Tasks {
         long id, dueAt, created, doneAt, ticketId;
         boolean remind = true;
         String title = "", notes = "", priority = "Normal", client = "", phone = "", assignee = "", place = "", email = "", trig = "", places = "";
+        /** The place reminder fires on leaving the place(s) instead of on arriving. */
+        boolean placeOut;
         double lat, lng;
         int radius;
 
@@ -104,7 +106,7 @@ final class Tasks {
     static void create(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE IF NOT EXISTS tasks (_id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, notes TEXT, priority TEXT,"
                 + " due_at INTEGER, remind INTEGER, client TEXT, phone TEXT, assignee TEXT, ticket_id INTEGER,"
-                + " created INTEGER, done_at INTEGER, place TEXT, lat REAL, lng REAL, radius INTEGER, checklist TEXT, list_name TEXT, repeat_rule TEXT, stage INTEGER, nag INTEGER, email TEXT, trig TEXT, places TEXT)");
+                + " created INTEGER, done_at INTEGER, place TEXT, lat REAL, lng REAL, radius INTEGER, checklist TEXT, list_name TEXT, repeat_rule TEXT, stage INTEGER, nag INTEGER, email TEXT, trig TEXT, places TEXT, place_out INTEGER)");
     }
 
     static void addV12(SQLiteDatabase db) {
@@ -122,7 +124,7 @@ final class Tasks {
     }
 
     private static final String[] COLS = {"_id", "title", "notes", "priority", "due_at", "remind", "client", "phone", "assignee",
-            "ticket_id", "created", "done_at", "place", "lat", "lng", "radius", "checklist", "list_name", "repeat_rule", "stage", "nag", "email", "trig", "places"};
+            "ticket_id", "created", "done_at", "place", "lat", "lng", "radius", "checklist", "list_name", "repeat_rule", "stage", "nag", "email", "trig", "places", "place_out"};
 
     private static Task read(Cursor c) {
         Task t = new Task();
@@ -150,6 +152,7 @@ final class Tasks {
         t.email = s(c, 21);
         t.trig = s(c, 22);
         t.places = s(c, 23);
+        t.placeOut = !c.isNull(24) && c.getInt(24) != 0;
         return t;
     }
 
@@ -215,6 +218,7 @@ final class Tasks {
         v.put("email", t.email);
         v.put("trig", t.trig);
         v.put("places", t.places);
+        v.put("place_out", t.placeOut ? 1 : 0);
         if (t.id == 0) t.id = TicketDb.get(c).getWritableDatabase().insert("tasks", null, v);
         else TicketDb.get(c).getWritableDatabase().update("tasks", v, "_id=?", new String[]{String.valueOf(t.id)});
         schedule(c, t);

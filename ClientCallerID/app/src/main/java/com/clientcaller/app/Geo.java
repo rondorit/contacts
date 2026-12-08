@@ -110,11 +110,11 @@ final class Geo {
             if (!fineGranted(c)) { status(c, "no_fine"); return; }
             if (!backgroundGranted(c)) { status(c, "no_background"); return; }
             GeofencingRequest.Builder rb = new GeofencingRequest.Builder().setInitialTrigger(0);
-            rb.addGeofence(fence("task_" + t.id, t.lat, t.lng, t.radius));
+            rb.addGeofence(fence("task_" + t.id, t.lat, t.lng, t.radius, t.placeOut));
             List<Spot> more = spots(t.places);
             for (int i = 0; i < more.size() && i < MAX_SPOTS; i++) {
                 Spot s = more.get(i);
-                if (s.lat != 0 || s.lng != 0) rb.addGeofence(fence("task_" + t.id + "_" + i, s.lat, s.lng, s.r));
+                if (s.lat != 0 || s.lng != 0) rb.addGeofence(fence("task_" + t.id + "_" + i, s.lat, s.lng, s.r, t.placeOut));
             }
             gc.addGeofences(rb.build(), intent(c))
                     .addOnSuccessListener(x -> status(c, "ok"))
@@ -198,12 +198,13 @@ final class Geo {
         }
     }
 
-    private static Geofence fence(String id, double lat, double lng, int r) {
+    /** {@code out}: fires on leaving the place instead of on arriving. */
+    static Geofence fence(String id, double lat, double lng, int r, boolean out) {
         return new Geofence.Builder()
                 .setRequestId(id)
                 .setCircularRegion(lat, lng, Math.max(100, r))
                 .setExpirationDuration(Geofence.NEVER_EXPIRE)
-                .setTransitionTypes(Geofence.GEOFENCE_TRANSITION_ENTER)
+                .setTransitionTypes(out ? Geofence.GEOFENCE_TRANSITION_EXIT : Geofence.GEOFENCE_TRANSITION_ENTER)
                 .setNotificationResponsiveness(60_000)
                 .build();
     }
@@ -230,6 +231,7 @@ final class Geo {
         String id, name;
         double lat, lng;
         int r;
+        boolean out;   // on leaving the place
     }
 
     static List<Target> targets(Context c) {
@@ -237,11 +239,11 @@ final class Geo {
         try {
             for (Tasks.Task t : Tasks.all(c)) {
                 if (t.isDone() || !t.hasPlace()) continue;
-                out.add(target("task_" + t.id, t.place, t.lat, t.lng, t.radius));
+                out.add(target("task_" + t.id, t.place, t.lat, t.lng, t.radius, t.placeOut));
                 List<Spot> more = spots(t.places);
                 for (int i = 0; i < more.size() && i < MAX_SPOTS; i++) {
                     Spot s = more.get(i);
-                    if (s.lat != 0 || s.lng != 0) out.add(target("task_" + t.id + "_" + i, s.name, s.lat, s.lng, s.r));
+                    if (s.lat != 0 || s.lng != 0) out.add(target("task_" + t.id + "_" + i, s.name, s.lat, s.lng, s.r, t.placeOut));
                 }
             }
         } catch (Throwable ignored) { }
@@ -251,15 +253,15 @@ final class Geo {
                 org.json.JSONObject r = a.getJSONObject(i);
                 org.json.JSONObject p = r.optJSONObject("place");
                 if (p == null || r.optBoolean("done") || !Reminders.mine(r) || (p.optDouble("lat") == 0 && p.optDouble("lng") == 0)) continue;
-                out.add(target("rem_" + r.optString("id"), p.optString("name"), p.optDouble("lat"), p.optDouble("lng"), p.optInt("r", 200)));
+                out.add(target("rem_" + r.optString("id"), p.optString("name"), p.optDouble("lat"), p.optDouble("lng"), p.optInt("r", 200), "out".equals(p.optString("dir"))));
             }
         } catch (Throwable ignored) { }
         return out;
     }
 
-    private static Target target(String id, String name, double lat, double lng, int r) {
+    private static Target target(String id, String name, double lat, double lng, int r, boolean out) {
         Target t = new Target();
-        t.id = id; t.name = name; t.lat = lat; t.lng = lng; t.r = Math.max(100, r);
+        t.id = id; t.name = name; t.lat = lat; t.lng = lng; t.r = Math.max(100, r); t.out = out;
         return t;
     }
 
@@ -297,7 +299,10 @@ final class Geo {
             nowKnown.add(t.id);
             if (inside) nowIn.add(t.id);
             // a place seen for the first time (just saved - maybe while standing in it) does not fire
-            if (inside && known.contains(t.id) && !in.contains(t.id)) fire(c, t.id);
+            if (inside && known.contains(t.id) && !in.contains(t.id) && !t.out) fire(c, t.id);
+            // leaving: was inside at the last check and is now clearly outside (the accuracy margin keeps GPS jitter out)
+            if (t.out && known.contains(t.id) && in.contains(t.id) && d[0] > t.r + acc) fire(c, t.id);
+            if (t.out && in.contains(t.id) && !inside && d[0] <= t.r + acc) nowIn.add(t.id);   // in the margin: not left yet
         }
         sp.edit().putStringSet("geo_in", nowIn).putStringSet("geo_known", nowKnown)
                 .putLong("geo_check_at", System.currentTimeMillis())
@@ -314,7 +319,7 @@ final class Geo {
         fireTask(c, rid);
     }
 
-    /** Fires when entering a task's place. */
+    /** Fires when entering (or, for a "leaving" reminder, leaving) a place. */
     public static class Receiver extends BroadcastReceiver {
         @Override
         public void onReceive(Context c, Intent intent) {
@@ -330,7 +335,8 @@ final class Geo {
                 if (ev.getErrorCode() == 1000) return; // location off: re-registered when the app starts again
                 return;
             }
-            if (ev.getGeofenceTransition() != Geofence.GEOFENCE_TRANSITION_ENTER) return;
+            int tr = ev.getGeofenceTransition();
+            if (tr != Geofence.GEOFENCE_TRANSITION_ENTER && tr != Geofence.GEOFENCE_TRANSITION_EXIT) return;   // each fence asks for one of them
             List<Geofence> list = ev.getTriggeringGeofences();
             if (list == null) return;
             for (Geofence g : list) fire(c, g.getRequestId());
@@ -351,7 +357,7 @@ final class Geo {
                         if (i < more.size()) where = more.get(i).name;
                     }
                     Tasks.Task shown = t;
-                    shown.notes = T.t("\uD83D\uDCCD \u05D4\u05D2\u05E2\u05EA \u05DC") + where + (t.notes.isEmpty() ? "" : "\n" + t.notes);
+                    shown.notes = (t.placeOut ? T.t("\uD83D\uDEAA \u05D9\u05E6\u05D0\u05EA \u05DE") : T.t("\uD83D\uDCCD \u05D4\u05D2\u05E2\u05EA \u05DC")) + where + (t.notes.isEmpty() ? "" : "\n" + t.notes);
                     Tasks.notify(c, shown);
                     CallLogger.prefs(c).edit().putLong("geo_fired_at", System.currentTimeMillis()).apply();
                 } catch (Exception ignored) { }

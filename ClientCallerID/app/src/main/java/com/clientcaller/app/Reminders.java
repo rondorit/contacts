@@ -157,12 +157,13 @@ final class Reminders {
             }
             JSONObject p = r.optJSONObject("place");
             // a time and a place ("\u05DC\u05D0\u05E1\u05D5\u05E3 \u05D0\u05EA \u05D9\u05D5\u05E1\u05D9 \u05DE\u05D1\u05D9\u05EA \u05D4\u05E1\u05E4\u05E8 \u05D1-16:00"): when to leave, by the driving time from where I am
-            if (p != null && at > 0) LeaveAlert.set(c, "rem_" + id, at, p.optDouble("lat", 0), p.optDouble("lng", 0), p.optString("name"), p.optString("address"), r.optString("text"));
+            boolean leaving = p != null && "out".equals(p.optString("dir"));
+            if (p != null && at > 0 && !leaving) LeaveAlert.set(c, "rem_" + id, at, p.optDouble("lat", 0), p.optDouble("lng", 0), p.optString("name"), p.optString("address"), r.optString("text"));
             else LeaveAlert.cancel(c, "rem_" + id);
             if (p != null && (p.optDouble("lat") != 0 || p.optDouble("lng") != 0) && Geo.fineGranted(c) && Geo.backgroundGranted(c)) {
                 Geofence g = new Geofence.Builder().setRequestId("rem_" + id)
                         .setCircularRegion(p.optDouble("lat"), p.optDouble("lng"), Math.max(100, p.optInt("r", 200)))
-                        .setExpirationDuration(Geofence.NEVER_EXPIRE).setTransitionTypes(Geofence.GEOFENCE_TRANSITION_ENTER).build();
+                        .setExpirationDuration(Geofence.NEVER_EXPIRE).setTransitionTypes(leaving ? Geofence.GEOFENCE_TRANSITION_EXIT : Geofence.GEOFENCE_TRANSITION_ENTER).build();
                 final Context ac = c.getApplicationContext();
                 // add only after the removal finished - otherwise the late removal deletes the new fence
                 removed.addOnCompleteListener(x -> {
@@ -175,6 +176,7 @@ final class Reminders {
                 });
             }
             Geo.watch(c);
+            if (!r.optString("trig").isEmpty()) Triggers.ensure(c);
         } catch (SecurityException ignored) {
         } catch (Exception ignored) { }
     }
@@ -293,7 +295,8 @@ final class Reminders {
         JSONObject r = get(c, id);
         if (r == null || r.optBoolean("done") || r.optBoolean("deleted") || !mine(r)) return;
         JSONObject p = r.optJSONObject("place");
-        show(c, r, "\uD83D\uDCCD " + T.t("\u05D4\u05D2\u05E2\u05EA \u05DC") + (p == null ? "" : p.optString("name")));
+        boolean out = p != null && "out".equals(p.optString("dir"));
+        show(c, r, (out ? "\uD83D\uDEAA " + T.t("\u05D9\u05E6\u05D0\u05EA \u05DE") : "\uD83D\uDCCD " + T.t("\u05D4\u05D2\u05E2\u05EA \u05DC")) + (p == null ? "" : p.optString("name")));
     }
 
     /** Done (a repeating one moves to its next time). */

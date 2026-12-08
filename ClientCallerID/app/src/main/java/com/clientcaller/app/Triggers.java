@@ -26,6 +26,7 @@ import java.util.List;
  * Task reminders by connection: a Bluetooth device connects / disconnects (the car, earphones),
  * or the phone connects to a Wi-Fi network (the office, a client's site).
  * Stored on the task as "bt|in|name", "bt|out|name" or "wifi|in|ssid". Fires once, then is cleared.
+ * Reminders carry the same condition in their "trig" field.
  */
 final class Triggers {
     static final String ACTION_WIFI = "com.clientcaller.app.TRIGGER_WIFI";
@@ -329,13 +330,33 @@ final class Triggers {
 
     // ------------------------------------------------------------------ watching
 
+    /** Open reminders (mine) that wait for a connection. */
+    static List<org.json.JSONObject> remTrigs(Context c) {
+        List<org.json.JSONObject> out = new ArrayList<>();
+        try {
+            org.json.JSONArray a = Reminders.all(c);
+            for (int i = 0; i < a.length(); i++) {
+                org.json.JSONObject r = a.getJSONObject(i);
+                if (r.optBoolean("done") || r.optBoolean("deleted") || !Reminders.mine(r) || r.optString("trig").isEmpty()) continue;
+                out.add(r);
+            }
+        } catch (Exception ignored) { }
+        return out;
+    }
+
+    private static List<String> waitingTrigs(Context c) {
+        List<String> l = new ArrayList<>();
+        for (Tasks.Task t : Tasks.all(c)) if (!t.isDone() && !t.trig.isEmpty()) l.add(t.trig);
+        for (org.json.JSONObject r : remTrigs(c)) l.add(r.optString("trig"));
+        return l;
+    }
+
     /** Keeps the Wi-Fi watch on while some open task waits for a network (survives the app being closed). */
     static void ensure(Context c) {
         boolean wifi = false, out = false;
-        for (Tasks.Task t : Tasks.all(c)) {
-            if (t.isDone()) continue;
-            if (t.trig.startsWith("wifi|")) wifi = true;
-            if (t.trig.startsWith("wifi|out|") || t.trig.startsWith("wscan|")) out = true;
+        for (String tg : waitingTrigs(c)) {
+            if (tg.startsWith("wifi|")) wifi = true;
+            if (tg.startsWith("wifi|out|") || tg.startsWith("wscan|")) out = true;
         }
         // Remember the network we are on now, so leaving it can be noticed.
         String now = connectedSsid(c);
@@ -442,8 +463,8 @@ final class Triggers {
 
     /** "In range" fires when the network appears; "out of range" after it is missing in two checks in a row. */
     static void checkScan(Context c) {
-        List<Tasks.Task> waiting = new ArrayList<>();
-        for (Tasks.Task t : Tasks.all(c)) if (!t.isDone() && t.trig.startsWith("wscan|")) waiting.add(t);
+        List<String> waiting = new ArrayList<>();
+        for (String tg : waitingTrigs(c)) if (tg.startsWith("wscan|")) waiting.add(tg);
         if (waiting.isEmpty()) return;
         List<String> vis = visibleSsids(c);
         if (vis.isEmpty() && currentSsid(c).isEmpty()) {
@@ -453,8 +474,8 @@ final class Triggers {
         }
         android.content.SharedPreferences sp = CallLogger.prefs(c);
         java.util.Set<String> done = new java.util.HashSet<>();
-        for (Tasks.Task t : waiting) {
-            String ssid = t.trig.substring(t.trig.indexOf('|', 6) + 1);
+        for (String tg : waiting) {
+            String ssid = tg.substring(tg.indexOf('|', 6) + 1);
             String k = ssid.toLowerCase(java.util.Locale.ROOT);
             if (done.contains(k)) continue;
             done.add(k);
@@ -489,6 +510,19 @@ final class Triggers {
             shown.notes = why + (t.notes.isEmpty() ? "" : "\n" + t.notes);
             Tasks.notify(c, shown);
             any = true;
+        }
+        // reminders with the same condition
+        for (org.json.JSONObject r : remTrigs(c)) {
+            String tg = r.optString("trig");
+            if (!tg.startsWith(kind) || !tg.substring(kind.length()).equalsIgnoreCase(name)) continue;
+            try {
+                org.json.JSONObject x = new org.json.JSONObject(r.toString());
+                x.put("trig", "");                 // once, like a task
+                x.put("updated", System.currentTimeMillis());
+                Reminders.put(c, x, true);
+                Reminders.show(c, r, "\u26A1 " + describe(tg));
+                any = true;
+            } catch (Exception ignored) { }
         }
         if (any && kind.startsWith("wifi")) ensure(c);
     }

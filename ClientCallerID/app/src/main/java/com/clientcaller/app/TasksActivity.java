@@ -423,7 +423,7 @@ public class TasksActivity extends Activity {
         }
         if (!t.client.isEmpty()) meta.append(meta.length() > 0 ? "  \u00B7  " : "").append(t.client);
         if (!t.assignee.isEmpty()) meta.append(meta.length() > 0 ? "  \u00B7  " : "").append("\uD83D\uDC77 ").append(t.assignee);
-        if (t.hasPlace()) meta.append(meta.length() > 0 ? "  \u00B7  " : "").append("\uD83D\uDCCD ").append(t.place);
+        if (t.hasPlace()) meta.append(meta.length() > 0 ? "  \u00B7  " : "").append(t.placeOut ? "\uD83D\uDEAA " : "\uD83D\uDCCD ").append(t.place);
         int extraPl = Geo.spots(t.places).size();
         if (t.hasPlace() && extraPl > 0) meta.append(" +").append(String.valueOf(extraPl));
         if (!t.repeat.isEmpty()) meta.append(meta.length() > 0 ? "  \u00B7  " : "").append("\uD83D\uDD01");
@@ -673,9 +673,15 @@ public class TasksActivity extends Activity {
         final TextView plCheck = Ui.text(this, "\uD83E\uDE7A " + T.t("\u05D1\u05D3\u05D9\u05E7\u05EA \u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA \u05DE\u05D9\u05E7\u05D5\u05DD"), 13, Theme.TEXT_SECONDARY, false);
         plCheck.setPadding(Ui.dp(this, 26), Ui.dp(this, 2), 0, Ui.dp(this, 6));
         plCheck.setOnClickListener(v -> Geo.diagnose(this));
+        final boolean[] plOut = {t.placeOut};
+        final TextView plDir = Ui.text(this, "", 14, Theme.MINT, true);
+        plDir.setPadding(Ui.dp(this, 26), Ui.dp(this, 4), 0, Ui.dp(this, 6));
+        plDir.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle("\uD83D\uDCCD " + T.t("\u05DE\u05EA\u05D9 \u05DC\u05D4\u05D6\u05DB\u05D9\u05E8?"))
+                .setItems(new String[]{"\uD83D\uDCCD " + T.t("\u05D1\u05D4\u05D2\u05E2\u05D4 \u05DC\u05DE\u05E7\u05D5\u05DD"), "\uD83D\uDEAA " + T.t("\u05D1\u05D9\u05E6\u05D9\u05D0\u05D4 \u05DE\u05D4\u05DE\u05E7\u05D5\u05DD (\u05DC\u05DE\u05E9\u05DC: \u05D9\u05E6\u05D9\u05D0\u05D4 \u05DE\u05D4\u05DE\u05E9\u05E8\u05D3 / \u05DE\u05D4\u05D1\u05D9\u05EA)")}, (d, w) -> { plOut[0] = w == 1; drawPl[0].run(); }).show());
         drawPl[0] = () -> {
-            plTv.setText(spots.isEmpty() ? "\uD83D\uDCCD " + T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D1\u05D4\u05D2\u05E2\u05D4 \u05DC\u05DE\u05E7\u05D5\u05DD") + " \u25BE"
-                    : "\uD83D\uDCCD " + T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D1\u05D4\u05D2\u05E2\u05D4 \u05DC-") + spots.size() + T.t(" \u05DE\u05E7\u05D5\u05DE\u05D5\u05EA") + "  \u00B7  \u2795 " + T.t("\u05D4\u05D5\u05E1\u05E3"));
+            plTv.setText(spots.isEmpty() ? "\uD83D\uDCCD " + T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05DC\u05E4\u05D9 \u05DE\u05E7\u05D5\u05DD \u2013 \u05D1\u05D4\u05D2\u05E2\u05D4 / \u05D1\u05D9\u05E6\u05D9\u05D0\u05D4") + " \u25BE"
+                    : (plOut[0] ? "\uD83D\uDEAA " + T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D1\u05D9\u05E6\u05D9\u05D0\u05D4 \u05DE-") : "\uD83D\uDCCD " + T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D1\u05D4\u05D2\u05E2\u05D4 \u05DC-")) + spots.size() + T.t(" \u05DE\u05E7\u05D5\u05DE\u05D5\u05EA") + "  \u00B7  \u2795 " + T.t("\u05D4\u05D5\u05E1\u05E3"));
+            plDir.setText((plOut[0] ? "\uD83D\uDEAA " + T.t("\u05D1\u05D9\u05E6\u05D9\u05D0\u05D4 \u05DE\u05D4\u05DE\u05E7\u05D5\u05DD") : "\uD83D\uDCCD " + T.t("\u05D1\u05D4\u05D2\u05E2\u05D4 \u05DC\u05DE\u05E7\u05D5\u05DD")) + "  \u25BE");
             plBox.removeAllViews();
             for (final Geo.Spot sp : spots) {
                 LinearLayout r = new LinearLayout(this);
@@ -692,7 +698,7 @@ public class TasksActivity extends Activity {
                 r.addView(x);
                 plBox.addView(r);
             }
-            if (!spots.isEmpty()) plBox.addView(plCheck);
+            if (!spots.isEmpty()) { plBox.addView(plDir); plBox.addView(plCheck); }
         };
         drawPl[0].run();
         plTv.setOnClickListener(v -> Geo.pick(this, client(lay), (name, lat, lng, r) -> {
@@ -917,6 +923,7 @@ public class TasksActivity extends Activity {
                         t.places = Geo.json(spots.subList(1, spots.size()));
                     }
                     t.trig = trig[0];
+                    t.placeOut = plOut[0];
                     boolean newAssignee = !who[0].isEmpty() && !who[0].equals(t.assignee);
                     t.assignee = who[0];
                     final boolean wasNewTask = t.id == 0;
