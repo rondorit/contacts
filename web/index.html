@@ -136,6 +136,9 @@ const fmt = ms => ms ? new Date(ms).toLocaleString("he-IL", { day: "2-digit", mo
 let myPlacesList = [], meetingsList = [], remFor = [], remBy = [];
 let projects = [], orgMods = {}, orgOwner = "", aiLimit = 0, clients = [], clientsCfg = {}, clientsUnsub = null, cq = "";
 const AI_DEFAULT = 200;   // same as AI_DAILY_LIMIT in functions/index.js
+// The Android app opens support mode with ?support=<org>.
+{ const sp = new URLSearchParams(location.search).get("support");
+  if (sp) { sessionStorage.setItem("supportOrg", sp); history.replaceState(null, "", location.pathname); } }
 // Support mode: the platform manager works inside another organisation that its owner opened for support.
 let SUPPORT = false, supUntil = 0, orgSupport = {};
 const isRealOwner = () => !!me && !SUPPORT && orgOwner === me.uid;

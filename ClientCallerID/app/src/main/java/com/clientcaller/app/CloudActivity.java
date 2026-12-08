@@ -141,6 +141,8 @@ public class CloudActivity extends Activity {
         box.addView(button(T.t("\u2795 \u05D4\u05D6\u05DE\u05DF \u05D0\u05D9\u05E9 \u05E6\u05D5\u05D5\u05EA"), v -> inviteDialog()));
         box.addView(button("\uD83E\uDD16 " + T.t("\u05EA\u05E7\u05E8\u05EA AI \u05D9\u05D5\u05DE\u05D9\u05EA"), v -> aiLimitDialog()));
         if (Cloud.isOwner()) box.addView(button("\uD83D\uDC65 " + T.t("\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u05D1\u05E2\u05E0\u05DF") + " \u2013 " + (ClientCloud.on(this) ? T.t("\u05E4\u05E2\u05D9\u05DC") : T.t("\u05DB\u05D1\u05D5\u05D9")), v -> ClientCloud.manage(this)));
+        if (Cloud.isOwner()) box.addView(button("\uD83D\uDEDF " + T.t("\u05D2\u05D9\u05E9\u05EA \u05EA\u05DE\u05D9\u05DB\u05D4 \u05DC\u05DE\u05E4\u05E2\u05D9\u05DC On IT"), v -> SupportAccess.ownerDialog(this)));
+        if (Cloud.isOwner() && Cloud.LEGACY_ORG.equals(Cloud.org())) box.addView(button("\uD83D\uDEDF " + T.t("\u05EA\u05DE\u05D9\u05DB\u05D4 \u05D1\u05D0\u05E8\u05D2\u05D5\u05E0\u05D9\u05DD"), v -> SupportAccess.platformDialog(this)));
     }
 
     private void userOptions(final String uid, final String name, final String role) {
