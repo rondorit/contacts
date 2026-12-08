@@ -160,7 +160,8 @@ public class HomeActivity extends DayActivity {
             else startActivity(new Intent(this, MeetingsActivity.class));
         });
         nb.setTextSize(15);
-        row(T.t("\u05E4\u05D2\u05D9\u05E9\u05D5\u05EA"), nb, big("\u2795 " + T.t("\u05D7\u05D3\u05E9\u05D4"), -1, v -> startActivity(new Intent(this, MeetingsActivity.class).putExtra("pre", "{}"))));
+        row(T.t("\u05E4\u05D2\u05D9\u05E9\u05D5\u05EA"), nb, big("\u2795 " + T.t("\u05D7\u05D3\u05E9\u05D4"), -1, v -> startActivity(new Intent(this, MeetingsActivity.class).putExtra("pre", "{}"))),
+                mic(T.t("\u05E4\u05D2\u05D9\u05E9\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05D1\u05E7\u05D5\u05DC"), v -> startActivity(new Intent(this, MeetingsActivity.class).putExtra("voice", true))));
     }
 
     private void row(String label, TextView... bs) {
