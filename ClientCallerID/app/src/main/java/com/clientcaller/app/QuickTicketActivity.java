@@ -130,6 +130,8 @@ public class QuickTicketActivity extends Activity {
     private final List<String> pnames = new ArrayList<>();
     private int prov = -1;
     private boolean provTouched;
+    private TextView provHead;
+    private View provList;
     private TextView status;
 
     private int dp(int v) { return Ui.dp(this, v); }
@@ -177,18 +179,28 @@ public class QuickTicketActivity extends Activity {
         // the provider (optional; HOT is chosen by itself for the HOT subject)
         for (TicketDb.Provider p : TicketDb.get(this).providers()) pnames.add(p.name);
         if (!pnames.isEmpty()) {
-            box.addView(label(T.t("\u05E0\u05D5\u05EA\u05DF \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA (\u05DC\u05D0 \u05D7\u05D5\u05D1\u05D4)")));
-            Flow pf = new Flow(this, dp(8), dp(8));
-            for (int i = 0; i < pnames.size(); i++) {
+            // a folding list: closed \u2013 one line with the choice; open \u2013 the providers in a larger font
+            provHead = Ui.text(this, "", 16, Theme.MINT, true);
+            provHead.setPadding(0, dp(14), 0, dp(6));
+            final LinearLayout list = new LinearLayout(this);
+            list.setOrientation(LinearLayout.VERTICAL);
+            list.setVisibility(View.GONE);
+            provList = list;
+            provHead.setOnClickListener(v -> { list.setVisibility(list.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE); paint(); });
+            box.addView(provHead);
+            for (int i = -1; i < pnames.size(); i++) {
                 final int k = i;
-                List<String> own = Templates.ofProvider(this, pnames.get(i));
-                TextView c = Ui.text(this, pnames.get(i) + (own.isEmpty() ? "" : " \u00B7 \uD83D\uDCDD" + own.size()), 14, Theme.TEXT_PRIMARY, true);
-                c.setPadding(dp(12), dp(8), dp(12), dp(8));
+                String txt = i < 0 ? T.t("\u05DC\u05DC\u05D0 \u05E0\u05D5\u05EA\u05DF \u05E9\u05D9\u05E8\u05D5\u05EA") : pnames.get(i);
+                if (i >= 0) { List<String> own = Templates.ofProvider(this, pnames.get(i)); if (!own.isEmpty()) txt += "  \u00B7 \uD83D\uDCDD" + own.size(); }
+                TextView c = Ui.text(this, txt, 18, Theme.TEXT_PRIMARY, i >= 0);
+                c.setPadding(dp(14), dp(13), dp(14), dp(13));
                 pchips.add(c);
-                c.setOnClickListener(v -> { prov = prov == k ? -1 : k; provTouched = true; paint(); });
-                pf.addView(c, new ViewGroup.MarginLayoutParams(-2, -2));
+                c.setOnClickListener(v -> { prov = k; provTouched = true; list.setVisibility(View.GONE); paint(); });
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+                lp.bottomMargin = dp(6);
+                list.addView(c, lp);
             }
-            box.addView(pf, new LinearLayout.LayoutParams(-1, -2));
+            box.addView(list, new LinearLayout.LayoutParams(-1, -2));
             paint();
         }
         box.addView(label("2. " + T.t("\u05DE\u05D4 \u05D4\u05D1\u05E7\u05E9\u05D4 / \u05D4\u05EA\u05E7\u05DC\u05D4")));
@@ -252,14 +264,17 @@ public class QuickTicketActivity extends Activity {
     }
 
     private void paint() {
-        for (int i = 0; i < pchips.size(); i++) {
+        for (int i = 0; i < pchips.size(); i++) {   // index 0 is "no provider"
+            boolean sel = i - 1 == prov;
             android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
-            g.setColor(i == prov ? Theme.MINT : Theme.SURFACE_RAISED);
-            g.setCornerRadius(dp(16));
+            g.setColor(sel ? Theme.MINT : Theme.SURFACE_RAISED);
+            g.setCornerRadius(dp(14));
             g.setStroke(dp(1), Theme.HAIRLINE);
             pchips.get(i).setBackground(g);
-            pchips.get(i).setTextColor(i == prov ? Theme.ON_MINT : Theme.TEXT_PRIMARY);
+            pchips.get(i).setTextColor(sel ? Theme.ON_MINT : Theme.TEXT_PRIMARY);
         }
+        if (provHead != null) provHead.setText((provList != null && provList.getVisibility() == View.VISIBLE ? "\u25B4 " : "\u25BE ")
+                + "\uD83E\uDD1D " + T.t("\u05E0\u05D5\u05EA\u05DF \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA: ") + (prov >= 0 ? pnames.get(prov) : T.t("\u05DC\u05DC\u05D0 (\u05DC\u05D0 \u05D7\u05D5\u05D1\u05D4)")));
         for (int i = 0; i < chips.size(); i++) {
             android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
             g.setColor(i == topic ? Theme.MINT : Theme.SURFACE_RAISED);
