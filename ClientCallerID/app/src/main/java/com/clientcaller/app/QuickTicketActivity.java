@@ -134,6 +134,8 @@ public class QuickTicketActivity extends Activity {
     private View provList;
     private TextView status;
     private EditText eName, ePhone;
+    private LinearLayout nameHits;
+    private boolean picking;
     private ScrollView scroll;
     private View step2;
     private EditText voiceTarget;
@@ -180,6 +182,14 @@ public class QuickTicketActivity extends Activity {
             ePhone.setHint(T.t("\u05D8\u05DC\u05E4\u05D5\u05DF"));
             ePhone.setInputType(InputType.TYPE_CLASS_PHONE);
             box.addView(ePhone);
+            nameHits = new LinearLayout(this);   // matching clients, right under the name: one tap fills name + phone
+            nameHits.setOrientation(LinearLayout.VERTICAL);
+            box.addView(nameHits, box.indexOfChild((View) eName.getParent()) + 1);
+            eName.addTextChangedListener(new android.text.TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence q, int a, int b, int c) { }
+                @Override public void onTextChanged(CharSequence q, int a, int b, int c) { }
+                @Override public void afterTextChanged(android.text.Editable e) { if (!picking) showNameHits(false); }
+            });
         }
         box.addView(label("1. " + T.t("\u05D1\u05DE\u05D4 \u05DE\u05D3\u05D5\u05D1\u05E8?")));
         LinearLayout pair = null;
@@ -288,6 +298,55 @@ public class QuickTicketActivity extends Activity {
         root.addView(bar, new LinearLayout.LayoutParams(-1, -2));
     }
 
+    /** Clients whose name has every word typed / spoken (any order: "\u05E8\u05D5\u05DF \u05E1\u05D5\u05DC\u05D5\u05DE\u05D5\u05DF" = "\u05E1\u05D5\u05DC\u05D5\u05DE\u05D5\u05DF \u05E8\u05D5\u05DF"). */
+    static List<Integer> byName(ClientStore cs, String q) {
+        List<Integer> out = new java.util.ArrayList<>();
+        String[] w = q.trim().toLowerCase().split("\\s+");
+        if (q.trim().length() < 2) return out;
+        for (int r = 0; r < cs.rows.size(); r++) {
+            String n = cs.name(r).toLowerCase();
+            boolean all = true;
+            for (String x : w) if (!n.contains(x)) { all = false; break; }
+            if (all) out.add(r);
+        }
+        return out;
+    }
+
+    /** Under the name field: up to 6 matching clients; spoken name with a single match is picked at once. */
+    private void showNameHits(boolean voice) {
+        if (nameHits == null) return;
+        nameHits.removeAllViews();
+        ClientStore cs;
+        try { cs = Data.get(this); } catch (Exception x) { return; }
+        List<Integer> hits = byName(cs, eName.getText().toString());
+        if (voice && hits.size() == 1) { pickClient(cs, hits.get(0)); return; }
+        int n = 0;
+        for (final int r : hits) {
+            if (n++ >= 6) break;
+            String ph = cs.firstPhone(r);
+            TextView t = Ui.text(this, "\uD83D\uDC64 " + cs.name(r) + (ph.isEmpty() ? "" : "  \u00B7  " + ph), 17, Theme.TEXT_PRIMARY, false);
+            t.setPadding(dp(14), dp(12), dp(14), dp(12));
+            t.setMinHeight(dp(52));
+            t.setBackground(Theme.shape(Theme.SURFACE_RAISED, 12, this));
+            t.setOnClickListener(v -> pickClient(cs, r));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.topMargin = dp(6);
+            nameHits.addView(t, lp);
+        }
+        if (hits.size() > 6) nameHits.addView(Ui.text(this, T.t("  \u05DE\u05EA\u05D5\u05DA ") + hits.size() + T.t(" \u2013 \u05D4\u05DE\u05E9\u05DA \u05DC\u05DB\u05EA\u05D5\u05D1 \u05DB\u05D3\u05D9 \u05DC\u05E6\u05DE\u05E6\u05DD"), 12, Ui.MUTED, false));
+    }
+
+    private void pickClient(ClientStore cs, int r) {
+        picking = true;
+        eName.setText(cs.name(r));
+        eName.setSelection(eName.length());
+        picking = false;
+        ePhone.setText(cs.firstPhone(r));
+        nameHits.removeAllViews();
+        for (Map.Entry<String, EditText> f : fields.entrySet())   // mandatory fields already in the card
+            if (f.getValue().getText().toString().trim().isEmpty()) f.getValue().setText(prefill(cs, r, f.getKey()));
+    }
+
     /** A field with a big microphone next to it: one tap and speak (Hebrew). */
     private View withMic(final EditText e, boolean big) {
         LinearLayout r = new LinearLayout(this);
@@ -328,6 +387,7 @@ public class QuickTicketActivity extends Activity {
         if (r == null || r.isEmpty()) return;
         String cur = voiceTarget.getText().toString().trim();
         voiceTarget.setText(cur.isEmpty() ? r.get(0) : cur + " " + r.get(0));
+        if (voiceTarget == eName) { picking = false; showNameHits(true); }
         voiceTarget.setSelection(voiceTarget.getText().length());
     }
 
