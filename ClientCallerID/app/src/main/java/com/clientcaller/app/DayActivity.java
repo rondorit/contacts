@@ -25,8 +25,19 @@ import java.util.List;
  * opens the map with the route and the stops on the way.
  */
 public class DayActivity extends Activity {
-    private LinearLayout right, left;
-    private long day0;
+    protected LinearLayout right, left;
+    protected long day0;
+
+    /** Hooks for the home screen (HomeActivity): the top part, the bottom bar, the column titles, more in the left column. */
+    protected void top(LinearLayout page) {
+        Calendar k = Calendar.getInstance();
+        page.addView(Theme.header(this, "\uD83D\uDCC5 " + T.t("\u05DE\u05E1\u05DA \u05D4\u05D9\u05D5\u05DD") + " \u00B7 "
+                + new java.text.SimpleDateFormat("EEEE d/M", java.util.Locale.getDefault()).format(k.getTime())));
+    }
+    protected void bottom(LinearLayout page) { }
+    protected String rightTitle() { return "\uD83D\uDD52 " + T.t("\u05E4\u05D2\u05D9\u05E9\u05D5\u05EA \u05D5\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA"); }
+    protected String leftTitle() { return "\uD83D\uDDFA\uFE0F " + T.t("\u05D4\u05DC\u05D5\"\u05D6 \u05D5\u05D4\u05DE\u05E1\u05DC\u05D5\u05DC"); }
+    protected void moreLeft() { }
 
     @Override
     protected void onCreate(Bundle b) {
@@ -35,9 +46,7 @@ public class DayActivity extends Activity {
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 8), 0);
-        Calendar k = Calendar.getInstance();
-        page.addView(Theme.header(this, "\uD83D\uDCC5 " + T.t("\u05DE\u05E1\u05DA \u05D4\u05D9\u05D5\u05DD") + " \u00B7 "
-                + new java.text.SimpleDateFormat("EEEE d/M", java.util.Locale.getDefault()).format(k.getTime())));
+        top(page);
         LinearLayout cols = new LinearLayout(this);
         cols.setOrientation(LinearLayout.HORIZONTAL);
         cols.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);   // first child on the right
@@ -49,6 +58,7 @@ public class DayActivity extends Activity {
         cols.addView(sep, new LinearLayout.LayoutParams(Ui.dp(this, 1), -1));
         cols.addView(scroll(left), new LinearLayout.LayoutParams(0, -1, 1f));
         page.addView(cols, new LinearLayout.LayoutParams(-1, 0, 1f));
+        bottom(page);
         setContentView(page);
         He.rtl(this);
         day0 = RouteDay.dayStart(System.currentTimeMillis());
@@ -80,7 +90,7 @@ public class DayActivity extends Activity {
         Runnable open;
     }
 
-    private void draw() {
+    protected void draw() {
         right.removeAllViews();
         left.removeAllViews();
         final List<Ev> evs = new ArrayList<>();
@@ -136,12 +146,13 @@ public class DayActivity extends Activity {
             });
         }).start();
         route();
+        moreLeft();
     }
 
     /** Right column: everything of today by time, with a line at the current time. */
     private void timeline(List<Ev> evs) {
         java.util.Collections.sort(evs, (a, b) -> Long.compare(a.at, b.at));
-        right.addView(title("\uD83D\uDD52 " + T.t("\u05E4\u05D2\u05D9\u05E9\u05D5\u05EA \u05D5\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA")));
+        right.addView(title(rightTitle()));
         if (evs.isEmpty()) right.addView(Ui.text(this, T.t("\u05D0\u05D9\u05DF \u05D4\u05D9\u05D5\u05DD \u05E4\u05D2\u05D9\u05E9\u05D5\u05EA \u05D0\u05D5 \u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA \u05D1\u05E9\u05E2\u05D4 \u05E7\u05D1\u05D5\u05E2\u05D4."), 13, Ui.MUTED, false));
         long now = System.currentTimeMillis();
         boolean nowShown = false;
@@ -169,7 +180,7 @@ public class DayActivity extends Activity {
         return t;
     }
 
-    private TextView title(String s) {
+    protected TextView title(String s) {
         TextView t = Ui.text(this, s, 15, Theme.TEXT_PRIMARY, true);
         t.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 2));
         return t;
@@ -179,7 +190,7 @@ public class DayActivity extends Activity {
     private void route() {
         final JSONObject r = RouteDay.load(this, day0);
         final JSONArray st = RouteDay.stops(r);
-        left.addView(title("\uD83D\uDDFA\uFE0F " + T.t("\u05D4\u05DC\u05D5\"\u05D6 \u05D5\u05D4\u05DE\u05E1\u05DC\u05D5\u05DC")));
+        left.addView(title(leftTitle()));
         Button map = Theme.primaryButton(this, "\uD83D\uDDFA\uFE0F " + T.t("\u05DE\u05E4\u05D4 \u05D5\u05DE\u05E1\u05DC\u05D5\u05DC"));
         map.setOnClickListener(v -> openMap(r, st));
         left.addView(map, new LinearLayout.LayoutParams(-1, -2));

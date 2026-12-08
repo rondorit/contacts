@@ -82,12 +82,13 @@ public class DashActivity extends Activity {
     }
 
     /** Screens that can open when the app starts. */
-    static final String[][] STARTS = {{"hub", "\u05DE\u05E8\u05DB\u05D6 (\u05D1\u05E8\u05D9\u05E8\u05EA \u05D4\u05DE\u05D7\u05D3\u05DC)"}, {"main", "\u05D4\u05DE\u05E1\u05DA \u05D4\u05E8\u05D0\u05E9\u05D9"}, {"dash", "\u05D4\u05DC\u05D5\u05D7 \u05E9\u05DC\u05D9"},
+    static final String[][] STARTS = {{"home", "\u05DE\u05E1\u05DA \u05D4\u05D1\u05D9\u05EA \u2013 \u05E9\u05D8\u05D7"}, {"hub", "\u05DE\u05E8\u05DB\u05D6 (\u05D1\u05E8\u05D9\u05E8\u05EA \u05D4\u05DE\u05D7\u05D3\u05DC)"}, {"main", "\u05D4\u05DE\u05E1\u05DA \u05D4\u05E8\u05D0\u05E9\u05D9"}, {"dash", "\u05D4\u05DC\u05D5\u05D7 \u05E9\u05DC\u05D9"},
             {"day", "\u05DE\u05E1\u05DA \u05D4\u05D9\u05D5\u05DD"}, {"route", "\u05DE\u05E1\u05DC\u05D5\u05DC \u05D4\u05D9\u05D5\u05DD"}, {"tickets", "\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA"}, {"tasks", "\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA"}, {"meet", "\u05D9\u05D5\u05DE\u05DF \u05E4\u05D2\u05D9\u05E9\u05D5\u05EA"}};
 
     static Class<?> startClass(android.content.Context c) {
         String s = CallLogger.prefs(c).getString("start_screen", CallLogger.prefs(c).getBoolean("hub_home", true) ? "hub" : "main");
         switch (s) {
+            case "home": return HomeActivity.class;
             case "hub": return HubActivity.class;
             case "dash": return DashActivity.class;
             case "day": return DayActivity.class;

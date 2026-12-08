@@ -1,0 +1,256 @@
+package com.clientcaller.app;
+
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.List;
+
+/**
+ * The field technician's home screen (from Ron's sketch): date, time, Hebrew date and holiday on top; big buttons for
+ * tickets (open / new / added), tasks (open / new / added) and meetings (the next one today / new); below \u2013 the day:
+ * right the schedule on a time line, left the order of the day (route stops and today's tasks); at the bottom \u2013
+ * management and a page of your choice. Everything one-handed.
+ */
+public class HomeActivity extends DayActivity {
+    private TextView clock;
+    private final Handler h = new Handler(Looper.getMainLooper());
+    private final Runnable tick = new Runnable() { @Override public void run() { setClock(); h.postDelayed(this, 30_000); } };
+    private LinearLayout rows;
+
+    private int dp(int v) { return Ui.dp(this, v); }
+
+    @Override
+    protected void top(LinearLayout page) {
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.VERTICAL);
+        head.setGravity(Gravity.CENTER);
+        head.setBackground(Theme.cardBg(this));
+        head.setPadding(dp(12), dp(8), dp(12), dp(8));
+        clock = Ui.text(this, "", 20, Theme.TEXT_PRIMARY, true);
+        clock.setGravity(Gravity.CENTER);
+        head.addView(clock);
+        String heb = JewishDates.hebrewToday(), hol = JewishDates.holidayToday();
+        TextView hd = Ui.text(this, heb + (hol.isEmpty() ? "" : "  \u00B7  \uD83D\uDD4E " + hol), 14, hol.isEmpty() ? Theme.TEXT_SECONDARY : Theme.MINT, !hol.isEmpty());
+        hd.setGravity(Gravity.CENTER);
+        head.addView(hd);
+        page.addView(head, new LinearLayout.LayoutParams(-1, -2));
+        rows = new LinearLayout(this);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        page.addView(rows, new LinearLayout.LayoutParams(-1, -2));
+        setClock();
+    }
+
+    private void setClock() {
+        if (clock == null) return;
+        clock.setText(new java.text.SimpleDateFormat("EEEE d/M/yyyy  \u00B7  HH:mm", java.util.Locale.getDefault()).format(new java.util.Date()));
+    }
+
+    @Override protected String rightTitle() { return "\uD83D\uDD52 " + T.t("\u05DC\u05D5\"\u05D6"); }
+    @Override protected String leftTitle() { return "\uD83D\uDDC2\uFE0F " + T.t("\u05E1\u05D3\u05E8 \u05D9\u05D5\u05DD"); }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        buttons();
+        h.removeCallbacks(tick);
+        h.post(tick);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        h.removeCallbacks(tick);
+    }
+
+    // ------------------------------------------------------------------ the big buttons
+
+    private void buttons() {
+        if (rows == null) return;
+        rows.removeAllViews();
+        long now = System.currentTimeMillis(), day = 86_400_000L;
+        // tickets
+        List<TicketDb.Ticket> open = new ArrayList<>(), added = new ArrayList<>();
+        try {
+            for (TicketDb.Ticket t : TicketDb.get(this).all()) {
+                if (t.isOpen()) open.add(t);
+                if (t.created > now - day) added.add(t);
+            }
+        } catch (Exception ignored) { }
+        row(T.t("\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA"),
+                big("\uD83C\uDFAB " + T.t("\u05E4\u05EA\u05D5\u05D7\u05D5\u05EA"), open.size(), v -> startActivity(new Intent(this, TicketsActivity.class).putExtra(TicketsActivity.EXTRA_FILTER, TicketsActivity.OPEN))),
+                big("\u2795 " + T.t("\u05D7\u05D3\u05E9\u05D4"), -1, v -> startActivity(new Intent(this, QuickTicketActivity.class))),
+                big("\uD83C\uDD95 " + T.t("\u05E0\u05D5\u05E1\u05E4\u05D5"), added.size(), v -> listTickets(added)));
+        // tasks
+        List<Tasks.Task> todo = new ArrayList<>(), tAdded = new ArrayList<>();
+        try {
+            for (Tasks.Task k : Tasks.all(this)) {
+                if (k.doneAt == 0) todo.add(k);
+                if (k.created > now - day) tAdded.add(k);
+            }
+        } catch (Exception ignored) { }
+        row(T.t("\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA"),
+                big("\u2705 " + T.t("\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA"), todo.size(), v -> startActivity(new Intent(this, TasksActivity.class))),
+                big("\u2795 " + T.t("\u05D7\u05D3\u05E9\u05D4"), -1, v -> startActivity(new Intent(this, TasksActivity.class).putExtra("new", true))),
+                big("\uD83C\uDD95 " + T.t("\u05E0\u05D5\u05E1\u05E4\u05D5"), tAdded.size(), v -> listTasks(tAdded)));
+        // meetings: the next one today
+        JSONObject next = null;
+        Calendar k = Calendar.getInstance();
+        k.set(Calendar.HOUR_OF_DAY, 23); k.set(Calendar.MINUTE, 59);
+        long end = k.getTimeInMillis();
+        try {
+            JSONArray ms = MeetingsActivity.Store.all(this);
+            for (int i = 0; i < ms.length(); i++) {
+                JSONObject m = ms.optJSONObject(i);
+                if (m == null || m.optBoolean("deleted")) continue;
+                long st = m.optLong("start"), en = Math.max(m.optLong("end"), st);
+                if (en < now || st > end) continue;
+                if (next == null || st < next.optLong("start")) next = m;
+            }
+        } catch (Exception ignored) { }
+        final JSONObject nm = next;
+        String nl = nm == null ? "\uD83D\uDCC5 " + T.t("\u05D0\u05D9\u05DF \u05E2\u05D5\u05D3 \u05E4\u05D2\u05D9\u05E9\u05D5\u05EA \u05D4\u05D9\u05D5\u05DD")
+                : "\uD83D\uDCC5 " + RouteDay.hm(nm.optLong("start")) + " " + nm.optString("title");
+        TextView nb = big(nl, -1, v -> {
+            if (nm != null) startActivity(new Intent(this, MeetingsActivity.class).putExtra("show", nm.optString("id")));
+            else startActivity(new Intent(this, MeetingsActivity.class));
+        });
+        nb.setTextSize(15);
+        row(T.t("\u05E4\u05D2\u05D9\u05E9\u05D5\u05EA"), nb, big("\u2795 " + T.t("\u05D7\u05D3\u05E9\u05D4"), -1, v -> startActivity(new Intent(this, MeetingsActivity.class).putExtra("pre", "{}"))));
+    }
+
+    private void row(String label, TextView... bs) {
+        TextView l = Ui.text(this, label, 13, Theme.MINT, true);
+        l.setPadding(dp(4), dp(8), dp(4), dp(3));
+        rows.addView(l);
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < bs.length; i++) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(58), bs.length == 2 && i == 0 ? 2f : 1f);
+            if (i < bs.length - 1) lp.setMarginEnd(dp(8));
+            r.addView(bs[i], lp);
+        }
+        rows.addView(r, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    /** A big button; n >= 0 shows a count. */
+    private TextView big(String text, int n, View.OnClickListener l) {
+        TextView b = Ui.text(this, text + (n >= 0 ? "  " + n : ""), 17, Theme.TEXT_PRIMARY, true);
+        b.setGravity(Gravity.CENTER);
+        b.setMaxLines(2);
+        b.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        b.setPadding(dp(6), 0, dp(6), 0);
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+        g.setColor(Theme.SURFACE_RAISED);
+        g.setCornerRadius(dp(16));
+        g.setStroke(dp(1), Theme.HAIRLINE);
+        b.setBackground(g);
+        b.setOnClickListener(l);
+        return b;
+    }
+
+    private void listTickets(final List<TicketDb.Ticket> ts) {
+        if (ts.isEmpty()) { android.widget.Toast.makeText(this, T.t("\u05DC\u05D0 \u05E0\u05D5\u05E1\u05E4\u05D5 \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05D1-24 \u05D4\u05E9\u05E2\u05D5\u05EA \u05D4\u05D0\u05D7\u05E8\u05D5\u05E0\u05D5\u05EA"), android.widget.Toast.LENGTH_SHORT).show(); return; }
+        String[] items = new String[ts.size()];
+        for (int i = 0; i < ts.size(); i++) items[i] = (ts.get(i).isOpen() ? "\uD83D\uDFE2 " : "\u26AA ") + "#" + ts.get(i).id + " " + ts.get(i).title + (ts.get(i).clientName.isEmpty() ? "" : " \u00B7 " + ts.get(i).clientName);
+        new AlertDialog.Builder(this).setTitle("\uD83C\uDD95 " + T.t("\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05E9\u05E0\u05D5\u05E1\u05E4\u05D5 \u05D1-24 \u05D4\u05E9\u05E2\u05D5\u05EA \u05D4\u05D0\u05D7\u05E8\u05D5\u05E0\u05D5\u05EA"))
+                .setItems(items, (d, w) -> startActivity(new Intent(this, TicketActivity.class).putExtra(TicketActivity.EXTRA_TICKET, ts.get(w).id)))
+                .setNegativeButton(T.t("\u05E1\u05D2\u05D5\u05E8"), null).show();
+    }
+
+    private void listTasks(final List<Tasks.Task> ts) {
+        if (ts.isEmpty()) { android.widget.Toast.makeText(this, T.t("\u05DC\u05D0 \u05E0\u05D5\u05E1\u05E4\u05D5 \u05DE\u05E9\u05D9\u05DE\u05D5\u05EA \u05D1-24 \u05D4\u05E9\u05E2\u05D5\u05EA \u05D4\u05D0\u05D7\u05E8\u05D5\u05E0\u05D5\u05EA"), android.widget.Toast.LENGTH_SHORT).show(); return; }
+        String[] items = new String[ts.size()];
+        for (int i = 0; i < ts.size(); i++) items[i] = (ts.get(i).doneAt > 0 ? "\u2714\uFE0F " : "") + ts.get(i).title + (ts.get(i).client.isEmpty() ? "" : " \u00B7 " + ts.get(i).client);
+        new AlertDialog.Builder(this).setTitle("\uD83C\uDD95 " + T.t("\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA \u05E9\u05E0\u05D5\u05E1\u05E4\u05D5 \u05D1-24 \u05D4\u05E9\u05E2\u05D5\u05EA \u05D4\u05D0\u05D7\u05E8\u05D5\u05E0\u05D5\u05EA"))
+                .setItems(items, (d, w) -> startActivity(new Intent(this, TasksActivity.class).putExtra(Tasks.EXTRA_ID, ts.get(w).id)))
+                .setNegativeButton(T.t("\u05E1\u05D2\u05D5\u05E8"), null).show();
+    }
+
+    // ------------------------------------------------------------------ the left column: today's tasks too
+
+    @Override
+    protected void moreLeft() {
+        List<Tasks.Task> today = new ArrayList<>();
+        long d1 = day0 + 86_400_000L;
+        try { for (Tasks.Task k : Tasks.all(this)) if (k.doneAt == 0 && k.dueAt > 0 && k.dueAt < d1) today.add(k); } catch (Exception ignored) { }
+        if (today.isEmpty()) return;
+        java.util.Collections.sort(today, (a, b) -> Long.compare(a.dueAt, b.dueAt));
+        left.addView(title("\u2705 " + T.t("\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA \u05DC\u05D4\u05D9\u05D5\u05DD")));
+        for (final Tasks.Task k : today) {
+            TextView v = Ui.text(this, (k.dueAt < day0 ? "\u26A0\uFE0F " : "") + k.title + (k.client.isEmpty() ? "" : "\n" + k.client), 14, Theme.TEXT_PRIMARY, false);
+            v.setBackground(Theme.cardBg(this));
+            v.setPadding(dp(10), dp(8), dp(10), dp(8));
+            v.setOnClickListener(x -> startActivity(new Intent(this, TasksActivity.class).putExtra(Tasks.EXTRA_ID, k.id)));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.topMargin = dp(6);
+            left.addView(v, lp);
+        }
+    }
+
+    // ------------------------------------------------------------------ the bottom bar: management + a chosen page
+
+    private static final String[][] PAGES = {
+            {"tickets", "\uD83C\uDFAB \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA"}, {"tasks", "\u2705 \u05DE\u05E9\u05D9\u05DE\u05D5\u05EA"}, {"meet", "\uD83D\uDCC5 \u05D9\u05D5\u05DE\u05DF \u05E4\u05D2\u05D9\u05E9\u05D5\u05EA"}, {"route", "\uD83D\uDDFA\uFE0F \u05DE\u05E1\u05DC\u05D5\u05DC \u05D4\u05D9\u05D5\u05DD"},
+            {"dash", "\uD83E\uDDE9 \u05D4\u05DC\u05D5\u05D7 \u05E9\u05DC\u05D9"}, {"hub", "\uD83C\uDFE0 \u05DE\u05E8\u05DB\u05D6"}, {"search", "\uD83D\uDD0E \u05D7\u05D9\u05E4\u05D5\u05E9"}, {"quotes", "\uD83D\uDCB0 \u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8"}, {"rem", "\uD83D\uDD14 \u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA"}};
+
+    @Override
+    protected void bottom(LinearLayout page) {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setPadding(0, dp(6), 0, dp(10));
+        TextView mng = big("\u2699\uFE0F " + T.t("\u05E0\u05D9\u05D4\u05D5\u05DC"), -1, v -> startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)));
+        final TextView fav = big("", -1, null);
+        Runnable label = () -> {
+            String k = CallLogger.prefs(this).getString("home_page", "");
+            String t = "\u2B50 " + T.t("\u05D1\u05D7\u05E8 \u05D3\u05E3\u2026");
+            for (String[] p : PAGES) if (p[0].equals(k)) t = T.t(p[1]);
+            fav.setText(t);
+        };
+        label.run();
+        fav.setOnClickListener(v -> {
+            String k = CallLogger.prefs(this).getString("home_page", "");
+            if (k.isEmpty()) choosePage(label); else openPage(k);
+        });
+        fav.setOnLongClickListener(v -> { choosePage(label); return true; });
+        LinearLayout.LayoutParams a = new LinearLayout.LayoutParams(0, dp(60), 1f);
+        a.setMarginEnd(dp(8));
+        bar.addView(mng, a);
+        bar.addView(fav, new LinearLayout.LayoutParams(0, dp(60), 1f));
+        page.addView(bar, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private void choosePage(final Runnable after) {
+        String[] names = new String[PAGES.length];
+        for (int i = 0; i < PAGES.length; i++) names[i] = T.t(PAGES[i][1]);
+        new AlertDialog.Builder(this).setTitle("\u2B50 " + T.t("\u05D0\u05D9\u05D6\u05D4 \u05D3\u05E3 \u05D9\u05E4\u05EA\u05D7 \u05D4\u05DB\u05E4\u05EA\u05D5\u05E8? (\u05DC\u05D7\u05D9\u05E6\u05D4 \u05D0\u05E8\u05D5\u05DB\u05D4 \u2013 \u05D4\u05D7\u05DC\u05E4\u05D4)"))
+                .setItems(names, (d, w) -> { CallLogger.prefs(this).edit().putString("home_page", PAGES[w][0]).apply(); after.run(); })
+                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
+    }
+
+    private void openPage(String k) {
+        Class<?> c;
+        switch (k) {
+            case "tickets": c = TicketsActivity.class; break;
+            case "tasks": c = TasksActivity.class; break;
+            case "meet": c = MeetingsActivity.class; break;
+            case "route": c = RouteActivity.class; break;
+            case "dash": c = DashActivity.class; break;
+            case "hub": c = HubActivity.class; break;
+            case "search": c = SearchActivity.class; break;
+            case "quotes": c = QuotesActivity.class; break;
+            default: c = RemindersActivity.class;
+        }
+        startActivity(new Intent(this, c));
+    }
+}

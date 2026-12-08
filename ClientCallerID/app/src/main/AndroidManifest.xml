@@ -112,6 +112,10 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- The field technician's home screen (date and holiday, big buttons, the day in two columns). -->
+        <activity
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode"
+            android:name=".HomeActivity" />
         <!-- A new ticket from a call in a few taps (subject, mandatory details, bot asks for what is missing). -->
         <activity
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode"

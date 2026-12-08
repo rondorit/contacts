@@ -61,6 +61,37 @@ final class JewishDates {
     }
 
     /** The first holiday named in the text, on its next date (today included), or null. */
+    /** Today's Hebrew date ("\u05D7\u05F3 \u05D1\u05DB\u05E1\u05DC\u05D5 \u05EA\u05E9\u05E4\u05F4\u05D6"). */
+    static String hebrewToday() {
+        try {
+            android.icu.util.ULocale he = new android.icu.util.ULocale("he_IL@calendar=hebrew");
+            return android.icu.text.DateFormat.getDateInstance(new HebrewCalendar(he), android.icu.text.DateFormat.LONG, he).format(new java.util.Date());
+        } catch (Exception e) { return ""; }
+    }
+
+    /** Today's holiday or special day ("\u05D7\u05E0\u05D5\u05DB\u05D4 \u2013 \u05E0\u05E8 \u05E9\u05DC\u05D9\u05E9\u05D9", "\u05E4\u05E1\u05D7"\u2026), or "". */
+    static String holidayToday() {
+        Calendar k = Calendar.getInstance();
+        k.set(Calendar.HOUR_OF_DAY, 0); k.set(Calendar.MINUTE, 0); k.set(Calendar.SECOND, 0); k.set(Calendar.MILLISECOND, 0);
+        long today = k.getTimeInMillis();
+        HebrewCalendar now = new HebrewCalendar();
+        now.setTimeInMillis(today);
+        int y = now.get(HebrewCalendar.EXTENDED_YEAR);
+        try {
+            for (int n = 0; n < 8; n++) if (date(y, KISLEV, 25, n, "") == today || date(y - 1, KISLEV, 25, n, "") == today)
+                return "\u05D7\u05E0\u05D5\u05DB\u05D4 \u2013 \u05E0\u05E8 " + ORD[n];
+            for (Object[] d : DAYS) {
+                if (date(y, (Integer) d[1], (Integer) d[2], (Integer) d[3], (String) d[5]) != today) continue;
+                return String.valueOf(d[0]).split("\\|")[0].replace("(?:", "").replace(")?", "").replace(")", "");
+            }
+            for (int n = 1; n < 6; n++) {   // the middle days of Sukkot and Pesach
+                if (date(y, TISHRI, 15, n, "") == today) return "\u05D7\u05D5\u05DC \u05D4\u05DE\u05D5\u05E2\u05D3 \u05E1\u05D5\u05DB\u05D5\u05EA";
+                if (date(y, NISAN, 15, n, "") == today) return "\u05D7\u05D5\u05DC \u05D4\u05DE\u05D5\u05E2\u05D3 \u05E4\u05E1\u05D7";
+            }
+        } catch (Exception ignored) { }
+        return "";
+    }
+
     static Hit find(String text) { return find(text, 0); }
 
     /** As find(text), on or after "from" (ms; 0 = today) \u2013 for yearly repeats. */

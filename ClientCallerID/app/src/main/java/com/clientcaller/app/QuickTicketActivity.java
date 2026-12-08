@@ -133,6 +133,7 @@ public class QuickTicketActivity extends Activity {
     private TextView provHead;
     private View provList;
     private TextView status;
+    private EditText eName, ePhone;
     private ScrollView scroll;
     private View step2;
     private EditText voiceTarget;
@@ -169,6 +170,17 @@ public class QuickTicketActivity extends Activity {
         setContentView(root);
 
         if (!phone.isEmpty()) box.addView(Ui.text(this, "\uD83D\uDCDE " + phone, 14, Theme.TEXT_SECONDARY, false));
+        if (name.isEmpty() && phone.isEmpty()) {   // opened without a call: who is the client
+            box.addView(label(T.t("\u05D4\u05DC\u05E7\u05D5\u05D7")));
+            eName = new EditText(this);
+            eName.setHint(T.t("\u05E9\u05DD \u05D4\u05DC\u05E7\u05D5\u05D7 (\u05DE\u05D4\u05E8\u05E9\u05D9\u05DE\u05D4 \u05D0\u05D5 \u05D7\u05D3\u05E9)"));
+            eName.setSingleLine(true);
+            box.addView(withMic(eName, false));
+            ePhone = new EditText(this);
+            ePhone.setHint(T.t("\u05D8\u05DC\u05E4\u05D5\u05DF"));
+            ePhone.setInputType(InputType.TYPE_CLASS_PHONE);
+            box.addView(ePhone);
+        }
         box.addView(label("1. " + T.t("\u05D1\u05DE\u05D4 \u05DE\u05D3\u05D5\u05D1\u05E8?")));
         LinearLayout pair = null;
         for (int i = 0; i < TOPICS.length; i++) {   // big buttons, two per row (thumb size)
@@ -244,8 +256,8 @@ public class QuickTicketActivity extends Activity {
         }
         askBot = new CheckBox(this);
         askBot.setText(T.t("\u05DC\u05D1\u05E7\u05E9 \u05DE\u05D4\u05DC\u05E7\u05D5\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 (\u05D1\u05D5\u05D8) \u05D0\u05EA \u05DE\u05D4 \u05E9\u05D7\u05E1\u05E8"));
-        askBot.setChecked(Sync.on() && ClientStore.mobile(phone));
-        askBot.setEnabled(Sync.on() && ClientStore.mobile(phone));
+        askBot.setChecked(Sync.on() && (eName != null || ClientStore.mobile(phone)));
+        askBot.setEnabled(Sync.on() && (eName != null || ClientStore.mobile(phone)));
         box.addView(askBot);
         status = Ui.text(this, "", 13, Theme.TEXT_SECONDARY, false);
         box.addView(status);
@@ -383,6 +395,17 @@ public class QuickTicketActivity extends Activity {
     }
 
     private void create() {
+        if (eName != null) {
+            name = eName.getText().toString().trim();
+            phone = ePhone.getText().toString().trim();
+            if (name.isEmpty() && phone.isEmpty()) { Toast.makeText(this, T.t("\u05DE\u05D9 \u05D4\u05DC\u05E7\u05D5\u05D7?"), Toast.LENGTH_SHORT).show(); return; }
+            try {
+                ClientStore cs = Data.get(this);
+                int r = phone.isEmpty() ? -1 : cs.find(phone);
+                if (r < 0 && !name.isEmpty()) for (int i = 0; i < cs.rows.size(); i++) if (cs.name(i).equalsIgnoreCase(name)) { r = i; break; }
+                if (r >= 0) { if (name.isEmpty()) name = cs.name(r); if (phone.isEmpty()) phone = cs.firstPhone(r); }
+            } catch (Exception ignored) { }
+        }
         if (topic < 0) { Toast.makeText(this, T.t("\u05D1\u05D7\u05E8 \u05D1\u05DE\u05D4 \u05DE\u05D3\u05D5\u05D1\u05E8"), Toast.LENGTH_SHORT).show(); return; }
         String d = desc.getText().toString().trim();
         List<String> mand = mandatory(this);
@@ -419,7 +442,7 @@ public class QuickTicketActivity extends Activity {
         TicketDb.get(this).addNote(id, "\uD83D\uDCDE " + T.t("\u05E0\u05E4\u05EA\u05D7\u05D4 \u05DE\u05E9\u05D9\u05D7\u05D4 \u2013 ") + T.t(tp[0]) + (missing.isEmpty() ? "" : "\n" + T.t("\u05D7\u05E1\u05E8: ") + String.join(", ", missing)));
         final boolean tech = "1".equals(tp[2]);
         if (tech) followupToday(this, t, id);
-        if (!missing.isEmpty() && askBot.isChecked()) askClient(getApplicationContext(), id, missing);
+        if (!missing.isEmpty() && askBot.isChecked() && ClientStore.mobile(phone)) askClient(getApplicationContext(), id, missing);
         boolean provTpl = prov >= 0 && !Templates.ofProvider(this, pnames.get(prov)).isEmpty();
         if ((!tech || provTpl) && Sync.on()) {   // office: the template for the provider, prepared for approval
             status.setText("\u23F3 " + T.t("\u05DE\u05DB\u05D9\u05DF \u05D0\u05EA \u05D4\u05EA\u05D1\u05E0\u05D9\u05EA \u05D4\u05DE\u05EA\u05D0\u05D9\u05DE\u05D4\u2026"));
