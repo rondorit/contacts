@@ -167,6 +167,42 @@ final class Templates {
     }
 
     /** Replaces the {fields} in text with this ticket's data and the client's Excel row. */
+    /**
+     * The {\u2026} places of a template that stay empty for this ticket \u2013 what the client should still send:
+     * an empty "{}" (named by the words before it), a client-card column with no value, an unknown {name},
+     * and the ticket's client-side fields (name, phone, description, equipment, MAC) when empty.
+     */
+    static List<String> missing(Context c, TicketDb.Ticket t, String text) {
+        List<String> out = new ArrayList<>();
+        if (text == null) return out;
+        ClientStore s = Data.get(c);
+        int row = s.find(t.clientPhone);
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\{([^{}\\n]*)\\}").matcher(text);
+        while (m.find()) {
+            String name = m.group(1).trim(), label = name;
+            boolean empty;
+            if (name.isEmpty()) {
+                int ls = text.lastIndexOf('\n', m.start()) + 1;
+                String before = text.substring(ls, m.start()).replaceAll("[\\s:\\-\u2013_.]+$", "").trim();
+                String[] w = before.split("\\s+");
+                label = w.length == 0 || before.isEmpty() ? T.t("\u05E4\u05E8\u05D8 \u05D7\u05E1\u05E8") : String.join(" ", java.util.Arrays.copyOfRange(w, Math.max(0, w.length - 4), w.length));
+                empty = true;
+            } else {
+                int tf = java.util.Arrays.asList(TICKET_FIELDS).indexOf("{" + name + "}");
+                if (tf >= 0) {
+                    String[] v = {"", t.clientName, t.clientPhone, "", t.description, t.equipment, t.mac};
+                    if (tf >= v.length || tf == 0 || tf == 3) continue;   // internal fields are not asked
+                    empty = v[tf].trim().isEmpty();
+                } else {
+                    int col = s.headers.indexOf(name);
+                    empty = col < 0 || row < 0 || s.rows.get(row).get(col).trim().isEmpty();
+                }
+            }
+            if (empty && !out.contains(label)) out.add(label);
+        }
+        return out;
+    }
+
     static String fill(Context c, TicketDb.Ticket t, String text) {
         TicketDb db = TicketDb.get(c);
         StringBuilder notes = new StringBuilder();

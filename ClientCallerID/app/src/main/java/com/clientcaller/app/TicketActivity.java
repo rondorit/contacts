@@ -2360,6 +2360,16 @@ public class TicketActivity extends Activity {
         if (!r.optString("why").isEmpty()) f.addView(Ui.text(this, "\uD83D\uDCA1 " + r.optString("why"), 13, Ui.MUTED, false));
         String miss = TplSuggest.missing(r);
         if (!miss.isEmpty()) f.addView(Ui.text(this, "\u26A0\uFE0F " + miss, 13, Theme.WARNING, false));
+        org.json.JSONArray ask = r.optJSONArray("ask");
+        TextView again = null;
+        if (ask != null && ask.length() > 0) {
+            StringBuilder ab = new StringBuilder();
+            for (int i = 0; i < ask.length(); i++) ab.append(i == 0 ? "" : ", ").append(ask.optString(i));
+            f.addView(Ui.text(this, "{ } " + T.t("\u05E9\u05D3\u05D5\u05EA \u05E8\u05D9\u05E7\u05D9\u05DD \u05D1\u05EA\u05D1\u05E0\u05D9\u05EA: ") + ab + (r.optBoolean("asked") ? "\n\uD83E\uDD16 " + T.t("\u05D4\u05D1\u05D5\u05D8 \u05D1\u05D9\u05E7\u05E9 \u05DE\u05D4\u05DC\u05E7\u05D5\u05D7 \u05DC\u05D4\u05E9\u05DC\u05D9\u05DD") : ""), 13, Theme.WARNING, false));
+            again = Ui.text(this, "\uD83D\uDD04 " + T.t("\u05E2\u05D3\u05DB\u05DF \u05D0\u05EA \u05D4\u05D1\u05E7\u05E9\u05D4 \u05DE\u05EA\u05E9\u05D5\u05D1\u05D5\u05EA \u05D4\u05DC\u05E7\u05D5\u05D7"), 14, Theme.MINT, true);
+            again.setPadding(0, dp(6), 0, dp(6));
+            f.addView(again);
+        }
         f.addView(Ui.text(this, T.t("\u05E0\u05D5\u05EA\u05DF \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA"), 13, Ui.MUTED, true));
         final Spinner sp = new Spinner(this);
         String[] names = new String[ps.size()];
@@ -2383,6 +2393,12 @@ public class TicketActivity extends Activity {
                 .setPositiveButton("\uD83D\uDCAC " + T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), null)
                 .setNeutralButton("\u2709\uFE0F " + T.t("\u05DE\u05D9\u05D9\u05DC"), null)
                 .setNegativeButton(T.t("\u05DC\u05D0 \u05E2\u05DB\u05E9\u05D9\u05D5"), null).create();
+        if (again != null) again.setOnClickListener(v -> {
+            dlg.dismiss();
+            TplSuggest.clear(this, t.id);
+            toast(T.t("\u05DE\u05E2\u05D3\u05DB\u05DF \u05DE\u05EA\u05E9\u05D5\u05D1\u05D5\u05EA \u05D4\u05DC\u05E7\u05D5\u05D7\u2026"));
+            TplSuggest.check(this, t.id, false, ok -> runOnUiThread(() -> { if (!isFinishing()) { showHistory(); if (ok) approveSuggestion(); } }));
+        });
         dlg.setOnShowListener(x -> {
             for (final boolean wa : new boolean[]{true, false}) {
                 dlg.getButton(wa ? AlertDialog.BUTTON_POSITIVE : AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {

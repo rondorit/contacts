@@ -69,7 +69,13 @@ final class TplSuggest {
         if (tp.length() == 0) return false;
         JSONArray pv = new JSONArray();
         for (TicketDb.Provider p : TicketDb.get(c).providers()) pv.put(p.name);
-        String text = (t.title + "\n" + t.description).trim();
+        String text = (t.title + "\n" + (t.description.length() > 400 ? t.description.substring(0, 400) : t.description)).trim();
+        StringBuilder said = new StringBuilder();   // what the client wrote since (WhatsApp notes), so the AI can fill the blanks
+        for (TicketDb.Note n : TicketDb.get(c).notes(tid)) if (n.text.contains("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4") || n.text.startsWith("\uD83D\uDCAC") || n.text.startsWith("\uD83C\uDFA4")) said.append(n.text.replace('\n', ' ')).append('\n');
+        if (said.length() > 0) {
+            String tail = said.length() > 900 - text.length() ? said.substring(Math.max(0, said.length() - Math.max(0, 900 - text.length()))) : said.toString();
+            text = text + "\n" + "\u05D4\u05D5\u05D3\u05E2\u05D5\u05EA \u05D4\u05DC\u05E7\u05D5\u05D7:" + "\n" + tail;
+        }
         Map<String, Object> q = new HashMap<>();
         q.put("kind", "tplpick");
         q.put("text", text.length() > 1000 ? text.substring(0, 1000) : text);
@@ -91,6 +97,18 @@ final class TplSuggest {
         if (js == null) return false;
         JSONObject r = new JSONObject(js);
         if (r.optString("name").isEmpty()) { sp(c).edit().putString("tplsug_no", r.optString("why")).apply(); return false; }
+        java.util.List<String> miss = Templates.missing(c, t, r.optString("subject") + "\n" + r.optString("body"));
+        JSONArray ask = new JSONArray();
+        for (String m : miss) ask.put(m);
+        r.put("ask", ask);
+        boolean asked = sp(c).getBoolean("tplask_" + tid, false);   // the client is asked once per ticket
+        if (!miss.isEmpty() && !asked && Sync.on() && ClientStore.mobile(t.clientPhone)) {
+            String to = r.optString("provider");
+            QuickTicketActivity.askClient(c, tid, miss, T.t("\u05E9\u05DC\u05D5\u05DD! \u05DB\u05D3\u05D9 \u05DC\u05D4\u05E9\u05DC\u05D9\u05DD \u05D0\u05EA \u05D4\u05D1\u05E7\u05E9\u05D4") + (to.isEmpty() ? "" : T.t(" \u05DC") + to) + T.t(" (\u05E7\u05E8\u05D9\u05D0\u05D4 #") + tid + T.t("), \u05E0\u05E9\u05DE\u05D7 \u05E9\u05EA\u05E9\u05DC\u05D7\u05D5 \u05DB\u05D0\u05DF:"));
+            r.put("asked", true);
+            sp(c).edit().putBoolean("tplask_" + tid, true).apply();
+            TicketDb.get(c).addNote(tid, "\uD83E\uDD16 " + T.t("\u05D4\u05D1\u05D5\u05D8 \u05D1\u05D9\u05E7\u05E9 \u05DE\u05D4\u05DC\u05E7\u05D5\u05D7 \u05DC\u05D4\u05E9\u05DC\u05D9\u05DD: ") + String.join(", ", miss));
+        } else if (asked) r.put("asked", true);
         sp(c).edit().putString("tplsug_" + tid, r.toString()).apply();
         String to = r.optString("provider");
         TicketDb.get(c).addNote(tid, "\uD83D\uDCDD " + T.t("\u05D4\u05D5\u05DB\u05E0\u05D4 \u05D1\u05E7\u05E9\u05D4 \u05DC\u05E0\u05D5\u05EA\u05DF \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA \u05DC\u05E4\u05D9 \u05D4\u05EA\u05D1\u05E0\u05D9\u05EA \"") + r.optString("name") + "\""

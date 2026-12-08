@@ -278,13 +278,15 @@ public class QuickTicketActivity extends Activity {
     }
 
     /** The bot (business WhatsApp number) asks the client for what is missing; the answers come back to the ticket's notes. */
-    static void askClient(final Context c, final long id, final List<String> missing) {
+    static void askClient(final Context c, final long id, final List<String> missing) { askClient(c, id, missing, null); }
+
+    static void askClient(final Context c, final long id, final List<String> missing, final String intro) {
         new Thread(() -> {
             try {
                 String doc = "";
                 for (int i = 0; i < 20 && doc.isEmpty(); i++) { Thread.sleep(1500); doc = Sync.cloudDoc("t", id); }
                 if (doc.isEmpty() || Cloud.user() == null) return;
-                StringBuilder b = new StringBuilder(T.t("\u05E9\u05DC\u05D5\u05DD! \u05E4\u05EA\u05D7\u05E0\u05D5 \u05E2\u05D1\u05D5\u05E8\u05DA \u05E7\u05E8\u05D9\u05D0\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA #") + id + ".\n" + T.t("\u05DB\u05D3\u05D9 \u05E9\u05E0\u05D5\u05DB\u05DC \u05DC\u05D8\u05E4\u05DC, \u05E0\u05E9\u05DE\u05D7 \u05E9\u05EA\u05E9\u05DC\u05D7\u05D5 \u05DB\u05D0\u05DF:"));
+                StringBuilder b = intro != null ? new StringBuilder(intro) : new StringBuilder(T.t("\u05E9\u05DC\u05D5\u05DD! \u05E4\u05EA\u05D7\u05E0\u05D5 \u05E2\u05D1\u05D5\u05E8\u05DA \u05E7\u05E8\u05D9\u05D0\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA #") + id + ".\n" + T.t("\u05DB\u05D3\u05D9 \u05E9\u05E0\u05D5\u05DB\u05DC \u05DC\u05D8\u05E4\u05DC, \u05E0\u05E9\u05DE\u05D7 \u05E9\u05EA\u05E9\u05DC\u05D7\u05D5 \u05DB\u05D0\u05DF:"));
                 for (String m : missing) b.append("\n\u2022 ").append(m);
                 Map<String, Object> m = new HashMap<>();
                 m.put("text", b.toString());
