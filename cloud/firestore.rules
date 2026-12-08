@@ -4,10 +4,19 @@ service cloud.firestore {
     function signedIn() { return request.auth != null; }
     function myEmail() { return request.auth.token.email.lower(); }
     function memberPath(o) { return /databases/$(database)/documents/orgs/$(o)/members/$(request.auth.uid); }
-    function mem(o) { return signedIn() && exists(memberPath(o)); }
-    function admin(o) { return mem(o) && get(memberPath(o)).data.role == 'admin'; }
+    function realMem(o) { return signedIn() && exists(memberPath(o)); }
+    // Support access: the organisation's owner opens it for a limited time (orgs/{o}.support.until, ms);
+    // while open, the platform manager works inside the organisation with the owner's (super user) rights.
+    function sup(o) {
+      return platform()
+        && get(/databases/$(database)/documents/orgs/$(o)).data.get('support', {}).get('until', 0) is int
+        && get(/databases/$(database)/documents/orgs/$(o)).data.get('support', {}).get('until', 0) > request.time.toMillis();
+    }
+    function mem(o) { return realMem(o) || sup(o); }
+    function admin(o) { return (realMem(o) && get(memberPath(o)).data.role == 'admin') || sup(o); }
     // Super user = the organisation's owner: above the managers.
-    function owner(o) { return signedIn() && get(/databases/$(database)/documents/orgs/$(o)).data.owner == request.auth.uid; }
+    function realOwner(o) { return signedIn() && get(/databases/$(database)/documents/orgs/$(o)).data.owner == request.auth.uid; }
+    function owner(o) { return realOwner(o) || sup(o); }
     function ownerUid(o) { return get(/databases/$(database)/documents/orgs/$(o)).data.owner; }
     function legacyAdmin() {
       return signedIn() && exists(/databases/$(database)/documents/org/main)
@@ -102,16 +111,30 @@ service cloud.firestore {
         && !('aiDailyLimit' in request.resource.data) && !('pilot' in request.resource.data);
       // Managers may change only the technicians' module settings; the owner changes everything.
       // The AI limit and the "pilot" mark are the platform manager's only (the AI is paid by the platform).
+      // Only the real owner opens / closes support access and hands over ownership.
       allow update: if (owner(o)
           && request.resource.data.get('aiDailyLimit', null) == resource.data.get('aiDailyLimit', null)
-          && request.resource.data.get('pilot', null) == resource.data.get('pilot', null))
+          && request.resource.data.get('pilot', null) == resource.data.get('pilot', null)
+          && (realOwner(o) || (request.resource.data.owner == resource.data.owner
+            && request.resource.data.get('support', null) == resource.data.get('support', null))))
         || (platform() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['aiDailyLimit', 'pilot', 'pilotNote']))
         || (admin(o) && request.resource.data.owner == resource.data.owner
         && request.resource.data.get('pilot', null) == resource.data.get('pilot', null)
         && request.resource.data.get('name', '') == resource.data.get('name', '')
         && request.resource.data.get('modules', {}).get('role_admin', null) == resource.data.get('modules', {}).get('role_admin', null)
         && request.resource.data.get('clients', null) == resource.data.get('clients', null)
+        && request.resource.data.get('support', null) == resource.data.get('support', null)
         && request.resource.data.get('aiDailyLimit', null) == resource.data.get('aiDailyLimit', null));
+
+      // Support log: every change the platform manager made in support mode. Managers read it; nobody edits it.
+      match /supportLog/{id} {
+        allow read: if admin(o);
+        allow create: if sup(o) && request.resource.data.by == request.auth.uid
+          && request.resource.data.keys().hasOnly(['by', 'byName', 'at', 'op', 'path', 'what'])
+          && request.resource.data.at is int
+          && shortStr(request.resource.data.op, 20) && shortStr(request.resource.data.path, 300)
+          && shortStr(request.resource.data.get('what', ''), 300) && shortStr(request.resource.data.get('byName', ''), 100);
+      }
 
       // Daily usage counters (written only by the server); managers can see them.
       match /meta/{d} {
