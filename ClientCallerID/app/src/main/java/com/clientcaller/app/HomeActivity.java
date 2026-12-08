@@ -96,6 +96,7 @@ public class HomeActivity extends DayActivity {
     protected void onPause() {
         super.onPause();
         h.removeCallbacks(tick);
+        h.removeCallbacks(cdTick);
     }
 
     // ------------------------------------------------------------------ the big buttons
@@ -186,11 +187,18 @@ public class HomeActivity extends DayActivity {
                 big("\u2795 " + T.t("\u05D7\u05D3\u05E9\u05D4"), -1, v -> startActivity(new Intent(this, RemindersActivity.class).putExtra("new_rem", true))),
                 mic(T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D7\u05D3\u05E9\u05D4 \u05D1\u05E7\u05D5\u05DC"), v -> startActivity(new Intent(this, RemindersActivity.class).putExtra("voice", true))),
                 big("\uD83D\uDDD3\uFE0F " + T.t("\u05D4\u05D9\u05D5\u05DD"), remToday, v -> startActivity(new Intent(this, RemindersActivity.class))));
-        // \uD83D\uDCCB the day: schedule on a time line + the order of the day (route stops, today's tasks)
-        TextView sum = big("\uD83D\uDCCB " + T.t("\u05E1\u05D9\u05DB\u05D5\u05DD \u05D9\u05D5\u05DE\u05D9 \u2013 \u05DC\u05D5\"\u05D6 \u05D5\u05E1\u05D3\u05E8 \u05D9\u05D5\u05DD"), -1, v -> startActivity(new Intent(this, DayActivity.class)));
-        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, dp(58));
+        // \u23F3 the countdown: to leaving for the next stop of the route, to the next meeting, or my own timer
+        cd = big("", -1, v -> { if (cdOpen != null) cdOpen.run(); else timerMenu(); });
+        if (android.os.Build.VERSION.SDK_INT >= 26) cd.setAutoSizeTextTypeWithDefaults(TextView.AUTO_SIZE_TEXT_TYPE_NONE);
+        cd.setTextSize(16);
+        cd.setMaxLines(3);
+        cd.setOnLongClickListener(v -> { timerMenu(); return true; });
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, dp(84));
         sl.topMargin = dp(14);
-        rows.addView(sum, sl);
+        rows.addView(cd, sl);
+        cdAt = 0;
+        h.removeCallbacks(cdTick);
+        h.post(cdTick);
         // 4 tiles, each opens a screen of your choice (long press \u2013 change)
         LinearLayout g1 = new LinearLayout(this), g2 = new LinearLayout(this);
         for (LinearLayout g : new LinearLayout[]{g1, g2}) { g.setOrientation(LinearLayout.HORIZONTAL); g.setBaselineAligned(false); }
@@ -205,6 +213,130 @@ public class HomeActivity extends DayActivity {
         LinearLayout.LayoutParams gl2 = new LinearLayout.LayoutParams(-1, -2);
         gl2.topMargin = dp(8);
         rows.addView(g2, gl2);
+    }
+
+    // ------------------------------------------------------------------ \u23F3 countdown
+
+    private TextView cd;
+    private long cdAt, cdEnd;          // when the target was computed; the moment counted down to
+    private String cdWhat = "", cdSub = "";
+    private Runnable cdOpen;
+    private static final String TIMER_END = "home_timer_end", TIMER_NAME = "home_timer_name";
+
+    private final Runnable cdTick = new Runnable() {
+        @Override public void run() {
+            if (cd == null) return;
+            long now = System.currentTimeMillis();
+            if (now - cdAt > 30_000 || (cdEnd > 0 && cdEnd < now)) { cdTarget(now); cdAt = now; }
+            if (cdEnd <= 0) {
+                cd.setText("\u23F1\uFE0F " + T.t("\u05D0\u05D9\u05DF \u05E2\u05D5\u05D3 \u05D9\u05E6\u05D9\u05D0\u05D4 \u05D0\u05D5 \u05E4\u05D2\u05D9\u05E9\u05D4 \u05D4\u05D9\u05D5\u05DD") + "\n" + T.t("\u05D4\u05E7\u05E9 \u2013 \u05D8\u05D9\u05D9\u05DE\u05E8"));
+            } else {
+                long left = Math.max(0, cdEnd - now) / 1000;
+                String t = left >= 3600 ? (left / 3600) + ":" + two((left % 3600) / 60) + ":" + two(left % 60) : two(left / 60) + ":" + two(left % 60);
+                cd.setText("\u23F3 " + t + "  " + cdWhat + "\n" + cdSub);
+            }
+            cd.setTextColor(cdEnd > 0 && cdEnd - now < 10 * 60_000L ? Theme.WARNING : Theme.TEXT_PRIMARY);
+            h.postDelayed(this, 1000);
+        }
+    };
+
+    private static String two(long v) { return v < 10 ? "0" + v : String.valueOf(v); }
+
+    /** The nearest of: my timer, leaving for the next route stop, the next meeting. */
+    private void cdTarget(long now) {
+        cdEnd = 0; cdWhat = ""; cdSub = ""; cdOpen = null;
+        long timer = CallLogger.prefs(this).getLong(TIMER_END, 0);
+        if (timer > now) {
+            cdEnd = timer;
+            cdWhat = T.t("\u05D8\u05D9\u05D9\u05DE\u05E8");
+            cdSub = "\u23F1\uFE0F " + CallLogger.prefs(this).getString(TIMER_NAME, "") + "  \u00B7  " + T.t("\u05E2\u05D3 ") + RouteDay.hm(timer) + "  \u00B7  " + T.t("\u05DC\u05D7\u05D9\u05E6\u05D4 \u05D0\u05E8\u05D5\u05DB\u05D4 \u2013 \u05D1\u05D9\u05D8\u05D5\u05DC");
+            cdOpen = this::timerMenu;
+            return;
+        }
+        // the route: when to leave for the next stop not reached yet
+        try {
+            JSONObject r = RouteDay.load(this, now);
+            RouteDay.timeline(r);
+            JSONArray st = RouteDay.stops(r);
+            for (int i = 0; i < st.length(); i++) {
+                JSONObject x = st.optJSONObject(i);
+                if (x == null || x.optBoolean("done") || x.optLong("here") > 0) continue;
+                long drive = x.optLong("drive") * 60_000L, fix = x.optLong("fix");
+                long leave = fix > 0 && x.optLong("arr") < fix ? fix - drive - 5 * 60_000L : x.optLong("arr") - drive;
+                if (leave < now - 60_000L) continue;
+                String name = x.optString("client").isEmpty() ? x.optString("title") : x.optString("client") + " \u2013 " + x.optString("title");
+                cdEnd = leave;
+                cdWhat = T.t("\u05E2\u05D3 \u05D4\u05D9\u05E6\u05D9\u05D0\u05D4");
+                cdSub = "\uD83D\uDDFA\uFE0F " + name + "  \u00B7  " + T.t("\u05E6\u05D0 \u05D1-") + RouteDay.hm(leave) + (fix > 0 ? "  \u00B7  " + T.t("\u05E0\u05E7\u05D1\u05E2 \u05DC-") + RouteDay.hm(fix) : "");
+                cdOpen = () -> startActivity(new Intent(this, RouteActivity.class));
+                break;
+            }
+        } catch (Exception ignored) { }
+        // the next meeting today (when it comes before leaving for the next stop)
+        try {
+            JSONArray ms = MeetingsActivity.Store.all(this);
+            long d1 = RouteDay.dayStart(now) + 86_400_000L;
+            JSONObject best = null;
+            for (int i = 0; i < ms.length(); i++) {
+                JSONObject m = ms.optJSONObject(i);
+                if (m == null || m.optBoolean("deleted")) continue;
+                long s = m.optLong("start");
+                if (s <= now || s >= d1) continue;
+                if (best == null || s < best.optLong("start")) best = m;
+            }
+            if (best != null && (cdEnd == 0 || best.optLong("start") < cdEnd)) {
+                final String id = best.optString("id");
+                cdEnd = best.optLong("start");
+                cdWhat = T.t("\u05DC\u05E4\u05D2\u05D9\u05E9\u05D4");
+                cdSub = "\uD83D\uDCC5 " + best.optString("title") + "  \u00B7  " + RouteDay.hm(cdEnd) + (best.optString("place").isEmpty() ? "" : "  \u00B7  \uD83D\uDCCD " + best.optString("place"));
+                cdOpen = () -> startActivity(new Intent(this, MeetingsActivity.class).putExtra("show", id));
+            }
+        } catch (Exception ignored) { }
+    }
+
+    /** \u23F1\uFE0F A timer of my own (also set in the phone's clock, so it rings), the day screen. */
+    private void timerMenu() {
+        final long running = CallLogger.prefs(this).getLong(TIMER_END, 0);
+        final int[] mins = {5, 10, 15, 20, 30, 45, 60, 90};
+        List<String> items = new ArrayList<>();
+        for (int m : mins) items.add("\u23F1\uFE0F " + m + " " + T.t("\u05D3\u05E7'"));
+        items.add("\u270F\uFE0F " + T.t("\u05D6\u05DE\u05DF \u05D0\u05D7\u05E8\u2026"));
+        if (running > System.currentTimeMillis()) items.add("\u26D4 " + T.t("\u05D1\u05D8\u05DC \u05D0\u05EA \u05D4\u05D8\u05D9\u05D9\u05DE\u05E8"));
+        items.add("\uD83D\uDCCB " + T.t("\u05E1\u05D9\u05DB\u05D5\u05DD \u05D9\u05D5\u05DE\u05D9 \u2013 \u05DC\u05D5\"\u05D6 \u05D5\u05E1\u05D3\u05E8 \u05D9\u05D5\u05DD"));
+        new AlertDialog.Builder(this).setTitle("\u23F3 " + T.t("\u05D8\u05D9\u05D9\u05DE\u05E8 \u05D5\u05E1\u05E4\u05D9\u05E8\u05D4 \u05DC\u05D0\u05D7\u05D5\u05E8"))
+                .setItems(items.toArray(new String[0]), (d, w) -> {
+                    String it = items.get(w);
+                    if (w < mins.length) startTimer(mins[w]);
+                    else if (it.startsWith("\u270F\uFE0F")) {
+                        final android.widget.EditText e = new android.widget.EditText(this);
+                        e.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+                        e.setHint(T.t("\u05D3\u05E7\u05D5\u05EA"));
+                        new AlertDialog.Builder(this).setTitle(T.t("\u05DB\u05DE\u05D4 \u05D3\u05E7\u05D5\u05EA?")).setView(e)
+                                .setPositiveButton(T.t("\u05D4\u05EA\u05D7\u05DC"), (q, z) -> { try { startTimer(Integer.parseInt(e.getText().toString().trim())); } catch (Exception ignored) { } })
+                                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
+                    } else if (it.startsWith("\u26D4")) {
+                        CallLogger.prefs(this).edit().remove(TIMER_END).apply();
+                        try { startActivity(new Intent(android.provider.AlarmClock.ACTION_DISMISS_TIMER).putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true)); } catch (Exception ignored) { }
+                        cdAt = 0;
+                    } else startActivity(new Intent(this, DayActivity.class));
+                })
+                .setNegativeButton(T.t("\u05E1\u05D2\u05D5\u05E8"), null).show();
+    }
+
+    private void startTimer(int minutes) {
+        if (minutes <= 0 || minutes > 24 * 60) return;
+        CallLogger.prefs(this).edit().putLong(TIMER_END, System.currentTimeMillis() + minutes * 60_000L)
+                .putString(TIMER_NAME, minutes + " " + T.t("\u05D3\u05E7'")).apply();
+        cdAt = 0;
+        // the phone's clock rings at the end (even when On IT is closed)
+        try {
+            startActivity(new Intent(android.provider.AlarmClock.ACTION_SET_TIMER)
+                    .putExtra(android.provider.AlarmClock.EXTRA_LENGTH, minutes * 60)
+                    .putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, "On IT")
+                    .putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true));
+        } catch (Exception e) {
+            android.widget.Toast.makeText(this, T.t("\u05D4\u05D8\u05D9\u05D9\u05DE\u05E8 \u05E8\u05E5 \u05D1\u05DE\u05E1\u05DA; \u05E9\u05E2\u05D5\u05DF \u05D4\u05D8\u05DC\u05E4\u05D5\u05DF \u05DC\u05D0 \u05D6\u05DE\u05D9\u05DF \u05DC\u05E6\u05DC\u05E6\u05D5\u05DC"), android.widget.Toast.LENGTH_LONG).show();
+        }
     }
 
     /** A tile that opens the screen chosen for it; empty \u2013 choose; long press \u2013 change. */
