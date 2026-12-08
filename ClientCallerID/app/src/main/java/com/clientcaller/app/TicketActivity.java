@@ -1345,6 +1345,12 @@ public class TicketActivity extends Activity {
     }
 
     private void doSend(boolean whatsapp, String phone, String email, Templates.Tpl tpl) {
+        if (Sim.on(this)) {   // simulation: the provider's message goes to the test phone's WhatsApp
+            db.addNote(t.id, "\uD83E\uDDEA " + T.t("\u05D4\u05D3\u05DE\u05D9\u05D4: \u05D1\u05DE\u05E7\u05D5\u05DD ") + t.provider + (whatsapp ? "" : T.t(" (\u05DE\u05D9\u05D9\u05DC: ") + email + ")")
+                    + T.t(" \u2013 \u05E0\u05E9\u05DC\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC\u05DE\u05E1\u05E4\u05E8 \u05D4\u05D1\u05D3\u05D9\u05E7\u05D4 ") + Sim.phone(this));
+            phone = Sim.phone(this);
+            whatsapp = true;
+        }
         readForm();
         if (!"Closed".equals(t.status) && !"Waiting for outsourcing".equals(t.status)) {
             t.status = "Waiting for outsourcing";

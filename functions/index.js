@@ -1775,6 +1775,13 @@ async function waStatusNotify(org, id, before, after) {
   if (after.assigneeName && changed(before, after, "assigneeUid")) msgs.push("👷 הקריאה שובצה לטכנאי " + after.assigneeName + ".");
   if (changed(before, after, "status") && WA_ST[after.status]) msgs.push(WA_ST[after.status]);
   if (!msgs.length || !waMobile(after.clientPhone)) return;
+  if (after.status === "Closed" && changed(before, after, "status")) {
+    // closing from the app sends the client a summary through the bot: then no separate "closed" message
+    await new Promise((r) => setTimeout(r, 25000));
+    const recent = await db.collection(`orgs/${org}/tickets/${id}/waOut`).where("time", ">", Date.now() - 3 * 60000).limit(1).get().catch(() => null);
+    if (recent && !recent.empty) { const i = msgs.indexOf(WA_ST.Closed); if (i >= 0) msgs.splice(i, 1); }
+    if (!msgs.length) return;
+  }
   const bot = await waCfgOf(org);
   if (!bot || bot.cfg.notify === false) return;
   if (after.source !== "whatsapp" && !bot.cfg.notifyAll) return;

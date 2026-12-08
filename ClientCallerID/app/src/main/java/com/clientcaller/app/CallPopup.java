@@ -161,6 +161,18 @@ final class CallPopup {
         return T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0 \u05D1\u05D0\u05E7\u05E1\u05DC \u05D5\u05DC\u05D0 \u05D1\u05D0\u05E0\u05E9\u05D9 \u05D4\u05E7\u05E9\u05E8: ") + who;
     }
 
+    /** Simulation: the call tile as if the number called now (a client from the list, or the given name). */
+    static void simulate(Context ctx, final String number, final String name) {
+        final Context app = ctx.getApplicationContext();
+        MAIN.post(() -> {
+            lastKey = "";
+            int row = Data.get(app).find(number);
+            tagOverride = "\uD83E\uDDEA " + T.t("\u05D4\u05D3\u05DE\u05D9\u05D4 \u2013 \u05E9\u05D9\u05D7\u05D4 \u05E0\u05DB\u05E0\u05E1\u05EA");
+            if (row >= 0) show(app, row);
+            else if (Settings.canDrawOverlays(app)) showContactOverlay(app, name.isEmpty() ? T.t("\u05DC\u05E7\u05D5\u05D7 \u05D1\u05D3\u05D9\u05E7\u05D4") : name, number);
+        });
+    }
+
     static void show(Context ctx, int row) {
         Context app = ctx.getApplicationContext();
         notify(app, row);
