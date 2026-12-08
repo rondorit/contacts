@@ -260,13 +260,41 @@ final class ExtraContacts {
             names.add(cp[0]);
             people.add(new String[]{cp[0], cp[1], ""});
         }
+        final TextView mailNote = Ui.text(a, "", 12, Ui.MUTED, false);
+        lay.addView(mailNote);
+        final boolean[] typed = {false}, setting = {false};   // the user typed the e-mail himself: don't overwrite
+        mail.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence q, int x, int y, int z) { }
+            @Override public void onTextChanged(CharSequence q, int x, int y, int z) { }
+            @Override public void afterTextChanged(android.text.Editable e) { if (!setting[0]) typed[0] = e.length() > 0; }
+        });
+        final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+        final Runnable look = () -> {
+            if (typed[0] || !mail.getText().toString().trim().isEmpty()) return;
+            String n = who.getText().toString().trim(), ph = phone.getText().toString().trim();
+            if (n.length() < 2 && ph.replaceAll("[^0-9]", "").length() < 7) return;
+            mailNote.setText("\uD83D\uDD0E " + T.t("\u05DE\u05D7\u05E4\u05E9 \u05DE\u05D9\u05D9\u05DC \u05D1\u05D0\u05E0\u05E9\u05D9 \u05D4\u05E7\u05E9\u05E8, \u05D1\u05DE\u05D9\u05D9\u05DC\u05D9\u05DD \u05D5\u05D1-Outlook\u2026"));
+            EmailFind.find(a, n, ph, (m, where) -> {
+                if (typed[0] || !mail.getText().toString().trim().isEmpty()) { mailNote.setText(""); return; }
+                if (m.isEmpty()) { mailNote.setText(T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0 \u05DE\u05D9\u05D9\u05DC \u2013 \u05D0\u05E4\u05E9\u05E8 \u05DC\u05D4\u05E7\u05DC\u05D9\u05D3")); return; }
+                setting[0] = true; mail.setText(m); setting[0] = false;
+                mailNote.setText("\u2709\uFE0F " + T.t("\u05D4\u05DE\u05D9\u05D9\u05DC \u05E0\u05DE\u05E6\u05D0 \u05D1") + T.t(where));
+            });
+        };
+        android.text.TextWatcher w = new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence q, int x, int y, int z) { }
+            @Override public void onTextChanged(CharSequence q, int x, int y, int z) { }
+            @Override public void afterTextChanged(android.text.Editable e) { h.removeCallbacks(look); h.postDelayed(look, 900); }
+        };
+        who.addTextChangedListener(w);
+        phone.addTextChangedListener(w);
         who.setAdapter(new ArrayAdapter<>(a, android.R.layout.simple_dropdown_item_1line, names));
         who.setOnItemClickListener((parent, view, pos, id) -> {
             String n = String.valueOf(parent.getItemAtPosition(pos));
             for (String[] p : people) if (p[0].equals(n)) {
                 phone.setText(p[1]);
                 String m = p[2].isEmpty() ? contactEmail(a, n) : p[2];
-                mail.setText(m);
+                if (!m.isEmpty()) { setting[0] = true; mail.setText(m); setting[0] = false; }
                 break;
             }
         });

@@ -327,6 +327,40 @@ final class OutlookMail {
         return null;
     }
 
+    /** A person's address from the mailbox: messages from / to someone whose name matches (EmailFind.sameName). */
+    static String[] emailOfName(Context c, String name) {
+        if (!on(c) || name == null || name.trim().length() < 2) return null;
+        String me = sp(c).getString("ol_user", "");
+        String[] w = name.trim().split("\\s+");
+        for (String q : w.length > 1 ? new String[]{name.trim(), w[0]} : new String[]{w[0]}) {
+            try {
+                JSONObject r = get(c, GRAPH + "/me/messages?$top=25&$select=from,toRecipients,ccRecipients&$search=" + enc("\"" + q.replace("\"", " ") + "\""));
+                JSONArray v = r.optJSONArray("value");
+                if (v == null) continue;
+                String found = null, fname = null;
+                for (int i = 0; i < v.length(); i++) {
+                    JSONObject m = v.getJSONObject(i);
+                    JSONArray all = new JSONArray();
+                    if (m.optJSONObject("from") != null) all.put(m.optJSONObject("from"));
+                    for (String k : new String[]{"toRecipients", "ccRecipients"}) {
+                        JSONArray a = m.optJSONArray(k);
+                        if (a != null) for (int j = 0; j < a.length(); j++) all.put(a.get(j));
+                    }
+                    for (int j = 0; j < all.length(); j++) {
+                        JSONObject e = all.getJSONObject(j).optJSONObject("emailAddress");
+                        if (e == null) continue;
+                        String ad = e.optString("address").trim();
+                        if (ad.isEmpty() || ad.equalsIgnoreCase(me) || !EmailFind.sameName(name, e.optString("name"))) continue;
+                        if (found == null) { found = ad; fname = e.optString("name"); }
+                        else if (!found.equalsIgnoreCase(ad)) return null;   // two different people: don't guess
+                    }
+                }
+                if (found != null) return new String[]{fname, found};
+            } catch (Exception ignored) { }
+        }
+        return null;
+    }
+
     // ------------------------------------------------------------------ every half hour, and on an Outlook notification
 
     static void schedule(Context c) {
