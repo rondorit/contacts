@@ -76,6 +76,10 @@
 </head>
 <body>
 <header>
+  <div id="supBar" style="display:none;align-items:center;gap:8px;margin:-4px -4px 8px;padding:7px 10px;border-radius:10px;background:#b45309;color:#fff;font-weight:bold;font-size:14px">
+    <span style="flex:1">🛟 מצב תמיכה: <span id="supName"></span> <span style="font-weight:normal">· עד <span id="supUntil"></span></span></span>
+    <button id="supExit" style="background:#fff;color:#b45309;border:0;border-radius:8px;padding:5px 10px;font-weight:bold;cursor:pointer">יציאה</button>
+  </div>
   <h1>🛠️ On IT</h1>
   <div class="who" id="who">Beki Projects</div>
   <div class="tabs" id="tabs" style="display:none">
@@ -107,7 +111,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut }
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, onSnapshot, addDoc, getDocs, orderBy, serverTimestamp, arrayUnion, arrayRemove }
+import { getFirestore, doc, getDoc, setDoc as fsSet, updateDoc as fsUpdate, deleteDoc as fsDelete, collection, query, where, onSnapshot, addDoc as fsAdd, getDocs, orderBy, limit, serverTimestamp, arrayUnion, arrayRemove }
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import { getMessaging, getToken, onMessage, isSupported } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging.js";
 
@@ -132,7 +136,28 @@ const fmt = ms => ms ? new Date(ms).toLocaleString("he-IL", { day: "2-digit", mo
 let myPlacesList = [], meetingsList = [], remFor = [], remBy = [];
 let projects = [], orgMods = {}, orgOwner = "", aiLimit = 0, clients = [], clientsCfg = {}, clientsUnsub = null, cq = "";
 const AI_DEFAULT = 200;   // same as AI_DAILY_LIMIT in functions/index.js
-const isOwner = () => !!me && orgOwner === me.uid;   // super user: above the managers
+// Support mode: the platform manager works inside another organisation that its owner opened for support.
+let SUPPORT = false, supUntil = 0, orgSupport = {};
+const isRealOwner = () => !!me && !SUPPORT && orgOwner === me.uid;
+const isOwner = () => !!me && (SUPPORT || orgOwner === me.uid);   // super user: above the managers
+// Every write made in support mode is recorded in orgs/{org}/supportLog (the owner sees it).
+const supLast = {};
+function supLog(op, ref, data) {
+  if (!SUPPORT || !ORG || !ref || !ref.path) return;
+  const path = ref.path;
+  if ((path !== "orgs/" + ORG && !path.startsWith("orgs/" + ORG + "/")) || path.includes("/supportLog/")) return;
+  const k = op + path, now = Date.now();
+  if (op !== "enter" && op !== "exit" && supLast[k] && now - supLast[k] < 60000) return;
+  supLast[k] = now;
+  let what = "";
+  try { what = data && typeof data === "object" ? Object.keys(data).slice(0, 12).join(", ") : String(data || ""); } catch (e) {}
+  fsAdd(collection(db, "orgs", ORG, "supportLog"), { by: me.uid, byName: String(myName()).slice(0, 100), at: now, op,
+    path: path.slice(0, 300), what: what.slice(0, 300) }).catch(() => {});
+}
+const setDoc = (r, ...a) => { supLog("set", r, a[0]); return fsSet(r, ...a); };
+const updateDoc = (r, ...a) => { supLog("update", r, a[0]); return fsUpdate(r, ...a); };
+const addDoc = (c, d) => fsAdd(c, d).then(ref => { supLog("add", ref, d); return ref; });
+const deleteDoc = r => { supLog("delete", r); return fsDelete(r); };
 // Modules the manager opens per role ("role_admin" / "role_tech") and per member ("u_<uid>", wins over the role).
 const MODS = [["tickets", "🎫 קריאות שירות"], ["tasks", "✅ משימות"], ["projects", "📐 פרויקטים וגאנט"], ["quotes", "💰 הצעות מחיר ומחירון"],
   ["maint", "🔧 תחזוקה, ציוד והשאלות"], ["reports", "📊 דוחות, נתונים ומפת צוות"], ["clients", "👥 לקוחות בענן (מחשב / אייפון)"], ["ai", "🤖 חיפוש ספקים עם AI"], ["calendar", "📅 יומן פגישות"], ["reminders", "🔔 תזכורות"], ["attend", "⏱️ שעון נוכחות"]];
@@ -174,6 +199,18 @@ async function useOrg(o) {
 
 /** Returns the role, null when there is nothing to join, or "LEGACY" when the manager must first open the Android app. */
 async function join() {
+  const so = sessionStorage.getItem("supportOrg");
+  if (so) {
+    const od = await getDoc(doc(db, "orgs", so)).catch(() => null);
+    const until = od && od.exists() ? Number(((od.data() || {}).support || {}).until) || 0 : 0;
+    if (until > Date.now()) {
+      ORG = so; orgName = od.data().name || so; SUPPORT = true; supUntil = until;
+      supLog("enter", doc(db, "orgs", so), "כניסה למצב תמיכה");
+      return "admin";
+    }
+    sessionStorage.removeItem("supportOrg");
+    setTimeout(() => toast("גישת התמיכה לארגון הזה סגורה או פגה"), 500);
+  }
   const email = (me.email || "").toLowerCase();
   const u = await getDoc(doc(db, "users", me.uid)).catch(() => null);
   if (u && u.exists() && u.data().currentOrg) { const r = await useOrg(u.data().currentOrg); if (r) return r; }
@@ -223,7 +260,14 @@ onAuthStateChanged(auth, async user => {
     $("mk").onclick = async () => { const n = $("on").value.trim(); if (!n) return; try { await createOrg(n); location.reload(); } catch (e) { toast("נכשל: " + e.code); } };
     return;
   }
-  $("who").textContent = `${orgName} • ${myName()} • ${role === "admin" ? "מנהל" : "טכנאי"}`;
+  $("who").textContent = SUPPORT ? `🛟 תמיכה • ${orgName}` : `${orgName} • ${myName()} • ${role === "admin" ? "מנהל" : "טכנאי"}`;
+  if (SUPPORT) {
+    $("supBar").style.display = "flex";
+    $("supName").textContent = orgName;
+    $("supUntil").textContent = fmt(supUntil);
+    $("supExit").onclick = exitSupport;
+    setInterval(() => { if (supUntil && supUntil < Date.now()) exitSupport(true); }, 60000);
+  }
   $("tabs").style.display = "flex";
   listen();
 });
@@ -245,6 +289,8 @@ function listen() {
   unsub.push(onSnapshot(kq, s => { tasks = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, e => toast("שגיאה במשימות: " + e.code)));
   unsub.push(onSnapshot(doc(db, "orgs", ORG), d => {
     orgMods = (d.data() || {}).modules || {}; orgOwner = (d.data() || {}).owner || "";
+    orgSupport = (d.data() || {}).support || {};
+    if (SUPPORT) { supUntil = Number(orgSupport.until) || 0; if ($("supUntil")) $("supUntil").textContent = fmt(supUntil); if (supUntil < Date.now()) { exitSupport(true); return; } }
     aiLimit = Number((d.data() || {}).aiDailyLimit) || 0;
     clientsCfg = (d.data() || {}).clients || {};
     if (clientsUnsub) { clientsUnsub(); clientsUnsub = null; }
@@ -571,7 +617,7 @@ function pushBox() {
 
 function renderMe() {
   $("main").innerHTML = pushBox() + `<div class="field"><b>מחובר</b>${esc(myName())}<br>${esc(me.email)}</div>
-    <div class="field"><b>תפקיד</b>${isOwner() ? "👑 מנהל-על – כל ההרשאות, מעל המנהלים" : isAdmin() ? "מנהל – רואה את כל הקריאות והמשימות" : "טכנאי – רואה מה ששויך אליך"}</div>
+    <div class="field"><b>תפקיד</b>${SUPPORT ? "🛟 מצב תמיכה – הרשאות מנהל-על בארגון הזה. כל שינוי נרשם ביומן התמיכה שמנהל-העל של הארגון רואה." : isOwner() ? "👑 מנהל-על – כל ההרשאות, מעל המנהלים" : isAdmin() ? "מנהל – רואה את כל הקריאות והמשימות" : "טכנאי – רואה מה ששויך אליך"}</div>
     <div class="field"><b>צוות</b>${users.map(u => `${u.uid === orgOwner ? "👑" : u.role === "admin" ? "⭐" : "👷"} ${esc(u.name)}${u.uid === orgOwner ? ' <span class="sub">מנהל-על</span>' : ""}`).join("<br>")}</div>
     ${isAdmin() ? `<div class="field"><b>➕ הזמנת איש צוות</b>
       <input id="iname" placeholder="שם" style="margin-top:6px"><input id="imail" type="email" placeholder="כתובת Gmail" style="margin-top:6px">
@@ -583,6 +629,7 @@ function renderMe() {
       ${isOwner() && ORG === "beki" ? `<div class="row" style="margin-top:6px"><input id="ailim" type="number" min="1" max="5000" value="${aiLimit || AI_DEFAULT}" style="width:110px">
       <button class="btn small" id="aisave">שמור</button></div><div class="sub">ברירת מחדל ${AI_DEFAULT}. העלות בפועל מופיעה ב-Claude Console.</div>` : `<div class="sub">התקרה: ${aiLimit || AI_DEFAULT} ביום (נקבעת על ידי מפעיל הפלטפורמה)</div>`}</div>` : ""}
     <div class="field"><b>🤝 שותפי On IT</b>ממליצים על On IT, מעבירים לידים ושולחים הצעות לשיפור.<div class="row"><a class="btn small" href="a.html" target="_blank" rel="noopener">${isOwner() && ORG === "beki" ? "ניהול השותפים והלידים" : "לאזור השותפים"}</a></div></div>
+    ${supportBox()}
     ${isOwner() ? `<div class="field"><b>🔗 קישורים חשובים – תחזוקת המערכת</b><div id="links" class="sub">טוען…</div></div>` : ""}
     <div class="field"><b>📍 שיתוף מיקום עם המנהל</b>${watchId !== null ? "פועל – כל עוד האפליקציה פתוחה" : "כבוי"}
       <div class="row"><button class="btn small ${watchId !== null ? "ghost" : ""}" id="loc">${watchId !== null ? "⏹ הפסק שיתוף" : "▶️ שתף מיקום"}</button></div>
@@ -600,6 +647,7 @@ function renderMe() {
     $("links").innerHTML = (j.groups || []).map(g => `<div style="margin-top:10px;font-weight:bold;color:var(--text,inherit)">${esc(g.title)}</div>`
       + (g.links || []).map(l => `<div style="margin:6px 0"><a href="${esc(l.u)}" target="_blank" rel="noopener">🔗 ${esc(l.t)}</a></div>`).join("")).join("");
   }).catch(() => { $("links").textContent = "לא נטען"; });
+  supportWire();
   if (!isAdmin()) return;
   const day = new Date().toISOString().slice(0, 10);
   getDoc(doc(db, "orgs", ORG, "meta", "ai_" + day)).then(d => {
@@ -632,6 +680,64 @@ function renderMe() {
       renderMe();
     } catch (err) { toast("נכשל: " + err.code); }
   };
+}
+
+// ---------------------------------------------------------------- support access
+const SUP_OPS = { set: "שמירה", update: "עדכון", add: "הוספה", delete: "מחיקה", enter: "כניסה", exit: "יציאה" };
+function supportBox() {
+  let h = "";
+  if (isRealOwner()) {
+    const open = (Number(orgSupport.until) || 0) > Date.now();
+    h += `<div class="field"><b>🛟 גישת תמיכה למפעיל On IT</b>
+      <div class="sub">פותחים כדי שמפעיל On IT (Beki Projects) ייכנס לארגון שלך עם הרשאות מנהל-על ויעזור בהגדרות. הגישה נסגרת לבד בתום הזמן, וכל שינוי שלו נרשם ביומן כאן.</div>
+      <div style="margin:8px 0">${open ? `🟢 <b>פתוחה</b> עד ${fmt(orgSupport.until)}` : "⚪ סגורה"}</div>
+      <div class="row" style="flex-wrap:wrap;gap:6px">
+        <button class="btn small" data-sup="1">${open ? "הארך" : "פתח"} ליום</button>
+        <button class="btn small" data-sup="7">${open ? "הארך" : "פתח"} לשבוע</button>
+        <button class="btn small" data-sup="30">${open ? "הארך" : "פתח"} לחודש</button>
+        ${open ? `<button class="btn small ghost" data-sup="0">⛔ סגור עכשיו</button>` : ""}</div>
+      <details style="margin-top:10px"><summary>📜 יומן תמיכה</summary><div id="suplog" class="sub">טוען…</div></details></div>`;
+  }
+  if (SUPPORT) {
+    h += `<div class="field"><b>🛟 מצב תמיכה</b>אתה בתוך הארגון <b>${esc(orgName)}</b> עד ${fmt(supUntil)}.
+      <div class="row"><button class="btn small" id="supOut">↩️ יציאה וחזרה לארגון שלי</button></div>
+      <details style="margin-top:10px"><summary>📜 יומן תמיכה</summary><div id="suplog" class="sub">טוען…</div></details></div>`;
+  } else if (isRealOwner() && ORG === "beki") {
+    h += `<div class="field"><b>🛟 תמיכה בארגונים</b><div class="sub">ארגונים שהבעלים שלהם פתחו לך גישת תמיכה.</div><div id="suporgs" class="sub" style="margin-top:6px">טוען…</div></div>`;
+  }
+  return h;
+}
+function supportWire() {
+  document.querySelectorAll("[data-sup]").forEach(b => b.onclick = async () => {
+    const days = Number(b.dataset.sup);
+    try {
+      await updateDoc(doc(db, "orgs", ORG), { support: { until: days ? Date.now() + days * 86400000 : 0, by: me.uid, at: Date.now() } });
+      orgSupport = { until: days ? Date.now() + days * 86400000 : 0 };
+      toast(days ? "🛟 גישת התמיכה פתוחה" : "גישת התמיכה נסגרה");
+      if (days) {
+        const msg = `פתחתי לך גישת תמיכה ל-On IT בארגון ${orgName} עד ${fmt(orgSupport.until)}.\nכניסה: https://rondorit.github.io/contacts ← 👤 חשבון ← 🛟 תמיכה בארגונים`;
+        if (navigator.share) navigator.share({ text: msg }).catch(() => {});
+      }
+      renderMe();
+    } catch (e) { toast("נכשל: " + e.code); }
+  });
+  if ($("supOut")) $("supOut").onclick = () => exitSupport();
+  if ($("suplog")) getDocs(query(col("supportLog"), orderBy("at", "desc"), limit(50))).then(q => {
+    $("suplog").innerHTML = q.empty ? "עוד לא נרשמו פעולות" : q.docs.map(d => { const x = d.data();
+      return `<div style="margin:4px 0">${fmt(x.at)} · <b>${esc(SUP_OPS[x.op] || x.op)}</b> · ${esc(String(x.path || "").split("/").slice(2).join("/") || "הגדרות הארגון")}${x.what ? ` <span style="opacity:.7">(${esc(x.what)})</span>` : ""}</div>`; }).join("");
+  }).catch(e => { $("suplog").textContent = "לא נטען (" + e.code + ")"; });
+  if ($("suporgs")) getDocs(query(collection(db, "orgs"), where("support.until", ">", Date.now()))).then(q => {
+    const list = q.docs.filter(d => d.id !== ORG);
+    $("suporgs").innerHTML = list.length ? list.map(d => `<div class="row" style="align-items:center;gap:8px;margin:6px 0"><span style="flex:1">🏢 <b>${esc(d.data().name || d.id)}</b>${d.data().pilot ? " 🧪" : ""}<br>עד ${fmt(d.data().support.until)}</span>
+      <button class="btn small" data-supin="${esc(d.id)}">כניסה</button></div>`).join("") : "אין כרגע ארגון שפתח לך גישה";
+    document.querySelectorAll("[data-supin]").forEach(b => b.onclick = () => { sessionStorage.setItem("supportOrg", b.dataset.supin); location.reload(); });
+  }).catch(e => { $("suporgs").textContent = "לא נטען (" + e.code + ")"; });
+}
+async function exitSupport(expired) {
+  if (SUPPORT && expired !== true) await fsAdd(collection(db, "orgs", ORG, "supportLog"), { by: me.uid, byName: String(myName()).slice(0, 100), at: Date.now(), op: "exit", path: "orgs/" + ORG, what: "" }).catch(() => {});
+  sessionStorage.removeItem("supportOrg");
+  if (expired === true) alert("גישת התמיכה לארגון הסתיימה");
+  location.reload();
 }
 
 function modsBox() {
