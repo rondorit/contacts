@@ -438,9 +438,12 @@ final class Sync {
     }
 
     static void ticketDeleted(long id) {
-        if (applying || !on() || !admin()) return;
+        if (applying || !on()) return;
         String doc = docOf("t", id);
-        if (doc != null) Cloud.col("tickets").document(doc).delete();
+        if (doc == null) return;
+        // remembered, so the cloud copy never brings a deleted ticket back to this phone
+        p().edit().putBoolean("tdel_" + doc, true).apply();
+        if (admin()) Cloud.col("tickets").document(doc).delete();
     }
 
     static void taskChanged(Tasks.Task t) {
@@ -635,6 +638,10 @@ final class Sync {
 
     private static void applyTicket(DocumentSnapshot d) {
         String doc = d.getId();
+        if (p().getBoolean("tdel_" + doc, false)) {          // deleted on this phone: delete the cloud copy again (it was offline / failed)
+            if (admin()) Cloud.col("tickets").document(doc).delete();
+            return;
+        }
         long local = localOf("t", doc);
         long cloudUpdated = num(d, "updated");
         String seenKey = "tseen_" + doc;
