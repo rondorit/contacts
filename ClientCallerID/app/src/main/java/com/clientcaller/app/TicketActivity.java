@@ -2425,7 +2425,7 @@ public class TicketActivity extends Activity {
             dlg.dismiss();
             TplSuggest.clear(this, t.id);
             TplSuggest.keepDropped(this, t.id);
-            db.addNote(t.id, "\uD83D\uDDD1\uFE0F " + T.t("\u05D4\u05EA\u05D1\u05E0\u05D9\u05EA "") + r.optString("name") + T.t("" \u05D4\u05D5\u05E1\u05E8\u05D4 \u05DE\u05D4\u05E7\u05E8\u05D9\u05D0\u05D4 (\u05DC\u05D0 \u05E8\u05DC\u05D5\u05D5\u05E0\u05D8\u05D9\u05EA)"));
+            db.addNote(t.id, "\uD83D\uDDD1\uFE0F " + T.t("\u05D4\u05EA\u05D1\u05E0\u05D9\u05EA \"") + r.optString("name") + T.t("\" \u05D4\u05D5\u05E1\u05E8\u05D4 \u05DE\u05D4\u05E7\u05E8\u05D9\u05D0\u05D4 (\u05DC\u05D0 \u05E8\u05DC\u05D5\u05D5\u05E0\u05D8\u05D9\u05EA)"));
             toolsState();
             showHistory();
             toast(T.t("\u05D4\u05EA\u05D1\u05E0\u05D9\u05EA \u05D4\u05D5\u05E1\u05E8\u05D4 \u05DE\u05D4\u05E7\u05E8\u05D9\u05D0\u05D4"));
