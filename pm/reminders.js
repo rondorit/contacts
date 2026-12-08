@@ -321,6 +321,8 @@
         return '<button class="pm-btn" data-q="' + q[0] + '" style="padding:5px 9px;font-size:13px">' + tr(q[1]) + "</button>"; }).join("") + "</div>"
       + "<label>" + tr("חזרה") + '</label><select id="rr">' + REPEAT.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === (r.repeat || "") ? " selected" : "") + ">" + tr(x[1]) + "</option>"; }).join("") + "</select>"
       + (mp.length || S.findPlace || r.place ? "<label>📍 " + tr("גם לפי מקום") + '</label><div class="pm-two"><div><select id="rp"></select></div><div><select id="rpd"><option value="in">📍 ' + tr("בהגעה למקום") + '</option><option value="out"' + (r.place && r.place.dir === "out" ? " selected" : "") + ">🚪 " + tr("ביציאה מהמקום") + "</option></select></div></div>"
+        + '<div class="pm-two"><div><label>⭕ ' + tr("רדיוס") + '</label><select id="rpr">' + [100, 200, 300, 500, 1000, 2000].concat(r.place && r.place.r && [100, 200, 300, 500, 1000, 2000].indexOf(+r.place.r) < 0 ? [+r.place.r] : []).map(function (m) {
+          return '<option value="' + m + '"' + ((r.place && +r.place.r || 200) === m ? " selected" : "") + ">" + (m >= 1000 ? m / 1000 + " " + tr("ק\"מ") : m + " " + tr("מ'")) + "</option>"; }).join("") + "</select></div><div></div></div>"
         + '<div class="pm-sub" id="rpa"></div><div class="pm-bar" id="rpb" style="margin:4px 0 0;flex-wrap:wrap;display:none">' + placeBtns() + "</div>" : "")
       + (S.pickTrig || r.trig ? "<label>⚡ " + tr("גם לפי חיבור – בלוטות' / ווי-פיי") + '</label><div class="pm-bar" style="margin:0;flex-wrap:wrap"><span id="rtg" class="pm-sub" style="flex:1"></span>'
         + (S.pickTrig ? '<button class="pm-btn" data-tg="1">' + tr("בחר…") + "</button>" : "") + '<button class="pm-btn" data-tg="x" id="rtgx">✕</button></div>' : "")
@@ -336,6 +338,7 @@
       var el = $("#rp", ov); if (!el) return;
       el.innerHTML = '<option value="">' + tr("— ללא —") + "</option>" + opts.map(function (p, i) {
         return '<option value="' + i + '"' + (sel === p.name ? " selected" : "") + ">" + (p.fixed ? "⭐ " : "📍 ") + esc(p.name) + "</option>"; }).join("")
+        + (S.pickPlace ? '<option value="pick">🗺️ ' + tr("בחירה על מפה / המיקום שלי / כתובת…") + "</option>" : "")
         + (S.findPlace ? '<option value="find">🔍 ' + tr("חיפוש מקום…") + "</option>" : "");
       var cur = opts.filter(function (p) { return p.name === sel; })[0];
       $("#rpa", ov).textContent = cur && cur.address && cur.address !== cur.name ? cur.address : "";
@@ -368,6 +371,17 @@
     drawLink();
     $("#ra", ov).onchange = function () { $("#rmw", ov).style.display = this.value === "wa" ? "" : "none"; if (this.value === "wa" && !$("#rm", ov).value) $("#rm", ov).value = $("#rt", ov).value; };
     if ($("#rp", ov)) $("#rp", ov).onchange = function () {
+      if (this.value === "pick") {
+        var self = this;
+        S.pickPlace($("#rc", ov).value.trim(), function (x) {
+          if (!x || x.lat == null || (!x.lat && !x.lng)) { drawPlaces(r.place ? r.place.name : ""); return; }
+          opts = opts.filter(function (p) { return p.fixed || p.name !== x.name; });
+          opts.push({ name: x.name || tr("נקודה במפה"), address: x.address || "", lat: x.lat, lng: x.lng });
+          drawPlaces(x.name || tr("נקודה במפה"));
+          if (x.r) { var rs = $("#rpr", ov); if (![].some.call(rs.options, function (o) { return +o.value === +x.r; })) rs.insertAdjacentHTML("beforeend", '<option value="' + x.r + '">' + x.r + " " + tr("מ'") + "</option>"); rs.value = String(x.r); }
+        });
+        return;
+      }
       if (this.value === "find") { var q = prompt(tr("איזה מקום? (שם או סוג – למשל \"סופר\", \"שופרסל רעננה\")"), ""); if (q && q.trim()) find(q.trim()); else drawPlaces(r.place ? r.place.name : ""); return; }
       var c = opts[+this.value]; $("#rpa", ov).textContent = c && c.address && c.address !== c.name ? c.address : "";
       $("#rpb", ov).style.display = this.value !== "" && c && (c.lat || c.address) ? "" : "none";
@@ -423,7 +437,7 @@
       if (dv) { var a = dv.split("-"), hh = ($("#rh", ov).value || "09:00").split(":"); r.when = new Date(+a[0], +a[1] - 1, +a[2], +hh[0] || 0, +hh[1] || 0).getTime(); }
       else r.when = 0;
       r.snooze = 0;
-      if ($("#rp", ov)) { var pi = $("#rp", ov).value, po = opts[+pi]; r.place = pi === "" || pi === "find" || !po ? null : { name: po.name, address: po.address || "", lat: po.lat, lng: po.lng, r: 200, dir: $("#rpd", ov).value === "out" ? "out" : "in" }; }
+      if ($("#rp", ov)) { var pi = $("#rp", ov).value, po = opts[+pi]; r.place = pi === "" || pi === "find" || !po ? null : { name: po.name, address: po.address || "", lat: po.lat, lng: po.lng, r: +($("#rpr", ov) && $("#rpr", ov).value) || 200, dir: $("#rpd", ov).value === "out" ? "out" : "in" }; }
       r.trig = trig;
       if ($("#rf", ov) && $("#rf", ov).value) { var o = $("#rf", ov).selectedOptions[0]; r.for = o.value; r.forName = o.dataset.n; }
       if (!r.when && !r.place && !r.trig) { if (!confirm(tr("בלי זמן ובלי מקום – התזכורת רק תופיע ברשימה. לשמור?"))) return; }
