@@ -473,7 +473,7 @@ async function costs() {
       if (d.migratedTo) continue;
       let members = 0;
       try { members = (await getDocs(collection(db, "orgs", o.id, "members"))).size; } catch (e) { }
-      orgs[o.id] = { id: o.id, name: d.name || o.id, members, usd: 0, n: 0, k: {} };
+      orgs[o.id] = { id: o.id, name: d.name || o.id, members, usd: 0, n: 0, k: {}, pilot: !!d.pilot, lim: Number(d.aiDailyLimit) || 0 };
     }
     const daily = [], kinds = {};
     let varUsd = 0, varN = 0, other = 0;
@@ -520,9 +520,11 @@ async function costs() {
       <div class="card"><b>🧩 לפי סוג פעולה</b>${Object.entries(kinds).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="row" style="justify-content:space-between;margin-top:4px"><span>${esc(KN[k] || k)}</span><b>₪${nf(v * R)}</b></div>`).join("") || '<div class="sub">עוד אין נתונים</div>'}</div>
       <h2>👥 עלות לכל לקוח (לחודש)</h2>
       <div class="card" style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13.5px">
-        <tr style="color:var(--muted);text-align:right"><th>לקוח</th><th>משתמשים</th><th>בקשות</th><th>AI/חודש</th><th>חלק בקבועות</th><th>תמיכה</th><th>סה"כ</th><th>מחיר מומלץ</th></tr>
-        ${list.map(o => { const r = row(o); return `<tr style="border-top:1px solid var(--line)"><td>${esc(o.name)}</td><td>${o.members}</td><td>${o.n}</td><td>₪${nf(r.v)}</td><td>₪${nf(r.fx)}</td><td>₪${nf(supportMonth, 0)}</td><td><b>₪${nf(r.tot)}</b></td><td><b style="color:var(--mint)">₪${nf(r.price, 0)}</b></td></tr>`; }).join("")}
-        <tr style="border-top:2px solid var(--line)"><td><b>לקוח ממוצע</b></td><td></td><td></td><td>₪${nf(avg.v)}</td><td>₪${nf(avg.fx)}</td><td>₪${nf(supportMonth, 0)}</td><td><b>₪${nf(avg.tot)}</b></td><td><b style="color:var(--mint)">₪${nf(avg.price, 0)}</b></td></tr>
+        <tr style="color:var(--muted);text-align:right"><th>לקוח</th><th>תקרת AI</th><th>משתמשים</th><th>בקשות</th><th>AI/חודש</th><th>חלק בקבועות</th><th>תמיכה</th><th>סה"כ</th><th>מחיר מומלץ</th></tr>
+        ${list.map(o => { const r = row(o); return `<tr style="border-top:1px solid var(--line)"><td>${esc(o.name)} ${o.pilot ? '<span class="st" style="background:#5a4a12;color:#ffd666">🧪 פיילוט</span>' : ""}
+          <div><button class="btn small" data-opilot="${o.id}">${o.pilot ? "בטל פיילוט" : "🧪 סמן כפיילוט"}</button></div></td>
+          <td>${o.lim || 200}/יום <button class="btn small" data-olim="${o.id}">✏️</button></td><td>${o.members}</td><td>${o.n}</td><td>₪${nf(r.v)}</td><td>₪${nf(r.fx)}</td><td>₪${nf(supportMonth, 0)}</td><td><b>₪${nf(r.tot)}</b></td><td><b style="color:var(--mint)">₪${nf(r.price, 0)}</b></td></tr>`; }).join("")}
+        <tr style="border-top:2px solid var(--line)"><td><b>לקוח ממוצע</b></td><td></td><td></td><td></td><td>₪${nf(avg.v)}</td><td>₪${nf(avg.fx)}</td><td>₪${nf(supportMonth, 0)}</td><td><b>₪${nf(avg.tot)}</b></td><td><b style="color:var(--mint)">₪${nf(avg.price, 0)}</b></td></tr>
       </table><div class="sub" style="margin-top:6px">AI לחודש = מה שהלקוח צרך בתקופה, מנורמל ל-30 יום. "חלק בקבועות" = העלויות הקבועות (ופעולות שרת שלא שייכות ללקוח מסוים) חלקי מספר הלקוחות. מחיר מומלץ = עלות ÷ (1 − רווח) ÷ (1 − עמלת סליקה), לפני מע"מ (${esc(cfg.vat)}%: ₪${nf(avg.price * (1 + (+cfg.vat || 0) / 100), 0)} כולל מע"מ ללקוח הממוצע).</div></div>
       <h2>⚙️ הנחות התמחור</h2>
       <div class="card"><div class="row">
@@ -545,6 +547,16 @@ async function costs() {
         <div class="row"><button class="btn small ghost" id="c_hist">⏮️ חשב היסטוריה</button><button class="btn small ghost" id="c_csv">⬇️ CSV</button></div></div>`;
     box.innerHTML = h;
     box.querySelectorAll("[data-cd]").forEach(b => b.onclick = () => { cdays = +b.dataset.cd; costs(); });
+    // the AI is paid by the platform: only here (platform manager) the limit and the pilot mark change
+    box.querySelectorAll("[data-olim]").forEach(b => b.onclick = async () => {
+      const o = orgs[b.dataset.olim], v = Math.round(Number(prompt(`תקרת AI יומית ל"${o.name}" (בקשות ביום, 1–5000):`, o.lim || 200)));
+      if (!(v >= 1 && v <= 5000)) return;
+      try { await updateDoc(doc(db, "orgs", o.id), { aiDailyLimit: v }); toast("נשמר"); costs(); } catch (e) { toast("נכשל: " + e.code); }
+    });
+    box.querySelectorAll("[data-opilot]").forEach(b => b.onclick = async () => {
+      const o = orgs[b.dataset.opilot];
+      try { await updateDoc(doc(db, "orgs", o.id), o.pilot ? { pilot: false } : { pilot: true, aiDailyLimit: o.lim || 50 }); toast(o.pilot ? "הפיילוט בוטל" : "סומן כפיילוט (תקרת AI " + (o.lim || 50) + " ביום)"); costs(); } catch (e) { toast("נכשל: " + e.code); }
+    });
     const read = () => {
       cfg.usdIls = +$("c_r").value || 3.7; cfg.supportHours = +$("c_sh").value || 0; cfg.hourRate = +$("c_hr").value || 0;
       cfg.margin = +$("c_m").value || 0; cfg.feePct = +$("c_fee").value || 0; cfg.vat = +$("c_vat").value || 0;
