@@ -2384,10 +2384,22 @@ public class TicketActivity extends Activity {
         }
         f.addView(Ui.text(this, T.t("\u05E0\u05D5\u05EA\u05DF \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA"), 13, Ui.MUTED, true));
         final Spinner sp = new Spinner(this);
-        String[] names = new String[ps.size()];
-        int sel = 0;
-        String want = t.provider.isEmpty() ? r.optString("provider") : t.provider;
-        for (int i = 0; i < ps.size(); i++) { names[i] = ps.get(i).name; if (ps.get(i).name.equals(want)) sel = i; }
+        // No guessing: when neither the ticket, the AI nor the template's default names a provider,
+        // the list starts on "choose" and sending waits until a provider is picked.
+        String want = (t.provider.isEmpty() ? r.optString("provider") : t.provider).trim();
+        if (want.isEmpty()) want = Templates.providerOf(this, r.optString("name")).trim();   // template assigned to a provider later
+        int found = -1;
+        for (int i = 0; i < ps.size() && found < 0; i++) if (ps.get(i).name.trim().equals(want)) found = i;
+        for (int i = 0; i < ps.size() && found < 0 && want.length() > 1; i++) {   // loose: "HOT" vs "\u05D4\u05D5\u05D8 HOT"
+            String n = ps.get(i).name.trim().toLowerCase(), w = want.toLowerCase();
+            if (!n.isEmpty() && (n.contains(w) || w.contains(n))) found = i;
+        }
+        final boolean pick = found < 0;
+        final int off = pick ? 1 : 0;
+        String[] names = new String[ps.size() + off];
+        if (pick) names[0] = T.t("\u2014 \u05D1\u05D7\u05E8 \u05E0\u05D5\u05EA\u05DF \u05E9\u05D9\u05E8\u05D5\u05EA \u2014");
+        for (int i = 0; i < ps.size(); i++) names[i + off] = ps.get(i).name;
+        int sel = pick ? 0 : found;
         sp.setAdapter(new android.widget.ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, names));
         if (names.length > 0) sp.setSelection(sel);
         f.addView(sp);
@@ -2415,7 +2427,9 @@ public class TicketActivity extends Activity {
             for (final boolean wa : new boolean[]{true, false}) {
                 dlg.getButton(wa ? AlertDialog.BUTTON_POSITIVE : AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
                     if (ps.isEmpty()) { toast(T.t("\u05D0\u05D9\u05DF \u05E0\u05D5\u05EA\u05E0\u05D9 \u05E9\u05D9\u05E8\u05D5\u05EA \u2013 \u05D4\u05D5\u05E1\u05E3 \u05D1'\u05E0\u05D9\u05D4\u05D5\u05DC'")); return; }
-                    TicketDb.Provider p = ps.get(sp.getSelectedItemPosition());
+                    int at = sp.getSelectedItemPosition() - off;
+                    if (at < 0) { toast(T.t("\u05D1\u05D7\u05E8 \u05E7\u05D5\u05D3\u05DD \u05E0\u05D5\u05EA\u05DF \u05E9\u05D9\u05E8\u05D5\u05EA")); sp.performClick(); return; }
+                    TicketDb.Provider p = ps.get(at);
                     if (wa && p.phone.trim().isEmpty()) { toast(T.t("\u05D0\u05D9\u05DF \u05D8\u05DC\u05E4\u05D5\u05DF \u05DC\u05E0\u05D5\u05EA\u05DF \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA \u2013 \u05D4\u05D5\u05E1\u05E3 \u05D1'\u05E0\u05D9\u05D4\u05D5\u05DC' \u05D0\u05D5 \u05E9\u05DC\u05D7 \u05D1\u05DE\u05D9\u05D9\u05DC")); return; }
                     if (!wa && p.email.trim().isEmpty()) { toast(T.t("\u05D0\u05D9\u05DF \u05DE\u05D9\u05D9\u05DC \u05DC\u05E0\u05D5\u05EA\u05DF \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA \u2013 \u05D4\u05D5\u05E1\u05E3 \u05D1'\u05E0\u05D9\u05D4\u05D5\u05DC' \u05D0\u05D5 \u05E9\u05DC\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4")); return; }
                     t.provider = p.name;
