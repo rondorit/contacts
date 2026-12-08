@@ -36,6 +36,16 @@
     var day = ds === t ? tr("היום") : ds === t + DAY ? tr("מחר") : ds === t - DAY ? tr("אתמול") : d.getDate() + "/" + (d.getMonth() + 1) + (d.getFullYear() !== new Date().getFullYear() ? "/" + d.getFullYear() : "");
     return day + " " + pad(d.getHours()) + ":" + pad(d.getMinutes());
   }
+  // a reminder by connection (same as a task): "bt|in|name", "bt|out|name", "wifi|in|ssid", "wifi|out|ssid", "wscan|in|ssid", "wscan|out|ssid"
+  function trigText(t) {
+    var p = String(t || "").split("|"); if (p.length < 3) return "";
+    var n = p.slice(2).join("|");
+    if (p[0] === "bt") return "🔵 " + (p[1] === "in" ? tr("בחיבור ל") : tr("בניתוק מ")) + n;
+    if (p[0] === "wscan") return "📡 " + (p[1] === "in" ? tr("כשבטווח: ") : tr("כשיוצא מטווח: ")) + n;
+    return "📶 " + (p[1] === "in" ? tr("בחיבור לווי-פיי ") : tr("בניתוק מווי-פיי ")) + n;
+  }
+  // a place: on arriving (default) or on leaving it
+  function placeLabel(r) { return r.place && r.place.name ? (r.place.dir === "out" ? "🚪 " + tr("ביציאה מ") : "📍 ") + r.place.name : ""; }
   function repName(r) { for (var i = 0; i < REPEAT.length; i++) if (REPEAT[i][0] === r) return tr(REPEAT[i][1]); return ""; }
   function sheet(html) {
     var ov = document.createElement("div");
@@ -118,7 +128,7 @@
         + '<div class="pm-chk' + (r.done ? " on" : "") + '" data-d="' + esc(r.id) + '">' + (r.done ? "✓" : "") + "</div>"
         + '<div class="n"><b' + (r.done ? ' style="text-decoration:line-through;color:var(--pm-m)"' : "") + ">" + esc(r.text) + '</b><div class="pm-sub">'
         + (t ? (isLate ? '<span class="pm-late">⏰ ' + fmt(t) + "</span>" : "⏰ " + fmt(t)) : "")
-        + (r.snooze ? " · 💤" : "") + (r.repeat ? " · 🔁 " + repName(r.repeat) : "") + (r.place && r.place.name ? " · 📍 " + esc(r.place.name) : "")
+        + (r.snooze ? " · 💤" : "") + (r.repeat ? " · 🔁 " + repName(r.repeat) : "") + (r.place && r.place.name ? " · " + esc(placeLabel(r)) : "") + (r.trig ? " · ⚡ " + esc(trigText(r.trig)) : "")
         + (r.client ? " · 👤 " + esc(r.client) : "")
         + (r.link && r.link.title ? " · 🔗 " + esc(r.link.title) : "")
         + (isList(r) ? " · 📝 " + r.items.filter(function (x) { return !x.d; }).length + " " + tr("פריטים") : "")
@@ -247,7 +257,8 @@
     if (!r) return;
     if (isList(r)) { viewList(r); return; }
     var h = "<h3>🔔 " + esc(r.text) + '</h3><div class="pm-sub">' + (r.when ? "⏰ " + fmt(r.snooze || r.when) : tr("ללא זמן")) + (r.repeat ? " · 🔁 " + repName(r.repeat) : "")
-      + (r.place && r.place.name ? " · 📍 " + esc(r.place.name) + (r.place.address ? '<br><span style="opacity:.8">' + esc(r.place.address) + "</span>" : "") : "")
+      + (r.trig ? " · ⚡ " + esc(trigText(r.trig)) : "")
+      + (r.place && r.place.name ? " · " + esc(placeLabel(r)) + (r.place.address ? '<br><span style="opacity:.8">' + esc(r.place.address) + "</span>" : "") : "")
       + (r.client ? "<br>👤 " + esc(r.client) + (r.phone ? ' · <a href="tel:' + esc(String(r.phone).replace(/[^\d+]/g, "")) + '">📞 ' + esc(r.phone) + "</a>" : "") : "")
       + (r.notes ? "<br>" + esc(r.notes) : "") + "</div>"
       + (r.link && r.link.title ? '<div class="pm-bar" style="margin:8px 0 0"><button class="pm-btn" data-lk="1">' + (r.link.kind === "task" ? "✅ " : "🎫 ") + esc(r.link.title) + " ›</button></div>" : "")
@@ -309,7 +320,10 @@
       + '<div class="pm-bar" style="margin:6px 0 0;flex-wrap:wrap">' + [["tod", "בעוד שעה"], ["eve", "הערב 18:00"], ["tm", "מחר 9:00"], ["wk", "בעוד שבוע"], ["no", "בלי זמן"]].map(function (q) {
         return '<button class="pm-btn" data-q="' + q[0] + '" style="padding:5px 9px;font-size:13px">' + tr(q[1]) + "</button>"; }).join("") + "</div>"
       + "<label>" + tr("חזרה") + '</label><select id="rr">' + REPEAT.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === (r.repeat || "") ? " selected" : "") + ">" + tr(x[1]) + "</option>"; }).join("") + "</select>"
-      + (mp.length || S.findPlace || r.place ? "<label>" + tr("גם בהגעה למקום") + '</label><select id="rp"></select><div class="pm-sub" id="rpa"></div><div class="pm-bar" id="rpb" style="margin:4px 0 0;flex-wrap:wrap;display:none">' + placeBtns() + "</div>" : "")
+      + (mp.length || S.findPlace || r.place ? "<label>📍 " + tr("גם לפי מקום") + '</label><div class="pm-two"><div><select id="rp"></select></div><div><select id="rpd"><option value="in">📍 ' + tr("בהגעה למקום") + '</option><option value="out"' + (r.place && r.place.dir === "out" ? " selected" : "") + ">🚪 " + tr("ביציאה מהמקום") + "</option></select></div></div>"
+        + '<div class="pm-sub" id="rpa"></div><div class="pm-bar" id="rpb" style="margin:4px 0 0;flex-wrap:wrap;display:none">' + placeBtns() + "</div>" : "")
+      + (S.pickTrig || r.trig ? "<label>⚡ " + tr("גם לפי חיבור – בלוטות' / ווי-פיי") + '</label><div class="pm-bar" style="margin:0;flex-wrap:wrap"><span id="rtg" class="pm-sub" style="flex:1"></span>'
+        + (S.pickTrig ? '<button class="pm-btn" data-tg="1">' + tr("בחר…") + "</button>" : "") + '<button class="pm-btn" data-tg="x" id="rtgx">✕</button></div>' : "")
       + (us.length && isNew ? "<label>" + tr("למי") + '</label><select id="rf"><option value="">🙋 ' + tr("לעצמי") + "</option>" + us.filter(function (u) { return u.id !== S.meId; }).map(function (u) {
         return '<option value="' + esc(u.id) + '" data-n="' + esc(u.name) + '">👤 ' + esc(u.name) + "</option>"; }).join("") + "</select>" : "")
       + "<label>" + tr("הערות") + '</label><textarea id="rn" rows="2">' + esc(r.notes || "") + "</textarea>"
@@ -338,6 +352,13 @@
       });
     };
     drawPlaces(r.place ? r.place.name : "");
+    var trig = r.trig || "";
+    var drawTrig = function () {
+      if (!$("#rtg", ov)) return;
+      $("#rtg", ov).textContent = trig ? trigText(trig) : tr("— ללא —") + (S.pickTrig ? "" : " (" + tr("נבחר באפליקציית האנדרואיד") + ")");
+      $("#rtgx", ov).style.display = trig ? "" : "none";
+    };
+    drawTrig();
     var link = r.link || null;
     var drawLink = function () {
       if (!$("#rl", ov)) return;
@@ -359,6 +380,12 @@
     };
     ov.onclick = function (e) {
       if (e.target === ov || e.target.closest("[data-c]")) { close(ov); return; }
+      var tg = e.target.closest("[data-tg]");
+      if (tg) {
+        if (tg.dataset.tg === "x") { trig = ""; drawTrig(); return; }
+        S.pickTrig($("#rc", ov).value.trim(), $("#rph", ov).value.trim(), function (t) { if (t != null) { trig = t; drawTrig(); } });
+        return;
+      }
       var lb = e.target.closest("[data-lnk]");
       if (lb) {
         if (lb.dataset.lnk === "x") { link = null; drawLink(); return; }
@@ -396,9 +423,10 @@
       if (dv) { var a = dv.split("-"), hh = ($("#rh", ov).value || "09:00").split(":"); r.when = new Date(+a[0], +a[1] - 1, +a[2], +hh[0] || 0, +hh[1] || 0).getTime(); }
       else r.when = 0;
       r.snooze = 0;
-      if ($("#rp", ov)) { var pi = $("#rp", ov).value, po = opts[+pi]; r.place = pi === "" || pi === "find" || !po ? null : { name: po.name, address: po.address || "", lat: po.lat, lng: po.lng, r: 200 }; }
+      if ($("#rp", ov)) { var pi = $("#rp", ov).value, po = opts[+pi]; r.place = pi === "" || pi === "find" || !po ? null : { name: po.name, address: po.address || "", lat: po.lat, lng: po.lng, r: 200, dir: $("#rpd", ov).value === "out" ? "out" : "in" }; }
+      r.trig = trig;
       if ($("#rf", ov) && $("#rf", ov).value) { var o = $("#rf", ov).selectedOptions[0]; r.for = o.value; r.forName = o.dataset.n; }
-      if (!r.when && !r.place) { if (!confirm(tr("בלי זמן ובלי מקום – התזכורת רק תופיע ברשימה. לשמור?"))) return; }
+      if (!r.when && !r.place && !r.trig) { if (!confirm(tr("בלי זמן ובלי מקום – התזכורת רק תופיע ברשימה. לשמור?"))) return; }
       if (isNew) list.push(r);
       save(r); close(ov);
       if (r.for && r.for !== S.meId) tab = "sent";
@@ -959,7 +987,7 @@
       + '<div class="pm-acts"><button class="pm-btn pri" data-v="edit">✏️ ' + tr("הוספה ועריכה") + '</button><button class="pm-btn" data-v="share">📤 ' + tr("שתף") + '</button><button class="pm-btn" data-v="c">' + tr("סגור") + "</button></div>");
     var paint = function () {
       var a = its(), left = a.filter(function (x) { return !x.d; }).length;
-      $("#vls", ov).textContent = "☑️ " + (a.length - left) + "/" + a.length + (r.when ? " · ⏰ " + fmt(r.snooze || r.when) : "") + (r.place && r.place.name ? " · 📍 " + r.place.name : "");
+      $("#vls", ov).textContent = "☑️ " + (a.length - left) + "/" + a.length + (r.when ? " · ⏰ " + fmt(r.snooze || r.when) : "") + (r.place && r.place.name ? " · " + placeLabel(r) : "");
       $("#vli", ov).innerHTML = a.length ? a.map(function (x, i) {
         return '<div data-vt="' + i + '" style="display:flex;align-items:center;gap:10px;padding:7px 4px;border-bottom:1px solid var(--pm-l);cursor:pointer;font-size:14px;line-height:1.35">'
           + '<span style="flex:0 0 18px;height:18px;border-radius:50%;border:2px solid ' + (x.d ? "var(--pm-a);background:var(--pm-a)" : "var(--pm-m)") + ';display:inline-flex;align-items:center;justify-content:center;font-size:11px;color:#0D1117">' + (x.d ? "✓" : "") + "</span>"
@@ -1142,7 +1170,7 @@
       var its = r.items || [], left = its.filter(function (x) { return !x.d; });
       return '<div class="pm-list"><div class="r" data-l="' + esc(r.id) + '"><div class="pm-chk" style="border:0;font-size:20px">' + (r.recipes && r.recipes.length ? "🍲" : "📝") + '</div><div class="n"><b' + (r.done ? ' style="text-decoration:line-through;color:var(--pm-m)"' : "") + ">" + esc(r.text) + '</b><div class="pm-sub">'
         + "☑️ " + (its.length - left.length) + "/" + its.length + (left.length ? " · " + esc(left.slice(0, 4).map(function (x) { return x.t + (x.q ? " " + x.q : ""); }).join(", ")) + (left.length > 4 ? "…" : "") : "")
-        + (r.when ? " · ⏰ " + fmt(r.snooze || r.when) : "") + (r.place && r.place.name ? " · 📍 " + esc(r.place.name) : "") + (r.link && r.link.title ? " · " + linkChip(r.link) : "") + "</div></div></div></div>";
+        + (r.when ? " · ⏰ " + fmt(r.snooze || r.when) : "") + (r.place && r.place.name ? " · " + esc(placeLabel(r)) : "") + (r.trig ? " · ⚡ " + esc(trigText(r.trig)) : "") + (r.link && r.link.title ? " · " + linkChip(r.link) : "") + "</div></div></div></div>";
     };
     var h = '<div class="pm-bar" style="margin:6px 0"><span class="pm-sub" style="flex:1">' + tr("קניות, ציוד, כל רשימה – וגם רשימה בתוך משימה.") + '</span><button class="pm-btn pri" data-nl="1">＋ ' + tr("רשימה") + "</button></div>"
       + '<div class="pm-bar" style="margin:6px 0"><input id="rsq" value="' + esc(lq) + '" placeholder="🔍 ' + tr("חיפוש ברשימות או מתכון (למשל: מרק עוף)") + '" style="flex:1;min-width:0;background:var(--pm-s2);color:var(--pm-t);border:1px solid var(--pm-l);border-radius:9px;padding:9px 10px;font-size:15px;font-family:inherit" enterkeyhint="search">'
