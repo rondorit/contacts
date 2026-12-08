@@ -44,7 +44,7 @@ public class RemindersActivity extends Activity {
                 + "users:function(){return JSON.parse(App.users())},hub:function(){return JSON.parse(App.hub())},open:function(x){App.open(x.kind,String(x.id))},"
                 + "myPlaces:function(){return JSON.parse(App.myPlaces())},findPlace:function(q,cb){window.__fp=cb;App.findPlace(q)},share:function(t){App.share(t)},aiRecipe:function(q,cb){window.__rc=cb;App.aiRecipe(q)},aiRemind:function(r,cb){window.__ar=cb;App.aiRemind(JSON.stringify(r))},clip:function(cb){cb(App.clip())},lang:App.lang(),openUrl:function(u){App.openUrl(u)},links:function(k){return JSON.parse(App.links(k))},openLink:function(l){App.openLink(JSON.stringify(l))},client:function(t){return JSON.parse(App.client(t))},dfltClient:function(){return JSON.parse(App.dflt())},listen:function(cb){window.__vo=cb;App.listen()},when:function(t){return JSON.parse(App.when(t))},"
                 + "taskItems:function(l){return JSON.parse(App.taskItems(JSON.stringify(l)))},setTaskItems:function(l,i){return App.setTaskItems(JSON.stringify(l),JSON.stringify(i))},"
-                + "pickTrig:function(c,p,cb){window.__tg=cb;App.pickTrig(c||"",p||"")},tr:function(s){return App.t(s)},back:function(){App.close()}});"
+                + "pickTrig:function(c,p,cb){window.__tg=cb;App.pickTrig(c||'',p||'')},tr:function(s){return App.t(s)},back:function(){App.close()}});"
                 + "REM.setReminders(JSON.parse(App.all()));REM.render(document.getElementById('m'));"
                 + (getIntent().getBooleanExtra("voice", false) ? "setTimeout(function(){REM.voice()},300);" : "")
                 + (getIntent().hasExtra("chat") ? "setTimeout(function(){REM.fromChat(" + JSONObject.quote(getIntent().getStringExtra("chat")) + ")},300);" : "")
