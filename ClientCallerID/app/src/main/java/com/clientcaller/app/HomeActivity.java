@@ -139,6 +139,7 @@ public class HomeActivity extends DayActivity {
                 big("\uD83C\uDD95 " + T.t("\u05E0\u05D5\u05E1\u05E4\u05D5"), tAdded.size(), v -> listTasks(tAdded)));
         // meetings: the next one today
         JSONObject next = null;
+        int todayN = 0;
         Calendar k = Calendar.getInstance();
         k.set(Calendar.HOUR_OF_DAY, 23); k.set(Calendar.MINUTE, 59);
         long end = k.getTimeInMillis();
@@ -148,6 +149,7 @@ public class HomeActivity extends DayActivity {
                 JSONObject m = ms.optJSONObject(i);
                 if (m == null || m.optBoolean("deleted")) continue;
                 long st = m.optLong("start"), en = Math.max(m.optLong("end"), st);
+                if (st <= end && st > end - 24 * 3600_000L) todayN++;
                 if (en < now || st > end) continue;
                 if (next == null || st < next.optLong("start")) next = m;
             }
@@ -159,9 +161,11 @@ public class HomeActivity extends DayActivity {
             if (nm != null) startActivity(new Intent(this, MeetingsActivity.class).putExtra("show", nm.optString("id")));
             else startActivity(new Intent(this, MeetingsActivity.class));
         });
-        nb.setTextSize(15);
+        nb.setTextSize(13);
+        // the same grid as the rows above: [next] [\u2795] [\uD83C\uDFA4] [today] \u2013 the microphones line up
         row(T.t("\u05E4\u05D2\u05D9\u05E9\u05D5\u05EA"), nb, big("\u2795 " + T.t("\u05D7\u05D3\u05E9\u05D4"), -1, v -> startActivity(new Intent(this, MeetingsActivity.class).putExtra("pre", "{}"))),
-                mic(T.t("\u05E4\u05D2\u05D9\u05E9\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05D1\u05E7\u05D5\u05DC"), v -> startActivity(new Intent(this, MeetingsActivity.class).putExtra("voice", true))));
+                mic(T.t("\u05E4\u05D2\u05D9\u05E9\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05D1\u05E7\u05D5\u05DC"), v -> startActivity(new Intent(this, MeetingsActivity.class).putExtra("voice", true))),
+                big("\uD83D\uDDD3\uFE0F " + T.t("\u05D4\u05D9\u05D5\u05DD"), todayN, v -> startActivity(new Intent(this, MeetingsActivity.class))));
     }
 
     private void row(String label, TextView... bs) {
