@@ -92,10 +92,15 @@ public class RemindersActivity extends Activity {
 
     /** A new reminder linked to a ticket ("ticket") / task ("task"), opened from its screen. */
     static void newFor(android.app.Activity a, String kind, long lid, String cid, String title, String client, String phone) {
+        newFor(a, kind, lid, cid, title, client, phone, "");
+    }
+
+    /** The same, with the reminder's text already filled (e.g. a note of the ticket). */
+    static void newFor(android.app.Activity a, String kind, long lid, String cid, String title, String client, String phone, String text) {
         try {
             org.json.JSONObject l = new org.json.JSONObject().put("kind", kind).put("lid", String.valueOf(lid)).put("cid", cid == null ? "" : cid)
                     .put("title", title).put("client", client == null ? "" : client);
-            org.json.JSONObject pre = new org.json.JSONObject().put("text", "").put("link", l).put("client", client == null ? "" : client).put("phone", phone == null ? "" : phone);
+            org.json.JSONObject pre = new org.json.JSONObject().put("text", text == null ? "" : text).put("link", l).put("client", client == null ? "" : client).put("phone", phone == null ? "" : phone);
             a.startActivity(new Intent(a, RemindersActivity.class).putExtra("rem_new", pre.toString()));
         } catch (Exception ignored) { }
     }

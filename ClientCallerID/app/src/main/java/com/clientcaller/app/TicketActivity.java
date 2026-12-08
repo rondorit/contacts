@@ -1217,19 +1217,67 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
             tv.setLineSpacing(dp(4), 1f);
             tv.setPadding(0, dp(8), 0, dp(8));
             if (n.text.startsWith("\uD83D\uDCDD") && TplSuggest.get(this, t.id) != null) { tv.setOnClickListener(v -> approveSuggestion()); } else
-            tv.setOnClickListener(v -> new AlertDialog.Builder(this)
-                    .setMessage(T.t("\u05DC\u05DE\u05D7\u05D5\u05E7 \u05D0\u05EA \u05D4\u05E9\u05D5\u05E8\u05D4 \u05D4\u05D6\u05D0\u05EA \u05DE\u05D4\u05D4\u05D9\u05E1\u05D8\u05D5\u05E8\u05D9\u05D4?\n\n") + n.text)
-                    .setPositiveButton(T.t("\u05DE\u05D7\u05E7"), (d, w) -> Auth.confirm(this, T.t("\u05DE\u05D7\u05D9\u05E7\u05EA \u05D4\u05E2\u05E8\u05D4"), () -> {
-                        db.deleteNote(n.id);
-                        showHistory();
-                    }))
-                    .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null)
-                    .show());
+            tv.setOnClickListener(v -> noteActions(n));
+            tv.setOnLongClickListener(v -> { noteActions(n); return true; });
             into.addView(tv);
             android.view.View line = new android.view.View(this);
             line.setBackgroundColor(Theme.HAIRLINE);
             into.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1) / 2 + 1)));
         }
+    }
+
+    /** A note of the ticket: copy it, make it a reminder / task, send it by WhatsApp, or delete it. */
+    private void noteActions(final TicketDb.Note n) {
+        final String text = n.text.trim();
+        final String phone = t.clientPhone == null ? "" : t.clientPhone.trim();
+        final java.util.List<String> items = new java.util.ArrayList<>();
+        final java.util.List<Runnable> acts = new java.util.ArrayList<>();
+        items.add("\uD83D\uDCCB " + T.t("\u05D4\u05E2\u05EA\u05E7"));
+        acts.add(() -> {
+            ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("note", text));
+            toast(T.t("\u05D4\u05D4\u05E2\u05E8\u05D4 \u05D4\u05D5\u05E2\u05EA\u05E7\u05D4"));
+        });
+        items.add("\uD83D\uDD14 " + T.t("\u05D4\u05E4\u05D5\u05DA \u05DC\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA"));
+        acts.add(() -> {
+            if (!persist()) return;
+            RemindersActivity.newFor(this, "ticket", t.id, Sync.cloudDoc("t", t.id), "#" + t.id + " " + t.title, t.clientName, t.clientPhone, text);
+        });
+        items.add("\u2705 " + T.t("\u05D4\u05E4\u05D5\u05DA \u05DC\u05DE\u05E9\u05D9\u05DE\u05D4"));
+        acts.add(() -> {
+            readForm();
+            if (!persist()) return;
+            Tasks.Task k = new Tasks.Task();
+            String first = text.split("\n", 2)[0].trim();
+            k.title = first.length() > 80 ? first.substring(0, 80) + "\u2026" : first;
+            k.notes = text + "\n\n\uD83C\uDFAB " + T.t("\u05DE\u05E7\u05E8\u05D9\u05D0\u05D4") + " #" + t.id + " " + t.title;
+            k.client = t.clientName;
+            k.phone = t.clientPhone;
+            k.ticketId = t.id;
+            Tasks.save(this, k);
+            db.addNote(t.id, T.t("\u2705 \u05E0\u05E4\u05EA\u05D7\u05D4 \u05DE\u05E9\u05D9\u05DE\u05D4 \u05DE\u05D4\u05E2\u05E8\u05D4: ") + k.title);
+            toast(T.t("\u05E0\u05D5\u05E6\u05E8\u05D4 \u05DE\u05E9\u05D9\u05DE\u05D4: ") + k.title);
+            startActivity(new Intent(this, TasksActivity.class).putExtra(Tasks.EXTRA_ID, k.id));
+        });
+        if (!phone.isEmpty()) {
+            items.add("\uD83D\uDCAC " + T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC\u05DC\u05E7\u05D5\u05D7") + " (" + (t.clientName.isEmpty() ? phone : t.clientName) + ")");
+            acts.add(() -> open(WaApp.view(Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(phone) + "?text=" + Uri.encode(text)))));
+        }
+        items.add("\uD83D\uDCAC " + T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u2013 \u05DC\u05D1\u05D7\u05D9\u05E8\u05EA \u05D0\u05D9\u05E9 \u05E7\u05E9\u05E8"));
+        acts.add(() -> open(WaApp.view(Uri.parse("https://wa.me/?text=" + Uri.encode(text)))));
+        items.add("\uD83D\uDDD1\uFE0F " + T.t("\u05DE\u05D7\u05E7 \u05DE\u05D4\u05D4\u05D9\u05E1\u05D8\u05D5\u05E8\u05D9\u05D4"));
+        acts.add(() -> new AlertDialog.Builder(this)
+                .setMessage(T.t("\u05DC\u05DE\u05D7\u05D5\u05E7 \u05D0\u05EA \u05D4\u05E9\u05D5\u05E8\u05D4 \u05D4\u05D6\u05D0\u05EA \u05DE\u05D4\u05D4\u05D9\u05E1\u05D8\u05D5\u05E8\u05D9\u05D4?\n\n") + n.text)
+                .setPositiveButton(T.t("\u05DE\u05D7\u05E7"), (d, w) -> Auth.confirm(this, T.t("\u05DE\u05D7\u05D9\u05E7\u05EA \u05D4\u05E2\u05E8\u05D4"), () -> {
+                    db.deleteNote(n.id);
+                    showHistory();
+                }))
+                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null)
+                .show());
+        new AlertDialog.Builder(this)
+                .setTitle(text.length() > 120 ? text.substring(0, 120) + "\u2026" : text)
+                .setItems(items.toArray(new String[0]), (d, w) -> acts.get(w).run())
+                .setNegativeButton(T.t("\u05E1\u05D2\u05D5\u05E8"), null)
+                .show();
     }
 
     /** Sends the ticket to the chosen outsourcing provider by WhatsApp or email. */
