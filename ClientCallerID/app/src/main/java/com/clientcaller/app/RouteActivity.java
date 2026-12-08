@@ -180,8 +180,16 @@ public class RouteActivity extends Activity {
         page.addView(r1);
         page.addView(r2);
         String olErr = CallLogger.prefs(this).getString("route_ol_err", "");
-        if (!olErr.isEmpty() && OutlookMail.calendarOn(this) && RouteDay.src(this, RouteDay.SRC_OUTLOOK, true))
+        if (!olErr.isEmpty() && OutlookMail.calendarOn(this) && RouteDay.src(this, RouteDay.SRC_OUTLOOK, true)) {
             page.addView(Ui.text(this, "\u26A0\uFE0F " + T.t("\u05D9\u05D5\u05DE\u05DF Outlook \u05DC\u05D0 \u05E0\u05E7\u05E8\u05D0: ") + olErr, 12, Theme.WARNING, false));
+            // \uD83D\uDD11 sign in to Microsoft again right here (the same sign-in as in \u2699\uFE0F \u05E0\u05D9\u05D4\u05D5\u05DC \u2190 \uD83D\uDCE7 \u05D7\u05D9\u05D1\u05D5\u05E8 Outlook)
+            Button again = Theme.primaryButton(this, "\uD83D\uDD11 " + T.t("\u05D4\u05EA\u05D7\u05D1\u05E8 \u05E9\u05D5\u05D1 \u05DC-Outlook"));
+            again.setOnClickListener(v -> OutlookMail.connectCalendar(this, () -> {
+                CallLogger.prefs(this).edit().remove("route_ol_err").apply();
+                reimport(true);
+            }));
+            page.addView(again);
+        }
         if (checkSelfPermission(Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) {
             Button perm = Theme.secondaryButton(this, "\uD83D\uDCC5 " + T.t("\u05D4\u05E8\u05E9\u05D0\u05D4 \u05DC\u05E7\u05E8\u05D5\u05D0 \u05D0\u05EA \u05D9\u05D5\u05DE\u05DF \u05D4\u05D8\u05DC\u05E4\u05D5\u05DF"));
             perm.setOnClickListener(v -> requestPermissions(new String[]{Manifest.permission.READ_CALENDAR}, 81));
