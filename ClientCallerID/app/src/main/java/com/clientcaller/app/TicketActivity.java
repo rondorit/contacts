@@ -1378,7 +1378,7 @@ public class TicketActivity extends Activity {
             sOutStatus.setSelection(1);
             db.save(t);
         }
-        final String text = (tpl == null ? (whatsapp ? Outsource.details(this, t) : db.summary(t)) : Templates.fill(this, t, tpl.body))
+        final String text = (tpl == null ? providerText() : Templates.fill(this, t, tpl.body))
                 + (whatsapp ? Outsource.footer(t) : "");
         String subject = tpl == null || tpl.subject.trim().isEmpty()
                 ? T.t("\u05E7\u05E8\u05D9\u05D0\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA #") + t.id + " - " + t.title : Templates.fill(this, t, tpl.subject);
@@ -2460,6 +2460,18 @@ public class TicketActivity extends Activity {
             dlg.getButton(AlertDialog.BUTTON_NEGATIVE).setOnLongClickListener(v -> { TplSuggest.clear(this, t.id); dlg.dismiss(); toast(T.t("\u05D4\u05D4\u05E6\u05E2\u05D4 \u05E0\u05DE\u05D7\u05E7\u05D4")); return true; });
         });
         dlg.show();
+    }
+
+    /** What a provider gets (WhatsApp or e-mail): the relevant details only, plus the AI summary of the history
+     *  when there is one \u2013 never the internal log (bot messages, status changes, removed templates). */
+    private String providerText() {
+        StringBuilder b = new StringBuilder(Outsource.details(this, t));
+        NoteSum.Sum sum = NoteSum.cached(this, "t" + t.id, new java.util.ArrayList<>());
+        if (sum != null && sum.lines.length > 0) {
+            b.append("\n\n").append(T.t("\u05E1\u05D9\u05DB\u05D5\u05DD:")).append('\n');
+            for (String l : sum.lines) if (!l.trim().isEmpty()) b.append("\u2022 ").append(l.trim()).append('\n');
+        }
+        return b.toString().trim();
     }
 
     private void toast(String s) {
