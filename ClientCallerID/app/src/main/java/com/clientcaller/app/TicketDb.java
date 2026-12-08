@@ -295,6 +295,15 @@ final class TicketDb extends SQLiteOpenHelper {
         return out;
     }
 
+    /** First and last ticket-note time between from..to (work-hours hint for attendance), or null. */
+    long[] activity(long from, long to) {
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT MIN(time), MAX(time), COUNT(*) FROM notes WHERE time>=? AND time<?",
+                new String[]{String.valueOf(from), String.valueOf(to)})) {
+            if (c.moveToFirst() && c.getInt(2) > 0) return new long[]{c.getLong(0), c.getLong(1)};
+        } catch (Exception ignored) { }
+        return null;
+    }
+
     List<Note> notes(long ticketId) {
         List<Note> out = new ArrayList<>();
         try (Cursor c = getReadableDatabase().query("notes", new String[]{"time", "text", "_id"},

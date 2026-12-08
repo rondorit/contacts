@@ -498,6 +498,8 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
+        <activity android:name=".AttendActivity" android:exported="false" />
+        <receiver android:name=".Attend$Receiver" android:exported="false" />
         <receiver
             android:name=".FollowupReceiver"
             android:exported="true">

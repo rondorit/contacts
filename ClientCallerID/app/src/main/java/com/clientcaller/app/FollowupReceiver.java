@@ -28,6 +28,7 @@ public class FollowupReceiver extends BroadcastReceiver {
             try { MeetLeave.rescheduleAll(context); } catch (Exception ignored) { }
             try { OutlookMail.schedule(context); } catch (Exception ignored) { }
             try { Loans.rescheduleAll(context); } catch (Exception ignored) { }
+            try { Attend.schedule(context); Attend.geofence(context); } catch (Exception ignored) { }
             try { VoiceWidget.updateAll(context); } catch (Throwable ignored) { }
             try { TasksWidget.updateAll(context); } catch (Throwable ignored) { }
             try { TicketsWidget.updateAll(context); } catch (Throwable ignored) { }

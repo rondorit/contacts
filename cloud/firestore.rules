@@ -184,6 +184,21 @@ service cloud.firestore {
         }
       }
 
+      // Attendance clock: every member punches his own shifts; admins see and fix everyone's.
+      match /attend/{id} {
+        function okAttend(d) {
+          return d.keys().hasOnly(['uid', 'name', 'inAt', 'outAt', 'via', 'outVia', 'inLat', 'inLng', 'outLat', 'outLng', 'note', 'edited', 'at'])
+            && d.uid is string && d.name is string && d.name.size() <= 80
+            && d.inAt is int && d.outAt is int
+            && (!('note' in d) || (d.note is string && d.note.size() <= 300));
+        }
+        allow read: if mem(o) && (resource.data.uid == request.auth.uid || admin(o));
+        allow create: if mem(o) && request.resource.data.uid == request.auth.uid && okAttend(request.resource.data);
+        allow update: if mem(o) && (resource.data.uid == request.auth.uid || admin(o))
+          && request.resource.data.uid == resource.data.uid && okAttend(request.resource.data);
+        allow delete: if mem(o) && (resource.data.uid == request.auth.uid || admin(o));
+      }
+
       // A call my phone did not answer: the server sends the caller a WhatsApp message from the bot.
       match /missed/{id} {
         allow create: if mem(o) && request.resource.data.by == request.auth.uid

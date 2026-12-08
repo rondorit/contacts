@@ -84,6 +84,8 @@ public class HomeActivity extends DayActivity {
     protected void onResume() {
         super.onResume();
         buttons();
+        Attend.refresh(this, this::buttons);
+        Attend.schedule(this);
         h.removeCallbacks(tick);
         h.post(tick);
     }
@@ -100,6 +102,14 @@ public class HomeActivity extends DayActivity {
         if (rows == null) return;
         rows.removeAllViews();
         long now = System.currentTimeMillis(), day = 86_400_000L;
+        // attendance: one tap in / out, the report next to it
+        if (Attend.ready()) {
+            boolean in = Attend.isIn(this);
+            TextView ab = big(in ? "\uD83D\uDC4B \u05D9\u05E6\u05D9\u05D0\u05D4 \u00B7 " + Attend.hm(Attend.inAt(this)) + " \u00B7 " + Attend.dur(now - Attend.inAt(this)) : "\u2705 \u05DB\u05E0\u05D9\u05E1\u05D4", -1,
+                    v -> Attend.toggle(this, this::buttons));
+            if (!in) { ab.setTextColor(Theme.ON_MINT); ab.setBackground(Theme.shape(Theme.MINT, 16, this)); }
+            row("\u23F1\uFE0F \u05E0\u05D5\u05DB\u05D7\u05D5\u05EA", ab, big("\uD83D\uDCCA \u05D3\u05D5\u05D7", -1, v -> startActivity(new Intent(this, AttendActivity.class))));
+        }
         // tickets
         List<TicketDb.Ticket> open = new ArrayList<>(), added = new ArrayList<>();
         try {
