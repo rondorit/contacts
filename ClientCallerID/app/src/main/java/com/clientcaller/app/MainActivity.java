@@ -82,9 +82,10 @@ public class MainActivity extends Activity {
         header.addView(titleRow);
         headerSub = Theme.caption(this, "", Theme.TEXT_SECONDARY);
         header.addView(headerSub);
-        TextView toHub = Theme.caption(this, "\uD83C\uDFE0 " + T.t("\u05DE\u05E1\u05DA \u05DE\u05E8\u05D5\u05DB\u05D6 \u203A"), Theme.MINT);
+        final Class<?> startC = DashActivity.startClass(this);   // the chosen start screen (from "start screen" in management)
+        TextView toHub = Theme.caption(this, "\uD83C\uDFE0 " + (startC == null ? T.t("\u05DE\u05E1\u05DA \u05DE\u05E8\u05D5\u05DB\u05D6") : DashActivity.startName(this)) + " \u203A", Theme.MINT);
         toHub.setPadding(0, dp(6), 0, 0);
-        toHub.setOnClickListener(v -> startActivity(new Intent(this, HubActivity.class)));
+        toHub.setOnClickListener(v -> startActivity(new Intent(this, startC == null ? HubActivity.class : startC)));
         header.addView(toHub);
         root.addView(header);
 
@@ -644,12 +645,6 @@ public class MainActivity extends Activity {
         perms.add(Ui.tile(this, "\uD83D\uDCCB", T.t("\u05E9\u05D3\u05D5\u05EA \u05D7\u05D5\u05D1\u05D4 \u05D1\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4"), QuickTicketActivity.summary(this), 0, v -> QuickTicketActivity.settings(this, this::refresh)));
         perms.add(Ui.tile(this, "\uD83E\uDDEA", T.t("\u05DE\u05E6\u05D1 \u05D4\u05D3\u05DE\u05D9\u05D4"), Sim.summary(this), Sim.on(this) ? 0xFFFFB020 : 0, v -> Sim.settings(this, this::refresh)));
         perms.add(Ui.tile(this, "\uD83D\uDCC2", T.t("\u05EA\u05DE\u05D5\u05E0\u05D5\u05EA \u05D5\u05D4\u05E7\u05DC\u05D8\u05D5\u05EA \u05DE\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), WaMedia.summary(this), WaMedia.granted(this) ? 0 : Ui.MUTED, v -> WaMedia.settings(this, this::refresh)));
-        perms.add(Ui.tile(this, "\uD83C\uDFE0", T.t("\u05DE\u05E1\u05DA \u05E4\u05EA\u05D9\u05D7\u05D4"), CallLogger.prefs(this).getBoolean("hub_home", true) ? T.t("\u05D4\u05DE\u05E1\u05DA \u05D4\u05DE\u05E8\u05D5\u05DB\u05D6") : T.t("\u05D4\u05DE\u05E1\u05DA \u05D4\u05E8\u05D2\u05D9\u05DC"), 0, v -> {
-            boolean on = !CallLogger.prefs(this).getBoolean("hub_home", true);
-            CallLogger.prefs(this).edit().putBoolean("hub_home", on).apply();
-            Toast.makeText(this, on ? T.t("\u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05EA\u05D9\u05E4\u05EA\u05D7 \u05D1\u05DE\u05E1\u05DA \u05D4\u05DE\u05E8\u05D5\u05DB\u05D6") : T.t("\u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05EA\u05D9\u05E4\u05EA\u05D7 \u05D1\u05DE\u05E1\u05DA \u05D4\u05E8\u05D2\u05D9\u05DC"), Toast.LENGTH_SHORT).show();
-            recreate();
-        }));
         perms.add(Ui.tile(this, "\u2B50", T.t("\u05DE\u05E7\u05D5\u05DE\u05D5\u05EA \u05E7\u05D1\u05D5\u05E2\u05D9\u05DD"), MyPlaces.list(this).size() + T.t(" \u05E9\u05DE\u05D5\u05E8\u05D9\u05DD"), 0, v -> MyPlaces.manage(this, () -> recreate())));
         perms.add(Ui.tile(this, "\uD83C\uDFA4", T.t("\u05E4\u05EA\u05D9\u05D7\u05D4 \u05D1\u05E7\u05D5\u05DC \u2013 \u05DC\u05E7\u05D5\u05D7 \u05D1\u05E8\u05D9\u05E8\u05EA \u05DE\u05D7\u05D3\u05DC"), VoiceActivity.defaultClient(this), 0, v -> {
             final android.widget.EditText e = new android.widget.EditText(this);
