@@ -1,0 +1,298 @@
+package com.clientcaller.app;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Context;
+import android.content.Intent;
+import android.os.Bundle;
+import android.text.InputType;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.CheckBox;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * A new ticket during / right after a call, in a few taps: the subject (TV / internet = technical, HOT / finance =
+ * office), the mandatory details (chosen in management; what the client card already has is filled), and what
+ * is missing the WhatsApp bot asks the client. Technical -> a follow-up for today (no hour); office -> the
+ * matching message template is prepared for approval.
+ */
+public class QuickTicketActivity extends Activity {
+    static final String EXTRA_NAME = "name", EXTRA_PHONE = "phone", EXTRA_ROW = "row";
+
+    /** The subjects: label, category, technical? */
+    private static final String[][] TOPICS = {
+            {"\uD83D\uDCFA \u05D8\u05DC\u05D5\u05D5\u05D9\u05D6\u05D9\u05D4", "\u05E9\u05D9\u05E8\u05D5\u05EA\u05D9 \u05D8\u05DC\u05D5\u05D5\u05D9\u05D6\u05D9\u05D4", "1"},
+            {"\uD83C\uDF10 \u05D0\u05D9\u05E0\u05D8\u05E8\u05E0\u05D8", "\u05E8\u05E9\u05EA", "1"},
+            {"\uD83D\uDD25 \u05D4\u05D5\u05D8", "\u05D4\u05D5\u05D8 \u2013 \u05DE\u05E9\u05E8\u05D3\u05D9", "0"},
+            {"\uD83D\uDCB0 \u05DB\u05E1\u05E4\u05D9\u05DD", "\u05DB\u05E1\u05E4\u05D9\u05DD", "0"},
+            {"\uD83D\uDCDD \u05D0\u05D7\u05E8", "\u05D0\u05D7\u05E8", "1"}};
+
+    // ------------------------------------------------------------------ the mandatory details (chosen in management)
+
+    static final String[] FIELD_KEYS = {"site", "desc", "email", "avail", "sub", "equip"};
+    static String[] fieldNames() {
+        return new String[]{T.t("\u05DB\u05EA\u05D5\u05D1\u05EA / \u05DE\u05E1\u05E4\u05E8 \u05D0\u05EA\u05E8"), T.t("\u05EA\u05D9\u05D0\u05D5\u05E8 \u05D4\u05D1\u05E2\u05D9\u05D4"), T.t("\u05D0\u05D9\u05DE\u05D9\u05D9\u05DC"), T.t("\u05D6\u05DE\u05D9\u05E0\u05D5\u05EA \u05DC\u05D1\u05D9\u05E7\u05D5\u05E8"),
+                T.t("\u05DE\u05E1\u05E4\u05E8 \u05DE\u05E0\u05D5\u05D9 / \u05DC\u05E7\u05D5\u05D7 \u05D0\u05E6\u05DC \u05D4\u05E1\u05E4\u05E7"), T.t("\u05E6\u05D9\u05D5\u05D3 (\u05DE\u05DE\u05D9\u05E8 / \u05E8\u05D0\u05D5\u05D8\u05E8 / \u05E1\u05D8\u05E8\u05D9\u05DE\u05E8)")};
+    }
+
+    static List<String> mandatory(Context c) {
+        String s = CallLogger.prefs(c).getString("mand_fields", "site");
+        List<String> out = new ArrayList<>();
+        for (String k : s.split(",")) if (!k.trim().isEmpty()) out.add(k.trim());
+        return out;
+    }
+
+    static String summary(Context c) {
+        List<String> m = mandatory(c);
+        String[] nm = fieldNames();
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < FIELD_KEYS.length; i++) if (m.contains(FIELD_KEYS[i])) b.append(b.length() == 0 ? "" : ", ").append(nm[i]);
+        return b.length() == 0 ? T.t("\u05DC\u05DC\u05D0") : b.toString();
+    }
+
+    static void settings(final Activity a, final Runnable after) {
+        final String[] nm = fieldNames();
+        final boolean[] on = new boolean[FIELD_KEYS.length];
+        List<String> m = mandatory(a);
+        for (int i = 0; i < on.length; i++) on[i] = m.contains(FIELD_KEYS[i]);
+        new AlertDialog.Builder(a).setTitle("\uD83D\uDCCB " + T.t("\u05E9\u05D3\u05D5\u05EA \u05D7\u05D5\u05D1\u05D4 \u05D1\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4"))
+                .setMultiChoiceItems(nm, on, (d, w, ch) -> on[w] = ch)
+                .setPositiveButton(T.t("\u05E9\u05DE\u05D5\u05E8"), (d, w) -> {
+                    StringBuilder b = new StringBuilder();
+                    for (int i = 0; i < on.length; i++) if (on[i]) b.append(b.length() == 0 ? "" : ",").append(FIELD_KEYS[i]);
+                    CallLogger.prefs(a).edit().putString("mand_fields", b.toString()).apply();
+                    if (after != null) after.run();
+                })
+                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
+    }
+
+    // ------------------------------------------------------------------ the screen
+
+    private String name, phone;
+    private int topic = -1;
+    private final List<TextView> chips = new ArrayList<>();
+    private EditText desc;
+    private final Map<String, EditText> fields = new LinkedHashMap<>();
+    private CheckBox askBot;
+    private TextView status;
+
+    private int dp(int v) { return Ui.dp(this, v); }
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        name = String.valueOf(getIntent().getStringExtra(EXTRA_NAME) == null ? "" : getIntent().getStringExtra(EXTRA_NAME));
+        phone = String.valueOf(getIntent().getStringExtra(EXTRA_PHONE) == null ? "" : getIntent().getStringExtra(EXTRA_PHONE));
+        int row = getIntent().getIntExtra(EXTRA_ROW, -1);
+        ClientStore s = null;
+        try { s = Data.get(this); } catch (Exception ignored) { }
+        if (s != null && row < 0 && !phone.isEmpty()) row = s.find(phone);
+        if (s != null && row >= 0) {
+            if (name.isEmpty()) name = s.name(row);
+            if (phone.isEmpty()) phone = s.firstPhone(row);
+        }
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(Ui.BG);
+        root.setLayoutDirection(T.dir());
+        root.addView(Theme.header(this, "\uD83C\uDFAB " + T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4") + (name.isEmpty() ? "" : " \u00B7 " + name)));
+        ScrollView sv = new ScrollView(this);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(16), dp(8), dp(16), dp(24));
+        sv.addView(box);
+        root.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1f));
+        setContentView(root);
+
+        if (!phone.isEmpty()) box.addView(Ui.text(this, "\uD83D\uDCDE " + phone, 14, Theme.TEXT_SECONDARY, false));
+        box.addView(label("1. " + T.t("\u05D1\u05DE\u05D4 \u05DE\u05D3\u05D5\u05D1\u05E8?")));
+        Flow topics = new Flow(this, dp(8), dp(8));
+        for (int i = 0; i < TOPICS.length; i++) {
+            final int k = i;
+            TextView c = Ui.text(this, T.t(TOPICS[i][0]), 15, Theme.TEXT_PRIMARY, true);
+            c.setPadding(dp(14), dp(10), dp(14), dp(10));
+            chips.add(c);
+            c.setOnClickListener(v -> { topic = k; paint(); });
+            topics.addView(c, new ViewGroup.MarginLayoutParams(-2, -2));
+        }
+        box.addView(topics, new LinearLayout.LayoutParams(-1, -2));
+        paint();
+        box.addView(label("2. " + T.t("\u05DE\u05D4 \u05D4\u05D1\u05E7\u05E9\u05D4 / \u05D4\u05EA\u05E7\u05DC\u05D4")));
+        desc = new EditText(this);
+        desc.setHint(T.t("\u05DC\u05DE\u05E9\u05DC: \u05D0\u05D9\u05DF \u05E9\u05D9\u05D3\u05D5\u05E8 \u05D1\u05E1\u05DC\u05D5\u05DF, \u05DC\u05D4\u05D5\u05E1\u05D9\u05E3 \u05E1\u05D8\u05E8\u05D9\u05DE\u05E8, \u05D7\u05D9\u05D5\u05D1 \u05DB\u05E4\u05D5\u05DC\u2026"));
+        desc.setMinLines(2);
+        desc.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        box.addView(desc);
+
+        List<String> mand = mandatory(this);
+        String[] nm = fieldNames();
+        boolean any = false;
+        for (int i = 0; i < FIELD_KEYS.length; i++) {
+            String k = FIELD_KEYS[i];
+            if (!mand.contains(k) || "desc".equals(k)) continue;
+            if (!any) { box.addView(label("3. " + T.t("\u05E4\u05E8\u05D8\u05D9 \u05D7\u05D5\u05D1\u05D4 (\u05DE\u05D4 \u05E9\u05D7\u05E1\u05E8 \u2013 \u05D4\u05D1\u05D5\u05D8 \u05D9\u05E9\u05D0\u05DC \u05D0\u05EA \u05D4\u05DC\u05E7\u05D5\u05D7)"))); any = true; }
+            EditText e = new EditText(this);
+            e.setHint(nm[i]);
+            e.setSingleLine("avail".equals(k) || "email".equals(k) || "sub".equals(k));
+            if ("email".equals(k)) { e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS); e.setTextDirection(View.TEXT_DIRECTION_LTR); }
+            e.setText(prefill(s, row, k));
+            box.addView(Ui.text(this, nm[i], 12, Ui.MUTED, false));
+            box.addView(e);
+            fields.put(k, e);
+        }
+        askBot = new CheckBox(this);
+        askBot.setText(T.t("\u05DC\u05D1\u05E7\u05E9 \u05DE\u05D4\u05DC\u05E7\u05D5\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 (\u05D1\u05D5\u05D8) \u05D0\u05EA \u05DE\u05D4 \u05E9\u05D7\u05E1\u05E8"));
+        askBot.setChecked(Sync.on() && ClientStore.mobile(phone));
+        askBot.setEnabled(Sync.on() && ClientStore.mobile(phone));
+        box.addView(askBot);
+        status = Ui.text(this, "", 13, Theme.TEXT_SECONDARY, false);
+        box.addView(status);
+        android.widget.Button go = Theme.primaryButton(this, "\u2705 " + T.t("\u05E4\u05EA\u05D7 \u05E7\u05E8\u05D9\u05D0\u05D4"));
+        go.setOnClickListener(v -> create());
+        LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(-1, -2);
+        gl.topMargin = dp(12);
+        box.addView(go, gl);
+        android.widget.Button full = Theme.secondaryButton(this, T.t("\u05D8\u05D5\u05E4\u05E1 \u05E7\u05E8\u05D9\u05D0\u05D4 \u05DE\u05DC\u05D0"));
+        full.setOnClickListener(v -> {
+            startActivity(new Intent(this, TicketActivity.class).putExtra(TicketActivity.EXTRA_NAME, name).putExtra(TicketActivity.EXTRA_PHONE, phone)
+                    .putExtra(TicketActivity.EXTRA_DESC, desc.getText().toString()));
+            finish();
+        });
+        box.addView(full, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private TextView label(String s) {
+        TextView v = Ui.text(this, s, 15, Theme.MINT, true);
+        v.setPadding(0, dp(14), 0, dp(6));
+        return v;
+    }
+
+    private void paint() {
+        for (int i = 0; i < chips.size(); i++) {
+            android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+            g.setColor(i == topic ? Theme.MINT : Theme.SURFACE_RAISED);
+            g.setCornerRadius(dp(18));
+            g.setStroke(dp(1), Theme.HAIRLINE);
+            chips.get(i).setBackground(g);
+            chips.get(i).setTextColor(i == topic ? Theme.ON_MINT : Theme.TEXT_PRIMARY);
+        }
+    }
+
+    /** What the client card already has for this detail (by its column title). */
+    private String prefill(ClientStore s, int row, String k) {
+        if (s == null || row < 0 || row >= s.rows.size()) return "";
+        String[] words;
+        switch (k) {
+            case "site": words = new String[]{"\u05DB\u05EA\u05D5\u05D1\u05EA", "\u05D0\u05EA\u05E8", "\u05D1\u05D9\u05EA", "\u05DE\u05D2\u05E8\u05E9", "\u05E9\u05DB\u05D5\u05E0\u05D4", "address"}; break;
+            case "email": words = new String[]{"\u05DE\u05D9\u05D9\u05DC", "mail", "\u05D3\u05D5\u05D0"}; break;
+            case "sub": words = new String[]{"\u05DE\u05E0\u05D5\u05D9", "\u05DE\u05E1' \u05DC\u05E7\u05D5\u05D7", "\u05DE\u05E1\u05E4\u05E8 \u05DC\u05E7\u05D5\u05D7", "subscriber"}; break;
+            default: return "";
+        }
+        List<String> r = s.rows.get(row);
+        for (int c = 0; c < s.headers.size() && c < r.size(); c++) {
+            String h = s.headers.get(c).toLowerCase(java.util.Locale.ROOT);
+            for (String w : words) if (h.contains(w) && !r.get(c).trim().isEmpty()) return r.get(c).trim();
+        }
+        return "";
+    }
+
+    private void create() {
+        if (topic < 0) { Toast.makeText(this, T.t("\u05D1\u05D7\u05E8 \u05D1\u05DE\u05D4 \u05DE\u05D3\u05D5\u05D1\u05E8"), Toast.LENGTH_SHORT).show(); return; }
+        String d = desc.getText().toString().trim();
+        List<String> mand = mandatory(this);
+        String[] nm = fieldNames();
+        if (d.isEmpty() && mand.contains("desc") && !askBot.isChecked()) { Toast.makeText(this, T.t("\u05DB\u05EA\u05D5\u05D1 \u05DE\u05D4 \u05D4\u05D1\u05E7\u05E9\u05D4"), Toast.LENGTH_SHORT).show(); return; }
+        final List<String> missing = new ArrayList<>();
+        if (d.isEmpty() && mand.contains("desc")) missing.add(nm[1]);
+        StringBuilder lines = new StringBuilder();
+        String email = "", equip = "";
+        for (Map.Entry<String, EditText> f : fields.entrySet()) {
+            String v = f.getValue().getText().toString().trim();
+            int i = java.util.Arrays.asList(FIELD_KEYS).indexOf(f.getKey());
+            if (v.isEmpty()) { missing.add(nm[i]); continue; }
+            if ("email".equals(f.getKey())) email = v;
+            else if ("equip".equals(f.getKey())) equip = v;
+            else lines.append("\n").append("\u2022 ").append(nm[i]).append(": ").append(v);
+        }
+        final String[] tp = TOPICS[topic];
+        ensureCategory(tp[1]);
+        final TicketDb.Ticket t = new TicketDb.Ticket();
+        t.clientName = name;
+        t.clientPhone = phone;
+        String sub = T.t(tp[0]).replaceAll("^\\S+\\s", "");
+        t.title = sub + (d.isEmpty() ? "" : " \u2013 " + (d.length() > 50 ? d.substring(0, 50) + "\u2026" : d));
+        t.description = (d.isEmpty() ? sub : d) + lines;
+        t.category = tp[1];
+        t.equipment = equip;
+        final long id = TicketDb.get(this).save(t);
+        if (!email.isEmpty()) CallLogger.prefs(this).edit().putString("tmail_" + id, email).apply();
+        TicketDb.get(this).addNote(id, "\uD83D\uDCDE " + T.t("\u05E0\u05E4\u05EA\u05D7\u05D4 \u05DE\u05E9\u05D9\u05D7\u05D4 \u2013 ") + T.t(tp[0]) + (missing.isEmpty() ? "" : "\n" + T.t("\u05D7\u05E1\u05E8: ") + String.join(", ", missing)));
+        final boolean tech = "1".equals(tp[2]);
+        if (tech) followupToday(this, t, id);
+        if (!missing.isEmpty() && askBot.isChecked()) askClient(getApplicationContext(), id, missing);
+        if (!tech && Sync.on()) {   // office: the template for the provider, prepared for approval
+            status.setText("\u23F3 " + T.t("\u05DE\u05DB\u05D9\u05DF \u05D0\u05EA \u05D4\u05EA\u05D1\u05E0\u05D9\u05EA \u05D4\u05DE\u05EA\u05D0\u05D9\u05DE\u05D4\u2026"));
+            TplSuggest.check(this, id, false, ok -> runOnUiThread(() -> openTicket(id)));
+        } else openTicket(id);
+    }
+
+    private void openTicket(long id) {
+        if (isFinishing()) return;
+        startActivity(new Intent(this, TicketActivity.class).putExtra(TicketActivity.EXTRA_TICKET, id));
+        finish();
+    }
+
+    private void ensureCategory(String cat) {
+        List<String> cs = Categories.list(this);
+        if (!cs.contains(cat)) { cs.add(Math.max(0, cs.size() - 1), cat); Categories.save(this, cs); }
+    }
+
+    /** A follow-up for today without an hour: a task linked to the ticket, without an alarm. */
+    static void followupToday(Context c, TicketDb.Ticket t, long id) {
+        Tasks.Task k = new Tasks.Task();
+        k.title = "\uD83D\uDD14 " + T.t("\u05DE\u05E2\u05E7\u05D1: #") + id + " " + t.title;
+        Calendar cal = Calendar.getInstance();
+        cal.set(Calendar.HOUR_OF_DAY, 23);
+        cal.set(Calendar.MINUTE, 59);
+        cal.set(Calendar.SECOND, 0);
+        k.dueAt = cal.getTimeInMillis();
+        k.remind = false;
+        k.ticketId = id;
+        k.client = t.clientName;
+        k.phone = t.clientPhone;
+        Tasks.save(c, k);
+        TicketDb.get(c).addNote(id, "\uD83D\uDD14 " + T.t("\u05E0\u05D5\u05E1\u05E4\u05D4 \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05DE\u05E2\u05E7\u05D1 \u05DC\u05D4\u05D9\u05D5\u05DD (\u05D1\u05DC\u05D9 \u05E9\u05E2\u05D4)"));
+    }
+
+    /** The bot (business WhatsApp number) asks the client for what is missing; the answers come back to the ticket's notes. */
+    static void askClient(final Context c, final long id, final List<String> missing) {
+        new Thread(() -> {
+            try {
+                String doc = "";
+                for (int i = 0; i < 20 && doc.isEmpty(); i++) { Thread.sleep(1500); doc = Sync.cloudDoc("t", id); }
+                if (doc.isEmpty() || Cloud.user() == null) return;
+                StringBuilder b = new StringBuilder(T.t("\u05E9\u05DC\u05D5\u05DD! \u05E4\u05EA\u05D7\u05E0\u05D5 \u05E2\u05D1\u05D5\u05E8\u05DA \u05E7\u05E8\u05D9\u05D0\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA #") + id + ".\n" + T.t("\u05DB\u05D3\u05D9 \u05E9\u05E0\u05D5\u05DB\u05DC \u05DC\u05D8\u05E4\u05DC, \u05E0\u05E9\u05DE\u05D7 \u05E9\u05EA\u05E9\u05DC\u05D7\u05D5 \u05DB\u05D0\u05DF:"));
+                for (String m : missing) b.append("\n\u2022 ").append(m);
+                Map<String, Object> m = new HashMap<>();
+                m.put("text", b.toString());
+                m.put("by", Cloud.user().getUid());
+                m.put("byName", Sync.myName());
+                m.put("time", System.currentTimeMillis());
+                com.google.android.gms.tasks.Tasks.await(Cloud.col("tickets").document(doc).collection("waOut").add(m), 1, java.util.concurrent.TimeUnit.MINUTES);
+            } catch (Exception ignored) { }
+        }).start();
+    }
+}

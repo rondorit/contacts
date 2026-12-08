@@ -38,7 +38,7 @@ final class WaBot {
 
     static String botNumber(Context c) { return sp(c).getString("bot_number", "0533742727").trim(); }
 
-    private static String botIntl(Context c) {
+    static String botIntl(Context c) {
         String d = botNumber(c).replaceAll("\\D", "");
         return d.startsWith("0") ? "972" + d.substring(1) : d;
     }

@@ -112,6 +112,11 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- A new ticket from a call in a few taps (subject, mandatory details, bot asks for what is missing). -->
+        <activity
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode"
+            android:name=".QuickTicketActivity"
+            android:windowSoftInputMode="adjustResize" />
         <!-- One search over clients, tickets and notes, tasks, meetings, projects, quotes, reminders, providers. -->
         <activity
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode"

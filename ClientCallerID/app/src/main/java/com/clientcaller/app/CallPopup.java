@@ -238,9 +238,9 @@ final class CallPopup {
         ticket.setTextSize(18);
         final Runnable newTicket = () -> {
             removeOverlay();
-            Intent i = new Intent(app, TicketActivity.class)
-                    .putExtra(TicketActivity.EXTRA_NAME, name)
-                    .putExtra(TicketActivity.EXTRA_PHONE, number)
+            Intent i = new Intent(app, QuickTicketActivity.class)
+                    .putExtra(QuickTicketActivity.EXTRA_NAME, name)
+                    .putExtra(QuickTicketActivity.EXTRA_PHONE, number)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             try { app.startActivity(i); } catch (Exception ignored) { }
         };
@@ -252,6 +252,7 @@ final class CallPopup {
         buttons.addView(ticket, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         buttons.addView(close, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         box.addView(buttons);
+        if (openId[0] > 0) askAnother(app, box, buttons, openId[0], openLabel[0], newTicket);
 
         FrameLayout frame = new FrameLayout(app);
         int m = (int) (12 * d);
@@ -329,8 +330,8 @@ final class CallPopup {
         ticket.setTextSize(18);
         final Runnable newTicket = () -> {
             removeOverlay();
-            Intent i = new Intent(app, TicketActivity.class)
-                    .putExtra(DetailActivity.EXTRA_ROW, row)
+            Intent i = new Intent(app, QuickTicketActivity.class)
+                    .putExtra(QuickTicketActivity.EXTRA_ROW, row)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             try { app.startActivity(i); } catch (Exception ignored) { }
         };
@@ -355,6 +356,7 @@ final class CallPopup {
         buttons.addView(open, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         buttons.addView(close, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         box.addView(buttons);
+        if (openId[0] > 0) askAnother(app, box, buttons, openId[0], openLabel[0], newTicket);
 
         FrameLayout frame = new FrameLayout(app);
         int m = (int) (12 * d);

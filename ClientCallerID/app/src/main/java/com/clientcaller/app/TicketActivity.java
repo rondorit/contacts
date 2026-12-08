@@ -1373,6 +1373,8 @@ public class TicketActivity extends Activity {
             final String clientMail = clientEmail();
             if (clientMail.isEmpty()) {
                 sendEmail(email, "", subject, text, follow);
+            } else if (tpl != null) {   // a template request: the client always gets a copy
+                sendEmail(email, clientMail, subject, text, follow);
             } else {
                 new AlertDialog.Builder(this)
                         .setTitle(T.t("\u05D4\u05E2\u05EA\u05E7 \u05DC\u05DC\u05E7\u05D5\u05D7?"))
@@ -1972,6 +1974,7 @@ public class TicketActivity extends Activity {
             return;
         }
         toast(T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 #") + t.id + T.t(" \u05E0\u05E9\u05DE\u05E8\u05D4"));
+        if (closing && botSummary()) { finish(); return; }
         if (closing && !t.clientPhone.trim().isEmpty()) {
             new AlertDialog.Builder(this)
                     .setTitle(T.t("\u05D4\u05E7\u05E8\u05D9\u05D0\u05D4 \u05E0\u05E1\u05D2\u05E8\u05D4"))
@@ -1987,6 +1990,26 @@ public class TicketActivity extends Activity {
             return;
         }
         finish();
+    }
+
+    /** Closing: a short summary to the client through the WhatsApp bot (with the bot's link for new requests). */
+    private boolean botSummary() {
+        if (!Sync.on() || Cloud.user() == null || !ClientStore.mobile(t.clientPhone)) return false;
+        String doc = Sync.cloudDoc("t", t.id);
+        if (doc.isEmpty()) return false;
+        String text;
+        String prevLang = T.begin(T.ofClient(this, t.clientName, t.clientPhone));
+        try { text = Templates.fill(this, t, Templates.summaryTemplate(this).body); } finally { T.end(prevLang); }
+        if (text.length() > 1100) text = text.substring(0, 1100) + "\u2026";
+        text += "\n\n" + T.t("\u05DC\u05E4\u05E0\u05D9\u05D9\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05D0\u05D5 \u05E9\u05D0\u05DC\u05D4 \u2013 \u05DB\u05EA\u05D1\u05D5 \u05DC\u05D1\u05D5\u05D8 \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA: ") + "https://wa.me/" + WaBot.botIntl(this);
+        java.util.Map<String, Object> m = new java.util.HashMap<>();
+        m.put("text", text.length() > 1500 ? text.substring(0, 1500) : text);
+        m.put("by", Cloud.user().getUid());
+        m.put("byName", Sync.myName());
+        m.put("time", System.currentTimeMillis());
+        Cloud.col("tickets").document(doc).collection("waOut").add(m);
+        toast("\uD83D\uDCAC " + T.t("\u05E1\u05D9\u05DB\u05D5\u05DD \u05E0\u05E9\u05DC\u05D7 \u05DC\u05DC\u05E7\u05D5\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 (\u05D1\u05D5\u05D8)"));
+        return true;
     }
 
     /** WhatsApp to the client with a short summary of the ticket (from the editable template). */
