@@ -77,6 +77,7 @@ public class HomeActivity extends DayActivity {
                 + c.get(java.util.Calendar.DAY_OF_MONTH) + "/" + (c.get(java.util.Calendar.MONTH) + 1) + "/" + c.get(java.util.Calendar.YEAR));
     }
 
+    @Override protected boolean columns() { return false; }   // the day (schedule + order of the day) opens from "\uD83D\uDCCB \u05E1\u05D9\u05DB\u05D5\u05DD \u05D9\u05D5\u05DE\u05D9"
     @Override protected String rightTitle() { return "\uD83D\uDD52 " + T.t("\u05DC\u05D5\"\u05D6"); }
     @Override protected String leftTitle() { return "\uD83D\uDDC2\uFE0F " + T.t("\u05E1\u05D3\u05E8 \u05D9\u05D5\u05DD"); }
 
@@ -166,6 +167,62 @@ public class HomeActivity extends DayActivity {
         row(T.t("\u05E4\u05D2\u05D9\u05E9\u05D5\u05EA"), nb, big("\u2795 " + T.t("\u05D7\u05D3\u05E9\u05D4"), -1, v -> startActivity(new Intent(this, MeetingsActivity.class).putExtra("pre", "{}"))),
                 mic(T.t("\u05E4\u05D2\u05D9\u05E9\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05D1\u05E7\u05D5\u05DC"), v -> startActivity(new Intent(this, MeetingsActivity.class).putExtra("voice", true))),
                 big("\uD83D\uDDD3\uFE0F " + T.t("\u05D4\u05D9\u05D5\u05DD"), todayN, v -> startActivity(new Intent(this, MeetingsActivity.class))));
+        // reminders: the same grid \u2013 [open] [\u2795] [\uD83C\uDFA4] [today]
+        int remOpen = 0, remToday = 0;
+        try {
+            JSONArray rs = Reminders.all(this);
+            long d0 = RouteDay.dayStart(now), d1 = d0 + day;
+            for (int i = 0; i < rs.length(); i++) {
+                JSONObject r = rs.optJSONObject(i);
+                if (r == null || r.optBoolean("done") || r.optBoolean("deleted") || !Reminders.mine(r)) continue;
+                if (r.optJSONArray("items") != null && r.optLong("when") == 0 && r.optJSONObject("place") == null) continue;   // a plain list
+                remOpen++;
+                long w = r.optLong("snooze") > 0 ? r.optLong("snooze") : r.optLong("when");
+                if (w > 0 && w < d1) remToday++;
+            }
+        } catch (Exception ignored) { }
+        row(T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA"),
+                big("\uD83D\uDD14 " + T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA"), remOpen, v -> startActivity(new Intent(this, RemindersActivity.class))),
+                big("\u2795 " + T.t("\u05D7\u05D3\u05E9\u05D4"), -1, v -> startActivity(new Intent(this, RemindersActivity.class).putExtra("new_rem", true))),
+                mic(T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D7\u05D3\u05E9\u05D4 \u05D1\u05E7\u05D5\u05DC"), v -> startActivity(new Intent(this, RemindersActivity.class).putExtra("voice", true))),
+                big("\uD83D\uDDD3\uFE0F " + T.t("\u05D4\u05D9\u05D5\u05DD"), remToday, v -> startActivity(new Intent(this, RemindersActivity.class))));
+        // \uD83D\uDCCB the day: schedule on a time line + the order of the day (route stops, today's tasks)
+        TextView sum = big("\uD83D\uDCCB " + T.t("\u05E1\u05D9\u05DB\u05D5\u05DD \u05D9\u05D5\u05DE\u05D9 \u2013 \u05DC\u05D5\"\u05D6 \u05D5\u05E1\u05D3\u05E8 \u05D9\u05D5\u05DD"), -1, v -> startActivity(new Intent(this, DayActivity.class)));
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, dp(58));
+        sl.topMargin = dp(14);
+        rows.addView(sum, sl);
+        // 4 tiles, each opens a screen of your choice (long press \u2013 change)
+        LinearLayout g1 = new LinearLayout(this), g2 = new LinearLayout(this);
+        for (LinearLayout g : new LinearLayout[]{g1, g2}) { g.setOrientation(LinearLayout.HORIZONTAL); g.setBaselineAligned(false); }
+        for (int i = 0; i < 4; i++) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(58), 1f);
+            if (i % 2 == 0) lp.setMarginEnd(dp(8));
+            (i < 2 ? g1 : g2).addView(slot("home_slot_" + i), lp);
+        }
+        LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(-1, -2);
+        gl.topMargin = dp(10);
+        rows.addView(g1, gl);
+        LinearLayout.LayoutParams gl2 = new LinearLayout.LayoutParams(-1, -2);
+        gl2.topMargin = dp(8);
+        rows.addView(g2, gl2);
+    }
+
+    /** A tile that opens the screen chosen for it; empty \u2013 choose; long press \u2013 change. */
+    private TextView slot(final String key) {
+        final TextView b = big("", -1, null);
+        final Runnable label = () -> {
+            String k = CallLogger.prefs(this).getString(key, "");
+            String t = "\u2B50 " + T.t("\u05D1\u05D7\u05E8 \u05DE\u05E1\u05DA\u2026");
+            for (String[] p : PAGES) if (p[0].equals(k)) t = T.t(p[1]);
+            b.setText(t);
+        };
+        label.run();
+        b.setOnClickListener(v -> {
+            String k = CallLogger.prefs(this).getString(key, "");
+            if (k.isEmpty()) choosePage(key, label); else openPage(k);
+        });
+        b.setOnLongClickListener(v -> { choosePage(key, label); return true; });
+        return b;
     }
 
     private void row(String label, TextView... bs) {
@@ -260,7 +317,8 @@ public class HomeActivity extends DayActivity {
 
     private static final String[][] PAGES = {
             {"tickets", "\uD83C\uDFAB \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA"}, {"tasks", "\u2705 \u05DE\u05E9\u05D9\u05DE\u05D5\u05EA"}, {"meet", "\uD83D\uDCC5 \u05D9\u05D5\u05DE\u05DF \u05E4\u05D2\u05D9\u05E9\u05D5\u05EA"}, {"route", "\uD83D\uDDFA\uFE0F \u05DE\u05E1\u05DC\u05D5\u05DC \u05D4\u05D9\u05D5\u05DD"},
-            {"dash", "\uD83E\uDDE9 \u05D4\u05DC\u05D5\u05D7 \u05E9\u05DC\u05D9"}, {"hub", "\uD83C\uDFE0 \u05DE\u05E8\u05DB\u05D6"}, {"search", "\uD83D\uDD0E \u05D7\u05D9\u05E4\u05D5\u05E9"}, {"quotes", "\uD83D\uDCB0 \u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8"}, {"rem", "\uD83D\uDD14 \u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA"}};
+            {"dash", "\uD83E\uDDE9 \u05D4\u05DC\u05D5\u05D7 \u05E9\u05DC\u05D9"}, {"hub", "\uD83C\uDFE0 \u05DE\u05E8\u05DB\u05D6"}, {"search", "\uD83D\uDD0E \u05D7\u05D9\u05E4\u05D5\u05E9"}, {"quotes", "\uD83D\uDCB0 \u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8"}, {"rem", "\uD83D\uDD14 \u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA"},
+            {"day", "\uD83D\uDCCB \u05E1\u05D9\u05DB\u05D5\u05DD \u05D9\u05D5\u05DE\u05D9"}, {"attend", "\u23F1\uFE0F \u05E0\u05D5\u05DB\u05D7\u05D5\u05EA"}, {"team", "\u2601\uFE0F \u05E6\u05D5\u05D5\u05EA \u05D1\u05E2\u05E0\u05DF"}, {"lists", "\uD83D\uDCDD \u05E8\u05E9\u05D9\u05DE\u05D5\u05EA"}};
 
     @Override
     protected void bottom(LinearLayout page) {
@@ -278,9 +336,9 @@ public class HomeActivity extends DayActivity {
         label.run();
         fav.setOnClickListener(v -> {
             String k = CallLogger.prefs(this).getString("home_page", "");
-            if (k.isEmpty()) choosePage(label); else openPage(k);
+            if (k.isEmpty()) choosePage("home_page", label); else openPage(k);
         });
-        fav.setOnLongClickListener(v -> { choosePage(label); return true; });
+        fav.setOnLongClickListener(v -> { choosePage("home_page", label); return true; });
         LinearLayout.LayoutParams a = new LinearLayout.LayoutParams(0, dp(60), 1f);
         a.setMarginEnd(dp(8));
         bar.addView(mng, a);
@@ -288,11 +346,11 @@ public class HomeActivity extends DayActivity {
         page.addView(bar, new LinearLayout.LayoutParams(-1, -2));
     }
 
-    private void choosePage(final Runnable after) {
+    private void choosePage(final String key, final Runnable after) {
         String[] names = new String[PAGES.length];
         for (int i = 0; i < PAGES.length; i++) names[i] = T.t(PAGES[i][1]);
         new AlertDialog.Builder(this).setTitle("\u2B50 " + T.t("\u05D0\u05D9\u05D6\u05D4 \u05D3\u05E3 \u05D9\u05E4\u05EA\u05D7 \u05D4\u05DB\u05E4\u05EA\u05D5\u05E8? (\u05DC\u05D7\u05D9\u05E6\u05D4 \u05D0\u05E8\u05D5\u05DB\u05D4 \u2013 \u05D4\u05D7\u05DC\u05E4\u05D4)"))
-                .setItems(names, (d, w) -> { CallLogger.prefs(this).edit().putString("home_page", PAGES[w][0]).apply(); after.run(); })
+                .setItems(names, (d, w) -> { CallLogger.prefs(this).edit().putString(key, PAGES[w][0]).apply(); after.run(); })
                 .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
     }
 
@@ -307,6 +365,10 @@ public class HomeActivity extends DayActivity {
             case "hub": c = HubActivity.class; break;
             case "search": c = SearchActivity.class; break;
             case "quotes": c = QuotesActivity.class; break;
+            case "day": c = DayActivity.class; break;
+            case "attend": c = AttendActivity.class; break;
+            case "team": c = CloudActivity.class; break;
+            case "lists": startActivity(new Intent(this, RemindersActivity.class).putExtra("new_list", false)); return;
             default: c = RemindersActivity.class;
         }
         startActivity(new Intent(this, c));

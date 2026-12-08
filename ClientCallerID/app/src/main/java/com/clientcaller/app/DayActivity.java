@@ -38,6 +38,8 @@ public class DayActivity extends Activity {
     protected String rightTitle() { return "\uD83D\uDD52 " + T.t("\u05E4\u05D2\u05D9\u05E9\u05D5\u05EA \u05D5\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA"); }
     protected String leftTitle() { return "\uD83D\uDDFA\uFE0F " + T.t("\u05D4\u05DC\u05D5\"\u05D6 \u05D5\u05D4\u05DE\u05E1\u05DC\u05D5\u05DC"); }
     protected void moreLeft() { }
+    /** false: no two columns on this screen (the home screen opens the day screen from a button instead). */
+    protected boolean columns() { return true; }
 
     @Override
     protected void onCreate(Bundle b) {
@@ -46,12 +48,26 @@ public class DayActivity extends Activity {
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 8), 0);
+        right = column();
+        left = column();
+        if (!columns()) {
+            // the top part scrolls and fills the screen; the bottom bar stays at the bottom
+            LinearLayout inner = new LinearLayout(this);
+            inner.setOrientation(LinearLayout.VERTICAL);
+            top(inner);
+            ScrollView sv = new ScrollView(this);
+            sv.addView(inner);
+            page.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1f));
+            bottom(page);
+            setContentView(page);
+            He.rtl(this);
+            day0 = RouteDay.dayStart(System.currentTimeMillis());
+            return;
+        }
         top(page);
         LinearLayout cols = new LinearLayout(this);
         cols.setOrientation(LinearLayout.HORIZONTAL);
         cols.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);   // first child on the right
-        right = column();
-        left = column();
         cols.addView(scroll(right), new LinearLayout.LayoutParams(0, -1, 1f));
         View sep = new View(this);
         sep.setBackgroundColor(Theme.SURFACE_RAISED);
