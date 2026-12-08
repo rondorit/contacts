@@ -664,6 +664,36 @@ Return only JSON inside <json></json>: {"sum": ["...", "..."], "imp": [3, 7]}`;
   return ref.update({ status: "done", sumJson: JSON.stringify({ sum, imp }), doneAt: Date.now(), ...cost });
 }
 
+async function aiOutSum(ref, d, key) {
+  let es = [];
+  try { es = JSON.parse(String(d.cands || "[]")); } catch (e) { es = []; }
+  es = (Array.isArray(es) ? es : []).slice(-60).map((x) => String(x == null ? "" : x).slice(0, 600));
+  const prompt = `You write a short message about a service ticket, to be sent to someone OUTSIDE the office (a service provider, a supplier, a colleague) by WhatsApp or e-mail.
+Ticket details:
+${String(d.text || "").slice(0, 1000)}
+Ticket log, oldest first (internal - most of it must NOT go out):
+${es.map((x) => "- " + x).join("\n")}
+
+Write in Hebrew, 2-6 short lines, plain text:
+- What the problem / request is, in one clear sentence (use the client's own request if it is clearer than the subject).
+- Only the facts the recipient needs to act: equipment, model, account / package details, what the client asked for, what was already tried, a promised date.
+- If something is asked of the recipient, say it plainly at the end.
+Do NOT include: the app's internal workflow (bot messages, "the bot asked", templates prepared or removed, status changes, "sent by e-mail", follow-ups, who opened the ticket), dates and times of log entries, the client's ID number, passwords, prices that are internal, greetings or signatures. Do not repeat the client name / phone / address - they are added separately.
+Return only JSON inside <json></json>: {"text": "..."}`;
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: AI_MODEL, max_tokens: 800, messages: [{ role: "user", content: prompt }] })
+  });
+  const j = await r.json();
+  const cost = costOf(j);
+  if (!r.ok) return ref.update({ status: "error", error: "api_" + r.status, doneAt: Date.now(), ...cost });
+  const out = readJson((j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("")) || {};
+  const text = String(out.text || "").trim().slice(0, 1500);
+  if (!text) return ref.update({ status: "error", error: "not_read", doneAt: Date.now(), ...cost });
+  return ref.update({ status: "done", sumJson: JSON.stringify({ text }), doneAt: Date.now(), ...cost });
+}
+
 async function aiTranslate(ref, d, key) {
   let req = {};
   try { req = JSON.parse(String(d.q || "{}")); } catch (e) { req = {}; }
@@ -1204,6 +1234,9 @@ async function aiRequest(e) {
   }
   if (d.kind === "tplpick") {
     try { return await aiTplPick(ref, d, key); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
+  }
+  if (d.kind === "outsum") {
+    try { return await aiOutSum(ref, d, key); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
   }
   if (d.kind === "notesum") {
     try { return await aiNoteSum(ref, d, key); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }

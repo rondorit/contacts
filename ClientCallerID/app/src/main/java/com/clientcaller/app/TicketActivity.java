@@ -25,7 +25,7 @@ import java.util.Calendar;
 import java.util.List;
 
 /** Create or edit one service ticket. */
-public class TicketActivity extends Activity {
+public class TicketActivity extends Activity implements ExtraContacts.Prep {
     static final String EXTRA_TICKET = "ticket";
     static final String EXTRA_NAME = "client_name";
     static final String EXTRA_PHONE = "client_phone";
@@ -1376,8 +1376,14 @@ public class TicketActivity extends Activity {
             sOutStatus.setSelection(1);
             db.save(t);
         }
-        final String text = (tpl == null ? providerText() : Templates.fill(this, t, tpl.body))
-                + (whatsapp ? Outsource.footer(t) : "");
+        final boolean wa0 = whatsapp;
+        final String ph0 = phone, em0 = email;
+        if (tpl == null) OutSum.ready(this, t, body -> finishSend(wa0, ph0, em0, null, follow, body));   // short summary for outside
+        else finishSend(whatsapp, phone, email, tpl, follow, Templates.fill(this, t, tpl.body));
+    }
+
+    private void finishSend(final boolean whatsapp, final String phone, final String email, final Templates.Tpl tpl, final String follow, final String body) {
+        final String text = body + (whatsapp ? Outsource.footer(t) : "");
         String subject = tpl == null || tpl.subject.trim().isEmpty()
                 ? T.t("\u05E7\u05E8\u05D9\u05D0\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA #") + t.id + " - " + t.title : Templates.fill(this, t, tpl.subject);
         if (whatsapp) {
@@ -2119,8 +2125,8 @@ public class TicketActivity extends Activity {
         Intent i = new Intent(Intent.ACTION_SEND)
                 .setType("text/plain")
                 .putExtra(Intent.EXTRA_SUBJECT, T.t("\u05E7\u05E8\u05D9\u05D0\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA #") + t.id + " - " + t.title)
-                .putExtra(Intent.EXTRA_TEXT, providerText());
-        open(Intent.createChooser(i, T.t("\u05E9\u05D9\u05EA\u05D5\u05E3 \u05E7\u05E8\u05D9\u05D0\u05D4")));
+                .putExtra(Intent.EXTRA_TEXT, "");
+        OutSum.ready(this, t, txt -> open(Intent.createChooser(i.putExtra(Intent.EXTRA_TEXT, txt), T.t("\u05E9\u05D9\u05EA\u05D5\u05E3 \u05E7\u05E8\u05D9\u05D0\u05D4"))));
     }
 
     private void pickFollowup() {
@@ -2460,16 +2466,12 @@ public class TicketActivity extends Activity {
         dlg.show();
     }
 
-    /** What a provider gets (WhatsApp or e-mail): the relevant details only, plus the AI summary of the history
-     *  when there is one \u2013 never the internal log (bot messages, status changes, removed templates). */
-    private String providerText() {
-        StringBuilder b = new StringBuilder(Outsource.details(this, t));
-        NoteSum.Sum sum = NoteSum.cached(this, "t" + t.id, new java.util.ArrayList<>());
-        if (sum != null && sum.lines.length > 0) {
-            b.append("\n\n").append(T.t("\u05E1\u05D9\u05DB\u05D5\u05DD:")).append('\n');
-            for (String l : sum.lines) if (!l.trim().isEmpty()) b.append("\u2022 ").append(l.trim()).append('\n');
-        }
-        return b.toString().trim();
+    /** What goes out (provider, share, extra contact): see OutSum. */
+    private String providerText() { return OutSum.text(this, t); }
+
+    @Override public void prepOut(Runnable go) {
+        if (t == null || t.id <= 0) { go.run(); return; }
+        OutSum.ready(this, t, x -> go.run());
     }
 
     private void toast(String s) {

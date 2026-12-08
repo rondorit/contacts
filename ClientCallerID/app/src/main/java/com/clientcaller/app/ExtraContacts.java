@@ -44,6 +44,9 @@ final class ExtraContacts {
         String[] get();
     }
 
+    /** A screen that must get the message ready first (the ticket's short AI summary) before msg.get(). */
+    interface Prep { void prepOut(Runnable go); }
+
     /** Redraws the open section after a file pick (called from onActivityResult). */
     static Runnable pending;
 
@@ -329,7 +332,12 @@ final class ExtraContacts {
     // ------------------------------------------------------------------ sending (with the attached files)
 
     /** which: 1 WhatsApp, 2 e-mail. */
-    static void send(Activity a, int which, P p, String prefix, Msg msg) {
+    static void send(final Activity a, final int which, final P p, final String prefix, final Msg msg) {
+        if (a instanceof Prep) { ((Prep) a).prepOut(() -> sendNow(a, which, p, prefix, msg)); return; }
+        sendNow(a, which, p, prefix, msg);
+    }
+
+    private static void sendNow(Activity a, int which, P p, String prefix, Msg msg) {
         String[] m = msg.get();
         String subject = MailReplies.tag(m[0], prefix), body = m[1];
         if (which == 2) MailReplies.sent(a, prefix, p.name, p.email);
@@ -357,7 +365,12 @@ final class ExtraContacts {
         }
     }
 
-    private static void mailAll(Activity a, String prefix, Msg msg) {
+    private static void mailAll(final Activity a, final String prefix, final Msg msg) {
+        if (a instanceof Prep) { ((Prep) a).prepOut(() -> mailAllNow(a, prefix, msg)); return; }
+        mailAllNow(a, prefix, msg);
+    }
+
+    private static void mailAllNow(Activity a, String prefix, Msg msg) {
         List<String> to = new ArrayList<>();
         for (P p : list(a, prefix)) if (!p.email.isEmpty()) to.add(p.email);
         if (to.isEmpty()) return;
