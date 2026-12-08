@@ -87,6 +87,7 @@
     <button class="tab" data-v="closed">🏁 נסגרו</button>
     <button class="tab" data-v="clients" style="display:none">👥 לקוחות</button>
     <button class="tab" data-v="dash" id="dashTab" style="display:none">📊 לוח ומפה</button>
+    <button class="tab" data-v="attend">⏱️ נוכחות</button>
     <button class="tab" data-v="search">🔎 חיפוש</button>
     <button class="tab" data-v="me">👤 חשבון</button>
   </div>
@@ -405,6 +406,7 @@ function render() {
   $("main").dataset.mod = "";
   if (view === "clients") { if (!$("cq")) renderClients(); return; }
   if (view === "search") { if (!$("gq")) renderSearch(); return; }
+  if (view === "attend") { renderAttend(); return; }
   if (view === "tickets") renderTickets(); else if (view === "tasks") renderTasks(); else if (view === "closed") renderClosed(); else if (view === "dash") renderDash(); else renderMe();
   const ps = pushState();
   if (view !== "me" && view !== "dash" && (ps === "default" || ps === "home")) {
@@ -796,6 +798,103 @@ const aiAsk = (data, done) => addDoc(col("aiReq"), { ...data, by: me.uid, at: Da
 // ------------------------------------------------------------------ one search over everything
 let gq = "";
 function goTab(v) { view = v; document.querySelectorAll("#tabs .tab").forEach(x => x.classList.toggle("on", x.dataset.v === v)); render(); }
+
+// ------------------------------------------------------------------ ⏱️ attendance clock (same data as the Android app)
+let attMonth = new Date(); attMonth.setDate(1); attMonth.setHours(0, 0, 0, 0);
+let attWho = "me", attShifts = [], attOpen = null;
+const attHM = t => new Date(t).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit", hour12: false });
+const attDur = ms => { const m = Math.max(0, Math.floor(ms / 60000)); return Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0"); };
+const attLen = s => s.outAt ? s.outAt - s.inAt : (new Date(s.inAt).toDateString() === new Date().toDateString() ? Date.now() - s.inAt : 0);
+const attDay = t => { const d = new Date(t); return "יום " + "אבגדהוש"[d.getDay()] + "׳ " + d.getDate() + "/" + (d.getMonth() + 1); };
+function attWhere() {
+  return new Promise(res => {
+    if (!navigator.geolocation) return res(null);
+    navigator.geolocation.getCurrentPosition(p => res(p.coords), () => res(null), { timeout: 8000, maximumAge: 120000 });
+  });
+}
+async function attLoadOpen() {
+  const q = await getDocs(query(col("attend"), where("uid", "==", me.uid), where("outAt", "==", 0)));
+  attOpen = null;
+  q.forEach(d => { if (!attOpen || d.data().inAt > attOpen.inAt) attOpen = { id: d.id, ...d.data() }; });
+}
+async function attPunch() {
+  const b = $("attBtn"); if (b) b.disabled = true;
+  const c = await attWhere();
+  if (!attOpen) {
+    await addDoc(col("attend"), { uid: me.uid, name: myName(), inAt: Date.now(), outAt: 0, via: "web", inLat: c ? c.latitude : 0, inLng: c ? c.longitude : 0, note: "", edited: false, at: Date.now() });
+  } else {
+    await updateDoc(doc(db, "orgs", ORG, "attend", attOpen.id), { outAt: Date.now(), outVia: "web", outLat: c ? c.latitude : 0, outLng: c ? c.longitude : 0, at: Date.now() });
+  }
+  renderAttend();
+}
+async function renderAttend() {
+  const m = $("main");
+  m.innerHTML = `<div class="center">טוען…</div>`;
+  try { await attLoadOpen(); } catch (e) { m.innerHTML = `<div class="center">לא ניתן לטעון: ${esc(e.message)}</div>`; return; }
+  const from = attMonth.getTime(), to = new Date(attMonth.getFullYear(), attMonth.getMonth() + 1, 1).getTime();
+  const q = attWho === "me" ? query(col("attend"), where("uid", "==", me.uid)) : query(col("attend"), where("inAt", ">=", from), where("inAt", "<", to));
+  const r = await getDocs(q);
+  attShifts = [];
+  r.forEach(d => { const x = { id: d.id, ...d.data() }; if (x.inAt >= from && x.inAt < to && (attWho === "me" || attWho === "all" || x.uid === attWho)) attShifts.push(x); });
+  attShifts.sort((a, b) => attWho === "me" || a.name === b.name ? a.inAt - b.inAt : (a.name || "").localeCompare(b.name || ""));
+  const total = attShifts.reduce((t, s) => t + attLen(s), 0), days = new Set(attShifts.map(s => s.uid + new Date(s.inAt).toDateString())).size;
+  const people = [...new Map(attShifts.map(s => [s.uid, s.name])).entries()];
+  let h = `<button class="btn" id="attBtn" style="width:100%;min-height:72px;font-size:20px;${attOpen ? "background:var(--surface);color:var(--text)" : ""}">${attOpen ? `👋 יציאה<br><span style="font-size:14px">נכנסת ב-${attHM(attOpen.inAt)} · ${attDur(Date.now() - attOpen.inAt)}</span>` : "✅ כניסה"}</button>
+    <div style="display:flex;align-items:center;justify-content:space-between;margin:16px 0 6px">
+      <button class="btn small" id="attPrev">›</button><b style="font-size:18px">${attMonth.toLocaleDateString("he-IL", { month: "long", year: "numeric" })}</b><button class="btn small" id="attNext">‹</button></div>`;
+  if (isAdmin()) h += `<select id="attWho" style="margin-bottom:8px"><option value="me">👤 הנוכחות שלי</option><option value="all" ${attWho === "all" ? "selected" : ""}>👥 כל הצוות</option>${users.map(u => `<option value="${u.uid}" ${attWho === u.uid ? "selected" : ""}>${esc(u.name)}</option>`).join("")}</select>`;
+  h += `<div class="sub" style="margin-bottom:8px">${attShifts.length ? `סה״כ ${attDur(total)} שעות · ${days} ימים` : "אין דיווחים בחודש הזה"}</div>`;
+  let last = null;
+  for (const s of attShifts) {
+    if (attWho !== "me" && s.name !== last) { last = s.name; h += `<div style="color:var(--mint);font-weight:700;margin:12px 0 4px">👤 ${esc(s.name)} · ${attDur(attShifts.filter(x => x.uid === s.uid).reduce((t, x) => t + attLen(x), 0))}</div>`; }
+    h += `<div class="card" data-att="${s.id}" style="cursor:pointer"><b>${attDay(s.inAt)}</b> &nbsp; ${attHM(s.inAt)}–${s.outAt ? attHM(s.outAt) : "…"} &nbsp; <b>${attDur(attLen(s))}</b>
+      <div class="sub">${s.inLat ? "📍 " : ""}${s.edited ? "✏️ תוקן " : ""}${esc(s.note || "")}</div></div>`;
+  }
+  h += `<div style="display:flex;gap:8px;margin-top:14px"><button class="btn small" id="attCsv">📊 Excel</button><button class="btn small" id="attPrint">📄 PDF / הדפסה</button></div>`;
+  m.innerHTML = h;
+  $("attBtn").onclick = attPunch;
+  $("attPrev").onclick = () => { attMonth = new Date(attMonth.getFullYear(), attMonth.getMonth() - 1, 1); renderAttend(); };
+  $("attNext").onclick = () => { attMonth = new Date(attMonth.getFullYear(), attMonth.getMonth() + 1, 1); renderAttend(); };
+  if ($("attWho")) $("attWho").onchange = e => { attWho = e.target.value; renderAttend(); };
+  m.querySelectorAll("[data-att]").forEach(el => el.onclick = () => attEdit(attShifts.find(x => x.id === el.dataset.att)));
+  $("attCsv").onclick = () => {
+    const rows = [["עובד", "תאריך", "כניסה", "יציאה", "שעות", "שעות (עשרוני)", "הערה", "תוקן ידנית"]].concat(attShifts.map(s => [s.name, new Date(s.inAt).toLocaleDateString("he-IL"), attHM(s.inAt), s.outAt ? attHM(s.outAt) : "", attDur(attLen(s)), (attLen(s) / 3600000).toFixed(2), s.note || "", s.edited ? "כן" : ""]));
+    const csv = "﻿" + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\r\n");
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+    a.download = `attendance-${attMonth.getFullYear()}-${attMonth.getMonth() + 1}.csv`; a.click();
+  };
+  $("attPrint").onclick = () => {
+    const w = window.open("", "_blank");
+    w.document.write(`<html dir="rtl"><head><title>דוח נוכחות</title><style>body{font-family:sans-serif}td,th{border-bottom:1px solid #ccc;padding:4px 8px;text-align:right}</style></head><body>
+      <h2>דוח נוכחות · ${attMonth.toLocaleDateString("he-IL", { month: "long", year: "numeric" })}</h2><p>סה״כ ${attDur(total)} שעות · ${days} ימים</p>
+      <table><tr><th>עובד</th><th>יום</th><th>כניסה</th><th>יציאה</th><th>שעות</th><th>הערה</th></tr>${attShifts.map(s => `<tr><td>${esc(s.name)}</td><td>${attDay(s.inAt)}</td><td>${attHM(s.inAt)}</td><td>${s.outAt ? attHM(s.outAt) : ""}</td><td>${attDur(attLen(s))}</td><td>${esc(s.note || "")}${s.edited ? " ✏️" : ""}</td></tr>`).join("")}</table>
+      <script>print()<\/script></body></html>`);
+    w.document.close();
+  };
+}
+function attEdit(s) {
+  if (!s || (s.uid !== me.uid && !isAdmin())) return;
+  const t = v => v ? new Date(v).toTimeString().slice(0, 5) : "";
+  const at = (base, hm) => { const d = new Date(base); const [H, M] = hm.split(":").map(Number); d.setHours(H, M, 0, 0); return d.getTime(); };
+  const el = document.createElement("div");
+  el.className = "sheet open";
+  el.innerHTML = `<div><h3>${esc(s.name)} · ${attDay(s.inAt)}</h3>
+    <label>כניסה</label><input type="time" id="aIn" value="${t(s.inAt)}">
+    <label>יציאה</label><input type="time" id="aOut" value="${t(s.outAt)}">
+    <label>הערה</label><input id="aNote" value="${esc(s.note || "")}" placeholder="חופש, מילואים, עבודה מהבית…">
+    <div style="display:flex;gap:8px;margin-top:12px"><button class="btn" id="aSave">שמור</button><button class="btn small" id="aDel">🗑️ מחק</button><button class="btn small" id="aX">ביטול</button></div></div>`;
+  document.body.appendChild(el);
+  const close = () => el.remove();
+  el.querySelector("#aX").onclick = close;
+  el.querySelector("#aDel").onclick = async () => { if (confirm("למחוק את הדיווח?")) { await deleteDoc(doc(db, "orgs", ORG, "attend", s.id)); close(); renderAttend(); } };
+  el.querySelector("#aSave").onclick = async () => {
+    const i = at(s.inAt, el.querySelector("#aIn").value || t(s.inAt)), ov = el.querySelector("#aOut").value, o = ov ? at(s.inAt, ov) : 0;
+    if (o && o <= i) { alert("שעת היציאה לפני הכניסה"); return; }
+    await updateDoc(doc(db, "orgs", ORG, "attend", s.id), { inAt: i, outAt: o, note: el.querySelector("#aNote").value.trim().slice(0, 300), edited: s.edited || i !== s.inAt || o !== (s.outAt || 0), at: Date.now() });
+    close(); renderAttend();
+  };
+}
+
 function renderSearch() {
   $("main").innerHTML = `<input id="gq" placeholder="🔎 שם, טלפון, נושא, MAC, מילה מהערה…" value="${esc(gq)}" style="margin:6px 0 10px"><div id="gres"></div>`;
   const inp = $("gq");
