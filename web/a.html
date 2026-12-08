@@ -67,7 +67,7 @@ const BASE = "https://rondorit.github.io/contacts/";
 const LEAD_ST = { new: "🆕 חדש", contact: "📞 בשיחה", demo: "🖥️ הדגמה", won: "✅ נסגר – לקוח", lost: "❌ לא רלוונטי" };
 const IDEA_ST = { new: "🆕 חדשה", review: "🔍 נבדקת", dev: "🛠️ בפיתוח", done: "✅ יצאה בגרסה", no: "⏸️ לא כרגע" };
 
-let me = null, plat = false, aff = null, tab = new URLSearchParams(location.search).get("tab") === "counters" ? "count" : "", leads = [], ideas = [], affs = [], unsub = [];
+let me = null, plat = false, aff = null, tab = (t => t === "counters" ? "count" : t || "")(new URLSearchParams(location.search).get("tab")), leads = [], ideas = [], affs = [], unsub = [];
 
 async function signIn() {
   const p = new GoogleAuthProvider();
@@ -115,11 +115,11 @@ function render() {
     $("app").innerHTML = `<div class="card">${aff.status === "rejected" ? "❌ הבקשה לא אושרה." : "⏳ הבקשה שלך להצטרף כשותף התקבלה וממתינה לאישור. אחרי האישור ייפתח כאן הקישור האישי שלך (רענן את הדף)."}</div>` + out;
     bindOut(); return;
   }
-  const tabs = plat ? [["count", "📊 מונים"], ["wa", "🤖 בוט וואטסאפ"], ["affs", "🤝 שותפים"], ["leads", "🎯 לידים"], ["ideas", "💡 הצעות לשיפור"], ["costs", "💰 עלויות ותמחור"]] : [["mine", "🎯 הקישור והלידים שלי"], ["ideas", "💡 הצעות לשיפור"]];
+  const tabs = plat ? [["count", "📊 מונים"], ["wa", "🤖 בוט וואטסאפ"], ["affs", "🤝 שותפים"], ["leads", "🎯 לידים"], ["ideas", "💡 הצעות לשיפור"], ["costs", "💰 עלויות ותמחור"], ["sup", "🧰 ספקים"]] : [["mine", "🎯 הקישור והלידים שלי"], ["ideas", "💡 הצעות לשיפור"]];
   const h = `<div class="tabs">${tabs.map(([k, t]) => `<button class="tab ${tab === k ? "on" : ""}" data-t="${k}">${t}</button>`).join("")}</div>`
     + (tab === "count" ? '<div id="count"><div class="card">טוען מונים…</div></div>' : tab === "wa" ? '<div id="wa"><div class="card">טוען…</div></div>' : tab === "affs" ? affsView() : tab === "ideas" ? ideasView() : tab === "costs" ? '<div id="costs"><div class="card">טוען עלויות…</div></div>' : leadsView()) + out;
   $("app").innerHTML = h;
-  document.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { tab = b.dataset.t; render(); });
+  document.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { if (b.dataset.t === "sup") { location.href = "s.html"; return; } tab = b.dataset.t; render(); });
   bindOut();
   if (tab === "count") counters(); else if (tab === "wa") waBot(); else if (tab === "affs") bindAffs(); else if (tab === "ideas") bindIdeas(); else if (tab === "costs") costs(); else bindLeads();
 }

@@ -4,6 +4,7 @@ const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("onitDesktop", {
   info: () => ipcRenderer.invoke("app-info"),
   openCommand: () => ipcRenderer.send("open-command"),
+  openPlatform: page => ipcRenderer.send("open-platform", String(page || "a.html")),
   openTicket: id => ipcRenderer.send("open-ticket", String(id || "")),
   mainCmd: (cmd, arg) => ipcRenderer.send("main-cmd", { cmd: String(cmd || ""), arg }),
   onCommand: cb => ipcRenderer.on("onit-cmd", (e, c) => cb(c)),

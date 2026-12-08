@@ -93,6 +93,22 @@ function openCommand() {
   cmdWin.on("closed", () => { cmdWin = null; });
 }
 
+// Platform management (a.html / s.html) in one reusable app window.
+let platWin = null;
+function openPlatform(page) {
+  const url = HOME + page;
+  if (platWin && !platWin.isDestroyed()) { platWin.loadURL(url); if (platWin.isMinimized()) platWin.restore(); platWin.show(); platWin.focus(); return; }
+  const st = readJson("platform.json", { width: 1200, height: 860 });
+  platWin = new BrowserWindow({ ...st, minWidth: 700, minHeight: 500, title: "On IT – ניהול הפלטפורמה", backgroundColor: "#0D1117",
+    icon: ICON, autoHideMenuBar: true, show: false, webPreferences: webPrefs() });
+  if (st.max) platWin.maximize();
+  platWin.once("ready-to-show", () => platWin.show());
+  wire(platWin);
+  platWin.loadURL(url);
+  ["resize", "move", "close"].forEach(ev => platWin.on(ev, () => saveState(platWin, "platform.json")));
+  platWin.on("closed", () => { platWin = null; });
+}
+
 // A command for the main window's page (new ticket, go to a tab, open a ticket…)
 function toMain(cmd, arg) { showMain(); if (win) win.webContents.send("onit-cmd", { cmd, arg }); }
 
@@ -167,6 +183,7 @@ ipcMain.handle("agent-set", (e, cfg) => {
 ipcMain.handle("agent-now", () => agentRead("manual").then(d => !!d));
 ipcMain.on("agent-state", (e, s) => setAgentState(s));
 ipcMain.on("open-command", () => openCommand());
+ipcMain.on("open-platform", (e, page) => openPlatform(/^(a\.html(\?tab=[a-z]+)?|s\.html)$/.test(String(page)) ? String(page) : "a.html"));
 ipcMain.on("open-ticket", (e, id) => toMain("ticket", String(id || "")));
 ipcMain.on("main-cmd", (e, c) => toMain(String(c && c.cmd || ""), c && c.arg));
 ipcMain.handle("app-info", () => ({ version: app.getVersion(), tray: !!prefs.tray, login: app.getLoginItemSettings().openAtLogin }));
@@ -213,6 +230,21 @@ function buildMenu() {
       { label: "🔎 חיפוש", accelerator: "CmdOrCtrl+F", click: () => toMain("tab", "search") },
       { label: "דף הבית", accelerator: "Alt+Home", click: () => { showMain(); win.loadURL(HOME); } }
     ] },
+    { label: "👑 מנהל פלטפורמה", submenu: [
+      { label: "📊 מונים", accelerator: "CmdOrCtrl+Shift+P", click: () => openPlatform("a.html?tab=count") },
+      { label: "🤖 בוט וואטסאפ", click: () => openPlatform("a.html?tab=wa") },
+      { label: "💰 עלויות, תמחור, תקרות AI ופיילוטים", click: () => openPlatform("a.html?tab=costs") },
+      { label: "🧰 ספקים ואנשי מקצוע", click: () => openPlatform("s.html") },
+      { type: "separator" },
+      { label: "🤝 שותפים", click: () => openPlatform("a.html?tab=affs") },
+      { label: "🎯 לידים", click: () => openPlatform("a.html?tab=leads") },
+      { label: "💡 הצעות לשיפור", click: () => openPlatform("a.html?tab=ideas") },
+      { type: "separator" },
+      { label: "🛟 תמיכה בארגונים", click: () => toMain("tab", "me") },
+      { label: "🖥️ מסך פיקוד", click: openCommand },
+      { type: "separator" },
+      { label: "(למפעיל הפלטפורמה בלבד – בעלי Beki Projects)", enabled: false }
+    ] },
     { label: "תצוגה", submenu: [
       { label: "רענון", accelerator: "F5", click: () => { const w = BrowserWindow.getFocusedWindow() || win; w && w.reload(); } },
       { label: "הגדלה", accelerator: "CmdOrCtrl+=", role: "zoomIn" },
@@ -224,7 +256,7 @@ function buildMenu() {
     ] },
     { label: "עזרה", submenu: [
       { label: "קיצורי מקלדת", click: () => dialog.showMessageBox(win, { title: "קיצורי מקלדת", message: "קיצורי מקלדת – On IT", detail:
-        "Ctrl+N – קריאה חדשה\nCtrl+Shift+N – משימה חדשה\nCtrl+F – חיפוש\nCtrl+1…9 – מעבר בין הלשוניות\nCtrl+Shift+D – מסך פיקוד\nCtrl+Alt+O – הקפצת On IT מכל מקום\nF5 – רענון · F11 – מסך מלא\nCtrl + / Ctrl - – הגדלה / הקטנה" }) },
+        "Ctrl+N – קריאה חדשה\nCtrl+Shift+N – משימה חדשה\nCtrl+F – חיפוש\nCtrl+1…9 – מעבר בין הלשוניות\nCtrl+Shift+D – מסך פיקוד\nCtrl+Shift+P – ניהול הפלטפורמה (מונים)\nCtrl+Alt+O – הקפצת On IT מכל מקום\nF5 – רענון · F11 – מסך מלא\nCtrl + / Ctrl - – הגדלה / הקטנה" }) },
       { label: "מדריך למשתמש", click: () => shell.openExternal("https://github.com/rondorit/contacts/releases/download/preview/user-guide.pdf") },
       { label: `גרסה ${app.getVersion()}`, enabled: false }
     ] }
