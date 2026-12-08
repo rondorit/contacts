@@ -58,18 +58,18 @@ public class QuickTicketActivity extends Activity {
     static List<String[]> catalog(Context c) {
         List<String[]> out = new ArrayList<>();
         String[] nm = fieldNames();
-        for (int i = 0; i < FIELD_KEYS.length; i++) out.add(new String[]{FIELD_KEYS[i], nm[i]});
-        out.add(new String[]{"mac", T.t("\u05DB\u05EA\u05D5\u05D1\u05EA MAC")});
+        for (int i = 0; i < FIELD_KEYS.length; i++) out.add(new String[]{FIELD_KEYS[i], "\u2699\uFE0F On IT \u00B7 " + nm[i]});
+        out.add(new String[]{"mac", "\u2699\uFE0F On IT \u00B7 " + T.t("\u05DB\u05EA\u05D5\u05D1\u05EA MAC")});
         try {
             ClientStore s = Data.get(c);
-            for (String h : s.headers) if (!h.trim().isEmpty()) out.add(new String[]{"col:" + h, "\uD83D\uDCC7 " + h});
+            for (String h : s.headers) if (!h.trim().isEmpty()) out.add(new String[]{"col:" + h, "\uD83D\uDDC4\uFE0F Access \u00B7 " + h});
         } catch (Exception ignored) { }
-        for (String k : mandatory(c)) if (k.startsWith("custom:")) out.add(new String[]{k, "\u270F\uFE0F " + k.substring(7)});
+        for (String k : mandatory(c)) if (k.startsWith("custom:")) out.add(new String[]{k, "\u270F\uFE0F " + T.t("\u05E9\u05DC\u05D9") + " \u00B7 " + k.substring(7)});
         return out;
     }
 
     static String labelOf(Context c, String key) {
-        for (String[] x : catalog(c)) if (x[0].equals(key)) return x[1].replaceAll("^(\uD83D\uDCC7|\u270F\uFE0F) ", "");
+        for (String[] x : catalog(c)) if (x[0].equals(key)) return x[1].replaceAll("^(\u2699\uFE0F On IT|\uD83D\uDDC4\uFE0F Access|\u270F\uFE0F [^\u00B7]+) \u00B7 ", "");
         return key.replaceAll("^(col|custom):", "");
     }
 
@@ -87,7 +87,7 @@ public class QuickTicketActivity extends Activity {
         for (int i = 0; i < cat.size(); i++) { names[i] = cat.get(i)[1]; on[i] = chosen.contains(cat.get(i)[0]); }
         names[cat.size()] = "\u2795 " + T.t("\u05E9\u05D3\u05D4 \u05D7\u05D3\u05E9 \u05DE\u05E9\u05DC\u05D9\u2026");
         final AlertDialog[] dlg = new AlertDialog[1];
-        dlg[0] = new AlertDialog.Builder(a).setTitle("\uD83D\uDCCB " + T.t("\u05E9\u05D3\u05D5\u05EA \u05D7\u05D5\u05D1\u05D4 \u05D1\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4"))
+        dlg[0] = new AlertDialog.Builder(a).setTitle("\uD83D\uDCCB " + T.t("\u05E9\u05D3\u05D5\u05EA \u05D7\u05D5\u05D1\u05D4") + "  \u00B7  \u2699\uFE0F On IT  \u00B7  \uD83D\uDDC4\uFE0F Access  \u00B7  \u270F\uFE0F " + T.t("\u05E9\u05DC\u05D9"))
                 .setMultiChoiceItems(names, on, (d, w, ch) -> {
                     if (w == cat.size()) {   // a new field of my own
                         dlg[0].getListView().setItemChecked(w, false);
