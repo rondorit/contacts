@@ -740,8 +740,9 @@ public class MainActivity extends Activity {
             }
             count++;
             String phone = s.firstPhone(r);
-            LinearLayout card = Ui.rowCard(this, s.name(r), phone, "", 0, v -> openCard(r));
+            LinearLayout card = Ui.rowCard(this, s.name(r), phone, "", 0, v -> { clearSearch(); openCard(r); });
             card.setOnLongClickListener(v -> {
+                clearSearch();
                 startActivity(new Intent(this, ClientEditActivity.class).putExtra(DetailActivity.EXTRA_ROW, r));
                 return true;
             });
@@ -751,6 +752,11 @@ public class MainActivity extends Activity {
             listBox.addView(Ui.text(this, s.rows.isEmpty() ? T.t("  \u05D0\u05D9\u05DF \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA - \u05DC\u05D7\u05E5 \"\u05D9\u05D9\u05D1\u05D5\u05D0\" \u05D0\u05D5 \"\u05DC\u05E7\u05D5\u05D7 \u05D7\u05D3\u05E9\"") : T.t("  \u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D5 \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA"),
                     14, Ui.MUTED, false));
         }
+    }
+
+    /** After a client is picked from the results, the search box starts empty again. */
+    private void clearSearch() {
+        if (search != null && search.length() > 0) search.setText("");
     }
 
     private void openCard(int row) {
