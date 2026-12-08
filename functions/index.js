@@ -645,6 +645,10 @@ Card: ${String(d.text || "").slice(0, 600)}
 Entries, oldest first, numbered from 0:
 ${es.map((x, i) => `[${i}] ${x}`).join("\n")}
 
+STAY ON THIS CARD'S SUBJECT. The entries can include things that belong to OTHER requests of the same client: WhatsApp messages
+the client sent about a different problem while this ticket was open (e.g. the ticket is about e-mail and the client also asks
+to add a streamer or a new subscription), linked items, or notes about other tickets. Leave all of those out of "sum" completely
+and never pick them in "imp". When unsure whether an entry belongs to this subject, leave it out.
 Write in Hebrew, short and concrete, for a technician who opens the card now:
 - "sum": 2-5 short lines: what the problem / subject is, what has been done, the current state, and what is still open (and who it waits for). Include specific facts that matter (equipment, model, prices, dates, promises to the client, decisions). No passwords or secrets even if they appear. No generic phrases.
 - "imp": the numbers of up to 4 entries a technician must still see in full (a decision, a promise, a price, an important technical detail, the latest answer from the client or supplier). Not routine or automatic entries.
@@ -674,6 +678,8 @@ ${String(d.text || "").slice(0, 1000)}
 Ticket log, oldest first (internal - most of it must NOT go out):
 ${es.map((x) => "- " + x).join("\n")}
 
+Only THIS ticket's subject: the log can contain messages about other requests of the same client (another problem raised in the
+same WhatsApp chat, other tickets) - leave them out completely.
 Write in Hebrew, 2-6 short lines, plain text:
 - What the problem / request is, in one clear sentence (use the client's own request if it is clearer than the subject).
 - Only the facts the recipient needs to act: equipment, model, account / package details, what the client asked for, what was already tried, a promised date.

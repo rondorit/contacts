@@ -1167,7 +1167,7 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
         }
         java.util.List<String> texts = new java.util.ArrayList<>();
         for (Object o : merged) {
-            if (o instanceof Related.Item) { Related.Item it = (Related.Item) o; texts.add(TicketDb.fmt(it.at) + "  " + it.icon + " " + it.text + (it.sub.isEmpty() ? "" : " \u00B7 " + it.sub)); }
+            if (o instanceof Related.Item) { Related.Item it = (Related.Item) o; texts.add(NoteSum.SHOWN_ONLY + TicketDb.fmt(it.at) + "  " + it.icon + " " + it.text + (it.sub.isEmpty() ? "" : " \u00B7 " + it.sub)); }
             else { TicketDb.Note n = (TicketDb.Note) o; texts.add(TicketDb.fmt(n.time) + "  " + n.text); }
         }
         String ctx = T.t("\u05E7\u05E8\u05D9\u05D0\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA: ") + t.title + " \u00B7 " + T.t("\u05DC\u05E7\u05D5\u05D7: ") + t.clientName + " \u00B7 " + T.t("\u05E1\u05D8\u05D8\u05D5\u05E1: ") + t.status

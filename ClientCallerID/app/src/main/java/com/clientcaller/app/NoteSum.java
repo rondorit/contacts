@@ -38,7 +38,7 @@ final class NoteSum {
     private static SharedPreferences p(Activity a) { return a.getSharedPreferences("note_sum", 0); }
 
     private static String hash(List<String> es) {
-        StringBuilder b = new StringBuilder();
+        StringBuilder b = new StringBuilder("v2");   // v2: summaries stay on the card's own subject
         for (String e : es) b.append(e).append('\u0001');
         return es.size() + ":" + Integer.toHexString(b.toString().hashCode());
     }
@@ -70,6 +70,9 @@ final class NoteSum {
      * and the important entries (all of them when unfolded). {@code texts} are the entries as text, in the order shown
      * ({@code newestFirst} says which end is new).
      */
+    /** Entries starting with this are shown in the history but not given to the AI (linked items of other things). */
+    static final String SHOWN_ONLY = "\u2063";
+
     static void render(final Activity a, final LinearLayout into, final String key, String ctx, final List<String> texts,
                        final boolean newestFirst, final State st, Row row, final Runnable redraw) {
         int n = texts.size();
@@ -77,6 +80,7 @@ final class NoteSum {
         // the AI works on the history oldest first
         final java.util.List<String> chrono = new java.util.ArrayList<>(texts);
         if (newestFirst) java.util.Collections.reverse(chrono);
+        for (java.util.Iterator<String> it = chrono.iterator(); it.hasNext(); ) if (it.next().startsWith(SHOWN_ONLY)) it.remove();
         card(a, into, key, ctx, chrono, redraw);
         // folded: only the summary; the arrow opens the whole history
         TextView fold = Ui.text(a, st.open ? "\u25B4 " + T.t("\u05E7\u05E4\u05DC \u2013 \u05E8\u05E7 \u05D4\u05E1\u05D9\u05DB\u05D5\u05DD") : "\u25BE " + T.t("\u05D4\u05E6\u05D2 \u05D0\u05EA \u05DB\u05DC \u05D4\u05D4\u05D9\u05E1\u05D8\u05D5\u05E8\u05D9\u05D4") + " (" + n + ")", 14, Theme.MINT, true);

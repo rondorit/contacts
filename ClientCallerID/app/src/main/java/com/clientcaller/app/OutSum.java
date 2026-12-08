@@ -18,7 +18,7 @@ final class OutSum {
     private static SharedPreferences p(Context c) { return c.getSharedPreferences("out_sum", 0); }
 
     private static String hash(TicketDb.Ticket t, List<String> es) {
-        StringBuilder b = new StringBuilder(t.title).append('\u0001').append(t.description);
+        StringBuilder b = new StringBuilder("v2").append(t.title).append('\u0001').append(t.description);
         for (String e : es) b.append('\u0001').append(e);
         return Integer.toHexString(b.toString().hashCode());
     }
