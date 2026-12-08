@@ -461,16 +461,7 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
         });
         if (t.id > 0) {
             LinearLayout dRow = row(box);
-            rowButton(dRow, "\uD83D\uDDD1\uFE0F " + T.t("\u05DE\u05D7\u05E7 \u05E7\u05E8\u05D9\u05D0\u05D4"), v -> new AlertDialog.Builder(this)
-                    .setMessage(T.t("\u05DC\u05DE\u05D7\u05D5\u05E7 \u05D0\u05EA \u05E7\u05E8\u05D9\u05D0\u05D4 #") + t.id + "?")
-                    .setPositiveButton(T.t("\u05DE\u05D7\u05E7"), (d, w) -> Auth.confirm(this, T.t("\u05DE\u05D7\u05D9\u05E7\u05EA \u05E7\u05E8\u05D9\u05D0\u05D4 #") + t.id, () -> {
-                        Followups.cancel(this, t.id);
-                        Followups.removeEvent(this, t);
-                        db.delete(t.id);
-                        finish();
-                    }))
-                    .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null)
-                    .show());
+            rowButton(dRow, "\uD83D\uDDD1\uFE0F " + T.t("\u05DE\u05D7\u05E7 \u05E7\u05E8\u05D9\u05D0\u05D4"), v -> deleteTicket());
         }
 
         foldActions(box, actFrom, actTo, act2From);
@@ -547,7 +538,38 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
         bar.addView(gap, new LinearLayout.LayoutParams(dp(10), 1));
         bar.addView(floatBtn("\uD83D\uDCBE " + T.t("\u05E9\u05DE\u05D5\u05E8"), Theme.SURFACE_RAISED, Theme.TEXT_PRIMARY, v -> save()),
                 new LinearLayout.LayoutParams(0, dp(50), 1f));
+        View gap2 = new View(this);
+        bar.addView(gap2, new LinearLayout.LayoutParams(dp(10), 1));
+        View del = floatBtn("\uD83D\uDDD1\uFE0F", Theme.SURFACE_RAISED, Theme.TEXT_PRIMARY, v -> deleteTicket());
+        del.setContentDescription(T.t("\u05DE\u05D7\u05E7 \u05E7\u05E8\u05D9\u05D0\u05D4"));
+        bar.addView(del, new LinearLayout.LayoutParams(dp(56), dp(50)));
         return outer;
+    }
+
+    /** \uD83D\uDDD1\uFE0F Quick delete from the bottom bar: a new (unsaved) ticket is discarded, a saved one is deleted. */
+    private void deleteTicket() {
+        if (t.id == 0) {
+            boolean empty = (eDesc == null || eDesc.getText().toString().trim().isEmpty())
+                    && (eClient == null || eClient.getText().toString().trim().isEmpty())
+                    && (eNote == null || eNote.getText().toString().trim().isEmpty());
+            if (empty) { finish(); return; }
+            new AlertDialog.Builder(this)
+                    .setMessage(T.t("\u05DC\u05D1\u05D8\u05DC \u05D0\u05EA \u05D4\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D4\u05D7\u05D3\u05E9\u05D4? \u05DE\u05D4 \u05E9\u05D4\u05D5\u05E7\u05DC\u05D3 \u05DC\u05D0 \u05D9\u05D9\u05E9\u05DE\u05E8."))
+                    .setPositiveButton("\uD83D\uDDD1\uFE0F " + T.t("\u05D1\u05D8\u05DC \u05E7\u05E8\u05D9\u05D0\u05D4"), (d, w) -> finish())
+                    .setNegativeButton(T.t("\u05D4\u05DE\u05E9\u05DA \u05DC\u05E2\u05E8\u05D5\u05DA"), null)
+                    .show();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                    .setMessage(T.t("\u05DC\u05DE\u05D7\u05D5\u05E7 \u05D0\u05EA \u05E7\u05E8\u05D9\u05D0\u05D4 #") + t.id + "?")
+                    .setPositiveButton(T.t("\u05DE\u05D7\u05E7"), (d, w) -> Auth.confirm(this, T.t("\u05DE\u05D7\u05D9\u05E7\u05EA \u05E7\u05E8\u05D9\u05D0\u05D4 #") + t.id, () -> {
+                        Followups.cancel(this, t.id);
+                        Followups.removeEvent(this, t);
+                        db.delete(t.id);
+                        finish();
+                    }))
+                    .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null)
+                    .show();
     }
 
     /** \u2795 in the note bar: the note goes into the history now (a new ticket is saved first); the screen stays open. */
