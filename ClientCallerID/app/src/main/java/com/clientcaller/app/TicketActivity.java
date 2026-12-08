@@ -354,9 +354,7 @@ public class TicketActivity extends Activity {
         ExtraContacts.section(this, box, t.id > 0 ? "t" + t.id : null,
                 () -> { readForm(); return persist() ? "t" + t.id : null; },
                 () -> new String[]{T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 #") + t.id + (t.title.isEmpty() ? "" : " \u2013 " + t.title),
-                        T.t("\u05DC\u05D2\u05D1\u05D9 \u05E7\u05E8\u05D9\u05D0\u05D4 #") + t.id + (t.title.isEmpty() ? "" : " \u2013 " + t.title)
-                                + (t.clientName.isEmpty() ? "" : "\n" + T.t("\u05DC\u05E7\u05D5\u05D7: ") + t.clientName)
-                                + (t.description.isEmpty() ? "" : "\n" + t.description)});
+                        providerText()});   // the relevant details + AI summary, no internal log
         final int actFrom = box.getChildCount();
         LinearLayout askRow = row(box);
         rowButton(askRow, "\u2753 " + T.t("\u05E9\u05D0\u05DC\u05D4 \u05DC\u05E0\u05D5\u05EA\u05DF \u05E9\u05D9\u05E8\u05D5\u05EA / \u05D0\u05D9\u05E9 \u05E7\u05E9\u05E8 (\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4)"), v -> {
@@ -2121,7 +2119,7 @@ public class TicketActivity extends Activity {
         Intent i = new Intent(Intent.ACTION_SEND)
                 .setType("text/plain")
                 .putExtra(Intent.EXTRA_SUBJECT, T.t("\u05E7\u05E8\u05D9\u05D0\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA #") + t.id + " - " + t.title)
-                .putExtra(Intent.EXTRA_TEXT, db.summary(t));
+                .putExtra(Intent.EXTRA_TEXT, providerText());
         open(Intent.createChooser(i, T.t("\u05E9\u05D9\u05EA\u05D5\u05E3 \u05E7\u05E8\u05D9\u05D0\u05D4")));
     }
 
