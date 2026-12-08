@@ -123,7 +123,25 @@ public class DashActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (getIntent().getBooleanExtra("edit", false) && !editing) { getIntent().removeExtra("edit"); edit(); return; }
         if (!editing) draw();
+    }
+
+    /** Management: which screen opens first. */
+    static void chooseStart(final android.app.Activity a, final Runnable after) {
+        String cur = CallLogger.prefs(a).getString("start_screen", CallLogger.prefs(a).getBoolean("hub_home", true) ? "hub" : "main");
+        String[] names = new String[STARTS.length];
+        int sel = 0;
+        for (int i = 0; i < STARTS.length; i++) { names[i] = T.t(STARTS[i][1]); if (STARTS[i][0].equals(cur)) sel = i; }
+        new android.app.AlertDialog.Builder(a).setTitle("\uD83C\uDFE0 \u05DE\u05E1\u05DA \u05D4\u05E4\u05EA\u05D9\u05D7\u05D4")
+                .setSingleChoiceItems(names, sel, (d, w) -> { CallLogger.prefs(a).edit().putString("start_screen", STARTS[w][0]).apply(); d.dismiss(); if (after != null) after.run(); })
+                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
+    }
+
+    static String startName(android.content.Context c) {
+        String cur = CallLogger.prefs(c).getString("start_screen", CallLogger.prefs(c).getBoolean("hub_home", true) ? "hub" : "main");
+        for (String[] x : STARTS) if (x[0].equals(cur)) return T.t(x[1]);
+        return "";
     }
 
     private JSONArray load() {

@@ -443,6 +443,7 @@ public class QuickTicketActivity extends Activity {
         t.mac = mac;
         if (prov >= 0) t.provider = pnames.get(prov);
         final long id = TicketDb.get(this).save(t);
+        saveToCard();
         if (!email.isEmpty()) CallLogger.prefs(this).edit().putString("tmail_" + id, email).apply();
         TicketDb.get(this).addNote(id, "\uD83D\uDCDE " + T.t("\u05E0\u05E4\u05EA\u05D7\u05D4 \u05DE\u05E9\u05D9\u05D7\u05D4 \u2013 ") + T.t(tp[0]) + (missing.isEmpty() ? "" : "\n" + T.t("\u05D7\u05E1\u05E8: ") + String.join(", ", missing)));
         final boolean tech = "1".equals(tp[2]);
@@ -453,6 +454,46 @@ public class QuickTicketActivity extends Activity {
             status.setText("\u23F3 " + T.t("\u05DE\u05DB\u05D9\u05DF \u05D0\u05EA \u05D4\u05EA\u05D1\u05E0\u05D9\u05EA \u05D4\u05DE\u05EA\u05D0\u05D9\u05DE\u05D4\u2026"));
             TplSuggest.check(this, id, false, ok -> runOnUiThread(() -> openTicket(id)));
         } else openTicket(id);
+    }
+
+    /**
+     * Details of \uD83D\uDDC4\uFE0F Access columns typed here go into the client's card (the list from Access / Excel) \u2013 and from there
+     * to Access with the usual "export to Access". A caller who is not in the list is added as a new client.
+     */
+    private void saveToCard() {
+        try {
+            ClientStore cs = Data.get(this);
+            int r = phone.isEmpty() ? -1 : cs.find(phone);
+            if (r < 0 && !name.isEmpty()) for (int i = 0; i < cs.rows.size(); i++) if (cs.name(i).equalsIgnoreCase(name)) { r = i; break; }
+            java.util.Map<Integer, String> vals = new java.util.LinkedHashMap<>();
+            for (Map.Entry<String, EditText> f : fields.entrySet()) {
+                if (!f.getKey().startsWith("col:")) continue;
+                int col = cs.headers.indexOf(f.getKey().substring(4));
+                String v = f.getValue().getText().toString().trim();
+                if (col >= 0 && !v.isEmpty()) vals.put(col, v);
+            }
+            if (r >= 0) {
+                boolean changed = false;
+                for (Map.Entry<Integer, String> e : vals.entrySet()) {
+                    List<String> row = cs.rows.get(r);
+                    String old = e.getKey() < row.size() ? row.get(e.getKey()) : "";
+                    if (!e.getValue().equals(old)) { cs.setCell(r, e.getKey(), e.getValue()); changed = true; }
+                }
+                if (!changed) return;
+                Data.recordEdit(this, Data.identity(cs, r));
+            } else {
+                if (name.isEmpty() || cs.headers.isEmpty()) return;
+                List<String> nv = new ArrayList<>();
+                for (int i = 0; i < cs.headers.size(); i++) nv.add("");
+                nv.set(cs.nameCol, name);
+                if (!phone.isEmpty() && !cs.phoneCols.isEmpty()) nv.set(cs.phoneCols.get(0), phone);
+                for (Map.Entry<Integer, String> e : vals.entrySet()) nv.set(e.getKey(), e.getValue());
+                int nr = cs.setRow(-1, nv);
+                Data.recordEdit(this, Data.identity(cs, nr));
+            }
+            Data.saveEdits(this);
+            Toast.makeText(this, "\uD83D\uDDC4\uFE0F " + (r >= 0 ? T.t("\u05DB\u05E8\u05D8\u05D9\u05E1 \u05D4\u05DC\u05E7\u05D5\u05D7 \u05E2\u05D5\u05D3\u05DB\u05DF") : T.t("\u05E0\u05D5\u05E1\u05E3 \u05DC\u05E7\u05D5\u05D7 \u05D7\u05D3\u05E9 \u05DC\u05E8\u05E9\u05D9\u05DE\u05D4")) + T.t(" \u2013 \u05D9\u05E2\u05D1\u05D5\u05E8 \u05DC-Access \u05D1\u05D9\u05D9\u05E6\u05D5\u05D0"), Toast.LENGTH_LONG).show();
+        } catch (Exception ignored) { }
     }
 
     private void openTicket(long id) {
