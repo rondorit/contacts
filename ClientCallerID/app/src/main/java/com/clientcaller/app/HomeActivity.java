@@ -161,7 +161,7 @@ public class HomeActivity extends DayActivity {
             if (nm != null) startActivity(new Intent(this, MeetingsActivity.class).putExtra("show", nm.optString("id")));
             else startActivity(new Intent(this, MeetingsActivity.class));
         });
-        nb.setTextSize(13);
+        if (android.os.Build.VERSION.SDK_INT < 26) nb.setTextSize(13);
         // the same grid as the rows above: [next] [\u2795] [\uD83C\uDFA4] [today] \u2013 the microphones line up
         row(T.t("\u05E4\u05D2\u05D9\u05E9\u05D5\u05EA"), nb, big("\u2795 " + T.t("\u05D7\u05D3\u05E9\u05D4"), -1, v -> startActivity(new Intent(this, MeetingsActivity.class).putExtra("pre", "{}"))),
                 mic(T.t("\u05E4\u05D2\u05D9\u05E9\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05D1\u05E7\u05D5\u05DC"), v -> startActivity(new Intent(this, MeetingsActivity.class).putExtra("voice", true))),
@@ -174,6 +174,7 @@ public class HomeActivity extends DayActivity {
         rows.addView(l);
         LinearLayout r = new LinearLayout(this);
         r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setBaselineAligned(false);   // a tile whose text wraps must not drop below the others
         for (int i = 0; i < bs.length; i++) {
             boolean narrow = "mic".equals(bs[i].getTag());
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(58), narrow ? 0.6f : bs.length == 2 && i == 0 ? 2f : 1f);
@@ -186,6 +187,7 @@ public class HomeActivity extends DayActivity {
     /** \uD83C\uDFA4 A narrow microphone button: a new ticket / task by voice. */
     private TextView mic(String what, View.OnClickListener l) {
         TextView b = big("\uD83C\uDFA4", -1, l);
+        if (android.os.Build.VERSION.SDK_INT >= 26) b.setAutoSizeTextTypeWithDefaults(TextView.AUTO_SIZE_TEXT_TYPE_NONE);
         b.setTextSize(24);
         b.setTag("mic");
         b.setContentDescription(what);
@@ -201,6 +203,9 @@ public class HomeActivity extends DayActivity {
         TextView b = Ui.text(this, text + (n >= 0 ? "  " + n : ""), 17, Theme.TEXT_PRIMARY, true);
         b.setGravity(Gravity.CENTER);
         b.setMaxLines(2);
+        // shrinks to fit the tile (narrow tiles: "\u05E4\u05EA\u05D5\u05D7\u05D5\u05EA 7", "\u05D0\u05D9\u05DF \u05E2\u05D5\u05D3 \u05E4\u05D2\u05D9\u05E9\u05D5\u05EA \u05D4\u05D9\u05D5\u05DD") instead of cutting the text
+        if (android.os.Build.VERSION.SDK_INT >= 26)
+            b.setAutoSizeTextTypeUniformWithConfiguration(10, 17, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
         b.setEllipsize(android.text.TextUtils.TruncateAt.END);
         b.setPadding(dp(6), 0, dp(6), 0);
         android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
