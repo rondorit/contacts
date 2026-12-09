@@ -119,10 +119,37 @@ function list() {
     <div class="row"><button class="btn main" id="snap">📷 צלם / בחר סקיצה</button><button class="btn" id="blank">⬜ תוכנית ריקה</button></div>
     <label class="muted" style="display:block;margin-top:10px">הערה ל-AI (לא חובה): <input type="text" id="note" style="width:100%" placeholder="לדוגמה: קומה א', רוחב המבנה 20 מ', הארון בחדר שרתים"></label></div>
     <div class="list" id="pl">${plans.length ? "" : '<div class="muted center">עוד אין תוכניות</div>'}</div>`;
-  $("pl").insertAdjacentHTML("beforeend", plans.map(p => `<div class="it" data-p="${esc(p.id)}"><div><b>${esc(p.name || "תוכנית")}</b><div class="muted" style="font-size:13px">${esc(p.client || "")} · ${new Date(p.updated || 0).toLocaleDateString("he-IL")} · ${pointsOf(p)} נקודות</div></div><span>›</span></div>`).join(""));
+  $("pl").insertAdjacentHTML("beforeend", plans.map(p => `<div class="it" data-p="${esc(p.id)}"><div><b>${esc(p.name || "תוכנית")}</b><div class="muted" style="font-size:13px">${esc(p.client || "")} · ${new Date(p.updated || 0).toLocaleDateString("he-IL")} · ${pointsOf(p)} נקודות</div></div><span class="row" style="flex-wrap:nowrap"><button class="btn small" data-del="${esc(p.id)}" style="color:var(--red)" title="מחק תוכנית">🗑</button><span>›</span></span></div>`).join(""));
   document.querySelectorAll("[data-p]").forEach(e => e.onclick = () => { P = JSON.parse(JSON.stringify(plans.find(x => x.id === e.dataset.p))); editor(); });
+  document.querySelectorAll("[data-del]").forEach(e => e.onclick = ev => { ev.stopPropagation(); delPlan(plans.find(x => x.id === e.dataset.del)); });
   $("snap").onclick = () => $("pick").click();
   $("blank").onclick = () => { P = blank(); P.walls = [[100, 100, 900, 100], [900, 100, 900, 600], [900, 600, 100, 600], [100, 600, 100, 100]]; P.H = 700; dirty = true; editor(); };
+}
+/** Deletes a whole plan (for the whole team), after asking. */
+async function delPlan(p) {
+  if (!p || !confirm(`למחוק את כל התוכנית "${p.name || "תוכנית"}"?\nהיא תימחק לכל הצוות.`)) return;
+  try { await setDoc(doc(db, "orgs", ORG, "plans", p.id), { id: p.id, deleted: true, updated: Date.now(), by: p.by || me.uid }); toast("🗑 התוכנית נמחקה"); }
+  catch (e) { toast("המחיקה נכשלה: " + e.code); return; }
+  dirty = false; $("sheet").style.display = "none"; list();
+}
+/** 🗑 in the editor: clear the drawing, remove the sketch picture, or delete the whole plan. */
+function sheetClear() {
+  const s = $("sheet"); sel = null; draw();
+  s.innerHTML = `<div class="row"><b style="flex:1">מחיקה</b><button class="btn small" id="cx">✕</button></div>
+    <div class="row" style="margin-top:8px">
+      <button class="btn" id="c1">🧹 נקה את כל השרטוט</button>
+      ${P.sketch ? '<button class="btn" id="c2">🖼️ מחק את תמונת הסקיצה</button>' : ""}
+      <button class="btn" id="c3" style="color:var(--red)">🗑 מחק את כל התוכנית</button></div>
+    ${hint("🧹 מוחק קירות, חדרים, נקודות, קווים ומידות ומשאיר תוכנית ריקה עם אותו שם ולקוח · ↶ מחזיר · השינוי נשמר רק ב-💾 שמור")}`;
+  s.style.display = "block";
+  $("cx").onclick = closeSheet;
+  $("c1").onclick = () => {
+    if (!confirm("לנקות את כל השרטוט?")) return;
+    remember(); Object.assign(P, { walls: [], rooms: [], items: [], dims: [], lines: [], notes: [] });
+    dirty = true; closeSheet(); toast("🧹 השרטוט נוקה · ↶ לביטול");
+  };
+  if ($("c2")) $("c2").onclick = () => { if (!confirm("למחוק את תמונת הסקיצה מהרקע?")) return; delete P.sketch; undoStack.length = 0; dirty = true; editor(); toast("🖼️ התמונה נמחקה"); };
+  $("c3").onclick = () => delPlan(P);
 }
 const pointsOf = p => (p.items || []).filter(i => ENDS.includes(i.type)).reduce((a, i) => a + (+i.count || 1), 0);
 function blank() { return { id: uid("pl"), name: "תוכנית תקשורת", client: "", by: me.uid, created: Date.now(), updated: Date.now(), H: 700, widthM: 20, walls: [], rooms: [], items: [], dims: [], notes: [], prices: {}, qty: {} }; }
@@ -241,7 +268,7 @@ function editor() {
   <div class="bar"><button class="btn" id="back">→ רשימה</button>
     <input type="text" id="pn" value="${esc(P.name)}" style="flex:1;min-width:150px" placeholder="שם התוכנית">
     <input type="text" id="pc" value="${esc(P.client || "")}" style="width:160px" placeholder="לקוח">
-    <button class="btn main" id="save">💾 שמור</button></div>
+    <button class="btn main" id="save">💾 שמור</button><button class="btn" id="clr" style="color:var(--red)" title="מחיקה">🗑</button></div>
   <div class="tools" id="tools"></div>
   <div class="grid">
     <div class="card cvbox" id="cvbox" style="padding:8px"><svg id="cv" preserveAspectRatio="none"></svg>
@@ -267,11 +294,12 @@ function editor() {
   $("pc").oninput = e => { P.client = e.target.value; dirty = true; };
   $("pw").oninput = e => { P.widthM = +e.target.value || null; dirty = true; draw(); };
   $("save").onclick = save;
+  $("clr").onclick = sheetClear;
   $("pdf").onclick = pdf;
   $("dxf").onclick = dxf;
   $("proj").onclick = project;
   $("wa").onclick = () => window.open("https://wa.me/?text=" + encodeURIComponent(bomText()), "_blank");
-  $("del").onclick = async () => { if (!confirm("למחוק את התוכנית?")) return; await setDoc(doc(db, "orgs", ORG, "plans", P.id), { id: P.id, deleted: true, updated: Date.now(), by: P.by || me.uid }).catch(() => {}); dirty = false; list(); };
+  $("del").onclick = () => delPlan(P);
   wire();
   draw();
 }
