@@ -349,23 +349,42 @@ function bom(p) {
   const sumOf = f => p.items.filter(f).reduce((a, i) => a + (+i.count || 1), 0);
   const runs = sumOf(isEnd), poe = sumOf(i => T[i.type] && T[i.type].poe);
   const fm = freeM(p), meters = Math.ceil(r.reduce((a, x) => a + x.total, 0) + fm * 1.1), ductM = Math.ceil((r.reduce((a, x) => a + x.m, 0) + fm) * 0.8);
-  const panels = Math.ceil(runs / 24), swPorts = runs;
-  const swSize = swPorts <= 8 ? 8 : swPorts <= 16 ? 16 : swPorts <= 24 ? 24 : 48, swN = Math.max(1, Math.ceil(swPorts / swSize));
-  const swPrice = { 8: 350, 16: 700, 24: 1200, 48: 2500 }[swSize] * (poe ? 1.6 : 1);
-  const U = panels * 2 + swN + 2, rackU = U <= 9 ? 9 : U <= 12 ? 12 : U <= 15 ? 15 : U <= 22 ? 22 : 42;
-  const rackPrice = { 9: 900, 12: 1100, 15: 1400, 22: 2200, 42: 4500 }[rackU];
+  // Cabinets, switches and panels: what is drawn on the plan counts, per cabinet, and is completed to fit the points
+  // connected to it. Each switch / panel belongs to the nearest cabinet; an edge switch is a device of its own.
+  const cabs = p.items.filter(i => i.type === "cabinet"), near = f => f.type === "cabinet" ? f : cabs.slice().sort((a, b) => Math.hypot(a.x - f.x, a.y - f.y) - Math.hypot(b.x - f.x, b.y - f.y))[0] || null;
+  const G = new Map(), grp = c => { if (!G.has(c)) G.set(c, { runs: 0, poe: 0, sw: 0, pp: 0 }); return G.get(c); };
+  cabs.forEach(c => grp(c));
+  p.items.filter(i => i.type === "switch").forEach(f => grp(near(f)).sw++);
+  p.items.filter(i => i.type === "panel").forEach(f => grp(near(f)).pp++);
+  p.items.filter(isEnd).forEach(i => {
+    const f = srcOf(p, i); if (!f || f.type === "extsw") return;
+    const g = grp(near(f)), n = +i.count || 1; g.runs += n; if (T[i.type] && T[i.type].poe) g.poe += n;
+  });
+  const SWP = { 8: 350, 16: 700, 24: 1200, 48: 2500 }, RKP = { 9: 900, 12: 1100, 15: 1400, 22: 2200, 42: 4500 };
+  const size = n => n <= 8 ? 8 : n <= 16 ? 16 : n <= 24 ? 24 : 48;
+  const swL = {}, rkL = {}; let panels = 0, racks = 0, swN = 0;
+  G.forEach((g, c) => {
+    if (!g.runs && !g.sw && !g.pp && !c) return;
+    const n = Math.max(g.sw, g.runs ? Math.ceil(g.runs / 48) : 0), sz = n ? size(Math.ceil(g.runs / n) || 1) : 0, pp = Math.max(g.pp, Math.ceil(g.runs / 24));
+    if (n) { const k = sz + (g.poe ? "p" : ""); (swL[k] = swL[k] || { n: 0, sz, poe: g.poe > 0 }).n += n; swN += n; }
+    panels += pp;
+    if (c || g.runs) { const U = pp * 2 + n + 2, rk = U <= 9 ? 9 : U <= 12 ? 12 : U <= 15 ? 15 : U <= 22 ? 22 : 42; rkL[rk] = (rkL[rk] || 0) + 1; racks++; }
+  });
+  const swLines = Object.values(swL).sort((a, b) => a.sz - b.sz).map((x, j) => [j ? "sw" + (j + 1) : "sw", x.n, `${x.sz} פורט${x.poe ? " PoE" : ""}`, SWP[x.sz] * (x.poe ? 1.6 : 1)]);
+  const rkLines = Object.keys(rkL).sort((a, b) => a - b).map((u, j) => [j ? "rack" + (j + 1) : "rack", rkL[u], `${u}U`, RKP[u], DEF.rack[0]]);
+  swLines.forEach(x => x.push(DEF.sw[0]));
   const faces = p.items.filter(i => T[i.type] && T[i.type].wall).reduce((a, i) => a + Math.ceil((+i.count || 1) / 2), 0);
   const L = [
     ["cable", Math.ceil(meters / 305), `${meters} מ' כבל`], ["jack", runs], ["face", faces], ["duct", ductM],
     ["panel", panels], ["mgr", panels], ["cord", runs * 2, "בארון ובעמדה"],
-    ["sw", swN, `${swSize} פורט${poe ? " PoE" : ""}`, swPrice], ["rack", runs ? 1 : 0, `${rackU}U`, rackPrice],
+    ...swLines, ...rkLines,
     ["apd", cnt("ap")], ["camd", cnt("camera")], ["accd", cnt("access")],
     ...Object.keys(T).filter(k => T[k].dev).map(k => ["dev_" + k, cnt(k), "", T[k].dev[1], T[k].dev[0]]),
     ...Object.values(p.items.filter(i => i.type === "custom").reduce((a, i) => {   // custom parts, by name and price
       const nm = (i.name || "רכיב").trim(), key = "cu_" + nm.replace(/[^\p{L}\p{N}]+/gu, "_") + "_" + (+i.price || 0);
       (a[key] = a[key] || [key, 0, "", +i.price || 0, nm])[1] += (+i.count || 1); return a;
     }, {})),
-    ["lpt", runs], ["lrack", runs ? 1 : 0], ["ltest", runs]
+    ["lpt", runs], ["lrack", racks, racks > 1 ? `${racks} ארונות` : ""], ["ltest", runs]
   ];
   const lines = L.filter(x => x[1] > 0 || (p.qty || {})[x[0]] > 0).map(([k, q, note, price, nm]) => {
     const qty = (p.qty || {})[k] != null && (p.qty || {})[k] !== "" ? +p.qty[k] : q;
@@ -373,7 +392,7 @@ function bom(p) {
     return { k, name: nm || DEF[k][0], unit: nm ? "יח'" : DEF[k][1], note: note || "", qty, price: pr, sum: qty * pr };
   });
   const net = lines.reduce((a, x) => a + x.sum, 0);
-  return { lines, net, vat: net * 0.18, total: net * 1.18, runs, meters, poe, swSize, swN, rackU };
+  return { lines, net, vat: net * 0.18, total: net * 1.18, runs, meters, poe, swN, racks };
 }
 
 // ---------------------------------------------------------------- the editor
