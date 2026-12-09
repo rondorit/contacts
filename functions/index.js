@@ -875,7 +875,7 @@ async function aiSketch(ref, d, key) {
 ${d.text ? `His extra note: "${String(d.text).slice(0, 800)}"\n` : ""}Draw the floor he describes as a clean plan, like a draftsman turning a phone call into a sketch:
 1. The outline and inner walls as straight horizontal / vertical segments, with the rooms in a sensible layout that matches what he said (sizes, order, "next to", "at the end of the corridor", "on the left"). Use the sizes he gives to keep the proportions; where he gives none, assume ordinary sizes (an office room ~3x4 m, a corridor ~1.5 m wide). Coordinates are in a grid where the drawing maps to x 0..1000 and y 0..H (H keeps the proportions), y grows downward; leave a margin of ~40.
 2. Rooms: their names as he said them and a rectangle polygon for each.
-3. Every point / equipment he asks for, placed inside its room near a wall (not in the middle): data / network points, phone points, WiFi access points, cameras, access control / intercom, the communications cabinet, a switch, a patch panel, TV points, and anything else from the type list (router, firewall, NVR, server, NAS, UPS, PDU, fiber ODF, PoE injector, media converter, a small edge switch, IP intercom, IP speaker, time clock, alarm panel, printer, display). "3 points in the manager's room" = one item with count 3. Put the cabinet where he says; if he says nothing about it, do not invent one, add a note.
+3. Every point / equipment he asks for, placed inside its room near a wall (not in the middle): data / network points, phone points, WiFi access points, cameras, access control / intercom, the communications cabinet, a switch, a patch panel, TV points, and anything else from the type list (router, firewall, NVR, server, NAS, UPS, PDU, fiber ODF, PoE injector, optical / media converter, SFP module, fiber patch cords, fiber splices, a fiber wall box, a small edge switch, WiFi controller, cabinet accessories (brush panel, blank panel, shelf, cable manager, vertical cable manager, fan unit, grounding bar, screws kit), IP intercom, IP speaker, time clock, alarm panel, printer, display). "3 points in the manager's room" = one item with count 3. Put the cabinet where he says; if he says nothing about it, do not invent one, add a note.
 4. Dimensions: one dim line for each size he gave (e.g. the building width), in meters.
 5. widthM / heightM of the whole drawing in meters when known from his sizes, else null.
 6. notes: every assumption you made (sizes you guessed, a layout he left open) so he can check it.` }]);
@@ -897,7 +897,7 @@ Return only JSON in <json></json>:
 {"title":"","H":700,"widthM":null,"heightM":null,
  "walls":[[x1,y1,x2,y2]],
  "rooms":[{"name":"","poly":[[x,y]]}],
- "items":[{"type":"data|phone|ap|camera|access|tv|intercom|speaker|clock|alarm|printer|display|cabinet|switch|panel|router|firewall|nvr|server|nas|ups|pdu|odf|poeinj|mc|extsw|other","x":0,"y":0,"count":1,"room":"","label":""}],
+ "items":[{"type":"data|phone|ap|camera|access|tv|intercom|speaker|clock|alarm|printer|display|cabinet|switch|panel|router|firewall|nvr|server|nas|wlc|ups|pdu|brush|blank|shelf|cabmgr|vmgr|fan|earth|screws|odf|sfp|fpatch|fsplice|fbox|poeinj|mc|extsw|other","x":0,"y":0,"count":1,"room":"","label":""}],
  "dims":[{"x1":0,"y1":0,"x2":0,"y2":0,"m":0,"text":""}],
  "notes":["anything unclear the installer should check"]}
 All numbers plain. Texts in ${LANGS[d.lang] || LANGS.he}.`;
@@ -908,7 +908,7 @@ const SKETCH_JSON = `Return only JSON in <json></json>:
 {"title":"","H":700,"widthM":null,"heightM":null,
  "walls":[[x1,y1,x2,y2]],
  "rooms":[{"name":"","poly":[[x,y]]}],
- "items":[{"type":"data|phone|ap|camera|access|tv|intercom|speaker|clock|alarm|printer|display|cabinet|switch|panel|router|firewall|nvr|server|nas|ups|pdu|odf|poeinj|mc|extsw|other","x":0,"y":0,"count":1,"room":"","label":""}],
+ "items":[{"type":"data|phone|ap|camera|access|tv|intercom|speaker|clock|alarm|printer|display|cabinet|switch|panel|router|firewall|nvr|server|nas|wlc|ups|pdu|brush|blank|shelf|cabmgr|vmgr|fan|earth|screws|odf|sfp|fpatch|fsplice|fbox|poeinj|mc|extsw|other","x":0,"y":0,"count":1,"room":"","label":""}],
  "dims":[{"x1":0,"y1":0,"x2":0,"y2":0,"m":0,"text":""}],
  "notes":["anything unclear the installer should check"]}
 All numbers plain.`;
@@ -928,7 +928,7 @@ async function aiSketchFrom(ref, d, key, content) {
   if (!o) return ref.update({ status: "error", error: "unreadable", doneAt: Date.now(), ...cost });
   const n = (v, a, b) => { const x = Number(v); return isFinite(x) ? Math.max(a, Math.min(b, x)) : a; };
   const H = n(o.H || 700, 100, 3000);
-  const TYPES = ["data", "phone", "ap", "camera", "access", "tv", "intercom", "speaker", "clock", "alarm", "printer", "display", "cabinet", "switch", "panel", "router", "firewall", "nvr", "server", "nas", "ups", "pdu", "odf", "poeinj", "mc", "extsw", "other"];
+  const TYPES = ["data", "phone", "ap", "camera", "access", "tv", "intercom", "speaker", "clock", "alarm", "printer", "display", "cabinet", "switch", "panel", "router", "firewall", "nvr", "server", "nas", "wlc", "ups", "pdu", "brush", "blank", "shelf", "cabmgr", "vmgr", "fan", "earth", "screws", "odf", "sfp", "fpatch", "fsplice", "fbox", "poeinj", "mc", "extsw", "other"];
   const plan = {
     title: String(o.title || "").slice(0, 120), H,
     widthM: Number(o.widthM) > 0 ? Number(o.widthM) : null, heightM: Number(o.heightM) > 0 ? Number(o.heightM) : null,

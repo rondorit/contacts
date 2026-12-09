@@ -91,16 +91,29 @@ const T = {
   cabinet:  { n: "ארון תקשורת", s: "R", c: "#24292F", rack: true, ic: "🗄️" },
   switch:   { n: "סוויץ'", s: "SW", c: "#24292F", rack: true, ic: "🔀" },
   panel:    { n: "פאץ' פאנל", s: "PP", c: "#24292F", rack: true, ic: "🧩" },
-  router:   { n: "נתב", s: "RT", c: "#0E4429", rack: true, dev: ["נתב", 800], ic: "🌐" },
-  firewall: { n: "חומת אש", s: "FW", c: "#82071E", rack: true, dev: ["חומת אש (Firewall)", 2500], ic: "🛡️" },
-  nvr:      { n: "מקליט NVR", s: "NV", c: "#6E2B00", rack: true, dev: ["מקליט NVR למצלמות", 1500], ic: "📼" },
-  server:   { n: "שרת", s: "SV", c: "#1F2328", rack: true, dev: ["שרת", 6000], ic: "🗃️" },
-  nas:      { n: "אחסון NAS", s: "NS", c: "#33383F", rack: true, dev: ["אחסון רשת NAS", 2500], ic: "💽" },
-  ups:      { n: "UPS", s: "UP", c: "#4D2D00", rack: true, dev: ["אל-פסק UPS", 1200], ic: "🔋" },
-  pdu:      { n: "מפצל חשמל לארון", s: "PD", c: "#57606A", rack: true, dev: ["מפצל חשמל לארון (PDU)", 250], ic: "🔌" },
-  odf:      { n: "מגש סיבים ODF", s: "OF", c: "#7D4E00", rack: true, dev: ["מגש סיבים (ODF) + חיבורים", 400], ic: "🧵" },
+  router:   { n: "נתב", s: "RT", c: "#0E4429", rack: true, acc: true, u: 1, dev: ["נתב", 800], ic: "🌐" },
+  firewall: { n: "חומת אש", s: "FW", c: "#82071E", rack: true, acc: true, u: 1, dev: ["חומת אש (Firewall)", 2500], ic: "🛡️" },
+  nvr:      { n: "מקליט NVR", s: "NV", c: "#6E2B00", rack: true, acc: true, u: 2, dev: ["מקליט NVR למצלמות", 1500], ic: "📼" },
+  server:   { n: "שרת", s: "SV", c: "#1F2328", rack: true, acc: true, u: 2, dev: ["שרת", 6000], ic: "🗃️" },
+  nas:      { n: "אחסון NAS", s: "NS", c: "#33383F", rack: true, acc: true, u: 2, dev: ["אחסון רשת NAS", 2500], ic: "💽" },
+  wlc:      { n: "בקר WiFi", s: "WC", c: "#1A7F37", rack: true, acc: true, u: 1, dev: ["בקר רשת אלחוטית (Controller)", 1500], ic: "📡" },
+  ups:      { n: "UPS", s: "UP", c: "#4D2D00", rack: true, acc: true, u: 2, dev: ["אל-פסק UPS", 1200], ic: "🔋" },
+  pdu:      { n: "מפצל חשמל לארון", s: "PD", c: "#57606A", rack: true, acc: true, u: 1, dev: ["מפצל חשמל לארון (PDU)", 250], ic: "🔌" },
+  brush:    { n: "פאנל מברשת", s: "BR", c: "#57606A", rack: true, acc: true, u: 1, dev: ["פאנל מברשת 1U", 60], ic: "🪮", q: "מברשת brush" },
+  blank:    { n: "פאנל עיוור", s: "BL", c: "#57606A", rack: true, acc: true, u: 1, dev: ["פאנל עיוור 1U", 25], ic: "⬛", q: "כיסוי עיוור blank" },
+  shelf:    { n: "מדף לארון", s: "SH", c: "#57606A", rack: true, acc: true, u: 1, dev: ["מדף לארון תקשורת", 90], ic: "🗂️", q: "מדף shelf" },
+  cabmgr:   { n: "מנהל כבלים 1U", s: "CM", c: "#57606A", rack: true, acc: true, u: 1, dev: ["מנהל כבלים 1U (נוסף)", 80], ic: "〰️", q: "מנהל כבלים" },
+  vmgr:     { n: "מנהל כבלים אנכי", s: "VM", c: "#57606A", rack: true, acc: true, dev: ["מנהל כבלים אנכי", 150], ic: "↕️", q: "מנהל כבלים אנכי" },
+  fan:      { n: "יחידת אוורור", s: "FN", c: "#57606A", rack: true, acc: true, u: 1, dev: ["יחידת אוורור / מאווררים לארון", 250], ic: "🌀", q: "מאוורר אוורור" },
+  earth:    { n: "פס הארקה", s: "EA", c: "#57606A", rack: true, acc: true, dev: ["פס הארקה לארון", 80], ic: "⏚", q: "הארקה" },
+  screws:   { n: "ערכת ברגים ואומים", s: "SC", c: "#57606A", rack: true, acc: true, dev: ["ערכת ברגים ואומים לארון", 40], ic: "🔩", q: "ברגים אומים" },
+  odf:      { n: "מגש סיבים ODF", s: "OF", c: "#7D4E00", rack: true, acc: true, u: 1, dev: ["מגש סיבים (ODF) + חיבורים", 400], ic: "🧵", q: "סיב אופטי" },
+  mc:       { n: "ממיר אופטי (מדיה)", s: "MC", c: "#7D4E00", rack: true, acc: true, dev: ["ממיר אופטי סיב-נחושת (מדיה)", 250], ic: "🔁", q: "ממיר אופטי מדיה סיב" },
+  sfp:      { n: "מודול SFP", s: "SF", c: "#7D4E00", rack: true, acc: true, dev: ["מודול SFP אופטי", 120], ic: "💡", q: "sfp סיב אופטי" },
+  fpatch:   { n: "מגשר סיב אופטי", s: "FP", c: "#7D4E00", rack: true, acc: true, dev: ["מגשר סיב אופטי", 35], ic: "🧶", q: "פאץ' סיב אופטי מגשר" },
+  fsplice:  { n: "ריתוך סיב + פיגטייל", s: "FS", c: "#7D4E00", rack: true, acc: true, dev: ["ריתוך סיב + פיגטייל (לגיד)", 45], ic: "🔥", q: "ריתוך פיגטייל סיב" },
+  fbox:     { n: "קופסת סיום סיב", s: "FB", c: "#7D4E00", dev: ["קופסת סיום סיב (קיר)", 120], ic: "📦", q: "סיב אופטי קיר" },
   poeinj:   { n: "מזרק PoE", s: "PI", c: "#1A7F37", dev: ["מזרק PoE", 150], ic: "⚡" },
-  mc:       { n: "ממיר מדיה", s: "MC", c: "#7D4E00", dev: ["ממיר מדיה סיב-נחושת", 250], ic: "🔁" },
   extsw:    { n: "סוויץ' קצה", s: "S", c: "#2F363D", dev: ["סוויץ' קצה קטן", 250], ic: "🔀" },
   custom:   { n: "רכיב אחר (שם ומחיר)", s: "+", c: "#6E7781", ic: "➕" }
 };
@@ -108,7 +121,11 @@ const T = {
 const isEnd = i => !!(T[i.type] && T[i.type].end) || (i.type === "custom" && !!i.end);
 const ENDS = Object.keys(T).filter(k => T[k].end);
 /** The list "➕ רכיב" opens, by group. */
-const CATS = [["נקודות קצה – כבל מהארון", ENDS], ["בארון התקשורת", Object.keys(T).filter(k => T[k].rack)], ["ציוד נוסף", ["poeinj", "mc", "extsw", "custom"]]];
+const CATS = [["נקודות קצה – כבל מהארון", ENDS], ["ארון וציוד פעיל", ["cabinet", "switch", "panel", "router", "firewall", "nvr", "server", "nas", "wlc"]],
+  ["אביזרי ארון", ["brush", "blank", "shelf", "cabmgr", "vmgr", "fan", "pdu", "earth", "screws"]], ["סיבים ואופטיקה", ["odf", "mc", "sfp", "fpatch", "fsplice", "fbox"]],
+  ["חשמל ו-PoE", ["ups", "poeinj"]], ["ציוד נוסף", ["extsw", "custom"]]];
+/** A part put into a cabinet (not drawn on its own; listed in the cabinet). */
+const inside = (p, i) => !!i.in && p.items.some(c => c.id === i.in && c.type === "cabinet");
 
 // ---------------------------------------------------------------- sign-in, organisation
 onAuthStateChanged(auth, async user => {
@@ -352,10 +369,13 @@ function bom(p) {
   // Cabinets, switches and panels: what is drawn on the plan counts, per cabinet, and is completed to fit the points
   // connected to it. Each switch / panel belongs to the nearest cabinet; an edge switch is a device of its own.
   const cabs = p.items.filter(i => i.type === "cabinet"), near = f => f.type === "cabinet" ? f : cabs.slice().sort((a, b) => Math.hypot(a.x - f.x, a.y - f.y) - Math.hypot(b.x - f.x, b.y - f.y))[0] || null;
-  const G = new Map(), grp = c => { if (!G.has(c)) G.set(c, { runs: 0, poe: 0, sw: 0, pp: 0 }); return G.get(c); };
+  const G = new Map(), grp = c => { if (!G.has(c)) G.set(c, { runs: 0, poe: 0, sw: 0, pp: 0, u: 0 }); return G.get(c); };
   cabs.forEach(c => grp(c));
   p.items.filter(i => i.type === "switch").forEach(f => grp(near(f)).sw++);
   p.items.filter(i => i.type === "panel").forEach(f => grp(near(f)).pp++);
+  if (cabs.length) p.items.filter(i => T[i.type] && T[i.type].u).forEach(i => {   // rack units of what is in / by each cabinet
+    grp(inside(p, i) ? cabs.find(c => c.id === i.in) : near(i)).u += T[i.type].u * (+i.count || 1);
+  });
   p.items.filter(isEnd).forEach(i => {
     const f = srcOf(p, i); if (!f || f.type === "extsw") return;
     const g = grp(near(f)), n = +i.count || 1; g.runs += n; if (T[i.type] && T[i.type].poe) g.poe += n;
@@ -364,11 +384,11 @@ function bom(p) {
   const size = n => n <= 8 ? 8 : n <= 16 ? 16 : n <= 24 ? 24 : 48;
   const swL = {}, rkL = {}; let panels = 0, racks = 0, swN = 0;
   G.forEach((g, c) => {
-    if (!g.runs && !g.sw && !g.pp && !c) return;
+    if (!g.runs && !g.sw && !g.pp && !g.u && !c) return;
     const n = Math.max(g.sw, g.runs ? Math.ceil(g.runs / 48) : 0), sz = n ? size(Math.ceil(g.runs / n) || 1) : 0, pp = Math.max(g.pp, Math.ceil(g.runs / 24));
     if (n) { const k = sz + (g.poe ? "p" : ""); (swL[k] = swL[k] || { n: 0, sz, poe: g.poe > 0 }).n += n; swN += n; }
     panels += pp;
-    if (c || g.runs) { const U = pp * 2 + n + 2, rk = U <= 9 ? 9 : U <= 12 ? 12 : U <= 15 ? 15 : U <= 22 ? 22 : 42; rkL[rk] = (rkL[rk] || 0) + 1; racks++; }
+    if (c || g.runs) { const U = pp * 2 + n + 2 + g.u, rk = U <= 9 ? 9 : U <= 12 ? 12 : U <= 15 ? 15 : U <= 22 ? 22 : 42; rkL[rk] = (rkL[rk] || 0) + 1; racks++; }
   });
   const swLines = Object.values(swL).sort((a, b) => a.sz - b.sz).map((x, j) => [j ? "sw" + (j + 1) : "sw", x.n, `${x.sz} פורט${x.poe ? " PoE" : ""}`, SWP[x.sz] * (x.poe ? 1.6 : 1)]);
   const rkLines = Object.keys(rkL).sort((a, b) => a - b).map((u, j) => [j ? "rack" + (j + 1) : "rack", rkL[u], `${u}U`, RKP[u], DEF.rack[0]]);
@@ -426,7 +446,7 @@ function editor() {
     + `<button class="btn small ${showSketch ? "on" : ""}" id="tsk">🖼️ סקיצה</button><button class="btn small ${showRoutes ? "on" : ""}" id="trt">〰️ תוואי</button>`;
   document.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { tool = b.dataset.t; wallStart = null; draft = null; editor(); });
   $("tsk").onclick = () => { showSketch = !showSketch; editor(); };
-  $("tcat").onclick = sheetCatalog;
+  $("tcat").onclick = () => sheetCatalog();
   $("trt").onclick = () => { showRoutes = !showRoutes; editor(); };
   $("back").onclick = async () => { if (dirty) await save(); list(); };
   $("pn").oninput = e => { P.name = e.target.value; dirty = true; };
@@ -532,7 +552,10 @@ function draw() {
   let n = 0;
   P.items.forEach((it, ii) => {
     const t = T[it.type] || T.other, on = sel && sel.item === ii;
+    if (inside(P, it)) return;
     if (t.rack) {
+      const nIn = it.type === "cabinet" ? P.items.filter(x => x.in === it.id).reduce((a, x) => a + (+x.count || 1), 0) : 0;
+      if (nIn) h += `<circle cx="${it.x + 20}" cy="${it.y - 20}" r="11" fill="#fff" stroke="#24292F" stroke-width="2" data-i="${ii}"/><text x="${it.x + 20}" y="${it.y - 16}" font-size="12" fill="#24292F" text-anchor="middle" font-weight="700" data-i="${ii}">${nIn}</text>`;
       h += `<rect x="${it.x - 20}" y="${it.y - 20}" width="40" height="40" rx="4" fill="${t.c}" stroke="${on ? "#CF222E" : "#fff"}" stroke-width="${on ? 4 : 2}" data-i="${ii}"/>`
         + `<text x="${it.x}" y="${it.y + 6}" font-size="15" fill="#fff" text-anchor="middle" font-weight="700" data-i="${ii}">${t.s}</text>`
         + (it.type !== "cabinet" ? `<text x="${it.x}" y="${it.y + 36}" font-size="12" fill="#24292F" text-anchor="middle">${esc(it.label || t.n)}</text>` : "");
@@ -624,7 +647,7 @@ function labelOf(it) {
 }
 function nearItem(p, r) {
   let best = -1, bd = r || Math.max(22, V.w / 28);
-  P.items.forEach((it, ii) => { const d = Math.hypot(it.x - p[0], it.y - p[1]); if (d < bd) { bd = d; best = ii; } });
+  P.items.forEach((it, ii) => { if (inside(P, it)) return; const d = Math.hypot(it.x - p[0], it.y - p[1]); if (d < bd) { bd = d; best = ii; } });
   return best;
 }
 /** Nearly horizontal / vertical segments become exact. */
@@ -729,7 +752,7 @@ function moveHandle(d, p) {
 function erase(ds, p) {
   remember();
   if (ds.i == null) { const h = hitAt(p) || {}; ds = { w: h.wall, dm: h.dim, ln: h.line, rt: h.route }; }
-  if (ds.i != null) P.items.splice(+ds.i, 1);
+  if (ds.i != null) removeItem(+ds.i);
   else if (ds.w != null) keepK(() => P.walls.splice(+ds.w, 1));
   else if (ds.dm != null) P.dims.splice(+ds.dm, 1);
   else if (ds.ln != null) P.lines.splice(+ds.ln, 1);
@@ -930,11 +953,21 @@ function sheetItem(ii) {
     <input type="text" id="sl" value="${esc(it.label || "")}" placeholder="תווית (למשל D-12)" style="width:140px">
     <button class="btn small" id="sd" style="color:var(--red)">🗑</button><button class="btn small" id="sx">✓</button></div>
     ${isEnd(it) && P.items.some(isFeed) ? `<div class="row" style="margin-top:8px">${feedSelect(it)}</div>` : ""}
+    ${it.type === "cabinet" ? `<div style="margin-top:8px;max-height:32vh;overflow:auto">${P.items.filter(x => x.in === it.id).map(x => `<div class="row" style="margin-bottom:4px"><span style="flex:1">${T[x.type].ic} ${T[x.type].n}${T[x.type].dev ? ` <span class="muted">₪${T[x.type].dev[1]}</span>` : ""}</span>
+      <button class="btn small" data-im="${esc(x.id)}">−</button><b>${x.count || 1}</b><button class="btn small" data-ip="${esc(x.id)}">+</button><button class="btn small" data-id="${esc(x.id)}" style="color:var(--red)">🗑</button></div>`).join("") || '<div class="muted" style="font-size:13px">הארון ריק – הוסף מדף, פאנל מברשת, UPS, ממיר אופטי…</div>'}</div>
+      <div class="row" style="margin-top:6px"><button class="btn main small" id="cadd">➕ הוסף לארון</button></div>` : ""}
     ${it.type === "custom" ? `<div class="row" style="margin-top:8px"><input type="text" id="cuN" value="${esc(it.name || "")}" placeholder="שם הרכיב" style="flex:1;min-width:120px">
       <input type="number" id="cuP" value="${+it.price || 0}" style="width:90px"><span class="muted">₪</span>
       <label class="muted"><input type="checkbox" id="cuE" ${it.end ? "checked" : ""}> כבל מהארון</label></div>` : ""}`;
   s.style.display = "block";
   wireFeed(it, () => { draw(); sheetItem(ii); });
+  if ($("cadd")) {
+    $("cadd").onclick = () => sheetCatalog(it);
+    const by = id => P.items.find(x => x.id === id), again = () => { dirty = true; draw(); sheetItem(P.items.indexOf(it)); };
+    document.querySelectorAll("[data-ip]").forEach(b => b.onclick = () => { remember(); const x = by(b.dataset.ip); x.count = (+x.count || 1) + 1; again(); });
+    document.querySelectorAll("[data-im]").forEach(b => b.onclick = () => { remember(); const x = by(b.dataset.im); if ((+x.count || 1) > 1) x.count--; else P.items = P.items.filter(y => y !== x); again(); });
+    document.querySelectorAll("[data-id]").forEach(b => b.onclick = () => { remember(); P.items = P.items.filter(y => y.id !== b.dataset.id); again(); });
+  }
   if ($("cuN")) {
     $("cuN").onfocus = $("cuP").onfocus = () => remember();
     $("cuN").oninput = e => { it.name = e.target.value; dirty = true; draw(); };
@@ -947,28 +980,59 @@ function sheetItem(ii) {
   $("cp").onclick = () => { remember(); it.count = (+it.count || 1) + 1; $("cn").textContent = it.count; set(); };
   $("sl").onfocus = () => remember();
   $("sl").oninput = e => { it.label = e.target.value; set(); };
-  $("sd").onclick = () => { remember(); P.items.splice(ii, 1); sel = null; s.style.display = "none"; set(); };
+  $("sd").onclick = () => { remember(); removeItem(ii); sel = null; s.style.display = "none"; set(); };
   $("sx").onclick = closeSheet;
 }
-/** ➕ רכיב מרשימה: search the list, pick a part, then tap where it goes. */
+/** Removes a part; a cabinet goes with everything put into it. */
+function removeItem(ii) {
+  const it = P.items[ii];
+  P.items = P.items.filter(x => x !== it && !(it.type === "cabinet" && x.in === it.id));
+}
+/** Puts a part into a cabinet (one more of the same if it is already there). */
+function addToCab(k, c) {
+  remember();
+  const have = P.items.find(x => x.in === c.id && x.type === k);
+  if (have) have.count = (+have.count || 1) + 1;
+  else P.items.push({ id: uid("i"), type: k, in: c.id, x: c.x, y: c.y, count: 1, room: "", label: "" });
+  const i = recent.indexOf(k); if (i >= 0) recent.splice(i, 1); recent.unshift(k); recent.length = Math.min(recent.length, 6);
+  try { localStorage.setItem("planRecent", JSON.stringify(recent)); } catch (e) { }
+  dirty = true; const ci = P.items.indexOf(c); sel = { item: ci }; draw(); sheetItem(ci);
+  toast(`✓ ${T[k].n} נוסף ל${feedName(c)}`);
+}
+/** Which cabinet a part goes into, or a place of its own on the plan. */
+function sheetWhichCab(k) {
+  const s = $("sheet"), cs = P.items.filter(x => x.type === "cabinet");
+  s.innerHTML = `<div class="row"><b style="flex:1">${T[k].ic} ${T[k].n} – לאיזה ארון?</b><button class="btn small" id="kx">✕</button></div>
+    <div class="row" style="margin-top:8px">${cs.map(c => `<button class="btn" data-c="${esc(c.id)}">${esc(feedName(c))}</button>`).join("")}
+    <button class="btn" id="kpl">📍 מקום נפרד בשרטוט</button></div>`;
+  s.style.display = "block";
+  $("kx").onclick = closeSheet; $("kpl").onclick = () => useTool(k);
+  document.querySelectorAll("[data-c]").forEach(b => b.onclick = () => addToCab(k, P.items.find(x => x.id === b.dataset.c)));
+}
+/** ➕ רכיב מרשימה: search the list, pick a part, then tap where it goes (cabinet parts go straight into the cabinet). */
 let custom = { name: "", price: 0, end: false };
 const recent = (() => { try { return JSON.parse(localStorage.getItem("planRecent") || "[]").filter(k => T[k]); } catch (e) { return []; } })();
-function sheetCatalog() {
+function sheetCatalog(into) {
   const s = $("sheet"); sel = null; draw();
   const row = k => `<button class="btn small" data-k="${k}" style="text-align:right">${T[k].ic} ${T[k].n}${T[k].dev ? ` <span class="muted">₪${T[k].dev[1]}</span>` : ""}</button>`;
   const render = q => {
     q = (q || "").trim();
-    const hit = k => !q || T[k].n.includes(q) || T[k].s.toLowerCase().includes(q.toLowerCase()) || (T[k].dev && T[k].dev[0].includes(q));
+    const ql = q.toLowerCase();
+    const hit = k => (!into || T[k].acc) && (!q || T[k].n.includes(q) || T[k].s.toLowerCase().includes(ql) || (T[k].dev && T[k].dev[0].toLowerCase().includes(ql)) || (T[k].q && T[k].q.toLowerCase().includes(ql)));
     const groups = (q ? [] : recent.length ? [["אחרונים", recent]] : []).concat(CATS).map(([g, ks]) => [g, ks.filter(hit)]).filter(x => x[1].length);
     $("catL").innerHTML = groups.map(([g, ks]) => `<div class="muted" style="font-size:12px;margin:8px 0 4px">${g}</div><div class="row">${ks.map(row).join("")}</div>`).join("") || '<div class="muted">לא נמצא – אפשר "➕ רכיב אחר" עם שם ומחיר</div>';
     document.querySelectorAll("#catL [data-k]").forEach(b => b.onclick = () => pick(b.dataset.k));
   };
   const pick = k => {
     if (k === "custom") { sheetCustom(); return; }
+    if (into) { addToCab(k, into); return; }
+    const cs = P.items.filter(x => x.type === "cabinet");
+    if (T[k].acc && cs.length === 1) { addToCab(k, cs[0]); return; }
+    if (T[k].acc && cs.length > 1) { sheetWhichCab(k); return; }
     useTool(k);
   };
-  s.innerHTML = `<div class="row"><b style="flex:1">➕ רכיב מרשימה</b><button class="btn small" id="kx">✕</button></div>
-    <input type="text" id="catQ" placeholder="🔍 חיפוש: נתב, UPS, מצלמה…" style="width:100%;margin-top:8px">
+  s.innerHTML = `<div class="row"><b style="flex:1">${into ? "➕ הוסף ל" + esc(feedName(into)) : "➕ רכיב מרשימה"}</b><button class="btn small" id="kx">✕</button></div>
+    <input type="text" id="catQ" placeholder="🔍 חיפוש: מדף, פאנל מברשת, ממיר אופטי, UPS…" style="width:100%;margin-top:8px">
     <div id="catL" style="max-height:45vh;overflow:auto"></div>`;
   s.style.display = "block";
   $("kx").onclick = closeSheet;
@@ -1060,7 +1124,7 @@ function sheetRoute(ii) {
 
 // ---------------------------------------------------------------- PDF (print), DXF, project, WhatsApp
 function legend() {
-  const used = [...new Set(P.items.map(i => i.type))];
+  const used = [...new Set(P.items.filter(i => !inside(P, i)).map(i => i.type))];
   return used.map(t => `<span style="display:inline-flex;align-items:center;gap:4px;margin-inline-end:12px"><span style="display:inline-block;width:14px;height:14px;border-radius:${T[t].rack ? 2 : 7}px;background:${T[t].c}"></span>${T[t].s} – ${T[t].n}</span>`).join("");
 }
 function pdf() {
@@ -1095,6 +1159,7 @@ function dxf() {
   routes(P).concat(P.lines || []).forEach(r => { for (let i = 1; i < r.pts.length; i++) line(r.pts[i - 1][0], r.pts[i - 1][1], r.pts[i][0], r.pts[i][1], "CABLES"); });
   let n = 0;
   P.items.forEach(it => {
+    if (inside(P, it)) return;
     const t = T[it.type] || T.other, lay = "POINTS-" + t.s;
     out.push("0", "CIRCLE", "8", lay, "10", X(it.x), "20", Y(it.y), "30", "0", "40", "0.25");
     if (isEnd(it)) n++;
