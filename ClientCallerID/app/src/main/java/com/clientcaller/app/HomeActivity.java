@@ -106,15 +106,7 @@ public class HomeActivity extends DayActivity {
         if (rows == null) return;
         rows.removeAllViews();
         long now = System.currentTimeMillis(), day = 86_400_000L;
-        // \uD83D\uDEE0\uFE0F work mode: one hand, five big buttons \u2013 one clear button to get in
-        TextView work = big("\uD83D\uDEE0\uFE0F " + T.t("\u05DE\u05E6\u05D1 \u05E2\u05D1\u05D5\u05D3\u05D4 \u2013 \u05D9\u05D3 \u05D0\u05D7\u05EA"), -1, v -> WorkModeActivity.start(this));
-        android.graphics.drawable.GradientDrawable wg = new android.graphics.drawable.GradientDrawable();
-        wg.setColor(Theme.MINT);
-        wg.setCornerRadius(dp(16));
-        work.setBackground(wg);
-        work.setTextColor(Theme.ON_MINT);
-        rows.addView(work, new LinearLayout.LayoutParams(-1, dp(64)));
-        workShortcut();
+        workShortcut();   // \uD83D\uDEE0\uFE0F work mode: the middle button of the bottom bar, and on the app icon
         // attendance is not on this screen any more (Ron's request): one of the 4 tiles can open it ("\u23F1\uFE0F \u05E0\u05D5\u05DB\u05D7\u05D5\u05EA")
         if (false && Attend.ready() && Modules.on(this, Modules.ATTEND)) {
             boolean in = Attend.isIn(this);
@@ -501,9 +493,19 @@ public class HomeActivity extends DayActivity {
             if (k.isEmpty()) choosePage("home_page", label); else openPage(k);
         });
         fav.setOnLongClickListener(v -> { choosePage("home_page", label); return true; });
+        // \uD83D\uDEE0\uFE0F work mode \u2013 the middle one, green and clear
+        TextView work = big("\uD83D\uDEE0\uFE0F " + T.t("\u05DE\u05E6\u05D1 \u05E2\u05D1\u05D5\u05D3\u05D4"), -1, v -> WorkModeActivity.start(this));
+        android.graphics.drawable.GradientDrawable wg = new android.graphics.drawable.GradientDrawable();
+        wg.setColor(Theme.MINT);
+        wg.setCornerRadius(dp(16));
+        work.setBackground(wg);
+        work.setTextColor(Theme.ON_MINT);
         LinearLayout.LayoutParams a = new LinearLayout.LayoutParams(0, dp(60), 1f);
         a.setMarginEnd(dp(8));
         bar.addView(mng, a);
+        LinearLayout.LayoutParams m = new LinearLayout.LayoutParams(0, dp(60), 1f);
+        m.setMarginEnd(dp(8));
+        bar.addView(work, m);
         bar.addView(fav, new LinearLayout.LayoutParams(0, dp(60), 1f));
         page.addView(bar, new LinearLayout.LayoutParams(-1, -2));
     }
