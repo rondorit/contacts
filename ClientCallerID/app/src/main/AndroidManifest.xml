@@ -128,6 +128,11 @@
             android:name=".GuideActivity"
             android:exported="false" />
 
+        <activity
+            android:name=".SketchActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
         <receiver
             android:name=".Geo$Receiver"
             android:exported="false" />

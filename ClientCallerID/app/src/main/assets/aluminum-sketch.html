@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>סקיצות אלומיניום</title>
+<meta name="claude:search" content="כלי ליצירת סקיצות טכניות למסגורי אלומיניום: חלונות קיפ, דרי-קיפ, הזזה, ויטרינות, תריסים חשמליים, דלת וחלון ממ״ד. מזינים מידות ומקבלים שרטוט חזית עם קווי מידה, סמלי פתיחה וצבע פרופיל, ושומרים רשימת פריטים לפרויקט. דומה לגיליון שרטוט של מסגריית אלומיניום.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: מדויק, של סדנה — שקט ומקצועי
+   IDEA: גיליון שרטוט של מסגריית אלומיניום עם טבלת כותרת
+   PICTURE: השרטוט החי עצמו, גדול, על דף לבן
+   COLOUR and TYPE: אפור-פלדה, דף לבן, כחול זכוכית כמבטא; Heebo
+   LAYOUT: כותרת צנועה, דף שרטוט + לוח בקרה, ורשימת פריטים מתחת */
+:root{color-scheme:light dark;--bg:#dfe4e8;--ink:#151a1f;--pn:#fff;--ln:#c3ccd3;--mut:#56626c;--acc:#0a62a8;--acc2:#dcecf9}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#12161a;--ink:#e4e9ed;--pn:#1c2228;--ln:#323c45;--mut:#98a4ae;--acc:#5fb0f0;--acc2:#16304a}}
+:root[data-theme=dark]{--bg:#12161a;--ink:#e4e9ed;--pn:#1c2228;--ln:#323c45;--mut:#98a4ae;--acc:#5fb0f0;--acc2:#16304a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Heebo,Arial,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+header{padding:20px max(4vw,14px) 8px;display:flex;flex-wrap:wrap;gap:10px 24px;align-items:end;max-width:1300px;margin:auto}
+h1{font-size:clamp(26px,4vw,38px);line-height:1.05;margin:0;font-weight:800;flex:1 1 260px}
+.proj{display:flex;gap:10px;flex-wrap:wrap}
+.proj input{width:180px}
+.small{font-size:13px;color:var(--mut)}
+</style>
+<header>
+  <h1>סקיצות אלומיניום</h1>
+  <div class="proj">
+    <label class="f"><span>פרויקט</span><input id="proj"></label>
+    <label class="f"><span>לקוח</span><input id="client"></label>
+  </div>
+</header>
+
+<style>
+main{max-width:1300px;margin:auto;padding:8px max(4vw,14px) 24px;display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+.sheet{background:#fff;color:#1d232a;border-radius:6px;box-shadow:0 1px 0 #0001,0 8px 28px #0002;display:flex;flex-direction:column;overflow:hidden}
+.draw{flex:1;min-height:360px;padding:12px;display:grid;place-items:center}
+.draw svg{width:100%;height:100%;max-height:62vh}
+.tb{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:2px solid #1d232a;font-size:13px}
+.tb div{padding:6px 10px;border-inline-start:1px solid #1d232a}.tb div:first-child{border:0}
+.tb b{display:block;font-size:15px;overflow-wrap:anywhere}
+@media(max-width:600px){.tb{grid-template-columns:1fr 1fr}.tb div:nth-child(3){border:0}.tb div:nth-child(n+3){border-top:1px solid #1d232a}}
+.ctl{background:var(--pn);border:1px solid var(--ln);border-radius:6px;padding:14px}
+.types{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.types button{border:1px solid var(--ln);background:transparent;border-radius:20px;padding:8px 13px;min-height:40px;cursor:pointer}
+.types button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.f{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--mut)}
+.f.w2{grid-column:1/-1}
+.f input,.f select,.f textarea{font-size:16px;padding:9px 10px;border:1px solid var(--ln);border-radius:5px;background:var(--pn);min-height:44px;width:100%}
+.chk{flex-direction:row;align-items:center;gap:8px;min-height:44px;color:var(--ink);font-size:15px}
+.chk input{width:20px;height:20px;min-height:0}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.btn{border:1px solid var(--ln);background:transparent;border-radius:5px;padding:9px 14px;min-height:44px;cursor:pointer}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+.toast{min-height:20px;font-size:13px;color:var(--acc);margin-top:6px}
+</style>
+<main>
+  <section class="sheet" aria-label="שרטוט">
+    <div class="draw" id="draw"></div>
+    <div class="tb">
+      <div>סימון<b id="tMk"></b></div>
+      <div>סוג<b id="tTy"></b></div>
+      <div>מידות (מ״מ)<b id="tDm"></b></div>
+      <div>גימור<b id="tCl"></b></div>
+    </div>
+  </section>
+
+  <section class="ctl" aria-label="הגדרות פריט">
+    <div class="types" id="types"></div>
+    <div class="grid">
+      <label class="f"><span>רוחב (מ״מ)</span><input id="w" type="number" inputmode="numeric" min="200" step="10"></label>
+      <label class="f"><span>גובה (מ״מ)</span><input id="h" type="number" inputmode="numeric" min="200" step="10"></label>
+      <label class="f" data-for="dk slide vitrine frame"><span id="pLbl">כנפיים</span><select id="p"></select></label>
+      <label class="f" data-for="frame"><span>שורות</span><select id="r"><option>1</option><option>2</option><option>3</option></select></label>
+      <label class="f" data-for="vitrine"><span>גובה חלק עליון קבוע (0 = ללא)</span><input id="tr" type="number" inputmode="numeric" min="0" step="10"></label>
+      <label class="f" data-for="dk mdoor"><span>צד צירים</span><select id="hs"><option value="R">ימין</option><option value="L">שמאל</option></select></label>
+      <label class="f chk w2" data-for="kip dk slide vitrine frame"><input id="sh" type="checkbox"><span>תריס חשמלי משולב מעל</span></label>
+      <label class="f" data-for="shutter sh"><span>גובה ארגז (מ״מ)</span><input id="box" type="number" inputmode="numeric" min="100" step="5"></label>
+      <label class="f" data-for="shutter sh"><span>צד מנוע</span><select id="ms"><option value="R">ימין</option><option value="L">שמאל</option></select></label>
+      <label class="f"><span>צבע פרופיל</span><select id="col"></select></label>
+      <label class="f" data-for="kip dk slide vitrine frame mwin"><span>זכוכית</span><select id="gl"></select></label>
+      <label class="f"><span>סימון</span><input id="mk" placeholder="ח-1"></label>
+      <label class="f"><span>כמות</span><input id="q" type="number" inputmode="numeric" min="1"></label>
+      <label class="f w2"><span>מיקום</span><input id="loc" placeholder="סלון, חדר שינה…"></label>
+      <label class="f w2"><span>הערות</span><textarea id="note" rows="2"></textarea></label>
+    </div>
+    <div class="acts">
+      <button class="btn pri" id="save">הוסף לרשימה</button>
+      <button class="btn" id="new">פריט חדש</button>
+      <button class="btn" id="shPng" hidden>שלח שרטוט כתמונה</button>
+      <button class="btn" id="cpSvg">העתק שרטוט (SVG)</button>
+    </div>
+    <div class="toast" id="toast" role="status"></div>
+  </section>
+</main>
+
+<style>
+.list{max-width:1300px;margin:auto;padding:0 max(4vw,14px) 40px}
+.lh{display:flex;flex-wrap:wrap;align-items:center;gap:10px;justify-content:space-between;margin:8px 0 12px}
+h2{font-size:22px;margin:0}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+.card{background:var(--pn);border:1px solid var(--ln);border-radius:6px;overflow:hidden;display:flex;flex-direction:column}
+.card.on{outline:3px solid var(--acc)}
+.card .th{background:#fff;height:150px;padding:8px;cursor:pointer;border:0;width:100%}
+.card .th svg{width:100%;height:100%}
+.card .in{padding:8px 10px;font-size:14px;flex:1}
+.card .in b{font-size:15px}
+.card .row{display:flex;border-top:1px solid var(--ln)}
+.card .row button{flex:1;border:0;background:transparent;min-height:42px;cursor:pointer}
+.card .row button+button{border-inline-start:1px solid var(--ln)}
+.empty{padding:24px;border:1px dashed var(--ln);border-radius:6px;color:var(--mut);text-align:center}
+</style>
+<section class="list">
+  <div class="lh">
+    <h2>רשימת פריטים <span class="small" id="cnt"></span></h2>
+    <div class="acts" style="margin:0">
+      <button class="btn" id="cpTxt">העתק סיכום לוואטסאפ</button>
+      <button class="btn" id="clr">רשימה חדשה</button>
+    </div>
+  </div>
+  <p class="small" id="sampleNote">הרשימה מלאה בפריטים לדוגמה. אפשר למחוק אותם או ללחוץ "רשימה חדשה".</p>
+  <div class="cards" id="cards"></div>
+</section>
+
+<script>
+{
+const T={
+ kip:{n:'חלון קיפ',d:{w:600,h:800}},
+ dk:{n:'חלון דרי-קיפ',d:{w:1000,h:1300,p:1}},
+ slide:{n:'חלון הזזה',d:{w:1800,h:1300,p:2}},
+ vitrine:{n:'ויטרינה',d:{w:3000,h:2400,p:3,tr:500}},
+ frame:{n:'מסגור קבוע',d:{w:1500,h:1000,p:2,r:1}},
+ shutter:{n:'תריס חשמלי',d:{w:1800,h:1500,box:205}},
+ mdoor:{n:'דלת ממ״ד',d:{w:800,h:2000}},
+ mwin:{n:'חלון ממ״ד',d:{w:1000,h:1000}}
+};
+const PR={dk:[1,2],slide:[2,3,4],vitrine:[1,2,3,4,5,6,7,8],frame:[1,2,3,4,5,6]};
+const PL={dk:'כנפיים',slide:'כנפיים',vitrine:'עמודות',frame:'עמודות'};
+const COL={white:['לבן','#f3f3f0'],black:['שחור','#2a2a2a'],anth:['אפור אנטרציט','#4a5056'],silver:['כסוף אנודייז','#bcc3c9'],bronze:['ברונזה','#7a5a3c'],wood:['דמוי עץ','#9a6b43']};
+const GL={clear:'שקופה',frost:'חלבית',lam:'רב-שכבתית',dbl:'זיגוג כפול'};
+const SHOK=['kip','dk','slide','vitrine','frame'];
+const F=['w','h','p','r','tr','hs','sh','box','ms','col','gl','mk','q','loc','note'];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+let uid=0;
+
+function base(t){return Object.assign({t,w:1000,h:1000,p:1,r:1,tr:0,hs:'R',sh:false,box:205,ms:'R',col:'white',gl:'clear',mk:'',q:1,loc:'',note:''},T[t].d)}
+
+function svg(c,mini){
+ const W=Math.max(200,+c.w||0),H=Math.max(200,+c.h||0),t=c.t;
+ const B=(t=='shutter'||(c.sh&&SHOK.includes(t)))?Math.max(100,+c.box||205):0;
+ const PK=t=='mwin'?W:0, S=Math.max(W+PK,H+B), fs=S*.036;
+ const pad=mini?S*.03:fs*3.6, top=mini?S*.03:fs*1.6;
+ const fc=(COL[c.col]||COL.white)[1], ln='#1d232a', steel='#9aa3ab';
+ const gf=c.gl=='frost'?'#e4e9ec':c.gl=='lam'?'#c6e2ef':'#cfe6f6';
+ const id='h'+(uid++);
+ const st='stroke="'+ln+'" vector-effect="non-scaling-stroke"';
+ const R=(x,y,w,h,f,ex='')=>`<rect x="${x}" y="${y}" width="${Math.max(0,w)}" height="${Math.max(0,h)}" fill="${f}" ${st} stroke-width="1.3" ${ex}/>`;
+ const L=(a,b,c2,d,ex='')=>`<line x1="${a}" y1="${b}" x2="${c2}" y2="${d}" ${st} stroke-width="1" ${ex}/>`;
+ const X=(x,y,s,z=fs,ex='')=>`<text x="${x}" y="${y}" font-size="${z}" text-anchor="middle" font-family="Heebo,Arial,sans-serif" fill="${ln}" ${ex}>${esc(s)}</text>`;
+ const D='stroke-dasharray="7 5"';
+ const hatch=(x,y,w,h)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#${id})"/>`;
+ let o='';
+ const f=t[0]=='m'?Math.max(60,Math.min(W,H)*.08):Math.min(70,Math.max(35,Math.min(W,H)*.045));
+ const glass=(x,y,w,h)=>{let s=R(x,y,w,h,gf);if(c.gl!='frost'&&w>80&&h>80){const k=Math.min(w,h)*.18;s+=`<path d="M${x+k*.4} ${y+k*1.1}L${x+k*1.1} ${y+k*.4}M${x+k*.4} ${y+k*1.7}L${x+k*1.7} ${y+k*.4}" stroke="#fff" stroke-width="2" vector-effect="non-scaling-stroke"/>`}return s};
+ const sash=(x,y,w,h)=>{const g=f*.75;o+=R(x,y,w,h,fc)+glass(x+g,y+g,w-2*g,h-2*g);return{x:x+g,y:y+g,w:w-2*g,h:h-2*g}};
+ const turn=(g,side,ex='')=>{o+=side=='L'?L(g.x+g.w,g.y,g.x,g.y+g.h/2,ex)+L(g.x+g.w,g.y+g.h,g.x,g.y+g.h/2,ex):L(g.x,g.y,g.x+g.w,g.y+g.h/2,ex)+L(g.x,g.y+g.h,g.x+g.w,g.y+g.h/2,ex)};
+ const tilt=(g,ex='')=>{o+=L(g.x,g.y,g.x+g.w/2,g.y+g.h,ex)+L(g.x+g.w,g.y,g.x+g.w/2,g.y+g.h,ex)};
+ const hdl=(x,y,horiz)=>{const a=f*.35,b=f*1.6;o+=horiz?R(x-b/2,y-a/2,b,a,'#333'):R(x-a/2,y-b/2,a,b,'#333')};
+ const arrow=(cx,cy,len,dir)=>{const h=fs*.5;let s=L(cx-len/2,cy,cx+len/2,cy,'stroke-width="2"');const head=x=>{const d=x>cx?1:-1;return`<path d="M${x} ${cy}L${x-d*h} ${cy-h*.6}L${x-d*h} ${cy+h*.6}Z" fill="${ln}"/>`};if(dir>=0)s+=head(cx+len/2);if(dir<=0)s+=head(cx-len/2);o+=s};
+ const grid=(x0,y0,w,h,rows,cols)=>{const m=f*.8,cw=(w-(cols-1)*m)/cols,rh=(h-(rows-1)*m)/rows;o+=R(x0,y0,w,h,fc);for(let i=0;i<rows;i++)for(let j=0;j<cols;j++){const x=x0+j*(cw+m),y=y0+i*(rh+m);o+=glass(x,y,cw,rh);if(cw>fs*2&&rh>fs*2)o+=X(x+cw/2,y+rh/2+fs*.35,'קבוע',fs*.8,'fill-opacity=".6"')}return{cw,rh,m}};
+ const motor=()=>{const cx=c.ms=='L'?B*.6:W-B*.6;o+=`<circle cx="${cx}" cy="${B/2}" r="${B*.28}" fill="#fff" ${st} stroke-width="1.3"/>`+X(cx,B/2+B*.11,'M',B*.3,'font-weight="700"')};
+ const shBox=()=>{o+=R(0,0,W,B,fc)+hatch(0,0,W,B)+L(0,B*.82,W,B*.82);if(!mini&&W>B*5)o+=`<rect x="${W/2-fs*3.2}" y="${B/2-fs*.6}" width="${fs*6.4}" height="${fs*1.2}" fill="#fff"/>`+X(W/2,B/2+fs*.33,'ארגז תריס',fs*.8);motor()};
+
+ if(t=='kip'){o+=R(0,B,W,H,fc);const g=sash(f,B+f,W-2*f,H-2*f);tilt(g);hdl(W/2,B+f*.9,true)}
+ else if(t=='dk'){o+=R(0,B,W,H,fc);const p=Math.min(2,Math.max(1,+c.p)),sw=(W-2*f)/p;
+  for(let i=0;i<p;i++){const g=sash(f+i*sw,B+f,sw,H-2*f);const side=p==1?c.hs:(i==0?'L':'R');turn(g,side);if(p==1||i==1)tilt(g,D);
+   const ox=side=='L'?f+(i+1)*sw-f*.9:f+i*sw+f*.9;if(p==1||i==1)hdl(ox,B+H/2,false)}}
+ else if(t=='slide'){o+=R(0,B,W,H,fc);const p=Math.min(4,Math.max(2,+c.p)),pw=(W-2*f)/p;
+  for(let i=0;i<p;i++){const inset=i%2?f*.22:0;const g=sash(f+i*pw,B+f+inset,pw,H-2*f-2*inset);
+   arrow(g.x+g.w/2,g.y+g.h/2,Math.min(g.w*.5,fs*6),p==2?(i==0?1:-1):0);
+   if(p==2)hdl(i==0?f+pw-f*.4:f+pw+f*.4,B+H/2,false)}
+  if(!mini)o+=X(W/2,B+H-f*.25,'',fs*.6)}
+ else if(t=='vitrine'){o+=R(0,B,W,H,fc);const p=Math.max(1,+c.p),tr=Math.max(0,Math.min(+c.tr||0,H*.6));
+  if(tr>0){grid(f,B+f,W-2*f,tr,1,p);grid(f,B+f+tr+f*.8,W-2*f,H-2*f-tr-f*.8,1,p)}else grid(f,B+f,W-2*f,H-2*f,1,p)}
+ else if(t=='frame'){o+=R(0,B,W,H,fc);grid(f,B+f,W-2*f,H-2*f,Math.max(1,+c.r),Math.max(1,+c.p))}
+ else if(t=='shutter'){const rw=Math.max(S*.014,22);o+=R(0,B,rw,H,fc)+R(W-rw,B,rw,H,fc)+R(rw,B,W-2*rw,H,fc);
+  const n=Math.min(mini?30:70,Math.max(6,Math.round(H/45))),step=H/n;for(let i=1;i<n;i++)o+=L(rw,B+i*step,W-rw,B+i*step,'stroke-opacity=".55"');
+  o+=R(rw,B+H-step*1.3,W-2*rw,step*1.3,'#555')}
+ else if(t=='mdoor'){o+=R(0,0,W,H,steel)+R(f,f,W-2*f,H-f,'#c4cad0')+hatch(f,f,W-2*f,H-f);
+  const g={x:f,y:f,w:W-2*f,h:H-f};turn(g,c.hs);const ox=c.hs=='L'?W-f-f*.9:f+f*.9;
+  for(const k of[.3,.7]){const y=f+(H-f)*k;o+=R(c.hs=='L'?ox-f*1.6:ox,y-f*.2,f*1.6,f*.4,'#333')}
+  if(!mini)o+=`<rect x="${W/2-fs*3}" y="${H*.45-fs}" width="${fs*6}" height="${fs*2.4}" fill="#fff" fill-opacity=".85"/>`+X(W/2,H*.45,'דלת הדף',fs*.85,'font-weight="700"')+X(W/2,H*.45+fs,'פתיחה החוצה',fs*.7)}
+ else if(t=='mwin'){o+=R(-PK,0,PK,H,'none',D)+R(0,0,W,H,steel);const pf=f*.5;
+  o+=R(-PK+pf,pf,PK-2*pf,H-2*pf,'#c4cad0',D+' fill-opacity=".6"')+hatch(-PK+pf,pf,PK-2*pf,H-2*pf);
+  const g=sash(f,f,W-2*f,H-2*f);arrow(g.x+g.w/2,g.y+g.h/2,Math.min(g.w*.5,fs*6),0);
+  if(!mini){o+=`<rect x="${-PK/2-fs*3.4}" y="${H/2-fs*1.2}" width="${fs*6.8}" height="${fs*2.4}" fill="#fff"/>`+X(-PK/2,H/2,'כיס – כנף פלדה',fs*.75)+X(-PK/2,H/2+fs,'(בתוך הקיר)',fs*.65);arrow(-PK/2,H/2+fs*2.6,Math.min(PK*.4,fs*5),0)}}
+ if(B)shBox();
+
+ // dimensions
+ let d='';
+ if(!mini){
+  const tk=fs*.35, dc='#0a62a8', ds=`stroke="${dc}" vector-effect="non-scaling-stroke" stroke-width="1"`;
+  const T2=(x,y,s,ex='')=>`<text x="${x}" y="${y}" font-size="${fs*.8}" text-anchor="middle" font-family="Heebo,Arial,sans-serif" fill="${dc}" ${ex}>${esc(s)}</text>`;
+  const dH=(x1,x2,y,s)=>{d+=`<line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" ${ds}/>`;for(const x of[x1,x2])d+=`<line x1="${x-tk}" y1="${y+tk}" x2="${x+tk}" y2="${y-tk}" ${ds} stroke-width="1.6"/>`;if(x2-x1>fs*1.5)d+=T2((x1+x2)/2,y-fs*.3,s)};
+  const dV=(x,y1,y2,s)=>{d+=`<line x1="${x}" y1="${y1}" x2="${x}" y2="${y2}" ${ds}/>`;for(const y of[y1,y2])d+=`<line x1="${x-tk}" y1="${y+tk}" x2="${x+tk}" y2="${y-tk}" ${ds} stroke-width="1.6"/>`;if(y2-y1>fs*1.5)d+=T2(x-fs*.3,(y1+y2)/2,s,`transform="rotate(-90 ${x-fs*.3} ${(y1+y2)/2})"`)};
+  const yb=B+H, r1=yb+pad*.38, r2=yb+pad*.75;
+  const parts=(t=='slide'||t=='vitrine'||t=='frame'||(t=='dk'&&+c.p==2))?Math.max(1,+c.p):1;
+  if(parts>1){const pw=Math.round(W/parts);for(let i=0;i<parts;i++)dH(i*W/parts,(i+1)*W/parts,r1,pw)}
+  dH(0,W,parts>1?r2:r1,W);
+  if(PK)dH(-PK,0,r1,'כיס '+W);
+  const xl=-PK-pad*.45;dV(xl,B,B+H,H);if(B){dV(xl,0,B,B);dV(-PK-pad*.8,0,B+H,B+H)}
+  if(t=='vitrine'&&+c.tr>0){const tr=Math.min(+c.tr,H*.6);dV(W+pad*.4,B,B+f+tr,Math.round(f+tr));dV(W+pad*.4,B+f+tr,B+H,Math.round(H-f-tr))}
+  d+=X(W/2-PK/2,-top*.35,'מבט מבפנים',fs*.6,'fill-opacity=".55"');
+ }
+ const vx=-PK-pad,vy=-top,vw=W+PK+pad*(mini?2:1.7),vh=B+H+top+pad*(mini?1:1);
+ return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vx} ${vy} ${vw} ${vh}" role="img" aria-label="${esc(T[t].n)}"><defs><pattern id="${id}" width="${fs*.7}" height="${fs*.7}" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="${fs*.7}" stroke="#000" stroke-opacity=".22" stroke-width="${fs*.08}"/></pattern></defs>${o}${d}</svg>`;
+}
+
+function desc(c){
+ const a=[T[c.t].n,`${c.w}×${c.h} מ״מ`];
+ if(PR[c.t])a.push(`${c.p} ${PL[c.t]}`);
+ if(c.t=='frame'&&+c.r>1)a.push(`${c.r} שורות`);
+ if(c.t=='vitrine'&&+c.tr>0)a.push(`עליון קבוע ${c.tr}`);
+ if((c.t=='dk'&&+c.p==1)||c.t=='mdoor')a.push('צירים '+(c.hs=='L'?'שמאל':'ימין'));
+ if(c.t=='shutter'||(c.sh&&SHOK.includes(c.t)))a.push(`${c.t=='shutter'?'':'+ תריס חשמלי, '}ארגז ${c.box}, מנוע ${c.ms=='L'?'שמאל':'ימין'}`);
+ if(c.t!='mdoor'&&c.t!='mwin')a.push((COL[c.col]||COL.white)[0]);
+ if(['kip','dk','slide','vitrine','frame','mwin'].includes(c.t))a.push('זכוכית '+GL[c.gl]);
+ return a;
+}
+
+// state
+let st={proj:'',client:'',items:[],sample:true},cur=base('slide'),ei=-1;
+try{const s=JSON.parse(localStorage.getItem('alu-sk-1'));if(s&&Array.isArray(s.items))st=s}catch(e){}
+if(!st.items.length&&st.sample){st.proj='דירה לדוגמה';st.client='';st.items=[
+ Object.assign(base('slide'),{sh:true,mk:'ח-1',loc:'סלון',col:'anth'}),
+ Object.assign(base('dk'),{mk:'ח-2',loc:'חדר שינה',col:'anth'}),
+ Object.assign(base('kip'),{mk:'ח-3',loc:'אמבטיה',gl:'frost',col:'anth'}),
+ Object.assign(base('mdoor'),{mk:'ד-1',loc:'ממ״ד',hs:'L'})]}
+const persist=()=>{try{localStorage.setItem('alu-sk-1',JSON.stringify(st))}catch(e){}};
+
+$('types').innerHTML=Object.entries(T).map(([k,v])=>`<button type="button" data-t="${k}">${v.n}</button>`).join('');
+$('col').innerHTML=Object.entries(COL).map(([k,v])=>`<option value="${k}">${v[0]}</option>`).join('');
+$('gl').innerHTML=Object.entries(GL).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
+
+function toForm(){
+ $('pLbl').textContent=PL[cur.t]||'';
+ if(PR[cur.t]){$('p').innerHTML=PR[cur.t].map(n=>`<option>${n}</option>`).join('');if(!PR[cur.t].includes(+cur.p))cur.p=PR[cur.t][0]}
+ for(const k of F){const e=$(k);if(e.type=='checkbox')e.checked=!!cur[k];else e.value=cur[k]??''}
+ for(const b of document.querySelectorAll('#types button'))b.setAttribute('aria-pressed',b.dataset.t==cur.t);
+ vis();render();
+}
+function vis(){
+ const shOn=cur.sh&&SHOK.includes(cur.t);
+ for(const e of document.querySelectorAll('[data-for]')){const s=e.dataset.for.split(' ');let v=s.includes(cur.t)||(s.includes('sh')&&shOn);if(e.contains($('hs'))&&cur.t=='dk'&&+cur.p==2)v=false;e.style.display=v?'':'none'}
+}
+function render(){
+ $('draw').innerHTML=svg(cur,false);
+ $('tMk').textContent=cur.mk||(ei>=0?'פ-'+(ei+1):'—');
+ $('tTy').textContent=T[cur.t].n+(cur.sh&&SHOK.includes(cur.t)?' + תריס':'');
+ $('tDm').textContent=`${cur.w}×${cur.h}`+(+cur.q>1?` (×${cur.q})`:'');
+ $('tCl').textContent=cur.t[0]=='m'?'פלדה':(COL[cur.col]||COL.white)[0];
+ $('save').textContent=ei>=0?'עדכן פריט':'הוסף לרשימה';
+}
+function list(){
+ $('proj').value=st.proj||'';$('client').value=st.client||'';
+ $('cnt').textContent=st.items.length?`(${st.items.length})`:'';
+ $('sampleNote').style.display=st.sample&&st.items.length?'':'none';
+ $('cards').innerHTML=st.items.length?st.items.map((c,i)=>`<div class="card${i==ei?' on':''}"><button class="th" data-e="${i}" aria-label="ערוך">${svg(c,true)}</button><div class="in"><b>${esc(c.mk||'פ-'+(i+1))}</b> · ${esc(T[c.t].n)}<br>${esc(c.w)}×${esc(c.h)} מ״מ · כמות ${esc(c.q)}${c.loc?'<br>'+esc(c.loc):''}</div><div class="row"><button data-e="${i}">עריכה</button><button data-c="${i}">שכפול</button><button data-d="${i}">מחיקה</button></div></div>`).join(''):'<div class="empty">אין פריטים עדיין. בחר סוג, הזן מידות ולחץ "הוסף לרשימה".</div>';
+}
+let tt;const toast=s=>{$('toast').textContent=s;clearTimeout(tt);tt=setTimeout(()=>$('toast').textContent='',2600)};
+
+$('types').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const keep={col:cur.col,gl:cur.gl,loc:cur.loc,q:cur.q,mk:cur.mk,note:cur.note};cur=Object.assign(base(b.dataset.t),keep);toForm()});
+for(const k of F){$(k).addEventListener('input',e=>{const el=e.target;cur[k]=el.type=='checkbox'?el.checked:el.value;if(k=='p'||k=='sh')vis();render()})}
+$('proj').addEventListener('input',e=>{st.proj=e.target.value;persist()});
+$('client').addEventListener('input',e=>{st.client=e.target.value;persist()});
+$('save').addEventListener('click',()=>{
+ if(+cur.w<200||+cur.h<200){toast('רוחב וגובה חייבים להיות לפחות 200 מ״מ');return}
+ const c=JSON.parse(JSON.stringify(cur));if(!c.mk)c.mk=(ei>=0?'פ-'+(ei+1):'פ-'+(st.items.length+1));
+ if(ei>=0){st.items[ei]=c;toast('הפריט עודכן')}else{st.items.push(c);toast('נוסף לרשימה')}
+ st.sample=false;ei=-1;cur=Object.assign(base(c.t),{col:c.col,gl:c.gl});persist();list();toForm()});
+$('new').addEventListener('click',()=>{ei=-1;cur=Object.assign(base(cur.t),{col:cur.col,gl:cur.gl});list();toForm()});
+$('cards').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.e!=null){ei=+b.dataset.e;cur=JSON.parse(JSON.stringify(st.items[ei]));list();toForm();scrollTo({top:0,behavior:'smooth'})}
+ else if(b.dataset.c!=null){const c=JSON.parse(JSON.stringify(st.items[+b.dataset.c]));c.mk='';st.items.push(c);c.mk='פ-'+st.items.length;persist();list()}
+ else if(b.dataset.d!=null){if(b.dataset.ok){const i=+b.dataset.d;st.items.splice(i,1);if(ei==i)ei=-1;else if(ei>i)ei--;persist();list();render()}else{b.dataset.ok=1;b.textContent='בטוח?';setTimeout(()=>{if(b.isConnected){delete b.dataset.ok;b.textContent='מחיקה'}},3000)}}});
+$('clr').addEventListener('click',e=>{const b=e.target;if(!b.dataset.ok){b.dataset.ok=1;b.textContent='למחוק הכול?';setTimeout(()=>{delete b.dataset.ok;b.textContent='רשימה חדשה'},3000);return}
+ delete b.dataset.ok;b.textContent='רשימה חדשה';st={proj:'',client:'',items:[],sample:false};ei=-1;persist();list();toForm()});
+const copy=async s=>{try{await navigator.clipboard.writeText(s);return true}catch(e){return false}};
+$('cpSvg').addEventListener('click',async()=>{toast(await copy(svg(cur,false))?'השרטוט הועתק כ-SVG':'ההעתקה נחסמה בדפדפן')});
+$('cpTxt').addEventListener('click',async()=>{
+ const head=[st.proj&&'פרויקט: '+st.proj,st.client&&'לקוח: '+st.client].filter(Boolean).join(' | ');
+ const lines=st.items.map((c,i)=>`${c.mk||'פ-'+(i+1)} – ${desc(c).join(', ')} – כמות ${c.q}${c.loc?' – '+c.loc:''}${c.note?' ('+c.note+')':''}`);
+ toast(await copy([head,'',...lines].join('\n').trim())?'הסיכום הועתק':'ההעתקה נחסמה בדפדפן')});
+
+// ---- On IT app bridge (Android WebView) ----
+function toPng(c){return new Promise((res,rej)=>{
+ const s=svg(c,false),m=s.match(/viewBox="([^"]+)"/)[1].split(' ').map(Number);
+ const W=1600,H=Math.round(W*m[3]/m[2]),foot=190,cv=document.createElement('canvas');cv.width=W;cv.height=H+foot;
+ const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,W,H+foot);
+ const im=new Image();im.onload=()=>{g.drawImage(im,0,0,W,H);g.fillStyle='#1d232a';g.fillRect(40,H+10,W-80,3);
+  g.direction='rtl';g.textAlign='right';const x=W-50;
+  g.font='bold 40px Heebo,Arial,sans-serif';g.fillText((c.mk?c.mk+' · ':'')+T[c.t].n+(+c.q>1?' · כמות '+c.q:''),x,H+65);
+  g.font='28px Heebo,Arial,sans-serif';g.fillText(desc(c).slice(1).join(' · ').slice(0,110),x,H+112);
+  g.fillStyle='#56626c';g.fillText([c.loc,st.proj&&'פרויקט: '+st.proj,st.client&&'לקוח: '+st.client].filter(Boolean).join(' · ').slice(0,110),x,H+158);
+  res(cv.toDataURL('image/png').split(',')[1])};
+ im.onerror=rej;im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(s.replace('<svg ','<svg width="'+W+'" height="'+H+'" '))})}
+if(window.OnIT){
+ $('shPng').hidden=false;$('cpSvg').hidden=true;$('cpTxt').textContent='שלח סיכום (וואטסאפ / מייל)';$('sampleNote').textContent='הרשימה מלאה בפריטים לדוגמה. אפשר למחוק אותם או ללחוץ "רשימה חדשה".';
+ $('shPng').addEventListener('click',async()=>{try{const b=await toPng(cur);OnIT.sharePng(b,[cur.mk,T[cur.t].n,cur.w+'×'+cur.h,cur.loc].filter(Boolean).join(' – '))}catch(e){toast('לא ניתן ליצור תמונה')}});
+ $('cpTxt').addEventListener('click',e=>{e.stopImmediatePropagation();const head=[st.proj&&'פרויקט: '+st.proj,st.client&&'לקוח: '+st.client].filter(Boolean).join(' | ');
+  const lines=st.items.map((c,i)=>`${c.mk||'פ-'+(i+1)} – ${desc(c).join(', ')} – כמות ${c.q}${c.loc?' – '+c.loc:''}${c.note?' ('+c.note+')':''}`);
+  OnIT.shareText([head,'',...lines].join('\n').trim())},true);
+}
+window.onitClient=n=>{if(!n||st.client==n)return;st.client=n;if(st.sample){st.items=[];st.proj='';st.sample=false}persist();list()};
+
+list();toForm();
+}
+</script>
+</body></html>

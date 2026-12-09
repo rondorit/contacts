@@ -85,6 +85,9 @@ public class DetailActivity extends Activity {
         acts.add(navTile);
         acts.add(Ui.tile(this, "\uD83D\uDCB0", "\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8", "", 0, v -> startActivity(new Intent(this, QuoteActivity.class)
                 .putExtra(EXTRA_ROW, clientRow))));
+        final String sketchClient = s.nameCol >= 0 && s.nameCol < row.size() ? row.get(s.nameCol) : "";
+        acts.add(Ui.tile(this, "\u1F4D0", "\u05E1\u05E7\u05D9\u05E6\u05D4", "", 0, v -> startActivity(new Intent(this, SketchActivity.class)
+                .putExtra(SketchActivity.EXTRA_CLIENT, sketchClient))));
         acts.add(Ui.tile(this, "\u270F\uFE0F", "\u05E2\u05E8\u05D9\u05DB\u05D4", "", 0, v -> {
             startActivity(new Intent(this, ClientEditActivity.class).putExtra(EXTRA_ROW, clientRow));
             finish();
