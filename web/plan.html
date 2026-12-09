@@ -293,14 +293,44 @@ function bounds(p) {
 // ---------------------------------------------------------------- the calculation: routes, meters, equipment, prices
 const scale = p => { const b = bounds(p); return (+p.widthM || 20) / Math.max(50, b.x2 - b.x1); };   // meters per unit
 const cab = p => p.items.find(i => i.type === "cabinet") || p.items.find(i => i.type === "switch" || i.type === "panel");
+/** What a point's cable can end in: a cabinet, a switch, a patch panel, an edge switch. */
+const FEED = ["cabinet", "switch", "panel", "extsw"];
+const isFeed = i => FEED.includes(i.type);
+/** The cabinet / switch a point is connected to (its own choice, else the main cabinet); null = not connected. */
+function srcOf(p, i) {
+  if (i.noRoute) return null;
+  return (i.src && p.items.find(x => x.id === i.src && isFeed(x))) || cab(p) || null;
+}
+function feedName(f) {
+  const same = P.items.filter(x => x.type === f.type);
+  return `${T[f.type].ic} ${f.label || T[f.type].n}${same.length > 1 && !f.label ? " " + (same.indexOf(f) + 1) : ""}`;
+}
+/** "Connected to" choice for a point: each cabinet / switch on the plan, or not connected. */
+function feedSelect(it) {
+  const fs = P.items.filter(isFeed), cur = srcOf(P, it);
+  return `<label class="muted">🔗 מחובר ל: <select id="fsrc">${fs.map(f => `<option value="${esc(f.id)}" ${cur === f ? "selected" : ""}>${esc(feedName(f))}</option>`).join("")}
+    <option value="" ${cur ? "" : "selected"}>✂️ לא מחובר (בלי כבל)</option></select></label>`;
+}
+function wireFeed(it, after) {
+  const e = $("fsrc"); if (!e) return;
+  e.onchange = () => { remember(); connect(it, e.value ? P.items.find(x => x.id === e.value) : null); after(); };
+}
+/** Connects a point to a cabinet / switch (a new automatic route), or cuts it off (null). */
+function connect(it, f) {
+  delete it.path;
+  if (f) { it.src = f.id; delete it.noRoute; toast(`🔗 ${labelOf(it)} מחובר ל${feedName(f)}`); }
+  else { it.noRoute = true; delete it.src; toast(`✂️ הקו של ${labelOf(it)} נמחק · ↶ לביטול`); }
+  dirty = true;
+}
 function routes(p) {
-  const c = cab(p), k = scale(p);
-  if (!c) return [];
+  const k = scale(p);
   return p.items.filter(isEnd).map(i => {
+    const c = srcOf(p, i);
+    if (!c) return null;
     const pts = i.path ? [[c.x, c.y], ...i.path, [i.x, i.y]] : [[c.x, c.y], [i.x, c.y], [i.x, i.y]];   // drawn by hand, or along the walls
     const m = plen(pts) * k;
-    return { i, pts, m, manual: !!i.path, total: (m + 3) * 1.1 * (+i.count || 1) };   // +3 m up / down the walls, +10% spare
-  });
+    return { i, c, pts, m, manual: !!i.path, total: (m + 3) * 1.1 * (+i.count || 1) };   // +3 m up / down the walls, +10% spare
+  }).filter(Boolean);
 }
 /** Length of a polyline, in drawing units. */
 function plen(pts) { let a = 0; for (let j = 1; j < pts.length; j++) a += Math.hypot(pts[j][0] - pts[j - 1][0], pts[j][1] - pts[j - 1][1]); return a; }
@@ -349,6 +379,7 @@ function bom(p) {
 function editor() {
   sel = null;
   if (!P || editor.of !== P.id) { V = null; editor.of = P && P.id; undoStack.length = 0; }
+  if (P) P.items.forEach(i => { if (!i.id) i.id = uid("i"); });
   draft = null; wallStart = null; ink = null; $("sheet").style.display = "none";
   $("app").innerHTML = `
   <div class="bar"><button class="btn" id="back">→ רשימה</button>
@@ -418,6 +449,8 @@ function handles(R) {
     if (rt) {
       for (let j = 1; j < rt.pts.length; j++) plus(rt.pts[j - 1], rt.pts[j], `rt:${sel.route}:${j - 1}`);
       rt.pts.slice(1, -1).forEach((q, j) => dot(q[0], q[1], `rt:${sel.route}:${j}`, sel.pt === j));
+      const q = grab ? grab.p : rt.pts[0];   // the end in the cabinet / switch: grab it and drop it on another one
+      out.push(`<circle cx="${q[0]}" cy="${q[1]}" r="${r * 3}" fill="rgba(0,0,0,0)" data-h="rs:${sel.route}:0"/><circle cx="${q[0]}" cy="${q[1]}" r="${r * 1.4}" fill="#1A7F37" stroke="#fff" stroke-width="${r / 2.5}" pointer-events="none"/><text x="${q[0]}" y="${q[1] + r * 0.6}" font-size="${r * 1.6}" fill="#fff" text-anchor="middle" pointer-events="none">🔗</text>`);
     }
   }
   return out.join("");
@@ -481,7 +514,15 @@ function draw() {
   if (bar > 20 && bar < 900) h += `<line x1="20" y1="${H - 20}" x2="${20 + bar}" y2="${H - 20}" stroke="#24292F" stroke-width="3"/><text x="${20 + bar / 2}" y="${H - 28}" font-size="13" fill="#24292F" text-anchor="middle">5 מ'</text>`;
   sv.innerHTML = h;
   const zd = $("zdone"); if (zd) zd.style.display = wallStart || draft ? "" : "none";
-  $("info").textContent = `${b.runs} נקודות · ${b.meters} מ' כבל${cab(P) ? "" : " · ⚠️ סמן ארון תקשורת (🗄️) לחישוב התוואי"}`;
+  const off = P.items.filter(i => isEnd(i) && !srcOf(P, i)).length;
+  $("info").textContent = `${b.runs} נקודות · ${b.meters} מ' כבל${cab(P) ? "" : " · ⚠️ סמן ארון תקשורת (🗄️) לחישוב התוואי"}${off && cab(P) ? ` · ✂️ ${off} לא מחוברות` : ""}`;
+  if (grab) {   // dragging a route's end: show where it can go
+    let g = "";
+    P.items.filter(isFeed).forEach(f => g += `<rect x="${f.x - 28}" y="${f.y - 28}" width="56" height="56" rx="8" fill="none" stroke="#1A7F37" stroke-width="4" stroke-dasharray="6 4" pointer-events="none"/>`);
+    const it = P.items[grab.a], rt = R.find(x => x.i === it);
+    if (rt) g += `<line x1="${grab.p[0]}" y1="${grab.p[1]}" x2="${rt.pts[1][0]}" y2="${rt.pts[1][1]}" stroke="#1A7F37" stroke-width="3" stroke-dasharray="6 4" pointer-events="none"/>`;
+    sv.insertAdjacentHTML("beforeend", g);
+  }
   $("bom").innerHTML = `<table><tr><th>פריט</th><th>כמות</th><th>מחיר</th><th>סה"כ</th></tr>${b.lines.map(l => `<tr><td>${esc(l.name)}${l.note ? `<div class="muted" style="font-size:11px">${esc(l.note)}</div>` : ""}</td>
     <td><input type="number" data-q="${l.k}" value="${l.qty}"></td><td><input type="number" data-pr="${l.k}" value="${l.price}"></td><td>${money(l.sum)}</td></tr>`).join("")}
     <tr><td colspan="3"><b>סה"כ לפני מע"מ</b></td><td><b>${money(b.net)}</b></td></tr><tr><td colspan="3">מע"מ 18%</td><td>${money(b.vat)}</td></tr>
@@ -491,7 +532,7 @@ function draw() {
 }
 
 // ---------------------------------------------------------------- touch / mouse / S Pen: add, move, select, lines
-let drag = null, moved = false, wallStart = null, draft = null, ink = null, penDown = false;
+let drag = null, moved = false, wallStart = null, draft = null, ink = null, penDown = false, grab = null;
 const undoStack = [];
 /** Remembers the plan before a change, for ↶ (the sketch picture is kept aside, it does not change). */
 function remember() {
@@ -580,15 +621,16 @@ const R0 = q => [Math.round(q[0]), Math.round(q[1])];
  */
 function commitLine(pts) {
   if (pts.length < 2 || plen(pts) < 15) return false;
-  const c = cab(P), a = nearItem(pts[0]), b = nearItem(pts[pts.length - 1]);
+  const a = nearItem(pts[0]), b = nearItem(pts[pts.length - 1]);
   remember();
-  let it = null, path = null;
-  if (c && a >= 0 && b >= 0 && a !== b) {
+  let it = null, path = null, f = null;
+  if (a >= 0 && b >= 0 && a !== b) {
     const A = P.items[a], B = P.items[b];
-    if (A === c && isEnd(B)) { it = B; path = pts.slice(1, -1); }
-    else if (B === c && isEnd(A)) { it = A; path = pts.slice(1, -1).reverse(); }
+    if (isFeed(A) && isEnd(B)) { it = B; f = A; path = pts.slice(1, -1); }
+    else if (isFeed(B) && isEnd(A)) { it = A; f = B; path = pts.slice(1, -1).reverse(); }
   }
   if (it) {
+    it.src = f.id; delete it.noRoute;
     it.path = path.map(R0); showRoutes = true;
     sel = { route: P.items.indexOf(it) }; dirty = true; draw(); sheetRoute(sel.route);
     toast("〰️ התוואי של " + labelOf(it) + " עודכן"); return true;
@@ -636,7 +678,7 @@ function moveHandle(d, p) {
   }
   const L = pathOf(d);
   if (d.h === "rt") {
-    const it = P.items[d.a], c = cab(P), full = [[c.x, c.y], ...L, [it.x, it.y]];
+    const it = P.items[d.a], c = srcOf(P, it), full = [[c.x, c.y], ...L, [it.x, it.y]];
     L[d.j] = R0(align(p.slice(), [full[d.j], full[d.j + 2]]));
   } else {
     const last = d.j === 0 || d.j === L.length - 1, ni = last ? nearItem(p) : -1;
@@ -651,7 +693,7 @@ function erase(ds, p) {
   else if (ds.w != null) keepK(() => P.walls.splice(+ds.w, 1));
   else if (ds.dm != null) P.dims.splice(+ds.dm, 1);
   else if (ds.ln != null) P.lines.splice(+ds.ln, 1);
-  else if (ds.rt != null && P.items[+ds.rt].path) delete P.items[+ds.rt].path;
+  else if (ds.rt != null) connect(P.items[+ds.rt], null);
   else { undoStack.pop(); return; }
   sel = null; $("sheet").style.display = "none"; dirty = true; draw(); toast("🗑 נמחק · ↶ לביטול");
 }
@@ -746,6 +788,7 @@ function wire() {
       if (drag.ins) { pathOf(drag).splice(drag.j, 0, R0(p)); drag.ins = false; if (drag.h === "rt") sel = { route: drag.a, pt: drag.j }; else sel = { line: drag.a, pt: drag.j }; }
     }
     moved = true; dirty = true;
+    if (drag.h === "rs") { grab = { a: drag.a, p }; draw(); return; }
     if (drag.h) { moveHandle(drag, p); draw(); return; }
     const it = P.items[drag.i];
     it.x = Math.max(0, Math.min(1000, p[0] - drag.ox)); it.y = Math.max(0, Math.min(P.H || 700, p[1] - drag.oy));
@@ -777,11 +820,18 @@ function wire() {
       if (drag.h === "rt" || drag.h === "ln") { sel = drag.h === "rt" ? { route: drag.a, pt: drag.ins ? null : drag.j } : { line: drag.a, pt: drag.ins ? null : drag.j }; draw(); sheetFor(sel); }
       drag = null; return;
     }
+    if (drag && drag.h === "rs" && moved) {   // dropped the route's end: on a cabinet / switch = connect there
+      const it = P.items[drag.a], fi = nearItem(grab ? grab.p : pt(ev), Math.max(40, V.w / 16)), f = fi >= 0 && isFeed(P.items[fi]) ? P.items[fi] : null;
+      grab = null; drag = null;
+      if (f && f !== srcOf(P, it)) connect(it, f);
+      else { undoStack.pop(); if (!f) toast("שחרר את 🔗 על ארון או סוויץ'"); }
+      sel = { route: P.items.indexOf(it) }; draw(); sheetRoute(sel.route); return;
+    }
     if (drag && drag.h && moved) { draw(); if (sel) sheetFor(sel); drag = null; return; }
     if (drag && !moved) { sel = { item: drag.i }; draw(); sheetItem(drag.i); }
     drag = null;
   };
-  sv.onpointerup = up; sv.onpointercancel = ev => { fingers.delete(ev.pointerId); if (ev.pointerType === "pen") penDown = false; pans = null; drag = null; ink = null; draw(); };
+  sv.onpointerup = up; sv.onpointercancel = ev => { grab = null; fingers.delete(ev.pointerId); if (ev.pointerType === "pen") penDown = false; pans = null; drag = null; ink = null; draw(); };
   sv.ondblclick = () => { if (tool === "line" || tool === "wall") finish(); };
 }
 /** A tap with an add tool: a point, the next corner of a wall, the next bend of a network line, a dimension end. */
@@ -839,10 +889,12 @@ function sheetItem(ii) {
     <button class="btn small" id="cm">−</button><b id="cn">${it.count || 1}</b><button class="btn small" id="cp">+</button>
     <input type="text" id="sl" value="${esc(it.label || "")}" placeholder="תווית (למשל D-12)" style="width:140px">
     <button class="btn small" id="sd" style="color:var(--red)">🗑</button><button class="btn small" id="sx">✓</button></div>
+    ${isEnd(it) && P.items.some(isFeed) ? `<div class="row" style="margin-top:8px">${feedSelect(it)}</div>` : ""}
     ${it.type === "custom" ? `<div class="row" style="margin-top:8px"><input type="text" id="cuN" value="${esc(it.name || "")}" placeholder="שם הרכיב" style="flex:1;min-width:120px">
       <input type="number" id="cuP" value="${+it.price || 0}" style="width:90px"><span class="muted">₪</span>
       <label class="muted"><input type="checkbox" id="cuE" ${it.end ? "checked" : ""}> כבל מהארון</label></div>` : ""}`;
   s.style.display = "block";
+  wireFeed(it, () => { draw(); sheetItem(ii); });
   if ($("cuN")) {
     $("cuN").onfocus = $("cuP").onfocus = () => remember();
     $("cuN").oninput = e => { it.name = e.target.value; dirty = true; draw(); };
@@ -952,14 +1004,17 @@ function sheetLine(li) {
 }
 function sheetRoute(ii) {
   const it = P.items[ii], s = $("sheet"), r = routes(P).find(x => x.i === it);
-  if (!r) { s.style.display = "none"; return; }
+  if (!r) { sel = { item: ii }; draw(); sheetItem(ii); return; }
   const j = sel && sel.route === ii ? sel.pt : null, mid = j != null && it.path && j < it.path.length;
   s.innerHTML = `<div class="row"><b style="flex:1">תוואי ${esc(labelOf(it))} · ${Math.round(r.m * 10) / 10} מ'${it.path ? "" : ' <span class="muted">(אוטומטי)</span>'}</b>
-    ${bendButton(it.path, j, mid)}${it.path ? '<button class="btn small" id="ra">↺ אוטומטי</button>' : ""}<button class="btn small" id="rx">✓</button></div>
-    ${hint("גרור עיגול כדי להזיז כיפוף · ＋ מוסיף כיפוף · עם העט אפשר לצייר תוואי חדש מהארון לנקודה")}`;
+    ${bendButton(it.path, j, mid)}${it.path ? '<button class="btn small" id="ra">↺ אוטומטי</button>' : ""}<button class="btn small" id="rdel" style="color:var(--red)">✂️ מחק קו</button><button class="btn small" id="rx">✓</button></div>
+    <div class="row" style="margin-top:8px">${feedSelect(it)}</div>
+    ${hint("🔗 הירוק = הקצה בארון / בסוויץ' – גרור אותו ושחרר על ארון או סוויץ' אחר כדי לחבר אליו · גרור עיגול כדי להזיז כיפוף · ＋ מוסיף כיפוף · עם העט אפשר לצייר תוואי מארון או מסוויץ' לנקודה")}`;
   s.style.display = "block";
   if ($("bd")) $("bd").onclick = () => { remember(); it.path.splice(j, 1); sel = { route: ii }; dirty = true; draw(); sheetRoute(ii); };
   if ($("ra")) $("ra").onclick = () => { remember(); delete it.path; sel = { route: ii }; dirty = true; draw(); sheetRoute(ii); };
+  $("rdel").onclick = () => { remember(); connect(it, null); sel = { item: ii }; draw(); sheetItem(ii); };
+  wireFeed(it, () => { sel = { route: ii }; draw(); sheetRoute(ii); });
   $("rx").onclick = closeSheet;
 }
 
