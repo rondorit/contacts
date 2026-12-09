@@ -215,6 +215,7 @@ function buildMenu() {
       { type: "separator" },
       { label: "🖥️ מסך פיקוד", accelerator: "CmdOrCtrl+Shift+D", click: openCommand },
       { label: "📐 תוכנית תקשורת מסקיצה", accelerator: "CmdOrCtrl+Shift+L", click: () => openPlatform("plan.html") },
+      { label: "📏 סקיצות אלומיניום", click: () => openPlatform("alu.html") },
       { label: "🗂️ סוכן הלקוחות…", click: () => toMain("agent") },
       { type: "separator" },
       { label: "השאר פעיל ברקע כשסוגרים את החלון", type: "checkbox", checked: !!prefs.tray, click: m => { prefs.tray = m.checked; savePrefs(); } },

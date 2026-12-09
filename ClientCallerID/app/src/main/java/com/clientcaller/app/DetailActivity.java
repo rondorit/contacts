@@ -87,6 +87,9 @@ public class DetailActivity extends Activity {
         acts.add(navTile);
         acts.add(Ui.tile(this, "\uD83D\uDCB0", T.t("\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8"), "", 0, v -> startActivity(new Intent(this, QuoteActivity.class)
                 .putExtra(EXTRA_ROW, clientRow))));
+        final String aluClient = s.name(r);
+        acts.add(Ui.tile(this, "\u1F4CF", T.t("\u05E1\u05E7\u05D9\u05E6\u05D4"), "", 0, v -> startActivity(new Intent(Intent.ACTION_VIEW,
+                android.net.Uri.parse("https://rondorit.github.io/contacts/alu.html?client=" + android.net.Uri.encode(aluClient))))));
         acts.add(Ui.tile(this, "\u270F\uFE0F", T.t("\u05E2\u05E8\u05D9\u05DB\u05D4"), "", 0, v -> {
             startActivity(new Intent(this, ClientEditActivity.class).putExtra(EXTRA_ROW, clientRow));
             finish();
