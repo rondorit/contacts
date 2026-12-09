@@ -129,6 +129,7 @@ final class WaBot {
             long tid = sp(c).getLong(key + "_tid", 0);
             if (tid > 0 && TicketDb.get(c).load(tid) != null) {
                 TicketDb.get(c).addNote(tid, "\uD83D\uDCAC " + name + T.t(" (\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4): ") + text);
+                TicketAlert.update(c, tid, "\uD83D\uDCAC " + name + " " + T.t("\u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), text);
                 if (!sp(c).getBoolean(key + "_added", false)) {
                     reply(c, n, "\uD83D\uDC4D " + T.t("\u05D4\u05D5\u05E1\u05E4\u05EA\u05D9 \u05DC\u05E7\u05E8\u05D9\u05D0\u05D4 #") + tid + ".");
                     sp(c).edit().putBoolean(key + "_added", true).apply();
@@ -251,6 +252,7 @@ final class WaBot {
     }
 
     private static void notifyMe(Context c, String head, String text, long tid, int row, String name, String phone) {
+        if (tid > 0) { TicketAlert.update(c, tid, head, text); return; }   // a ticket: the pop-up of ticket updates
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel("wa_bot", T.t("\u05D1\u05D5\u05D8 \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), NotificationManager.IMPORTANCE_DEFAULT));
         Intent open = tid > 0 ? new Intent(c, TicketActivity.class).putExtra(TicketActivity.EXTRA_TICKET, tid)

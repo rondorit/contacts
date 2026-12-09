@@ -1049,6 +1049,11 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
     @Override
     protected void onResume() {
         super.onResume();
+        // its updates are seen here: no pop-up, and the one waiting in the status bar is cleared
+        if (t != null && t.id > 0) {
+            TicketAlert.onScreen = t.id;
+            try { getSystemService(android.app.NotificationManager.class).cancel(770000 + (int) (t.id % 100000)); } catch (Exception ignored) { }
+        }
         if (!sugShown && t != null && t.id > 0 && TplSuggest.get(this, t.id) != null) {
             sugShown = true;
             getIntent().removeExtra(TplSuggest.EXTRA);
@@ -1820,6 +1825,7 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
     @Override
     protected void onPause() {
         super.onPause();
+        TicketAlert.onScreen = 0;
         TicketsWidget.updateAll(this);
     }
 

@@ -148,6 +148,9 @@ final class MailReplies {
     }
 
     static void notifyReply(Context c, String target, String who, String text) {
+        if (target.startsWith("t:")) {   // a ticket: the pop-up of ticket updates
+            try { TicketAlert.update(c, Long.parseLong(target.substring(2)), "\u2709\uFE0F " + who + " " + T.t("\u05D1\u05DE\u05D9\u05D9\u05DC"), text); return; } catch (Exception ignored) { }
+        }
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel(CHANNEL, T.t("\u05EA\u05E9\u05D5\u05D1\u05D5\u05EA \u05DC\u05E9\u05D0\u05DC\u05D5\u05EA"), NotificationManager.IMPORTANCE_DEFAULT));
         long id = Long.parseLong(target.substring(2));

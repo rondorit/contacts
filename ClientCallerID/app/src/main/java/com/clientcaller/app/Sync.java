@@ -690,9 +690,16 @@ final class Sync {
             if (isNew) {
                 map("t", t.id, doc);
                 db.addNote(t.id, T.t("\u2601\uFE0F \u05D4\u05EA\u05E7\u05D1\u05DC\u05D4 \u05DE\u05D4\u05E2\u05E0\u05DF"));
+                // a new ticket from the bot / the web / the team \u2013 not the first download of an existing list
+                if (num(d, "created") > System.currentTimeMillis() - 6 * 3600_000L && !uid().equals(str(d, "updatedBy")) && t.isOpen()) {
+                    String src = str(d, "source");
+                    TicketAlert.newTicket(app, t.id, "whatsapp".equals(src) ? T.t("\uD83E\uDD16 \u05DE\u05D4\u05D1\u05D5\u05D8 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4") : "qr".equals(src) || "portal".equals(src) ? T.t("\uD83D\uDD33 \u05DE\u05D4\u05DC\u05E7\u05D5\u05D7") : T.t("\u2601\uFE0F \u05DE\u05D4\u05E6\u05D5\u05D5\u05EA"));
+                }
                 if ("whatsapp".equals(str(d, "source")) && admin()) { final long nt = t.id; TplSuggest.check(app, nt, true, null); }
             } else if (!prevStatus.equals(t.status)) {
                 db.addNote(t.id, T.t("\u2601\uFE0F \u05E1\u05D8\u05D8\u05D5\u05E1: ") + He.status(prevStatus) + " \u2190 " + He.status(t.status));
+                if (!uid().equals(str(d, "updatedBy"))) TicketAlert.update(app, t.id, "\u2601\uFE0F " + (str(d, "updatedByName").isEmpty() ? T.t("\u05E2\u05D3\u05DB\u05D5\u05DF \u05DE\u05D4\u05E6\u05D5\u05D5\u05EA") : str(d, "updatedByName")),
+                        T.t("\u05E1\u05D8\u05D8\u05D5\u05E1: ") + He.status(prevStatus) + " \u2190 " + He.status(t.status));
             }
             try { Followups.schedule(app, t); } catch (Exception ignored) { }
         } finally {
@@ -713,7 +720,7 @@ final class Sync {
 
     private static void pullNotes(final String doc, final long local, final Runnable onNew) {
         final String key = "nseen_" + doc;
-        long since = p().getLong(key, 0);
+        final long since = p().getLong(key, 0);
         Cloud.col("tickets").document(doc).collection("notes").whereGreaterThan("time", since).get()
                 .addOnSuccessListener(q -> {
                     long max = p().getLong(key, 0);
@@ -732,6 +739,7 @@ final class Sync {
                                 } catch (Exception ignored) { }
                             }
                             TicketDb.get(app).addNote(local, "\u2601\uFE0F " + str(n, "byName") + ": " + str(n, "text"));
+                            if (since > 0) TicketAlert.update(app, local, "\u2601\uFE0F " + str(n, "byName"), str(n, "text"));   // not the first download
                         }
                     } finally {
                         applying = false;
