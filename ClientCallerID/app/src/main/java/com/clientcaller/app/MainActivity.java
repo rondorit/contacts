@@ -184,6 +184,7 @@ public class MainActivity extends Activity {
     }
 
     private void showTab(int i) {
+        if (i == 3 && tab != 3 && manageFull && manageStore != null) { manageFull = false; buildManage(manageStore); }   // manage opens as a search
         tab = i;
         for (int k = 0; k < 4; k++) {
             scrolls[k].setVisibility(k == i ? View.VISIBLE : View.GONE);
@@ -353,6 +354,9 @@ public class MainActivity extends Activity {
     // ------------------------------------------------------------------ Manage
 
     private EditText manageSearch;
+    /** false: the manage tab opens as a search (tiles by relevance); true: the full page by categories. */
+    private boolean manageFull;
+    private static final int REQ_MANAGE_VOICE = 41;
     private LinearLayout manageBody;
     private ClientStore manageStore;
     private String manageQuery = "";
@@ -381,9 +385,40 @@ public class MainActivity extends Activity {
             });
         }
         if (manageSearch.getParent() != null) ((android.view.ViewGroup) manageSearch.getParent()).removeView(manageSearch);
+        // the search row: \uD83D\uDD0D type or \uD83C\uDFA4 say what you look for \u00B7 next to it \u2013 into the full manage page (by categories)
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        row.setBaselineAligned(false);
+        row.addView(manageSearch, new LinearLayout.LayoutParams(0, dp(54), 1f));
+        TextView mic = Ui.text(this, "\uD83C\uDFA4", 24, Theme.ON_MINT, true);
+        mic.setGravity(android.view.Gravity.CENTER);
+        android.graphics.drawable.GradientDrawable mg = new android.graphics.drawable.GradientDrawable();
+        mg.setColor(Theme.MINT);
+        mg.setCornerRadius(dp(14));
+        mic.setBackground(mg);
+        mic.setContentDescription(T.t("\u05D7\u05D9\u05E4\u05D5\u05E9 \u05D1\u05E7\u05D5\u05DC"));
+        mic.setOnClickListener(v -> {
+            try {
+                startActivityForResult(new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                        .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                        .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "he-IL")
+                        .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, T.t("\u05DE\u05D4 \u05DC\u05D7\u05E4\u05E9 \u05D1\u05E0\u05D9\u05D4\u05D5\u05DC?")), REQ_MANAGE_VOICE);
+            } catch (Exception e) { android.widget.Toast.makeText(this, T.t("\u05D6\u05D9\u05D4\u05D5\u05D9 \u05D4\u05D3\u05D9\u05D1\u05D5\u05E8 \u05DC\u05D0 \u05D6\u05DE\u05D9\u05DF"), android.widget.Toast.LENGTH_SHORT).show(); }
+        });
+        LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(dp(54), dp(54));
+        ml.setMarginStart(dp(8));
+        row.addView(mic, ml);
+        TextView full = Ui.text(this, manageFull ? "\uD83D\uDD0D " + T.t("\u05D7\u05D9\u05E4\u05D5\u05E9") : "\u2699\uFE0F " + T.t("\u05DB\u05E0\u05D9\u05E1\u05D4 \u05DC\u05E0\u05D9\u05D4\u05D5\u05DC"), 14, Theme.TEXT_PRIMARY, true);
+        full.setGravity(android.view.Gravity.CENTER);
+        full.setPadding(dp(10), 0, dp(10), 0);
+        full.setBackground(Theme.fieldBg(this));
+        full.setOnClickListener(v -> { manageFull = !manageFull; buildManage(manageStore); });
+        LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(-2, dp(54));
+        fl.setMarginStart(dp(8));
+        row.addView(full, fl);
         LinearLayout.LayoutParams slp = Ui.cardParams(this);
         slp.topMargin = dp(12);
-        outer.addView(manageSearch, slp);
+        outer.addView(row, slp);
         manageBody = new LinearLayout(this);
         manageBody.setOrientation(LinearLayout.VERTICAL);
         outer.addView(manageBody, new LinearLayout.LayoutParams(-1, -2));
@@ -443,6 +478,7 @@ public class MainActivity extends Activity {
     /** All the tiles, by category: quick-jump chips on top (when not searching), then each category with its title. */
     private void layoutManage(LinearLayout p, List<View> pool) {
         manageKeys.clear();
+        if (!manageFull) { searchManage(p, pool); return; }
         java.util.Map<String, List<View>> byCat = new java.util.LinkedHashMap<>();
         for (String[] c : CATS) byCat.put(T.t(c[0]), new ArrayList<>());
         String other = "\u2699\uFE0F " + T.t("\u05E2\u05D5\u05D3 \u05D4\u05D2\u05D3\u05E8\u05D5\u05EA");
@@ -486,6 +522,41 @@ public class MainActivity extends Activity {
             lp.setMarginEnd(dp(6));
             chips.addView(c, lp);
         }
+    }
+
+    /** Search mode: the tiles that fit what is typed / said, the best fits first; empty \u2013 the common ones. */
+    private void searchManage(LinearLayout p, List<View> pool) {
+        for (View t : pool) {
+            String title = tileTitle(t), cat = "";
+            for (String[] c : CATS) for (int k = 1; k < c.length; k++) if (T.t(c[k]).equals(title)) cat = T.t(c[0]);
+            String keys = "";
+            for (String[] k : KEYS) if (T.t(k[0]).equals(title)) keys = k[1] + " " + T.t(k[1]);
+            manageKeys.put(t, keys + " " + cat);
+        }
+        List<View> shown = new ArrayList<>();
+        if (manageQuery.isEmpty()) {
+            for (String[] k : KEYS) for (View t : pool) if (T.t(k[0]).equals(tileTitle(t)) && shown.size() < 9) shown.add(t);
+            p.addView(Ui.sectionTitle(this, "\u2B50 " + T.t("\u05E0\u05E4\u05D5\u05E6\u05D9\u05DD \u2013 \u05D0\u05D5 \u05D7\u05E4\u05E9 \u05DC\u05DE\u05E2\u05DC\u05D4")));
+        } else {
+            final java.util.Map<View, Integer> score = new java.util.HashMap<>();
+            String[] words = norm(manageQuery).split(" ");
+            for (View t : pool) {
+                String title = norm(tileTitle(t)), all = norm(textOf(t)), keys = norm(manageKeys.get(t));
+                int sc = 0;
+                boolean every = true;
+                for (String w : words) {
+                    if (w.isEmpty()) continue;
+                    int s = title.startsWith(w) ? 6 : title.contains(w) ? 4 : keys.contains(w) ? 3 : all.contains(w) ? 1 : 0;
+                    if (s == 0) { every = false; break; }
+                    sc += s;
+                }
+                if (every && sc > 0) { score.put(t, sc); shown.add(t); }
+            }
+            java.util.Collections.sort(shown, (a, b) -> score.get(b) - score.get(a));
+            if (!shown.isEmpty()) p.addView(Ui.sectionTitle(this, "\uD83D\uDD0D " + shown.size() + T.t(" \u05EA\u05D5\u05E6\u05D0\u05D5\u05EA")));
+        }
+        manageHits += shown.size();
+        if (!shown.isEmpty()) Ui.grid(this, p, shown, 3);
     }
 
     /** Scrolls the manage page so the category title is at the top. */
@@ -959,6 +1030,17 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == REQ_MANAGE_VOICE) {
+            if (resultCode == RESULT_OK && data != null) {
+                java.util.ArrayList<String> r = data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
+                if (r != null && !r.isEmpty() && manageSearch != null) {
+                    manageFull = false;
+                    manageSearch.setText(r.get(0));   // fills the results as typing would
+                    manageSearch.setSelection(manageSearch.getText().length());
+                }
+            }
+            return;
+        }
         super.onActivityResult(requestCode, resultCode, data);
         if (Daily.onResult(this, requestCode, resultCode, data)) { refresh(); return; }
         if (WaMedia.onResult(this, requestCode, resultCode, data)) { refresh(); return; }
