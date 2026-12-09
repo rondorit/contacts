@@ -89,8 +89,8 @@ const T = {
   display:  { n: "מסך / שילוט", s: "DS", c: "#1B7C83", wall: true, end: true, ic: "🖥️" },
   other:    { n: "נקודה אחרת", s: "?", c: "#57606A", wall: true, end: true, ic: "❔" },
   cabinet:  { n: "ארון תקשורת", s: "R", c: "#24292F", rack: true, ic: "🗄️" },
-  switch:   { n: "סוויץ'", s: "SW", c: "#24292F", rack: true, ic: "🔀" },
-  panel:    { n: "פאץ' פאנל", s: "PP", c: "#24292F", rack: true, ic: "🧩" },
+  switch:   { n: "סוויץ'", s: "SW", c: "#24292F", rack: true, acc: true, ask: true, ic: "🔀" },
+  panel:    { n: "פאץ' פאנל", s: "PP", c: "#24292F", rack: true, acc: true, ask: true, ic: "🧩" },
   router:   { n: "נתב", s: "RT", c: "#0E4429", rack: true, acc: true, u: 1, dev: ["נתב", 800], ic: "🌐" },
   firewall: { n: "חומת אש", s: "FW", c: "#82071E", rack: true, acc: true, u: 1, dev: ["חומת אש (Firewall)", 2500], ic: "🛡️" },
   nvr:      { n: "מקליט NVR", s: "NV", c: "#6E2B00", rack: true, acc: true, u: 2, dev: ["מקליט NVR למצלמות", 1500], ic: "📼" },
@@ -321,7 +321,8 @@ function srcOf(p, i) {
 }
 function feedName(f) {
   const same = P.items.filter(x => x.type === f.type);
-  return `${T[f.type].ic} ${f.label || T[f.type].n}${same.length > 1 && !f.label ? " " + (same.indexOf(f) + 1) : ""}`;
+  const c = f.in && P.items.find(x => x.id === f.in && x.type === "cabinet");
+  return `${T[f.type].ic} ${f.label || T[f.type].n}${same.length > 1 && !f.label ? " " + (same.indexOf(f) + 1) : ""}${c ? " (ב" + feedName(c).replace(/^\S+ /, "") + ")" : ""}`;
 }
 /** "Connected to" choice for a point: each cabinet / switch on the plan, or not connected. */
 function feedSelect(it) {
@@ -368,11 +369,11 @@ function bom(p) {
   const fm = freeM(p), meters = Math.ceil(r.reduce((a, x) => a + x.total, 0) + fm * 1.1), ductM = Math.ceil((r.reduce((a, x) => a + x.m, 0) + fm) * 0.8);
   // Cabinets, switches and panels: what is drawn on the plan counts, per cabinet, and is completed to fit the points
   // connected to it. Each switch / panel belongs to the nearest cabinet; an edge switch is a device of its own.
-  const cabs = p.items.filter(i => i.type === "cabinet"), near = f => f.type === "cabinet" ? f : cabs.slice().sort((a, b) => Math.hypot(a.x - f.x, a.y - f.y) - Math.hypot(b.x - f.x, b.y - f.y))[0] || null;
+  const cabs = p.items.filter(i => i.type === "cabinet"), near = f => f.type === "cabinet" ? f : f.in && cabs.find(c => c.id === f.in) ? cabs.find(c => c.id === f.in) : cabs.slice().sort((a, b) => Math.hypot(a.x - f.x, a.y - f.y) - Math.hypot(b.x - f.x, b.y - f.y))[0] || null;
   const G = new Map(), grp = c => { if (!G.has(c)) G.set(c, { runs: 0, poe: 0, sw: 0, pp: 0, u: 0 }); return G.get(c); };
   cabs.forEach(c => grp(c));
-  p.items.filter(i => i.type === "switch").forEach(f => grp(near(f)).sw++);
-  p.items.filter(i => i.type === "panel").forEach(f => grp(near(f)).pp++);
+  p.items.filter(i => i.type === "switch").forEach(f => grp(near(f)).sw += +f.count || 1);
+  p.items.filter(i => i.type === "panel").forEach(f => grp(near(f)).pp += +f.count || 1);
   if (cabs.length) p.items.filter(i => T[i.type] && T[i.type].u).forEach(i => {   // rack units of what is in / by each cabinet
     grp(inside(p, i) ? cabs.find(c => c.id === i.in) : near(i)).u += T[i.type].u * (+i.count || 1);
   });
@@ -855,6 +856,7 @@ function wire() {
     if (drag.h) { moveHandle(drag, p); draw(); return; }
     const it = P.items[drag.i];
     it.x = Math.max(0, Math.min(1000, p[0] - drag.ox)); it.y = Math.max(0, Math.min(P.H || 700, p[1] - drag.oy));
+    if (it.type === "cabinet") P.items.forEach(x => { if (x.in === it.id) { x.x = it.x; x.y = it.y; } });
     draw();
   };
   const up = ev => {
@@ -991,7 +993,7 @@ function removeItem(ii) {
 /** Puts a part into a cabinet (one more of the same if it is already there). */
 function addToCab(k, c) {
   remember();
-  const have = P.items.find(x => x.in === c.id && x.type === k);
+  const have = !isFeed({ type: k }) && P.items.find(x => x.in === c.id && x.type === k);
   if (have) have.count = (+have.count || 1) + 1;
   else P.items.push({ id: uid("i"), type: k, in: c.id, x: c.x, y: c.y, count: 1, room: "", label: "" });
   const i = recent.indexOf(k); if (i >= 0) recent.splice(i, 1); recent.unshift(k); recent.length = Math.min(recent.length, 6);
@@ -1027,8 +1029,8 @@ function sheetCatalog(into) {
     if (k === "custom") { sheetCustom(); return; }
     if (into) { addToCab(k, into); return; }
     const cs = P.items.filter(x => x.type === "cabinet");
-    if (T[k].acc && cs.length === 1) { addToCab(k, cs[0]); return; }
-    if (T[k].acc && cs.length > 1) { sheetWhichCab(k); return; }
+    if (T[k].acc && !T[k].ask && cs.length === 1) { addToCab(k, cs[0]); return; }
+    if (T[k].acc && (cs.length > 1 || (cs.length && T[k].ask))) { sheetWhichCab(k); return; }
     useTool(k);
   };
   s.innerHTML = `<div class="row"><b style="flex:1">${into ? "➕ הוסף ל" + esc(feedName(into)) : "➕ רכיב מרשימה"}</b><button class="btn small" id="kx">✕</button></div>
