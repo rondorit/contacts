@@ -472,7 +472,7 @@ public class HomeActivity extends DayActivity {
     private static final String[][] PAGES = {
             {"tickets", "\uD83C\uDFAB \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA"}, {"tasks", "\u2705 \u05DE\u05E9\u05D9\u05DE\u05D5\u05EA"}, {"meet", "\uD83D\uDCC5 \u05D9\u05D5\u05DE\u05DF \u05E4\u05D2\u05D9\u05E9\u05D5\u05EA"}, {"route", "\uD83D\uDDFA\uFE0F \u05DE\u05E1\u05DC\u05D5\u05DC \u05D4\u05D9\u05D5\u05DD"},
             {"dash", "\uD83E\uDDE9 \u05D4\u05DC\u05D5\u05D7 \u05E9\u05DC\u05D9"}, {"hub", "\uD83C\uDFE0 \u05DE\u05E8\u05DB\u05D6"}, {"search", "\uD83D\uDD0E \u05D7\u05D9\u05E4\u05D5\u05E9"}, {"quotes", "\uD83D\uDCB0 \u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8"}, {"rem", "\uD83D\uDD14 \u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA"},
-            {"day", "\uD83D\uDCCB \u05E1\u05D9\u05DB\u05D5\u05DD \u05D9\u05D5\u05DE\u05D9"}, {"attend", "\u23F1\uFE0F \u05E0\u05D5\u05DB\u05D7\u05D5\u05EA"}, {"timer", "\u23F3 \u05D8\u05D9\u05D9\u05DE\u05E8"}, {"team", "\u2601\uFE0F \u05E6\u05D5\u05D5\u05EA \u05D1\u05E2\u05E0\u05DF"}, {"lists", "\uD83D\uDCDD \u05E8\u05E9\u05D9\u05DE\u05D5\u05EA"}};
+            {"day", "\uD83D\uDCCB \u05E1\u05D9\u05DB\u05D5\u05DD \u05D9\u05D5\u05DE\u05D9"}, {"attend", "\u23F1\uFE0F \u05E0\u05D5\u05DB\u05D7\u05D5\u05EA"}, {"timer", "\u23F3 \u05D8\u05D9\u05D9\u05DE\u05E8"}, {"plan", "\uD83D\uDCD0 \u05EA\u05D5\u05DB\u05E0\u05D9\u05EA \u05DE\u05E1\u05E7\u05D9\u05E6\u05D4"}, {"team", "\u2601\uFE0F \u05E6\u05D5\u05D5\u05EA \u05D1\u05E2\u05E0\u05DF"}, {"lists", "\uD83D\uDCDD \u05E8\u05E9\u05D9\u05DE\u05D5\u05EA"}};
 
     @Override
     protected void bottom(LinearLayout page) {
@@ -532,6 +532,7 @@ public class HomeActivity extends DayActivity {
             case "quotes": c = QuotesActivity.class; break;
             case "day": c = DayActivity.class; break;
             case "timer": timerMenu(); return;
+            case "plan": startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://rondorit.github.io/contacts/plan.html"))); return;
             case "attend": c = AttendActivity.class; break;
             case "team": c = CloudActivity.class; break;
             case "lists": startActivity(new Intent(this, RemindersActivity.class).putExtra("new_list", false)); return;

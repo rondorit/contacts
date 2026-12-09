@@ -251,6 +251,12 @@ service cloud.firestore {
         allow delete: if admin(o) || (mem(o) && resource.data.by == request.auth.uid);
       }
 
+      // Communications plans drawn from a hand sketch: the team sees and edits them; managers or the author delete.
+      match /plans/{id} {
+        allow read, create, update: if mem(o);
+        allow delete: if admin(o) || (mem(o) && resource.data.by == request.auth.uid);
+      }
+
       // Projects (Gantt): the whole team sees and edits them; only managers delete.
       match /projects/{id} {
         allow read: if mem(o);

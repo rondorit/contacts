@@ -865,6 +865,61 @@ Numbers are plain numbers.`;
   return ref.update({ status: "done", planJson: JSON.stringify(plan), doneAt: Date.now(), memUsed: plan.lines.filter((x) => x.mem).length, ...cost });
 }
 
+// A hand-drawn sketch of a floor (photo, uploaded in parts under the request) -> a communications plan to draw:
+// the outline, the rooms, and the points / equipment the sketch marks, in a 0..1000 grid (y down), plus any dimensions.
+async function aiSketch(ref, d, key) {
+  const snap = await ref.collection("parts").get();
+  const parts = snap.docs.map((x) => x.data()).filter((x) => x.by === d.by).sort((a, b) => (a.i || 0) - (b.i || 0));
+  const data = parts.map((x) => String(x.b || "")).join("");
+  const cleanup = () => Promise.all(snap.docs.map((x) => x.ref.delete())).catch(() => {});
+  if (!data) { await cleanup(); return ref.update({ status: "error", error: "no_file", doneAt: Date.now() }); }
+  const mime = /^image\/(jpeg|png|webp)$/.test(String(d.mime || "")) ? d.mime : "image/jpeg";
+  const note = String(d.text || "").slice(0, 800);
+  const prompt = `This is a photo of a HAND-DRAWN sketch (pen on paper) of a floor / building outline, made by an IT & communications installer in Israel to plan a communications (network) installation.${note ? ` His note: "${note}"` : ""}
+Read it like a draftsman and return a clean plan:
+1. The outline and inner walls as straight line segments. Straighten shaky hand lines: snap to horizontal / vertical when nearly so, close corners. Coordinates are in a grid where the drawing's bounding box maps to x 0..1000 and y 0..H (H keeps the drawing's proportions), y grows downward.
+2. Rooms: their names as written (Hebrew allowed) and a polygon for each (or a rectangle).
+3. Everything marked for the installation, by free handwriting or symbols: data / network points ("נק"ד", "נקודה", "רשת", "D", "X" in a circle, a number of points like "3 נק'"), phone points, WiFi access points ("AP", "WIFI", "וויפי"), cameras ("מצלמה", "CAM"), access control / intercom ("בקרת כניסה", "קודן", "אינטרקום"), the communications cabinet ("ארון", "ארון תקשורת", "RACK"), a switch, a patch panel, TV points. For "3 points" at one spot return count 3. If no cabinet is marked, do not invent one.
+4. Dimensions written on the sketch (e.g. "8 מ'", "12m", "450") with the segment they measure, in meters.
+5. If there is a building width / length written, give widthM / heightM of the whole drawing in meters, else null.
+Return only JSON in <json></json>:
+{"title":"","H":700,"widthM":null,"heightM":null,
+ "walls":[[x1,y1,x2,y2]],
+ "rooms":[{"name":"","poly":[[x,y]]}],
+ "items":[{"type":"data|phone|ap|camera|access|cabinet|switch|panel|tv|other","x":0,"y":0,"count":1,"room":"","label":""}],
+ "dims":[{"x1":0,"y1":0,"x2":0,"y2":0,"m":0,"text":""}],
+ "notes":["anything unclear the installer should check"]}
+All numbers plain. Texts in ${LANGS[d.lang] || LANGS.he}.`;
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: AI_MODEL, max_tokens: 8000, messages: [{ role: "user", content: [
+      { type: "image", source: { type: "base64", media_type: mime, data } }, { type: "text", text: prompt }] }] })
+  });
+  const j = await r.json();
+  await cleanup();
+  if (!r.ok) return ref.update({ status: "error", error: "api_" + r.status, doneAt: Date.now() });
+  const cost = costOf(j);
+  let o = readJson((j.content || []).filter((b) => b.type === "text").map((b) => b.text).join(""));
+  if (!o) { const rp = await repairJson(key, (j.content || []).map((b) => b.text || "").join(""), "{title,H,widthM,heightM,walls:[[x1,y1,x2,y2]],rooms:[{name,poly}],items:[{type,x,y,count,room,label}],dims:[{x1,y1,x2,y2,m,text}],notes:[]}"); o = rp.o; }
+  if (!o) return ref.update({ status: "error", error: "unreadable", doneAt: Date.now(), ...cost });
+  const n = (v, a, b) => { const x = Number(v); return isFinite(x) ? Math.max(a, Math.min(b, x)) : a; };
+  const H = n(o.H || 700, 100, 3000);
+  const TYPES = ["data", "phone", "ap", "camera", "access", "cabinet", "switch", "panel", "tv", "other"];
+  const plan = {
+    title: String(o.title || "").slice(0, 120), H,
+    widthM: Number(o.widthM) > 0 ? Number(o.widthM) : null, heightM: Number(o.heightM) > 0 ? Number(o.heightM) : null,
+    walls: (Array.isArray(o.walls) ? o.walls : []).slice(0, 400).filter((w) => Array.isArray(w) && w.length === 4).map((w) => w.map((v, i) => n(v, 0, i % 2 ? H : 1000))),
+    rooms: (Array.isArray(o.rooms) ? o.rooms : []).slice(0, 80).map((x) => ({ name: String(x.name || "").slice(0, 60),
+      poly: (Array.isArray(x.poly) ? x.poly : []).slice(0, 40).filter((p) => Array.isArray(p) && p.length === 2).map((p) => [n(p[0], 0, 1000), n(p[1], 0, H)]) })),
+    items: (Array.isArray(o.items) ? o.items : []).slice(0, 400).map((x) => ({ type: TYPES.includes(x.type) ? x.type : "other",
+      x: n(x.x, 0, 1000), y: n(x.y, 0, H), count: Math.round(n(x.count || 1, 1, 96)), room: String(x.room || "").slice(0, 60), label: String(x.label || "").slice(0, 60) })),
+    dims: (Array.isArray(o.dims) ? o.dims : []).slice(0, 60).map((x) => ({ x1: n(x.x1, 0, 1000), y1: n(x.y1, 0, H), x2: n(x.x2, 0, 1000), y2: n(x.y2, 0, H), m: Number(x.m) || 0, text: String(x.text || "").slice(0, 30) })),
+    notes: (Array.isArray(o.notes) ? o.notes : []).slice(0, 10).map((x) => String(x).slice(0, 300))
+  };
+  return ref.update({ status: "done", planJson: JSON.stringify(plan), doneAt: Date.now(), ...cost });
+}
+
 // A quote received from a supplier (PDF / photo / Word text, uploaded in parts under the request): are the prices reasonable?
 // Claude reads the file, checks the market with web search, and answers {supplier, items[], totals, overall, summary, tips, missing}.
 async function aiQuote(ref, d, key, org) {
@@ -1238,6 +1293,9 @@ async function aiRequest(e) {
   }
   if (d.kind === "projplan") {
     try { return await aiProjPlan(ref, d, key, org); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
+  }
+  if (d.kind === "sketch") {
+    try { return await aiSketch(ref, d, key); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
   }
   if (d.kind === "quote") {
     try { return await aiQuote(ref, d, key, org); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }

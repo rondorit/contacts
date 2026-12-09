@@ -183,7 +183,7 @@ ipcMain.handle("agent-set", (e, cfg) => {
 ipcMain.handle("agent-now", () => agentRead("manual").then(d => !!d));
 ipcMain.on("agent-state", (e, s) => setAgentState(s));
 ipcMain.on("open-command", () => openCommand());
-ipcMain.on("open-platform", (e, page) => openPlatform(/^(a\.html(\?tab=[a-z]+)?|s\.html)$/.test(String(page)) ? String(page) : "a.html"));
+ipcMain.on("open-platform", (e, page) => openPlatform(/^(a\.html(\?tab=[a-z]+)?|s\.html|plan\.html)$/.test(String(page)) ? String(page) : "a.html"));
 ipcMain.on("open-ticket", (e, id) => toMain("ticket", String(id || "")));
 ipcMain.on("main-cmd", (e, c) => toMain(String(c && c.cmd || ""), c && c.arg));
 ipcMain.handle("app-info", () => ({ version: app.getVersion(), tray: !!prefs.tray, login: app.getLoginItemSettings().openAtLogin }));
@@ -214,6 +214,7 @@ function buildMenu() {
       { label: "✅ משימה חדשה", accelerator: "CmdOrCtrl+Shift+N", click: () => toMain("newTask") },
       { type: "separator" },
       { label: "🖥️ מסך פיקוד", accelerator: "CmdOrCtrl+Shift+D", click: openCommand },
+      { label: "📐 תוכנית תקשורת מסקיצה", accelerator: "CmdOrCtrl+Shift+L", click: () => openPlatform("plan.html") },
       { label: "🗂️ סוכן הלקוחות…", click: () => toMain("agent") },
       { type: "separator" },
       { label: "השאר פעיל ברקע כשסוגרים את החלון", type: "checkbox", checked: !!prefs.tray, click: m => { prefs.tray = m.checked; savePrefs(); } },
