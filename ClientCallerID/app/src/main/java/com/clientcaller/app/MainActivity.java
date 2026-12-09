@@ -365,7 +365,7 @@ public class MainActivity extends Activity {
         manageStore = s;
         if (manageSearch == null) {
             manageSearch = new EditText(this);
-            manageSearch.setHint(T.t("\uD83D\uDD0D  \u05D7\u05D9\u05E4\u05D5\u05E9 \u05D1\u05E0\u05D9\u05D4\u05D5\u05DC: \u05D2\u05D9\u05D1\u05D5\u05D9, \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4, \u05DE\u05D9\u05E7\u05E8\u05D5\u05E4\u05D5\u05DF\u2026"));
+            manageSearch.setHint(T.t("\uD83D\uDD0D  \u05D7\u05D9\u05E4\u05D5\u05E9 \u05D1\u05E0\u05D9\u05D4\u05D5\u05DC: \u05D2\u05E8\u05E1\u05D4, \u05D2\u05D9\u05D1\u05D5\u05D9, \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4, \u05D4\u05EA\u05E8\u05D0\u05D5\u05EA\u2026"));
             manageSearch.setSingleLine(true);
             manageSearch.setBackground(Theme.fieldBg(this));
             manageSearch.setPadding(dp(16), dp(12), dp(16), dp(12));
@@ -390,6 +390,116 @@ public class MainActivity extends Activity {
         fillManage(s);
     }
 
+    /** The categories of \u2699\uFE0F \u05E0\u05D9\u05D4\u05D5\u05DC, in order: {title, tile titles\u2026}. A tile not listed goes to "\u2699\uFE0F \u05E2\u05D5\u05D3 \u05D4\u05D2\u05D3\u05E8\u05D5\u05EA". */
+    private static final String[][] CATS = {
+            {"\uD83D\uDD04 \u05D2\u05E8\u05E1\u05D4, \u05E2\u05D6\u05E8\u05D4 \u05D5\u05D1\u05D3\u05D9\u05E7\u05D5\u05EA", "\u05D1\u05D3\u05D5\u05E7 \u05E2\u05D3\u05DB\u05D5\u05E0\u05D9\u05DD", "\u05DE\u05D3\u05E8\u05D9\u05DA \u05DC\u05DE\u05E9\u05EA\u05DE\u05E9", "\u05DE\u05D3\u05E8\u05D9\u05DA \u05E4\u05E7\u05D5\u05D3\u05D5\u05EA \u05E7\u05D5\u05DC\u05D9\u05D5\u05EA", "\u05D1\u05D3\u05D9\u05E7\u05EA \u05D4\u05EA\u05E8\u05D0\u05D5\u05EA", "\u05D1\u05D3\u05D9\u05E7\u05EA \u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA \u05DE\u05D9\u05E7\u05D5\u05DD", "\u05D1\u05D3\u05D9\u05E7\u05EA \u05D7\u05DC\u05D5\u05E0\u05D9\u05EA", "\u05DE\u05E6\u05D1 \u05D4\u05D3\u05DE\u05D9\u05D4", "\u05E9\u05E4\u05D4 / Language"},
+            {"\uD83D\uDC51 \u05DE\u05E0\u05D4\u05DC-\u05E2\u05DC", "\u05E9\u05D5\u05EA\u05E4\u05D9 On IT", "\u05E6\u05D9\u05DC\u05D5\u05DD \u05DB\u05DC \u05D4\u05DE\u05E1\u05DB\u05D9\u05DD", "\u05DE\u05D5\u05E0\u05D9\u05DD", "\u05E1\u05E4\u05E7\u05D9\u05DD \u05D5\u05D0\u05E0\u05E9\u05D9 \u05DE\u05E7\u05E6\u05D5\u05E2", "\u05E7\u05D9\u05E9\u05D5\u05E8\u05D9\u05DD \u05D7\u05E9\u05D5\u05D1\u05D9\u05DD", "\u05E2\u05E0\u05DF \u2013 \u05E6\u05D5\u05D5\u05EA"},
+            {"\uD83C\uDFAB \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05D5\u05E9\u05D9\u05E8\u05D5\u05EA", "\u05D3\u05D5\u05D7 \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA", "\u05DC\u05D5\u05D7 \u05E0\u05EA\u05D5\u05E0\u05D9\u05DD", "\u05E9\u05D3\u05D5\u05EA \u05D7\u05D5\u05D1\u05D4 \u05D1\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4", "\u05E7\u05D8\u05D2\u05D5\u05E8\u05D9\u05D5\u05EA", "\u05D0\u05E0\u05E9\u05D9 \u05E6\u05D5\u05D5\u05EA", "\u05E0\u05D5\u05EA\u05E0\u05D9 \u05E9\u05D9\u05E8\u05D5\u05EA", "\u05EA\u05D1\u05E0\u05D9\u05D5\u05EA \u05D4\u05D5\u05D3\u05E2\u05D4", "\u05E1\u05E7\u05E8 \u05E9\u05D1\u05D9\u05E2\u05D5\u05EA \u05E8\u05E6\u05D5\u05DF", "\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA", "\u05E6\u05D9\u05D5\u05D3 \u05D1\u05D4\u05E9\u05D0\u05DC\u05D4", "\u05EA\u05D7\u05D6\u05D5\u05E7\u05D4 \u05DE\u05D7\u05D6\u05D5\u05E8\u05D9\u05EA"},
+            {"\uD83D\uDCB0 \u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8", "\u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8", "\u05DE\u05D7\u05D9\u05E8\u05D5\u05DF"},
+            {"\uD83D\uDC65 \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA", "\u05DC\u05E7\u05D5\u05D7 \u05D7\u05D3\u05E9", "\u05D9\u05D9\u05D1\u05D5\u05D0", "\u05D9\u05D9\u05E6\u05D5\u05D0 \u05DC\u05D0\u05E7\u05E1\u05DC", "\u05E2\u05D3\u05DB\u05D5\u05DF \u05E7\u05D5\u05D1\u05E5 Access", "\u05E2\u05DE\u05D5\u05D3\u05EA \u05E9\u05DD", "\u05E2\u05DE\u05D5\u05D3\u05D5\u05EA \u05D8\u05DC\u05E4\u05D5\u05DF", "\u05DB\u05EA\u05D5\u05D1\u05EA \u05DC\u05E0\u05D9\u05D5\u05D5\u05D8", "\u05E9\u05D3\u05D5\u05EA \u05DE\u05D5\u05E1\u05EA\u05E8\u05D9\u05DD"},
+            {"\uD83D\uDCDE \u05E9\u05D9\u05D7\u05D5\u05EA", "\u05D6\u05D9\u05D4\u05D5\u05D9 \u05DE\u05EA\u05E7\u05E9\u05E8", "\u05E9\u05DE\u05D9\u05E8\u05EA \u05E9\u05D9\u05D7\u05D4", "\u05DE\u05E1\u05E4\u05E8\u05D9\u05DD \u05DC\u05D0 \u05DE\u05D5\u05DB\u05E8\u05D9\u05DD", "\u05D6\u05D9\u05D4\u05D5\u05D9 \u05DE\u05D0\u05E0\u05E9\u05D9 \u05E7\u05E9\u05E8", "\u05E9\u05D9\u05D7\u05D4 \u05E9\u05DC\u05D0 \u05E0\u05E2\u05E0\u05EA\u05D4 \u2190 \u05DE\u05E9\u05D9\u05DE\u05D4", "\u05EA\u05DE\u05DC\u05D5\u05DC \u05E9\u05D9\u05D7\u05D5\u05EA", "\u05D4\u05E7\u05DC\u05D8\u05D5\u05EA \u05E9\u05D9\u05D7\u05D5\u05EA"},
+            {"\uD83D\uDCC5 \u05D9\u05D5\u05DE\u05DF", "\u05D9\u05D5\u05DE\u05DF \u05DC\u05E9\u05D9\u05D7\u05D5\u05EA", "\u05D9\u05D5\u05DE\u05E0\u05D9\u05DD \u05DE\u05D7\u05D5\u05D1\u05E8\u05D9\u05DD", "\u05E1\u05D5\u05D2 \u05E8\u05D9\u05E9\u05D5\u05DD \u05D1\u05D9\u05D5\u05DE\u05DF", "\u05D6\u05D9\u05DE\u05D5\u05E0\u05D9\u05DD \u05DE\u05D4\u05D9\u05D5\u05DE\u05DF"},
+            {"\uD83D\uDCAC \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05D5\u05DE\u05D9\u05D9\u05DC", "\u05D1\u05D5\u05D8 \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4", "\u05E7\u05E8\u05D9\u05D0\u05D4 \u05DE\u05D4\u05D5\u05D3\u05E2\u05D5\u05EA \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4", "\u05DE\u05E9\u05D9\u05DE\u05D4 \u05DE\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4", "\u05E9\u05D9\u05D7\u05D4 \u05E9\u05DC\u05D0 \u05E0\u05E2\u05E0\u05EA\u05D4 \u2190 \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DE\u05D4\u05D1\u05D5\u05D8", "\u05D6\u05D9\u05D4\u05D5\u05D9 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4", "\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 / \u05D8\u05DC\u05D2\u05E8\u05DD \u05DC\u05E9\u05DC\u05D9\u05D7\u05D4", "\u05EA\u05DE\u05D5\u05E0\u05D5\u05EA \u05D5\u05D4\u05E7\u05DC\u05D8\u05D5\u05EA \u05DE\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4", "\u05D7\u05D9\u05D1\u05D5\u05E8 Outlook"},
+            {"\uD83D\uDCF1 \u05DE\u05E1\u05DB\u05D9\u05DD \u05D5\u05E9\u05D9\u05DE\u05D5\u05E9", "\u05DE\u05E1\u05DA \u05D4\u05E4\u05EA\u05D9\u05D7\u05D4", "\u05D4\u05DC\u05D5\u05D7 \u05E9\u05DC\u05D9 \u2013 \u05E2\u05E8\u05D9\u05DB\u05D4", "\u05DE\u05E7\u05D5\u05DE\u05D5\u05EA \u05E7\u05D1\u05D5\u05E2\u05D9\u05DD", "\u05E9\u05E2\u05D5\u05DF \u05E0\u05D5\u05DB\u05D7\u05D5\u05EA", "\u05E4\u05EA\u05D9\u05D7\u05D4 \u05D1\u05E7\u05D5\u05DC \u2013 \u05DC\u05E7\u05D5\u05D7 \u05D1\u05E8\u05D9\u05E8\u05EA \u05DE\u05D7\u05D3\u05DC", "\u05D4\u05E9\u05D4\u05D9\u05D9\u05EA \u05DE\u05D9\u05E7\u05E8\u05D5\u05E4\u05D5\u05DF", "Android Auto"},
+            {"\uD83D\uDD10 \u05D4\u05E8\u05E9\u05D0\u05D5\u05EA \u05D5\u05D0\u05D1\u05D8\u05D7\u05D4", "\u05D4\u05E8\u05E9\u05D0\u05D5\u05EA", "\u05DE\u05D5\u05D3\u05D5\u05DC\u05D9\u05DD \u05D5\u05D4\u05E8\u05E9\u05D0\u05D5\u05EA", "\u05D4\u05E6\u05D2\u05D4 \u05DE\u05E2\u05DC \u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D5\u05EA", "\u05D0\u05D9\u05E9\u05D5\u05E8 \u05DE\u05D7\u05D9\u05E7\u05D4", "\u05E0\u05E2\u05D9\u05DC\u05EA \u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4"},
+            {"\uD83D\uDCBE \u05D2\u05D9\u05D1\u05D5\u05D9", "\u05D2\u05D9\u05D1\u05D5\u05D9 \u05E0\u05EA\u05D5\u05E0\u05D9\u05DD", "\u05D2\u05D9\u05D1\u05D5\u05D9 \u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9", "\u05E9\u05D7\u05D6\u05D5\u05E8 \u05DE\u05D2\u05D9\u05D1\u05D5\u05D9", "\u05E1\u05D9\u05DB\u05D5\u05DD \u05D1\u05D5\u05E7\u05E8"}};
+
+    /** Extra words a tile is found by in the search (other spellings, what it is for). */
+    private static final String[][] KEYS = {
+            {"\u05D1\u05D3\u05D5\u05E7 \u05E2\u05D3\u05DB\u05D5\u05E0\u05D9\u05DD", "\u05D2\u05E8\u05E1\u05D4 \u05D2\u05D9\u05E8\u05E1\u05D4 \u05D2\u05E8\u05E1\u05D0 \u05E2\u05D3\u05DB\u05D5\u05DF \u05E2\u05D3\u05DB\u05D5\u05E0\u05D9\u05DD \u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05D4\u05EA\u05E7\u05E0\u05D4 \u05D4\u05D5\u05E8\u05D3\u05D4 apk version update"},
+            {"\u05DE\u05D3\u05E8\u05D9\u05DA \u05DC\u05DE\u05E9\u05EA\u05DE\u05E9", "\u05E2\u05D6\u05E8\u05D4 \u05D4\u05E1\u05D1\u05E8 \u05DE\u05D3\u05E8\u05D9\u05DA guide help pdf"},
+            {"\u05D1\u05D3\u05D9\u05E7\u05EA \u05D4\u05EA\u05E8\u05D0\u05D5\u05EA", "\u05D4\u05EA\u05E8\u05D0\u05D5\u05EA \u05E0\u05D5\u05D8\u05D9\u05E4\u05D9\u05E7\u05E6\u05D9\u05D4 notification \u05D7\u05DC\u05D5\u05DF \u05E7\u05D5\u05E4\u05E5 \u05E6\u05DC\u05D9\u05DC \u05E8\u05D8\u05D8 \u05DC\u05D0 \u05DE\u05E7\u05D1\u05DC"},
+            {"\u05E9\u05E4\u05D4 / Language", "\u05E9\u05E4\u05D4 \u05D0\u05E0\u05D2\u05DC\u05D9\u05EA \u05E2\u05E8\u05D1\u05D9\u05EA \u05E4\u05D5\u05E8\u05D8\u05D5\u05D2\u05D6\u05D9\u05EA english language"},
+            {"\u05D4\u05E8\u05E9\u05D0\u05D5\u05EA", "\u05D4\u05E8\u05E9\u05D0\u05D4 \u05D0\u05D9\u05E9\u05D5\u05E8 permission"},
+            {"\u05E0\u05E2\u05D9\u05DC\u05EA \u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4", "\u05E1\u05D9\u05E1\u05DE\u05D4 \u05E7\u05D5\u05D3 \u05D8\u05D1\u05D9\u05E2\u05EA \u05D0\u05E6\u05D1\u05E2 \u05E0\u05E2\u05D9\u05DC\u05D4 lock"},
+            {"\u05D2\u05D9\u05D1\u05D5\u05D9 \u05E0\u05EA\u05D5\u05E0\u05D9\u05DD", "\u05D2\u05D9\u05D1\u05D5\u05D9 backup \u05E9\u05DE\u05D9\u05E8\u05D4"},
+            {"\u05E9\u05D7\u05D6\u05D5\u05E8 \u05DE\u05D2\u05D9\u05D1\u05D5\u05D9", "\u05E9\u05D7\u05D6\u05D5\u05E8 restore"},
+            {"\u05D1\u05D5\u05D8 \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4", "\u05D1\u05D5\u05D8 whatsapp bot meta"},
+            {"\u05D7\u05D9\u05D1\u05D5\u05E8 Outlook", "\u05DE\u05D9\u05D9\u05DC \u05D0\u05D9\u05DE\u05D9\u05D9\u05DC email outlook microsoft \u05D9\u05D5\u05DE\u05DF"},
+            {"\u05D6\u05D9\u05D4\u05D5\u05D9 \u05DE\u05EA\u05E7\u05E9\u05E8", "\u05E9\u05D9\u05D7\u05D4 \u05E0\u05DB\u05E0\u05E1\u05EA caller id \u05D7\u05DC\u05D5\u05E0\u05D9\u05EA"},
+            {"\u05DE\u05D5\u05E0\u05D9\u05DD", "\u05E2\u05DC\u05D5\u05D9\u05D5\u05EA \u05E2\u05DC\u05D5\u05EA \u05DB\u05E1\u05E3 \u05DE\u05D7\u05D9\u05E8 \u05E4\u05D9\u05EA\u05D5\u05D7"},
+            {"\u05E2\u05E0\u05DF \u2013 \u05E6\u05D5\u05D5\u05EA", "\u05E2\u05E0\u05DF \u05E6\u05D5\u05D5\u05EA cloud ai \u05EA\u05E7\u05E8\u05D4"},
+            {"\u05DE\u05D5\u05D3\u05D5\u05DC\u05D9\u05DD \u05D5\u05D4\u05E8\u05E9\u05D0\u05D5\u05EA", "\u05DE\u05D5\u05D3\u05D5\u05DC\u05D9\u05DD \u05EA\u05E4\u05E7\u05D9\u05D3\u05D9\u05DD role"},
+            {"\u05DE\u05E1\u05DA \u05D4\u05E4\u05EA\u05D9\u05D7\u05D4", "\u05DE\u05E1\u05DA \u05D1\u05D9\u05EA \u05E4\u05EA\u05D9\u05D7\u05D4 \u05E9\u05D8\u05D7 home"},
+            {"Android Auto", "\u05E8\u05DB\u05D1 \u05D0\u05D5\u05D8\u05D5 car"}};
+
+    private final java.util.Map<View, String> manageKeys = new java.util.HashMap<>();
+
+    private static String tileTitle(View t) {
+        // the tile: icon, title, status \u2013 the title is the second text
+        java.util.List<String> texts = new java.util.ArrayList<>();
+        collectTexts(t, texts);
+        return texts.size() >= 2 ? texts.get(1).trim() : texts.isEmpty() ? "" : texts.get(0).trim();
+    }
+
+    private static void collectTexts(View v, java.util.List<String> out) {
+        if (v instanceof TextView) { out.add(((TextView) v).getText().toString()); return; }
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup g = (android.view.ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) collectTexts(g.getChildAt(i), out);
+        }
+    }
+
+    /** All the tiles, by category: quick-jump chips on top (when not searching), then each category with its title. */
+    private void layoutManage(LinearLayout p, List<View> pool) {
+        manageKeys.clear();
+        java.util.Map<String, List<View>> byCat = new java.util.LinkedHashMap<>();
+        for (String[] c : CATS) byCat.put(T.t(c[0]), new ArrayList<>());
+        String other = "\u2699\uFE0F " + T.t("\u05E2\u05D5\u05D3 \u05D4\u05D2\u05D3\u05E8\u05D5\u05EA");
+        byCat.put(other, new ArrayList<>());
+        for (View t : pool) {
+            String title = tileTitle(t), cat = other;
+            for (String[] c : CATS) for (int k = 1; k < c.length; k++) if (T.t(c[k]).equals(title)) { cat = T.t(c[0]); break; }
+            for (String[] k : KEYS) if (T.t(k[0]).equals(title)) manageKeys.put(t, k[1] + " " + T.t(k[1]));
+            manageKeys.put(t, (manageKeys.containsKey(t) ? manageKeys.get(t) : "") + " " + cat);
+            byCat.get(cat).add(t);
+        }
+        final java.util.Map<String, View> heads = new java.util.LinkedHashMap<>();
+        android.widget.HorizontalScrollView chipsSv = null;
+        LinearLayout chips = null;
+        if (manageQuery.isEmpty()) {
+            chipsSv = new android.widget.HorizontalScrollView(this);
+            chipsSv.setHorizontalScrollBarEnabled(false);
+            chips = new LinearLayout(this);
+            chips.setPadding(dp(8), dp(4), dp(8), dp(4));
+            chipsSv.addView(chips);
+            p.addView(chipsSv, new LinearLayout.LayoutParams(-1, -2));
+        }
+        for (java.util.Map.Entry<String, List<View>> e : byCat.entrySet()) {
+            if (e.getValue().isEmpty()) continue;
+            TextView h = Ui.sectionTitle(this, e.getKey());
+            p.addView(h);
+            int before = p.getChildCount();
+            mgrid(p, e.getValue());
+            if (p.getChildCount() >= before) heads.put(e.getKey(), h);   // still there (not dropped by the search)
+        }
+        if (chips != null) for (final java.util.Map.Entry<String, View> e : heads.entrySet()) {
+            TextView c = Ui.text(this, e.getKey(), 14, Theme.TEXT_PRIMARY, true);
+            c.setPadding(dp(14), dp(8), dp(14), dp(8));
+            android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+            g.setColor(Theme.SURFACE_RAISED);
+            g.setCornerRadius(dp(18));
+            g.setStroke(dp(1), Theme.HAIRLINE);
+            c.setBackground(g);
+            c.setOnClickListener(v -> jumpTo(e.getValue()));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+            lp.setMarginEnd(dp(6));
+            chips.addView(c, lp);
+        }
+    }
+
+    /** Scrolls the manage page so the category title is at the top. */
+    private void jumpTo(View head) {
+        android.view.ViewParent v = head.getParent();
+        while (v != null && !(v instanceof android.widget.ScrollView)) v = v.getParent();
+        if (!(v instanceof android.widget.ScrollView)) return;
+        android.widget.ScrollView sv = (android.widget.ScrollView) v;
+        int[] a = new int[2], b = new int[2];
+        head.getLocationInWindow(a);
+        sv.getLocationInWindow(b);
+        sv.smoothScrollTo(0, sv.getScrollY() + a[1] - b[1] - dp(8));
+    }
+
     /** Lays out a section's tiles; while searching, only the matching ones (and no title for an empty section). */
     private void mgrid(LinearLayout p, List<View> tiles) {
         List<View> shown = tiles;
@@ -397,7 +507,7 @@ public class MainActivity extends Activity {
             shown = new ArrayList<>();
             String[] words = norm(manageQuery).split(" ");
             for (View t : tiles) {
-                String hay = norm(textOf(t));
+                String hay = norm(textOf(t) + " " + (manageKeys.containsKey(t) ? manageKeys.get(t) : ""));
                 boolean all = true;
                 for (String w : words) if (!w.isEmpty() && !hay.contains(w)) { all = false; break; }
                 if (all) shown.add(t);
@@ -471,6 +581,7 @@ public class MainActivity extends Activity {
         manageHits = 0;
         SharedPreferences sp = CallLogger.prefs(this);
         final int ok = Ui.GREEN, need = Ui.RED, info = Ui.MUTED;
+        final List<View> pool = new ArrayList<>();   // every tile; laid out by category at the end
 
         StringBuilder cols = new StringBuilder();
         for (int c : s.phoneCols) {
@@ -486,7 +597,6 @@ public class MainActivity extends Activity {
         if (manageQuery.isEmpty()) p.addView(status, Ui.cardParams(this));
 
         if (Cloud.isOwner()) {   // the super user's own tools
-            p.addView(Ui.sectionTitle(this, T.t("\uD83D\uDC51 \u05DE\u05E0\u05D4\u05DC-\u05E2\u05DC")));
             List<View> su = new ArrayList<>();
             su.add(Ui.tile(this, "\uD83E\uDD1D", T.t("\u05E9\u05D5\u05EA\u05E4\u05D9 On IT"), T.t("\u05E9\u05D5\u05EA\u05E4\u05D9\u05DD, \u05DC\u05D9\u05D3\u05D9\u05DD, \u05D4\u05E6\u05E2\u05D5\u05EA"), 0, v -> WebLinks.open(this, "https://rondorit.github.io/contacts/a.html")));
             su.add(Ui.tile(this, "\uD83D\uDCF8", T.t("\u05E6\u05D9\u05DC\u05D5\u05DD \u05DB\u05DC \u05D4\u05DE\u05E1\u05DB\u05D9\u05DD"), T.t("\u05EA\u05DE\u05D5\u05E0\u05D5\u05EA PNG + ZIP \u05DC\u05E9\u05D9\u05EA\u05D5\u05E3"), 0, v -> ScreenShots.ask(this)));
@@ -498,9 +608,8 @@ public class MainActivity extends Activity {
             su.add(Ui.tile(this, "\uD83E\uDDF0", T.t("\u05E1\u05E4\u05E7\u05D9\u05DD \u05D5\u05D0\u05E0\u05E9\u05D9 \u05DE\u05E7\u05E6\u05D5\u05E2"), T.t("\u05D0\u05D9\u05E9\u05D5\u05E8, \u05DE\u05D5\u05DE\u05DC\u05E6\u05D9\u05DD, \u05E4\u05E0\u05D9\u05D5\u05EA"), 0, v -> WebLinks.open(this, "https://rondorit.github.io/contacts/s.html")));
             su.add(Ui.tile(this, "\uD83D\uDD17", T.t("\u05E7\u05D9\u05E9\u05D5\u05E8\u05D9\u05DD \u05D7\u05E9\u05D5\u05D1\u05D9\u05DD"), T.t("\u05EA\u05D7\u05D6\u05D5\u05E7\u05EA \u05D4\u05DE\u05E2\u05E8\u05DB\u05EA"), 0, v -> Links.show(this)));
             su.add(Ui.tile(this, "\u2601\uFE0F", T.t("\u05E2\u05E0\u05DF \u2013 \u05E6\u05D5\u05D5\u05EA"), T.t("\u05E6\u05D5\u05D5\u05EA \u05D5\u05EA\u05E7\u05E8\u05EA AI"), 0, v -> startActivity(new Intent(this, CloudActivity.class))));
-            mgrid(p, su);
+            pool.addAll(su);
         }
-        p.addView(Ui.sectionTitle(this, T.t("\u05D2\u05D9\u05D1\u05D5\u05D9")));
         long lastBk = sp.getLong(Backup.KEY_LAST, 0);
         boolean oldBk = System.currentTimeMillis() - lastBk > 7L * 24 * 3600 * 1000;
         List<View> bk = new ArrayList<>();
@@ -525,9 +634,7 @@ public class MainActivity extends Activity {
                 }))
                 .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null)
                 .show()));
-        mgrid(p, bk);
-
-        p.addView(Ui.sectionTitle(this, T.t("\u05E0\u05EA\u05D5\u05E0\u05D9 \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA")));
+        pool.addAll(bk);
         List<View> data = new ArrayList<>();
         data.add(Ui.tile(this, "\uD83D\uDCE5", T.t("\u05D9\u05D9\u05D1\u05D5\u05D0"), T.t("\u05D0\u05E7\u05E1\u05DC / Access"), info, v -> pickFile()));
         data.add(Ui.tile(this, "\uD83D\uDCE4", T.t("\u05D9\u05D9\u05E6\u05D5\u05D0 \u05DC\u05D0\u05E7\u05E1\u05DC"), "", 0, v -> startExport()));
@@ -556,9 +663,7 @@ public class MainActivity extends Activity {
         List<String> hiddenCols = Data.hiddenColumns(this);
         data.add(Ui.tile(this, "\uD83D\uDE48", T.t("\u05E9\u05D3\u05D5\u05EA \u05DE\u05D5\u05E1\u05EA\u05E8\u05D9\u05DD"), hiddenCols.isEmpty() ? T.t("\u05D0\u05D9\u05DF") : String.join(", ", hiddenCols),
                 info, v -> chooseHiddenColumns()));
-        mgrid(p, data);
-
-        p.addView(Ui.sectionTitle(this, T.t("\u05E9\u05D9\u05E8\u05D5\u05EA \u05D5\u05DE\u05D9\u05E7\u05D5\u05E8 \u05D7\u05D5\u05E5")));
+        pool.addAll(data);
         List<View> svc = new ArrayList<>();
         if (Modules.on(this, Modules.REPORTS)) svc.add(Ui.tile(this, "\uD83D\uDCCA", T.t("\u05D3\u05D5\u05D7 \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA"), "", 0, v -> startActivity(new Intent(this, ReportActivity.class))));
         if (Modules.on(this, Modules.REPORTS)) svc.add(Ui.tile(this, "\uD83D\uDCC8", T.t("\u05DC\u05D5\u05D7 \u05E0\u05EA\u05D5\u05E0\u05D9\u05DD"), "", 0, v -> startActivity(new Intent(this, StatsActivity.class))));
@@ -581,9 +686,7 @@ public class MainActivity extends Activity {
         int teamSize = Team.list(this).size();
         svc.add(Ui.tile(this, "\uD83D\uDC77", T.t("\u05D0\u05E0\u05E9\u05D9 \u05E6\u05D5\u05D5\u05EA"), teamSize == 0 ? "" : teamSize + T.t(" \u05D0\u05E0\u05E9\u05D9\u05DD"), 0, v -> Team.manage(this)));
         svc.add(Ui.tile(this, "\uD83C\uDFF7\uFE0F", T.t("\u05E7\u05D8\u05D2\u05D5\u05E8\u05D9\u05D5\u05EA"), "", 0, v -> startActivity(new Intent(this, CategoriesActivity.class))));
-        mgrid(p, svc);
-
-        p.addView(Ui.sectionTitle(this, T.t("\u05E9\u05D9\u05D7\u05D5\u05EA \u05D5\u05D9\u05D5\u05DE\u05DF")));
+        pool.addAll(svc);
         long calId = sp.getLong(CallLogger.KEY_CAL_ID, 0);
         String calText = calId < 0 ? T.t("\u05DB\u05D1\u05D5\u05D9") : calId == 0 ? T.t("\u05D9\u05D5\u05DE\u05DF \u05E8\u05D0\u05E9\u05D9") : sp.getString(CallLogger.KEY_CAL_NAME, T.t("\u05D9\u05D5\u05DE\u05DF \u05E9\u05E0\u05D1\u05D7\u05E8"));
         boolean ask = sp.getBoolean(CallLogger.KEY_ASK, true);
@@ -647,9 +750,7 @@ public class MainActivity extends Activity {
                 waTask ? ok : info, v -> WaTask.settings(this, this::refresh)));
         calls.add(Ui.tile(this, "\uD83D\uDCF2", T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 / \u05D8\u05DC\u05D2\u05E8\u05DD \u05DC\u05E9\u05DC\u05D9\u05D7\u05D4"), WaApp.label(), ok, v -> WaApp.choose(this, this::refresh)));
         calls.add(Ui.tile(this, "\uD83D\uDCAC", T.t("\u05D6\u05D9\u05D4\u05D5\u05D9 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), waOn ? T.t("\u2713 \u05E4\u05E2\u05D9\u05DC") : T.t("\u05DC\u05D0 \u05DE\u05D5\u05E4\u05E2\u05DC"), waOn ? ok : info, v -> whatsAppSetup(waOn)));
-        mgrid(p, calls);
-
-        p.addView(Ui.sectionTitle(this, T.t("\u05D4\u05E8\u05E9\u05D0\u05D5\u05EA")));
+        pool.addAll(calls);
         List<View> perms = new ArrayList<>();
         boolean hp = hasPermissions();
         perms.add(Ui.tile(this, "\uD83E\uDDE9", T.t("\u05DE\u05D5\u05D3\u05D5\u05DC\u05D9\u05DD \u05D5\u05D4\u05E8\u05E9\u05D0\u05D5\u05EA"), Modules.summary(this), 0, v -> Modules.manage(this, () -> recreate())));
@@ -718,7 +819,9 @@ public class MainActivity extends Activity {
             perms.add(Ui.tile(this, "\uD83D\uDD12", T.t("\u05E0\u05E2\u05D9\u05DC\u05EA \u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4"), lockOn ? T.t("\u05E4\u05E2\u05D9\u05DC\u05D4 \u2013 \u05D0\u05D7\u05E8\u05D9 ") + AppLock.minutes(this) + T.t(" \u05D3\u05E7'") : T.t("\u05DB\u05D1\u05D5\u05D9\u05D4"), lockOn ? ok : info,
                     v -> lockDialog()));
         }
-        mgrid(p, perms);
+        pool.addAll(perms);
+
+        layoutManage(p, pool);
 
         if (!manageQuery.isEmpty() && manageHits == 0) {
             TextView none = Ui.text(this, T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0 \u05D1\u05E0\u05D9\u05D4\u05D5\u05DC: ") + manageQuery, 14, Ui.MUTED, false);
