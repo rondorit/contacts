@@ -72,19 +72,43 @@ const money = n => "₪" + Math.round(n).toLocaleString("he-IL");
 let me = null, ORG = "", orgName = "", plans = [], P = null, tool = "move", showSketch = true, showRoutes = true, sel = null, dirty = false;
 
 // ---------------------------------------------------------------- what can be on a plan
+// end: a cable is pulled to it from the cabinet · rack: drawn as a square, sits in / by the cabinet
+// poe: powered from the switch · dev: the device itself in the equipment list [name, ₪ before VAT] · ic: icon in the list
 const T = {
-  data:    { n: "נקודת רשת", s: "D",  c: "#1F6FEB", wall: true },
-  phone:   { n: "נקודת טלפון", s: "T", c: "#8250DF", wall: true },
-  ap:      { n: "WiFi (AP)", s: "AP", c: "#1A7F37", wall: true, poe: true },
-  camera:  { n: "מצלמה", s: "C", c: "#CF222E", wall: true, poe: true },
-  access:  { n: "בקרת כניסה", s: "A", c: "#BF8700", wall: true, poe: true },
-  tv:      { n: "נקודת TV", s: "TV", c: "#0969DA", wall: true },
-  other:   { n: "נקודה אחרת", s: "?", c: "#57606A", wall: true },
-  cabinet: { n: "ארון תקשורת", s: "R", c: "#24292F" },
-  switch:  { n: "סוויץ'", s: "SW", c: "#24292F" },
-  panel:   { n: "פאץ' פאנל", s: "PP", c: "#24292F" }
+  data:     { n: "נקודת רשת", s: "D",  c: "#1F6FEB", wall: true, end: true, ic: "🔌" },
+  phone:    { n: "נקודת טלפון", s: "T", c: "#8250DF", wall: true, end: true, ic: "☎️" },
+  ap:       { n: "WiFi (AP)", s: "AP", c: "#1A7F37", wall: true, end: true, poe: true, ic: "📶" },
+  camera:   { n: "מצלמה", s: "C", c: "#CF222E", wall: true, end: true, poe: true, ic: "📷" },
+  access:   { n: "בקרת כניסה", s: "A", c: "#BF8700", wall: true, end: true, poe: true, ic: "🔐" },
+  tv:       { n: "נקודת TV", s: "TV", c: "#0969DA", wall: true, end: true, ic: "📺" },
+  intercom: { n: "אינטרקום IP", s: "IC", c: "#9A6700", wall: true, end: true, poe: true, dev: ["אינטרקום IP (מכשיר)", 900], ic: "🔔" },
+  speaker:  { n: "רמקול IP", s: "SP", c: "#6639BA", wall: true, end: true, poe: true, dev: ["רמקול IP (מכשיר)", 450], ic: "🔊" },
+  clock:    { n: "שעון נוכחות", s: "CL", c: "#953800", wall: true, end: true, dev: ["שעון נוכחות (מכשיר)", 1200], ic: "⏱️" },
+  alarm:    { n: "רכזת אזעקה", s: "AL", c: "#A40E26", wall: true, end: true, dev: ["רכזת אזעקה עם תקשורת (מכשיר)", 1500], ic: "🚨" },
+  printer:  { n: "נקודת מדפסת", s: "PR", c: "#3D444D", wall: true, end: true, ic: "🖨️" },
+  display:  { n: "מסך / שילוט", s: "DS", c: "#1B7C83", wall: true, end: true, ic: "🖥️" },
+  other:    { n: "נקודה אחרת", s: "?", c: "#57606A", wall: true, end: true, ic: "❔" },
+  cabinet:  { n: "ארון תקשורת", s: "R", c: "#24292F", rack: true, ic: "🗄️" },
+  switch:   { n: "סוויץ'", s: "SW", c: "#24292F", rack: true, ic: "🔀" },
+  panel:    { n: "פאץ' פאנל", s: "PP", c: "#24292F", rack: true, ic: "🧩" },
+  router:   { n: "נתב", s: "RT", c: "#0E4429", rack: true, dev: ["נתב", 800], ic: "🌐" },
+  firewall: { n: "חומת אש", s: "FW", c: "#82071E", rack: true, dev: ["חומת אש (Firewall)", 2500], ic: "🛡️" },
+  nvr:      { n: "מקליט NVR", s: "NV", c: "#6E2B00", rack: true, dev: ["מקליט NVR למצלמות", 1500], ic: "📼" },
+  server:   { n: "שרת", s: "SV", c: "#1F2328", rack: true, dev: ["שרת", 6000], ic: "🗃️" },
+  nas:      { n: "אחסון NAS", s: "NS", c: "#33383F", rack: true, dev: ["אחסון רשת NAS", 2500], ic: "💽" },
+  ups:      { n: "UPS", s: "UP", c: "#4D2D00", rack: true, dev: ["אל-פסק UPS", 1200], ic: "🔋" },
+  pdu:      { n: "מפצל חשמל לארון", s: "PD", c: "#57606A", rack: true, dev: ["מפצל חשמל לארון (PDU)", 250], ic: "🔌" },
+  odf:      { n: "מגש סיבים ODF", s: "OF", c: "#7D4E00", rack: true, dev: ["מגש סיבים (ODF) + חיבורים", 400], ic: "🧵" },
+  poeinj:   { n: "מזרק PoE", s: "PI", c: "#1A7F37", dev: ["מזרק PoE", 150], ic: "⚡" },
+  mc:       { n: "ממיר מדיה", s: "MC", c: "#7D4E00", dev: ["ממיר מדיה סיב-נחושת", 250], ic: "🔁" },
+  extsw:    { n: "סוויץ' קצה", s: "S", c: "#2F363D", dev: ["סוויץ' קצה קטן", 250], ic: "🔀" },
+  custom:   { n: "רכיב אחר (שם ומחיר)", s: "+", c: "#6E7781", ic: "➕" }
 };
-const ENDS = ["data", "phone", "ap", "camera", "access", "tv", "other"];
+/** Gets a cable run from the cabinet: a point type, or a custom part marked so. */
+const isEnd = i => !!(T[i.type] && T[i.type].end) || (i.type === "custom" && !!i.end);
+const ENDS = Object.keys(T).filter(k => T[k].end);
+/** The list "➕ רכיב" opens, by group. */
+const CATS = [["נקודות קצה – כבל מהארון", ENDS], ["בארון התקשורת", Object.keys(T).filter(k => T[k].rack)], ["ציוד נוסף", ["poeinj", "mc", "extsw", "custom"]]];
 
 // ---------------------------------------------------------------- sign-in, organisation
 onAuthStateChanged(auth, async user => {
@@ -158,7 +182,7 @@ function sheetClear() {
   if ($("c2")) $("c2").onclick = () => { if (!confirm("למחוק את תמונת הסקיצה מהרקע?")) return; delete P.sketch; undoStack.length = 0; dirty = true; editor(); toast("🖼️ התמונה נמחקה"); };
   $("c3").onclick = () => delPlan(P);
 }
-const pointsOf = p => (p.items || []).filter(i => ENDS.includes(i.type)).reduce((a, i) => a + (+i.count || 1), 0);
+const pointsOf = p => (p.items || []).filter(isEnd).reduce((a, i) => a + (+i.count || 1), 0);
 function blank() { return { id: uid("pl"), name: "תוכנית תקשורת", client: "", by: me.uid, created: Date.now(), updated: Date.now(), H: 700, widthM: 20, walls: [], rooms: [], items: [], dims: [], notes: [], prices: {}, qty: {} }; }
 
 // ---------------------------------------------------------------- voice / text description -> AI
@@ -272,7 +296,7 @@ const cab = p => p.items.find(i => i.type === "cabinet") || p.items.find(i => i.
 function routes(p) {
   const c = cab(p), k = scale(p);
   if (!c) return [];
-  return p.items.filter(i => ENDS.includes(i.type)).map(i => {
+  return p.items.filter(isEnd).map(i => {
     const pts = i.path ? [[c.x, c.y], ...i.path, [i.x, i.y]] : [[c.x, c.y], [i.x, c.y], [i.x, i.y]];   // drawn by hand, or along the walls
     const m = plen(pts) * k;
     return { i, pts, m, manual: !!i.path, total: (m + 3) * 1.1 * (+i.count || 1) };   // +3 m up / down the walls, +10% spare
@@ -291,7 +315,8 @@ const DEF = {   // name, unit, price (₪ before VAT) – editable per plan
 };
 function bom(p) {
   const r = routes(p), cnt = t => p.items.filter(i => i.type === t).reduce((a, i) => a + (+i.count || 1), 0);
-  const runs = ENDS.reduce((a, t) => a + cnt(t), 0), poe = cnt("ap") + cnt("camera") + cnt("access");
+  const sumOf = f => p.items.filter(f).reduce((a, i) => a + (+i.count || 1), 0);
+  const runs = sumOf(isEnd), poe = sumOf(i => T[i.type] && T[i.type].poe);
   const fm = freeM(p), meters = Math.ceil(r.reduce((a, x) => a + x.total, 0) + fm * 1.1), ductM = Math.ceil((r.reduce((a, x) => a + x.m, 0) + fm) * 0.8);
   const panels = Math.ceil(runs / 24), swPorts = runs;
   const swSize = swPorts <= 8 ? 8 : swPorts <= 16 ? 16 : swPorts <= 24 ? 24 : 48, swN = Math.max(1, Math.ceil(swPorts / swSize));
@@ -304,12 +329,17 @@ function bom(p) {
     ["panel", panels], ["mgr", panels], ["cord", runs * 2, "בארון ובעמדה"],
     ["sw", swN, `${swSize} פורט${poe ? " PoE" : ""}`, swPrice], ["rack", runs ? 1 : 0, `${rackU}U`, rackPrice],
     ["apd", cnt("ap")], ["camd", cnt("camera")], ["accd", cnt("access")],
+    ...Object.keys(T).filter(k => T[k].dev).map(k => ["dev_" + k, cnt(k), "", T[k].dev[1], T[k].dev[0]]),
+    ...Object.values(p.items.filter(i => i.type === "custom").reduce((a, i) => {   // custom parts, by name and price
+      const nm = (i.name || "רכיב").trim(), key = "cu_" + nm.replace(/[^\p{L}\p{N}]+/gu, "_") + "_" + (+i.price || 0);
+      (a[key] = a[key] || [key, 0, "", +i.price || 0, nm])[1] += (+i.count || 1); return a;
+    }, {})),
     ["lpt", runs], ["lrack", runs ? 1 : 0], ["ltest", runs]
   ];
-  const lines = L.filter(x => x[1] > 0 || (p.qty || {})[x[0]] > 0).map(([k, q, note, price]) => {
+  const lines = L.filter(x => x[1] > 0 || (p.qty || {})[x[0]] > 0).map(([k, q, note, price, nm]) => {
     const qty = (p.qty || {})[k] != null && (p.qty || {})[k] !== "" ? +p.qty[k] : q;
     const pr = (p.prices || {})[k] != null && (p.prices || {})[k] !== "" ? +p.prices[k] : (price != null ? Math.round(price) : DEF[k][2]);
-    return { k, name: DEF[k][0], unit: DEF[k][1], note: note || "", qty, price: pr, sum: qty * pr };
+    return { k, name: nm || DEF[k][0], unit: nm ? "יח'" : DEF[k][1], note: note || "", qty, price: pr, sum: qty * pr };
   });
   const net = lines.reduce((a, x) => a + x.sum, 0);
   return { lines, net, vat: net * 0.18, total: net * 1.18, runs, meters, poe, swSize, swN, rackU };
@@ -340,10 +370,12 @@ function editor() {
       ${(P.notes || []).length ? `<div class="card"><b>ℹ️ לבדיקה</b><ul style="margin:6px 0;padding-inline-start:18px">${P.notes.map(n => `<li class="muted">${esc(n)}</li>`).join("")}</ul></div>` : ""}</div>
   </div>`;
   const tools = [["move", "✋ הזזה / בחירה"], ["data", "🔌 רשת"], ["phone", "☎️ טלפון"], ["ap", "📶 WiFi"], ["camera", "📷 מצלמה"], ["access", "🔐 בקרה"], ["tv", "📺 TV"], ["cabinet", "🗄️ ארון"], ["line", "〰️ קו רשת"], ["wall", "✏️ קיר"], ["dim", "📏 מידה"]];
-  $("tools").innerHTML = tools.map(([k, n]) => `<button class="btn small ${tool === k ? "on" : ""}" data-t="${k}">${n}</button>`).join("")
+  if (T[tool] && !tools.some(x => x[0] === tool)) tools.splice(1, 0, [tool, `📍 ${T[tool].ic} ${tool === "custom" ? custom.name : T[tool].n}`]);
+  $("tools").innerHTML = `<button class="btn small main" id="tcat">➕ רכיב מרשימה</button>` + tools.map(([k, n]) => `<button class="btn small ${tool === k ? "on" : ""}" data-t="${k}">${n}</button>`).join("")
     + `<button class="btn small ${showSketch ? "on" : ""}" id="tsk">🖼️ סקיצה</button><button class="btn small ${showRoutes ? "on" : ""}" id="trt">〰️ תוואי</button>`;
   document.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { tool = b.dataset.t; wallStart = null; draft = null; editor(); });
   $("tsk").onclick = () => { showSketch = !showSketch; editor(); };
+  $("tcat").onclick = sheetCatalog;
   $("trt").onclick = () => { showRoutes = !showRoutes; editor(); };
   $("back").onclick = () => { if (dirty && !confirm("לצאת בלי לשמור?")) return; dirty = false; list(); };
   $("pn").oninput = e => { P.name = e.target.value; dirty = true; };
@@ -428,15 +460,16 @@ function draw() {
   let n = 0;
   P.items.forEach((it, ii) => {
     const t = T[it.type] || T.other, on = sel && sel.item === ii;
-    if (it.type === "cabinet" || it.type === "switch" || it.type === "panel") {
+    if (t.rack) {
       h += `<rect x="${it.x - 20}" y="${it.y - 20}" width="40" height="40" rx="4" fill="${t.c}" stroke="${on ? "#CF222E" : "#fff"}" stroke-width="${on ? 4 : 2}" data-i="${ii}"/>`
-        + `<text x="${it.x}" y="${it.y + 6}" font-size="15" fill="#fff" text-anchor="middle" font-weight="700" data-i="${ii}">${t.s}</text>`;
+        + `<text x="${it.x}" y="${it.y + 6}" font-size="15" fill="#fff" text-anchor="middle" font-weight="700" data-i="${ii}">${t.s}</text>`
+        + (it.type !== "cabinet" ? `<text x="${it.x}" y="${it.y + 36}" font-size="12" fill="#24292F" text-anchor="middle">${esc(it.label || t.n)}</text>` : "");
     } else {
       n++;
       h += `<circle cx="${it.x}" cy="${it.y}" r="17" fill="${t.c}" stroke="${on ? "#CF222E" : "#fff"}" stroke-width="${on ? 4 : 2}" data-i="${ii}"/>`
         + `<text x="${it.x}" y="${it.y + 5}" font-size="${t.s.length > 1 ? 12 : 15}" fill="#fff" text-anchor="middle" font-weight="700" data-i="${ii}">${t.s}</text>`
         + ((+it.count || 1) > 1 ? `<circle cx="${it.x + 15}" cy="${it.y - 15}" r="10" fill="#fff" stroke="${t.c}" stroke-width="2" data-i="${ii}"/><text x="${it.x + 15}" y="${it.y - 11}" font-size="12" fill="${t.c}" text-anchor="middle" font-weight="700" data-i="${ii}">${it.count}</text>` : "")
-        + `<text x="${it.x}" y="${it.y + 32}" font-size="12" fill="#24292F" text-anchor="middle">${esc(it.label || t.s + "-" + String(n).padStart(2, "0"))}</text>`;
+        + `<text x="${it.x}" y="${it.y + 32}" font-size="12" fill="#24292F" text-anchor="middle">${esc(it.label || (it.type === "custom" ? it.name || "" : t.end ? t.s + "-" + String(n).padStart(2, "0") : t.n))}</text>`;
     }
   });
   if (wallStart) h += `<circle cx="${wallStart[0]}" cy="${wallStart[1]}" r="8" fill="#CF222E"/>`;
@@ -504,8 +537,9 @@ const isCab = it => ["cabinet", "switch", "panel"].includes(it.type);
 function labelOf(it) {
   const t = T[it.type] || T.other;
   if (it.label) return it.label;
-  if (!ENDS.includes(it.type)) return t.n;
-  return t.s + "-" + String(P.items.filter(i => ENDS.includes(i.type)).indexOf(it) + 1).padStart(2, "0");
+  if (it.type === "custom") return it.name || t.n;
+  if (!isEnd(it)) return t.n;
+  return t.s + "-" + String(P.items.filter(isEnd).indexOf(it) + 1).padStart(2, "0");
 }
 function nearItem(p, r) {
   let best = -1, bd = r || Math.max(22, V.w / 28);
@@ -551,8 +585,8 @@ function commitLine(pts) {
   let it = null, path = null;
   if (c && a >= 0 && b >= 0 && a !== b) {
     const A = P.items[a], B = P.items[b];
-    if (A === c && ENDS.includes(B.type)) { it = B; path = pts.slice(1, -1); }
-    else if (B === c && ENDS.includes(A.type)) { it = A; path = pts.slice(1, -1).reverse(); }
+    if (A === c && isEnd(B)) { it = B; path = pts.slice(1, -1); }
+    else if (B === c && isEnd(A)) { it = A; path = pts.slice(1, -1).reverse(); }
   }
   if (it) {
     it.path = path.map(R0); showRoutes = true;
@@ -783,7 +817,7 @@ function place(p) {
   }
   if (T[tool]) {
     remember();
-    P.items.push({ id: uid("i"), type: tool, x: p[0], y: p[1], count: 1, room: "", label: "" });
+    P.items.push(Object.assign({ id: uid("i"), type: tool, x: p[0], y: p[1], count: 1, room: "", label: "" }, tool === "custom" ? { name: custom.name, price: custom.price, end: custom.end } : {}));
     dirty = true; sel = { item: P.items.length - 1 }; draw(); sheetItem(P.items.length - 1);
   }
 }
@@ -801,19 +835,74 @@ const hint = t => `<div class="muted" style="font-size:12px;margin-top:6px">${t}
 function sheetItem(ii) {
   const it = P.items[ii], s = $("sheet");
   s.innerHTML = `<div class="row"><b style="flex:1">${T[it.type].n}</b>
-    <select id="st">${Object.keys(T).map(k => `<option value="${k}" ${k === it.type ? "selected" : ""}>${T[k].n}</option>`).join("")}</select>
+    <select id="st">${CATS.map(([g, ks]) => `<optgroup label="${g}">${ks.map(k => `<option value="${k}" ${k === it.type ? "selected" : ""}>${T[k].ic} ${T[k].n}</option>`).join("")}</optgroup>`).join("")}</select>
     <button class="btn small" id="cm">−</button><b id="cn">${it.count || 1}</b><button class="btn small" id="cp">+</button>
     <input type="text" id="sl" value="${esc(it.label || "")}" placeholder="תווית (למשל D-12)" style="width:140px">
-    <button class="btn small" id="sd" style="color:var(--red)">🗑</button><button class="btn small" id="sx">✓</button></div>`;
+    <button class="btn small" id="sd" style="color:var(--red)">🗑</button><button class="btn small" id="sx">✓</button></div>
+    ${it.type === "custom" ? `<div class="row" style="margin-top:8px"><input type="text" id="cuN" value="${esc(it.name || "")}" placeholder="שם הרכיב" style="flex:1;min-width:120px">
+      <input type="number" id="cuP" value="${+it.price || 0}" style="width:90px"><span class="muted">₪</span>
+      <label class="muted"><input type="checkbox" id="cuE" ${it.end ? "checked" : ""}> כבל מהארון</label></div>` : ""}`;
   s.style.display = "block";
+  if ($("cuN")) {
+    $("cuN").onfocus = $("cuP").onfocus = () => remember();
+    $("cuN").oninput = e => { it.name = e.target.value; dirty = true; draw(); };
+    $("cuP").oninput = e => { it.price = +e.target.value || 0; dirty = true; draw(); };
+    $("cuE").onchange = e => { remember(); it.end = e.target.checked; dirty = true; draw(); };
+  }
   const set = () => { dirty = true; draw(); };
-  $("st").onchange = e => { remember(); it.type = e.target.value; set(); };
+  $("st").onchange = e => { remember(); it.type = e.target.value; if (it.type === "custom" && !it.name) Object.assign(it, { name: "רכיב", price: 0 }); set(); sheetItem(ii); };
   $("cm").onclick = () => { remember(); it.count = Math.max(1, (+it.count || 1) - 1); $("cn").textContent = it.count; set(); };
   $("cp").onclick = () => { remember(); it.count = (+it.count || 1) + 1; $("cn").textContent = it.count; set(); };
   $("sl").onfocus = () => remember();
   $("sl").oninput = e => { it.label = e.target.value; set(); };
   $("sd").onclick = () => { remember(); P.items.splice(ii, 1); sel = null; s.style.display = "none"; set(); };
   $("sx").onclick = closeSheet;
+}
+/** ➕ רכיב מרשימה: search the list, pick a part, then tap where it goes. */
+let custom = { name: "", price: 0, end: false };
+const recent = (() => { try { return JSON.parse(localStorage.getItem("planRecent") || "[]").filter(k => T[k]); } catch (e) { return []; } })();
+function sheetCatalog() {
+  const s = $("sheet"); sel = null; draw();
+  const row = k => `<button class="btn small" data-k="${k}" style="text-align:right">${T[k].ic} ${T[k].n}${T[k].dev ? ` <span class="muted">₪${T[k].dev[1]}</span>` : ""}</button>`;
+  const render = q => {
+    q = (q || "").trim();
+    const hit = k => !q || T[k].n.includes(q) || T[k].s.toLowerCase().includes(q.toLowerCase()) || (T[k].dev && T[k].dev[0].includes(q));
+    const groups = (q ? [] : recent.length ? [["אחרונים", recent]] : []).concat(CATS).map(([g, ks]) => [g, ks.filter(hit)]).filter(x => x[1].length);
+    $("catL").innerHTML = groups.map(([g, ks]) => `<div class="muted" style="font-size:12px;margin:8px 0 4px">${g}</div><div class="row">${ks.map(row).join("")}</div>`).join("") || '<div class="muted">לא נמצא – אפשר "➕ רכיב אחר" עם שם ומחיר</div>';
+    document.querySelectorAll("#catL [data-k]").forEach(b => b.onclick = () => pick(b.dataset.k));
+  };
+  const pick = k => {
+    if (k === "custom") { sheetCustom(); return; }
+    useTool(k);
+  };
+  s.innerHTML = `<div class="row"><b style="flex:1">➕ רכיב מרשימה</b><button class="btn small" id="kx">✕</button></div>
+    <input type="text" id="catQ" placeholder="🔍 חיפוש: נתב, UPS, מצלמה…" style="width:100%;margin-top:8px">
+    <div id="catL" style="max-height:45vh;overflow:auto"></div>`;
+  s.style.display = "block";
+  $("kx").onclick = closeSheet;
+  $("catQ").oninput = e => render(e.target.value);
+  render("");
+}
+function useTool(k) {
+  tool = k; wallStart = null; draft = null;
+  const i = recent.indexOf(k); if (i >= 0) recent.splice(i, 1); recent.unshift(k); recent.length = Math.min(recent.length, 6);
+  try { localStorage.setItem("planRecent", JSON.stringify(recent)); } catch (e) { }
+  editor(); toast(`📍 הקש על המקום בתוכנית להוספת ${k === "custom" ? custom.name : T[k].n} (אפשר כמה פעמים)`);
+}
+function sheetCustom() {
+  const s = $("sheet");
+  s.innerHTML = `<div class="row"><b style="flex:1">➕ רכיב אחר</b><button class="btn small" id="kx">✕</button></div>
+    <div class="row" style="margin-top:8px"><input type="text" id="cuN" value="${esc(custom.name)}" placeholder="שם הרכיב (למשל: בקר תאורה)" style="flex:1;min-width:150px">
+      <input type="number" id="cuP" value="${custom.price || ""}" placeholder="מחיר" style="width:90px"><span class="muted">₪ לפני מע"מ</span></div>
+    <div class="row" style="margin-top:8px"><label class="muted"><input type="checkbox" id="cuE" ${custom.end ? "checked" : ""}> צריך כבל רשת מהארון</label>
+      <span style="flex:1"></span><button class="btn main" id="cuOk">📍 הוסף לתוכנית</button></div>`;
+  s.style.display = "block";
+  $("kx").onclick = closeSheet;
+  $("cuOk").onclick = () => {
+    const nm = $("cuN").value.trim(); if (!nm) { toast("כתוב שם לרכיב"); return; }
+    custom = { name: nm, price: +$("cuP").value || 0, end: $("cuE").checked };
+    useTool("custom");
+  };
 }
 function sheetWall(wi) {
   const w = P.walls[wi], s = $("sheet"), len = Math.hypot(w[2] - w[0], w[3] - w[1]), m = Math.round(len * scale(P) * 100) / 100;
@@ -877,7 +966,7 @@ function sheetRoute(ii) {
 // ---------------------------------------------------------------- PDF (print), DXF, project, WhatsApp
 function legend() {
   const used = [...new Set(P.items.map(i => i.type))];
-  return used.map(t => `<span style="display:inline-flex;align-items:center;gap:4px;margin-inline-end:12px"><span style="display:inline-block;width:14px;height:14px;border-radius:${["cabinet", "switch", "panel"].includes(t) ? 2 : 7}px;background:${T[t].c}"></span>${T[t].s} – ${T[t].n}</span>`).join("");
+  return used.map(t => `<span style="display:inline-flex;align-items:center;gap:4px;margin-inline-end:12px"><span style="display:inline-block;width:14px;height:14px;border-radius:${T[t].rack ? 2 : 7}px;background:${T[t].c}"></span>${T[t].s} – ${T[t].n}</span>`).join("");
 }
 function pdf() {
   sel = null; draft = null; wallStart = null; $("sheet").style.display = "none"; draw();
@@ -913,7 +1002,7 @@ function dxf() {
   P.items.forEach(it => {
     const t = T[it.type] || T.other, lay = "POINTS-" + t.s;
     out.push("0", "CIRCLE", "8", lay, "10", X(it.x), "20", Y(it.y), "30", "0", "40", "0.25");
-    if (ENDS.includes(it.type)) n++;
+    if (isEnd(it)) n++;
     text(it.x + 8, it.y + 8, (it.label || t.s + "-" + String(n).padStart(2, "0")) + ((+it.count || 1) > 1 ? " x" + it.count : ""), 0.2, lay);
   });
   out.push("0", "ENDSEC", "0", "EOF");
