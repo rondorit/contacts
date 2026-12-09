@@ -587,12 +587,28 @@ function draw() {
     if (rt) g += `<line x1="${grab.p[0]}" y1="${grab.p[1]}" x2="${rt.pts[1][0]}" y2="${rt.pts[1][1]}" stroke="#1A7F37" stroke-width="3" stroke-dasharray="6 4" pointer-events="none"/>`;
     sv.insertAdjacentHTML("beforeend", g);
   }
-  $("bom").innerHTML = `<table><tr><th>פריט</th><th>כמות</th><th>מחיר</th><th>סה"כ</th></tr>${b.lines.map(l => `<tr><td>${esc(l.name)}${l.note ? `<div class="muted" style="font-size:11px">${esc(l.note)}</div>` : ""}</td>
-    <td><input type="number" data-q="${l.k}" value="${l.qty}"></td><td><input type="number" data-pr="${l.k}" value="${l.price}"></td><td>${money(l.sum)}</td></tr>`).join("")}
-    <tr><td colspan="3"><b>סה"כ לפני מע"מ</b></td><td><b>${money(b.net)}</b></td></tr><tr><td colspan="3">מע"מ 18%</td><td>${money(b.vat)}</td></tr>
-    <tr><td colspan="3"><b>סה"כ כולל מע"מ</b></td><td><b>${money(b.total)}</b></td></tr></table>`;
-  document.querySelectorAll("[data-q]").forEach(e => e.onchange = () => { P.qty[e.dataset.q] = e.value; dirty = true; draw(); });
-  document.querySelectorAll("[data-pr]").forEach(e => e.onchange = () => { P.prices[e.dataset.pr] = e.value; dirty = true; draw(); });
+  bomTable(b);
+}
+/**
+ * The equipment list with editable quantity and price. It is not rebuilt while a box in it is being typed in:
+ * on a phone the keyboard resizes the page, which redraws the plan and would close the keyboard.
+ */
+function bomTable(b) {
+  const box = $("bom"); if (!box) return;
+  P.qty = P.qty || {}; P.prices = P.prices || {};
+  const sums = () => { box.querySelectorAll("[data-sum]").forEach(e => { const l = b.lines.find(x => x.k === e.dataset.sum); if (l) e.textContent = money(l.sum); });
+    box.querySelector("#bnet").textContent = money(b.net); box.querySelector("#bvat").textContent = money(b.vat); box.querySelector("#btot").textContent = money(b.total); };
+  if (box.contains(document.activeElement) && box.dataset.keys === b.lines.map(l => l.k).join()) { sums(); return; }
+  box.dataset.keys = b.lines.map(l => l.k).join();
+  box.innerHTML = `<table><tr><th>פריט</th><th>כמות</th><th>מחיר</th><th>סה"כ</th></tr>${b.lines.map(l => `<tr><td>${esc(l.name)}${l.note ? `<div class="muted" style="font-size:11px">${esc(l.note)}</div>` : ""}</td>
+    <td><input type="number" inputmode="decimal" data-q="${l.k}" value="${l.qty}"></td><td><input type="number" inputmode="decimal" data-pr="${l.k}" value="${l.price}"></td><td data-sum="${l.k}">${money(l.sum)}</td></tr>`).join("")}
+    <tr><td colspan="3"><b>סה"כ לפני מע"מ</b></td><td><b id="bnet">${money(b.net)}</b></td></tr><tr><td colspan="3">מע"מ 18%</td><td id="bvat">${money(b.vat)}</td></tr>
+    <tr><td colspan="3"><b>סה"כ כולל מע"מ</b></td><td><b id="btot">${money(b.total)}</b></td></tr></table>
+    <div class="row" style="margin-top:6px"><span class="muted" style="font-size:12px;flex:1">מקישים על כמות או מחיר ומקלידים – הסכומים מתעדכנים מיד ונשמרים</span><button class="btn small" id="breset">↺ חזרה לחישוב</button></div>`;
+  const edit = (e, store) => { e.onfocus = () => remember(); e.oninput = () => { store[e.dataset.q || e.dataset.pr] = e.value; dirty = true; draw(); }; };
+  box.querySelectorAll("[data-q]").forEach(e => edit(e, P.qty));
+  box.querySelectorAll("[data-pr]").forEach(e => edit(e, P.prices));
+  $("breset").onclick = () => { if (!confirm("להחזיר את כל הכמויות והמחירים לחישוב האוטומטי?")) return; remember(); P.qty = {}; P.prices = {}; dirty = true; box.dataset.keys = ""; draw(); };
 }
 
 // ---------------------------------------------------------------- touch / mouse / S Pen: add, move, select, lines
