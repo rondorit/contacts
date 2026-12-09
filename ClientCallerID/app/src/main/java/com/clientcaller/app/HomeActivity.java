@@ -478,6 +478,7 @@ public class HomeActivity extends DayActivity {
     protected void bottom(LinearLayout page) {
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setBaselineAligned(false);   // a label on two lines must not push its tile down
         bar.setPadding(0, dp(6), 0, dp(10));
         TextView mng = big("\u2699\uFE0F " + T.t("\u05E0\u05D9\u05D4\u05D5\u05DC"), -1, v -> startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)));
         final TextView fav = big("", -1, null);
@@ -500,13 +501,13 @@ public class HomeActivity extends DayActivity {
         wg.setCornerRadius(dp(16));
         work.setBackground(wg);
         work.setTextColor(Theme.ON_MINT);
-        LinearLayout.LayoutParams a = new LinearLayout.LayoutParams(0, dp(60), 1f);
+        LinearLayout.LayoutParams a = new LinearLayout.LayoutParams(0, dp(TILE), 1f);
         a.setMarginEnd(dp(8));
         bar.addView(mng, a);
-        LinearLayout.LayoutParams m = new LinearLayout.LayoutParams(0, dp(60), 1f);
+        LinearLayout.LayoutParams m = new LinearLayout.LayoutParams(0, dp(TILE), 1f);
         m.setMarginEnd(dp(8));
         bar.addView(work, m);
-        bar.addView(fav, new LinearLayout.LayoutParams(0, dp(60), 1f));
+        bar.addView(fav, new LinearLayout.LayoutParams(0, dp(TILE), 1f));
         page.addView(bar, new LinearLayout.LayoutParams(-1, -2));
     }
 
