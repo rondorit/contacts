@@ -543,6 +543,13 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
         View del = floatBtn("\uD83D\uDDD1\uFE0F", Theme.SURFACE_RAISED, Theme.TEXT_PRIMARY, v -> deleteTicket());
         del.setContentDescription(T.t("\u05DE\u05D7\u05E7 \u05E7\u05E8\u05D9\u05D0\u05D4"));
         bar.addView(del, new LinearLayout.LayoutParams(dp(56), dp(50)));
+        // \uD83D\uDCAC WhatsApp, always at hand: tap \u2013 to the client; long press \u2013 to whom, with a photo, logged in the ticket
+        View gap3 = new View(this);
+        bar.addView(gap3, new LinearLayout.LayoutParams(dp(10), 1));
+        View wa = floatBtn("\uD83D\uDCAC", 0xFF25D366, 0xFFFFFFFF, v -> waQuick());
+        wa.setOnLongClickListener(v -> { waMenu(); return true; });
+        wa.setContentDescription(T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u2013 \u05DC\u05D7\u05D9\u05E6\u05D4 \u05D0\u05E8\u05D5\u05DB\u05D4: \u05DC\u05DE\u05D9 \u05DC\u05E9\u05DC\u05D5\u05D7, \u05E2\u05DD \u05EA\u05DE\u05D5\u05E0\u05D4"));
+        bar.addView(wa, new LinearLayout.LayoutParams(dp(56), dp(50)));
         return outer;
     }
 
@@ -1285,6 +1292,139 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
                 .show();
     }
 
+    // ------------------------------------------------------------------ \uD83D\uDCAC quick WhatsApp from the ticket
+
+    private static final int REQ_WA_CONTACT = 74;
+    private String[] waTo;          // {name, international number}
+    private String waText = "";
+    private boolean waAwaitPhoto;
+
+    /** Tap: WhatsApp to the client (no phone \u2013 the menu). */
+    private void waQuick() {
+        readForm();
+        String ph = t.clientPhone == null ? "" : t.clientPhone.trim();
+        if (ph.isEmpty()) { waMenu(); return; }
+        waCompose(new String[]{t.clientName.isEmpty() ? ph : t.clientName, DetailActivity.whatsAppNumber(ph)});
+    }
+
+    /** Long press: to whom \u2013 the client, the technician, the provider, a team member, a contact, another number. */
+    private void waMenu() {
+        readForm();
+        if (!persist()) return;
+        final List<String> names = new java.util.ArrayList<>();
+        final List<String[]> to = new java.util.ArrayList<>();
+        if (!t.clientPhone.trim().isEmpty()) {
+            names.add("\uD83D\uDC64 " + T.t("\u05D4\u05DC\u05E7\u05D5\u05D7") + " \u2013 " + (t.clientName.isEmpty() ? t.clientPhone : t.clientName));
+            to.add(new String[]{t.clientName.isEmpty() ? t.clientPhone : t.clientName, DetailActivity.whatsAppNumber(t.clientPhone)});
+        }
+        Team.Member tech = t.assignee.isEmpty() ? null : Team.byName(this, t.assignee);
+        if (tech != null && !tech.phone.trim().isEmpty()) {
+            names.add("\uD83D\uDC77 " + T.t("\u05D4\u05D0\u05D9\u05E9 \u05D4\u05DE\u05D8\u05E4\u05DC") + " \u2013 " + tech.name);
+            to.add(new String[]{tech.name, DetailActivity.whatsAppNumber(tech.phone)});
+        }
+        if (t.provider != null && !t.provider.isEmpty()) for (TicketDb.Provider p : db.providers())
+            if (p.name.equals(t.provider) && !p.phone.trim().isEmpty()) {
+                names.add("\uD83C\uDFED " + T.t("\u05D4\u05E1\u05E4\u05E7") + " \u2013 " + p.name);
+                to.add(new String[]{p.name, DetailActivity.whatsAppNumber(p.phone)});
+            }
+        for (Team.Member m : Team.list(this)) {
+            if (m.phone.trim().isEmpty() || (tech != null && m.name.equals(tech.name))) continue;
+            names.add("\uD83D\uDC65 " + m.name);
+            to.add(new String[]{m.name, DetailActivity.whatsAppNumber(m.phone)});
+        }
+        names.add("\uD83D\uDCC7 " + T.t("\u05DE\u05D0\u05E0\u05E9\u05D9 \u05D4\u05E7\u05E9\u05E8\u2026"));
+        to.add(null);
+        names.add("\u270D\uFE0F " + T.t("\u05DE\u05E1\u05E4\u05E8 \u05D0\u05D7\u05E8\u2026"));
+        to.add(new String[]{"", ""});
+        new AlertDialog.Builder(this).setTitle("\uD83D\uDCAC " + T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u2013 \u05DC\u05DE\u05D9 \u05DC\u05E9\u05DC\u05D5\u05D7?"))
+                .setItems(names.toArray(new String[0]), (d, w) -> {
+                    String[] x = to.get(w);
+                    if (x == null) {
+                        try {
+                            startActivityForResult(new Intent(Intent.ACTION_PICK, android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI), REQ_WA_CONTACT);
+                        } catch (Exception e) { toast(T.t("\u05D0\u05E0\u05E9\u05D9 \u05D4\u05E7\u05E9\u05E8 \u05DC\u05D0 \u05E0\u05E4\u05EA\u05D7\u05D5")); }
+                    } else if (x[1].isEmpty()) {
+                        final EditText e = new EditText(this);
+                        e.setInputType(InputType.TYPE_CLASS_PHONE);
+                        e.setHint("05X-XXXXXXX");
+                        new AlertDialog.Builder(this).setTitle(T.t("\u05DE\u05E1\u05E4\u05E8 \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4")).setView(e)
+                                .setPositiveButton(T.t("\u05D4\u05DE\u05E9\u05DA"), (q, z) -> {
+                                    String n = e.getText().toString().trim();
+                                    if (!n.isEmpty()) waCompose(new String[]{n, DetailActivity.whatsAppNumber(n)});
+                                })
+                                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
+                    } else waCompose(x);
+                })
+                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
+    }
+
+    /** The message: text (ready), then send as is / take a photo and send it / a photo of the ticket. */
+    private void waCompose(final String[] to) {
+        LinearLayout f = new LinearLayout(this);
+        f.setOrientation(LinearLayout.VERTICAL);
+        f.setPadding(dp(18), dp(6), dp(18), 0);
+        f.addView(Ui.text(this, T.t("\u05D0\u05DC: ") + to[0], 14, Theme.TEXT_SECONDARY, true));
+        final EditText e = new EditText(this);
+        e.setMinLines(3);
+        e.setText(T.t("\u05E9\u05DC\u05D5\u05DD") + (to[0].matches(".*\\d.*") ? "" : " " + to[0].split(" ")[0]) + ", " + T.t("\u05D1\u05E7\u05E9\u05E8 \u05DC\u05E7\u05E8\u05D9\u05D0\u05D4 #") + t.id + " \u2013 " + t.title + "\n");
+        e.setSelection(e.getText().length());
+        f.addView(e);
+        final AlertDialog[] dlg = new AlertDialog[1];
+        Button txt = Theme.primaryButton(this, "\uD83D\uDCAC " + T.t("\u05E9\u05DC\u05D7 \u05D4\u05D5\u05D3\u05E2\u05D4"));
+        txt.setOnClickListener(v -> { dlg[0].dismiss(); waTo = to; waText = e.getText().toString().trim(); waSend(null); });
+        f.addView(txt);
+        Button cam = Theme.secondaryButton(this, "\uD83D\uDCF7 " + T.t("\u05E6\u05DC\u05DD, \u05E6\u05E8\u05E3 \u05D5\u05E9\u05DC\u05D7"));
+        cam.setOnClickListener(v -> {
+            dlg[0].dismiss();
+            waTo = to; waText = e.getText().toString().trim(); waAwaitPhoto = true;
+            Media.takePhoto(this, t.id);
+        });
+        f.addView(cam);
+        final List<java.io.File> ph = Media.photos(this, t.id);
+        if (!ph.isEmpty()) {
+            Button old = Theme.secondaryButton(this, "\uD83D\uDDBC\uFE0F " + T.t("\u05EA\u05DE\u05D5\u05E0\u05D4 \u05DE\u05D4\u05E7\u05E8\u05D9\u05D0\u05D4 (") + ph.size() + ")");
+            old.setOnClickListener(v -> {
+                String[] items = new String[ph.size()];
+                for (int i = 0; i < ph.size(); i++) items[i] = "\uD83D\uDCF7 " + new java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.ROOT).format(new java.util.Date(ph.get(i).lastModified()));
+                new AlertDialog.Builder(this).setTitle(T.t("\u05D0\u05D9\u05D6\u05D5 \u05EA\u05DE\u05D5\u05E0\u05D4?"))
+                        .setItems(items, (q, w) -> { dlg[0].dismiss(); waTo = to; waText = e.getText().toString().trim(); waSend(ph.get(w)); }).show();
+            });
+            f.addView(old);
+        }
+        dlg[0] = new AlertDialog.Builder(this).setTitle("\uD83D\uDCAC " + T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"))
+                .setView(f).setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
+    }
+
+    /** Opens WhatsApp on that chat with the text (and the photo), and logs it in the ticket. */
+    private void waSend(java.io.File img) {
+        if (waTo == null) return;
+        String num = waTo[1].replaceAll("[^0-9]", "");
+        try {
+            if (img == null) {
+                open(WaApp.view(Uri.parse("https://wa.me/" + num + "?text=" + Uri.encode(waText))));
+            } else {
+                java.io.File dir = new java.io.File(getCacheDir(), "share");
+                dir.mkdirs();
+                java.io.File copy = new java.io.File(dir, "wa_t" + t.id + "_" + System.currentTimeMillis() + ".jpg");
+                try (java.io.InputStream in = new java.io.FileInputStream(img); java.io.OutputStream out = new java.io.FileOutputStream(copy)) {
+                    byte[] b = new byte[64 * 1024]; int n;
+                    while ((n = in.read(b)) > 0) out.write(b, 0, n);
+                }
+                Intent s = new Intent(Intent.ACTION_SEND).setType("image/jpeg")
+                        .putExtra(Intent.EXTRA_STREAM, FilesProvider.uriFor(copy))
+                        .putExtra(Intent.EXTRA_TEXT, waText)
+                        .putExtra("jid", num + "@s.whatsapp.net")      // straight to this chat (WhatsApp / Business)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                startActivity(WaApp.send(s));
+            }
+            db.addNote(t.id, "\uD83D\uDCAC " + T.t("\u05E0\u05E9\u05DC\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC") + waTo[0] + ": " + waText + (img != null ? "\n\uD83D\uDCF7 " + T.t("\u05E6\u05D5\u05E8\u05E4\u05D4 \u05EA\u05DE\u05D5\u05E0\u05D4") : ""));
+            showHistory();
+        } catch (Exception e) {
+            toast(T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC\u05D0 \u05E0\u05E4\u05EA\u05D7: ") + e.getMessage());
+        }
+        waTo = null;
+    }
+
     /** Sends the ticket to the chosen outsourcing provider by WhatsApp or email. */
     private void sendToProvider(boolean whatsapp) {
         readForm();
@@ -1793,9 +1933,28 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
             voiceTarget.setSelection(voiceTarget.getText().length());
             return;
         }
+        if (requestCode == REQ_WA_CONTACT) {
+            if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
+            try (android.database.Cursor q = getContentResolver().query(data.getData(), new String[]{
+                    android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER, android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME}, null, null, null)) {
+                if (q != null && q.moveToFirst()) {
+                    String n = q.getString(0), nm = q.getString(1);
+                    waCompose(new String[]{nm == null || nm.isEmpty() ? n : nm, DetailActivity.whatsAppNumber(n)});
+                }
+            } catch (Exception e) { toast(T.t("\u05D0\u05D9\u05E9 \u05D4\u05E7\u05E9\u05E8 \u05DC\u05D0 \u05E0\u05E7\u05E8\u05D0")); }
+            return;
+        }
+        boolean wasCam = requestCode == Media.REQ_CAMERA;
         if (Media.onResult(this, requestCode, resultCode, data)) {
             showPhotos();
             showHistory();
+            if (waAwaitPhoto && wasCam) {
+                waAwaitPhoto = false;
+                if (resultCode != RESULT_OK) { waTo = null; return; }
+                java.io.File newest = null;
+                for (java.io.File p : Media.photos(this, t.id)) if (newest == null || p.lastModified() > newest.lastModified()) newest = p;
+                waSend(newest);
+            }
         }
     }
 

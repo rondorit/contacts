@@ -195,11 +195,17 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        setIntent(i);   // e.g. the "new version" notification while the app is open
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         Geo.resume(this);   // a place chosen in Google Maps (fixed places)
         refresh();
-        Updater.auto(this);   // "a new version is available" (at most every 4 hours)
+        Updater.auto(this);   // "a new version is available" (at most every 4 hours); from the notification \u2013 download now
     }
 
     private boolean setupDone() {

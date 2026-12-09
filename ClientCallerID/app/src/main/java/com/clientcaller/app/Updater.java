@@ -41,8 +41,67 @@ final class Updater {
 
     private static String tag(Context c) { return myName(c).contains("preview") ? "preview" : "latest"; }
 
+    // ------------------------------------------------------------------ in the background: a notification
+
+    static final String EXTRA_UPDATE = "do_update";
+    private static final int NID = 991001;
+
+    /** A job every 3 hours (with internet, also after a restart) that checks for a new version. */
+    static void schedule(Context c) {
+        try {
+            android.app.job.JobScheduler js = c.getSystemService(android.app.job.JobScheduler.class);
+            if (js == null || js.getPendingJob(9911) != null) return;
+            js.schedule(new android.app.job.JobInfo.Builder(9911, new android.content.ComponentName(c, UpdateJob.class))
+                    .setRequiredNetworkType(android.app.job.JobInfo.NETWORK_TYPE_ANY)
+                    .setPeriodic(3 * 3600_000L)
+                    .setPersisted(true)
+                    .build());
+        } catch (Exception ignored) { }
+    }
+
+    /** Off the UI thread: a new version \u2192 "\uD83D\uDD04 \u05D2\u05E8\u05E1\u05D4 \u05D7\u05D3\u05E9\u05D4" in the status bar and as a pop-up; a tap downloads and installs. */
+    static void checkInBackground(Context c) {
+        JSONObject v;
+        try { v = new JSONObject(read(BASE + tag(c) + "/version.json")); } catch (Exception e) { return; }
+        int code = v.optInt("code");
+        android.app.NotificationManager nm = c.getSystemService(android.app.NotificationManager.class);
+        if (code <= myCode(c)) { nm.cancel(NID); return; }
+        if (p(c).getInt("notified", 0) == code) return;   // once per version
+        p(c).edit().putInt("notified", code).apply();
+        notifyNew(c, v);
+    }
+
+    static void notifyNew(Context c, JSONObject v) {
+        android.app.NotificationManager nm = c.getSystemService(android.app.NotificationManager.class);
+        if (nm.getNotificationChannel("app_update") == null)
+            nm.createNotificationChannel(new android.app.NotificationChannel("app_update", "\u05E2\u05D3\u05DB\u05D5\u05E0\u05D9 \u05D2\u05E8\u05E1\u05D4 \u05E9\u05DC On IT", android.app.NotificationManager.IMPORTANCE_HIGH));
+        String name = v.optString("name").replace("-cloud-preview", "").replace("-preview", "");
+        String notes = v.optString("notes");
+        Intent go = new Intent(c, MainActivity.class).putExtra(EXTRA_UPDATE, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        android.app.PendingIntent pi = android.app.PendingIntent.getActivity(c, NID, go, android.app.PendingIntent.FLAG_IMMUTABLE | android.app.PendingIntent.FLAG_UPDATE_CURRENT);
+        String body = "\u05D4\u05E7\u05E9 \u05DC\u05D4\u05D5\u05E8\u05D3\u05D4 \u05D5\u05D4\u05EA\u05E7\u05E0\u05D4" + (notes.isEmpty() ? "" : "\n\u05DE\u05D4 \u05D7\u05D3\u05E9: " + notes);
+        android.app.Notification.Builder b = new android.app.Notification.Builder(c, "app_update")
+                .setSmallIcon(android.R.drawable.stat_sys_download)
+                .setContentTitle("\uD83D\uDD04 \u05D2\u05E8\u05E1\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05E9\u05DC On IT: " + name)
+                .setContentText("\u05D4\u05E7\u05E9 \u05DC\u05D4\u05D5\u05E8\u05D3\u05D4 \u05D5\u05D4\u05EA\u05E7\u05E0\u05D4")
+                .setStyle(new android.app.Notification.BigTextStyle().bigText(body))
+                .setContentIntent(pi)
+                .addAction(new android.app.Notification.Action.Builder(null, "\u2B07\uFE0F \u05D4\u05D5\u05E8\u05D3 \u05D5\u05D4\u05EA\u05E7\u05DF", pi).build())
+                .setAutoCancel(true);
+        nm.notify(NID, b.build());
+    }
+
     /** Automatic: quietly, at most every 4 hours; a version the user postponed is offered again after a day. */
     static void auto(Activity a) {
+        schedule(a);
+        // opened from the notification "\uD83D\uDD04 \u05D2\u05E8\u05E1\u05D4 \u05D7\u05D3\u05E9\u05D4": straight to the download and the install
+        if (a.getIntent() != null && a.getIntent().getBooleanExtra(EXTRA_UPDATE, false)) {
+            a.getIntent().removeExtra(EXTRA_UPDATE);
+            a.getSystemService(android.app.NotificationManager.class).cancel(NID);
+            download(a);
+            return;
+        }
         long now = System.currentTimeMillis();
         if (now - p(a).getLong("checked", 0) < 4 * 3600_000L) return;
         p(a).edit().putLong("checked", now).apply();
@@ -79,7 +138,7 @@ final class Updater {
                 .show();
     }
 
-    private static void download(final Activity a) {
+    static void download(final Activity a) {
         if (Build.VERSION.SDK_INT >= 26 && !a.getPackageManager().canRequestPackageInstalls()) {
             new AlertDialog.Builder(a).setTitle("\u05D4\u05E8\u05E9\u05D0\u05D4 \u05DC\u05D4\u05EA\u05E7\u05E0\u05D4")
                     .setMessage("\u05DB\u05D3\u05D9 \u05DC\u05E2\u05D3\u05DB\u05DF \u05DE\u05EA\u05D5\u05DA \u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05E6\u05E8\u05D9\u05DA \u05DC\u05D0\u05E9\u05E8 \u05E4\u05E2\u05DD \u05D0\u05D7\u05EA \"\u05D4\u05EA\u05E7\u05E0\u05EA \u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D5\u05EA \u05DC\u05D0 \u05DE\u05D5\u05DB\u05E8\u05D5\u05EA\" \u05E2\u05D1\u05D5\u05E8 On IT.\n\u05D0\u05D7\u05E8\u05D9 \u05D4\u05D0\u05D9\u05E9\u05D5\u05E8 \u2013 \u05D7\u05D6\u05D5\u05E8 \u05D5\u05DC\u05D7\u05E5 \u05E9\u05D5\u05D1 \"\u05E2\u05D3\u05DB\u05DF \u05E2\u05DB\u05E9\u05D9\u05D5\".")
