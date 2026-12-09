@@ -118,11 +118,18 @@ function list() {
     <div class="card"><b>סקיצה ← תוכנית</b><p class="muted" style="margin:6px 0 10px">מצלמים סקיצה בכתב יד – קווי מתאר, חדרים, וסימונים בכתב חופשי ("3 נק"ד", "AP", "מצלמה", "ארון", מידות). ה-AI מסרטט אותה מחדש, ואז מתקנים, מוסיפים ומוציאים PDF, DXF, רשימת ציוד ותמחור, או פרויקט.</p>
     <div class="row"><button class="btn main" id="snap">📷 צלם / בחר סקיצה</button><button class="btn" id="blank">⬜ תוכנית ריקה</button></div>
     <label class="muted" style="display:block;margin-top:10px">הערה ל-AI (לא חובה): <input type="text" id="note" style="width:100%" placeholder="לדוגמה: קומה א', רוחב המבנה 20 מ', הארון בחדר שרתים"></label></div>
+    <div class="card"><b>🎤 תיאור בקול ← תוכנית</b><p class="muted" style="margin:6px 0 10px">מתארים את המקום במילים – חדרים, גדלים, מה ליד מה, ומה צריך בכל חדר. למשל: "משרד 12 על 8 מטר, מסדרון באמצע, משמאל 3 חדרים עם 2 נקודות רשת בכל אחד, בסוף המסדרון חדר שרתים עם ארון, AP במסדרון ומצלמה בכניסה". ה-AI מסרטט מזה תוכנית, ואז עורכים כרגיל.</p>
+    <textarea id="desc" rows="4" style="width:100%;background:var(--surface2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit" placeholder="לחץ 🎤 ודבר, או הקלד כאן"></textarea>
+    <div class="row" style="margin-top:8px"><button class="btn" id="mic">🎤 הקלט</button><button class="btn main" id="fromDesc">✨ צור תוכנית מהתיאור</button><span class="muted" id="micst" style="font-size:13px"></span></div></div>
     <div class="list" id="pl">${plans.length ? "" : '<div class="muted center">עוד אין תוכניות</div>'}</div>`;
   $("pl").insertAdjacentHTML("beforeend", plans.map(p => `<div class="it" data-p="${esc(p.id)}"><div><b>${esc(p.name || "תוכנית")}</b><div class="muted" style="font-size:13px">${esc(p.client || "")} · ${new Date(p.updated || 0).toLocaleDateString("he-IL")} · ${pointsOf(p)} נקודות</div></div><span class="row" style="flex-wrap:nowrap"><button class="btn small" data-del="${esc(p.id)}" style="color:var(--red)" title="מחק תוכנית">🗑</button><span>›</span></span></div>`).join(""));
   document.querySelectorAll("[data-p]").forEach(e => e.onclick = () => { P = JSON.parse(JSON.stringify(plans.find(x => x.id === e.dataset.p))); editor(); });
   document.querySelectorAll("[data-del]").forEach(e => e.onclick = ev => { ev.stopPropagation(); delPlan(plans.find(x => x.id === e.dataset.del)); });
   $("snap").onclick = () => $("pick").click();
+  $("desc").value = draftDesc;
+  $("desc").oninput = e => { draftDesc = e.target.value; };
+  $("mic").onclick = () => listening ? stopMic() : startMic();
+  $("fromDesc").onclick = () => { stopMic(); fromDescription(); };
   $("blank").onclick = () => { P = blank(); P.walls = [[100, 100, 900, 100], [900, 100, 900, 600], [900, 600, 100, 600], [100, 600, 100, 100]]; P.H = 700; dirty = true; editor(); };
 }
 /** Deletes a whole plan (for the whole team), after asking. */
@@ -154,6 +161,68 @@ function sheetClear() {
 const pointsOf = p => (p.items || []).filter(i => ENDS.includes(i.type)).reduce((a, i) => a + (+i.count || 1), 0);
 function blank() { return { id: uid("pl"), name: "תוכנית תקשורת", client: "", by: me.uid, created: Date.now(), updated: Date.now(), H: 700, widthM: 20, walls: [], rooms: [], items: [], dims: [], notes: [], prices: {}, qty: {} }; }
 
+// ---------------------------------------------------------------- voice / text description -> AI
+let draftDesc = "", listening = false, rec = null;
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+/** Dictation in Hebrew; keeps listening through pauses until 🎤 is pressed again. */
+function startMic() {
+  if (!SR) { toast("הדפדפן לא תומך בהקלטה – אפשר להשתמש במיקרופון של המקלדת"); $("desc").focus(); return; }
+  listening = true;
+  let base = draftDesc ? draftDesc.replace(/\s*$/, " ") : "";
+  const run = () => {
+    rec = new SR(); rec.lang = "he-IL"; rec.continuous = true; rec.interimResults = true;
+    rec.onresult = ev => {
+      let fin = "", tmp = "";
+      for (let i = ev.resultIndex; i < ev.results.length; i++) (ev.results[i].isFinal ? (fin += ev.results[i][0].transcript) : (tmp += ev.results[i][0].transcript));
+      if (fin) base += fin.trim() + " ";
+      draftDesc = base + tmp;
+      const t = $("desc"); if (t) { t.value = draftDesc; t.scrollTop = t.scrollHeight; }
+    };
+    rec.onerror = e => { if (e.error === "not-allowed" || e.error === "service-not-allowed") { toast("אין הרשאה למיקרופון – אשר בהגדרות הדפדפן"); stopMic(); } };
+    rec.onend = () => { if (listening) { try { run(); } catch (e) { stopMic(); } } };   // Android stops after a pause: go on
+    rec.start();
+  };
+  try { run(); } catch (e) { listening = false; toast("ההקלטה לא התחילה"); return; }
+  if ($("mic")) { $("mic").textContent = "⏹ עצור"; $("mic").classList.add("on"); }
+  if ($("micst")) $("micst").textContent = "🔴 מקליט… דבר בחופשיות";
+}
+function stopMic() {
+  listening = false;
+  try { rec && rec.stop(); } catch (e) { }
+  rec = null;
+  if ($("mic")) { $("mic").textContent = "🎤 הקלט"; $("mic").classList.remove("on"); }
+  if ($("micst")) $("micst").textContent = "";
+}
+async function fromDescription() {
+  const desc = (draftDesc || "").trim(), note = ($("note") && $("note").value.trim()) || "";
+  if (desc.length < 10) { toast("תאר קודם את המקום – בקול או בהקלדה"); return; }
+  $("app").innerHTML = `<div class="center"><span class="spin"></span><p>ה-AI מסרטט מהתיאור… (חצי דקה עד דקה)</p></div>`;
+  try {
+    const id = uid("sk"), ref = doc(db, "orgs", ORG, "aiReq", id);
+    await setDoc(ref, { kind: "sketch", text: note.slice(0, 900), items: desc.slice(0, 8500), by: me.uid, at: Date.now(), parts: 0, lang: "he" });
+    awaitPlan(ref, null, desc);
+  } catch (err) { toast("נכשל: " + (err.code || err.message)); list(); }
+}
+/** Waits for the AI's plan and opens it in the editor. */
+function awaitPlan(ref, small, desc) {
+  const un = onSnapshot(ref, s => {
+    const d = s.data() || {};
+    if (d.status === "error") { un(); toast("ה-AI נכשל: " + d.error); list(); }
+    if (d.status === "done") {
+      un();
+      const o = JSON.parse(d.planJson || "{}");
+      P = Object.assign(blank(), { name: o.title || "תוכנית תקשורת", H: o.H || 700, widthM: o.widthM || null, walls: o.walls || [], rooms: o.rooms || [],
+        items: (o.items || []).map(x => Object.assign({ id: uid("i") }, x)), dims: o.dims || [], notes: o.notes || [] });
+      if (small) P.sketch = small;
+      if (desc) { P.desc = desc; draftDesc = ""; }
+      if (!P.widthM) P.widthM = guessWidth(P) || 20;
+      dirty = true;
+      editor();
+      if (P.notes.length) toast("ℹ️ " + P.notes[0]);
+    }
+  });
+}
+
 // ---------------------------------------------------------------- photo -> AI
 $("pick").onchange = async e => {
   const f = e.target.files[0]; e.target.value = ""; if (!f) return;
@@ -165,20 +234,7 @@ $("pick").onchange = async e => {
     const b64 = big.split(",")[1], id = uid("sk"), ref = doc(db, "orgs", ORG, "aiReq", id), CH = 900000, n = Math.ceil(b64.length / CH);
     for (let i = 0; i < n; i++) await setDoc(doc(db, "orgs", ORG, "aiReq", id, "parts", "p" + i), { by: me.uid, i, b: b64.slice(i * CH, (i + 1) * CH), at: Date.now() });
     await setDoc(ref, { kind: "sketch", text: note.slice(0, 900), by: me.uid, at: Date.now(), mime: "image/jpeg", parts: n, lang: "he" });
-    const un = onSnapshot(ref, s => {
-      const d = s.data() || {};
-      if (d.status === "error") { un(); toast("הקריאה נכשלה: " + d.error); list(); }
-      if (d.status === "done") {
-        un();
-        const o = JSON.parse(d.planJson || "{}");
-        P = Object.assign(blank(), { name: o.title || "תוכנית תקשורת", H: o.H || 700, widthM: o.widthM || null, walls: o.walls || [], rooms: o.rooms || [],
-          items: (o.items || []).map(x => Object.assign({ id: uid("i") }, x)), dims: o.dims || [], notes: o.notes || [], sketch: small });
-        if (!P.widthM) P.widthM = guessWidth(P) || 20;
-        dirty = true;
-        editor();
-        if (P.notes.length) toast("ℹ️ " + P.notes[0]);
-      }
-    });
+    awaitPlan(ref, small);
   } catch (err) { toast("נכשל: " + (err.code || err.message)); list(); }
 };
 function shrink(file, max, q) {
