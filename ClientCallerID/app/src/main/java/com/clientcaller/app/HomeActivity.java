@@ -105,6 +105,15 @@ public class HomeActivity extends DayActivity {
         if (rows == null) return;
         rows.removeAllViews();
         long now = System.currentTimeMillis(), day = 86_400_000L;
+        // \uD83D\uDEE0\uFE0F work mode: one hand, five big buttons \u2013 one clear button to get in
+        TextView work = big("\uD83D\uDEE0\uFE0F " + T.t("\u05DE\u05E6\u05D1 \u05E2\u05D1\u05D5\u05D3\u05D4 \u2013 \u05D9\u05D3 \u05D0\u05D7\u05EA"), -1, v -> WorkModeActivity.start(this));
+        android.graphics.drawable.GradientDrawable wg = new android.graphics.drawable.GradientDrawable();
+        wg.setColor(Theme.MINT);
+        wg.setCornerRadius(dp(16));
+        work.setBackground(wg);
+        work.setTextColor(Theme.ON_MINT);
+        rows.addView(work, new LinearLayout.LayoutParams(-1, dp(64)));
+        workShortcut();
         // attendance is not on this screen any more (Ron's request): one of the 4 tiles can open it ("\u23F1\uFE0F \u05E0\u05D5\u05DB\u05D7\u05D5\u05EA")
         if (false && Attend.ready() && Modules.on(this, Modules.ATTEND)) {
             boolean in = Attend.isIn(this);
@@ -339,6 +348,20 @@ public class HomeActivity extends DayActivity {
         } catch (Exception e) {
             android.widget.Toast.makeText(this, T.t("\u05D4\u05D8\u05D9\u05D9\u05DE\u05E8 \u05E8\u05E5 \u05D1\u05DE\u05E1\u05DA; \u05E9\u05E2\u05D5\u05DF \u05D4\u05D8\u05DC\u05E4\u05D5\u05DF \u05DC\u05D0 \u05D6\u05DE\u05D9\u05DF \u05DC\u05E6\u05DC\u05E6\u05D5\u05DC"), android.widget.Toast.LENGTH_LONG).show();
         }
+    }
+
+    /** "\u05DE\u05E6\u05D1 \u05E2\u05D1\u05D5\u05D3\u05D4" also on the app icon (long press on On IT's icon in the phone's home screen). */
+    private void workShortcut() {
+        try {
+            android.content.pm.ShortcutManager sm = getSystemService(android.content.pm.ShortcutManager.class);
+            if (sm == null || !sm.getDynamicShortcuts().isEmpty()) return;
+            Intent go = new Intent(this, WorkModeActivity.class).setAction(Intent.ACTION_VIEW);
+            sm.setDynamicShortcuts(java.util.Collections.singletonList(new android.content.pm.ShortcutInfo.Builder(this, "work")
+                    .setShortLabel(T.t("\u05DE\u05E6\u05D1 \u05E2\u05D1\u05D5\u05D3\u05D4"))
+                    .setLongLabel("\uD83D\uDEE0\uFE0F " + T.t("\u05DE\u05E6\u05D1 \u05E2\u05D1\u05D5\u05D3\u05D4 \u2013 \u05D9\u05D3 \u05D0\u05D7\u05EA"))
+                    .setIcon(android.graphics.drawable.Icon.createWithResource(this, R.mipmap.ic_launcher))
+                    .setIntent(go).build()));
+        } catch (Exception ignored) { }
     }
 
     /** A tile that opens the screen chosen for it; empty \u2013 choose; long press \u2013 change. */
