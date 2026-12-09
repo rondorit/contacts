@@ -88,6 +88,7 @@ public class HomeActivity extends DayActivity {
         Attend.refresh(this, this::buttons);
         Attend.schedule(this);
         Updater.auto(this);
+        NotifCheck.auto(this);   // the phone's notifications: permission, channels, battery – fix when wrong
         h.removeCallbacks(tick);
         h.post(tick);
     }

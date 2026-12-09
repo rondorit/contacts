@@ -101,13 +101,20 @@ exports.ticketPush = onDocumentWritten("orgs/{org}/tickets/{id}", async (ev) => 
   const data = { kind: "ticket", org, doc: ev.params.id };
   if (before) await waStatusNotify(org, ev.params.id, before, after).catch((x) => console.error("waStatusNotify", x.message));
 
+  // a new ticket (the bot, a client, the web, a team member): the managers hear about it at once
+  if (!before) {
+    const to = (await admins(org, by)).filter((u) => u !== tech);
+    const src = after.source === "whatsapp" ? "\uD83E\uDD16 " : after.source ? "\uD83D\uDD33 " : "";
+    if (to.length) await send(to, "\uD83C\uDD95 " + src + "\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4: " + title, [client, after.description].filter(Boolean).join(" \u2022 ").slice(0, 300), data);
+  }
   if (tech && changed(before, after, "assigneeUid") && tech !== by) {
     await send([tech], "\uD83C\uDFAB \u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05D4\u05D5\u05E7\u05E6\u05EA\u05D4 \u05DC\u05DA", [title, client, after.clientAddress].filter(Boolean).join(" \u2022 "), data);
     return;
   }
   const fromTech = tech && by === tech;
   if (changed(before, after, "lastNote") && after.lastNote) {
-    const to = fromTech ? await admins(org, by) : [tech];
+    // from the technician → the managers; from anyone else (a client in WhatsApp, the web, a manager) → the technician and the managers
+    const to = fromTech ? await admins(org, by) : [tech].concat(await admins(org, by));
     await send(to.filter((u) => u && u !== by), "\uD83D\uDCAC " + title, after.lastNote, data);
   }
   if (before && changed(before, after, "status") && fromTech) {

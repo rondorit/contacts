@@ -75,6 +75,11 @@ final class Sync {
         return localOf("t", doc);
     }
 
+    /** The local id of a cloud ticket, or 0. */
+    static long localTicket(String doc) {
+        try { return localOf("t", doc); } catch (Exception e) { return 0; }
+    }
+
     private static long localOf(String kind, String doc) {
         return p().getLong("c2l_" + kind + doc, 0);
     }

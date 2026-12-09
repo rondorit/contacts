@@ -205,7 +205,8 @@ public class MainActivity extends Activity {
         super.onResume();
         Geo.resume(this);   // a place chosen in Google Maps (fixed places)
         refresh();
-        Updater.auto(this);   // "a new version is available" (at most every 4 hours); from the notification \u2013 download now
+        Updater.auto(this);
+        NotifCheck.auto(this);   // the phone's notifications: permission, channels, battery – fix when wrong   // "a new version is available" (at most every 4 hours); from the notification \u2013 download now
     }
 
     private boolean setupDone() {
@@ -503,6 +504,8 @@ public class MainActivity extends Activity {
         long lastBk = sp.getLong(Backup.KEY_LAST, 0);
         boolean oldBk = System.currentTimeMillis() - lastBk > 7L * 24 * 3600 * 1000;
         List<View> bk = new ArrayList<>();
+        int np = NotifCheck.problems(this).size();
+        bk.add(Ui.tile(this, "\uD83D\uDD14", T.t("\u05D1\u05D3\u05D9\u05E7\u05EA \u05D4\u05EA\u05E8\u05D0\u05D5\u05EA"), np == 0 ? T.t("\u05EA\u05E7\u05D9\u05DF") : np + T.t(" \u05D1\u05E2\u05D9\u05D5\u05EA"), np == 0 ? ok : need, v -> NotifCheck.show(this)));
         bk.add(Ui.tile(this, "\uD83D\uDCBE", T.t("\u05D2\u05D9\u05D1\u05D5\u05D9 \u05E0\u05EA\u05D5\u05E0\u05D9\u05DD"), lastBk == 0 ? T.t("\u05DC\u05D0 \u05D1\u05D5\u05E6\u05E2") : T.t("\u05D0\u05D7\u05E8\u05D5\u05DF: ") + TicketDb.fmt(lastBk).substring(0, 10),
                 oldBk ? need : ok, v -> startBackup()));
         int autoDays = sp.getInt(Daily.KEY_AUTO_DAYS, 0);

@@ -120,6 +120,8 @@ final class Updater {
                 if (ver == null) { if (manual) Toast.makeText(a, "\u05DC\u05D0 \u05E0\u05D9\u05EA\u05DF \u05DC\u05D1\u05D3\u05D5\u05E7 \u05E2\u05D3\u05DB\u05D5\u05E0\u05D9\u05DD \u05DB\u05E8\u05D2\u05E2", Toast.LENGTH_LONG).show(); return; }
                 int code = ver.optInt("code");
                 if (code <= myCode(a)) { if (manual) Toast.makeText(a, "\u2705 \u05D9\u05E9 \u05DC\u05DA \u05D0\u05EA \u05D4\u05D2\u05E8\u05E1\u05D4 \u05D4\u05D0\u05D7\u05E8\u05D5\u05E0\u05D4 (" + myName(a) + ")", Toast.LENGTH_LONG).show(); return; }
+                // also in the phone's notifications (once per version), not only this dialog
+                if (p(a).getInt("notified", 0) != code) { p(a).edit().putInt("notified", code).apply(); notifyNew(a, ver); }
                 long later = p(a).getLong("later_" + code, 0);
                 if (!manual && System.currentTimeMillis() - later < 24 * 3600_000L) return;
                 offer(a, ver);
