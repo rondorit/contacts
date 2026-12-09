@@ -159,8 +159,9 @@ function list() {
 /** Deletes a whole plan (for the whole team), after asking. */
 async function delPlan(p) {
   if (!p || !confirm(`למחוק את כל התוכנית "${p.name || "תוכנית"}"?\nהיא תימחק לכל הצוות.`)) return;
+  gone.add(p.id); if (P && P.id === p.id) dirty = false;
   try { await setDoc(doc(db, "orgs", ORG, "plans", p.id), { id: p.id, deleted: true, updated: Date.now(), by: p.by || me.uid }); toast("🗑 התוכנית נמחקה"); }
-  catch (e) { toast("המחיקה נכשלה: " + e.code); return; }
+  catch (e) { gone.delete(p.id); toast("המחיקה נכשלה: " + e.code); return; }
   dirty = false; $("sheet").style.display = "none"; list();
 }
 /** 🗑 in the editor: clear the drawing, remove the sketch picture, or delete the whole plan. */
@@ -171,7 +172,7 @@ function sheetClear() {
       <button class="btn" id="c1">🧹 נקה את כל השרטוט</button>
       ${P.sketch ? '<button class="btn" id="c2">🖼️ מחק את תמונת הסקיצה</button>' : ""}
       <button class="btn" id="c3" style="color:var(--red)">🗑 מחק את כל התוכנית</button></div>
-    ${hint("🧹 מוחק קירות, חדרים, נקודות, קווים ומידות ומשאיר תוכנית ריקה עם אותו שם ולקוח · ↶ מחזיר · השינוי נשמר רק ב-💾 שמור")}`;
+    ${hint("🧹 מוחק קירות, חדרים, נקודות, קווים ומידות ומשאיר תוכנית ריקה עם אותו שם ולקוח · ↶ מחזיר · הכל נשמר אוטומטית")}`;
   s.style.display = "block";
   $("cx").onclick = closeSheet;
   $("c1").onclick = () => {
@@ -179,7 +180,7 @@ function sheetClear() {
     remember(); Object.assign(P, { walls: [], rooms: [], items: [], dims: [], lines: [], notes: [] });
     dirty = true; closeSheet(); toast("🧹 השרטוט נוקה · ↶ לביטול");
   };
-  if ($("c2")) $("c2").onclick = () => { if (!confirm("למחוק את תמונת הסקיצה מהרקע?")) return; delete P.sketch; undoStack.length = 0; dirty = true; editor(); toast("🖼️ התמונה נמחקה"); };
+  if ($("c2")) $("c2").onclick = () => { if (!confirm("למחוק את תמונת הסקיצה מהרקע?\nאי אפשר לשחזר אותה.")) return; delete P.sketch; undoStack.length = 0; dirty = true; editor(); toast("🖼️ התמונה נמחקה"); };
   $("c3").onclick = () => delPlan(P);
 }
 const pointsOf = p => (p.items || []).filter(isEnd).reduce((a, i) => a + (+i.count || 1), 0);
@@ -385,7 +386,7 @@ function editor() {
   <div class="bar"><button class="btn" id="back">→ רשימה</button>
     <input type="text" id="pn" value="${esc(P.name)}" style="flex:1;min-width:150px" placeholder="שם התוכנית">
     <input type="text" id="pc" value="${esc(P.client || "")}" style="width:160px" placeholder="לקוח">
-    <button class="btn main" id="save">💾 שמור</button><button class="btn" id="clr" style="color:var(--red)" title="מחיקה">🗑</button></div>
+    <button class="btn main" id="save" title="כל שינוי נשמר לבד">${dirty ? "⏳ שומר…" : "✓ נשמר"}</button><button class="btn" id="clr" style="color:var(--red)" title="מחיקה">🗑</button></div>
   <div class="tools" id="tools"></div>
   <div class="grid">
     <div class="card cvbox" id="cvbox" style="padding:8px"><svg id="cv" preserveAspectRatio="none"></svg>
@@ -408,11 +409,11 @@ function editor() {
   $("tsk").onclick = () => { showSketch = !showSketch; editor(); };
   $("tcat").onclick = sheetCatalog;
   $("trt").onclick = () => { showRoutes = !showRoutes; editor(); };
-  $("back").onclick = () => { if (dirty && !confirm("לצאת בלי לשמור?")) return; dirty = false; list(); };
+  $("back").onclick = async () => { if (dirty) await save(); list(); };
   $("pn").oninput = e => { P.name = e.target.value; dirty = true; };
   $("pc").oninput = e => { P.client = e.target.value; dirty = true; };
   $("pw").oninput = e => { P.widthM = +e.target.value || null; dirty = true; draw(); };
-  $("save").onclick = save;
+  $("save").onclick = () => save(true);
   $("clr").onclick = sheetClear;
   $("pdf").onclick = pdf;
   $("dxf").onclick = dxf;
@@ -423,14 +424,33 @@ function editor() {
   draw();
 }
 
-async function save() {
-  P.updated = Date.now(); P.updatedBy = me.uid;
-  try {
-    await setDoc(doc(db, "orgs", ORG, "plans", P.id), { id: P.id, name: P.name || "", client: P.client || "", by: P.by || me.uid, updated: P.updated, updatedBy: me.uid, data: JSON.stringify(P) });
-    dirty = false; toast("✓ נשמר");
+// ---------------------------------------------------------------- saving: every change is saved by itself
+// A plan is only ever removed by an explicit 🗑 delete; leaving, closing or switching apps saves first.
+const gone = new Set();   // plans deleted in this session: a late autosave must not bring them back
+let saving = null, failAt = 0;
+function mark(t, c) { const b = $("save"); if (b) { b.textContent = t; b.style.opacity = c ? "1" : ".85"; } }
+async function save(manual) {
+  if (!P || gone.has(P.id)) return;
+  if (saving) { await saving.catch(() => {}); if (!dirty && !manual) return; }
+  const plan = P;
+  plan.updated = Date.now(); plan.updatedBy = me.uid;
+  dirty = false; mark("⏳ שומר…");
+  saving = setDoc(doc(db, "orgs", ORG, "plans", plan.id), { id: plan.id, name: plan.name || "", client: plan.client || "", by: plan.by || me.uid, updated: plan.updated, updatedBy: me.uid, data: JSON.stringify(plan) });
+  try { await saving; failAt = 0; if (P === plan) mark(dirty ? "⏳ שומר…" : "✓ נשמר", 1); if (manual) toast("✓ נשמר"); }
+  catch (e) {
+    if (P === plan) dirty = true;
+    const msg = "השמירה נכשלה: " + e.code + (String(e.message).includes("size") ? " (הסקיצה גדולה מדי – 🗑 ← מחק את תמונת הסקיצה)" : "");
+    if (manual || !failAt) toast(msg);
+    failAt = Date.now(); mark("⚠️ לא נשמר – הקש לנסות שוב", 1);
   }
-  catch (e) { toast("השמירה נכשלה: " + e.code + (String(e.message).includes("size") ? " (הסקיצה גדולה מדי)" : "")); }
+  finally { saving = null; }
 }
+// autosave: a moment after the last change (again every 15 s while the server refuses)
+setInterval(() => { if (P && dirty && !saving && Date.now() - failAt > 15000 && Date.now() - (save.last || 0) > 1200) save(); }, 700);
+const touch = () => { save.last = Date.now(); };
+document.addEventListener("pointerup", touch, true); document.addEventListener("input", touch, true);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && P && dirty) save(); });
+window.addEventListener("pagehide", () => { if (P && dirty) save(); });
 
 /** Drag handles for the selected wall / dimension / line / route: ○ moves a corner or bend, ＋ adds a bend. */
 function handles(R) {
@@ -513,6 +533,7 @@ function draw() {
   const bar = 5 / k;
   if (bar > 20 && bar < 900) h += `<line x1="20" y1="${H - 20}" x2="${20 + bar}" y2="${H - 20}" stroke="#24292F" stroke-width="3"/><text x="${20 + bar / 2}" y="${H - 28}" font-size="13" fill="#24292F" text-anchor="middle">5 מ'</text>`;
   sv.innerHTML = h;
+  if (dirty && !saving) mark("⏳ שומר…");
   const zd = $("zdone"); if (zd) zd.style.display = wallStart || draft ? "" : "none";
   const off = P.items.filter(i => isEnd(i) && !srcOf(P, i)).length;
   $("info").textContent = `${b.runs} נקודות · ${b.meters} מ' כבל${cab(P) ? "" : " · ⚠️ סמן ארון תקשורת (🗄️) לחישוב התוואי"}${off && cab(P) ? ` · ✂️ ${off} לא מחוברות` : ""}`;
@@ -1090,7 +1111,7 @@ async function project() {
   try { await setDoc(doc(db, "orgs", ORG, "projects", id), p); P.projectId = id; await save(); toast("📁 נוצר פרויקט עם גאנט ותקציב – במודול הפרויקטים"); }
   catch (e) { toast("יצירת הפרויקט נכשלה: " + e.code); }
 }
-window.addEventListener("beforeunload", e => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+window.addEventListener("beforeunload", e => { if (P && dirty) { save(); e.preventDefault(); e.returnValue = ""; } });
 </script>
 </body>
 </html>
