@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0D1117">
+<link rel="icon" href="icon.svg">
+<title>On IT – תוכנית תקשורת מסקיצה</title>
+<style>
+  :root { --bg:#0D1117; --surface:#161B22; --surface2:#1C2128; --line:#30363D; --text:#E6EDF3; --muted:#8B949E;
+          --mint:#3FB68B; --blue:#58A6FF; --orange:#D29922; --red:#FF6B6B; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font-family: -apple-system, "Segoe UI", "Open Sans", Arial, sans-serif; font-size: 15px; }
+  button, input, select { font-family: inherit; font-size: 15px; }
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 12px; }
+  .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .bar h1 { font-size: 19px; margin: 0; flex: 1; min-width: 160px; }
+  .btn { background: var(--surface2); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 9px 13px; cursor: pointer; white-space: nowrap; }
+  .btn.main { background: var(--mint); color: #0D1117; border-color: var(--mint); font-weight: 700; }
+  .btn.on { background: #234; border-color: var(--blue); }
+  .btn.small { padding: 6px 10px; font-size: 13px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 10px; }
+  .muted { color: var(--muted); }
+  input[type=text], input[type=number], select { background: var(--surface2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 10px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+  .tools { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
+  #cv { width: 100%; background: #fff; border-radius: 10px; touch-action: none; display: block; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  td, th { padding: 5px 4px; border-bottom: 1px solid var(--line); text-align: right; }
+  td input { width: 70px; padding: 4px 6px; }
+  .sheet { position: fixed; left: 0; right: 0; bottom: 0; background: var(--surface); border-top: 1px solid var(--line); padding: 12px; z-index: 5; display: none; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .list .it { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; background: var(--surface2); cursor: pointer; }
+  .center { text-align: center; padding: 40px 10px; }
+  .spin { display: inline-block; width: 28px; height: 28px; border: 3px solid var(--line); border-top-color: var(--mint); border-radius: 50%; animation: s 1s linear infinite; }
+  @keyframes s { to { transform: rotate(360deg); } }
+  .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--surface2); border: 1px solid var(--line); padding: 9px 16px; border-radius: 10px; z-index: 9; display: none; }
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><div class="center"><span class="spin"></span></div></div>
+<div class="sheet" id="sheet"></div>
+<div class="toast" id="toast"></div>
+<input type="file" id="pick" accept="image/*" capture="environment" style="display:none">
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import { getFirestore, doc, getDoc, setDoc, deleteDoc, collection, query, orderBy, onSnapshot, getDocs } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+const app = initializeApp({
+  apiKey: "AIzaSyBnunFF6hnO7QsvzHJSBqHGMpqLbxs5rG8",
+  authDomain: "bekis-e82cd.firebaseapp.com",
+  projectId: "bekis-e82cd",
+  storageBucket: "bekis-e82cd.firebasestorage.app",
+  messagingSenderId: "1065393018022",
+  appId: "1:1065393018022:web:8a128da0a08b5154919067"
+});
+const auth = getAuth(app), db = getFirestore(app);
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+function toast(t) { const e = $("toast"); e.textContent = t; e.style.display = "block"; clearTimeout(toast.h); toast.h = setTimeout(() => e.style.display = "none", 2800); }
+const uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const money = n => "₪" + Math.round(n).toLocaleString("he-IL");
+
+let me = null, ORG = "", orgName = "", plans = [], P = null, tool = "move", showSketch = true, showRoutes = true, sel = null, dirty = false;
+
+// ---------------------------------------------------------------- what can be on a plan
+const T = {
+  data:    { n: "נקודת רשת", s: "D",  c: "#1F6FEB", wall: true },
+  phone:   { n: "נקודת טלפון", s: "T", c: "#8250DF", wall: true },
+  ap:      { n: "WiFi (AP)", s: "AP", c: "#1A7F37", wall: true, poe: true },
+  camera:  { n: "מצלמה", s: "C", c: "#CF222E", wall: true, poe: true },
+  access:  { n: "בקרת כניסה", s: "A", c: "#BF8700", wall: true, poe: true },
+  tv:      { n: "נקודת TV", s: "TV", c: "#0969DA", wall: true },
+  other:   { n: "נקודה אחרת", s: "?", c: "#57606A", wall: true },
+  cabinet: { n: "ארון תקשורת", s: "R", c: "#24292F" },
+  switch:  { n: "סוויץ'", s: "SW", c: "#24292F" },
+  panel:   { n: "פאץ' פאנל", s: "PP", c: "#24292F" }
+};
+const ENDS = ["data", "phone", "ap", "camera", "access", "tv", "other"];
+
+// ---------------------------------------------------------------- sign-in, organisation
+onAuthStateChanged(auth, async user => {
+  me = user;
+  if (!user) {
+    $("app").innerHTML = `<div class="center"><div style="font-size:50px">📐</div><h2>תוכנית תקשורת מסקיצה</h2>
+      <p class="muted">כניסה עם אותו חשבון Google של On IT.</p><button class="btn main" id="login">🔑 כניסה עם Google</button></div>`;
+    $("login").onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).catch(e => toast("הכניסה נכשלה: " + e.code));
+    return;
+  }
+  try {
+    const u = await getDoc(doc(db, "users", user.uid));
+    ORG = (u.exists() && u.data().currentOrg) || "";
+    if (!ORG) throw new Error("לא נמצא ארגון לחשבון – כנס קודם לאפליקציה");
+    const o = await getDoc(doc(db, "orgs", ORG));
+    orgName = (o.data() || {}).name || ORG;
+  } catch (e) { $("app").innerHTML = `<div class="center">⚠️ ${esc(e.message || e.code)}</div>`; return; }
+  onSnapshot(query(collection(db, "orgs", ORG, "plans"), orderBy("updated", "desc")), s => {
+    // the plan itself is one JSON text (Firestore keeps no arrays inside arrays: walls, room outlines)
+    plans = s.docs.map(d => { const x = d.data(); try { return x.data ? Object.assign(JSON.parse(x.data), { id: x.id, updated: x.updated }) : x; } catch (e) { return x; } }).filter(p => !p.deleted);
+    if (!P) list();
+  }, () => { if (!P) list(); });
+  const want = new URLSearchParams(location.search).get("new");
+  if (want != null) setTimeout(() => $("pick").click(), 300);
+});
+
+// ---------------------------------------------------------------- the list of plans
+function list() {
+  P = null;
+  $("app").innerHTML = `<div class="bar"><h1>📐 תוכניות תקשורת</h1><span class="muted">${esc(orgName)}</span></div>
+    <div class="card"><b>סקיצה ← תוכנית</b><p class="muted" style="margin:6px 0 10px">מצלמים סקיצה בכתב יד – קווי מתאר, חדרים, וסימונים בכתב חופשי ("3 נק"ד", "AP", "מצלמה", "ארון", מידות). ה-AI מסרטט אותה מחדש, ואז מתקנים, מוסיפים ומוציאים PDF, DXF, רשימת ציוד ותמחור, או פרויקט.</p>
+    <div class="row"><button class="btn main" id="snap">📷 צלם / בחר סקיצה</button><button class="btn" id="blank">⬜ תוכנית ריקה</button></div>
+    <label class="muted" style="display:block;margin-top:10px">הערה ל-AI (לא חובה): <input type="text" id="note" style="width:100%" placeholder="לדוגמה: קומה א', רוחב המבנה 20 מ', הארון בחדר שרתים"></label></div>
+    <div class="list" id="pl">${plans.length ? "" : '<div class="muted center">עוד אין תוכניות</div>'}</div>`;
+  $("pl").insertAdjacentHTML("beforeend", plans.map(p => `<div class="it" data-p="${esc(p.id)}"><div><b>${esc(p.name || "תוכנית")}</b><div class="muted" style="font-size:13px">${esc(p.client || "")} · ${new Date(p.updated || 0).toLocaleDateString("he-IL")} · ${pointsOf(p)} נקודות</div></div><span>›</span></div>`).join(""));
+  document.querySelectorAll("[data-p]").forEach(e => e.onclick = () => { P = JSON.parse(JSON.stringify(plans.find(x => x.id === e.dataset.p))); editor(); });
+  $("snap").onclick = () => $("pick").click();
+  $("blank").onclick = () => { P = blank(); P.walls = [[100, 100, 900, 100], [900, 100, 900, 600], [900, 600, 100, 600], [100, 600, 100, 100]]; P.H = 700; dirty = true; editor(); };
+}
+const pointsOf = p => (p.items || []).filter(i => ENDS.includes(i.type)).reduce((a, i) => a + (+i.count || 1), 0);
+function blank() { return { id: uid("pl"), name: "תוכנית תקשורת", client: "", by: me.uid, created: Date.now(), updated: Date.now(), H: 700, widthM: 20, walls: [], rooms: [], items: [], dims: [], notes: [], prices: {}, qty: {} }; }
+
+// ---------------------------------------------------------------- photo -> AI
+$("pick").onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  const note = ($("note") && $("note").value.trim()) || "";
+  $("app").innerHTML = `<div class="center"><span class="spin"></span><p>מכין את התמונה…</p></div>`;
+  try {
+    const big = await shrink(f, 1600, 0.85), small = await shrink(f, 900, 0.55);
+    $("app").innerHTML = `<div class="center"><span class="spin"></span><p>ה-AI קורא את הסקיצה ומסרטט… (חצי דקה עד דקה)</p></div>`;
+    const b64 = big.split(",")[1], id = uid("sk"), ref = doc(db, "orgs", ORG, "aiReq", id), CH = 900000, n = Math.ceil(b64.length / CH);
+    for (let i = 0; i < n; i++) await setDoc(doc(db, "orgs", ORG, "aiReq", id, "parts", "p" + i), { by: me.uid, i, b: b64.slice(i * CH, (i + 1) * CH), at: Date.now() });
+    await setDoc(ref, { kind: "sketch", text: note.slice(0, 900), by: me.uid, at: Date.now(), mime: "image/jpeg", parts: n, lang: "he" });
+    const un = onSnapshot(ref, s => {
+      const d = s.data() || {};
+      if (d.status === "error") { un(); toast("הקריאה נכשלה: " + d.error); list(); }
+      if (d.status === "done") {
+        un();
+        const o = JSON.parse(d.planJson || "{}");
+        P = Object.assign(blank(), { name: o.title || "תוכנית תקשורת", H: o.H || 700, widthM: o.widthM || null, walls: o.walls || [], rooms: o.rooms || [],
+          items: (o.items || []).map(x => Object.assign({ id: uid("i") }, x)), dims: o.dims || [], notes: o.notes || [], sketch: small });
+        if (!P.widthM) P.widthM = guessWidth(P) || 20;
+        dirty = true;
+        editor();
+        if (P.notes.length) toast("ℹ️ " + P.notes[0]);
+      }
+    });
+  } catch (err) { toast("נכשל: " + (err.code || err.message)); list(); }
+};
+function shrink(file, max, q) {
+  return new Promise((res, rej) => {
+    const img = new Image(), r = new FileReader();
+    r.onload = () => { img.src = r.result; };
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement("canvas");
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      res(c.toDataURL("image/jpeg", q));
+    };
+    img.onerror = rej; r.onerror = rej;
+    r.readAsDataURL(file);
+  });
+}
+/** Meters per drawing unit from a written dimension, else null. */
+function guessWidth(p) {
+  const d = (p.dims || []).filter(x => x.m > 0 && Math.hypot(x.x2 - x.x1, x.y2 - x.y1) > 30);
+  if (!d.length) return null;
+  const k = d.reduce((a, x) => a + x.m / Math.hypot(x.x2 - x.x1, x.y2 - x.y1), 0) / d.length;
+  const b = bounds(p);
+  return Math.round(k * (b.x2 - b.x1) * 10) / 10;
+}
+function bounds(p) {
+  let x1 = 1e9, y1 = 1e9, x2 = -1e9, y2 = -1e9;
+  (p.walls || []).forEach(w => { x1 = Math.min(x1, w[0], w[2]); x2 = Math.max(x2, w[0], w[2]); y1 = Math.min(y1, w[1], w[3]); y2 = Math.max(y2, w[1], w[3]); });
+  if (x1 > x2) { x1 = 0; x2 = 1000; y1 = 0; y2 = p.H || 700; }
+  return { x1, y1, x2, y2 };
+}
+
+// ---------------------------------------------------------------- the calculation: routes, meters, equipment, prices
+const scale = p => { const b = bounds(p); return (+p.widthM || 20) / Math.max(50, b.x2 - b.x1); };   // meters per unit
+const cab = p => p.items.find(i => i.type === "cabinet") || p.items.find(i => i.type === "switch" || i.type === "panel");
+function routes(p) {
+  const c = cab(p), k = scale(p);
+  if (!c) return [];
+  return p.items.filter(i => ENDS.includes(i.type)).map(i => {
+    const m = (Math.abs(i.x - c.x) + Math.abs(i.y - c.y)) * k;
+    return { i, pts: [[c.x, c.y], [i.x, c.y], [i.x, i.y]], m, total: (m + 3) * 1.1 * (+i.count || 1) };   // +3 m up / down the walls, +10% spare
+  });
+}
+const DEF = {   // name, unit, price (₪ before VAT) – editable per plan
+  cable: ["כבל CAT6 – קופסה 305 מ'", "קופסה", 750], jack: ["שקע RJ45 CAT6 (קיסטון)", "יח'", 25], face: ["בית שקע / פנל קיר", "יח'", 30],
+  panel: ["פאץ' פאנל 24 פורט CAT6", "יח'", 350], mgr: ["מנהל כבלים 1U", "יח'", 80], cord: ["מגשר (פאץ' קורד)", "יח'", 12],
+  sw: ["סוויץ'", "יח'", 1200], rack: ["ארון תקשורת", "יח'", 1400], duct: ["תעלה / צנרת", "מ'", 15],
+  apd: ["נקודת גישה WiFi (מכשיר)", "יח'", 450], camd: ["מצלמת IP (מכשיר)", "יח'", 550], accd: ["בקר / קורא כניסה (מכשיר)", "יח'", 900],
+  lpt: ["עבודה: נקודה (משיכה, שקע, ניקוז, סימון)", "נק'", 180], lrack: ["עבודה: ארון, פאנלים וחיבורים", "קומפ'", 800], ltest: ["בדיקות והסמכה לכל נקודה", "נק'", 20]
+};
+function bom(p) {
+  const r = routes(p), cnt = t => p.items.filter(i => i.type === t).reduce((a, i) => a + (+i.count || 1), 0);
+  const runs = ENDS.reduce((a, t) => a + cnt(t), 0), poe = cnt("ap") + cnt("camera") + cnt("access");
+  const meters = Math.ceil(r.reduce((a, x) => a + x.total, 0)), ductM = Math.ceil(r.reduce((a, x) => a + x.m, 0) * 0.8);
+  const panels = Math.ceil(runs / 24), swPorts = runs;
+  const swSize = swPorts <= 8 ? 8 : swPorts <= 16 ? 16 : swPorts <= 24 ? 24 : 48, swN = Math.max(1, Math.ceil(swPorts / swSize));
+  const swPrice = { 8: 350, 16: 700, 24: 1200, 48: 2500 }[swSize] * (poe ? 1.6 : 1);
+  const U = panels * 2 + swN + 2, rackU = U <= 9 ? 9 : U <= 12 ? 12 : U <= 15 ? 15 : U <= 22 ? 22 : 42;
+  const rackPrice = { 9: 900, 12: 1100, 15: 1400, 22: 2200, 42: 4500 }[rackU];
+  const faces = p.items.filter(i => T[i.type] && T[i.type].wall).reduce((a, i) => a + Math.ceil((+i.count || 1) / 2), 0);
+  const L = [
+    ["cable", Math.ceil(meters / 305), `${meters} מ' כבל`], ["jack", runs], ["face", faces], ["duct", ductM],
+    ["panel", panels], ["mgr", panels], ["cord", runs * 2, "בארון ובעמדה"],
+    ["sw", swN, `${swSize} פורט${poe ? " PoE" : ""}`, swPrice], ["rack", runs ? 1 : 0, `${rackU}U`, rackPrice],
+    ["apd", cnt("ap")], ["camd", cnt("camera")], ["accd", cnt("access")],
+    ["lpt", runs], ["lrack", runs ? 1 : 0], ["ltest", runs]
+  ];
+  const lines = L.filter(x => x[1] > 0 || (p.qty || {})[x[0]] > 0).map(([k, q, note, price]) => {
+    const qty = (p.qty || {})[k] != null && (p.qty || {})[k] !== "" ? +p.qty[k] : q;
+    const pr = (p.prices || {})[k] != null && (p.prices || {})[k] !== "" ? +p.prices[k] : (price != null ? Math.round(price) : DEF[k][2]);
+    return { k, name: DEF[k][0], unit: DEF[k][1], note: note || "", qty, price: pr, sum: qty * pr };
+  });
+  const net = lines.reduce((a, x) => a + x.sum, 0);
+  return { lines, net, vat: net * 0.18, total: net * 1.18, runs, meters, poe, swSize, swN, rackU };
+}
+
+// ---------------------------------------------------------------- the editor
+function editor() {
+  sel = null;
+  $("app").innerHTML = `
+  <div class="bar"><button class="btn" id="back">→ רשימה</button>
+    <input type="text" id="pn" value="${esc(P.name)}" style="flex:1;min-width:150px" placeholder="שם התוכנית">
+    <input type="text" id="pc" value="${esc(P.client || "")}" style="width:160px" placeholder="לקוח">
+    <button class="btn main" id="save">💾 שמור</button></div>
+  <div class="tools" id="tools"></div>
+  <div class="grid">
+    <div class="card" style="padding:8px"><svg id="cv"></svg>
+      <div class="row" style="margin-top:8px"><label class="muted">רוחב המבנה (מ'):</label><input type="number" id="pw" value="${esc(P.widthM || "")}" style="width:90px" step="0.5">
+      <span class="muted" id="info"></span></div></div>
+    <div><div class="card"><b>📋 רשימת ציוד ותמחור</b> <span class="muted" style="font-size:12px">(לפני מע"מ · אפשר לשנות כמות ומחיר)</span><div id="bom"></div></div>
+      <div class="card"><b>📤 הוצאה</b><div class="row" style="margin-top:8px">
+        <button class="btn" id="pdf">📄 PDF ללקוח</button><button class="btn" id="dxf">📐 DXF לשרטוט</button>
+        <button class="btn" id="proj">📁 הפוך לפרויקט</button><button class="btn" id="wa">💬 רשימה בוואטסאפ</button>
+        <button class="btn small" id="del" style="color:var(--red)">🗑 מחק תוכנית</button></div></div>
+      ${(P.notes || []).length ? `<div class="card"><b>ℹ️ לבדיקה</b><ul style="margin:6px 0;padding-inline-start:18px">${P.notes.map(n => `<li class="muted">${esc(n)}</li>`).join("")}</ul></div>` : ""}</div>
+  </div>`;
+  const tools = [["move", "✋ הזזה / בחירה"], ["data", "🔌 רשת"], ["phone", "☎️ טלפון"], ["ap", "📶 WiFi"], ["camera", "📷 מצלמה"], ["access", "🔐 בקרה"], ["tv", "📺 TV"], ["cabinet", "🗄️ ארון"], ["wall", "✏️ קיר"]];
+  $("tools").innerHTML = tools.map(([k, n]) => `<button class="btn small ${tool === k ? "on" : ""}" data-t="${k}">${n}</button>`).join("")
+    + `<button class="btn small ${showSketch ? "on" : ""}" id="tsk">🖼️ סקיצה</button><button class="btn small ${showRoutes ? "on" : ""}" id="trt">〰️ תוואי</button>`;
+  document.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { tool = b.dataset.t; wallStart = null; editor(); });
+  $("tsk").onclick = () => { showSketch = !showSketch; editor(); };
+  $("trt").onclick = () => { showRoutes = !showRoutes; editor(); };
+  $("back").onclick = () => { if (dirty && !confirm("לצאת בלי לשמור?")) return; dirty = false; list(); };
+  $("pn").oninput = e => { P.name = e.target.value; dirty = true; };
+  $("pc").oninput = e => { P.client = e.target.value; dirty = true; };
+  $("pw").oninput = e => { P.widthM = +e.target.value || null; dirty = true; draw(); };
+  $("save").onclick = save;
+  $("pdf").onclick = pdf;
+  $("dxf").onclick = dxf;
+  $("proj").onclick = project;
+  $("wa").onclick = () => window.open("https://wa.me/?text=" + encodeURIComponent(bomText()), "_blank");
+  $("del").onclick = async () => { if (!confirm("למחוק את התוכנית?")) return; await setDoc(doc(db, "orgs", ORG, "plans", P.id), { id: P.id, deleted: true, updated: Date.now(), by: P.by || me.uid }).catch(() => {}); dirty = false; list(); };
+  wire();
+  draw();
+}
+
+async function save() {
+  P.updated = Date.now(); P.updatedBy = me.uid;
+  try {
+    await setDoc(doc(db, "orgs", ORG, "plans", P.id), { id: P.id, name: P.name || "", client: P.client || "", by: P.by || me.uid, updated: P.updated, updatedBy: me.uid, data: JSON.stringify(P) });
+    dirty = false; toast("✓ נשמר");
+  }
+  catch (e) { toast("השמירה נכשלה: " + e.code + (String(e.message).includes("size") ? " (הסקיצה גדולה מדי)" : "")); }
+}
+
+function draw() {
+  const sv = $("cv"); if (!sv) return;
+  const H = P.H || 700, k = scale(P), R = routes(P), b = bom(P);
+  sv.setAttribute("viewBox", `0 0 1000 ${H}`);
+  sv.style.aspectRatio = `1000 / ${H}`;
+  let h = "";
+  if (showSketch && P.sketch) h += `<image href="${P.sketch}" x="0" y="0" width="1000" height="${H}" preserveAspectRatio="none" opacity="0.28"/>`;
+  (P.rooms || []).forEach((r, ri) => {
+    if (r.poly && r.poly.length > 2) h += `<polygon points="${r.poly.map(p => p.join(",")).join(" ")}" fill="#F6F8FA" stroke="none"/>`;
+  });
+  (P.walls || []).forEach((w, wi) => h += `<line x1="${w[0]}" y1="${w[1]}" x2="${w[2]}" y2="${w[3]}" stroke="${sel && sel.wall === wi ? "#CF222E" : "#24292F"}" stroke-width="7" stroke-linecap="square" data-w="${wi}"/>`);
+  (P.rooms || []).forEach((r, ri) => {
+    if (!r.poly || !r.poly.length) return;
+    const cx = r.poly.reduce((a, p) => a + p[0], 0) / r.poly.length, cy = r.poly.reduce((a, p) => a + p[1], 0) / r.poly.length;
+    h += `<text x="${cx}" y="${cy}" font-size="22" fill="#57606A" text-anchor="middle" font-weight="700" data-r="${ri}">${esc(r.name)}</text>`;
+  });
+  (P.dims || []).forEach(d => {
+    h += `<line x1="${d.x1}" y1="${d.y1}" x2="${d.x2}" y2="${d.y2}" stroke="#8C959F" stroke-width="1.5" stroke-dasharray="4 3"/>`
+      + `<text x="${(d.x1 + d.x2) / 2}" y="${(d.y1 + d.y2) / 2 - 6}" font-size="15" fill="#57606A" text-anchor="middle">${esc(d.text || (d.m ? d.m + " מ'" : ""))}</text>`;
+  });
+  if (showRoutes) R.forEach(r => h += `<polyline points="${r.pts.map(p => p.join(",")).join(" ")}" fill="none" stroke="${T[r.i.type].c}" stroke-width="2" stroke-dasharray="7 5" opacity="0.75"/>`);
+  let n = 0;
+  P.items.forEach((it, ii) => {
+    const t = T[it.type] || T.other, on = sel && sel.item === ii;
+    if (it.type === "cabinet" || it.type === "switch" || it.type === "panel") {
+      h += `<rect x="${it.x - 20}" y="${it.y - 20}" width="40" height="40" rx="4" fill="${t.c}" stroke="${on ? "#CF222E" : "#fff"}" stroke-width="${on ? 4 : 2}" data-i="${ii}"/>`
+        + `<text x="${it.x}" y="${it.y + 6}" font-size="15" fill="#fff" text-anchor="middle" font-weight="700" data-i="${ii}">${t.s}</text>`;
+    } else {
+      n++;
+      h += `<circle cx="${it.x}" cy="${it.y}" r="17" fill="${t.c}" stroke="${on ? "#CF222E" : "#fff"}" stroke-width="${on ? 4 : 2}" data-i="${ii}"/>`
+        + `<text x="${it.x}" y="${it.y + 5}" font-size="${t.s.length > 1 ? 12 : 15}" fill="#fff" text-anchor="middle" font-weight="700" data-i="${ii}">${t.s}</text>`
+        + ((+it.count || 1) > 1 ? `<circle cx="${it.x + 15}" cy="${it.y - 15}" r="10" fill="#fff" stroke="${t.c}" stroke-width="2" data-i="${ii}"/><text x="${it.x + 15}" y="${it.y - 11}" font-size="12" fill="${t.c}" text-anchor="middle" font-weight="700" data-i="${ii}">${it.count}</text>` : "")
+        + `<text x="${it.x}" y="${it.y + 32}" font-size="12" fill="#24292F" text-anchor="middle">${esc(it.label || t.s + "-" + String(n).padStart(2, "0"))}</text>`;
+    }
+  });
+  if (wallStart) h += `<circle cx="${wallStart[0]}" cy="${wallStart[1]}" r="8" fill="#CF222E"/>`;
+  // a 5 m scale bar
+  const bar = 5 / k;
+  if (bar > 20 && bar < 900) h += `<line x1="20" y1="${H - 20}" x2="${20 + bar}" y2="${H - 20}" stroke="#24292F" stroke-width="3"/><text x="${20 + bar / 2}" y="${H - 28}" font-size="13" fill="#24292F" text-anchor="middle">5 מ'</text>`;
+  sv.innerHTML = h;
+  $("info").textContent = `${b.runs} נקודות · ${b.meters} מ' כבל${cab(P) ? "" : " · ⚠️ סמן ארון תקשורת (🗄️) לחישוב התוואי"}`;
+  $("bom").innerHTML = `<table><tr><th>פריט</th><th>כמות</th><th>מחיר</th><th>סה"כ</th></tr>${b.lines.map(l => `<tr><td>${esc(l.name)}${l.note ? `<div class="muted" style="font-size:11px">${esc(l.note)}</div>` : ""}</td>
+    <td><input type="number" data-q="${l.k}" value="${l.qty}"></td><td><input type="number" data-pr="${l.k}" value="${l.price}"></td><td>${money(l.sum)}</td></tr>`).join("")}
+    <tr><td colspan="3"><b>סה"כ לפני מע"מ</b></td><td><b>${money(b.net)}</b></td></tr><tr><td colspan="3">מע"מ 18%</td><td>${money(b.vat)}</td></tr>
+    <tr><td colspan="3"><b>סה"כ כולל מע"מ</b></td><td><b>${money(b.total)}</b></td></tr></table>`;
+  document.querySelectorAll("[data-q]").forEach(e => e.onchange = () => { P.qty[e.dataset.q] = e.value; dirty = true; draw(); });
+  document.querySelectorAll("[data-pr]").forEach(e => e.onchange = () => { P.prices[e.dataset.pr] = e.value; dirty = true; draw(); });
+}
+
+// ---------------------------------------------------------------- touch / mouse: add, move, select, walls
+let drag = null, moved = false, wallStart = null;
+function pt(ev) {
+  const sv = $("cv"), r = sv.getBoundingClientRect(), H = P.H || 700;
+  return [Math.round((ev.clientX - r.left) / r.width * 1000), Math.round((ev.clientY - r.top) / r.height * H)];
+}
+function wire() {
+  const sv = $("cv");
+  sv.onpointerdown = ev => {
+    const p = pt(ev), ti = ev.target.dataset && ev.target.dataset.i, tw = ev.target.dataset && ev.target.dataset.w;
+    moved = false;
+    if (tool === "move" && ti != null) { drag = { i: +ti, ox: p[0] - P.items[+ti].x, oy: p[1] - P.items[+ti].y }; sv.setPointerCapture(ev.pointerId); return; }
+    if (tool === "move" && tw != null) { sel = { wall: +tw }; draw(); sheetWall(+tw); return; }
+    if (tool === "wall") {
+      if (!wallStart) { wallStart = snap(p); draw(); return; }
+      let e = snap(p);
+      if (Math.abs(e[0] - wallStart[0]) < Math.abs(e[1] - wallStart[1]) * 0.25) e[0] = wallStart[0];   // straighten
+      else if (Math.abs(e[1] - wallStart[1]) < Math.abs(e[0] - wallStart[0]) * 0.25) e[1] = wallStart[1];
+      P.walls.push([wallStart[0], wallStart[1], e[0], e[1]]); wallStart = e; dirty = true; draw(); return;
+    }
+    if (tool !== "move" && T[tool]) {
+      P.items.push({ id: uid("i"), type: tool, x: p[0], y: p[1], count: 1, room: "", label: "" });
+      dirty = true; sel = { item: P.items.length - 1 }; draw(); sheetItem(P.items.length - 1); return;
+    }
+    sel = null; $("sheet").style.display = "none"; draw();
+  };
+  sv.onpointermove = ev => {
+    if (!drag) return;
+    const p = pt(ev), it = P.items[drag.i];
+    it.x = Math.max(0, Math.min(1000, p[0] - drag.ox)); it.y = Math.max(0, Math.min(P.H || 700, p[1] - drag.oy));
+    moved = true; dirty = true; draw();
+  };
+  sv.onpointerup = () => { if (drag && !moved) { sel = { item: drag.i }; draw(); sheetItem(drag.i); } drag = null; };
+  sv.ondblclick = () => { wallStart = null; draw(); };
+}
+/** Snaps to a wall end nearby, so walls close. */
+function snap(p) {
+  let best = null, bd = 18;
+  (P.walls || []).forEach(w => [[w[0], w[1]], [w[2], w[3]]].forEach(q => { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d < bd) { bd = d; best = q.slice(); } }));
+  return best || p;
+}
+function sheetItem(ii) {
+  const it = P.items[ii], s = $("sheet");
+  s.innerHTML = `<div class="row"><b style="flex:1">${T[it.type].n}</b>
+    <select id="st">${Object.keys(T).map(k => `<option value="${k}" ${k === it.type ? "selected" : ""}>${T[k].n}</option>`).join("")}</select>
+    <button class="btn small" id="cm">−</button><b id="cn">${it.count || 1}</b><button class="btn small" id="cp">+</button>
+    <input type="text" id="sl" value="${esc(it.label || "")}" placeholder="תווית (למשל D-12)" style="width:140px">
+    <button class="btn small" id="sd" style="color:var(--red)">🗑</button><button class="btn small" id="sx">✓</button></div>`;
+  s.style.display = "block";
+  const set = () => { dirty = true; draw(); };
+  $("st").onchange = e => { it.type = e.target.value; set(); };
+  $("cm").onclick = () => { it.count = Math.max(1, (+it.count || 1) - 1); $("cn").textContent = it.count; set(); };
+  $("cp").onclick = () => { it.count = (+it.count || 1) + 1; $("cn").textContent = it.count; set(); };
+  $("sl").oninput = e => { it.label = e.target.value; set(); };
+  $("sd").onclick = () => { P.items.splice(ii, 1); sel = null; s.style.display = "none"; set(); };
+  $("sx").onclick = () => { sel = null; s.style.display = "none"; draw(); };
+}
+function sheetWall(wi) {
+  const s = $("sheet");
+  s.innerHTML = `<div class="row"><b style="flex:1">קיר</b><button class="btn small" id="wd" style="color:var(--red)">🗑 מחק קיר</button><button class="btn small" id="wx">✓</button></div>`;
+  s.style.display = "block";
+  $("wd").onclick = () => { P.walls.splice(wi, 1); sel = null; s.style.display = "none"; dirty = true; draw(); };
+  $("wx").onclick = () => { sel = null; s.style.display = "none"; draw(); };
+}
+
+// ---------------------------------------------------------------- PDF (print), DXF, project, WhatsApp
+function legend() {
+  const used = [...new Set(P.items.map(i => i.type))];
+  return used.map(t => `<span style="display:inline-flex;align-items:center;gap:4px;margin-inline-end:12px"><span style="display:inline-block;width:14px;height:14px;border-radius:${["cabinet", "switch", "panel"].includes(t) ? 2 : 7}px;background:${T[t].c}"></span>${T[t].s} – ${T[t].n}</span>`).join("");
+}
+function pdf() {
+  const b = bom(P), svg = $("cv").outerHTML.replace(/<image[^>]*\/>/, "");
+  const w = window.open("", "_blank");
+  if (!w) { toast("אפשר חלונות קופצים כדי להפיק PDF"); return; }
+  w.document.write(`<!DOCTYPE html><html lang="he" dir="rtl"><head><meta charset="utf-8"><title>${esc(P.name)}</title>
+  <style>body{font-family:Arial,sans-serif;color:#111;margin:18px}h1{font-size:20px;margin:0 0 4px}svg{width:100%;border:1px solid #ccc;border-radius:6px}
+  table{width:100%;border-collapse:collapse;font-size:12px;margin-top:10px}td,th{border:1px solid #ccc;padding:4px 6px;text-align:right}th{background:#f0f0f0}
+  .m{color:#555;font-size:12px}@media print{button{display:none}}</style></head><body>
+  <h1>📐 ${esc(P.name)}</h1><div class="m">${esc(P.client ? "לקוח: " + P.client + " · " : "")}${esc(orgName)} · ${new Date().toLocaleDateString("he-IL")} · ${b.runs} נקודות · ${b.meters} מ' כבל · רוחב המבנה ${esc(P.widthM || "?")} מ'</div>
+  <div style="margin:8px 0;font-size:12px">${legend()}</div>${svg}
+  <table><tr><th>#</th><th>פריט</th><th>הערה</th><th>יחידה</th><th>כמות</th><th>מחיר ליח' (₪)</th><th>סה"כ (₪)</th></tr>
+  ${b.lines.map((l, i) => `<tr><td>${i + 1}</td><td>${esc(l.name)}</td><td>${esc(l.note)}</td><td>${l.unit}</td><td>${l.qty}</td><td>${l.price}</td><td>${Math.round(l.sum).toLocaleString("he-IL")}</td></tr>`).join("")}
+  <tr><td colspan="6"><b>סה"כ לפני מע"מ</b></td><td><b>${Math.round(b.net).toLocaleString("he-IL")}</b></td></tr>
+  <tr><td colspan="6">מע"מ 18%</td><td>${Math.round(b.vat).toLocaleString("he-IL")}</td></tr>
+  <tr><td colspan="6"><b>סה"כ כולל מע"מ</b></td><td><b>${Math.round(b.total).toLocaleString("he-IL")}</b></td></tr></table>
+  <p class="m">אורכי הכבל מחושבים לפי קנה המידה של התוכנית, כולל 3 מ' ירידה לכל נקודה ו-10% רזרבה. התוואי בפועל ייקבע בסקר.</p>
+  <button onclick="print()" style="font-size:16px;padding:8px 16px">🖨️ הדפס / שמור כ-PDF</button>
+  <script>setTimeout(()=>print(),600)<\/script></body></html>`);
+  w.document.close();
+}
+function dxf() {
+  const k = scale(P), H = P.H || 700, X = v => (v * k).toFixed(3), Y = v => ((H - v) * k).toFixed(3);
+  const txt = s => String(s).replace(/[^\x20-\x7E]/g, c => "\\U+" + c.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0"));
+  const out = ["0", "SECTION", "2", "HEADER", "9", "$INSUNITS", "70", "6", "0", "ENDSEC", "0", "SECTION", "2", "ENTITIES"];
+  const line = (a, b, c, d, layer) => out.push("0", "LINE", "8", layer, "10", X(a), "20", Y(b), "30", "0", "11", X(c), "21", Y(d), "31", "0");
+  const text = (x, y, s, h, layer) => out.push("0", "TEXT", "8", layer, "10", X(x), "20", Y(y), "30", "0", "40", String(h), "1", txt(s));
+  (P.walls || []).forEach(w => line(w[0], w[1], w[2], w[3], "WALLS"));
+  (P.rooms || []).forEach(r => { if (!r.poly || !r.poly.length) return; const cx = r.poly.reduce((a, p) => a + p[0], 0) / r.poly.length, cy = r.poly.reduce((a, p) => a + p[1], 0) / r.poly.length; text(cx, cy, r.name, 0.4, "ROOMS"); });
+  routes(P).forEach(r => { for (let i = 1; i < r.pts.length; i++) line(r.pts[i - 1][0], r.pts[i - 1][1], r.pts[i][0], r.pts[i][1], "CABLES"); });
+  let n = 0;
+  P.items.forEach(it => {
+    const t = T[it.type] || T.other, lay = "POINTS-" + t.s;
+    out.push("0", "CIRCLE", "8", lay, "10", X(it.x), "20", Y(it.y), "30", "0", "40", "0.25");
+    if (ENDS.includes(it.type)) n++;
+    text(it.x + 8, it.y + 8, (it.label || t.s + "-" + String(n).padStart(2, "0")) + ((+it.count || 1) > 1 ? " x" + it.count : ""), 0.2, lay);
+  });
+  out.push("0", "ENDSEC", "0", "EOF");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([out.join("\n")], { type: "application/dxf" }));
+  a.download = (P.name || "plan").replace(/[^\p{L}\p{N} _-]/gu, "") + ".dxf";
+  a.click();
+  toast("📐 קובץ DXF ירד (במטרים, שכבות: קירות, חדרים, נקודות, כבלים)");
+}
+function bomText() {
+  const b = bom(P);
+  return `📐 ${P.name}${P.client ? " – " + P.client : ""}\n${b.runs} נקודות · ${b.meters} מ' כבל\n\n` + b.lines.map(l => `• ${l.name}${l.note ? " (" + l.note + ")" : ""}: ${l.qty} × ₪${l.price} = ${money(l.sum)}`).join("\n")
+    + `\n\nסה"כ לפני מע"מ: ${money(b.net)}\nכולל מע"מ: ${money(b.total)}`;
+}
+async function project() {
+  const b = bom(P), d0 = new Date(), iso = n => new Date(d0.getTime() + n * 86400000).toISOString().slice(0, 10), id = uid("p");
+  const sumOf = keys => Math.round(b.lines.filter(l => keys.includes(l.k)).reduce((a, l) => a + l.sum, 0));
+  const ph = (name, s, e) => ({ id: uid("i"), type: "phase", name, start: iso(s), end: iso(e), progress: 0 });
+  const A = ph("תכנון", 0, 4), B = ph("ביצוע", 5, 18), C = ph("מסירה", 19, 21);
+  const task = (parent, name, s, e, cost, deps) => ({ id: uid("i"), type: "task", parent: parent.id, name, start: iso(s), end: iso(e), progress: 0, deps: deps || [], owner: "", cost: String(cost || ""), actual: "", notes: "" });
+  const a1 = task(A, "סקר באתר ואישור תוואי", 0, 2), a2 = task(A, "הצעת מחיר ואישור לקוח", 3, 4, 0, [a1.id]);
+  const b1 = task(B, "רכש ציוד: כבל, שקעים, פאנלים, סוויץ', ארון", 5, 8, sumOf(["cable", "jack", "face", "duct", "panel", "mgr", "cord", "sw", "rack"]), [a2.id]);
+  const b2 = task(B, `משיכת כבלים (${b.meters} מ') והתקנת ${b.runs} נקודות`, 9, 15, sumOf(["lpt"]), [b1.id]);
+  const b3 = task(B, "ארון, פאנלים, ניקוז וחיבורים", 14, 16, sumOf(["lrack"]), [b1.id]);
+  const b4 = task(B, "התקנת מכשירים: WiFi, מצלמות, בקרה", 16, 18, sumOf(["apd", "camd", "accd"]), [b2.id]);
+  const c1 = task(C, `בדיקות והסמכה (${b.runs} נקודות)`, 19, 20, sumOf(["ltest"]), [b2.id, b3.id]);
+  const c2 = { id: uid("i"), type: "milestone", parent: C.id, name: "מסירה ללקוח + תיק תוכנית", start: iso(21), end: iso(21), progress: 0, deps: [c1.id] };
+  const p = { id, name: P.name || "תוכנית תקשורת", client: P.client || "", status: "active", budget: String(Math.round(b.net)), notes: "נוצר מתוכנית התקשורת \"" + (P.name || "") + "\"\n" + bomText(),
+    start: iso(0), items: [A, a1, a2, B, b1, b2, b3, b4, C, c1, c2], tickets: [], created: Date.now(), updated: Date.now(), updatedBy: me.uid, planId: P.id };
+  try { await setDoc(doc(db, "orgs", ORG, "projects", id), p); P.projectId = id; await save(); toast("📁 נוצר פרויקט עם גאנט ותקציב – במודול הפרויקטים"); }
+  catch (e) { toast("יצירת הפרויקט נכשלה: " + e.code); }
+}
+window.addEventListener("beforeunload", e => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+</script>
+</body>
+</html>
