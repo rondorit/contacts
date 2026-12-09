@@ -112,6 +112,7 @@ const T = {
   sfp:      { n: "מודול SFP", s: "SF", c: "#7D4E00", rack: true, acc: true, dev: ["מודול SFP אופטי", 120], ic: "💡", q: "sfp סיב אופטי" },
   fpatch:   { n: "מגשר סיב אופטי", s: "FP", c: "#7D4E00", rack: true, acc: true, dev: ["מגשר סיב אופטי", 35], ic: "🧶", q: "פאץ' סיב אופטי מגשר" },
   fsplice:  { n: "ריתוך סיב + פיגטייל", s: "FS", c: "#7D4E00", rack: true, acc: true, dev: ["ריתוך סיב + פיגטייל (לגיד)", 45], ic: "🔥", q: "ריתוך פיגטייל סיב" },
+  fin:      { n: "כניסת סיב (ספק / מבנה אחר)", s: "FI", c: "#BF8700", ic: "🟡", q: "סיב אופטי ספק כניסה בזק הוט פרטנר" },
   fbox:     { n: "קופסת סיום סיב", s: "FB", c: "#7D4E00", dev: ["קופסת סיום סיב (קיר)", 120], ic: "📦", q: "סיב אופטי קיר" },
   poeinj:   { n: "מזרק PoE", s: "PI", c: "#1A7F37", dev: ["מזרק PoE", 150], ic: "⚡" },
   extsw:    { n: "סוויץ' קצה", s: "S", c: "#2F363D", dev: ["סוויץ' קצה קטן", 250], ic: "🔀" },
@@ -122,7 +123,7 @@ const isEnd = i => !!(T[i.type] && T[i.type].end) || (i.type === "custom" && !!i
 const ENDS = Object.keys(T).filter(k => T[k].end);
 /** The list "➕ רכיב" opens, by group. */
 const CATS = [["נקודות קצה – כבל מהארון", ENDS], ["ארון וציוד פעיל", ["cabinet", "switch", "panel", "router", "firewall", "nvr", "server", "nas", "wlc"]],
-  ["אביזרי ארון", ["brush", "blank", "shelf", "cabmgr", "vmgr", "fan", "pdu", "earth", "screws"]], ["סיבים ואופטיקה", ["odf", "mc", "sfp", "fpatch", "fsplice", "fbox"]],
+  ["אביזרי ארון", ["brush", "blank", "shelf", "cabmgr", "vmgr", "fan", "pdu", "earth", "screws"]], ["סיבים ואופטיקה", ["fin", "odf", "mc", "sfp", "fpatch", "fsplice", "fbox"]],
   ["חשמל ו-PoE", ["ups", "poeinj"]], ["ציוד נוסף", ["extsw", "custom"]]];
 /** A part put into a cabinet (not drawn on its own; listed in the cabinet). */
 const inside = (p, i) => !!i.in && p.items.some(c => c.id === i.in && c.type === "cabinet");
@@ -314,11 +315,14 @@ const cab = p => p.items.find(i => i.type === "cabinet") || p.items.find(i => i.
 /** What a point's cable can end in: a cabinet, a switch, a patch panel, an edge switch. */
 const FEED = ["cabinet", "switch", "panel", "extsw"];
 const isFeed = i => FEED.includes(i.type);
+/** What an uplink can join: a cabinet / switch, or a fiber entry / fiber wall box (fiber coming in). */
+const isLinkEnd = i => isFeed(i) || i.type === "fin" || i.type === "fbox";
 /** The cabinet / switch a point is connected to (its own choice, else the main cabinet); null = not connected. */
 function srcOf(p, i) {
   if (i.noRoute) return null;
   return (i.src && p.items.find(x => x.id === i.src && isFeed(x))) || cab(p) || null;
 }
+const feedShort = f => feedName(f).replace(/^\S+ /, "").replace(/ \(.*\)$/, "");
 function feedName(f) {
   const same = P.items.filter(x => x.type === f.type);
   const c = f.in && P.items.find(x => x.id === f.in && x.type === "cabinet");
@@ -351,6 +355,22 @@ function routes(p) {
     return { i, c, pts, m, manual: !!i.path, total: (m + 3) * 1.1 * (+i.count || 1) };   // +3 m up / down the walls, +10% spare
   }).filter(Boolean);
 }
+/**
+ * Uplinks between cabinets / switches: P.links = [{id, a, b (item ids), kind: "cat6" | "fiber", cores, count, path?}].
+ * Each is drawn from end to end (along the walls unless bent by hand) and counted in the equipment list.
+ */
+const FIBER_CORES = [4, 8, 12, 24], FIBER_M = { 4: 5, 8: 7, 12: 9, 24: 14 };
+function links(p) {
+  const k = scale(p);
+  return (p.links || []).map((l, li) => {
+    const A = p.items.find(x => x.id === l.a && isLinkEnd(x)), B = p.items.find(x => x.id === l.b && isLinkEnd(x));
+    if (!A || !B || A === B) return null;
+    const pts = l.path ? [[A.x, A.y], ...l.path, [B.x, B.y]] : [[A.x, A.y], [B.x, A.y], [B.x, B.y]];
+    const m = plen(pts) * k;
+    return { l, li, A, B, pts, m, manual: !!l.path, total: Math.ceil((m + 6) * 1.1) * (+l.count || 1) };   // +3 m at each end, +10%
+  }).filter(Boolean);
+}
+const linkName = x => x.l.kind === "fiber" ? `סיב ${x.l.cores || 12} גידים` : "נחושת CAT6";
 /** Length of a polyline, in drawing units. */
 function plen(pts) { let a = 0; for (let j = 1; j < pts.length; j++) a += Math.hypot(pts[j][0] - pts[j - 1][0], pts[j][1] - pts[j - 1][1]); return a; }
 /** Free network lines drawn on the plan (trunks, runs between cabinets), in meters. */
@@ -366,7 +386,11 @@ function bom(p) {
   const r = routes(p), cnt = t => p.items.filter(i => i.type === t).reduce((a, i) => a + (+i.count || 1), 0);
   const sumOf = f => p.items.filter(f).reduce((a, i) => a + (+i.count || 1), 0);
   const runs = sumOf(isEnd), poe = sumOf(i => T[i.type] && T[i.type].poe);
-  const fm = freeM(p), meters = Math.ceil(r.reduce((a, x) => a + x.total, 0) + fm * 1.1), ductM = Math.ceil((r.reduce((a, x) => a + x.m, 0) + fm) * 0.8);
+  const LK = links(p), cu = LK.filter(x => x.l.kind !== "fiber"), fi = LK.filter(x => x.l.kind === "fiber");
+  const cuN = cu.reduce((a, x) => a + (+x.l.count || 1), 0), fiN = fi.reduce((a, x) => a + (+x.l.count || 1), 0);
+  const fiEnds = fi.reduce((a, x) => a + [x.A, x.B].filter(isFeed).length * (+x.l.count || 1), 0);
+  const fm = freeM(p), meters = Math.ceil(r.reduce((a, x) => a + x.total, 0) + fm * 1.1 + cu.reduce((a, x) => a + x.total, 0));
+  const ductM = Math.ceil((r.reduce((a, x) => a + x.m, 0) + fm + LK.reduce((a, x) => a + x.m * (+x.l.count || 1), 0)) * 0.8);
   // Cabinets, switches and panels: what is drawn on the plan counts, per cabinet, and is completed to fit the points
   // connected to it. Each switch / panel belongs to the nearest cabinet; an edge switch is a device of its own.
   const cabs = p.items.filter(i => i.type === "cabinet"), near = f => f.type === "cabinet" ? f : f.in && cabs.find(c => c.id === f.in) ? cabs.find(c => c.id === f.in) : cabs.slice().sort((a, b) => Math.hypot(a.x - f.x, a.y - f.y) - Math.hypot(b.x - f.x, b.y - f.y))[0] || null;
@@ -381,6 +405,7 @@ function bom(p) {
     const f = srcOf(p, i); if (!f || f.type === "extsw") return;
     const g = grp(near(f)), n = +i.count || 1; g.runs += n; if (T[i.type] && T[i.type].poe) g.poe += n;
   });
+  cu.forEach(x => [x.A, x.B].forEach(e => { if (isFeed(e) && e.type !== "extsw") { const g = grp(near(e)); g.runs += +x.l.count || 1; g.up = (g.up || 0) + (+x.l.count || 1); } }));   // a copper uplink takes a port and a panel port at each end
   const SWP = { 8: 350, 16: 700, 24: 1200, 48: 2500 }, RKP = { 9: 900, 12: 1100, 15: 1400, 22: 2200, 42: 4500 };
   const size = n => n <= 8 ? 8 : n <= 16 ? 16 : n <= 24 ? 24 : 48;
   const swL = {}, rkL = {}; let panels = 0, racks = 0, swN = 0;
@@ -396,11 +421,18 @@ function bom(p) {
   swLines.forEach(x => x.push(DEF.sw[0]));
   const faces = p.items.filter(i => T[i.type] && T[i.type].wall).reduce((a, i) => a + Math.ceil((+i.count || 1) / 2), 0);
   const L = [
-    ["cable", Math.ceil(meters / 305), `${meters} מ' כבל`], ["jack", runs], ["face", faces], ["duct", ductM],
-    ["panel", panels], ["mgr", panels], ["cord", runs * 2, "בארון ובעמדה"],
+    ["cable", Math.ceil(meters / 305), `${meters} מ' כבל`], ["jack", runs + cuN * 2, cuN ? `כולל ${cuN * 2} לאפלינק` : ""], ["face", faces], ["duct", ductM],
+    ["panel", panels], ["mgr", panels], ["cord", runs * 2 + cuN * 2, "בארון ובעמדה"],
+    ...Object.values(fi.reduce((a, x) => {   // fiber uplinks: cable per core count, splices, ODF at each end, SFP modules, patch cords
+      const c = +x.l.cores || 12, k = "fcab" + c; (a[k] = a[k] || [k, 0, "", FIBER_M[c] || 9, `כבל סיב אופטי ${c} גידים (מ')`])[1] += x.total; return a;
+    }, {})),
+    ["upsfp", fiEnds, "לכל קצה סיב בארון / סוויץ'", T.sfp.dev[1], T.sfp.dev[0]],
+    ["upfpatch", fiEnds, "לכל קצה סיב בארון / סוויץ'", T.fpatch.dev[1], T.fpatch.dev[0]],
+    ["upodf", [...new Set(fi.flatMap(x => [x.A, x.B]).filter(isFeed).map(e => e.in || e.id))].filter(id => !p.items.some(i => i.type === "odf" && i.in === id)).length, "בכל ארון / סוויץ' עם סיב ובלי ODF", T.odf.dev[1], T.odf.dev[0]],
+    ["lup", cuN + fiN, LK.length ? LK.map(x => `${feedShort(x.A)} ⇄ ${feedShort(x.B)}`).join(", ") : "", fiN ? 600 : 350, "עבודה: משיכת אפלינק וחיבור בשני הקצוות"],
     ...swLines, ...rkLines,
     ["apd", cnt("ap")], ["camd", cnt("camera")], ["accd", cnt("access")],
-    ...Object.keys(T).filter(k => T[k].dev).map(k => ["dev_" + k, cnt(k), "", T[k].dev[1], T[k].dev[0]]),
+    ...Object.keys(T).filter(k => T[k].dev).map(k => ["dev_" + k, cnt(k) + (k === "fsplice" ? fi.reduce((a, x) => a + (+x.l.cores || 12) * 2 * (+x.l.count || 1), 0) : 0), k === "fsplice" && fiN ? "כולל ריתוך גידי האפלינק בשני הקצוות" : "", T[k].dev[1], T[k].dev[0]]),
     ...Object.values(p.items.filter(i => i.type === "custom").reduce((a, i) => {   // custom parts, by name and price
       const nm = (i.name || "רכיב").trim(), key = "cu_" + nm.replace(/[^\p{L}\p{N}]+/gu, "_") + "_" + (+i.price || 0);
       (a[key] = a[key] || [key, 0, "", +i.price || 0, nm])[1] += (+i.count || 1); return a;
@@ -504,6 +536,13 @@ function handles(R) {
     for (let j = 1; j < L.length; j++) plus(L[j - 1], L[j], `ln:${sel.line}:${j}`);
     L.forEach((q, j) => dot(q[0], q[1], `ln:${sel.line}:${j}`, sel.pt === j));
   }
+  if (sel.link != null) {
+    const x = links(P).find(y => y.li === sel.link);
+    if (x) {
+      for (let j = 1; j < x.pts.length; j++) plus(x.pts[j - 1], x.pts[j], `lk:${sel.link}:${j - 1}`);
+      x.pts.slice(1, -1).forEach((q, j) => dot(q[0], q[1], `lk:${sel.link}:${j}`, sel.pt === j));
+    }
+  }
   if (sel.route != null && showRoutes) {
     const rt = R.find(x => x.i === P.items[sel.route]);
     if (rt) {
@@ -545,6 +584,15 @@ function draw() {
     h += `<polyline points="${pts}" fill="none" stroke="${on ? "#CF222E" : T[r.i.type].c}" stroke-width="${on ? 4 : r.manual ? 3 : 2}" ${r.manual ? "" : 'stroke-dasharray="7 5"'} opacity="${on ? 1 : 0.75}"/>`
       + `<polyline points="${pts}" ${HIT} data-rt="${ii}"/>`;
   });
+  links(P).forEach(x => {
+    const on = sel && sel.link === x.li, pts = x.pts.map(p => p.join(",")).join(" "), col = x.l.kind === "fiber" ? "#D4A72C" : "#8250DF";
+    const mid = x.pts[Math.floor(x.pts.length / 2) - (x.pts.length % 2 ? 0 : 1)], mid2 = x.pts[Math.floor(x.pts.length / 2) + (x.pts.length % 2 ? 0 : 0)];
+    const tx = (mid[0] + mid2[0]) / 2, ty = (mid[1] + mid2[1]) / 2;
+    h += `<polyline points="${pts}" fill="none" stroke="#fff" stroke-width="${on ? 10 : 8}" stroke-linejoin="round"/>`
+      + `<polyline points="${pts}" fill="none" stroke="${on ? "#CF222E" : col}" stroke-width="${on ? 6 : 5}" stroke-linejoin="round" ${x.manual ? "" : 'stroke-dasharray="14 5"'}/>`
+      + `<text x="${tx}" y="${ty - 9}" font-size="13" font-weight="700" fill="${on ? "#CF222E" : col}" text-anchor="middle" stroke="#fff" stroke-width="3" paint-order="stroke">⇄ ${esc(linkName(x))}${(+x.l.count || 1) > 1 ? " ×" + x.l.count : ""} · ${Math.round(x.m)} מ'</text>`
+      + `<polyline points="${pts}" ${HIT} data-lk="${x.li}"/>`;
+  });
   (P.lines || []).forEach((l, li) => {
     const on = sel && sel.line === li, pts = l.pts.map(p => p.join(",")).join(" ");
     h += `<polyline points="${pts}" fill="none" stroke="${on ? "#CF222E" : "#0550AE"}" stroke-width="${on ? 5 : 4}" stroke-linejoin="round"/>`
@@ -578,8 +626,8 @@ function draw() {
   sv.innerHTML = h;
   if (dirty && !saving) mark("⏳ שומר…");
   const zd = $("zdone"); if (zd) zd.style.display = wallStart || draft ? "" : "none";
-  const off = P.items.filter(i => isEnd(i) && !srcOf(P, i)).length;
-  $("info").textContent = `${b.runs} נקודות · ${b.meters} מ' כבל${cab(P) ? "" : " · ⚠️ סמן ארון תקשורת (🗄️) לחישוב התוואי"}${off && cab(P) ? ` · ✂️ ${off} לא מחוברות` : ""}`;
+  const off = P.items.filter(i => isEnd(i) && !srcOf(P, i)).length, nl = links(P).length;
+  $("info").textContent = `${b.runs} נקודות · ${b.meters} מ' כבל${cab(P) ? "" : " · ⚠️ סמן ארון תקשורת (🗄️) לחישוב התוואי"}${off && cab(P) ? ` · ✂️ ${off} לא מחוברות` : ""}${nl ? ` · ⇄ ${nl} אפלינק` : ""}`;
   if (grab) {   // dragging a route's end: show where it can go
     let g = "";
     P.items.filter(isFeed).forEach(f => g += `<rect x="${f.x - 28}" y="${f.y - 28}" width="56" height="56" rx="8" fill="none" stroke="#1A7F37" stroke-width="4" stroke-dasharray="6 4" pointer-events="none"/>`);
@@ -715,6 +763,9 @@ function commitLine(pts) {
     sel = { route: P.items.indexOf(it) }; dirty = true; draw(); sheetRoute(sel.route);
     toast("〰️ התוואי של " + labelOf(it) + " עודכן"); return true;
   }
+  if (a >= 0 && b >= 0 && a !== b && isLinkEnd(P.items[a]) && isLinkEnd(P.items[b]) && (isFeed(P.items[a]) || isFeed(P.items[b]))) {   // cabinet / switch to another: an uplink
+    addLink(P.items[a], P.items[b], pts.slice(1, -1).map(R0)); return true;
+  }
   if (a >= 0) pts[0] = [P.items[a].x, P.items[a].y];
   if (b >= 0) pts[pts.length - 1] = [P.items[b].x, P.items[b].y];
   P.lines = P.lines || [];
@@ -729,6 +780,11 @@ function pathOf(d) {
     return it.path;
   }
   if (d.h === "ln") return P.lines[d.a].pts;
+  if (d.h === "lk") {
+    const l = P.links[d.a];
+    if (!l.path) { const x = links(P).find(y => y.li === d.a); l.path = x ? x.pts.slice(1, -1).map(q => q.slice()) : []; }
+    return l.path;
+  }
   return null;
 }
 /** All wall ends sitting on the same corner move together. */
@@ -757,8 +813,11 @@ function moveHandle(d, p) {
     return;
   }
   const L = pathOf(d);
-  if (d.h === "rt") {
-    const it = P.items[d.a], c = srcOf(P, it), full = [[c.x, c.y], ...L, [it.x, it.y]];
+  if (d.h === "rt" || d.h === "lk") {
+    let A, B;
+    if (d.h === "rt") { const it = P.items[d.a], c = srcOf(P, it); A = [c.x, c.y]; B = [it.x, it.y]; }
+    else { const x = links(P).find(y => y.li === d.a); A = x.pts[0]; B = x.pts[x.pts.length - 1]; }
+    const full = [A, ...L, B];
     L[d.j] = R0(align(p.slice(), [full[d.j], full[d.j + 2]]));
   } else {
     const last = d.j === 0 || d.j === L.length - 1, ni = last ? nearItem(p) : -1;
@@ -768,11 +827,12 @@ function moveHandle(d, p) {
 /** S Pen button (or the eraser end) + touch: delete what is under the pen. */
 function erase(ds, p) {
   remember();
-  if (ds.i == null) { const h = hitAt(p) || {}; ds = { w: h.wall, dm: h.dim, ln: h.line, rt: h.route }; }
+  if (ds.i == null) { const h = hitAt(p) || {}; ds = { w: h.wall, dm: h.dim, ln: h.line, rt: h.route, lk: h.link }; }
   if (ds.i != null) removeItem(+ds.i);
   else if (ds.w != null) keepK(() => P.walls.splice(+ds.w, 1));
   else if (ds.dm != null) P.dims.splice(+ds.dm, 1);
   else if (ds.ln != null) P.lines.splice(+ds.ln, 1);
+  else if (ds.lk != null) P.links.splice(+ds.lk, 1);
   else if (ds.rt != null) connect(P.items[+ds.rt], null);
   else { undoStack.pop(); return; }
   sel = null; $("sheet").style.display = "none"; dirty = true; draw(); toast("🗑 נמחק · ↶ לביטול");
@@ -786,12 +846,13 @@ function hitAt(p) {
   (P.walls || []).forEach((w, wi) => try_(seg([w[0], w[1]], [w[2], w[3]]), { wall: wi }));
   (P.dims || []).forEach((d, di) => try_(seg([d.x1, d.y1], [d.x2, d.y2]), { dim: di }));
   (P.lines || []).forEach((l, li) => try_(poly(l.pts) * 0.9, { line: li }));   // a network line wins over a wall it runs along
+  links(P).forEach(x => try_(poly(x.pts) * 0.85, { link: x.li }));
   if (showRoutes) routes(P).forEach(r => try_(poly(r.pts) * 0.9, { route: P.items.indexOf(r.i) }));
   return best;
 }
 function sheetFor(h) {
   if (h.wall != null) sheetWall(h.wall); else if (h.dim != null) sheetDim(h.dim);
-  else if (h.line != null) sheetLine(h.line); else if (h.route != null) sheetRoute(h.route);
+  else if (h.line != null) sheetLine(h.line); else if (h.route != null) sheetRoute(h.route); else if (h.link != null) sheetLink(h.link);
 }
 function finish() {   // ✓ – ends the wall chain or the network line being drawn
   if (tool === "line" && draft && draft.length > 1) { const d = draft; draft = null; if (commitLine(d)) return; }
@@ -865,7 +926,7 @@ function wire() {
     const p = pt(ev);
     if (!moved) {
       remember();
-      if (drag.ins) { pathOf(drag).splice(drag.j, 0, R0(p)); drag.ins = false; if (drag.h === "rt") sel = { route: drag.a, pt: drag.j }; else sel = { line: drag.a, pt: drag.j }; }
+      if (drag.ins) { pathOf(drag).splice(drag.j, 0, R0(p)); drag.ins = false; sel = drag.h === "rt" ? { route: drag.a, pt: drag.j } : drag.h === "lk" ? { link: drag.a, pt: drag.j } : { line: drag.a, pt: drag.j }; }
     }
     moved = true; dirty = true;
     if (drag.h === "rs") { grab = { a: drag.a, p }; draw(); return; }
@@ -898,6 +959,7 @@ function wire() {
       return;
     }
     if (drag && drag.h && !moved) {   // a tap on a handle: pick that bend (to delete it)
+      if (drag.h === "lk") { sel = { link: drag.a, pt: drag.ins ? null : drag.j }; draw(); sheetFor(sel); }
       if (drag.h === "rt" || drag.h === "ln") { sel = drag.h === "rt" ? { route: drag.a, pt: drag.ins ? null : drag.j } : { line: drag.a, pt: drag.ins ? null : drag.j }; draw(); sheetFor(sel); }
       drag = null; return;
     }
@@ -974,11 +1036,16 @@ function sheetItem(ii) {
     ${it.type === "cabinet" ? `<div style="margin-top:8px;max-height:32vh;overflow:auto">${P.items.filter(x => x.in === it.id).map(x => `<div class="row" style="margin-bottom:4px"><span style="flex:1">${T[x.type].ic} ${T[x.type].n}${T[x.type].dev ? ` <span class="muted">₪${T[x.type].dev[1]}</span>` : ""}</span>
       <button class="btn small" data-im="${esc(x.id)}">−</button><b>${x.count || 1}</b><button class="btn small" data-ip="${esc(x.id)}">+</button><button class="btn small" data-id="${esc(x.id)}" style="color:var(--red)">🗑</button></div>`).join("") || '<div class="muted" style="font-size:13px">הארון ריק – הוסף מדף, פאנל מברשת, UPS, ממיר אופטי…</div>'}</div>
       <div class="row" style="margin-top:6px"><button class="btn main small" id="cadd">➕ הוסף לארון</button></div>` : ""}
+    ${isLinkEnd(it) ? `<div class="row" style="margin-top:6px"><button class="btn small" id="cup">${isFeed(it) ? "⇄ אפלינק לארון / סוויץ' אחר" : "🟡 חבר בסיב לארון / סוויץ'"}</button>${links(P).filter(x => x.A === it || x.B === it).map(x => `<button class="btn small" data-lk="${x.li}">⇄ ${esc(feedShort(x.A === it ? x.B : x.A))} · ${esc(linkName(x))}</button>`).join("")}</div>` : ""}
     ${it.type === "custom" ? `<div class="row" style="margin-top:8px"><input type="text" id="cuN" value="${esc(it.name || "")}" placeholder="שם הרכיב" style="flex:1;min-width:120px">
       <input type="number" id="cuP" value="${+it.price || 0}" style="width:90px"><span class="muted">₪</span>
       <label class="muted"><input type="checkbox" id="cuE" ${it.end ? "checked" : ""}> כבל מהארון</label></div>` : ""}`;
   s.style.display = "block";
   wireFeed(it, () => { draw(); sheetItem(ii); });
+  if ($("cup")) {
+    $("cup").onclick = () => sheetUplinkFrom(it);
+    document.querySelectorAll("#sheet [data-lk]").forEach(b => b.onclick = () => { sel = { link: +b.dataset.lk }; draw(); sheetLink(sel.link); });
+  }
   if ($("cadd")) {
     $("cadd").onclick = () => sheetCatalog(it);
     const by = id => P.items.find(x => x.id === id), again = () => { dirty = true; draw(); sheetItem(P.items.indexOf(it)); };
@@ -1004,7 +1071,9 @@ function sheetItem(ii) {
 /** Removes a part; a cabinet goes with everything put into it. */
 function removeItem(ii) {
   const it = P.items[ii];
-  P.items = P.items.filter(x => x !== it && !(it.type === "cabinet" && x.in === it.id));
+  const drop = new Set([it.id, ...P.items.filter(x => it.type === "cabinet" && x.in === it.id).map(x => x.id)]);
+  P.items = P.items.filter(x => !drop.has(x.id));
+  if (P.links) P.links = P.links.filter(l => !drop.has(l.a) && !drop.has(l.b));
 }
 /** Puts a part into a cabinet (one more of the same if it is already there). */
 function addToCab(k, c) {
@@ -1124,6 +1193,54 @@ function sheetLine(li) {
   $("ld").onclick = () => { remember(); P.lines.splice(li, 1); closeSheet(); dirty = true; };
   $("lx").onclick = closeSheet;
 }
+let lastKind = null;
+/** A new uplink between two cabinets / switches: copper up to 90 m, fiber beyond (or the last kind chosen). */
+function addLink(A, B, path) {
+  P.links = P.links || [];
+  const l = { id: uid("k"), a: A.id, b: B.id, kind: "cat6", cores: 12, count: 1 };
+  if (path && path.length) l.path = path;
+  P.links.push(l);
+  const x = links(P).find(y => y.l === l);
+  l.kind = !isFeed(A) || !isFeed(B) ? "fiber" : lastKind || (x && x.m > 85 ? "fiber" : "cat6");
+  dirty = true; sel = { link: P.links.length - 1 }; draw(); sheetLink(sel.link);
+  toast(`⇄ אפלינק ${feedShort(A)} ⇄ ${feedShort(B)}`);
+}
+function sheetLink(li) {
+  const x = links(P).find(y => y.li === li), s = $("sheet");
+  if (!x) { closeSheet(); return; }
+  const l = x.l, j = sel && sel.link === li ? sel.pt : null, mid = j != null && l.path && j < l.path.length;
+  const fs = P.items.filter(isLinkEnd), opt = (cur, other) => fs.filter(f => f !== other).map(f => `<option value="${esc(f.id)}" ${f === cur ? "selected" : ""}>${esc(feedName(f))}</option>`).join("");
+  s.innerHTML = `<div class="row"><b style="flex:1">⇄ אפלינק · ${Math.round(x.m * 10) / 10} מ'${x.m > 90 && l.kind !== "fiber" ? ' <span style="color:var(--orange)">⚠️ מעל 90 מ\' – עדיף סיב</span>' : ""}</b>
+    ${bendButton(l.path, j, mid)}${l.path ? '<button class="btn small" id="la">↺ אוטומטי</button>' : ""}<button class="btn small" id="ld" style="color:var(--red)">🗑 מחק</button><button class="btn small" id="lx">✓</button></div>
+    <div class="row" style="margin-top:8px">
+      <select id="lkK"><option value="cat6" ${l.kind !== "fiber" ? "selected" : ""}>🟣 נחושת CAT6</option><option value="fiber" ${l.kind === "fiber" ? "selected" : ""}>🟡 סיב אופטי</option></select>
+      ${l.kind === "fiber" ? `<select id="lkC">${FIBER_CORES.map(c => `<option value="${c}" ${(+l.cores || 12) === c ? "selected" : ""}>${c} גידים</option>`).join("")}</select>` : ""}
+      <span class="muted">כבלים:</span><button class="btn small" id="lm">−</button><b>${l.count || 1}</b><button class="btn small" id="lp">+</button></div>
+    <div class="row" style="margin-top:8px"><select id="lkA">${opt(x.A, x.B)}</select><span>⇄</span><select id="lkB">${opt(x.B, x.A)}</select></div>
+    ${hint("גרור עיגול כדי להזיז כיפוף · ＋ מוסיף כיפוף · נחושת: כבל, שקע ופורט בכל צד · סיב: כבל לפי גידים, ריתוך, ODF, SFP ומגשרים בשני הקצוות")}`;
+  s.style.display = "block";
+  const ch = f => { remember(); f(); lastKind = l.kind; dirty = true; draw(); sheetLink(li); };
+  $("lkK").onchange = e => ch(() => { l.kind = e.target.value; });
+  if ($("lkC")) $("lkC").onchange = e => ch(() => { l.cores = +e.target.value; });
+  $("lm").onclick = () => ch(() => { l.count = Math.max(1, (+l.count || 1) - 1); });
+  $("lp").onclick = () => ch(() => { l.count = (+l.count || 1) + 1; });
+  $("lkA").onchange = e => ch(() => { l.a = e.target.value; delete l.path; });
+  $("lkB").onchange = e => ch(() => { l.b = e.target.value; delete l.path; });
+  if ($("bd")) $("bd").onclick = () => ch(() => { l.path.splice(j, 1); sel = { link: li }; });
+  if ($("la")) $("la").onclick = () => ch(() => { delete l.path; });
+  $("ld").onclick = () => { remember(); P.links.splice(li, 1); closeSheet(); dirty = true; toast("🗑 האפלינק נמחק · ↶ לביטול"); };
+  $("lx").onclick = closeSheet;
+}
+/** ⇄ from a cabinet: pick the cabinet / switch at the other end. */
+function sheetUplinkFrom(c) {
+  const s = $("sheet"), others = P.items.filter(f => (isFeed(c) ? isLinkEnd(f) : isFeed(f)) && f !== c && f.in !== c.id).sort((a, b) => (b.type === "cabinet") - (a.type === "cabinet"));
+  s.innerHTML = `<div class="row"><b style="flex:1">${isFeed(c) ? "⇄ אפלינק" : "🟡 סיב"} מ${esc(feedShort(c))} אל…</b><button class="btn small" id="kx">✕</button></div>
+    <div class="row" style="margin-top:8px">${others.map(f => `<button class="btn" data-to="${esc(f.id)}">${esc(feedName(f))}</button>`).join("") || '<span class="muted">אין עוד ארון או סוויץ\' בתוכנית – הוסף אחד מ"➕ רכיב מרשימה"</span>'}</div>
+    ${hint("אפשר גם לצייר קו (עט או 〰️ קו רשת) מארון לארון")}`;
+  s.style.display = "block";
+  $("kx").onclick = closeSheet;
+  document.querySelectorAll("[data-to]").forEach(b => b.onclick = () => { remember(); addLink(c, P.items.find(f => f.id === b.dataset.to)); });
+}
 function sheetRoute(ii) {
   const it = P.items[ii], s = $("sheet"), r = routes(P).find(x => x.i === it);
   if (!r) { sel = { item: ii }; draw(); sheetItem(ii); return; }
@@ -1174,6 +1291,7 @@ function dxf() {
   const text = (x, y, s, h, layer) => out.push("0", "TEXT", "8", layer, "10", X(x), "20", Y(y), "30", "0", "40", String(h), "1", txt(s));
   (P.walls || []).forEach(w => line(w[0], w[1], w[2], w[3], "WALLS"));
   (P.rooms || []).forEach(r => { if (!r.poly || !r.poly.length) return; const cx = r.poly.reduce((a, p) => a + p[0], 0) / r.poly.length, cy = r.poly.reduce((a, p) => a + p[1], 0) / r.poly.length; text(cx, cy, r.name, 0.4, "ROOMS"); });
+  links(P).forEach(r => { for (let i = 1; i < r.pts.length; i++) line(r.pts[i - 1][0], r.pts[i - 1][1], r.pts[i][0], r.pts[i][1], "UPLINKS"); });
   routes(P).concat(P.lines || []).forEach(r => { for (let i = 1; i < r.pts.length; i++) line(r.pts[i - 1][0], r.pts[i - 1][1], r.pts[i][0], r.pts[i][1], "CABLES"); });
   let n = 0;
   P.items.forEach(it => {
