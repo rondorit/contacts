@@ -867,7 +867,18 @@ Numbers are plain numbers.`;
 
 // A hand-drawn sketch of a floor (photo, uploaded in parts under the request) -> a communications plan to draw:
 // the outline, the rooms, and the points / equipment the sketch marks, in a 0..1000 grid (y down), plus any dimensions.
+// No photo (parts 0) and a spoken / typed description in items -> the same plan, drawn from the words.
 async function aiSketch(ref, d, key) {
+  const desc = String(d.items || "").trim().slice(0, 8000);
+  if (!Number(d.parts) && desc) return aiSketchFrom(ref, d, key, [{ type: "text", text: `The installer DESCRIBED the place in words (dictated by voice, so expect spoken Hebrew, repetitions and transcription mistakes - read for meaning):
+"""${desc}"""
+${d.text ? `His extra note: "${String(d.text).slice(0, 800)}"\n` : ""}Draw the floor he describes as a clean plan, like a draftsman turning a phone call into a sketch:
+1. The outline and inner walls as straight horizontal / vertical segments, with the rooms in a sensible layout that matches what he said (sizes, order, "next to", "at the end of the corridor", "on the left"). Use the sizes he gives to keep the proportions; where he gives none, assume ordinary sizes (an office room ~3x4 m, a corridor ~1.5 m wide). Coordinates are in a grid where the drawing maps to x 0..1000 and y 0..H (H keeps the proportions), y grows downward; leave a margin of ~40.
+2. Rooms: their names as he said them and a rectangle polygon for each.
+3. Every point / equipment he asks for, placed inside its room near a wall (not in the middle): data / network points, phone points, WiFi access points, cameras, access control / intercom, the communications cabinet, a switch, a patch panel, TV points. "3 points in the manager's room" = one item with count 3. Put the cabinet where he says; if he says nothing about it, do not invent one, add a note.
+4. Dimensions: one dim line for each size he gave (e.g. the building width), in meters.
+5. widthM / heightM of the whole drawing in meters when known from his sizes, else null.
+6. notes: every assumption you made (sizes you guessed, a layout he left open) so he can check it.` }]);
   const snap = await ref.collection("parts").get();
   const parts = snap.docs.map((x) => x.data()).filter((x) => x.by === d.by).sort((a, b) => (a.i || 0) - (b.i || 0));
   const data = parts.map((x) => String(x.b || "")).join("");
@@ -890,14 +901,26 @@ Return only JSON in <json></json>:
  "dims":[{"x1":0,"y1":0,"x2":0,"y2":0,"m":0,"text":""}],
  "notes":["anything unclear the installer should check"]}
 All numbers plain. Texts in ${LANGS[d.lang] || LANGS.he}.`;
+  await cleanup();
+  return aiSketchFrom(ref, d, key, [{ type: "image", source: { type: "base64", media_type: mime, data } }, { type: "text", text: prompt }]);
+}
+const SKETCH_JSON = `Return only JSON in <json></json>:
+{"title":"","H":700,"widthM":null,"heightM":null,
+ "walls":[[x1,y1,x2,y2]],
+ "rooms":[{"name":"","poly":[[x,y]]}],
+ "items":[{"type":"data|phone|ap|camera|access|cabinet|switch|panel|tv|other","x":0,"y":0,"count":1,"room":"","label":""}],
+ "dims":[{"x1":0,"y1":0,"x2":0,"y2":0,"m":0,"text":""}],
+ "notes":["anything unclear the installer should check"]}
+All numbers plain.`;
+/** Sends the photo or the description to Claude and turns the answer into a plan. */
+async function aiSketchFrom(ref, d, key, content) {
+  if (content.length === 1) content[0].text += "\n" + SKETCH_JSON + ` Texts in ${LANGS[d.lang] || LANGS.he}.`;
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({ model: AI_MODEL, max_tokens: 8000, messages: [{ role: "user", content: [
-      { type: "image", source: { type: "base64", media_type: mime, data } }, { type: "text", text: prompt }] }] })
+    body: JSON.stringify({ model: AI_MODEL, max_tokens: 8000, messages: [{ role: "user", content }] })
   });
   const j = await r.json();
-  await cleanup();
   if (!r.ok) return ref.update({ status: "error", error: "api_" + r.status, doneAt: Date.now() });
   const cost = costOf(j);
   let o = readJson((j.content || []).filter((b) => b.type === "text").map((b) => b.text).join(""));
