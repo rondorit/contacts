@@ -25,7 +25,13 @@
   .grid { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 10px; }
   @media (max-width: 900px) { .grid { grid-template-columns: minmax(0, 1fr); } }
   .tools { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
-  #cv { width: 100%; background: #fff; border-radius: 10px; touch-action: none; display: block; }
+  #cv { width: 100%; height: min(68vh, 820px); background: #fff; border-radius: 10px; touch-action: none; display: block; user-select: none; -webkit-user-select: none; }
+  .zoom { position: absolute; top: 14px; left: 14px; display: flex; flex-direction: column; gap: 6px; z-index: 2; }
+  .zoom .btn { width: 42px; height: 42px; padding: 0; font-size: 20px; background: rgba(22,27,34,.85); }
+  .cvbox { position: relative; }
+  .cvbox.full { position: fixed; inset: 0; z-index: 4; margin: 0; border-radius: 0; background: var(--bg); padding: 6px; }
+  .cvbox.full #cv { height: calc(100vh - 12px); height: calc(100dvh - 12px); }
+  .cvbox.full .after { display: none; }
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
   td, th { padding: 5px 4px; border-bottom: 1px solid var(--line); text-align: right; }
   td input { width: 70px; padding: 4px 6px; }
@@ -224,6 +230,7 @@ function bom(p) {
 // ---------------------------------------------------------------- the editor
 function editor() {
   sel = null;
+  if (!P || editor.of !== P.id) { V = null; editor.of = P && P.id; }
   $("app").innerHTML = `
   <div class="bar"><button class="btn" id="back">→ רשימה</button>
     <input type="text" id="pn" value="${esc(P.name)}" style="flex:1;min-width:150px" placeholder="שם התוכנית">
@@ -231,8 +238,9 @@ function editor() {
     <button class="btn main" id="save">💾 שמור</button></div>
   <div class="tools" id="tools"></div>
   <div class="grid">
-    <div class="card" style="padding:8px"><svg id="cv"></svg>
-      <div class="row" style="margin-top:8px"><label class="muted">רוחב המבנה (מ'):</label><input type="number" id="pw" value="${esc(P.widthM || "")}" style="width:90px" step="0.5">
+    <div class="card cvbox" id="cvbox" style="padding:8px"><svg id="cv" preserveAspectRatio="none"></svg>
+      <div class="zoom"><button class="btn" id="zin" title="הגדל">＋</button><button class="btn" id="zout" title="הקטן">－</button><button class="btn" id="zfit" title="כל התוכנית">⤢</button><button class="btn" id="zfull" title="מסך מלא">⛶</button></div>
+      <div class="row after" style="margin-top:8px"><span class="muted" style="width:100%;font-size:12px">שתי אצבעות – הגדלה והזזה · גרירה על שטח ריק – הזזה · גלגלת העכבר – זום</span><label class="muted">רוחב המבנה (מ'):</label><input type="number" id="pw" value="${esc(P.widthM || "")}" style="width:90px" step="0.5">
       <span class="muted" id="info"></span></div></div>
     <div><div class="card"><b>📋 רשימת ציוד ותמחור</b> <span class="muted" style="font-size:12px">(לפני מע"מ · אפשר לשנות כמות ומחיר)</span><div id="bom"></div></div>
       <div class="card"><b>📤 הוצאה</b><div class="row" style="margin-top:8px">
@@ -273,8 +281,8 @@ async function save() {
 function draw() {
   const sv = $("cv"); if (!sv) return;
   const H = P.H || 700, k = scale(P), R = routes(P), b = bom(P);
-  sv.setAttribute("viewBox", `0 0 1000 ${H}`);
-  sv.style.aspectRatio = `1000 / ${H}`;
+  if (!V) fit();
+  sv.setAttribute("viewBox", `${V.x} ${V.y} ${V.w} ${V.h}`);
   let h = "";
   if (showSketch && P.sketch) h += `<image href="${P.sketch}" x="0" y="0" width="1000" height="${H}" preserveAspectRatio="none" opacity="0.28"/>`;
   (P.rooms || []).forEach((r, ri) => {
@@ -321,38 +329,101 @@ function draw() {
 
 // ---------------------------------------------------------------- touch / mouse: add, move, select, walls
 let drag = null, moved = false, wallStart = null;
-function pt(ev) {
-  const sv = $("cv"), r = sv.getBoundingClientRect(), H = P.H || 700;
-  return [Math.round((ev.clientX - r.left) / r.width * 1000), Math.round((ev.clientY - r.top) / r.height * H)];
+// the view: zoom and pan, always the same proportions as the box on screen
+let V = null;
+const ar = () => { const r = $("cv").getBoundingClientRect(); return r.width > 0 ? r.height / r.width : 0.7; };
+function fit() {
+  const H = P.H || 700, a = ar(), pad = 20;
+  let w = 1000 + pad * 2, h = w * a;
+  if (h < H + pad * 2) { h = H + pad * 2; w = h / a; }
+  V = { x: 500 - w / 2, y: H / 2 - h / 2, w, h };
 }
+function zoomAt(k, sx, sy) {   // k < 1 zooms in, around the drawing point sx, sy
+  const w = Math.max(60, Math.min(4000, V.w * k)), f = w / V.w;
+  V = { x: sx - (sx - V.x) * f, y: sy - (sy - V.y) * f, w, h: w * ar() };
+  draw();
+}
+function pt(ev) {
+  const r = $("cv").getBoundingClientRect();
+  return [Math.round(V.x + (ev.clientX - r.left) / r.width * V.w), Math.round(V.y + (ev.clientY - r.top) / r.height * V.h)];
+}
+let pans = null;
+const fingers = new Map();
 function wire() {
   const sv = $("cv");
+  const center = () => [V.x + V.w / 2, V.y + V.h / 2];
+  $("zin").onclick = () => zoomAt(0.7, ...center());
+  $("zout").onclick = () => zoomAt(1 / 0.7, ...center());
+  $("zfit").onclick = () => { fit(); draw(); };
+  $("zfull").onclick = () => { $("cvbox").classList.toggle("full"); setTimeout(() => { fit(); draw(); }, 50); };
+  window.onresize = () => { if (V) { V.h = V.w * ar(); draw(); } };
+  sv.onwheel = ev => { ev.preventDefault(); const p = pt(ev); zoomAt(ev.deltaY > 0 ? 1.15 : 1 / 1.15, p[0], p[1]); };
   sv.onpointerdown = ev => {
+    fingers.set(ev.pointerId, [ev.clientX, ev.clientY]);
+    sv.setPointerCapture(ev.pointerId);
+    if (fingers.size === 2) {   // pinch: zoom and move with two fingers
+      drag = null;
+      const [a, b] = [...fingers.values()], r = sv.getBoundingClientRect();
+      pans = { pinch: true, d0: Math.hypot(a[0] - b[0], a[1] - b[1]), v0: Object.assign({}, V), m0: [V.x + ((a[0] + b[0]) / 2 - r.left) / r.width * V.w, V.y + ((a[1] + b[1]) / 2 - r.top) / r.height * V.h] };
+      return;
+    }
+    if (fingers.size > 2) return;
     const p = pt(ev), ti = ev.target.dataset && ev.target.dataset.i, tw = ev.target.dataset && ev.target.dataset.w;
     moved = false;
-    if (tool === "move" && ti != null) { drag = { i: +ti, ox: p[0] - P.items[+ti].x, oy: p[1] - P.items[+ti].y }; sv.setPointerCapture(ev.pointerId); return; }
+    if (tool === "move" && ti != null) { drag = { i: +ti, ox: p[0] - P.items[+ti].x, oy: p[1] - P.items[+ti].y }; return; }
     if (tool === "move" && tw != null) { sel = { wall: +tw }; draw(); sheetWall(+tw); return; }
-    if (tool === "wall") {
-      if (!wallStart) { wallStart = snap(p); draw(); return; }
-      let e = snap(p);
-      if (Math.abs(e[0] - wallStart[0]) < Math.abs(e[1] - wallStart[1]) * 0.25) e[0] = wallStart[0];   // straighten
-      else if (Math.abs(e[1] - wallStart[1]) < Math.abs(e[0] - wallStart[0]) * 0.25) e[1] = wallStart[1];
-      P.walls.push([wallStart[0], wallStart[1], e[0], e[1]]); wallStart = e; dirty = true; draw(); return;
-    }
-    if (tool !== "move" && T[tool]) {
-      P.items.push({ id: uid("i"), type: tool, x: p[0], y: p[1], count: 1, room: "", label: "" });
-      dirty = true; sel = { item: P.items.length - 1 }; draw(); sheetItem(P.items.length - 1); return;
-    }
-    sel = null; $("sheet").style.display = "none"; draw();
+    if (tool === "move") { pans = { c0: [ev.clientX, ev.clientY], v0: Object.assign({}, V) }; return; }
+    pans = { tap: true, c0: [ev.clientX, ev.clientY], v0: Object.assign({}, V), ev };   // other tools: act on release, so a drag still pans
   };
   sv.onpointermove = ev => {
+    if (!fingers.has(ev.pointerId)) return;
+    fingers.set(ev.pointerId, [ev.clientX, ev.clientY]);
+    const r = sv.getBoundingClientRect();
+    if (pans && pans.pinch && fingers.size === 2) {
+      const [a, b] = [...fingers.values()], d = Math.max(10, Math.hypot(a[0] - b[0], a[1] - b[1]));
+      const w = Math.max(60, Math.min(4000, pans.v0.w * pans.d0 / d)), h = w * ar(), mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+      V = { x: pans.m0[0] - (mx - r.left) / r.width * w, y: pans.m0[1] - (my - r.top) / r.height * h, w, h };
+      draw(); return;
+    }
+    if (pans && pans.c0) {
+      const dx = ev.clientX - pans.c0[0], dy = ev.clientY - pans.c0[1];
+      if (Math.hypot(dx, dy) > 8) pans.tap = false;
+      if (!pans.tap) { V = Object.assign({}, pans.v0, { x: pans.v0.x - dx / r.width * pans.v0.w, y: pans.v0.y - dy / r.height * pans.v0.h }); draw(); }
+      return;
+    }
     if (!drag) return;
     const p = pt(ev), it = P.items[drag.i];
     it.x = Math.max(0, Math.min(1000, p[0] - drag.ox)); it.y = Math.max(0, Math.min(P.H || 700, p[1] - drag.oy));
     moved = true; dirty = true; draw();
   };
-  sv.onpointerup = () => { if (drag && !moved) { sel = { item: drag.i }; draw(); sheetItem(drag.i); } drag = null; };
+  const up = ev => {
+    fingers.delete(ev.pointerId);
+    if (pans && pans.pinch) { if (fingers.size === 0) pans = null; return; }
+    if (pans) {
+      const t = pans; pans = null;
+      if (t.tap) place(pt(ev));
+      else if (tool === "move" && t.c0 && Math.hypot(ev.clientX - t.c0[0], ev.clientY - t.c0[1]) <= 8) { sel = null; $("sheet").style.display = "none"; draw(); }
+      return;
+    }
+    if (drag && !moved) { sel = { item: drag.i }; draw(); sheetItem(drag.i); }
+    drag = null;
+  };
+  sv.onpointerup = up; sv.onpointercancel = ev => { fingers.delete(ev.pointerId); pans = null; drag = null; };
   sv.ondblclick = () => { wallStart = null; draw(); };
+}
+/** A tap with an add tool: a point, or the next corner of a wall. */
+function place(p) {
+  if (tool === "wall") {
+    if (!wallStart) { wallStart = snap(p); draw(); return; }
+    let e = snap(p);
+    if (Math.abs(e[0] - wallStart[0]) < Math.abs(e[1] - wallStart[1]) * 0.25) e[0] = wallStart[0];   // straighten
+    else if (Math.abs(e[1] - wallStart[1]) < Math.abs(e[0] - wallStart[0]) * 0.25) e[1] = wallStart[1];
+    P.walls.push([wallStart[0], wallStart[1], e[0], e[1]]); wallStart = e; dirty = true; draw(); return;
+  }
+  if (T[tool]) {
+    P.items.push({ id: uid("i"), type: tool, x: p[0], y: p[1], count: 1, room: "", label: "" });
+    dirty = true; sel = { item: P.items.length - 1 }; draw(); sheetItem(P.items.length - 1);
+  }
 }
 /** Snaps to a wall end nearby, so walls close. */
 function snap(p) {
@@ -390,7 +461,7 @@ function legend() {
   return used.map(t => `<span style="display:inline-flex;align-items:center;gap:4px;margin-inline-end:12px"><span style="display:inline-block;width:14px;height:14px;border-radius:${["cabinet", "switch", "panel"].includes(t) ? 2 : 7}px;background:${T[t].c}"></span>${T[t].s} – ${T[t].n}</span>`).join("");
 }
 function pdf() {
-  const b = bom(P), svg = $("cv").outerHTML.replace(/<image[^>]*\/>/, "");
+  const b = bom(P), svg = $("cv").outerHTML.replace(/<image[^>]*\/>/, "").replace(/viewBox="[^"]*"/, `viewBox="-10 -10 1020 ${(P.H || 700) + 20}"`).replace(/preserveAspectRatio="none"/, 'preserveAspectRatio="xMidYMid meet"');
   const w = window.open("", "_blank");
   if (!w) { toast("אפשר חלונות קופצים כדי להפיק PDF"); return; }
   w.document.write(`<!DOCTYPE html><html lang="he" dir="rtl"><head><meta charset="utf-8"><title>${esc(P.name)}</title>
