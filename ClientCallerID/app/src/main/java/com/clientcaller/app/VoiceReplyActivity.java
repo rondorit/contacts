@@ -220,7 +220,7 @@ public class VoiceReplyActivity extends Activity {
             heardSoFar.setLength(0);
             listenStart = lastSpeech = System.currentTimeMillis();
             try { ((android.os.Vibrator) getSystemService(VIBRATOR_SERVICE)).vibrate(android.os.VibrationEffect.createOneShot(60, 120)); } catch (Exception ignored) { }
-            startRec();
+            h.postDelayed(this::startRec, 450);   // the phone's voice has really stopped \u2013 the mic does not hear it
             return;
         }
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED)
@@ -328,6 +328,8 @@ public class VoiceReplyActivity extends Activity {
                 if (++misses < 3) { say("\u05DC\u05D0 \u05E9\u05DE\u05E2\u05EA\u05D9. \u05DE\u05D4 \u05DC\u05DB\u05EA\u05D5\u05D1?", () -> listen(DICTATE, "\u05DE\u05D4 \u05DC\u05DB\u05EA\u05D5\u05D1 \u05DC" + who + "?")); return; }
                 state.setText("\u2716 \u05D1\u05D5\u05D8\u05DC"); return;
             }
+            said = said.replaceFirst("^\\s*\u05DE\u05D4 \u05DC\u05DB\u05EA\u05D5\u05D1(?:\\s+\u05DC\\S+)?\\s*\\??\\s*", "").trim();   // the end of my own question, heard by the mic
+            if (said.isEmpty()) { dictate(); return; }
             answer = Greet.wrap(this, phone, who, said);
             msgT.setText("\uD83D\uDCDD " + answer);
             commit = ChatCommit.local(said, who, phone, target);   // instant \u2013 shown already now
