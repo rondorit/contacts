@@ -143,7 +143,20 @@ final class NoteSum {
         String head = "\uD83E\uDD16 " + T.t("\u05E1\u05D9\u05DB\u05D5\u05DD AI") + " \u00B7 " + es.size() + T.t(" \u05E8\u05E9\u05D5\u05DE\u05D5\u05EA");
         if (s == null) head += "\n" + T.t("\u05DE\u05E1\u05DB\u05DD \u05D0\u05EA \u05D4\u05D4\u05D9\u05E1\u05D8\u05D5\u05E8\u05D9\u05D4\u2026");
         else if (!s.fresh) head += "  \u00B7 " + (asking.contains(key) ? T.t("\u05DE\u05EA\u05E2\u05D3\u05DB\u05DF\u2026") : T.t("\u05D9\u05E9 \u05E8\u05E9\u05D5\u05DE\u05D5\u05EA \u05D7\u05D3\u05E9\u05D5\u05EA"));
-        c.addView(Ui.text(a, head, 13, Theme.MINT, true));
+        LinearLayout hr = new LinearLayout(a);
+        hr.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        hr.addView(Ui.text(a, head, 13, Theme.MINT, true), new LinearLayout.LayoutParams(0, -2, 1f));
+        if (s != null) {   // \uD83D\uDD0A read the summary aloud
+            final StringBuilder all = new StringBuilder(T.t("\u05E1\u05D9\u05DB\u05D5\u05DD: "));
+            for (String l : s.lines) all.append(l).append(". ");
+            TextView sp = Ui.text(a, "\uD83D\uDD0A " + T.t("\u05D4\u05E7\u05E8\u05D0"), 14, Theme.TEXT_PRIMARY, true);
+            sp.setPadding(Ui.dp(a, 12), Ui.dp(a, 6), Ui.dp(a, 12), Ui.dp(a, 6));
+            sp.setBackground(Theme.shape(0xFF1F6FEB, 14, a));
+            sp.setTextColor(0xFFFFFFFF);
+            sp.setOnClickListener(v -> { if (Speak.speaking()) Speak.stop(); else Speak.say(a, all.toString()); });
+            hr.addView(sp);
+        }
+        c.addView(hr);
         if (s != null) for (String l : s.lines) {
             TextView v = Ui.text(a, "\u2022 " + l, 14, Theme.TEXT_PRIMARY, false);
             v.setPadding(0, Ui.dp(a, 3), 0, 0);

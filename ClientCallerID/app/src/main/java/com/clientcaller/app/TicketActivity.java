@@ -544,6 +544,16 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
         del.setContentDescription(T.t("\u05DE\u05D7\u05E7 \u05E7\u05E8\u05D9\u05D0\u05D4"));
         bar.addView(del, new LinearLayout.LayoutParams(dp(56), dp(50)));
         // \uD83D\uDCAC WhatsApp, always at hand: tap \u2013 to the client; long press \u2013 to whom, with a photo, logged in the ticket
+        View gap4 = new View(this);
+        bar.addView(gap4, new LinearLayout.LayoutParams(dp(10), 1));
+        View spk = floatBtn("\uD83D\uDD0A", 0xFF1F6FEB, 0xFFFFFFFF, v -> speakMenu());   // read aloud: tap \u2013 what to read; long \u2013 the last note
+        spk.setOnLongClickListener(v -> {
+            java.util.List<TicketDb.Note> ns = t.id > 0 ? db.notes(t.id) : new java.util.ArrayList<>();
+            Speak.say(this, ns.isEmpty() ? T.t("\u05D0\u05D9\u05DF \u05D4\u05E2\u05E8\u05D5\u05EA") : ns.get(ns.size() - 1).text);
+            return true;
+        });
+        spk.setContentDescription(T.t("\u05D4\u05E7\u05E8\u05D0 \u05D1\u05E7\u05D5\u05DC \u2013 \u05DC\u05D7\u05D9\u05E6\u05D4 \u05D0\u05E8\u05D5\u05DB\u05D4: \u05D4\u05D4\u05E2\u05E8\u05D4 \u05D4\u05D0\u05D7\u05E8\u05D5\u05E0\u05D4"));
+        bar.addView(spk, new LinearLayout.LayoutParams(dp(56), dp(50)));
         View gap3 = new View(this);
         bar.addView(gap3, new LinearLayout.LayoutParams(dp(10), 1));
         View wa = floatBtn("\uD83D\uDCAC", 0xFF25D366, 0xFFFFFFFF, v -> waQuick());
@@ -1205,6 +1215,10 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
             history.addView(Theme.body(this, T.t("\u05D0\u05D9\u05DF \u05D4\u05E2\u05E8\u05D5\u05EA \u05E2\u05D3\u05D9\u05D9\u05DF."), Theme.TEXT_SECONDARY));
             return;
         }
+        TextView rd = Ui.text(this, "\uD83D\uDD0A " + T.t("\u05D4\u05E7\u05E8\u05D0 \u05D4\u05E2\u05E8\u05D5\u05EA / \u05E1\u05D9\u05DB\u05D5\u05DD \u05D1\u05E7\u05D5\u05DC"), 14, 0xFF58A6FF, true);   // read aloud, right on the history
+        rd.setPadding(0, dp(4), 0, dp(6));
+        rd.setOnClickListener(v -> speakMenu());
+        history.addView(rd);
         java.util.List<String> texts = new java.util.ArrayList<>();
         for (Object o : merged) {
             if (o instanceof Related.Item) { Related.Item it = (Related.Item) o; texts.add(NoteSum.SHOWN_ONLY + TicketDb.fmt(it.at) + "  " + it.icon + " " + it.text + (it.sub.isEmpty() ? "" : " \u00B7 " + it.sub)); }
@@ -1252,7 +1266,7 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
         final List<TicketDb.Note> notes = t.id > 0 ? db.notes(t.id) : new java.util.ArrayList<>();
         String[] opts = {"\uD83D\uDCCB " + T.t("\u05D4\u05E7\u05E8\u05D9\u05D0\u05D4 \u05DB\u05D5\u05DC\u05D4 (\u05E2\u05DD 3 \u05D4\u05E2\u05E8\u05D5\u05EA \u05D0\u05D7\u05E8\u05D5\u05E0\u05D5\u05EA)"), "\uD83D\uDCDD " + T.t("\u05D4\u05EA\u05D9\u05D0\u05D5\u05E8"),
                 "\uD83D\uDCAC " + T.t("\u05D4\u05D4\u05E2\u05E8\u05D4 / \u05D4\u05EA\u05D2\u05D5\u05D1\u05D4 \u05D4\u05D0\u05D7\u05E8\u05D5\u05E0\u05D4"), "\u2611\uFE0F " + T.t("\u05D1\u05D7\u05E8 \u05D4\u05E2\u05E8\u05D5\u05EA \u05DC\u05D4\u05E7\u05E8\u05D0\u05D4\u2026"), "\u23F9 " + T.t("\u05E2\u05E6\u05D5\u05E8"),
-                "\uD83C\uDF99\uFE0F " + T.t("\u05D4\u05E7\u05E8\u05D0 \u05D0\u05D7\u05E8\u05D5\u05E0\u05D4 \u05D5\u05D4\u05E9\u05D1 \u05DC\u05DC\u05E7\u05D5\u05D7 \u05D1\u05E7\u05D5\u05DC")};
+                "\uD83C\uDF99\uFE0F " + T.t("\u05D4\u05E7\u05E8\u05D0 \u05D0\u05D7\u05E8\u05D5\u05E0\u05D4 \u05D5\u05D4\u05E9\u05D1 \u05DC\u05DC\u05E7\u05D5\u05D7 \u05D1\u05E7\u05D5\u05DC"), "\uD83E\uDD16 " + T.t("\u05E1\u05D9\u05DB\u05D5\u05DD \u05D4-AI \u05E9\u05DC \u05D4\u05D4\u05D9\u05E1\u05D8\u05D5\u05E8\u05D9\u05D4")};
         new AlertDialog.Builder(this).setTitle("\uD83D\uDD0A " + T.t("\u05D4\u05E7\u05E8\u05D0\u05D4 \u05D1\u05E7\u05D5\u05DC")).setItems(opts, (d, w) -> {
             if (w == 0) Speak.say(this, Speak.ticket(t, notes, 3));
             else if (w == 1) Speak.say(this, t.description.trim().isEmpty() ? T.t("\u05D0\u05D9\u05DF \u05EA\u05D9\u05D0\u05D5\u05E8") : t.description);
@@ -1273,6 +1287,12 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
                             for (int i = 0; i < on.length; i++) if (on[i]) sb.append(notes.get(i).text.trim()).append(". ");
                             Speak.say(this, sb.length() == 0 ? T.t("\u05DC\u05D0 \u05E0\u05D1\u05D7\u05E8\u05D5 \u05D4\u05E2\u05E8\u05D5\u05EA") : sb.toString());
                         }).setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
+            } else if (w == 6) {
+                NoteSum.Sum s = NoteSum.cached(this, "t" + t.id, new java.util.ArrayList<>());
+                if (s == null || s.lines == null || s.lines.length == 0) { Speak.say(this, T.t("\u05D0\u05D9\u05DF \u05E2\u05D3\u05D9\u05D9\u05DF \u05E1\u05D9\u05DB\u05D5\u05DD. \u05D4\u05E1\u05D9\u05DB\u05D5\u05DD \u05E0\u05D5\u05E6\u05E8 \u05DB\u05E9\u05D9\u05E9 \u05D4\u05E8\u05D1\u05D4 \u05D4\u05E2\u05E8\u05D5\u05EA.")); return; }
+                StringBuilder sb = new StringBuilder(T.t("\u05E1\u05D9\u05DB\u05D5\u05DD \u05E7\u05E8\u05D9\u05D0\u05D4 ") + t.id + ". ");
+                for (String l : s.lines) sb.append(l).append(". ");
+                Speak.say(this, sb.toString());
             } else if (w == 5) {
                 if (t.clientPhone.trim().isEmpty()) { toast(T.t("\u05D0\u05D9\u05DF \u05D8\u05DC\u05E4\u05D5\u05DF \u05DC\u05DC\u05E7\u05D5\u05D7")); return; }
                 if (!persist()) return;
