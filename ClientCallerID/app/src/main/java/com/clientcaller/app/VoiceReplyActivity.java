@@ -106,7 +106,19 @@ public class VoiceReplyActivity extends Activity {
         row.addView(btn("\uD83C\uDF99\uFE0F \u05D4\u05E9\u05D1", v -> dictate()), new LinearLayout.LayoutParams(0, Ui.dp(this, 60), 1f));
         row.addView(btn("\uD83D\uDCE4 \u05E9\u05DC\u05D7", v -> { if (!answer.isEmpty()) send(); }), gap());
         row.addView(btn("\u2716 \u05E1\u05D2\u05D5\u05E8", v -> { Speak.stop(); finish(); }), gap());
+        TextView waitT = Ui.text(this, "\u23F1\uFE0F \u05D6\u05DE\u05DF \u05D4\u05DE\u05EA\u05E0\u05D4 \u05DC\u05D3\u05D9\u05D1\u05D5\u05E8: " + patience(this) + " \u05E9\u05E0\u05D9\u05D5\u05EA (\u05D4\u05E7\u05E9\u05D4 \u05DC\u05E9\u05D9\u05E0\u05D5\u05D9) \u00B7 \u270B \u05D4\u05E7\u05E9\u05D4 \u05DB\u05D0\u05DF \u05DE\u05E1\u05D9\u05D9\u05DE\u05EA \u05D4\u05E7\u05DC\u05D8\u05D4", 13, Theme.TEXT_SECONDARY, false);
+        waitT.setPadding(0, Ui.dp(this, 10), 0, 0);
+        waitT.setOnClickListener(v -> {
+            if (listeningFor >= 0) { finishListening(); return; }
+            int[] opts = {3, 5, 8, 12};
+            String[] names = {"3 \u05E9\u05E0\u05D9\u05D5\u05EA", "5 \u05E9\u05E0\u05D9\u05D5\u05EA", "8 \u05E9\u05E0\u05D9\u05D5\u05EA", "12 \u05E9\u05E0\u05D9\u05D5\u05EA"};
+            new android.app.AlertDialog.Builder(this).setTitle("\u23F1\uFE0F \u05DB\u05DE\u05D4 \u05DC\u05D7\u05DB\u05D5\u05EA \u05E9\u05D0\u05EA\u05D7\u05D9\u05DC \u05DC\u05D3\u05D1\u05E8").setItems(names, (d, w) -> {
+                CallLogger.prefs(this).edit().putInt("voice_wait", opts[w]).apply();
+                waitT.setText("\u23F1\uFE0F \u05D6\u05DE\u05DF \u05D4\u05DE\u05EA\u05E0\u05D4 \u05DC\u05D3\u05D9\u05D1\u05D5\u05E8: " + opts[w] + " \u05E9\u05E0\u05D9\u05D5\u05EA (\u05D4\u05E7\u05E9\u05D4 \u05DC\u05E9\u05D9\u05E0\u05D5\u05D9) \u00B7 \u270B \u05D4\u05E7\u05E9\u05D4 \u05DB\u05D0\u05DF \u05DE\u05E1\u05D9\u05D9\u05DE\u05EA \u05D4\u05E7\u05DC\u05D8\u05D4");
+            }).show();
+        });
         box.addView(row);
+        box.addView(waitT);
         // a reminder / meeting in my answer: offered right here, at once
         commitBox = new LinearLayout(this);
         commitBox.setOrientation(LinearLayout.VERTICAL);
@@ -166,9 +178,89 @@ public class VoiceReplyActivity extends Activity {
         Speak.say(this, s, () -> h.post(then));
     }
 
+    // ------------------------------------------------------------------ listening: in the app, patient (no Google window that closes in a second)
+
+    private android.speech.SpeechRecognizer rec;
+    private int listeningFor = -1;
+    private long listenStart, lastSpeech;
+    private final StringBuilder heardSoFar = new StringBuilder();
+
+    /** Seconds to wait for me to start talking (and, while dictating, for a pause between sentences). */
+    static int patience(android.content.Context c) { return CallLogger.prefs(c).getInt("voice_wait", 5); }
+
     private void listen(int req, String prompt) {
         if (isFinishing()) return;
         state.setText("\uD83C\uDF99\uFE0F " + prompt);
+        if (android.speech.SpeechRecognizer.isRecognitionAvailable(this) && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            listeningFor = req;
+            heardSoFar.setLength(0);
+            listenStart = lastSpeech = System.currentTimeMillis();
+            try { ((android.os.Vibrator) getSystemService(VIBRATOR_SERVICE)).vibrate(android.os.VibrationEffect.createOneShot(60, 120)); } catch (Exception ignored) { }
+            startRec();
+            return;
+        }
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 71);
+        listenGoogle(req, prompt);
+    }
+
+    private void startRec() {
+        try {
+            if (rec == null) {
+                rec = android.speech.SpeechRecognizer.createSpeechRecognizer(this);
+                rec.setRecognitionListener(new android.speech.RecognitionListener() {
+                    @Override public void onReadyForSpeech(Bundle p) { state.setText(state.getText().toString().replace("\u23F3 ", "")); }
+                    @Override public void onBeginningOfSpeech() { lastSpeech = System.currentTimeMillis(); }
+                    @Override public void onRmsChanged(float v) { if (v > 4) lastSpeech = System.currentTimeMillis(); }
+                    @Override public void onBufferReceived(byte[] b) { }
+                    @Override public void onEndOfSpeech() { }
+                    @Override public void onPartialResults(Bundle r) {
+                        java.util.ArrayList<String> x = r.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION);
+                        if (x != null && !x.isEmpty() && !x.get(0).trim().isEmpty()) { lastSpeech = System.currentTimeMillis(); msgT.setText("\uD83C\uDF99\uFE0F " + (heardSoFar + " " + x.get(0)).trim()); }
+                    }
+                    @Override public void onEvent(int t, Bundle b) { }
+                    @Override public void onResults(Bundle r) {
+                        java.util.ArrayList<String> x = r.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION);
+                        String got = x == null || x.isEmpty() ? "" : x.get(0).trim();
+                        if (!got.isEmpty()) { heardSoFar.append(heardSoFar.length() > 0 ? " " : "").append(got); lastSpeech = System.currentTimeMillis(); }
+                        more();
+                    }
+                    @Override public void onError(int e) { more(); }
+                });
+            }
+            Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "he-IL")
+                    .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                    .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, listeningFor == DICTATE ? 3000L : 1500L)
+                    .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, listeningFor == DICTATE ? 3000L : 1500L)
+                    .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 2000L);
+            rec.startListening(i);
+        } catch (Exception e) { finishListening(); }
+    }
+
+    /**
+     * A pause or a "no speech": listen again until I have been quiet for the whole waiting time.
+     * While dictating, the sentences are joined \u2013 a pause to think does not end the message.
+     */
+    private void more() {
+        if (listeningFor < 0 || isFinishing()) return;
+        long now = System.currentTimeMillis(), wait = patience(this) * 1000L;
+        boolean got = heardSoFar.length() > 0;
+        if (!got && now - listenStart < wait) { h.postDelayed(this::startRec, 120); return; }            // not started talking yet
+        if (got && listeningFor == DICTATE && now - lastSpeech < Math.min(wait, 3500L)) { h.postDelayed(this::startRec, 120); return; }   // a pause in the middle
+        finishListening();
+    }
+
+    private void finishListening() {
+        int req = listeningFor;
+        listeningFor = -1;
+        try { if (rec != null) rec.cancel(); } catch (Exception ignored) { }
+        if (req < 0) return;
+        heard(req, heardSoFar.toString().trim());
+    }
+
+    private void listenGoogle(int req, String prompt) {
         Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "he-IL")
@@ -190,6 +282,11 @@ public class VoiceReplyActivity extends Activity {
             ArrayList<String> r = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
             if (r != null && !r.isEmpty()) said = r.get(0).trim();
         }
+        heard(req, said);
+    }
+
+    /** What I said (from the app's own listening or Google's window). */
+    private void heard(int req, String said) {
         String s = said.toLowerCase(java.util.Locale.ROOT);
         if (req == ASK_REPLY) {
             if (has(s, "\u05D4\u05E9\u05D1", "\u05EA\u05E9\u05D9\u05D1", "\u05DC\u05D4\u05E9\u05D9\u05D1", "\u05EA\u05E2\u05E0\u05D4", "\u05E2\u05E0\u05D4", "\u05DB\u05DF", "\u05EA\u05D2\u05D9\u05D1")) { dictate(); return; }
@@ -333,6 +430,8 @@ public class VoiceReplyActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        listeningFor = -1;
+        try { if (rec != null) rec.destroy(); } catch (Exception ignored) { }
         h.removeCallbacksAndMessages(null);
         super.onDestroy();
     }
