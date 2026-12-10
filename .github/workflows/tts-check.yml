@@ -20,9 +20,11 @@ jobs:
           workload_identity_provider: projects/1065393018022/locations/global/workloadIdentityPools/github/providers/github-oidc
           service_account: github-deploy@bekis-e82cd.iam.gserviceaccount.com
       - name: Service on?
-        run: gcloud services list --enabled --project bekis-e82cd 2>&1 | grep -i -E "texttospeech|error" || echo "texttospeech: NOT in the enabled list (or no permission to list)"
+        run: |
+          gcloud services list --enabled --project bekis-e82cd 2>&1 | grep -i -E "texttospeech|error" || echo "texttospeech - NOT in the enabled list (or no permission to list)"
       - name: Ask the server for a voice
-        run: cd tools && npm init -y >/dev/null && npm i firebase-admin@12 --no-audit --no-fund >/dev/null 2>&1 && node tts-check.js
+        run: |
+          cd tools && npm init -y >/dev/null && npm i firebase-admin@12 --no-audit --no-fund >/dev/null 2>&1 && node tts-check.js
       - uses: actions/upload-artifact@v4
         if: always()
         with:
