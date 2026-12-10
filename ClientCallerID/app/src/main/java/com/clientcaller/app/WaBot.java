@@ -323,6 +323,33 @@ final class WaBot {
         box.addView(ow);
         String err = sp(a).getString("bot_err", "");
         if (!err.isEmpty()) box.addView(Ui.text(a, "\u26A0\uFE0F " + err, 12, Theme.WARNING, false));
+        // \uD83E\uDDEA why it did (not) answer: the last messages that reached WhatsApp Business
+        box.addView(Ui.text(a, "\n\uD83E\uDDEA " + T.t("\u05D1\u05D3\u05D9\u05E7\u05D4 \u2013 \u05DE\u05D4 \u05E7\u05E8\u05D4 \u05D1\u05D4\u05D5\u05D3\u05E2\u05D5\u05EA \u05D4\u05D0\u05D7\u05E8\u05D5\u05E0\u05D5\u05EA \u05DC-Business"), 14, Theme.MINT, true));
+        box.addView(Ui.text(a, (listening(a) ? "\u2705 " + T.t("\u05D2\u05D9\u05E9\u05D4 \u05DC\u05D4\u05EA\u05E8\u05D0\u05D5\u05EA: \u05E4\u05E2\u05D9\u05DC\u05D4") : "\u26D4 " + T.t("\u05D2\u05D9\u05E9\u05D4 \u05DC\u05D4\u05EA\u05E8\u05D0\u05D5\u05EA \u05DB\u05D1\u05D5\u05D9\u05D4 \u2013 \u05D4\u05D1\u05D5\u05D8 \u05DC\u05D0 \u05E8\u05D5\u05D0\u05D4 \u05D4\u05D5\u05D3\u05E2\u05D5\u05EA (\u05D4\u05D2\u05D3\u05E8\u05D5\u05EA \u2190 \u05D4\u05EA\u05E8\u05D0\u05D5\u05EA \u2190 \u05D2\u05D9\u05E9\u05D4 \u05DC\u05D4\u05EA\u05E8\u05D0\u05D5\u05EA \u2190 On IT)"))
+                + "\n" + (on(a) ? "\u2705 " + T.t("\u05D4\u05D1\u05D5\u05D8 \u05E4\u05E2\u05D9\u05DC") : "\u26D4 " + T.t("\u05D4\u05D1\u05D5\u05D8 \u05DB\u05D1\u05D5\u05D9")), 13, Ui.MUTED, false));
+        StringBuilder lastB = new StringBuilder();
+        int shown = 0;
+        for (String e : CallLogger.prefs(a).getString(WaCallListener.KEY_LOG, "").split("\n\n")) {
+            if (!e.contains("\uD83D\uDCBC") || shown >= 4) continue;
+            String t = e.replaceAll("\u05E7\u05D8\u05D2\u05D5\u05E8\u05D9\u05D4=\\S* \\| \u05E1\u05D5\u05D2=\\S* \\| \u05D0\u05D3\u05DD=[^|]*\\| ", "");
+            lastB.append(lastB.length() > 0 ? "\n\n" : "").append(t);
+            shown++;
+        }
+        TextView diag = Ui.text(a, lastB.length() == 0 ? T.t("\u05E2\u05D5\u05D3 \u05DC\u05D0 \u05D4\u05D2\u05D9\u05E2\u05D4 \u05D4\u05D5\u05D3\u05E2\u05D4 \u05DC-WhatsApp Business \u05DE\u05D0\u05D6 \u05D4\u05D4\u05EA\u05E7\u05E0\u05D4 \u2013 \u05D0\u05DD \u05E9\u05DC\u05D7\u05EA \u05D5\u05DC\u05D0 \u05DE\u05D5\u05E4\u05D9\u05E2 \u05DB\u05D0\u05DF: \u05D2\u05D9\u05E9\u05D4 \u05DC\u05D4\u05EA\u05E8\u05D0\u05D5\u05EA \u05DB\u05D1\u05D5\u05D9\u05D4, \u05D0\u05D5 \u05D4\u05D4\u05EA\u05E8\u05D0\u05D5\u05EA \u05E9\u05DC WhatsApp Business \u05DE\u05D5\u05E9\u05EA\u05E7\u05D5\u05EA.")
+                : lastB.toString(), 12, Ui.MUTED, false);
+        diag.setTextIsSelectable(true);
+        box.addView(diag);
+        box.addView(Ui.text(a, T.t("\u05DC\u05D1\u05D3\u05D9\u05E7\u05D4 \u05DE\u05D4\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05D4\u05E4\u05E8\u05D8\u05D9 \u05E9\u05DC\u05DA: (1) \"\u05DC\u05DE\u05D9 \u05DC\u05E2\u05E0\u05D5\u05EA\" \u2190 \u05DC\u05DB\u05DC \u05DE\u05D9 \u05E9\u05DB\u05D5\u05EA\u05D1 (\u05D4\u05DE\u05E1\u05E4\u05E8 \u05D4\u05E4\u05E8\u05D8\u05D9 \u05E9\u05DC\u05DA \u05DC\u05D0 \u05D1\u05E8\u05E9\u05D9\u05DE\u05EA \u05D4\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA); (2) \u05D1\u05E8\u05DB\u05D4 (\"\u05E9\u05DC\u05D5\u05DD\") \u05E0\u05E2\u05E0\u05D9\u05EA \u05E4\u05E2\u05DD \u05D1-12 \u05E9\u05E2\u05D5\u05EA \u05DC\u05DB\u05DC \u05E9\u05D5\u05DC\u05D7 \u2013 \u05DC\u05D1\u05D3\u05D9\u05E7\u05D4 \u05D7\u05D5\u05D6\u05E8\u05EA \u05DC\u05D7\u05E5 \"\uD83D\uDD04 \u05D0\u05E4\u05E1 \u05E9\u05D9\u05D7\u05D5\u05EA\"; (3) \u05EA\u05D9\u05D0\u05D5\u05E8 \u05EA\u05E7\u05DC\u05D4 (5 \u05DE\u05D9\u05DC\u05D9\u05DD \u05D5\u05DE\u05E2\u05DC\u05D4) \u05D0\u05D5 \"\u05E1\u05D8\u05D8\u05D5\u05E1\" \u05E0\u05E2\u05E0\u05D9\u05DD \u05EA\u05DE\u05D9\u05D3; (4) \u05D0\u05D7\u05E8\u05D9 \"0\" \u05D4\u05D1\u05D5\u05D8 \u05E9\u05D5\u05EA\u05E7 12 \u05E9\u05E2\u05D5\u05EA; (5) \u05D4\u05D4\u05EA\u05E8\u05D0\u05D4 \u05E9\u05DC WhatsApp Business \u05E6\u05E8\u05D9\u05DB\u05D4 \u05DC\u05D4\u05D5\u05E4\u05D9\u05E2 \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF (\u05DC\u05D0 \u05DE\u05D5\u05E9\u05EA\u05E7\u05EA, \u05D5\u05DC\u05D0 \u05DB\u05E9\u05D4\u05E6'\u05D0\u05D8 \u05E4\u05EA\u05D5\u05D7 \u05E2\u05DC \u05D4\u05DE\u05E1\u05DA)."), 12, Ui.MUTED, false));
+        TextView reset = Ui.text(a, "\uD83D\uDD04 " + T.t("\u05D0\u05E4\u05E1 \u05E9\u05D9\u05D7\u05D5\u05EA (\u05DC\u05D1\u05D3\u05D9\u05E7\u05D4)"), 14, Theme.MINT, true);
+        reset.setPadding(0, Ui.dp(a, 8), 0, Ui.dp(a, 8));
+        reset.setOnClickListener(v -> {
+            SharedPreferences.Editor e = sp(a).edit();
+            for (String k : sp(a).getAll().keySet())
+                if (k.startsWith("bot_") && k.matches("bot_[0-9a-f]+_(greet|step|at|last|lastAt|pause|tid|added)")) e.remove(k);
+            e.apply();
+            android.widget.Toast.makeText(a, T.t("\uD83D\uDD04 \u05D0\u05D5\u05E4\u05E1 \u2013 \u05D4\u05D1\u05D5\u05D8 \u05D9\u05E2\u05E0\u05D4 \u05DC\u05DB\u05DC \u05E9\u05D5\u05DC\u05D7 \u05DB\u05D0\u05D9\u05DC\u05D5 \u05D6\u05D5 \u05D4\u05E4\u05E2\u05DD \u05D4\u05E8\u05D0\u05E9\u05D5\u05E0\u05D4"), android.widget.Toast.LENGTH_LONG).show();
+        });
+        box.addView(reset);
         android.widget.ScrollView sv = new android.widget.ScrollView(a);
         sv.addView(box);
         new AlertDialog.Builder(a).setTitle("\uD83E\uDD16 " + T.t("\u05D1\u05D5\u05D8 \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4")).setView(sv)
