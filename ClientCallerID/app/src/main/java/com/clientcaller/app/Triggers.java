@@ -353,7 +353,7 @@ final class Triggers {
 
     /** Keeps the Wi-Fi watch on while some open task waits for a network (survives the app being closed). */
     static void ensure(Context c) {
-        boolean wifi = false, out = false;
+        boolean wifi = !Modes.officeNets(c).isEmpty(), out = false;
         for (String tg : waitingTrigs(c)) {
             if (tg.startsWith("wifi|")) wifi = true;
             if (tg.startsWith("wifi|out|") || tg.startsWith("wscan|")) out = true;
@@ -397,6 +397,7 @@ final class Triggers {
             if (d != null && d.getName() != null) name = d.getName().trim();
         } catch (SecurityException ignored) { }
         if (!name.isEmpty()) fire(c, in ? "bt|in|" : "bt|out|", name);
+        if (!name.isEmpty()) Modes.onBluetooth(c, in, name);   // the car: driving mode
     }
 
     /**
@@ -430,6 +431,7 @@ final class Triggers {
             if (cur.equals(sp.getString("trig_last_ssid", "")) && now - sp.getLong("trig_last_ssid_at", 0) < 10 * 60 * 1000L) return;
             sp.edit().putString("trig_last_ssid", cur).putLong("trig_last_ssid_at", now).apply();
             fire(c, "wifi|in|", cur);
+            Modes.onWifi(c, cur);   // the office: office mode
         }
     }
 

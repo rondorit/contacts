@@ -83,7 +83,9 @@ public class WaCallListener extends NotificationListenerService {
                 WaBot.why = "";
                 ChatCommit.fromWhatsApp(this, n, title);   // "\u05D0\u05EA\u05E7\u05E9\u05E8 \u05D1\u05E2\u05D5\u05D3 \u05E9\u05E2\u05EA\u05D9\u05D9\u05DD" / "\u05E0\u05E7\u05D1\u05E2 \u05E4\u05D2\u05D9\u05E9\u05D4 \u05DE\u05D7\u05E8 \u05D1-11\u2026" \u2192 offer a reminder / meeting
                 String q = Ask.fromWhatsApp(this, n, title);
+                long t0 = System.currentTimeMillis();
                 if (q == null && isMessage) WaTicketLog.onMessage(this, n, title);   // a client with an open ticket: into its notes
+                if (isMessage) Drive.onWhatsApp(this, n, title, Speak.lastAt(this) >= t0);   // driving: auto answer, read aloud
                 if (q == null) q = Team.fromWhatsApp(this, n, title);
                 if (q == null) q = Outsource.fromWhatsApp(this, n, title);
                 if (q == null) q = MeetingInvites.fromWhatsApp(this, n, title);

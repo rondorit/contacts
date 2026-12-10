@@ -179,7 +179,7 @@ public class MainActivity extends Activity {
         Daily.schedule(this);
         try { Sync.start(this); } catch (Throwable ignored) { }
         new Thread(() -> { try { Recurring.runDue(this); } catch (Throwable ignored) { } }).start();
-        showTab(0);
+        showTab(Math.max(0, Math.min(3, getIntent().getIntExtra("tab", 0))));
         if (getIntent().getBooleanExtra(Backup.EXTRA_BACKUP, false)) startBackup();
     }
 

@@ -35,13 +35,14 @@ import android.widget.Toast;
  * The screen stays on. After 60 minutes (a setting): "still in work mode?" \u2013 no answer within 5 minutes: it ends.
  * Leaving: a long press on "\u05D9\u05E6\u05D9\u05D0\u05D4", so a glove or a tool does not end it by mistake.
  */
-public class WorkModeActivity extends Activity {
+public class WorkModeActivity extends Activity implements HandsFree.Host {
     static final String ON = "work_on", END = "work_end", MINUTES = "work_minutes", HAND = "work_left";
     private static final int REQ_VOICE = 61, REQ_ANSWER = 62;
 
     private final Handler h = new Handler(Looper.getMainLooper());
     private LinearLayout col;
-    private TextView head, card, answer, speakBtn;
+    private TextView head, card, answer, speakBtn, hfState;
+    private HandsFree hf;
     private TicketDb.Ticket last;
     private long lastSeenId = -1, started;
 
@@ -56,6 +57,7 @@ public class WorkModeActivity extends Activity {
 
     /** Work mode on: the clock starts and the "still working?" alarm is set. */
     static void begin(Context c) {
+        Modes.set(c, Modes.FIELD);
         SharedPreferences p = CallLogger.prefs(c);
         long end = System.currentTimeMillis() + p.getInt(MINUTES, 60) * 60_000L;
         p.edit().putBoolean(ON, true).putLong(END, end).putLong("work_started", System.currentTimeMillis()).apply();
@@ -91,12 +93,19 @@ public class WorkModeActivity extends Activity {
         LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-1, -2);
         cl.topMargin = dp(10);
         page.addView(card, cl);
+        // hands free: the headset button, "\u05D4\u05D9\u05D9 On IT", or a touch on any empty part of the screen
+        hf = new HandsFree(this, this);
+        hfState = Ui.text(this, "", 16, Theme.MINT, true);
+        hfState.setPadding(dp(4), dp(10), dp(4), 0);
+        page.addView(hfState);
+        page.setOnClickListener(v -> tap());
         // the buttons sit low, where the thumb reaches
         View spring = new View(this);
         page.addView(spring, new LinearLayout.LayoutParams(-1, 0, 1f));
         col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         page.addView(col, new LinearLayout.LayoutParams(-1, -2));
+        btn("\uD83C\uDF99\uFE0F " + T.t("\u05E4\u05E7\u05D5\u05D3\u05D4 \u05E7\u05D5\u05DC\u05D9\u05EA"), 0xFF3C3489, 0xFFFFFFFF, v -> tap());
         answer = btn("\uD83D\uDCDE " + T.t("\u05D7\u05D6\u05D5\u05E8 \u05DC\u05E9\u05D9\u05D7\u05D4 \u05D4\u05D0\u05D7\u05E8\u05D5\u05E0\u05D4"), Theme.MINT, Theme.ON_MINT, v -> answerOrCall());
         btn("\uD83C\uDFAB " + T.t("\u05E4\u05EA\u05D7 \u05D0\u05EA \u05D4\u05E7\u05E8\u05D9\u05D0\u05D4"), Theme.SURFACE_RAISED, Theme.TEXT_PRIMARY, v -> openTicket());
         btn("\uD83C\uDFA4 " + T.t("\u05D4\u05E2\u05E8\u05D4 \u05D1\u05E7\u05D5\u05DC \u05DC\u05E7\u05E8\u05D9\u05D0\u05D4"), Theme.SURFACE_RAISED, Theme.TEXT_PRIMARY, v -> voiceNote());
@@ -205,12 +214,52 @@ public class WorkModeActivity extends Activity {
         refreshTicket();
         h.removeCallbacks(tick);
         h.post(tick);
+        if (hf != null) hf.resume();
     }
 
     @Override
     protected void onPause() {
         super.onPause();
         h.removeCallbacks(tick);
+        if (hf != null) hf.pause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (hf != null) hf.destroy();
+        super.onDestroy();
+    }
+
+    private void tap() {
+        if (Speak.speaking()) { Speak.stop(); hf.idle(); return; }
+        hf.command();
+    }
+
+    @Override
+    public void onState(String s, boolean listening) {
+        if (hfState == null) return;
+        hfState.setText(s);
+        hfState.setTextColor(listening ? Theme.WARNING : Theme.MINT);
+    }
+
+    /** A voice command in the field: the ticket's own (a note, a photo, WhatsApp, call back), then everything else. */
+    @Override
+    public void onCommand(String said) {
+        hfState.setText("\u23F3 " + said);
+        VoiceCmd.handle(this, said, (s, n) -> {
+            java.util.regex.Matcher note = java.util.regex.Pattern.compile("^(?:\u05D4\u05E2\u05E8\u05D4|\u05EA\u05E8\u05E9\u05D5\u05DD|\u05E8\u05E9\u05D5\u05DD|\u05EA\u05DB\u05EA\u05D5\u05D1)\\s+(?:\u05DC\u05E7\u05E8\u05D9\u05D0\u05D4\\s+|\u05D1\u05E7\u05E8\u05D9\u05D0\u05D4\\s+)?(.+)$").matcher(s);
+            if (note.find() && last != null) {
+                TicketDb.get(this).addNote(last.id, "\uD83C\uDFA4 " + note.group(1).trim());
+                Speak.say(this, "\u05E0\u05E8\u05E9\u05DD \u05D1\u05E7\u05E8\u05D9\u05D0\u05D4 " + last.id, () -> hf.idle());
+                return true;
+            }
+            if (n.matches(".*\\s(\u05D4\u05E2\u05E8\u05D4|\u05D4\u05E2\u05E8\u05D4 \u05E7\u05D5\u05DC\u05D9\u05EA)\\s.*")) { voiceNote(); return true; }
+            if (n.matches(".*\\s(\u05E6\u05DC\u05DD|\u05EA\u05E6\u05DC\u05DD|\u05EA\u05DE\u05D5\u05E0\u05D4|\u05DE\u05E6\u05DC\u05DE\u05D4)\\s.*")) { photo(); return true; }
+            if (n.matches(".*\\s(\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4|\u05D5\u05D5\u05D8\u05E1\u05D0\u05E4|\u05D5\u05D5\u05E6\u05D0\u05E4)\\s.*") && !n.matches(".*\\s(\u05D4\u05E9\u05D1|\u05EA\u05E9\u05D9\u05D1)\\s.*")) { whatsApp(); return true; }
+            if (n.matches(".*\\s(\u05D4\u05EA\u05E7\u05E9\u05E8 \u05DC\u05DC\u05E7\u05D5\u05D7|\u05D7\u05D9\u05D9\u05D2 \u05DC\u05DC\u05E7\u05D5\u05D7|\u05D7\u05D6\u05D5\u05E8 \u05DC\u05DC\u05E7\u05D5\u05D7|\u05E9\u05D9\u05D7\u05D4 \u05D0\u05D7\u05E8\u05D5\u05E0\u05D4|\u05EA\u05E2\u05E0\u05D4|\u05E2\u05E0\u05D4)\\s.*")) { answerOrCall(); return true; }
+            if (n.matches(".*\\s(\u05E4\u05EA\u05D7 \u05E7\u05E8\u05D9\u05D0\u05D4|\u05E4\u05EA\u05D7 \u05D0\u05EA \u05D4\u05E7\u05E8\u05D9\u05D0\u05D4|\u05D4\u05E7\u05E8\u05D9\u05D0\u05D4 \u05E9\u05DC\u05D9)\\s.*")) { openTicket(); return true; }
+            return false;
+        }, () -> { if (!isFinishing()) { refreshTicket(); hf.idle(); } });
     }
 
     // ------------------------------------------------------------------ the five buttons
@@ -279,6 +328,7 @@ public class WorkModeActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (hf != null) hf.result(req, res, data);
         if (req == REQ_VOICE && res == RESULT_OK && data != null && last != null) {
             java.util.ArrayList<String> r = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
             if (r != null && !r.isEmpty()) {
@@ -295,6 +345,7 @@ public class WorkModeActivity extends Activity {
     public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
         super.onRequestPermissionsResult(req, perms, res);
         if (req == REQ_ANSWER && res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) answerOrCall();
+        if (req == 72 && hf != null) hf.resume();
     }
 
     // ------------------------------------------------------------------ "still in work mode?"

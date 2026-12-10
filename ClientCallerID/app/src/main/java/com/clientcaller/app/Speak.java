@@ -279,7 +279,7 @@ final class Speak {
         p(c).edit().putString("speak_last", line).putString("speak_last_who", who).putLong("speak_last_at", System.currentTimeMillis())
                 .putString("speak_last_t", target == null ? "" : target).apply();
         int m = mode(c);
-        boolean work = p(c).getBoolean(WorkModeActivity.ON, false);
+        boolean work = p(c).getBoolean(WorkModeActivity.ON, false) || Modes.driving(c);
         if (m == ALWAYS || (m == WORK && work)) {
             if (inCall(c)) return;
             if (work) {   // work mode is on the screen: read it and offer to answer by voice

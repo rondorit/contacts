@@ -107,6 +107,25 @@ public class HomeActivity extends DayActivity {
         rows.removeAllViews();
         long now = System.currentTimeMillis(), day = 86_400_000L;
         workShortcut();   // \uD83D\uDEE0\uFE0F work mode: the middle button of the bottom bar, and on the app icon
+        // the four modes: field \u00B7 driving \u00B7 office \u00B7 system (long press \u2013 the car / office / listening settings)
+        LinearLayout md = new LinearLayout(this);
+        md.setBaselineAligned(false);
+        String cur = Modes.current(this);
+        for (final String m : Modes.ALL) {
+            if (!Modes.allowed(this, m)) continue;
+            TextView t = Ui.text(this, Modes.name(m), 14, m.equals(cur) ? Theme.ON_MINT : Theme.TEXT_PRIMARY, true);
+            t.setGravity(android.view.Gravity.CENTER);
+            t.setPadding(0, dp(12), 0, dp(12));
+            t.setBackground(Theme.shape(m.equals(cur) ? Theme.MINT : Theme.SURFACE_RAISED, 14, this));
+            t.setOnClickListener(v -> Modes.open(this, m));
+            t.setOnLongClickListener(v -> { Modes.settings(this, this::buttons); return true; });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+            lp.setMarginEnd(dp(6));
+            md.addView(t, lp);
+        }
+        LinearLayout.LayoutParams mdl = new LinearLayout.LayoutParams(-1, -2);
+        mdl.bottomMargin = dp(6);
+        rows.addView(md, mdl);
         // attendance is not on this screen any more (Ron's request): one of the 4 tiles can open it ("\u23F1\uFE0F \u05E0\u05D5\u05DB\u05D7\u05D5\u05EA")
         if (false && Attend.ready() && Modules.on(this, Modules.ATTEND)) {
             boolean in = Attend.isIn(this);
@@ -472,7 +491,7 @@ public class HomeActivity extends DayActivity {
     private static final String[][] PAGES = {
             {"tickets", "\uD83C\uDFAB \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA"}, {"tasks", "\u2705 \u05DE\u05E9\u05D9\u05DE\u05D5\u05EA"}, {"meet", "\uD83D\uDCC5 \u05D9\u05D5\u05DE\u05DF \u05E4\u05D2\u05D9\u05E9\u05D5\u05EA"}, {"route", "\uD83D\uDDFA\uFE0F \u05DE\u05E1\u05DC\u05D5\u05DC \u05D4\u05D9\u05D5\u05DD"},
             {"dash", "\uD83E\uDDE9 \u05D4\u05DC\u05D5\u05D7 \u05E9\u05DC\u05D9"}, {"hub", "\uD83C\uDFE0 \u05DE\u05E8\u05DB\u05D6"}, {"search", "\uD83D\uDD0E \u05D7\u05D9\u05E4\u05D5\u05E9"}, {"quotes", "\uD83D\uDCB0 \u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8"}, {"rem", "\uD83D\uDD14 \u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA"},
-            {"day", "\uD83D\uDCCB \u05E1\u05D9\u05DB\u05D5\u05DD \u05D9\u05D5\u05DE\u05D9"}, {"attend", "\u23F1\uFE0F \u05E0\u05D5\u05DB\u05D7\u05D5\u05EA"}, {"timer", "\u23F3 \u05D8\u05D9\u05D9\u05DE\u05E8"}, {"plan", "\uD83D\uDCD0 \u05EA\u05D5\u05DB\u05E0\u05D9\u05EA \u05DE\u05E1\u05E7\u05D9\u05E6\u05D4"}, {"speak", "\uD83D\uDD0A \u05D4\u05E7\u05E8\u05D0 \u05EA\u05D2\u05D5\u05D1\u05D4 \u05D0\u05D7\u05E8\u05D5\u05E0\u05D4"}, {"bots", "\uD83C\uDF9B\uFE0F \u05DC\u05D5\u05D7 \u05D1\u05E7\u05E8\u05D4 \u2013 \u05D1\u05D5\u05D8\u05D9\u05DD"}, {"alu", "\uD83D\uDCCF \u05E1\u05E7\u05D9\u05E6\u05D5\u05EA \u05D0\u05DC\u05D5\u05DE\u05D9\u05E0\u05D9\u05D5\u05DD"}, {"team", "\u2601\uFE0F \u05E6\u05D5\u05D5\u05EA \u05D1\u05E2\u05E0\u05DF"}, {"lists", "\uD83D\uDCDD \u05E8\u05E9\u05D9\u05DE\u05D5\u05EA"}};
+            {"day", "\uD83D\uDCCB \u05E1\u05D9\u05DB\u05D5\u05DD \u05D9\u05D5\u05DE\u05D9"}, {"attend", "\u23F1\uFE0F \u05E0\u05D5\u05DB\u05D7\u05D5\u05EA"}, {"timer", "\u23F3 \u05D8\u05D9\u05D9\u05DE\u05E8"}, {"plan", "\uD83D\uDCD0 \u05EA\u05D5\u05DB\u05E0\u05D9\u05EA \u05DE\u05E1\u05E7\u05D9\u05E6\u05D4"}, {"speak", "\uD83D\uDD0A \u05D4\u05E7\u05E8\u05D0 \u05EA\u05D2\u05D5\u05D1\u05D4 \u05D0\u05D7\u05E8\u05D5\u05E0\u05D4"}, {"bots", "\uD83C\uDF9B\uFE0F \u05DC\u05D5\u05D7 \u05D1\u05E7\u05E8\u05D4 \u2013 \u05D1\u05D5\u05D8\u05D9\u05DD"}, {"m_field", "\uD83D\uDEE0\uFE0F \u05DE\u05E1\u05DA \u05E9\u05D8\u05D7"}, {"m_drive", "\uD83D\uDE97 \u05DE\u05E1\u05DA \u05E0\u05D4\u05D9\u05D2\u05D4"}, {"m_office", "\uD83C\uDFE2 \u05DE\u05E1\u05DA \u05DE\u05E0\u05D4\u05DC\u05D4"}, {"m_system", "\u2699\uFE0F \u05E0\u05D9\u05D4\u05D5\u05DC \u05DE\u05E2\u05E8\u05DB\u05EA"}, {"alu", "\uD83D\uDCCF \u05E1\u05E7\u05D9\u05E6\u05D5\u05EA \u05D0\u05DC\u05D5\u05DE\u05D9\u05E0\u05D9\u05D5\u05DD"}, {"team", "\u2601\uFE0F \u05E6\u05D5\u05D5\u05EA \u05D1\u05E2\u05E0\u05DF"}, {"lists", "\uD83D\uDCDD \u05E8\u05E9\u05D9\u05DE\u05D5\u05EA"}};
 
     @Override
     protected void bottom(LinearLayout page) {
@@ -533,6 +552,10 @@ public class HomeActivity extends DayActivity {
             case "day": c = DayActivity.class; break;
             case "timer": timerMenu(); return;
             case "bots": startActivity(new Intent(this, BotHealthActivity.class)); return;
+            case "m_field": Modes.open(this, Modes.FIELD); return;
+            case "m_drive": Modes.open(this, Modes.DRIVE); return;
+            case "m_office": Modes.open(this, Modes.OFFICE); return;
+            case "m_system": Modes.open(this, Modes.SYSTEM); return;
             case "speak": startActivity(VoiceReplyActivity.intent(this)); return;
             case "plan": startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://rondorit.github.io/contacts/plan.html"))); return;
             case "alu": startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://rondorit.github.io/contacts/alu.html"))); return;

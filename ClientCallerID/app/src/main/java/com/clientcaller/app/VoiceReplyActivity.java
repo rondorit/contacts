@@ -597,7 +597,12 @@ public class VoiceReplyActivity extends Activity {
 
     /** Done: back to the field (work mode) screen at once \u2013 the voice keeps talking in the background. */
     private void done() {
-        if (lastViaWhatsApp) { finish(); return; }   // WhatsApp is on top: the service presses send and returns to the field screen
+        if (lastViaWhatsApp) { finish(); return; }
+        if (Modes.driving(this)) {   // back to the driving screen
+            try { startActivity(Modes.intent(this, Modes.DRIVE)); } catch (Exception ignored) { }
+            finish();
+            return;
+        }   // WhatsApp is on top: the service presses send and returns to the field screen
         if (CallLogger.prefs(this).getBoolean(WorkModeActivity.ON, false))
             try { startActivity(new Intent(this, WorkModeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)); } catch (Exception ignored) { }
         finish();

@@ -529,6 +529,11 @@
             </intent-filter>
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/wa_send_service" />
         </service>
+        <!-- The four modes: driving (no touch), office (managers), system (the owner); the field screen is WorkModeActivity. -->
+        <activity android:name=".DriveActivity" android:exported="false" android:launchMode="singleTask" android:excludeFromRecents="false"
+            android:theme="@style/AppTheme.NoActionBar" android:screenOrientation="unspecified" />
+        <activity android:name=".OfficeActivity" android:exported="false" android:theme="@style/AppTheme.NoActionBar" />
+        <activity android:name=".SystemActivity" android:exported="false" android:theme="@style/AppTheme.NoActionBar" />
         <activity android:name=".OfferActivity" android:exported="true" android:label="📅 תזכורת / פגישה"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true" android:launchMode="singleTop">
             <intent-filter>
