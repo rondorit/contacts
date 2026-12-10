@@ -2,7 +2,7 @@ name: Check natural voice (TTS)
 on:
   push:
     branches: [cloud]
-    paths: ['tools/tts-check.js', '.github/workflows/tts-check.yml']
+    paths: ['tools/tts-*', '.github/workflows/tts-check.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -24,7 +24,7 @@ jobs:
           gcloud services list --enabled --project bekis-e82cd 2>&1 | grep -i -E "texttospeech|error" || echo "texttospeech - NOT in the enabled list (or no permission to list)"
       - name: Ask the server for a voice
         run: |
-          cd tools && npm init -y >/dev/null && npm i @google-cloud/firestore@7 --no-audit --no-fund >/dev/null 2>&1 && node tts-check.js
+          cd tools && npm init -y >/dev/null && npm i @google-cloud/firestore@7 --no-audit --no-fund >/dev/null 2>&1 && node tts-check.js && node tts-eval.js
       - uses: actions/upload-artifact@v4
         if: always()
         with:

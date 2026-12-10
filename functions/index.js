@@ -1423,6 +1423,54 @@ async function aiTts(ref, d, org) {
   return ref.update({ status: "done", audio: j.audioContent, doneAt: Date.now() });
 }
 
+// ---------------------------------------------------------------- voice check (developer tool): which engine says Hebrew numbers right
+async function ttsSynth(engine, text, token, project) {
+  if (engine === "chirp") {
+    const r = await fetch("https://texttospeech.googleapis.com/v1/text:synthesize", { method: "POST",
+      headers: { "Authorization": "Bearer " + token, "Content-Type": "application/json", "x-goog-user-project": project },
+      body: JSON.stringify({ input: { text }, voice: { languageCode: "he-IL", name: "he-IL-Chirp3-HD-Kore" }, audioConfig: { audioEncoding: "MP3" } }) });
+    const j = await r.json().catch(() => ({}));
+    return j.audioContent ? { mime: "audio/mpeg", data: j.audioContent } : { err: JSON.stringify(j).slice(0, 200) };
+  }
+  for (const model of ["gemini-2.5-flash-tts", "gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts"]) {
+    const g = await fetch(`https://aiplatform.googleapis.com/v1/projects/${project}/locations/global/publishers/google/models/${model}:generateContent`, {
+      method: "POST", headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+      body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "Read aloud in Hebrew, clearly and naturally: " + text }] }],
+        generationConfig: { responseModalities: ["AUDIO"], speechConfig: { languageCode: "he-IL", voiceConfig: { prebuiltVoiceConfig: { voiceName: "Kore" } } } } }) });
+    const j = await g.json().catch(() => ({}));
+    if (!g.ok) continue;
+    const part = ((((j.candidates || [])[0] || {}).content || {}).parts || []).find((x) => x.inlineData);
+    if (!part) continue;
+    const pcm = Buffer.from(part.inlineData.data, "base64"), h = Buffer.alloc(44);
+    h.write("RIFF", 0); h.writeUInt32LE(36 + pcm.length, 4); h.write("WAVE", 8); h.write("fmt ", 12); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20);
+    h.writeUInt16LE(1, 22); h.writeUInt32LE(24000, 24); h.writeUInt32LE(48000, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write("data", 36); h.writeUInt32LE(pcm.length, 40);
+    return { mime: "audio/wav", data: Buffer.concat([h, pcm]).toString("base64"), model };
+  }
+  return { err: "gemini tts failed" };
+}
+async function ttsEval(ref, d) {
+  const { token, project } = await gcpToken();
+  const pairs = JSON.parse(String(d.items || "[]"));
+  const out = [];
+  for (const [raw, norm] of pairs) {
+    for (const [engine, text, label] of [["chirp", raw, "chirp-raw"], ["chirp", norm, "chirp-words"], ["gemini", raw, "gemini-raw"], ["gemini", norm, "gemini-words"]]) {
+      const a = await ttsSynth(engine, text, token, project);
+      if (a.err) { out.push({ label, text, heard: "ERR " + a.err }); continue; }
+      let heard = "";
+      for (const model of GEMINI_MODELS) {
+        const r = await fetch(`https://aiplatform.googleapis.com/v1/projects/${project}/locations/global/publishers/google/models/${model}:generateContent`, {
+          method: "POST", headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+          body: JSON.stringify({ contents: [{ role: "user", parts: [{ inlineData: { mimeType: a.mime, data: a.data } },
+            { text: "Transcribe this Hebrew speech exactly as it is pronounced, word by word, in Hebrew letters. Write every number as the words that were actually said (never digits). Mark mispronounced or unclear words with [?]. Output only the transcription." }] }] }) });
+        const j = await r.json().catch(() => ({}));
+        if (r.ok) { heard = ((((j.candidates || [])[0] || {}).content || {}).parts || []).map((x) => x.text || "").join("").trim(); break; }
+      }
+      out.push({ label, text, heard, model: a.model || "" });
+    }
+  }
+  return ref.update({ status: "done", evalJson: JSON.stringify(out), doneAt: Date.now() });
+}
+
 exports.aiSupplierSearch = onDocumentCreated({ document: "orgs/{org}/aiReq/{id}", timeoutSeconds: 540, memory: "1GiB" }, (e) => {
   const kind = String((e.data.data() || {}).kind || "search");
   countReq(e.params.org, kind);
@@ -1442,6 +1490,7 @@ async function aiRequest(e) {
   if (d.kind === "eta") return eta(ref, d, org);
   if (d.kind === "route") return routePlan(ref, d, org);
   if (d.kind === "tts") return aiTts(ref, d, org);
+  if (d.kind === "ttseval" && d.by === "tts-check") return ttsEval(ref, d);
   const fail = (error) => ref.update({ status: "error", error, doneAt: Date.now() });
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) return fail("not_configured");
