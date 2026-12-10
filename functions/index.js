@@ -1499,6 +1499,35 @@ async function ttsEval(ref, d) {
   return ref.update({ status: "done", evalJson: JSON.stringify(out), doneAt: Date.now() });
 }
 
+// ---------------------------------------------------------------- bot health check (the app's "🩺 מצב הבוטים")
+// The organisation's WhatsApp Cloud API bots: on/off, the Meta token works, the number, quality, last message in. Managers may switch on/off.
+async function botHealth(ref, d, org) {
+  const m = await db.doc(`orgs/${org}/members/${d.by}`).get();
+  const o = await db.doc(`orgs/${org}`).get();
+  const boss = (m.exists && m.get("role") === "admin") || (o.exists && o.get("owner") === d.by);
+  if (!boss) return ref.update({ status: "error", error: "only managers", doneAt: Date.now() });
+  const qs = await db.collection("waBot").where("org", "==", org).get();
+  if (d.kind === "bottoggle") {
+    const pid = String(d.q || "").replace(/\D/g, "");
+    const doc = qs.docs.find((x) => x.id === pid);
+    if (!doc) return ref.update({ status: "error", error: "no bot", doneAt: Date.now() });
+    await doc.ref.set({ on: d.type === "on", at: Date.now() }, { merge: true });
+  }
+  const out = [];
+  for (const doc of (d.kind === "bottoggle" ? await db.collection("waBot").where("org", "==", org).get() : qs).docs) {
+    const c = doc.data();
+    const row = { pid: doc.id, name: c.name || "", on: c.on !== false, lastIn: c.lastIn || 0, phone: "", quality: "", tokenOk: false, err: "" };
+    try {
+      const r = await fetch(`${WA_API}/${doc.id}?fields=display_phone_number,verified_name,quality_rating`, { headers: { Authorization: `Bearer ${c.token}` } });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok) { row.tokenOk = true; row.phone = j.display_phone_number || ""; row.quality = j.quality_rating || ""; row.name = row.name || j.verified_name || ""; }
+      else row.err = String((j.error || {}).message || r.status).slice(0, 160);
+    } catch (x) { row.err = String(x.message).slice(0, 160); }
+    out.push(row);
+  }
+  return ref.update({ status: "done", healthJson: JSON.stringify(out), doneAt: Date.now() });
+}
+
 exports.aiSupplierSearch = onDocumentCreated({ document: "orgs/{org}/aiReq/{id}", timeoutSeconds: 540, memory: "1GiB" }, (e) => {
   const kind = String((e.data.data() || {}).kind || "search");
   countReq(e.params.org, kind);
@@ -1518,6 +1547,7 @@ async function aiRequest(e) {
   if (d.kind === "eta") return eta(ref, d, org);
   if (d.kind === "route") return routePlan(ref, d, org);
   if (d.kind === "tts") return aiTts(ref, d, org);
+  if (d.kind === "bothealth" || d.kind === "bottoggle") return botHealth(ref, d, org);
   if (d.kind === "ttseval" && d.by === "tts-check") return ttsEval(ref, d);
   const fail = (error) => ref.update({ status: "error", error, doneAt: Date.now() });
   const key = process.env.ANTHROPIC_API_KEY;
@@ -2059,6 +2089,7 @@ exports.waWebhook = onRequest({ timeoutSeconds: 120, maxInstances: 5 }, async (r
       const pid = v.metadata && v.metadata.phone_number_id;
       if (!pid || !v.messages) continue;
       const cs = await db.doc(`waBot/${pid}`).get();
+      if (cs.exists) db.doc(`waBot/${pid}`).set({ lastIn: Date.now() }, { merge: true }).catch(() => {});   // for the health check
       if (!cs.exists || cs.get("on") === false) continue;
       const cfg = cs.data();
       if (cfg.appSecret) {   // the message really comes from Meta

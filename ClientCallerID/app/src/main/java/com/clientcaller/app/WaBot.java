@@ -350,6 +350,10 @@ final class WaBot {
             android.widget.Toast.makeText(a, T.t("\uD83D\uDD04 \u05D0\u05D5\u05E4\u05E1 \u2013 \u05D4\u05D1\u05D5\u05D8 \u05D9\u05E2\u05E0\u05D4 \u05DC\u05DB\u05DC \u05E9\u05D5\u05DC\u05D7 \u05DB\u05D0\u05D9\u05DC\u05D5 \u05D6\u05D5 \u05D4\u05E4\u05E2\u05DD \u05D4\u05E8\u05D0\u05E9\u05D5\u05E0\u05D4"), android.widget.Toast.LENGTH_LONG).show();
         });
         box.addView(reset);
+        TextView hc = Ui.text(a, "\uD83E\uDE7A " + T.t("\u05DE\u05E6\u05D1 \u05DB\u05DC \u05D4\u05D1\u05D5\u05D8\u05D9\u05DD \u2013 \u05D1\u05D3\u05D9\u05E7\u05D4 \u05DE\u05E8\u05D5\u05DB\u05D6\u05EA"), 14, Theme.MINT, true);
+        hc.setPadding(0, 0, 0, Ui.dp(a, 8));
+        hc.setOnClickListener(v -> a.startActivity(new Intent(a, BotHealthActivity.class)));
+        box.addView(hc);
         android.widget.ScrollView sv = new android.widget.ScrollView(a);
         sv.addView(box);
         new AlertDialog.Builder(a).setTitle("\uD83E\uDD16 " + T.t("\u05D1\u05D5\u05D8 \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4")).setView(sv)

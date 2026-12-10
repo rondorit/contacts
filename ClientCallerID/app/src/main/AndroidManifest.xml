@@ -516,6 +516,7 @@
         <receiver android:name=".Attend$Receiver" android:exported="false" />
         <receiver android:name=".Speak$Receiver" android:exported="false" />
         <receiver android:name=".ChatCommit$Receiver" android:exported="false" />
+        <activity android:name=".BotHealthActivity" android:exported="false" />
         <service android:name=".WaSendService" android:exported="true" android:label="@string/wa_send_label"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
