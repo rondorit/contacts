@@ -277,6 +277,7 @@ final class Ask {
         String target = hit.optString("t");
         String who = hit.optString("n").isEmpty() ? name : hit.optString("n");
         log(c, target, "\uD83D\uDCAC " + who + T.t(" \u05E2\u05E0\u05D4: ") + text + media(text));
+        ClientDetails.onReply(c, target, text);   // ID / address / \u2026 asked for: into the client card
         lastChat(c, target, who);
         notifyAnswer(c, target, who, text);
         return T.t("\u05EA\u05E9\u05D5\u05D1\u05D4 \u05DC\u05E9\u05D0\u05DC\u05D4 \u05DE") + who + " \u2192 " + (target.startsWith("t:") ? T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 #") + target.substring(2) : T.t("\u05DE\u05E9\u05D9\u05DE\u05D4"));

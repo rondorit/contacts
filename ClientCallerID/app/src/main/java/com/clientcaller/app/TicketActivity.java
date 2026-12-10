@@ -2368,7 +2368,8 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
     // ------------------------------------------------------------------ asking the client to complete details
 
     private static final String[] DETAIL_FIELDS = {
-            "\u05E9\u05DD \u05DE\u05DC\u05D0 \u05E9\u05DC \u05D4\u05E4\u05D5\u05E0\u05D4", "\u05D8\u05DC\u05E4\u05D5\u05DF \u05E0\u05D5\u05E1\u05E3 \u05DC\u05D7\u05D6\u05E8\u05D4", "\u05DB\u05EA\u05D5\u05D1\u05EA \u05DE\u05D9\u05D9\u05DC", "\u05DE\u05D9\u05E7\u05D5\u05DD \u05DE\u05D3\u05D5\u05D9\u05E7 (\u05DE\u05D1\u05E0\u05D4 / \u05E7\u05D5\u05DE\u05D4 / \u05D7\u05D3\u05E8)",
+            "\u05E9\u05DD \u05DE\u05DC\u05D0 \u05E9\u05DC \u05D4\u05E4\u05D5\u05E0\u05D4", "\u05D8\u05DC\u05E4\u05D5\u05DF \u05E0\u05D5\u05E1\u05E3 \u05DC\u05D7\u05D6\u05E8\u05D4", "\u05DB\u05EA\u05D5\u05D1\u05EA \u05DE\u05D9\u05D9\u05DC", "\u05DE\u05D9\u05E7\u05D5\u05DD \u05E0\u05D5\u05DB\u05D7\u05D9 \u05DC\u05E4\u05D2\u05D9\u05E9\u05D4 / \u05DC\u05D4\u05D2\u05E2\u05D4 (\u05E9\u05D9\u05EA\u05D5\u05E3 \u05DE\u05D9\u05E7\u05D5\u05DD \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4)",
+            "\u05DE\u05D9\u05E7\u05D5\u05DD \u05DE\u05D3\u05D5\u05D9\u05E7 (\u05DE\u05D1\u05E0\u05D4 / \u05E7\u05D5\u05DE\u05D4 / \u05D7\u05D3\u05E8)",
             "\u05EA\u05D9\u05D0\u05D5\u05E8 \u05DE\u05E4\u05D5\u05E8\u05D8 \u05E9\u05DC \u05D4\u05EA\u05E7\u05DC\u05D4", "\u05DE\u05EA\u05D9 \u05D4\u05EA\u05D7\u05D9\u05DC\u05D4 \u05D4\u05EA\u05E7\u05DC\u05D4 \u05D5\u05DE\u05D4 \u05E7\u05E8\u05D4 \u05DC\u05E4\u05E0\u05D9", "\u05D4\u05D5\u05D3\u05E2\u05EA \u05D4\u05E9\u05D2\u05D9\u05D0\u05D4 \u05D4\u05DE\u05D3\u05D5\u05D9\u05E7\u05EA / \u05E6\u05D9\u05DC\u05D5\u05DD \u05DE\u05E1\u05DA",
             "\u05EA\u05DE\u05D5\u05E0\u05D4 \u05E9\u05DC \u05D4\u05E6\u05D9\u05D5\u05D3 \u05D0\u05D5 \u05E9\u05DC \u05D4\u05EA\u05E7\u05DC\u05D4", "\u05D9\u05E6\u05E8\u05DF \u05D5\u05D3\u05D2\u05DD \u05D4\u05E6\u05D9\u05D5\u05D3", "\u05DE\u05E1\u05E4\u05E8 \u05E1\u05D9\u05D3\u05D5\u05E8\u05D9 / \u05DE\u05D3\u05D1\u05E7\u05EA \u05D4\u05E6\u05D9\u05D5\u05D3", "\u05E9\u05DD \u05D4\u05DE\u05D7\u05E9\u05D1 / \u05E9\u05DD \u05D4\u05DE\u05E9\u05EA\u05DE\u05E9",
             "\u05DE\u05E1\u05E4\u05E8 \u05DC\u05E7\u05D5\u05D7 / \u05DE\u05E0\u05D5\u05D9 \u05D0\u05E6\u05DC \u05D4\u05E1\u05E4\u05E7", "\u05DE\u05D5\u05E2\u05D3 \u05E0\u05D5\u05D7 \u05DC\u05D4\u05D2\u05E2\u05D4 \u05D0\u05D5 \u05DC\u05D7\u05D9\u05D1\u05D5\u05E8 \u05DE\u05E8\u05D7\u05D5\u05E7", "\u05D0\u05D9\u05E9\u05D5\u05E8 \u05D5\u05E7\u05D5\u05D3 \u05DC\u05D7\u05D9\u05D1\u05D5\u05E8 \u05DE\u05E8\u05D7\u05D5\u05E7 (AnyDesk / TeamViewer)",
@@ -2401,7 +2402,7 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
         boolean hasId = false, hasAddr = false;
         for (int c = 0; c < cs.headers.size(); c++) {
             String h = cs.headers.get(c).trim();
-            if (h.isEmpty() || h.equalsIgnoreCase("sp") || h.matches(".*\\d+$") && h.startsWith(T.t("\u05E2\u05DE\u05D5\u05D3\u05D4")) || all.contains(h)) continue;
+            if (h.isEmpty() || h.equalsIgnoreCase("sp") || h.equals(Data.ID_COL) || Data.hiddenColumns(this).contains(h) || h.matches(".*\\d+$") && h.startsWith(T.t("\u05E2\u05DE\u05D5\u05D3\u05D4")) || all.contains(h)) continue;
             String v = row < 0 || c >= cs.rows.get(row).size() ? "" : cs.rows.get(row).get(c).trim();
             String lh = h.toLowerCase(java.util.Locale.ROOT);
             if (lh.contains("\u05D6\u05D4\u05D5\u05EA") || lh.contains("\u05EA.\u05D6") || lh.contains("\u05EA\"\u05D6") || lh.equals("\u05EA\u05D6") || lh.equals("id")) hasId = true;
@@ -2411,7 +2412,7 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
         for (String h : empty) { all.add(h); label.add("\uD83D\uDDC2\uFE0F " + h + " \u00B7 \u26A0\uFE0F " + T.t("\u05D7\u05E1\u05E8")); }
         for (String h : full) { all.add(h); label.add("\uD83D\uDDC2\uFE0F " + h + " \u00B7 " + T.t("\u05DC\u05D0\u05D9\u05DE\u05D5\u05EA")); }
         if (!hasId) { all.add(T.t("\u05DE\u05E1\u05E4\u05E8 \u05EA\u05E2\u05D5\u05D3\u05EA \u05D6\u05D4\u05D5\u05EA")); label.add("\uD83D\uDDC2\uFE0F " + T.t("\u05DE\u05E1\u05E4\u05E8 \u05EA\u05E2\u05D5\u05D3\u05EA \u05D6\u05D4\u05D5\u05EA")); }
-        if (!hasAddr) { all.add(T.t("\u05DB\u05EA\u05D5\u05D1\u05EA \u05DE\u05DC\u05D0\u05D4")); label.add("\uD83D\uDDC2\uFE0F " + T.t("\u05DB\u05EA\u05D5\u05D1\u05EA \u05DE\u05DC\u05D0\u05D4")); }
+        if (!hasAddr) { all.add(T.t("\u05DB\u05EA\u05D5\u05D1\u05EA \u05DE\u05D2\u05D5\u05E8\u05D9\u05DD \u05E7\u05D1\u05D5\u05E2\u05D4")); label.add("\uD83D\uDDC2\uFE0F " + T.t("\u05DB\u05EA\u05D5\u05D1\u05EA \u05DE\u05D2\u05D5\u05E8\u05D9\u05DD \u05E7\u05D1\u05D5\u05E2\u05D4")); }
         for (String x : DETAIL_FIELDS) if (!all.contains(T.t(x))) { all.add(T.t(x)); label.add(T.t(x)); }
         for (String x : free) if (!all.contains(x)) { all.add(x); label.add("\u270F\uFE0F " + x); }
         final boolean[] on = new boolean[all.size()];
@@ -2444,7 +2445,11 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
         sb.append(T.t("\u05D1\u05D4\u05DE\u05E9\u05DA \u05DC\u05E4\u05E0\u05D9\u05D9\u05EA\u05DA")).append(" (").append(T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 #")).append(t.id)
                 .append(t.title.isEmpty() ? "" : " \u2013 " + t.title).append("), ")
                 .append(T.t("\u05DB\u05D3\u05D9 \u05E9\u05E0\u05D5\u05DB\u05DC \u05DC\u05D4\u05DE\u05E9\u05D9\u05DA \u05D1\u05D8\u05D9\u05E4\u05D5\u05DC \u05E0\u05D1\u05E7\u05E9 \u05DC\u05D4\u05E9\u05DC\u05D9\u05DD \u05D0\u05EA \u05D4\u05E4\u05E8\u05D8\u05D9\u05DD \u05D4\u05D1\u05D0\u05D9\u05DD:")).append("\n");
-        for (int i = 0; i < items.size(); i++) sb.append(i + 1).append(". ").append(items.get(i)).append("\n");
+        for (int i = 0; i < items.size(); i++) {
+            String it = items.get(i), l = it.toLowerCase(java.util.Locale.ROOT);
+            boolean home = (l.contains("\u05DB\u05EA\u05D5\u05D1\u05EA") || l.contains("address")) && !l.contains("\u05DE\u05D9\u05D9\u05DC") && !l.contains("mail") && !l.contains("\u05DE\u05D2\u05D5\u05E8\u05D9\u05DD");
+            sb.append(i + 1).append(". ").append(it).append(home ? " (" + T.t("\u05DB\u05EA\u05D5\u05D1\u05EA \u05DE\u05D2\u05D5\u05E8\u05D9\u05DD \u05E7\u05D1\u05D5\u05E2\u05D4") + ")" : "").append("\n");
+        }
         sb.append("\n").append(T.t("\u05D0\u05E4\u05E9\u05E8 \u05DC\u05D4\u05E9\u05D9\u05D1 \u05DC\u05D4\u05D5\u05D3\u05E2\u05D4 \u05D4\u05D6\u05D5 (\u05D2\u05DD \u05E2\u05DD \u05EA\u05DE\u05D5\u05E0\u05D4). \u05EA\u05D5\u05D3\u05D4!"));
         final EditText ed = new EditText(this);
         ed.setText(sb.toString());
@@ -2468,6 +2473,7 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
         if (msg.isEmpty()) return;
         Greet.sent(this, phone, t.clientName, msg);
         Greet.sent(this, mail, t.clientName, msg);
+        ClientDetails.asked(this, t.id, phone, t.clientName, items);
         db.addNote(t.id, "\uD83D\uDCDD " + T.t("\u05E0\u05E9\u05DC\u05D7\u05D4 \u05DC\u05DC\u05E7\u05D5\u05D7 \u05D1\u05E7\u05E9\u05D4 \u05DC\u05D4\u05E9\u05DC\u05DE\u05EA \u05E4\u05E8\u05D8\u05D9\u05DD") + (wa ? T.t(" (\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4)") : T.t(" (\u05DE\u05D9\u05D9\u05DC)")) + ": "
                 + android.text.TextUtils.join(" \u00B7 ", items));
         if (!"Closed".equals(t.status) && !"Waiting for client".equals(t.status)) {
