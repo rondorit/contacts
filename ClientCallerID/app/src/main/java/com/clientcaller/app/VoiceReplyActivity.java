@@ -23,7 +23,57 @@ import java.util.ArrayList;
  * like a watch / Android Auto reply; otherwise WhatsApp opens with the text ready).
  */
 public class VoiceReplyActivity extends Activity {
-    private static final int ASK_REPLY = 1, DICTATE = 2, ASK_SEND = 3, ASK_COMMIT = 4, ASK_INVITE = 5;
+    private static final int ASK_REPLY = 1, DICTATE = 2, ASK_SEND = 3, ASK_COMMIT = 4, ASK_INVITE = 5, ASK_REPEAT = 6;
+
+    // ------------------------------------------------------------------ quick answers: one word and it is sent ("10 \u05D3\u05E7\u05D5\u05EA")
+
+    static final String QUICK_DEFAULT =
+            "10 \u05D3\u05E7\u05D5\u05EA|\u05E2\u05E9\u05E8 \u05D3\u05E7\u05D5\u05EA|\u05E8\u05D1\u05E2 \u05E9\u05E2\u05D4 = \u05D0\u05D7\u05D6\u05D5\u05E8 \u05D0\u05DC\u05D9\u05DA \u05EA\u05D5\u05DA 10 \u05D3\u05E7\u05D5\u05EA \u05E2\u05D3 \u05E8\u05D1\u05E2 \u05E9\u05E2\u05D4. \u05D1\u05DE\u05D9\u05D3\u05D4 \u05D5\u05D4\u05E0\u05D5\u05E9\u05D0 \u05D3\u05D7\u05D5\u05E3, \u05E0\u05D0 \u05DC\u05D4\u05EA\u05E7\u05E9\u05E8 \u05E9\u05D5\u05D1.\n"
+            + "\u05D7\u05E6\u05D9 \u05E9\u05E2\u05D4 = \u05D0\u05D7\u05D6\u05D5\u05E8 \u05D0\u05DC\u05D9\u05DA \u05EA\u05D5\u05DA \u05D7\u05E6\u05D9 \u05E9\u05E2\u05D4. \u05D1\u05DE\u05D9\u05D3\u05D4 \u05D5\u05D4\u05E0\u05D5\u05E9\u05D0 \u05D3\u05D7\u05D5\u05E3, \u05E0\u05D0 \u05DC\u05D4\u05EA\u05E7\u05E9\u05E8 \u05E9\u05D5\u05D1.\n"
+            + "\u05E9\u05E2\u05D4|\u05EA\u05D5\u05DA \u05E9\u05E2\u05D4 = \u05D0\u05D7\u05D6\u05D5\u05E8 \u05D0\u05DC\u05D9\u05DA \u05EA\u05D5\u05DA \u05E9\u05E2\u05D4. \u05D1\u05DE\u05D9\u05D3\u05D4 \u05D5\u05D4\u05E0\u05D5\u05E9\u05D0 \u05D3\u05D7\u05D5\u05E3, \u05E0\u05D0 \u05DC\u05D4\u05EA\u05E7\u05E9\u05E8 \u05E9\u05D5\u05D1.\n"
+            + "\u05D1\u05D3\u05E8\u05DA|\u05D0\u05E0\u05D9 \u05D1\u05D3\u05E8\u05DA = \u05D0\u05E0\u05D9 \u05D1\u05D3\u05E8\u05DA \u05D0\u05DC\u05D9\u05DA, \u05D0\u05E2\u05D3\u05DB\u05DF \u05DB\u05E9\u05D0\u05E0\u05D9 \u05DE\u05D2\u05D9\u05E2.\n"
+            + "\u05D1\u05E4\u05D2\u05D9\u05E9\u05D4|\u05D0\u05E0\u05D9 \u05D1\u05E4\u05D2\u05D9\u05E9\u05D4 = \u05D0\u05E0\u05D9 \u05DB\u05E8\u05D2\u05E2 \u05D1\u05E4\u05D2\u05D9\u05E9\u05D4, \u05D0\u05D7\u05D6\u05D5\u05E8 \u05D0\u05DC\u05D9\u05DA \u05D1\u05D4\u05E7\u05D3\u05DD.\n"
+            + "\u05DE\u05D7\u05E8|\u05DE\u05D7\u05E8 \u05D1\u05D1\u05D5\u05E7\u05E8 = \u05D0\u05D7\u05D6\u05D5\u05E8 \u05D0\u05DC\u05D9\u05DA \u05DE\u05D7\u05E8 \u05D1\u05D1\u05D5\u05E7\u05E8.\n"
+            + "\u05E7\u05D9\u05D1\u05DC\u05EA\u05D9|\u05DE\u05D8\u05E4\u05DC = \u05E7\u05D9\u05D1\u05DC\u05EA\u05D9, \u05EA\u05D5\u05D3\u05D4. \u05DE\u05D8\u05E4\u05DC \u05D1\u05D6\u05D4.\n"
+            + "\u05D8\u05D5\u05E4\u05DC|\u05E1\u05D2\u05D5\u05E8 = \u05D4\u05E0\u05D5\u05E9\u05D0 \u05D8\u05D5\u05E4\u05DC. \u05EA\u05D5\u05D3\u05D4!";
+
+    static String quickText(android.content.Context c) { return CallLogger.prefs(c).getString("quick_replies", QUICK_DEFAULT); }
+
+    /** [triggers, text] for each line "a|b = text". */
+    static java.util.List<String[]> quick(android.content.Context c) {
+        java.util.List<String[]> out = new java.util.ArrayList<>();
+        for (String l : quickText(c).split("\n")) {
+            int i = l.indexOf('=');
+            if (i <= 0) continue;
+            out.add(new String[]{l.substring(0, i).trim(), l.substring(i + 1).trim()});
+        }
+        return out;
+    }
+
+    /** The quick answer whose word I said (the whole short sentence), or null. */
+    static String[] quickFor(android.content.Context c, String said) {
+        String s = said.trim().replaceAll("[.!?,]", "");
+        if (s.isEmpty() || s.split("\\s+").length > 5) return null;
+        String[] best = null;
+        int len = 0;
+        for (String[] q : quick(c))
+            for (String w : q[0].split("\\|")) {
+                String t = w.trim();
+                if (!t.isEmpty() && (s.equals(t) || s.endsWith(" " + t) || s.startsWith(t + " ") || s.contains(" " + t + " ")) && t.length() > len) { best = q; len = t.length(); }
+            }
+        return best;
+    }
+
+    /** Minutes in a quick answer ("10 \u05D3\u05E7\u05D5\u05EA", "\u05E8\u05D1\u05E2 \u05E9\u05E2\u05D4", "\u05D7\u05E6\u05D9 \u05E9\u05E2\u05D4", "\u05E9\u05E2\u05D4") \u2013 a reminder to call back then. */
+    static int quickMinutes(String trig) {
+        if (trig.contains("\u05E8\u05D1\u05E2")) return 15;
+        if (trig.contains("\u05D7\u05E6\u05D9")) return 30;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+)\\s*\u05D3\u05E7").matcher(trig);
+        if (m.find()) return Integer.parseInt(m.group(1));
+        if (trig.contains("\u05E2\u05E9\u05E8 \u05D3\u05E7\u05D5\u05EA")) return 10;
+        if (trig.matches(".*(^|\\s|\u05EA\u05D5\u05DA )\u05E9\u05E2\u05D4.*")) return 60;
+        return 0;
+    }
     private String meetingId;   // a meeting made here \u2013 its invitation can go to the client
     private String pendingAs;   // chosen while still talking: made (with the invitation) when the message goes
     private boolean sent;
@@ -87,7 +137,7 @@ public class VoiceReplyActivity extends Activity {
         }
         build();
         if (reply.isEmpty()) { say("\u05D0\u05D9\u05DF \u05EA\u05D2\u05D5\u05D1\u05D5\u05EA \u05D7\u05D3\u05E9\u05D5\u05EA \u05DE\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA", this::finish); return; }
-        say(reply + ". \u05DC\u05D4\u05E9\u05D9\u05D1?", () -> listen(ASK_REPLY, "\u05D0\u05DE\u05D5\u05E8 \"\u05D4\u05E9\u05D1\" \u05D0\u05D5 \"\u05DC\u05D0\""));
+        say(reply + ". \u05DC\u05D4\u05E9\u05D9\u05D1?", () -> listen(ASK_REPLY, "\u05D0\u05DE\u05D5\u05E8 \"\u05D4\u05E9\u05D1\", \"\u05DC\u05D0\" \u05D0\u05D5 \u05D4\u05D5\u05D3\u05E2\u05D4 \u05DE\u05D4\u05D9\u05E8\u05D4 (\"10 \u05D3\u05E7\u05D5\u05EA\", \"\u05D1\u05D3\u05E8\u05DA\"\u2026)"));
     }
 
     private void build() {
@@ -125,6 +175,10 @@ public class VoiceReplyActivity extends Activity {
             }).show();
         });
         box.addView(row);
+        TextView qk = btn("\u26A1 \u05D4\u05D5\u05D3\u05E2\u05D5\u05EA \u05DE\u05D4\u05D9\u05E8\u05D5\u05EA", v -> quickMenu());
+        LinearLayout.LayoutParams ql = new LinearLayout.LayoutParams(-1, Ui.dp(this, 52));
+        ql.topMargin = Ui.dp(this, 8);
+        box.addView(qk, ql);
         box.addView(waitT);
         // a reminder / meeting in my answer: offered right here, at once
         commitBox = new LinearLayout(this);
@@ -321,6 +375,10 @@ public class VoiceReplyActivity extends Activity {
     /** What I said (from the app's own listening or Google's window). */
     private void heard(int req, String said) {
         String s = said.toLowerCase(java.util.Locale.ROOT);
+        if (req == ASK_REPLY || req == DICTATE) {
+            String[] q = quickFor(this, said);
+            if (q != null && (req == ASK_REPLY || said.trim().split("\\s+").length <= 3)) { sendQuick(q); return; }
+        }
         if (req == ASK_REPLY) {
             if (has(s, "\u05D4\u05E9\u05D1", "\u05EA\u05E9\u05D9\u05D1", "\u05DC\u05D4\u05E9\u05D9\u05D1", "\u05EA\u05E2\u05E0\u05D4", "\u05E2\u05E0\u05D4", "\u05DB\u05DF", "\u05EA\u05D2\u05D9\u05D1")) { dictate(); return; }
             if (s.isEmpty() && ++misses < 2) { say("\u05DC\u05D0 \u05E9\u05DE\u05E2\u05EA\u05D9. \u05DC\u05D4\u05E9\u05D9\u05D1?", () -> listen(ASK_REPLY, "\u05D0\u05DE\u05D5\u05E8 \"\u05D4\u05E9\u05D1\" \u05D0\u05D5 \"\u05DC\u05D0\"")); return; }
@@ -338,14 +396,19 @@ public class VoiceReplyActivity extends Activity {
             commit = ChatCommit.local(said, who, phone, target);   // instant \u2013 shown already now
             showCommit();
             misses = 0;
-            if (saidSend && sendAtOnce(this)) { send(); return; }   // "\u2026 \u05E9\u05DC\u05D7" and "send at once" chosen
-            confirm();
+            if (sendAtOnce(this)) { send(); return; }   // "send at once" chosen
+            say("\u05DC\u05D7\u05D6\u05D5\u05E8 \u05E2\u05DC \u05D4\u05D4\u05D5\u05D3\u05E2\u05D4?", () -> listen(ASK_REPEAT, "\u05D0\u05DE\u05D5\u05E8 \"\u05DB\u05DF\" (\u05D0\u05E7\u05E8\u05D9\u05D0) \u05D0\u05D5 \"\u05DC\u05D0\" (\u05E0\u05E9\u05DC\u05D7)"));
         } else if (req == ASK_COMMIT) {
             if (has(s, "\u05D9\u05D5\u05DE\u05DF", "\u05DC\u05D5\u05D6", "\u05DC\u05D5\"\u05D6", "\u05DC\u05D5\u05D7")) { makeCommit("meetcal"); return; }
             if (has(s, "\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA", "\u05EA\u05D6\u05DB\u05D9\u05E8")) { makeCommit("remind"); return; }
             if (has(s, "\u05E4\u05D2\u05D9\u05E9\u05D4", "\u05DB\u05DF", "\u05E6\u05D5\u05E8", "\u05EA\u05E7\u05D1\u05E2", "\u05E7\u05D1\u05E2")) { makeCommit(commit != null && "meeting".equals(commit.optString("type")) ? "meetcal" : "remind"); return; }
-            if (has(s, "\u05DC\u05D0", "\u05D1\u05D8\u05DC", "\u05E2\u05D6\u05D5\u05D1")) { commit = null; finish(); return; }
+            if (has(s, "\u05DC\u05D0", "\u05D1\u05D8\u05DC", "\u05E2\u05D6\u05D5\u05D1")) { commit = null; done(); return; }
             state.setText("\u23F8 \u05D1\u05D7\u05E8 \u05D1\u05DB\u05E4\u05EA\u05D5\u05E8\u05D9\u05DD");
+        } else if (req == ASK_REPEAT) {
+            if (has(s, "\u05DB\u05DF", "\u05EA\u05D7\u05D6\u05D5\u05E8", "\u05EA\u05E7\u05E8\u05D9\u05D0", "\u05D4\u05E7\u05E8\u05D0", "\u05D7\u05D6\u05D5\u05E8")) { confirm(); return; }
+            if (has(s, "\u05EA\u05E7\u05DF", "\u05DE\u05D7\u05D3\u05E9")) { dictate(); return; }
+            if (has(s, "\u05D1\u05D8\u05DC", "\u05D1\u05D9\u05D8\u05D5\u05DC")) { Speak.say(this, "\u05D1\u05D5\u05D8\u05DC."); done(); return; }
+            send();   // "\u05DC\u05D0" / "\u05E9\u05DC\u05D7" / quiet \u2013 what I asked is sent
         } else if (req == ASK_INVITE) {
             if (has(s, "\u05E9\u05DC\u05D7", "\u05DB\u05DF", "\u05EA\u05E9\u05DC\u05D7", "\u05D0\u05E9\u05E8")) { sendInvite(); return; }
             say("\u05D1\u05E1\u05D3\u05E8, \u05D1\u05DC\u05D9 \u05D6\u05D9\u05DE\u05D5\u05DF.", this::finish);
@@ -373,6 +436,7 @@ public class VoiceReplyActivity extends Activity {
 
     /** Sends a text to this chat: straight from the WhatsApp notification, else WhatsApp opens with it. True when sent directly. */
     private boolean deliver(String text) {
+        if (true) return deliverTo(this, phone, text);
         boolean direct = false;
         String k = phone.isEmpty() ? "" : ClientStore.key(phone);
         if (waReply != null && System.currentTimeMillis() - waReplyAt < 6 * 3600_000L && (k.isEmpty() || waReplyKey.isEmpty() || k.equals(waReplyKey))) {
@@ -408,7 +472,7 @@ public class VoiceReplyActivity extends Activity {
         if (!direct && !phone.isEmpty()) {
             try { startActivity(WaApp.view(Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(phone) + "?text=" + Uri.encode(text)))); } catch (Exception ignored) { }
         }
-        if (!direct && phone.isEmpty()) { say("\u05D0\u05D9\u05DF \u05DE\u05E1\u05E4\u05E8 \u05DC\u05D4\u05E9\u05D9\u05D1 \u05D0\u05DC\u05D9\u05D5", this::finish); return; }
+        if (!direct && phone.isEmpty()) { say("\u05D0\u05D9\u05DF \u05DE\u05E1\u05E4\u05E8 \u05DC\u05D4\u05E9\u05D9\u05D1 \u05D0\u05DC\u05D9\u05D5", this::done); return; }
         Greet.sent(this, phone, who, text);
         if (commit != null) ChatCommit.markSeen(this, text);   // offered here \u2013 no notification
         else ChatCommit.check(this, text, who, phone, target, true);
@@ -422,17 +486,10 @@ public class VoiceReplyActivity extends Activity {
             commit = null;
             commitBox.setVisibility(android.view.View.GONE);
             String what = made == null ? "" : "remind".equals(pendingAs) ? " \u05D4\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05E0\u05D5\u05E6\u05E8\u05D4." : " \u05D4\u05E4\u05D2\u05D9\u05E9\u05D4 \u05E0\u05E7\u05D1\u05E2\u05D4" + ("meetcal".equals(pendingAs) ? " \u05D5\u05E0\u05DB\u05E0\u05E1\u05D4 \u05DC\u05D9\u05D5\u05DE\u05DF" : "") + ".";
-            if (made != null && made.startsWith("m") && !phone.isEmpty()) {
-                meetingId = made;
-                org.json.JSONObject m = ChatCommit.meeting(this, made);
-                if (m != null) {
-                    final String inv = ChatCommit.invite(this, m);
-                    h.postDelayed(() -> { deliver(inv); ChatCommit.invited(this, made, who, phone); ChatCommit.markSeen(this, inv); }, direct ? 1500 : 0);
-                    what += " \u05D4\u05D6\u05D9\u05DE\u05D5\u05DF \u05E0\u05E9\u05DC\u05D7 \u05DC" + who + ".";
-                }
-            }
-            state.setText("\u2705" + what);
-            say((direct ? "\u05E0\u05E9\u05DC\u05D7." : "") + what, this::finish);
+            if (made != null && made.startsWith("m") && !phone.isEmpty()) inviteLater(made);
+            if (made != null && made.startsWith("m") && !phone.isEmpty()) what += " \u05D4\u05D6\u05D9\u05DE\u05D5\u05DF \u05E0\u05E9\u05DC\u05D7 \u05DC" + who + ".";
+            Speak.say(this, (direct ? "\u05E0\u05E9\u05DC\u05D7." : "") + what);
+            done();
             return;
         }
         if (commit != null) {   // the message is out: now the reminder / meeting, by voice or a tap
@@ -442,8 +499,22 @@ public class VoiceReplyActivity extends Activity {
             if (!direct) Speak.say(this, "\u05E4\u05EA\u05D7\u05EA\u05D9 \u05D0\u05EA \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05E2\u05DD \u05D4\u05D4\u05D5\u05D3\u05E2\u05D4.");
             return;
         }
-        if (direct) say("\u05E0\u05E9\u05DC\u05D7.", this::finish);
-        else { Speak.say(this, "\u05E4\u05EA\u05D7\u05EA\u05D9 \u05D0\u05EA \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05E2\u05DD \u05D4\u05D4\u05D5\u05D3\u05E2\u05D4. \u05DC\u05D7\u05E5 \u05E9\u05DC\u05D7."); finish(); }
+        Speak.say(this, direct ? "\u05E0\u05E9\u05DC\u05D7." : "\u05E4\u05EA\u05D7\u05EA\u05D9 \u05D0\u05EA \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05E2\u05DD \u05D4\u05D4\u05D5\u05D3\u05E2\u05D4. \u05DC\u05D7\u05E5 \u05E9\u05DC\u05D7.");
+        done();
+    }
+
+    /** The meeting invitation goes right after the message (from the app, even when this screen is gone). */
+    private void inviteLater(final String meetingId) {
+        final android.content.Context app = getApplicationContext();
+        final String ph = phone, wh = who;
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            org.json.JSONObject m = ChatCommit.meeting(app, meetingId);
+            if (m == null) return;
+            String inv = ChatCommit.invite(app, m);
+            deliverTo(app, ph, inv);
+            ChatCommit.invited(app, meetingId, wh, ph);
+            ChatCommit.markSeen(app, inv);
+        }, 1500);
     }
 
     private void sendInvite() {
@@ -470,6 +541,28 @@ public class VoiceReplyActivity extends Activity {
         return "remind".equals(as) ? "\u23F0 \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA" : "meetcal".equals(as) ? "\uD83D\uDCC5 \u05E4\u05D2\u05D9\u05E9\u05D4 + \u05D9\u05D5\u05DE\u05DF" : "\uD83D\uDCC5 \u05E4\u05D2\u05D9\u05E9\u05D4";
     }
 
+    /** \u26A1 Tap one to send it now; "\u270F\uFE0F \u05E2\u05E8\u05D5\u05DA" \u2013 the words and the texts (one per line: "\u05DE\u05D9\u05DC\u05D9\u05DD = \u05D4\u05D5\u05D3\u05E2\u05D4"). */
+    private void quickMenu() {
+        Speak.stop();
+        if (listeningFor >= 0) { listeningFor = -1; try { rec.cancel(); } catch (Exception ignored) { } }
+        final java.util.List<String[]> q = quick(this);
+        String[] items = new String[q.size() + 1];
+        for (int i = 0; i < q.size(); i++) items[i] = "\uD83D\uDDE3\uFE0F \"" + q.get(i)[0].split("\\|")[0] + "\" \u2013 " + q.get(i)[1];
+        items[q.size()] = "\u270F\uFE0F \u05E2\u05E8\u05D5\u05DA \u05D0\u05EA \u05D4\u05D4\u05D5\u05D3\u05E2\u05D5\u05EA \u05D4\u05DE\u05D4\u05D9\u05E8\u05D5\u05EA";
+        new android.app.AlertDialog.Builder(this).setTitle("\u26A1 \u05D4\u05D5\u05D3\u05E2\u05D4 \u05DE\u05D4\u05D9\u05E8\u05D4 \u05DC" + who).setItems(items, (d, w) -> {
+            if (w < q.size()) { sendQuick(q.get(w)); return; }
+            final android.widget.EditText e = new android.widget.EditText(this);
+            e.setText(quickText(this));
+            e.setMinLines(8);
+            e.setTextSize(14);
+            new android.app.AlertDialog.Builder(this).setTitle("\u270F\uFE0F \u05E9\u05D5\u05E8\u05D4 \u05DC\u05DB\u05DC \u05D4\u05D5\u05D3\u05E2\u05D4: \u05DE\u05D9\u05DC\u05D9\u05DD \u05DC\u05D0\u05DE\u05D9\u05E8\u05D4 = \u05D4\u05D4\u05D5\u05D3\u05E2\u05D4")
+                    .setView(e)
+                    .setPositiveButton("\u05E9\u05DE\u05D5\u05E8", (x, y) -> CallLogger.prefs(this).edit().putString("quick_replies", e.getText().toString().trim()).apply())
+                    .setNeutralButton("\u21BA \u05D1\u05E8\u05D9\u05E8\u05EA \u05DE\u05D7\u05D3\u05DC", (x, y) -> CallLogger.prefs(this).edit().remove("quick_replies").apply())
+                    .setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", null).show();
+        }).show();
+    }
+
     private void showCommit() {
         if (commit == null) { commitBox.setVisibility(android.view.View.GONE); return; }
         boolean meet = "meeting".equals(commit.optString("type"));
@@ -490,6 +583,10 @@ public class VoiceReplyActivity extends Activity {
         commitBox.setVisibility(android.view.View.GONE);
         String msg = made == null ? "\u05DC\u05D0 \u05E0\u05D5\u05E6\u05E8" : "remind".equals(as) ? "\u05D4\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05E0\u05D5\u05E6\u05E8\u05D4" : "meetcal".equals(as) ? "\u05D4\u05E4\u05D2\u05D9\u05E9\u05D4 \u05E0\u05E7\u05D1\u05E2\u05D4 \u05D5\u05E0\u05DB\u05E0\u05E1\u05D4 \u05DC\u05D9\u05D5\u05DE\u05DF" : "\u05D4\u05E4\u05D2\u05D9\u05E9\u05D4 \u05E0\u05E7\u05D1\u05E2\u05D4";
         state.setText((made == null ? "\u26A0\uFE0F " : "\u2705 ") + msg);
+        if (made != null && made.startsWith("m") && !phone.isEmpty()) { inviteLater(made); msg += ". \u05D4\u05D6\u05D9\u05DE\u05D5\u05DF \u05E0\u05E9\u05DC\u05D7 \u05DC" + who; }
+        Speak.say(this, msg);
+        done();
+        if (true) return;
         if (made != null && made.startsWith("m") && !phone.isEmpty()) {   // and the invitation to the client
             meetingId = made;
             org.json.JSONObject m = ChatCommit.meeting(this, made);
@@ -500,6 +597,51 @@ public class VoiceReplyActivity extends Activity {
             return;
         }
         say(msg, this::finish);
+    }
+
+    /** Done: back to the field (work mode) screen at once \u2013 the voice keeps talking in the background. */
+    private void done() {
+        if (CallLogger.prefs(this).getBoolean(WorkModeActivity.ON, false))
+            try { startActivity(new Intent(this, WorkModeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)); } catch (Exception ignored) { }
+        finish();
+    }
+
+    /** A text to this chat, from anywhere (also after this screen closed). */
+    static boolean deliverTo(android.content.Context c0, String phone, String text) {
+        android.content.Context c = c0.getApplicationContext();
+        boolean direct = false;
+        String k = phone == null || phone.isEmpty() ? "" : ClientStore.key(phone);
+        if (waReply != null && System.currentTimeMillis() - waReplyAt < 6 * 3600_000L && (k.isEmpty() || waReplyKey.isEmpty() || k.equals(waReplyKey))) {
+            try {
+                Intent fill = new Intent();
+                Bundle res = new Bundle();
+                for (RemoteInput ri : waReply.getRemoteInputs()) res.putCharSequence(ri.getResultKey(), text);
+                RemoteInput.addResultsToIntent(waReply.getRemoteInputs(), fill, res);
+                waReply.actionIntent.send(c, 0, fill);
+                direct = true;
+            } catch (Exception ignored) { }
+        }
+        if (!direct && phone != null && !phone.isEmpty()) {
+            try { c.startActivity(WaApp.view(Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(phone) + "?text=" + Uri.encode(text))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception ignored) { }
+        }
+        return direct;
+    }
+
+    /** A quick answer: sent now (with a reminder to call back, for "10 \u05D3\u05E7\u05D5\u05EA" and the like), then back to work. */
+    private void sendQuick(String[] q) {
+        answer = Greet.wrap(this, phone, who, q[1]);
+        int min = quickMinutes(q[0]);
+        if (min > 0) {
+            try {
+                long at = System.currentTimeMillis() + min * 60_000L;
+                commit = new org.json.JSONObject().put("type", "call").put("title", "\u05DC\u05D4\u05EA\u05E7\u05E9\u05E8" + (who.isEmpty() ? "" : " \u05DC" + who))
+                        .put("date", new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(new java.util.Date(at)))
+                        .put("time", new java.text.SimpleDateFormat("HH:mm", java.util.Locale.ROOT).format(new java.util.Date(at)))
+                        .put("who", who).put("phone", phone).put("target", target).put("src", q[1]);
+                pendingAs = "remind";
+            } catch (Exception ignored) { }
+        }
+        send();
     }
 
     @Override
