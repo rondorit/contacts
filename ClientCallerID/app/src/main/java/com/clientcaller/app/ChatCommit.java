@@ -301,6 +301,7 @@ final class ChatCommit {
             if (w <= 0) return null;
             String uid = Cloud.user() == null ? "" : Cloud.user().getUid();
             String target = o.optString("target");
+            if (target.length() < 3) { target = ticketOf(c, o.optString("phone"), o.optString("who")); o.put("target", target); }
             JSONObject link = null;
             if (target.startsWith("t:")) {
                 TicketDb.Ticket t = TicketDb.get(c).load(Long.parseLong(target.substring(2)));
@@ -334,6 +335,22 @@ final class ChatCommit {
             if (target.length() > 2) Ask.log(c, target, "\u23F0 \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA: " + describe(o).replace('\n', ' '));
             return id;
         } catch (Exception e) { return null; }
+    }
+
+    /** The client's open ticket (the latest updated) \u2013 by phone, else by name; "" when none. */
+    static String ticketOf(Context c, String phone, String name) {
+        try {
+            String k = phone == null || phone.replaceAll("[^0-9]", "").length() < 8 ? "" : ClientStore.key(phone);
+            String n = name == null ? "" : name.trim();
+            TicketDb.Ticket best = null;
+            for (TicketDb.Ticket t : TicketDb.get(c).all()) {
+                if (!t.isOpen()) continue;
+                boolean hit = (!k.isEmpty() && !t.clientPhone.isEmpty() && ClientStore.key(t.clientPhone).equals(k))
+                        || (k.isEmpty() && n.length() > 1 && t.clientName.trim().equalsIgnoreCase(n));
+                if (hit && (best == null || t.updated > best.updated)) best = t;
+            }
+            return best == null ? "" : "t:" + best.id;
+        } catch (Exception e) { return ""; }
     }
 
     static Intent openIntent(Context c, String id) {
