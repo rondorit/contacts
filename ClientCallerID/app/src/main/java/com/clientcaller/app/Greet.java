@@ -121,7 +121,88 @@ final class Greet {
 
     // ------------------------------------------------------------------ the words
 
-    /** "\u05D1\u05D5\u05E7\u05E8 \u05D8\u05D5\u05D1 \u05DE\u05E9\u05D4 \u05DB\u05D4\u05DF," \u2013 by the hour, or the day's word. */
+    // ------------------------------------------------------------------ the name to greet
+
+    /** Words that describe a role or a place, not the person: the name ends before them. */
+    private static final String[] ROLE = {
+            "\u05DE\u05E0\u05D4\u05DC", "\u05DE\u05E0\u05D4\u05DC\u05EA", "\u05DE\u05E0\u05D4\u05DC\u05D9", "\u05EA\u05D9\u05E7", "\u05EA\u05D9\u05E7\u05D9", "\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA", "\u05D0\u05D7\u05E8\u05D0\u05D9", "\u05D0\u05D7\u05E8\u05D0\u05D9\u05EA", "\u05E8\u05DB\u05D6", "\u05E8\u05DB\u05D6\u05EA", "\u05DE\u05D6\u05DB\u05D9\u05E8", "\u05DE\u05D6\u05DB\u05D9\u05E8\u05D4", "\u05DE\u05D6\u05DB\u05D9\u05E8\u05D5\u05EA",
+            "\u05D4\u05E0\u05D4\u05DC\u05EA", "\u05D4\u05E0\u05D4\u05DC\u05D4", "\u05D7\u05E9\u05D1\u05D5\u05E0\u05D5\u05EA", "\u05D7\u05E9\u05D1", "\u05D7\u05E9\u05D1\u05EA", "\u05D8\u05DB\u05E0\u05D0\u05D9", "\u05D8\u05DB\u05E0\u05D0\u05D9\u05EA", "\u05E1\u05E4\u05E7", "\u05DE\u05D7\u05DC\u05E7\u05EA", "\u05DE\u05D7\u05DC\u05E7\u05D4", "\u05DE\u05E9\u05E8\u05D3", "\u05DE\u05E9\u05E8\u05D3\u05D9", "\u05E6\u05D5\u05D5\u05EA",
+            "\u05E9\u05D9\u05E8\u05D5\u05EA", "\u05DE\u05DB\u05D9\u05E8\u05D5\u05EA", "\u05E8\u05DB\u05E9", "\u05E8\u05D0\u05E9", "\u05E1\u05D2\u05DF", "\u05E1\u05D2\u05E0\u05D9\u05EA", "\u05D9\u05D5\"\u05E8", "\u05D9\u05D5\u05E8", "\u05DE\u05E0\u05DB\"\u05DC", "\u05DE\u05E0\u05DB\u05DC", "\u05E1\u05DE\u05E0\u05DB\"\u05DC", "\u05E7\u05D1\"\u05D8", "\u05D0\u05D1", "\u05DE\u05D7\u05E1\u05DF",
+            "\u05D2\u05D6\u05D1\u05E8", "\u05D2\u05D6\u05D1\u05E8\u05D9\u05EA", "\u05D2\u05D6\u05D1\u05E8\u05D5\u05EA", "\u05E0\u05E6\u05D9\u05D2", "\u05E0\u05E6\u05D9\u05D2\u05EA", "\u05E0\u05E6\u05D9\u05D2\u05D4", "\u05DE\u05EA\u05D0\u05DD", "\u05DE\u05EA\u05D0\u05DE\u05EA", "\u05E2\u05D5\u05D1\u05D3", "\u05E2\u05D5\u05D1\u05D3\u05EA", "\u05D1\u05D9\u05EA", "\u05E7\u05D9\u05D1\u05D5\u05E5", "\u05DE\u05D5\u05E7\u05D3",
+            "\u05DE\u05E8\u05DB\u05D6\u05D9\u05D4", "\u05DE\u05E8\u05DB\u05D6\u05D9\u05D9\u05D4", "\u05E7\u05D1\u05DC\u05D4", "\u05D3\u05DC\u05E4\u05E7", "\u05E4\u05E7\u05D9\u05D3", "\u05E4\u05E7\u05D9\u05D3\u05D4", "\u05D9\u05D5\u05E2\u05E5", "\u05D9\u05D5\u05E2\u05E6\u05EA", "\u05DE\u05D4\u05E0\u05D3\u05E1", "\u05DE\u05D4\u05E0\u05D3\u05E1\u05EA", "\u05D0\u05D3\u05E8\u05D9\u05DB\u05DC", "\u05D0\u05D3\u05E8\u05D9\u05DB\u05DC\u05D9\u05EA",
+            "\u05D3\"\u05E8", "\u05E2\u05D5\"\u05D3", "\u05E8\u05D5\"\u05D7", "\u05E4\u05E8\u05D5\u05E4'", "\u05D2\u05D1'", "\u05DE\u05E8", "\u05D4\u05D2\u05D1'", "\u05E9\u05DC", "\u05DE-", "\u05D0\u05E6\u05DC", "\u05D1\u05E2\u05DC\u05D9\u05DD", "\u05E9\u05D5\u05EA\u05E3", "\u05E9\u05D5\u05EA\u05E4\u05D4", "\u05DE\u05E0\u05D4\u05DC\u05DF",
+            "manager", "mgr", "ceo", "cto", "cfo", "it", "office", "admin", "accounts", "sales", "support", "dr", "mr", "mrs", "ms"};
+    /** Words that say it is a company, not a person: no name in the greeting. */
+    private static final int STRONG = 5;   // the first ones mark a company anywhere in the name; the others only as its first word
+    private static final String[] COMPANY = {"\u05D1\u05E2\"\u05DE", "\u05D1\u05E2\u05DE", "ltd", "inc", "\u05D7\u05D1\u05E8\u05EA", "\u05DE\u05E2\u05E8\u05DB\u05D5\u05EA", "\u05EA\u05E7\u05E9\u05D5\u05E8\u05EA", "\u05E9\u05D9\u05E8\u05D5\u05EA\u05D9", "\u05D8\u05DB\u05E0\u05D5\u05DC\u05D5\u05D2\u05D9\u05D5\u05EA", "\u05DE\u05D7\u05E9\u05D1\u05D9\u05DD",
+            "\u05EA\u05E2\u05E9\u05D9\u05D5\u05EA", "ltd", "inc", "group", "systems", "solutions", "technologies"};
+    /** Common first names \u2013 to tell "\u05DB\u05D4\u05DF \u05D9\u05D5\u05E1\u05D9" from "\u05D9\u05D5\u05E1\u05D9 \u05DB\u05D4\u05DF". */
+    private static final java.util.Set<String> FIRST = new java.util.HashSet<>(java.util.Arrays.asList((
+            "\u05D0\u05D1\u05D9 \u05D0\u05D1\u05E8\u05D4\u05DD \u05D0\u05D1\u05E0\u05E8 \u05D0\u05D1\u05D9\u05D1 \u05D0\u05D1\u05D9\u05D8\u05DC \u05D0\u05D1\u05D9\u05D2\u05D9\u05DC \u05D0\u05D1\u05D9\u05E9\u05D9 \u05D0\u05D1\u05D9\u05D4 \u05D0\u05D3\u05DD \u05D0\u05D3\u05E8 \u05D0\u05D4\u05D5\u05D3 \u05D0\u05D4\u05E8\u05D5\u05DF \u05D0\u05D5\u05D3\u05D9 \u05D0\u05D5\u05D3\u05DC\u05D9\u05D4 \u05D0\u05D5\u05D3\u05D9\u05D4 \u05D0\u05D5\u05E8 \u05D0\u05D5\u05E8\u05D9 \u05D0\u05D5\u05E8\u05D9\u05D4 \u05D0\u05D5\u05E8\u05D9\u05EA \u05D0\u05D5\u05E8\u05DF \u05D0\u05D5\u05E8\u05E0\u05D4 "
+            + "\u05D0\u05D5\u05E9\u05E8\u05EA \u05D0\u05D7\u05D9\u05D4 \u05D0\u05D9\u05DC \u05D0\u05D9\u05D9\u05DC \u05D0\u05D9\u05D9\u05DC\u05EA \u05D0\u05D9\u05EA\u05D9 \u05D0\u05D9\u05EA\u05DF \u05D0\u05DC\u05D5\u05DF \u05D0\u05DC\u05D5\u05E0\u05D4 \u05D0\u05DC\u05D9 \u05D0\u05DC\u05D9\u05D4\u05D5 \u05D0\u05DC\u05D9\u05D4 \u05D0\u05DC\u05D9\u05E0\u05D5\u05E8 \u05D0\u05DC\u05D9\u05E2\u05D6\u05E8 \u05D0\u05DC\u05D9\u05E8\u05DF \u05D0\u05DC\u05E2\u05D3 \u05D0\u05DE\u05D9\u05E8 \u05D0\u05DE\u05E0\u05D5\u05DF \u05D0\u05E1\u05E0\u05EA \u05D0\u05E1\u05E3 \u05D0\u05E4\u05E8\u05EA \u05D0\u05E8\u05D6 "
+            + "\u05D0\u05E8\u05D9\u05D0\u05DC \u05D0\u05E8\u05D9\u05D4 \u05D0\u05EA\u05D9 \u05D1\u05D5\u05E2\u05D6 \u05D1\u05DF \u05D1\u05E8\u05E7 \u05D1\u05EA\u05D9\u05D4 \u05D2\u05D0\u05D9\u05D4 \u05D2\u05D1\u05D9 \u05D2\u05D1\u05E8\u05D9\u05D0\u05DC \u05D2\u05D3\u05D9 \u05D2\u05D9\u05D0 \u05D2\u05D9\u05DC \u05D2\u05D9\u05DC\u05D4 \u05D2\u05DC\u05E2\u05D3 \u05D2\u05DC\u05D9\u05EA \u05D2\u05DC \u05D2\u05DC\u05D9\u05D4 \u05D3\u05D1 \u05D3\u05D1\u05D5\u05E8\u05D4 \u05D3\u05D1\u05D9 \u05D3\u05D5\u05D3 \u05D3\u05D5\u05D3\u05D9 \u05D3\u05D5\u05E8\u05D5\u05DF \u05D3\u05D5\u05E8\u05D9\u05EA "
+            + "\u05D3\u05E0\u05D4 \u05D3\u05E0\u05D9 \u05D3\u05E0\u05D9\u05D0\u05DC \u05D3\u05E0\u05D9\u05D0\u05DC\u05D4 \u05D3\u05E0\u05D9\u05EA \u05D3\u05E4\u05E0\u05D4 \u05D3\u05E7\u05DC \u05D4\u05D3\u05E1 \u05D4\u05D3\u05E8 \u05D4\u05D9\u05DC\u05D4 \u05D4\u05DC\u05DC \u05D4\u05E8\u05D0\u05DC \u05D5\u05D9\u05E7\u05D9 \u05D6\u05D0\u05D1 \u05D6\u05D4\u05D1\u05D4 \u05D6\u05D9\u05D5 \u05D7\u05D2\u05D9\u05EA \u05D7\u05D5\u05D4 \u05D7\u05D9\u05D9\u05DD \u05D7\u05DF \u05D7\u05E0\u05D4 \u05D7\u05E0\u05D9 \u05D8\u05DC \u05D8\u05DC\u05D9 \u05D8\u05DC\u05D9\u05D4 \u05D8\u05D5\u05D1\u05D4 "
+            + "\u05D9\u05D0\u05D9\u05E8 \u05D9\u05D2\u05D0\u05DC \u05D9\u05D4\u05D5\u05D3\u05D4 \u05D9\u05D4\u05D5\u05E0\u05EA\u05DF \u05D9\u05D5\u05D1\u05DC \u05D9\u05D5\u05D0\u05D1 \u05D9\u05D5\u05D0\u05DC \u05D9\u05D5\u05D2\u05D1 \u05D9\u05D5\u05E0\u05D9 \u05D9\u05D5\u05E0\u05EA\u05DF \u05D9\u05D5\u05E1\u05D9 \u05D9\u05D5\u05E1\u05E3 \u05D9\u05E2\u05DC \u05D9\u05E2\u05E7\u05D1 \u05D9\u05E4\u05D9\u05EA \u05D9\u05E6\u05D7\u05E7 \u05D9\u05E8\u05D3\u05DF \u05D9\u05E8\u05D5\u05DF \u05D9\u05E9\u05E8\u05D0\u05DC \u05DB\u05E0\u05E8\u05EA \u05DB\u05E8\u05DE\u05D9\u05EA \u05DB\u05E8\u05DE\u05DC \u05DC\u05D0\u05D4 "
+            + "\u05DC\u05D9\u05D0\u05D5\u05E8 \u05DC\u05D9\u05D0\u05D5\u05E8\u05D4 \u05DC\u05D9\u05D0\u05EA \u05DC\u05D9 \u05DC\u05D9\u05DC\u05DA \u05DC\u05D9\u05DE\u05D5\u05E8 \u05DC\u05D9\u05E8\u05D5\u05DF \u05DE\u05D0\u05D9\u05E8 \u05DE\u05D0\u05D9\u05D4 \u05DE\u05D5\u05D8\u05D9 \u05DE\u05D5\u05E8 \u05DE\u05D5\u05E8\u05DF \u05DE\u05D5\u05E8\u05D9\u05EA \u05DE\u05D9\u05DB\u05D0\u05DC \u05DE\u05D9\u05DB\u05DC \u05DE\u05D9\u05E8\u05D1 \u05DE\u05D9\u05E8\u05D9 \u05DE\u05DC\u05DB\u05D4 \u05DE\u05E0\u05D7\u05DD \u05DE\u05E9\u05D4 \u05DE\u05EA\u05DF \u05E0\u05D2\u05D4 \u05E0\u05D3\u05D1 \u05E0\u05D5\u05D9 "
+            + "\u05E0\u05D5\u05E2\u05D4 \u05E0\u05D5\u05E2\u05DD \u05E0\u05D7\u05D5\u05DD \u05E0\u05D8\u05E2 \u05E0\u05D9\u05E8 \u05E0\u05D9\u05E8\u05D9\u05EA \u05E0\u05E2\u05DE\u05D4 \u05E0\u05E2\u05DE\u05D9 \u05E0\u05EA\u05DF \u05E1\u05D9\u05D2\u05DC \u05E1\u05D9\u05D5\u05DF \u05E1\u05DE\u05D3\u05E8 \u05E1\u05E4\u05D9\u05E8 \u05E2\u05D3\u05D9 \u05E2\u05D3\u05DF \u05E2\u05D5\u05D3\u05D3 \u05E2\u05D5\u05D6 \u05E2\u05D5\u05DE\u05E8 \u05E2\u05D5\u05E4\u05E8 \u05E2\u05D5\u05E4\u05E8\u05D4 \u05E2\u05D6\u05E8\u05D0 \u05E2\u05D9\u05D3\u05D5 \u05E2\u05D9\u05D3\u05D9\u05EA \u05E2\u05D9\u05E0\u05D1 "
+            + "\u05E2\u05D9\u05E0\u05EA \u05E2\u05DE\u05D9\u05EA \u05E2\u05DE\u05E8\u05D9 \u05E2\u05E0\u05D1\u05DC \u05E2\u05E0\u05EA \u05E2\u05E8\u05DF \u05E4\u05D6\u05D9\u05EA \u05E4\u05E0\u05D9\u05E0\u05D4 \u05E6\u05D1\u05D9\u05E7\u05D4 \u05E6\u05D1\u05D9 \u05E6\u05D9\u05E4\u05D9 \u05E6\u05D7\u05D9 \u05E7\u05D5\u05D1\u05D9 \u05E7\u05E8\u05DF \u05E8\u05D1\u05E7\u05D4 \u05E8\u05D5\u05E2\u05D9 \u05E8\u05D5\u05DF \u05E8\u05D5\u05E0\u05D4 \u05E8\u05D5\u05E0\u05D9 \u05E8\u05D5\u05E0\u05D9\u05EA \u05E8\u05D6 \u05E8\u05D7\u05DC \u05E8\u05D9\u05E0\u05D4 \u05E8\u05DE\u05D9 \u05E8\u05DF \u05E8\u05E0\u05D9 "
+            + "\u05E8\u05E2\u05D5\u05EA \u05E8\u05E4\u05D0\u05DC \u05E8\u05E4\u05D9 \u05E9\u05D2\u05D9\u05D0 \u05E9\u05D7\u05E8 \u05E9\u05D9 \u05E9\u05D9\u05E8\u05D4 \u05E9\u05D9\u05E8\u05D9 \u05E9\u05DC\u05D5\u05DD \u05E9\u05DC\u05D5\u05DE\u05D9 \u05E9\u05DC\u05DE\u05D4 \u05E9\u05DE\u05D5\u05D0\u05DC \u05E9\u05DE\u05E2\u05D5\u05DF \u05E9\u05E0\u05D9 \u05E9\u05E7\u05D3 \u05E9\u05E8\u05D4 \u05E9\u05E8\u05D5\u05DF \u05E9\u05E8\u05D9\u05EA \u05EA\u05D0\u05D9\u05E8 \u05EA\u05D5\u05DD \u05EA\u05D5\u05DE\u05E8 \u05EA\u05DE\u05E8 \u05EA\u05DE\u05D9 "
+            + "\u05E8\u05D5\u05E0\u05D9 \u05E8\u05D5\u05E0\u05DF \u05D0\u05E1\u05D9 \u05E9\u05D5\u05E7\u05D9 \u05DE\u05D5\u05E9\u05D9\u05E7 \u05D1\u05E0\u05D9 \u05E9\u05E9\u05D5\u05DF \u05E6\u05D9\u05D5\u05DF \u05D3\u05D5\u05E8\u05D9\u05DF \u05E0\u05D8\u05DC\u05D9 \u05D0\u05E0\u05D4 \u05DE\u05E8\u05D9\u05E0\u05D4 \u05D0\u05D5\u05DC\u05D2\u05D4 \u05E1\u05D1\u05D8\u05DC\u05E0\u05D4 \u05D5\u05DC\u05D3\u05D9 \u05D0\u05DC\u05DB\u05E1 \u05D3\u05D9\u05DE\u05D4 \u05E1\u05E8\u05D2\u05D9\u05D9 ").split(" ")));
+
+    private static SharedPreferences names(Context c) { return c.getSharedPreferences("greet_names", Context.MODE_PRIVATE); }
+
+    /** The name to put in the greeting: the one you corrected for this person before, or the first name found in the name field. */
+    static String nameFor(Context c, String phoneOrMail, String raw) {
+        String k = key(phoneOrMail);
+        if (!k.isEmpty() && names(c).contains(k)) return names(c).getString(k, "");
+        return firstName(raw);
+    }
+
+    /** "\u05D9\u05D5\u05E1\u05D9 \u05DE\u05E0\u05D4\u05DC \u05EA\u05D9\u05E7 \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA" \u2192 "\u05D9\u05D5\u05E1\u05D9"; "\u05DB\u05D4\u05DF \u05D9\u05D5\u05E1\u05D9" \u2192 "\u05D9\u05D5\u05E1\u05D9"; "Yossi Cohen - CFO" \u2192 "Yossi"; a company or a number \u2192 "". */
+    static String firstName(String raw) {
+        String s = raw == null ? "" : raw.trim();
+        if (s.isEmpty() || s.matches(".*\\d.*") || s.contains("@")) return "";
+        String[] tok = s.toLowerCase(java.util.Locale.ROOT).split("[\\s,()]+");
+        for (int i = 0; i < tok.length; i++)
+            for (int j = 0; j < COMPANY.length; j++)
+                if (tok[i].equals(COMPANY[j]) && (j < STRONG || i == 0)) return "";   // "\u2026 \u05D1\u05E2"\u05DE", or a name that starts "\u05D7\u05D1\u05E8\u05EA / \u05DE\u05E2\u05E8\u05DB\u05D5\u05EA \u2026"
+        s = s.split("\\s[-\u2013\u2014|/]\\s|[(,;|/]|\\s[-\u2013\u2014]|[-\u2013\u2014]\\s")[0].trim();   // the name ends at a dash, bracket, comma\u2026
+        String[] w = s.split("\\s+");
+        java.util.List<String> name = new java.util.ArrayList<>();
+        outer:
+        for (String x : w) {
+            String lx = x.toLowerCase(java.util.Locale.ROOT).replaceAll("[.:]$", "");
+            for (String r : ROLE) if (lx.equals(r)) { if (name.isEmpty()) continue outer; break outer; }
+            if (lx.startsWith("\u05D4") && lx.length() > 3) for (String r : ROLE) if (lx.equals("\u05D4" + r)) break outer;   // "\u05D4\u05DE\u05E0\u05D4\u05DC"
+            name.add(x);
+        }
+        if (name.isEmpty()) return "";
+        if (name.size() >= 2 && !FIRST.contains(name.get(0)) && FIRST.contains(name.get(1))) return name.get(1);   // family name first
+        return name.get(0);
+    }
+
+    /** Remembers the name as you wrote it in the greeting (when you changed it), for the next times. */
+    static void learn(Context c, String phoneOrMail, String raw, String sent) {
+        String k = key(phoneOrMail);
+        if (k.isEmpty() || sent == null) return;
+        String line = sent.trim().split("\n", 2)[0].trim();
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("^(\u05D1\u05D5\u05E7\u05E8 \u05D8\u05D5\u05D1|\u05E6\u05D4\u05E8\u05D9\u05D9\u05DD \u05D8\u05D5\u05D1\u05D9\u05DD|\u05D0\u05D7\u05E8 \u05E6\u05D4\u05E8\u05D9\u05D9\u05DD \u05D8\u05D5\u05D1\u05D9\u05DD|\u05D0\u05D7\u05E8 \u05D4\u05E6\u05D4\u05E8\u05D9\u05D9\u05DD \u05D8\u05D5\u05D1\u05D9\u05DD|\u05E2\u05E8\u05D1 \u05D8\u05D5\u05D1|\u05DC\u05D9\u05DC\u05D4 \u05D8\u05D5\u05D1|\u05E9\u05DC\u05D5\u05DD|\u05D4\u05D9\u05D9)\\s*([^,!.?]{0,30})(?:[,!].*)?$").matcher(line);
+        if (!m.find()) return;
+        String n = m.group(2).trim();
+        if (n.split("\\s+").length > 3) return;
+        if (n.equals(nameFor(c, phoneOrMail, raw))) return;
+        if (n.equals(firstName(raw))) names(c).edit().remove(k).apply();
+        else names(c).edit().putString(k, n).apply();
+    }
+
+    /** After sending: learns the name you used and remembers that this person got a message today. */
+    static void sent(Context c, String phoneOrMail, String raw, String text) {
+        learn(c, phoneOrMail, raw, text);
+        mark(c, phoneOrMail);
+    }
+
+    /** "\u05D1\u05D5\u05E7\u05E8 \u05D8\u05D5\u05D1 \u05D9\u05D5\u05E1\u05D9," \u2013 by the hour, or the day's word. */
     static String hello(String name) {
         Day dy = day();
         int hr = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
@@ -129,7 +210,6 @@ final class Greet {
                 : hr >= 5 && hr < 12 ? "\u05D1\u05D5\u05E7\u05E8 \u05D8\u05D5\u05D1" : hr < 16 && hr >= 12 ? "\u05E6\u05D4\u05E8\u05D9\u05D9\u05DD \u05D8\u05D5\u05D1\u05D9\u05DD"
                 : hr >= 16 && hr < 18 ? "\u05D0\u05D7\u05E8 \u05E6\u05D4\u05E8\u05D9\u05D9\u05DD \u05D8\u05D5\u05D1\u05D9\u05DD" : hr >= 18 && hr < 22 ? "\u05E2\u05E8\u05D1 \u05D8\u05D5\u05D1" : "\u05E9\u05DC\u05D5\u05DD";
         String n = name == null ? "" : name.trim();
-        if (n.matches(".*\\d.*") || n.contains("@")) n = "";   // a number or an address is not a name
         return g + (n.isEmpty() ? "" : " " + n) + ",";
     }
 
@@ -151,7 +231,7 @@ final class Greet {
     /** The message with the opening and closing when it is the first one to this person today. */
     static String wrap(Context c, String phoneOrMail, String name, String body) {
         if (!first(c, phoneOrMail)) return body;
-        return hello(name) + "\n" + body.trim() + "\n\n" + bye();
+        return hello(nameFor(c, phoneOrMail, name)) + "\n" + body.trim() + "\n\n" + bye();
     }
 
     /**
@@ -169,7 +249,7 @@ final class Greet {
             if (!old[1].isEmpty() && s.endsWith(old[1])) s = s.substring(0, s.length() - old[1].length());
         }
         String h = "", b = "";
-        if (first(c, phoneOrMail)) { h = hello(name) + "\n"; b = "\n\n" + bye(); }
+        if (first(c, phoneOrMail)) { h = hello(nameFor(c, phoneOrMail, name)) + "\n"; b = "\n\n" + bye(); }
         String body = s.replaceAll("\\s+$", "");
         ed.setText(h + body + b);
         APPLIED.put(ed, new String[]{h, b});

@@ -1421,7 +1421,7 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 startActivity(WaApp.send(s));
             }
-            Greet.mark(this, waTo[1]);
+            Greet.sent(this, waTo[1], waTo[0], waText);
             db.addNote(t.id, "\uD83D\uDCAC " + T.t("\u05E0\u05E9\u05DC\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC") + waTo[0] + ": " + waText + (img != null ? "\n\uD83D\uDCF7 " + T.t("\u05E6\u05D5\u05E8\u05E4\u05D4 \u05EA\u05DE\u05D5\u05E0\u05D4") : ""));
             showHistory();
         } catch (Exception e) {
@@ -1518,8 +1518,8 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
         if (!wa && r[2].isEmpty()) { toast(T.t("\u05D0\u05D9\u05DF \u05DE\u05D9\u05D9\u05DC \u2013 \u05D4\u05D5\u05E1\u05E3 \u05D1\u05E0\u05D5\u05EA\u05E0\u05D9 \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA, \u05D0\u05D5 \u05E9\u05DC\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4")); return; }
         dlg.dismiss();
         Runnable go = () -> {
-            Greet.mark(this, r[1]);
-            Greet.mark(this, r[2]);
+            Greet.sent(this, r[1], r[0], msg);
+            Greet.sent(this, r[2], r[0], msg);
             db.addNote(t.id, "\uD83D\uDD01 " + kindName + " \u2192 " + r[0] + (wa ? T.t(" (\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4)") : T.t(" (\u05DE\u05D9\u05D9\u05DC)")) + ": " + msg);
             if (wa) {
                 Ask.register(this, "t:" + t.id, r[0], r[1]);
@@ -2349,7 +2349,7 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
                             .setPositiveButton(T.t("\u05E9\u05DC\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), (x, y) -> {
                                 String msg = ed.getText().toString().trim();
                                 if (msg.isEmpty()) return;
-                                Greet.mark(this, phone);
+                                Greet.sent(this, phone, t.clientName, msg);
                                 db.addNote(t.id, "\uD83D\uDCAC " + T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC\u05DC\u05E7\u05D5\u05D7: ") + msg.replace('\n', ' '));
                                 Ask.register(this, "t:" + t.id, t.clientName, phone);
                                 open(WaApp.view(Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(phone) + "?text=" + Uri.encode(msg))));
@@ -2437,8 +2437,8 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
 
     private void detailSend(String msg, List<String> items, String phone, String mail, boolean wa) {
         if (msg.isEmpty()) return;
-        Greet.mark(this, phone);
-        Greet.mark(this, mail);
+        Greet.sent(this, phone, t.clientName, msg);
+        Greet.sent(this, mail, t.clientName, msg);
         db.addNote(t.id, "\uD83D\uDCDD " + T.t("\u05E0\u05E9\u05DC\u05D7\u05D4 \u05DC\u05DC\u05E7\u05D5\u05D7 \u05D1\u05E7\u05E9\u05D4 \u05DC\u05D4\u05E9\u05DC\u05DE\u05EA \u05E4\u05E8\u05D8\u05D9\u05DD") + (wa ? T.t(" (\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4)") : T.t(" (\u05DE\u05D9\u05D9\u05DC)")) + ": "
                 + android.text.TextUtils.join(" \u00B7 ", items));
         if (!"Closed".equals(t.status) && !"Waiting for client".equals(t.status)) {
