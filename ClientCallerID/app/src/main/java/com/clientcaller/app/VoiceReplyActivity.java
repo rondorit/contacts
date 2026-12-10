@@ -25,6 +25,8 @@ import java.util.ArrayList;
 public class VoiceReplyActivity extends Activity {
     private static final int ASK_REPLY = 1, DICTATE = 2, ASK_SEND = 3, ASK_COMMIT = 4, ASK_INVITE = 5;
     private String meetingId;   // a meeting made here \u2013 its invitation can go to the client
+    private String pendingAs;   // chosen while still talking: made (with the invitation) when the message goes
+    private boolean sent;
     private org.json.JSONObject commit;   // a reminder / meeting found in my answer (on the phone, instantly)
     private LinearLayout commitBox;
     private TextView commitT;
@@ -244,6 +246,7 @@ public class VoiceReplyActivity extends Activity {
                             lastSpeech = System.currentTimeMillis();
                             String all = (heardSoFar + " " + x.get(0)).trim();
                             msgT.setText("\uD83C\uDF99\uFE0F " + all);
+                            if (listeningFor == DICTATE) liveCommit(all);   // the meeting / reminder appears while I talk
                             if (endsWithSend(all)) finishListening();   // "\u2026 \u05E9\u05DC\u05D7" \u2013 no need to wait for the silence
                         }
                     }
@@ -362,7 +365,8 @@ public class VoiceReplyActivity extends Activity {
 
     /** The answer read back, then a spoken OK. */
     private void confirm() {
-        say("\u05D4\u05D4\u05D5\u05D3\u05E2\u05D4 \u05DC" + who + ": " + answer + ". \u05DC\u05E9\u05DC\u05D5\u05D7?", () -> listen(ASK_SEND, "\u05D0\u05DE\u05D5\u05E8 \"\u05E9\u05DC\u05D7\", \"\u05EA\u05E7\u05DF\" \u05D0\u05D5 \"\u05D1\u05D8\u05DC\""));
+        String plus = pendingAs == null || commit == null ? "" : " \u05D5\u05D2\u05DD " + ("remind".equals(pendingAs) ? "\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA" : "\u05E4\u05D2\u05D9\u05E9\u05D4") + ": " + ChatCommit.spoken(commit) + ".";
+        say("\u05D4\u05D4\u05D5\u05D3\u05E2\u05D4 \u05DC" + who + ": " + answer + "." + plus + " \u05DC\u05E9\u05DC\u05D5\u05D7?", () -> listen(ASK_SEND, "\u05D0\u05DE\u05D5\u05E8 \"\u05E9\u05DC\u05D7\", \"\u05EA\u05E7\u05DF\" \u05D0\u05D5 \"\u05D1\u05D8\u05DC\""));
     }
 
     // ------------------------------------------------------------------ sending
@@ -412,6 +416,25 @@ public class VoiceReplyActivity extends Activity {
             Ask.log(this, target, "\uD83C\uDF99\uFE0F " + "\u05E0\u05E9\u05DC\u05D7 \u05D1\u05E7\u05D5\u05DC \u05DC" + who + (direct ? "" : " (\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05E0\u05E4\u05EA\u05D7 \u05DC\u05E9\u05DC\u05D9\u05D7\u05D4)") + ": " + text);
             if (!phone.isEmpty()) Ask.register(this, target, who, phone);
         }
+        sent = true;
+        if (commit != null && pendingAs != null) {   // chosen while talking: made now, with the invitation \u2013 no more questions
+            String made = ChatCommit.make(this, commit, pendingAs);
+            commit = null;
+            commitBox.setVisibility(android.view.View.GONE);
+            String what = made == null ? "" : "remind".equals(pendingAs) ? " \u05D4\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05E0\u05D5\u05E6\u05E8\u05D4." : " \u05D4\u05E4\u05D2\u05D9\u05E9\u05D4 \u05E0\u05E7\u05D1\u05E2\u05D4" + ("meetcal".equals(pendingAs) ? " \u05D5\u05E0\u05DB\u05E0\u05E1\u05D4 \u05DC\u05D9\u05D5\u05DE\u05DF" : "") + ".";
+            if (made != null && made.startsWith("m") && !phone.isEmpty()) {
+                meetingId = made;
+                org.json.JSONObject m = ChatCommit.meeting(this, made);
+                if (m != null) {
+                    final String inv = ChatCommit.invite(this, m);
+                    h.postDelayed(() -> { deliver(inv); ChatCommit.invited(this, made, who, phone); ChatCommit.markSeen(this, inv); }, direct ? 1500 : 0);
+                    what += " \u05D4\u05D6\u05D9\u05DE\u05D5\u05DF \u05E0\u05E9\u05DC\u05D7 \u05DC" + who + ".";
+                }
+            }
+            state.setText("\u2705" + what);
+            say((direct ? "\u05E0\u05E9\u05DC\u05D7." : "") + what, this::finish);
+            return;
+        }
         if (commit != null) {   // the message is out: now the reminder / meeting, by voice or a tap
             boolean meet = "meeting".equals(commit.optString("type"));
             say((direct ? "\u05E0\u05E9\u05DC\u05D7. " : "") + (meet ? "\u05DC\u05E7\u05D1\u05D5\u05E2 " : "\u05DC\u05D9\u05E6\u05D5\u05E8 \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA: ") + ChatCommit.spoken(commit) + "? \u05D0\u05DE\u05D5\u05E8 \u05E4\u05D2\u05D9\u05E9\u05D4, \u05D9\u05D5\u05DE\u05DF, \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA, \u05D0\u05D5 \u05DC\u05D0.",
@@ -435,15 +458,33 @@ public class VoiceReplyActivity extends Activity {
         else { Speak.say(this, "\u05E4\u05EA\u05D7\u05EA\u05D9 \u05D0\u05EA \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05E2\u05DD \u05D4\u05D6\u05D9\u05DE\u05D5\u05DF. \u05DC\u05D7\u05E5 \u05E9\u05DC\u05D7."); finish(); }
     }
 
+    /** While dictating: a time / place heard \u2192 the panel shows now (it keeps a choice already made). */
+    private void liveCommit(String text) {
+        org.json.JSONObject c = ChatCommit.local(text.replaceFirst("^\\s*\u05DE\u05D4 \u05DC\u05DB\u05EA\u05D5\u05D1(?:\\s+\u05DC\\S+)?\\s*\\??\\s*", ""), who, phone, target);
+        if (c == null) return;
+        commit = c;
+        showCommit();
+    }
+
+    private static String label(String as) {
+        return "remind".equals(as) ? "\u23F0 \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA" : "meetcal".equals(as) ? "\uD83D\uDCC5 \u05E4\u05D2\u05D9\u05E9\u05D4 + \u05D9\u05D5\u05DE\u05DF" : "\uD83D\uDCC5 \u05E4\u05D2\u05D9\u05E9\u05D4";
+    }
+
     private void showCommit() {
         if (commit == null) { commitBox.setVisibility(android.view.View.GONE); return; }
         boolean meet = "meeting".equals(commit.optString("type"));
-        commitT.setText((meet ? "\uD83D\uDCC5 " : "\u23F0 ") + ChatCommit.describe(commit));
+        commitT.setText((pendingAs != null ? "\u2713 " + label(pendingAs) + " \u2013 \u05D9\u05D9\u05D5\u05D5\u05E6\u05E8 \u05DB\u05E9\u05D4\u05D4\u05D5\u05D3\u05E2\u05D4 \u05EA\u05D9\u05E9\u05DC\u05D7" + (pendingAs.startsWith("meet") ? " (\u05E2\u05DD \u05D6\u05D9\u05DE\u05D5\u05DF \u05DC\u05DC\u05E7\u05D5\u05D7)" : "") + "\n" : "")
+                + (meet ? "\uD83D\uDCC5 " : "\u23F0 ") + ChatCommit.describe(commit));
         commitBox.setVisibility(android.view.View.VISIBLE);
     }
 
     private void makeCommit(String as) {
         if (commit == null) return;
+        if (!sent) {   // still talking / before sending: chosen now, made together with "\u05E9\u05DC\u05D7"
+            pendingAs = as;
+            showCommit();
+            return;
+        }
         String made = ChatCommit.make(this, commit, as);
         commit = null;
         commitBox.setVisibility(android.view.View.GONE);

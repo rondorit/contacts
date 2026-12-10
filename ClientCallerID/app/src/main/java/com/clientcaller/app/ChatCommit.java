@@ -238,6 +238,7 @@ final class ChatCommit {
                         }
                         o.put("who", who == null ? "" : who).put("phone", phone == null ? "" : phone).put("target", target == null ? "" : target).put("src", text);
                         if (o.optString("address").isEmpty()) o.put("address", o.optString("place").isEmpty() ? namedPlace(text) : o.optString("place"));
+                        o.put("address", withCity(o.optString("address"), text));
                         offer(c, o, text, who, phone, target);
                     } catch (Exception e) { if (always) offer(c, null, text, who, phone, target); }
                 });
