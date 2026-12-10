@@ -51,6 +51,7 @@ public class WaSendService extends AccessibilityService {
     };
 
     private void typing(AccessibilityEvent e) {
+        CallLogger.prefs(this).edit().putLong("wa_typed_at", System.currentTimeMillis()).apply();
         if (armedText != null && System.currentTimeMillis() < armedUntil) return;   // On IT's own message
         AccessibilityNodeInfo src = e.getSource();
         if (src != null && (src.isPassword() || (src.getViewIdResourceName() != null && !src.getViewIdResourceName().endsWith(":id/entry")))) return;
