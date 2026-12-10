@@ -1941,9 +1941,11 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
         if (requestCode == REQ_VOICE && resultCode == RESULT_OK && data != null && voiceTarget != null) {
             java.util.ArrayList<String> r = data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
             if (r == null || r.isEmpty()) return;
-            String cur = voiceTarget.getText().toString().trim();
-            voiceTarget.setText(cur.isEmpty() ? r.get(0) : cur + " " + r.get(0));
-            voiceTarget.setSelection(voiceTarget.getText().length());
+            if (voiceTarget == eDesc || voiceTarget == eNote) {   // the ticket's own fields: at the end, as before
+                String cur = voiceTarget.getText().toString().trim();
+                voiceTarget.setText(cur.isEmpty() ? r.get(0) : cur + " " + r.get(0));
+                voiceTarget.setSelection(voiceTarget.getText().length());
+            } else Greet.insert(voiceTarget, r.get(0));   // a message: into its body, before the closing greeting
             return;
         }
         if (requestCode == REQ_WA_CONTACT) {

@@ -202,6 +202,64 @@ final class Greet {
         mark(c, phoneOrMail);
     }
 
+    /**
+     * Text typed or dictated (keyboard microphone) after the closing greeting moves up into the body,
+     * so the closing stays last. Waits until the keyboard commits the words.
+     */
+    private static final class KeepClosingLast implements android.text.TextWatcher {
+        private final EditText ed;
+        private boolean busy;
+        KeepClosingLast(EditText ed) { this.ed = ed; }
+        @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+        @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
+        @Override public void afterTextChanged(android.text.Editable e) {
+            if (busy) return;
+            String[] g = APPLIED.get(ed);
+            if (g == null || g[1].trim().isEmpty()) return;
+            if (android.view.inputmethod.BaseInputConnection.getComposingSpanStart(e) >= 0) return;   // still being typed / spoken
+            String s = e.toString(), bye = g[1].trim();
+            int i = s.lastIndexOf(bye);
+            if (i < 0) return;
+            String extra = s.substring(i + bye.length());
+            if (extra.trim().isEmpty()) return;
+            String body = s.substring(0, i).replaceAll("\\s+$", "");
+            String add = extra.trim();
+            String sep = body.isEmpty() || body.endsWith(",") && body.indexOf('\n') < 0 ? "\n" : body.endsWith("\n") ? "" : " ";
+            String out = body + sep + add + g[1];
+            busy = true;
+            try {
+                ed.post(() -> {
+                    try {
+                        ed.setText(out);
+                        ed.setSelection(Math.min(out.length(), body.length() + sep.length() + add.length()));
+                    } finally { busy = false; }
+                });
+            } catch (Exception x) { busy = false; }
+        }
+    }
+
+    /**
+     * Puts dictated (or added) text in the body of the message: before the closing greeting, never after it.
+     * Without a greeting \u2013 at the cursor, or at the end.
+     */
+    static void insert(EditText ed, String said) {
+        if (said == null || said.trim().isEmpty()) return;
+        said = said.trim();
+        String s = ed.getText().toString();
+        String[] g = APPLIED.get(ed);
+        int at;
+        if (g != null && !g[1].isEmpty() && s.endsWith(g[1])) at = s.length() - g[1].length();   // before the closing
+        else {
+            int c = ed.getSelectionEnd();
+            at = c > 0 && c < s.length() ? c : s.length();
+        }
+        String before = s.substring(0, at), after = s.substring(at);
+        String sep = before.isEmpty() || before.endsWith("\n") || before.endsWith(" ") ? "" : " ";
+        String tail = after.isEmpty() || after.startsWith("\n") || after.startsWith(" ") ? "" : " ";
+        ed.setText(before + sep + said + tail + after);
+        ed.setSelection(Math.min(ed.getText().length(), before.length() + sep.length() + said.length()));
+    }
+
     /** "\u05D1\u05D5\u05E7\u05E8 \u05D8\u05D5\u05D1 \u05D9\u05D5\u05E1\u05D9," \u2013 by the hour, or the day's word. */
     static String hello(String name) {
         Day dy = day();
@@ -251,8 +309,10 @@ final class Greet {
         String h = "", b = "";
         if (first(c, phoneOrMail)) { h = hello(nameFor(c, phoneOrMail, name)) + "\n"; b = "\n\n" + bye(); }
         String body = s.replaceAll("\\s+$", "");
+        boolean watched = APPLIED.containsKey(ed);
         ed.setText(h + body + b);
         APPLIED.put(ed, new String[]{h, b});
+        if (!watched) ed.addTextChangedListener(new KeepClosingLast(ed));
         ed.setSelection(Math.min(ed.getText().length(), h.length() + body.length()));
     }
 }
