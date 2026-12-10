@@ -2381,15 +2381,42 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
         detailPicker(new java.util.ArrayList<>(), new java.util.ArrayList<>(), phone, mail);
     }
 
+    /** The client's row in the clients database, or -1. */
+    private int clientRow() {
+        ClientStore s = Data.get(this);
+        int row = t.clientPhone.isEmpty() ? -1 : s.find(t.clientPhone);
+        if (row < 0 && !t.clientName.isEmpty())
+            for (int r = 0; r < s.rows.size(); r++) if (s.name(r).equalsIgnoreCase(t.clientName)) { row = r; break; }
+        return row;
+    }
+
     private void detailPicker(final List<String> chosen, final List<String> free, final String phone, final String mail) {
-        final List<String> all = new java.util.ArrayList<>();
-        for (String s : DETAIL_FIELDS) all.add(T.t(s));
-        for (String s : free) if (!all.contains(s)) all.add(s);
+        final List<String> all = new java.util.ArrayList<>(), label = new java.util.ArrayList<>();
+        // the columns of the clients database \u2013 the ones empty for this client first
+        ClientStore cs = Data.get(this);
+        int row = clientRow();
+        List<String> empty = new java.util.ArrayList<>(), full = new java.util.ArrayList<>();
+        boolean hasId = false, hasAddr = false;
+        for (int c = 0; c < cs.headers.size(); c++) {
+            String h = cs.headers.get(c).trim();
+            if (h.isEmpty() || h.equalsIgnoreCase("sp") || h.matches(".*\\d+$") && h.startsWith(T.t("\u05E2\u05DE\u05D5\u05D3\u05D4")) || all.contains(h)) continue;
+            String v = row < 0 || c >= cs.rows.get(row).size() ? "" : cs.rows.get(row).get(c).trim();
+            String lh = h.toLowerCase(java.util.Locale.ROOT);
+            if (lh.contains("\u05D6\u05D4\u05D5\u05EA") || lh.contains("\u05EA.\u05D6") || lh.contains("\u05EA\"\u05D6") || lh.equals("\u05EA\u05D6") || lh.equals("id")) hasId = true;
+            if (lh.contains("\u05DB\u05EA\u05D5\u05D1\u05EA") && !lh.contains("\u05DE\u05D9\u05D9\u05DC") && !lh.contains("mail")) hasAddr = true;
+            (v.isEmpty() ? empty : full).add(h);
+        }
+        for (String h : empty) { all.add(h); label.add("\uD83D\uDDC2\uFE0F " + h + " \u00B7 \u26A0\uFE0F " + T.t("\u05D7\u05E1\u05E8")); }
+        for (String h : full) { all.add(h); label.add("\uD83D\uDDC2\uFE0F " + h + " \u00B7 " + T.t("\u05DC\u05D0\u05D9\u05DE\u05D5\u05EA")); }
+        if (!hasId) { all.add(T.t("\u05DE\u05E1\u05E4\u05E8 \u05EA\u05E2\u05D5\u05D3\u05EA \u05D6\u05D4\u05D5\u05EA")); label.add("\uD83D\uDDC2\uFE0F " + T.t("\u05DE\u05E1\u05E4\u05E8 \u05EA\u05E2\u05D5\u05D3\u05EA \u05D6\u05D4\u05D5\u05EA")); }
+        if (!hasAddr) { all.add(T.t("\u05DB\u05EA\u05D5\u05D1\u05EA \u05DE\u05DC\u05D0\u05D4")); label.add("\uD83D\uDDC2\uFE0F " + T.t("\u05DB\u05EA\u05D5\u05D1\u05EA \u05DE\u05DC\u05D0\u05D4")); }
+        for (String x : DETAIL_FIELDS) if (!all.contains(T.t(x))) { all.add(T.t(x)); label.add(T.t(x)); }
+        for (String x : free) if (!all.contains(x)) { all.add(x); label.add("\u270F\uFE0F " + x); }
         final boolean[] on = new boolean[all.size()];
         for (int i = 0; i < all.size(); i++) on[i] = chosen.contains(all.get(i));
         final Runnable keep = () -> { chosen.clear(); for (int i = 0; i < on.length; i++) if (on[i]) chosen.add(all.get(i)); };
         new AlertDialog.Builder(this).setTitle("\uD83D\uDCDD " + T.t("\u05DE\u05D4 \u05D4\u05DC\u05E7\u05D5\u05D7 \u05E6\u05E8\u05D9\u05DA \u05DC\u05D4\u05E9\u05DC\u05D9\u05DD?"))
-                .setMultiChoiceItems(all.toArray(new String[0]), on, (d, w, c) -> on[w] = c)
+                .setMultiChoiceItems(label.toArray(new String[0]), on, (d, w, c) -> on[w] = c)
                 .setNeutralButton("\u270F\uFE0F " + T.t("\u05E4\u05E8\u05D9\u05D8 \u05D7\u05D5\u05E4\u05E9\u05D9\u2026"), (d, w) -> {
                     keep.run();
                     final EditText e = new EditText(this);
