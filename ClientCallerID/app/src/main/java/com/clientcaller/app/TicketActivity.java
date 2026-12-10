@@ -712,7 +712,11 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
                 });
                 LinearLayout.LayoutParams ql = new LinearLayout.LayoutParams(0, -2, 1f);
                 ql.setMarginEnd(dp(8));
+                TextView rq = quick("\uD83D\uDCDD " + T.t("\u05D1\u05E7\u05E9\u05EA \u05E4\u05E8\u05D8\u05D9\u05DD"), v -> requestDetails());
                 qa.addView(wa, ql);
+                LinearLayout.LayoutParams ql2 = new LinearLayout.LayoutParams(0, -2, 1f);
+                ql2.setMarginEnd(dp(8));
+                qa.addView(rq, ql2);
                 qa.addView(cl, new LinearLayout.LayoutParams(0, -2, 1f));
                 card.addView(qa);
             }
@@ -1366,8 +1370,8 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
         f.addView(Ui.text(this, T.t("\u05D0\u05DC: ") + to[0], 14, Theme.TEXT_SECONDARY, true));
         final EditText e = new EditText(this);
         e.setMinLines(3);
-        e.setText(T.t("\u05E9\u05DC\u05D5\u05DD") + (to[0].matches(".*\\d.*") ? "" : " " + to[0].split(" ")[0]) + ", " + T.t("\u05D1\u05E7\u05E9\u05E8 \u05DC\u05E7\u05E8\u05D9\u05D0\u05D4 #") + t.id + " \u2013 " + t.title + "\n");
-        e.setSelection(e.getText().length());
+        e.setText(T.t("\u05D1\u05E7\u05E9\u05E8 \u05DC\u05E7\u05E8\u05D9\u05D0\u05D4 #") + t.id + " \u2013 " + t.title + "\n");
+        Greet.apply(this, e, to[1], to[0]);
         f.addView(e);
         final AlertDialog[] dlg = new AlertDialog[1];
         Button txt = Theme.primaryButton(this, "\uD83D\uDCAC " + T.t("\u05E9\u05DC\u05D7 \u05D4\u05D5\u05D3\u05E2\u05D4"));
@@ -1417,6 +1421,7 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 startActivity(WaApp.send(s));
             }
+            Greet.mark(this, waTo[1]);
             db.addNote(t.id, "\uD83D\uDCAC " + T.t("\u05E0\u05E9\u05DC\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC") + waTo[0] + ": " + waText + (img != null ? "\n\uD83D\uDCF7 " + T.t("\u05E6\u05D5\u05E8\u05E4\u05D4 \u05EA\u05DE\u05D5\u05E0\u05D4") : ""));
             showHistory();
         } catch (Exception e) {
@@ -1476,8 +1481,14 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
             f.addView(sp);
             final EditText ed = new EditText(this);
             ed.setText(ref + body);
-            ed.setSelection(ed.getText().length());
             ed.setMinLines(4);
+            sp.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {   // the greeting follows the recipient
+                @Override public void onItemSelected(android.widget.AdapterView<?> a, View v, int pos, long id) {
+                    String[] r = pos < to.size() ? to.get(pos) : new String[]{"", "", ""};
+                    Greet.apply(TicketActivity.this, ed, r[1].isEmpty() ? r[2] : r[1], r[0]);
+                }
+                @Override public void onNothingSelected(android.widget.AdapterView<?> a) { }
+            });
             ed.setGravity(android.view.Gravity.TOP | android.view.Gravity.START);
             f.addView(ed, new LinearLayout.LayoutParams(-1, -2));
             final String kindName = kinds[k].substring(kinds[k].indexOf(' ') + 1);
@@ -1507,6 +1518,8 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
         if (!wa && r[2].isEmpty()) { toast(T.t("\u05D0\u05D9\u05DF \u05DE\u05D9\u05D9\u05DC \u2013 \u05D4\u05D5\u05E1\u05E3 \u05D1\u05E0\u05D5\u05EA\u05E0\u05D9 \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA, \u05D0\u05D5 \u05E9\u05DC\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4")); return; }
         dlg.dismiss();
         Runnable go = () -> {
+            Greet.mark(this, r[1]);
+            Greet.mark(this, r[2]);
             db.addNote(t.id, "\uD83D\uDD01 " + kindName + " \u2192 " + r[0] + (wa ? T.t(" (\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4)") : T.t(" (\u05DE\u05D9\u05D9\u05DC)")) + ": " + msg);
             if (wa) {
                 Ask.register(this, "t:" + t.id, r[0], r[1]);
@@ -2315,20 +2328,18 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
                             case 0: body = T.t("\u05D0\u05E0\u05D9 \u05D1\u05D3\u05E8\u05DA \u05D0\u05DC\u05D9\u05DA, \u05D0\u05D2\u05D9\u05E2 \u05D1\u05E7\u05E8\u05D5\u05D1."); break;
                             case 1: body = T.t("\u05D4\u05D2\u05E2\u05EA\u05D9."); break;
                             case 2: body = T.t("\u05D4\u05EA\u05D7\u05DC\u05EA\u05D9 \u05DC\u05D8\u05E4\u05DC \u05D1\u05EA\u05E7\u05DC\u05D4, \u05D0\u05E2\u05D3\u05DB\u05DF."); break;
-                            case 3: body = T.t("\u05DB\u05D3\u05D9 \u05DC\u05D4\u05EA\u05E7\u05D3\u05DD \u05D0\u05E0\u05D9 \u05E6\u05E8\u05D9\u05DA \u05E2\u05D5\u05D3 \u05DB\u05DE\u05D4 \u05E4\u05E8\u05D8\u05D9\u05DD \u05E2\u05DC \u05D4\u05EA\u05E7\u05DC\u05D4: "); break;
+                            case 3: T.end(prev); prev = null; requestDetails(); return;
                             case 4: body = T.t("\u05DE\u05EA\u05D9 \u05E0\u05D5\u05D7 \u05DC\u05DA \u05E9\u05D0\u05D2\u05D9\u05E2?"); break;
                             case 5: body = T.t("\u05DE\u05DE\u05EA\u05D9\u05DF \u05DC\u05D7\u05DC\u05E7 / \u05DC\u05E1\u05E4\u05E7 \u2013 \u05D0\u05E2\u05D3\u05DB\u05DF \u05D1\u05E8\u05D2\u05E2 \u05E9\u05D9\u05D4\u05D9\u05D4 \u05D7\u05D3\u05E9."); break;
                             case 6: body = T.t("\u05D4\u05EA\u05E7\u05DC\u05D4 \u05D8\u05D5\u05E4\u05DC\u05D4. \u05D0\u05E9\u05DE\u05D7 \u05DC\u05E9\u05DE\u05D5\u05E2 \u05E9\u05D4\u05DB\u05D5\u05DC \u05EA\u05E7\u05D9\u05DF \u05D0\u05E6\u05DC\u05DA."); break;
                             default: body = ""; break;
                         }
-                        String first = t.clientName.trim().isEmpty() ? "" : " " + t.clientName.trim().split("\\s+")[0];
-                        body = T.t("\u05E9\u05DC\u05D5\u05DD") + first + ",\n" + body;
-                    } finally { T.end(prev); }
+                    } finally { if (prev != null) T.end(prev); }
                     final String text0 = body;
                     final EditText ed = new EditText(this);
                     ed.setText(text0);
-                    ed.setSelection(ed.getText().length());
                     ed.setMinLines(3);
+                    Greet.apply(this, ed, phone, t.clientName);
                     int pd = dp(18);
                     LinearLayout wrap = new LinearLayout(this);
                     wrap.setPadding(pd, pd / 2, pd, 0);
@@ -2338,6 +2349,7 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
                             .setPositiveButton(T.t("\u05E9\u05DC\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), (x, y) -> {
                                 String msg = ed.getText().toString().trim();
                                 if (msg.isEmpty()) return;
+                                Greet.mark(this, phone);
                                 db.addNote(t.id, "\uD83D\uDCAC " + T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC\u05DC\u05E7\u05D5\u05D7: ") + msg.replace('\n', ' '));
                                 Ask.register(this, "t:" + t.id, t.clientName, phone);
                                 open(WaApp.view(Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(phone) + "?text=" + Uri.encode(msg))));
@@ -2349,6 +2361,100 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
                             .getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> dictate(ed));
                 })
                 .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
+    }
+
+    // ------------------------------------------------------------------ asking the client to complete details
+
+    private static final String[] DETAIL_FIELDS = {
+            "\u05E9\u05DD \u05DE\u05DC\u05D0 \u05E9\u05DC \u05D4\u05E4\u05D5\u05E0\u05D4", "\u05D8\u05DC\u05E4\u05D5\u05DF \u05E0\u05D5\u05E1\u05E3 \u05DC\u05D7\u05D6\u05E8\u05D4", "\u05DB\u05EA\u05D5\u05D1\u05EA \u05DE\u05D9\u05D9\u05DC", "\u05DE\u05D9\u05E7\u05D5\u05DD \u05DE\u05D3\u05D5\u05D9\u05E7 (\u05DE\u05D1\u05E0\u05D4 / \u05E7\u05D5\u05DE\u05D4 / \u05D7\u05D3\u05E8)",
+            "\u05EA\u05D9\u05D0\u05D5\u05E8 \u05DE\u05E4\u05D5\u05E8\u05D8 \u05E9\u05DC \u05D4\u05EA\u05E7\u05DC\u05D4", "\u05DE\u05EA\u05D9 \u05D4\u05EA\u05D7\u05D9\u05DC\u05D4 \u05D4\u05EA\u05E7\u05DC\u05D4 \u05D5\u05DE\u05D4 \u05E7\u05E8\u05D4 \u05DC\u05E4\u05E0\u05D9", "\u05D4\u05D5\u05D3\u05E2\u05EA \u05D4\u05E9\u05D2\u05D9\u05D0\u05D4 \u05D4\u05DE\u05D3\u05D5\u05D9\u05E7\u05EA / \u05E6\u05D9\u05DC\u05D5\u05DD \u05DE\u05E1\u05DA",
+            "\u05EA\u05DE\u05D5\u05E0\u05D4 \u05E9\u05DC \u05D4\u05E6\u05D9\u05D5\u05D3 \u05D0\u05D5 \u05E9\u05DC \u05D4\u05EA\u05E7\u05DC\u05D4", "\u05D9\u05E6\u05E8\u05DF \u05D5\u05D3\u05D2\u05DD \u05D4\u05E6\u05D9\u05D5\u05D3", "\u05DE\u05E1\u05E4\u05E8 \u05E1\u05D9\u05D3\u05D5\u05E8\u05D9 / \u05DE\u05D3\u05D1\u05E7\u05EA \u05D4\u05E6\u05D9\u05D5\u05D3", "\u05E9\u05DD \u05D4\u05DE\u05D7\u05E9\u05D1 / \u05E9\u05DD \u05D4\u05DE\u05E9\u05EA\u05DE\u05E9",
+            "\u05DE\u05E1\u05E4\u05E8 \u05DC\u05E7\u05D5\u05D7 / \u05DE\u05E0\u05D5\u05D9 \u05D0\u05E6\u05DC \u05D4\u05E1\u05E4\u05E7", "\u05DE\u05D5\u05E2\u05D3 \u05E0\u05D5\u05D7 \u05DC\u05D4\u05D2\u05E2\u05D4 \u05D0\u05D5 \u05DC\u05D7\u05D9\u05D1\u05D5\u05E8 \u05DE\u05E8\u05D7\u05D5\u05E7", "\u05D0\u05D9\u05E9\u05D5\u05E8 \u05D5\u05E7\u05D5\u05D3 \u05DC\u05D7\u05D9\u05D1\u05D5\u05E8 \u05DE\u05E8\u05D7\u05D5\u05E7 (AnyDesk / TeamViewer)",
+            "\u05D0\u05D9\u05E9 \u05E7\u05E9\u05E8 \u05D1\u05E9\u05D8\u05D7 \u05D5\u05D8\u05DC\u05E4\u05D5\u05DF \u05E9\u05DC\u05D5"};
+
+    /** A request to the client to complete details: pick the fields (and free items), then send by WhatsApp or e-mail. */
+    private void requestDetails() {
+        readForm();
+        if (!persist()) return;
+        final String phone = t.clientPhone.trim(), mail = clientEmail();
+        if (phone.isEmpty() && mail.isEmpty()) { toast(T.t("\u05D0\u05D9\u05DF \u05DC\u05DC\u05E7\u05D5\u05D7 \u05D8\u05DC\u05E4\u05D5\u05DF \u05D0\u05D5 \u05DE\u05D9\u05D9\u05DC \u2013 \u05D4\u05D5\u05E1\u05E3 \u05D1\u05E9\u05DC\u05D1 1")); return; }
+        detailPicker(new java.util.ArrayList<>(), new java.util.ArrayList<>(), phone, mail);
+    }
+
+    private void detailPicker(final List<String> chosen, final List<String> free, final String phone, final String mail) {
+        final List<String> all = new java.util.ArrayList<>();
+        for (String s : DETAIL_FIELDS) all.add(T.t(s));
+        for (String s : free) if (!all.contains(s)) all.add(s);
+        final boolean[] on = new boolean[all.size()];
+        for (int i = 0; i < all.size(); i++) on[i] = chosen.contains(all.get(i));
+        final Runnable keep = () -> { chosen.clear(); for (int i = 0; i < on.length; i++) if (on[i]) chosen.add(all.get(i)); };
+        new AlertDialog.Builder(this).setTitle("\uD83D\uDCDD " + T.t("\u05DE\u05D4 \u05D4\u05DC\u05E7\u05D5\u05D7 \u05E6\u05E8\u05D9\u05DA \u05DC\u05D4\u05E9\u05DC\u05D9\u05DD?"))
+                .setMultiChoiceItems(all.toArray(new String[0]), on, (d, w, c) -> on[w] = c)
+                .setNeutralButton("\u270F\uFE0F " + T.t("\u05E4\u05E8\u05D9\u05D8 \u05D7\u05D5\u05E4\u05E9\u05D9\u2026"), (d, w) -> {
+                    keep.run();
+                    final EditText e = new EditText(this);
+                    e.setHint(T.t("\u05DC\u05D3\u05D5\u05D2\u05DE\u05D4: \u05DE\u05E1\u05E4\u05E8 \u05D4\u05D7\u05E9\u05D1\u05D5\u05E0\u05D9\u05EA"));
+                    new AlertDialog.Builder(this).setTitle("\u270F\uFE0F " + T.t("\u05E4\u05E8\u05D9\u05D8 \u05D7\u05D5\u05E4\u05E9\u05D9")).setView(e)
+                            .setPositiveButton(T.t("\u05D4\u05D5\u05E1\u05E3"), (q, z) -> {
+                                String s = e.getText().toString().trim();
+                                if (!s.isEmpty()) { free.add(s); chosen.add(s); }
+                                detailPicker(chosen, free, phone, mail);
+                            })
+                            .setNegativeButton(T.t("\u05D7\u05D6\u05E8\u05D4"), (q, z) -> detailPicker(chosen, free, phone, mail)).show();
+                })
+                .setPositiveButton(T.t("\u05D4\u05DE\u05E9\u05DA"), (d, w) -> {
+                    keep.run();
+                    if (chosen.isEmpty()) { toast(T.t("\u05D1\u05D7\u05E8 \u05DC\u05E4\u05D7\u05D5\u05EA \u05E4\u05E8\u05D9\u05D8 \u05D0\u05D7\u05D3")); detailPicker(chosen, free, phone, mail); return; }
+                    detailCompose(chosen, phone, mail);
+                })
+                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
+    }
+
+    private void detailCompose(final List<String> items, final String phone, final String mail) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(T.t("\u05D1\u05D4\u05DE\u05E9\u05DA \u05DC\u05E4\u05E0\u05D9\u05D9\u05EA\u05DA")).append(" (").append(T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 #")).append(t.id)
+                .append(t.title.isEmpty() ? "" : " \u2013 " + t.title).append("), ")
+                .append(T.t("\u05DB\u05D3\u05D9 \u05E9\u05E0\u05D5\u05DB\u05DC \u05DC\u05D4\u05DE\u05E9\u05D9\u05DA \u05D1\u05D8\u05D9\u05E4\u05D5\u05DC \u05E0\u05D1\u05E7\u05E9 \u05DC\u05D4\u05E9\u05DC\u05D9\u05DD \u05D0\u05EA \u05D4\u05E4\u05E8\u05D8\u05D9\u05DD \u05D4\u05D1\u05D0\u05D9\u05DD:")).append("\n");
+        for (int i = 0; i < items.size(); i++) sb.append(i + 1).append(". ").append(items.get(i)).append("\n");
+        sb.append("\n").append(T.t("\u05D0\u05E4\u05E9\u05E8 \u05DC\u05D4\u05E9\u05D9\u05D1 \u05DC\u05D4\u05D5\u05D3\u05E2\u05D4 \u05D4\u05D6\u05D5 (\u05D2\u05DD \u05E2\u05DD \u05EA\u05DE\u05D5\u05E0\u05D4). \u05EA\u05D5\u05D3\u05D4!"));
+        final EditText ed = new EditText(this);
+        ed.setText(sb.toString());
+        ed.setMinLines(6);
+        ed.setGravity(android.view.Gravity.TOP | android.view.Gravity.START);
+        Greet.apply(this, ed, phone.isEmpty() ? mail : phone, t.clientName);
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.setPadding(dp(18), dp(6), dp(18), 0);
+        wrap.addView(Ui.text(this, T.t("\u05D0\u05DC: ") + (t.clientName.isEmpty() ? phone : t.clientName)
+                + (phone.isEmpty() ? "" : " \u00B7 " + phone) + (mail.isEmpty() ? "" : " \u00B7 " + mail), 13, Theme.TEXT_SECONDARY, false));
+        wrap.addView(ed, new LinearLayout.LayoutParams(-1, -2));
+        AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle("\uD83D\uDCDD " + T.t("\u05D1\u05E7\u05E9\u05D4 \u05DC\u05D4\u05E9\u05DC\u05DE\u05EA \u05E4\u05E8\u05D8\u05D9\u05DD")).setView(wrap)
+                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null);
+        if (!phone.isEmpty()) b.setPositiveButton("\uD83D\uDCAC " + T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), (d, w) -> detailSend(ed.getText().toString().trim(), items, phone, mail, true));
+        if (!mail.isEmpty()) b.setNeutralButton("\u2709\uFE0F " + T.t("\u05DE\u05D9\u05D9\u05DC"), (d, w) -> detailSend(ed.getText().toString().trim(), items, phone, mail, false));
+        b.show();
+    }
+
+    private void detailSend(String msg, List<String> items, String phone, String mail, boolean wa) {
+        if (msg.isEmpty()) return;
+        Greet.mark(this, phone);
+        Greet.mark(this, mail);
+        db.addNote(t.id, "\uD83D\uDCDD " + T.t("\u05E0\u05E9\u05DC\u05D7\u05D4 \u05DC\u05DC\u05E7\u05D5\u05D7 \u05D1\u05E7\u05E9\u05D4 \u05DC\u05D4\u05E9\u05DC\u05DE\u05EA \u05E4\u05E8\u05D8\u05D9\u05DD") + (wa ? T.t(" (\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4)") : T.t(" (\u05DE\u05D9\u05D9\u05DC)")) + ": "
+                + android.text.TextUtils.join(" \u00B7 ", items));
+        if (!"Closed".equals(t.status) && !"Waiting for client".equals(t.status)) {
+            t.status = "Waiting for client";
+            sStatus.setSelection(java.util.Arrays.asList(TicketDb.STATUSES).indexOf(t.status));
+            persist();
+        }
+        if (wa) {
+            Ask.register(this, "t:" + t.id, t.clientName, phone);
+            open(WaApp.view(Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(phone) + "?text=" + Uri.encode(msg))));
+        } else {
+            MailReplies.sent(this, "t:" + t.id, t.clientName, mail);
+            openEmail(this, mail, "", MailReplies.tag(T.t("\u05D4\u05E9\u05DC\u05DE\u05EA \u05E4\u05E8\u05D8\u05D9\u05DD \u2013 \u05E7\u05E8\u05D9\u05D0\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA #") + t.id + (t.title.isEmpty() ? "" : " - " + t.title), "t:" + t.id), msg);
+        }
+        toast("\u23F3 " + T.t("\u05D4\u05E1\u05D8\u05D8\u05D5\u05E1: \u05DE\u05DE\u05EA\u05D9\u05DF \u05DC\u05DC\u05E7\u05D5\u05D7 \u00B7 \u05D4\u05EA\u05E9\u05D5\u05D1\u05D4 \u05EA\u05D9\u05DB\u05E0\u05E1 \u05DC\u05D4\u05E2\u05E8\u05D5\u05EA \u05D4\u05E7\u05E8\u05D9\u05D0\u05D4"));
+        showHistory();
     }
 
     private void share() {
