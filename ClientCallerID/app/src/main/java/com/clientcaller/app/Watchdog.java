@@ -27,9 +27,9 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 🎛️ The automations watchdog. Every 15 min / 30 min / hour (the user chooses) it checks that everything the bots need is open
- * and working – notification access and the listener really receiving (a silent self-test), WhatsApp / Business, auto-send
- * (accessibility), On IT's own notifications, battery limits, internet, the cloud and the Meta service bot – and alerts at once
+ * \uD83C\uDF9B\uFE0F The automations watchdog. Every 15 min / 30 min / hour (the user chooses) it checks that everything the bots need is open
+ * and working \u2013 notification access and the listener really receiving (a silent self-test), WhatsApp / Business, auto-send
+ * (accessibility), On IT's own notifications, battery limits, internet, the cloud and the Meta service bot \u2013 and alerts at once
  * when something that was working stops. Also called right away when the listener or the accessibility service is cut off.
  */
 public class Watchdog {
@@ -52,7 +52,7 @@ public class Watchdog {
     /** Minutes between checks; 0 = no routine check. */
     static int every(Context c) { return sp(c).getInt("wd_every", 15); }
 
-    static String everyName(int m) { return m <= 0 ? "כבוי" : m < 60 ? "כל " + m + " דק'" : "כל שעה"; }
+    static String everyName(int m) { return m <= 0 ? "\u05DB\u05D1\u05D5\u05D9" : m < 60 ? "\u05DB\u05DC " + m + " \u05D3\u05E7'" : "\u05DB\u05DC \u05E9\u05E2\u05D4"; }
 
     static void schedule(Context c) {
         try {
@@ -67,9 +67,9 @@ public class Watchdog {
     }
 
     static String ago(long t) {
-        if (t <= 0) return "אף פעם";
+        if (t <= 0) return "\u05D0\u05E3 \u05E4\u05E2\u05DD";
         long m = (System.currentTimeMillis() - t) / 60_000L;
-        return m < 1 ? "עכשיו" : m < 60 ? "לפני " + m + " דק'" : m < 1440 ? "לפני " + m / 60 + " שע'" : "לפני " + m / 1440 + " ימים";
+        return m < 1 ? "\u05E2\u05DB\u05E9\u05D9\u05D5" : m < 60 ? "\u05DC\u05E4\u05E0\u05D9 " + m + " \u05D3\u05E7'" : m < 1440 ? "\u05DC\u05E4\u05E0\u05D9 " + m / 60 + " \u05E9\u05E2'" : "\u05DC\u05E4\u05E0\u05D9 " + m / 1440 + " \u05D9\u05DE\u05D9\u05DD";
     }
 
     private static boolean appOn(Context c, String pkg) {
@@ -86,64 +86,64 @@ public class Watchdog {
         boolean need = bot || commit;   // these read WhatsApp's notifications
 
         // the phone bot
-        l.add(new Item("bot", "📱 בוט בטלפון", "🤖 הבוט בטלפון", bot ? 0 : -1,
-                bot ? (WaBot.redirect(c) ? "פעיל – מפנה לבוט השירות" : "פעיל – פותח קריאות") + ("all".equals(p.getString("bot_who", "clients")) ? " · לכל מי שכותב" : " · ללקוחות מהרשימה") : "כבוי"));
+        l.add(new Item("bot", "\uD83D\uDCF1 \u05D1\u05D5\u05D8 \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF", "\uD83E\uDD16 \u05D4\u05D1\u05D5\u05D8 \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF", bot ? 0 : -1,
+                bot ? (WaBot.redirect(c) ? "\u05E4\u05E2\u05D9\u05DC \u2013 \u05DE\u05E4\u05E0\u05D4 \u05DC\u05D1\u05D5\u05D8 \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA" : "\u05E4\u05E2\u05D9\u05DC \u2013 \u05E4\u05D5\u05EA\u05D7 \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA") + ("all".equals(p.getString("bot_who", "clients")) ? " \u00B7 \u05DC\u05DB\u05DC \u05DE\u05D9 \u05E9\u05DB\u05D5\u05EA\u05D1" : " \u00B7 \u05DC\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u05DE\u05D4\u05E8\u05E9\u05D9\u05DE\u05D4") : "\u05DB\u05D1\u05D5\u05D9"));
         String nl = android.provider.Settings.Secure.getString(c.getContentResolver(), "enabled_notification_listeners");
         boolean access = nl != null && nl.contains(c.getPackageName());
-        l.add(new Item("access", "📱 בוט בטלפון", "🔔 גישה להתראות", access ? 0 : need ? 2 : 1,
-                access ? "מאושרת" : "לא מאושרת – On IT לא רואה הודעות וואטסאפ"));
+        l.add(new Item("access", "\uD83D\uDCF1 \u05D1\u05D5\u05D8 \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF", "\uD83D\uDD14 \u05D2\u05D9\u05E9\u05D4 \u05DC\u05D4\u05EA\u05E8\u05D0\u05D5\u05EA", access ? 0 : need ? 2 : 1,
+                access ? "\u05DE\u05D0\u05D5\u05E9\u05E8\u05EA" : "\u05DC\u05D0 \u05DE\u05D0\u05D5\u05E9\u05E8\u05EA \u2013 On IT \u05DC\u05D0 \u05E8\u05D5\u05D0\u05D4 \u05D4\u05D5\u05D3\u05E2\u05D5\u05EA \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"));
         boolean conn = p.getBoolean("wa_listening", true);
         long test = p.getLong("wd_selftest_at", 0), got = p.getLong("nl_self", 0);
         int lv; String d;
-        if (!access) { lv = need ? 2 : 1; d = "אין הרשאה"; }
-        else if (!conn) { lv = need ? 2 : 1; d = "מנותק מאז " + ago(p.getLong("wa_disconnected", 0)); }
-        else if (test > 0 && got < test && now - test > 8_000) { lv = need ? 2 : 1; d = "בדיקה " + ago(test) + " לא נקלטה – אנדרואיד הפסיק להעביר התראות. כבה והדלק את \"גישה להתראות\""; }
-        else { lv = 0; d = "קולט · בדיקה אחרונה " + ago(got) + " · וואטסאפ אחרון " + ago(Math.max(p.getLong("wa_seen_b", 0), p.getLong("wa_seen_p", 0))); }
-        l.add(new Item("listen", "📱 בוט בטלפון", "📥 קליטת התראות", lv, d));
+        if (!access) { lv = need ? 2 : 1; d = "\u05D0\u05D9\u05DF \u05D4\u05E8\u05E9\u05D0\u05D4"; }
+        else if (!conn) { lv = need ? 2 : 1; d = "\u05DE\u05E0\u05D5\u05EA\u05E7 \u05DE\u05D0\u05D6 " + ago(p.getLong("wa_disconnected", 0)); }
+        else if (test > 0 && got < test && now - test > 8_000) { lv = need ? 2 : 1; d = "\u05D1\u05D3\u05D9\u05E7\u05D4 " + ago(test) + " \u05DC\u05D0 \u05E0\u05E7\u05DC\u05D8\u05D4 \u2013 \u05D0\u05E0\u05D3\u05E8\u05D5\u05D0\u05D9\u05D3 \u05D4\u05E4\u05E1\u05D9\u05E7 \u05DC\u05D4\u05E2\u05D1\u05D9\u05E8 \u05D4\u05EA\u05E8\u05D0\u05D5\u05EA. \u05DB\u05D1\u05D4 \u05D5\u05D4\u05D3\u05DC\u05E7 \u05D0\u05EA \"\u05D2\u05D9\u05E9\u05D4 \u05DC\u05D4\u05EA\u05E8\u05D0\u05D5\u05EA\""; }
+        else { lv = 0; d = "\u05E7\u05D5\u05DC\u05D8 \u00B7 \u05D1\u05D3\u05D9\u05E7\u05D4 \u05D0\u05D7\u05E8\u05D5\u05E0\u05D4 " + ago(got) + " \u00B7 \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05D0\u05D7\u05E8\u05D5\u05DF " + ago(Math.max(p.getLong("wa_seen_b", 0), p.getLong("wa_seen_p", 0))); }
+        l.add(new Item("listen", "\uD83D\uDCF1 \u05D1\u05D5\u05D8 \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF", "\uD83D\uDCE5 \u05E7\u05DC\u05D9\u05D8\u05EA \u05D4\u05EA\u05E8\u05D0\u05D5\u05EA", lv, d));
 
         // WhatsApp
         boolean w4b = appOn(c, "com.whatsapp.w4b"), wa = appOn(c, "com.whatsapp");
-        l.add(new Item("w4b", "💬 וואטסאפ", "💼 WhatsApp Business", w4b ? 0 : bot ? 2 : 1, w4b ? "מותקן ופעיל" : "לא מותקן או מושבת"));
-        l.add(new Item("wa", "💬 וואטסאפ", "💬 WhatsApp", wa ? 0 : -1, wa ? "מותקן ופעיל" : "לא מותקן"));
+        l.add(new Item("w4b", "\uD83D\uDCAC \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4", "\uD83D\uDCBC WhatsApp Business", w4b ? 0 : bot ? 2 : 1, w4b ? "\u05DE\u05D5\u05EA\u05E7\u05DF \u05D5\u05E4\u05E2\u05D9\u05DC" : "\u05DC\u05D0 \u05DE\u05D5\u05EA\u05E7\u05DF \u05D0\u05D5 \u05DE\u05D5\u05E9\u05D1\u05EA"));
+        l.add(new Item("wa", "\uD83D\uDCAC \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4", "\uD83D\uDCAC WhatsApp", wa ? 0 : -1, wa ? "\u05DE\u05D5\u05EA\u05E7\u05DF \u05D5\u05E4\u05E2\u05D9\u05DC" : "\u05DC\u05D0 \u05DE\u05D5\u05EA\u05E7\u05DF"));
         boolean acc = WaSendService.enabled(c), up = p.getBoolean("acc_up", false);
-        l.add(new Item("acc", "💬 וואטסאפ", "📤 שליחה אוטומטית (נגישות)", !acc ? 1 : up ? 0 : 2,
-                !acc ? "כבוי – הודעות רק נכתבות ולא נשלחות, ואין זיהוי בזמן הקלדה" : up ? "פועל · הקלדה אחרונה שנקלטה " + ago(p.getLong("wa_typed_at", 0))
-                        : "מופעל בהגדרות אבל לא רץ – כבה והדלק את On IT בהגדרות ← נגישות"));
-        l.add(new Item("commit", "💬 וואטסאפ", "📅 תזכורות ופגישות מהצ'אט", commit ? 0 : -1,
-                commit ? (ChatCommit.typingOn(c) ? "פועל · גם בזמן הקלדה" : "פועל") : "כבוי"));
+        l.add(new Item("acc", "\uD83D\uDCAC \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4", "\uD83D\uDCE4 \u05E9\u05DC\u05D9\u05D7\u05D4 \u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9\u05EA (\u05E0\u05D2\u05D9\u05E9\u05D5\u05EA)", !acc ? 1 : up ? 0 : 2,
+                !acc ? "\u05DB\u05D1\u05D5\u05D9 \u2013 \u05D4\u05D5\u05D3\u05E2\u05D5\u05EA \u05E8\u05E7 \u05E0\u05DB\u05EA\u05D1\u05D5\u05EA \u05D5\u05DC\u05D0 \u05E0\u05E9\u05DC\u05D7\u05D5\u05EA, \u05D5\u05D0\u05D9\u05DF \u05D6\u05D9\u05D4\u05D5\u05D9 \u05D1\u05D6\u05DE\u05DF \u05D4\u05E7\u05DC\u05D3\u05D4" : up ? "\u05E4\u05D5\u05E2\u05DC \u00B7 \u05D4\u05E7\u05DC\u05D3\u05D4 \u05D0\u05D7\u05E8\u05D5\u05E0\u05D4 \u05E9\u05E0\u05E7\u05DC\u05D8\u05D4 " + ago(p.getLong("wa_typed_at", 0))
+                        : "\u05DE\u05D5\u05E4\u05E2\u05DC \u05D1\u05D4\u05D2\u05D3\u05E8\u05D5\u05EA \u05D0\u05D1\u05DC \u05DC\u05D0 \u05E8\u05E5 \u2013 \u05DB\u05D1\u05D4 \u05D5\u05D4\u05D3\u05DC\u05E7 \u05D0\u05EA On IT \u05D1\u05D4\u05D2\u05D3\u05E8\u05D5\u05EA \u2190 \u05E0\u05D2\u05D9\u05E9\u05D5\u05EA"));
+        l.add(new Item("commit", "\uD83D\uDCAC \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4", "\uD83D\uDCC5 \u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA \u05D5\u05E4\u05D2\u05D9\u05E9\u05D5\u05EA \u05DE\u05D4\u05E6'\u05D0\u05D8", commit ? 0 : -1,
+                commit ? (ChatCommit.typingOn(c) ? "\u05E4\u05D5\u05E2\u05DC \u00B7 \u05D2\u05DD \u05D1\u05D6\u05DE\u05DF \u05D4\u05E7\u05DC\u05D3\u05D4" : "\u05E4\u05D5\u05E2\u05DC") : "\u05DB\u05D1\u05D5\u05D9"));
 
         // the phone
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         boolean notif = nm == null || nm.areNotificationsEnabled();
-        l.add(new Item("notif", "⚙️ הטלפון", "📣 התראות של On IT", notif ? 0 : 2, notif ? "מותרות" : "חסומות – לא תקבל התראות, תזכורות ואזהרות"));
+        l.add(new Item("notif", "\u2699\uFE0F \u05D4\u05D8\u05DC\u05E4\u05D5\u05DF", "\uD83D\uDCE3 \u05D4\u05EA\u05E8\u05D0\u05D5\u05EA \u05E9\u05DC On IT", notif ? 0 : 2, notif ? "\u05DE\u05D5\u05EA\u05E8\u05D5\u05EA" : "\u05D7\u05E1\u05D5\u05DE\u05D5\u05EA \u2013 \u05DC\u05D0 \u05EA\u05E7\u05D1\u05DC \u05D4\u05EA\u05E8\u05D0\u05D5\u05EA, \u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA \u05D5\u05D0\u05D6\u05D4\u05E8\u05D5\u05EA"));
         PowerManager pm = c.getSystemService(PowerManager.class);
         boolean bat = pm != null && pm.isIgnoringBatteryOptimizations(c.getPackageName());
         ActivityManager am = c.getSystemService(ActivityManager.class);
         boolean restricted = am != null && am.isBackgroundRestricted();
-        l.add(new Item("battery", "⚙️ הטלפון", "🔋 סוללה ועבודה ברקע", restricted ? (need ? 2 : 1) : bat ? 0 : 1,
-                restricted ? "On IT חסום ברקע – הבוט לא יענה. הגדרות ← סוללה ← ללא הגבלה" : bat ? "ללא הגבלה" : "מוגבל – הטלפון עלול לעצור את הבוט ברקע"));
+        l.add(new Item("battery", "\u2699\uFE0F \u05D4\u05D8\u05DC\u05E4\u05D5\u05DF", "\uD83D\uDD0B \u05E1\u05D5\u05DC\u05DC\u05D4 \u05D5\u05E2\u05D1\u05D5\u05D3\u05D4 \u05D1\u05E8\u05E7\u05E2", restricted ? (need ? 2 : 1) : bat ? 0 : 1,
+                restricted ? "On IT \u05D7\u05E1\u05D5\u05DD \u05D1\u05E8\u05E7\u05E2 \u2013 \u05D4\u05D1\u05D5\u05D8 \u05DC\u05D0 \u05D9\u05E2\u05E0\u05D4. \u05D4\u05D2\u05D3\u05E8\u05D5\u05EA \u2190 \u05E1\u05D5\u05DC\u05DC\u05D4 \u2190 \u05DC\u05DC\u05D0 \u05D4\u05D2\u05D1\u05DC\u05D4" : bat ? "\u05DC\u05DC\u05D0 \u05D4\u05D2\u05D1\u05DC\u05D4" : "\u05DE\u05D5\u05D2\u05D1\u05DC \u2013 \u05D4\u05D8\u05DC\u05E4\u05D5\u05DF \u05E2\u05DC\u05D5\u05DC \u05DC\u05E2\u05E6\u05D5\u05E8 \u05D0\u05EA \u05D4\u05D1\u05D5\u05D8 \u05D1\u05E8\u05E7\u05E2"));
         boolean net = false;
         try {
             android.net.ConnectivityManager cm = c.getSystemService(android.net.ConnectivityManager.class);
             android.net.NetworkCapabilities nc = cm.getNetworkCapabilities(cm.getActiveNetwork());
             net = nc != null && nc.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED);
         } catch (Exception ignored) { }
-        l.add(new Item("net", "⚙️ הטלפון", "🌐 אינטרנט", net ? 0 : 1, net ? "מחובר" : "אין חיבור תקין"));
+        l.add(new Item("net", "\u2699\uFE0F \u05D4\u05D8\u05DC\u05E4\u05D5\u05DF", "\uD83C\uDF10 \u05D0\u05D9\u05E0\u05D8\u05E8\u05E0\u05D8", net ? 0 : 1, net ? "\u05DE\u05D7\u05D5\u05D1\u05E8" : "\u05D0\u05D9\u05DF \u05D7\u05D9\u05D1\u05D5\u05E8 \u05EA\u05E7\u05D9\u05DF"));
 
         // the cloud
         Sync.ensure(c);
         boolean cloud = Sync.on() && Cloud.user() != null;
-        l.add(new Item("cloud", "☁️ ענן", "☁️ חיבור לענן", cloud ? 0 : 1, cloud ? "מחובר" : Sync.whyOff()));
+        l.add(new Item("cloud", "\u2601\uFE0F \u05E2\u05E0\u05DF", "\u2601\uFE0F \u05D7\u05D9\u05D1\u05D5\u05E8 \u05DC\u05E2\u05E0\u05DF", cloud ? 0 : 1, cloud ? "\u05DE\u05D7\u05D5\u05D1\u05E8" : Sync.whyOff()));
         String cj = p.getString("wd_cloud", null);
         if (cloud && cj != null) try {
             JSONArray a = new JSONArray(cj);
             for (int i = 0; i < a.length(); i++) {
                 JSONObject b = a.getJSONObject(i);
                 boolean on = b.optBoolean("on"), tok = b.optBoolean("tokenOk");
-                l.add(new Item("meta:" + b.optString("pid"), "☁️ ענן", "🤖 " + (b.optString("name").isEmpty() ? "בוט השירות (Meta)" : b.optString("name")),
+                l.add(new Item("meta:" + b.optString("pid"), "\u2601\uFE0F \u05E2\u05E0\u05DF", "\uD83E\uDD16 " + (b.optString("name").isEmpty() ? "\u05D1\u05D5\u05D8 \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA (Meta)" : b.optString("name")),
                         !on ? -1 : tok ? 0 : 2,
-                        (b.optString("phone").isEmpty() ? "" : b.optString("phone") + " · ") + (!on ? "כבוי" : tok ? "מחובר ל-Meta" : "החיבור ל-Meta נכשל: " + b.optString("err"))
-                                + " · הודעה אחרונה " + ago(b.optLong("lastIn")) + " · נבדק " + ago(p.getLong("wd_cloud_at", 0))));
+                        (b.optString("phone").isEmpty() ? "" : b.optString("phone") + " \u00B7 ") + (!on ? "\u05DB\u05D1\u05D5\u05D9" : tok ? "\u05DE\u05D7\u05D5\u05D1\u05E8 \u05DC-Meta" : "\u05D4\u05D7\u05D9\u05D1\u05D5\u05E8 \u05DC-Meta \u05E0\u05DB\u05E9\u05DC: " + b.optString("err"))
+                                + " \u00B7 \u05D4\u05D5\u05D3\u05E2\u05D4 \u05D0\u05D7\u05E8\u05D5\u05E0\u05D4 " + ago(b.optLong("lastIn")) + " \u00B7 \u05E0\u05D1\u05D3\u05E7 " + ago(p.getLong("wd_cloud_at", 0))));
             }
         } catch (Exception ignored) { }
         return l;
@@ -155,12 +155,12 @@ public class Watchdog {
     static void selfTest(Context c) {
         try {
             NotificationManager nm = c.getSystemService(NotificationManager.class);
-            nm.createNotificationChannel(new NotificationChannel("selftest", "בדיקת קליטה", NotificationManager.IMPORTANCE_MIN));
+            nm.createNotificationChannel(new NotificationChannel("selftest", "\u05D1\u05D3\u05D9\u05E7\u05EA \u05E7\u05DC\u05D9\u05D8\u05D4", NotificationManager.IMPORTANCE_MIN));
             android.os.Bundle ex = new android.os.Bundle();
             ex.putBoolean("onit_selftest", true);
             sp(c).edit().putLong("wd_selftest_at", System.currentTimeMillis()).apply();
             nm.notify(889001, new Notification.Builder(c, "selftest").setSmallIcon(android.R.drawable.ic_popup_sync)
-                    .setContentTitle("🧪 בדיקת קליטה של On IT").setContentText("נמחקת לבד").addExtras(ex).setAutoCancel(true).build());
+                    .setContentTitle("\uD83E\uDDEA \u05D1\u05D3\u05D9\u05E7\u05EA \u05E7\u05DC\u05D9\u05D8\u05D4 \u05E9\u05DC On IT").setContentText("\u05E0\u05DE\u05D7\u05E7\u05EA \u05DC\u05D1\u05D3").addExtras(ex).setAutoCancel(true).build());
             new Handler(Looper.getMainLooper()).postDelayed(() -> { try { nm.cancel(889001); } catch (Exception ignored) { } }, 4000);
         } catch (Throwable ignored) { }
     }
@@ -224,14 +224,14 @@ public class Watchdog {
         long now = System.currentTimeMillis();
         p.edit().putString("wd_bad", keys.toString()).putLong("wd_at", now).apply();
         NotificationManager nm = c.getSystemService(NotificationManager.class);
-        nm.createNotificationChannel(new NotificationChannel(CH, "התראות תקלה בבוטים ובאוטומציות", NotificationManager.IMPORTANCE_HIGH));
+        nm.createNotificationChannel(new NotificationChannel(CH, "\u05D4\u05EA\u05E8\u05D0\u05D5\u05EA \u05EA\u05E7\u05DC\u05D4 \u05D1\u05D1\u05D5\u05D8\u05D9\u05DD \u05D5\u05D1\u05D0\u05D5\u05D8\u05D5\u05DE\u05E6\u05D9\u05D5\u05EA", NotificationManager.IMPORTANCE_HIGH));
         PendingIntent open = PendingIntent.getActivity(c, NID, new Intent(c, BotHealthActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         if (bad.isEmpty()) {
             nm.cancel(NID);
             if (!was.isEmpty()) try {
                 nm.notify(NID + 1, new Notification.Builder(c, CH).setSmallIcon(android.R.drawable.ic_dialog_info)
-                        .setContentTitle("✅ הבוטים והאוטומציות חזרו לעבוד").setContentIntent(open).setAutoCancel(true)
+                        .setContentTitle("\u2705 \u05D4\u05D1\u05D5\u05D8\u05D9\u05DD \u05D5\u05D4\u05D0\u05D5\u05D8\u05D5\u05DE\u05E6\u05D9\u05D5\u05EA \u05D7\u05D6\u05E8\u05D5 \u05DC\u05E2\u05D1\u05D5\u05D3").setContentIntent(open).setAutoCancel(true)
                         .setTimeoutAfter(30 * 60_000L).setOnlyAlertOnce(true).build());
             } catch (SecurityException ignored) { }
             return;
@@ -239,16 +239,16 @@ public class Watchdog {
         if (!fresh && now - p.getLong("wd_alerted", 0) < 3 * 3600_000L) return;
         p.edit().putLong("wd_alerted", now).apply();
         StringBuilder b = new StringBuilder();
-        for (Item i : bad) b.append("⛔ ").append(i.title).append(" – ").append(i.detail).append('\n');
+        for (Item i : bad) b.append("\u26D4 ").append(i.title).append(" \u2013 ").append(i.detail).append('\n');
         Item first = bad.get(0);
         Intent fix = fixIntent(c, first.key);
         Notification.Builder n = new Notification.Builder(c, CH).setSmallIcon(android.R.drawable.stat_notify_error)
-                .setContentTitle(bad.size() == 1 ? "⚠️ תקלה: " + first.title : "⚠️ " + bad.size() + " תקלות בבוטים ובאוטומציות")
+                .setContentTitle(bad.size() == 1 ? "\u26A0\uFE0F \u05EA\u05E7\u05DC\u05D4: " + first.title : "\u26A0\uFE0F " + bad.size() + " \u05EA\u05E7\u05DC\u05D5\u05EA \u05D1\u05D1\u05D5\u05D8\u05D9\u05DD \u05D5\u05D1\u05D0\u05D5\u05D8\u05D5\u05DE\u05E6\u05D9\u05D5\u05EA")
                 .setContentText(first.detail)
-                .setStyle(new Notification.BigTextStyle().bigText(b.toString().trim() + "\nהבוט / הוואטסאפ לא יעבדו כראוי עד התיקון."))
+                .setStyle(new Notification.BigTextStyle().bigText(b.toString().trim() + "\n\u05D4\u05D1\u05D5\u05D8 / \u05D4\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC\u05D0 \u05D9\u05E2\u05D1\u05D3\u05D5 \u05DB\u05E8\u05D0\u05D5\u05D9 \u05E2\u05D3 \u05D4\u05EA\u05D9\u05E7\u05D5\u05DF."))
                 .setContentIntent(open).setCategory(Notification.CATEGORY_ERROR).setPriority(Notification.PRIORITY_HIGH).setAutoCancel(true)
-                .addAction(0, "🎛️ לוח בקרה", open);
-        if (fix != null) n.addAction(0, "🔧 תקן", PendingIntent.getActivity(c, NID + 2, fix.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                .addAction(0, "\uD83C\uDF9B\uFE0F \u05DC\u05D5\u05D7 \u05D1\u05E7\u05E8\u05D4", open);
+        if (fix != null) n.addAction(0, "\uD83D\uDD27 \u05EA\u05E7\u05DF", PendingIntent.getActivity(c, NID + 2, fix.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
         try { nm.notify(NID, n.build()); } catch (SecurityException ignored) { }
     }
