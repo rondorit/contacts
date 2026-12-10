@@ -211,9 +211,44 @@ public class Watchdog {
         new Handler(Looper.getMainLooper()).postDelayed(() -> run(c, null), 45_000);
     }
 
+    /** Minutes of silence before the server alerts; 0 = the server does not watch. */
+    static int serverAfter(Context c) { return sp(c).getInt("wd_srv_after", 90); }
+
+    static String serverName(int m) { return m <= 0 ? "\u05DB\u05D1\u05D5\u05D9" : m % 60 == 0 ? (m == 60 ? "\u05D0\u05D7\u05E8\u05D9 \u05E9\u05E2\u05D4" : "\u05D0\u05D7\u05E8\u05D9 " + m / 60 + " \u05E9\u05E2\u05D5\u05EA") : "\u05D0\u05D7\u05E8\u05D9 " + m + " \u05D3\u05E7'"; }
+
+    /** Tells the server this phone checked its bots (and what is broken), so the server can alert when the phone goes silent. */
+    static void beat(Context c, List<Item> l) {
+        try {
+            Sync.ensure(c);
+            if (!Sync.on() || Cloud.user() == null) return;
+            SharedPreferences p = sp(c);
+            List<String> bad = new ArrayList<>();
+            for (Item i : l) if (i.level == 2) bad.add(i.title + " \u2013 " + i.detail);
+            long since = p.getLong("wd_bad_since", 0);
+            if (bad.isEmpty()) since = 0; else if (since == 0) since = System.currentTimeMillis();
+            p.edit().putLong("wd_bad_since", since).apply();
+            java.util.Map<String, Object> m = new java.util.HashMap<>();
+            m.put("at", System.currentTimeMillis());
+            m.put("every", every(c));
+            m.put("after", serverAfter(c));
+            m.put("watch", every(c) > 0 && serverAfter(c) > 0);
+            m.put("bad", bad);
+            m.put("badSince", since);
+            m.put("bot", WaBot.on(c));
+            m.put("name", android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL);
+            m.put("uname", Cloud.user().getDisplayName() == null ? "" : Cloud.user().getDisplayName());
+            m.put("ver", Updater.myName(c));
+            m.put("token", p.getString("fcm_tok", ""));
+            Cloud.col("heartbeat").document(Cloud.user().getUid()).set(m, com.google.firebase.firestore.SetOptions.merge())
+                    .addOnSuccessListener(x -> p.edit().putLong("wd_beat_ok", System.currentTimeMillis()).apply())
+                    .addOnFailureListener(e -> p.edit().putString("wd_beat_err", String.valueOf(e.getMessage())).apply());
+        } catch (Throwable ignored) { }
+    }
+
     /** The verdict: saves it and alerts when something broke (again every 3 hours while it stays broken). */
     static void judge(Context c) {
         List<Item> l = scan(c);
+        beat(c, l);
         SharedPreferences p = sp(c);
         Set<String> was = new HashSet<>(Arrays.asList(p.getString("wd_bad", "").split(",")));
         was.remove("");

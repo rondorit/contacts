@@ -146,6 +146,63 @@ exports.taskPush = onDocumentWritten("orgs/{org}/tasks/{id}", async (ev) => {
   }
 });
 
+// ---------------------------------------------------------------- the phones' watchdog, from the server
+// Each phone that runs the routine bot check writes orgs/{org}/heartbeat/{uid} = {at, every, after (min), watch, bad[], badSince, bot, name, ver, token}.
+// Every 10 minutes: a phone that went silent gets a high-priority wake-up ping first; still silent -> its owner's OTHER devices
+// (web app / computer / another phone) and the org owner are told. A fault the phone reports for 20+ minutes is forwarded too.
+async function hbPush(uids, except, title, body) {
+  const list = (await tokensOf(uids)).filter((x) => x.token !== except);
+  if (!list.length) return 0;
+  await admin.messaging().sendEachForMulticast({
+    tokens: list.map((x) => x.token),
+    data: { title, body, kind: "watchdog" },
+    android: { priority: "high" },
+    webpush: { notification: { title, body, icon: "/contacts/icon.svg", dir: "rtl", lang: "he" }, fcmOptions: { link: "/contacts/" } },
+  }).catch((e) => console.error("hbPush", e.message));
+  return list.length;
+}
+
+const hbTime = (t) => new Date(t).toLocaleString("he-IL", { timeZone: "Asia/Jerusalem", weekday: "short", hour: "2-digit", minute: "2-digit" });
+
+exports.heartbeatWatch = onSchedule({ schedule: "every 10 minutes", timeZone: "Asia/Jerusalem" }, async () => {
+  const now = Date.now();
+  const orgs = await db.collection("orgs").get();
+  for (const o of orgs.docs) {
+    const hs = await o.ref.collection("heartbeat").get();
+    if (hs.empty) continue;
+    const owner = o.get("owner");
+    for (const d of hs.docs) {
+      const h = d.data(), uid = d.id;
+      if (!h.watch || !h.at) continue;
+      const to = [uid].concat(owner && owner !== uid ? [owner] : []);
+      const who = (h.uname ? h.uname + " – " : "") + (h.name || "הטלפון");
+      const after = Math.max(30, Number(h.after) || 90) * 60000;
+      const upd = {};
+      if (now - h.at > after) {
+        if (!h.pingAt || h.pingAt < h.at) {
+          // wake it first: a phone in deep sleep answers a high-priority ping
+          if (h.token) await admin.messaging().send({ token: h.token, data: { kind: "wdping" }, android: { priority: "high", ttl: 600000 } }).catch(() => { });
+          upd.pingAt = now;
+        } else if (now - h.pingAt > 8 * 60000 && (!h.alertedAt || h.alertedAt < h.at || now - h.alertedAt > 6 * 3600000)) {
+          await hbPush(to, h.token, "📵 " + "הטלפון הפסיק לדווח: " + who,
+            "דיווח אחרון מהטלפון: " + hbTime(h.at) + ". ייתכן שהוא כבוי, בלי אינטרנט, או ש-On IT נעצר בו" +
+            (h.bot ? " – הבוט בטלפון לא עונה עכשיו." : "."));
+          upd.alertedAt = now;
+        }
+      } else if (h.alertedAt && h.at > h.alertedAt) {
+        await hbPush(to, h.token, "✅ " + "הטלפון חזר לדווח: " + who, "הבוטים נבדקו שוב ב-" + hbTime(h.at) + ".");
+        upd.alertedAt = 0;
+      }
+      const bad = Array.isArray(h.bad) ? h.bad : [];
+      if (bad.length && h.badSince && now - h.badSince > 20 * 60000 && now - h.at < after && (h.badSent || 0) < h.badSince) {
+        await hbPush(to, h.token, "⚠️ " + "תקלה בבוטים: " + who, bad.slice(0, 4).join("\n").slice(0, 600));
+        upd.badSent = now;
+      }
+      if (Object.keys(upd).length) await d.ref.set(upd, { merge: true });
+    }
+  }
+});
+
 // Task due reminders for technicians (every 5 minutes). Each task is pushed once per due time.
 exports.taskDue = onSchedule({ schedule: "every 5 minutes", timeZone: "Asia/Jerusalem" }, async () => {
   const now = Date.now();

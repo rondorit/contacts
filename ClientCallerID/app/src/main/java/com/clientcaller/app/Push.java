@@ -46,6 +46,7 @@ public class Push extends FirebaseMessagingService {
     }
 
     private static void save(String token) {
+        if (token != null && WaApp.app != null) CallLogger.prefs(WaApp.app).edit().putString("fcm_tok", token).apply();
         if (token == null || Cloud.user() == null) return;
         Map<String, Object> m = new HashMap<>();
         m.put("fcmTokens", FieldValue.arrayUnion(token));
@@ -60,6 +61,12 @@ public class Push extends FirebaseMessagingService {
     @Override
     public void onMessageReceived(RemoteMessage msg) {
         Map<String, String> d = msg.getData();
+        if ("wdping".equals(d.get("kind"))) {   // the server did not hear from this phone: answer now, then a full check
+            Context pc = getApplicationContext();
+            Watchdog.beat(pc, Watchdog.scan(pc));
+            Watchdog.run(pc, null);
+            return;
+        }
         String title = d.get("title"), body = d.get("body");
         if (title == null && msg.getNotification() != null) {
             title = msg.getNotification().getTitle();

@@ -230,6 +230,12 @@ service cloud.firestore {
         allow write: if u == '_places' ? (admin(o) || owner(o))
           : (owner(o) || (admin(o) && u != request.auth.uid && memberRole(o, u) != 'admin'));
       }
+      // the bots watchdog: each phone reports its own check; the server watches for silence (heartbeatWatch)
+      match /heartbeat/{u} {
+        allow read: if mem(o) && (u == request.auth.uid || admin(o) || owner(o));
+        allow write: if mem(o) && u == request.auth.uid
+          && request.resource.data.keys().hasOnly(['at', 'every', 'after', 'watch', 'bad', 'badSince', 'bot', 'name', 'uname', 'ver', 'token', 'pingAt', 'alertedAt', 'badSent']);
+      }
       match /attendAlerts/{id} {
         allow create: if mem(o) && request.resource.data.uid == request.auth.uid
           && request.resource.data.keys().hasOnly(['uid', 'name', 'kind', 'text', 'at'])

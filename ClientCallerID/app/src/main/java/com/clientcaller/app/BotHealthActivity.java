@@ -170,6 +170,26 @@ public class BotHealthActivity extends Activity {
             }).show();
         }));
         list.addView(rt);
+        // the server's watch
+        int sa = Watchdog.serverAfter(this);
+        boolean cl = Sync.on() && Cloud.user() != null;
+        LinearLayout sr = new LinearLayout(this);
+        sr.setGravity(Gravity.CENTER_VERTICAL);
+        sr.setPadding(0, Ui.dp(this, 6), 0, 0);
+        String err = sp.getString("wd_beat_err", "");
+        sr.addView(Ui.text(this, "\uD83D\uDEF0\uFE0F \u05D1\u05D3\u05D9\u05E7\u05D4 \u05DE\u05D4\u05E9\u05E8\u05EA: " + (!cl ? "\u05D3\u05D5\u05E8\u05E9 \u05D7\u05D9\u05D1\u05D5\u05E8 \u05DC\u05E2\u05E0\u05DF" : ev <= 0 ? "\u05DB\u05D1\u05D5\u05D9\u05D4 (\u05D4\u05D1\u05D3\u05D9\u05E7\u05D4 \u05D4\u05E9\u05D2\u05E8\u05EA\u05D9\u05EA \u05DB\u05D1\u05D5\u05D9\u05D4)" : sa <= 0 ? "\u05DB\u05D1\u05D5\u05D9\u05D4"
+                : "\u05DE\u05EA\u05E8\u05D9\u05E2 \u05DC\u05DE\u05D7\u05E9\u05D1 / \u05DC\u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD \u05D4\u05D0\u05D7\u05E8\u05D9\u05DD \u05D0\u05DD \u05D4\u05D8\u05DC\u05E4\u05D5\u05DF \u05DC\u05D0 \u05DE\u05D3\u05D5\u05D5\u05D7 " + Watchdog.serverName(sa) + " \u00B7 \u05D3\u05D9\u05D5\u05D5\u05D7 \u05D0\u05D7\u05E8\u05D5\u05DF \u05DC\u05E9\u05E8\u05EA " + Watchdog.ago(sp.getLong("wd_beat_ok", 0))
+                + (err.isEmpty() || sp.getLong("wd_beat_ok", 0) > 0 ? "" : " \u00B7 \u26A0\uFE0F " + err)), 13, Theme.TEXT_SECONDARY, false), new LinearLayout.LayoutParams(0, -2, 1f));
+        sr.addView(chip("\u05E9\u05E0\u05D4", v -> {
+            final int[] opts = {60, 90, 180, 0};
+            String[] names = new String[opts.length];
+            for (int i = 0; i < opts.length; i++) names[i] = Watchdog.serverName(opts[i]);
+            new android.app.AlertDialog.Builder(this).setTitle("\uD83D\uDEF0\uFE0F \u05DC\u05D4\u05EA\u05E8\u05D9\u05E2 \u05DB\u05E9\u05D4\u05D8\u05DC\u05E4\u05D5\u05DF \u05DC\u05D0 \u05DE\u05D3\u05D5\u05D5\u05D7")
+                    .setItems(names, (d, w) -> { sp.edit().putInt("wd_srv_after", opts[w]).apply(); Watchdog.run(this, null); check(); }).show();
+        }));
+        list.addView(sr);
+        TextView sh = Ui.text(this, "\u05D4\u05E9\u05E8\u05EA \u05D1\u05D5\u05D3\u05E7 \u05DB\u05DC 10 \u05D3\u05E7\u05D5\u05EA. \u05D8\u05DC\u05E4\u05D5\u05DF \u05E9\u05DC\u05D0 \u05D3\u05D9\u05D5\u05D5\u05D7 \u05DE\u05E7\u05D1\u05DC \u05E7\u05D5\u05D3\u05DD \"\u05D4\u05E9\u05DB\u05DE\u05D4\"; \u05D0\u05DD \u05E2\u05D3\u05D9\u05D9\u05DF \u05DC\u05D0 \u05E2\u05D5\u05E0\u05D4 \u2013 \u05D4\u05EA\u05E8\u05D0\u05D4 \u05DC\u05DE\u05D7\u05E9\u05D1 (\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D9\u05EA \u05D4\u05D5\u05D5\u05D1 / \u05D7\u05DC\u05D5\u05E0\u05D5\u05EA), \u05DC\u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD \u05D4\u05D0\u05D7\u05E8\u05D9\u05DD \u05E9\u05DC\u05DA \u05D5\u05DC\u05D1\u05E2\u05DC \u05D4\u05D0\u05E8\u05D2\u05D5\u05DF. \u05EA\u05E7\u05DC\u05D4 \u05E9\u05E0\u05DE\u05E9\u05DB\u05EA 20 \u05D3\u05E7\u05D5\u05EA \u05DE\u05D5\u05E2\u05D1\u05E8\u05EA \u05DC\u05E9\u05DD \u05D2\u05DD \u05DB\u05DF.", 11, Theme.TEXT_TERTIARY, false);
+        list.addView(sh);
         // the tiles, two in a row
         LinearLayout line = null;
         int n = 0;
