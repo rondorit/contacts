@@ -73,13 +73,13 @@ final class HebrewSpeech {
     private static String num(String s) { return s.replace(",", ""); }
 
     private static final Pattern PHONE = Pattern.compile("(?<![\\d])(?:\\+?972[-\\s]?|0)(\\d{1,2})[-\\s]?(\\d{3})[-\\s]?(\\d{4})(?!\\d)");
-    private static final Pattern LONG = Pattern.compile("(?<![\\d.,])\\d{7,}(?![\\d.,])");
+    private static final Pattern LONG = Pattern.compile("(?<![\\d.,])\\d{7,}(?![\\d]|[.,]\\d)");
     private static final Pattern MONEY1 = Pattern.compile("\u20AA\\s*(\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.(\\d{1,2}))?");
     private static final Pattern MONEY2 = Pattern.compile("(\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.(\\d{1,2}))?\\s*(?:\u20AA|\u05E9[\"\u05F4]\u05D7|\u05E9\u05E7\u05DC\u05D9\u05DD|\u05E9\u05E7\u05DC)");
     private static final Pattern PCT = Pattern.compile("(\\d+)(?:\\.(\\d+))?\\s*%");
     private static final Pattern TIME = Pattern.compile("(?<![\\d:])([\u05D1\u05DC\u05DE]?)-?([01]?\\d|2[0-3]):([0-5]\\d)(?![\\d:])");
-    private static final Pattern DATE = Pattern.compile("(?<![\\d/.])([\u05D1\u05DC\u05DE]?)-?(\\d{1,2})(?:/(\\d{1,2})(?:/(\\d{2}|\\d{4}))?|\\.(\\d{1,2})\\.(\\d{2}|\\d{4}))(?![\\d/.])");
-    private static final Pattern RANGE = Pattern.compile("(?<![\\d.,:/])(\\d{1,3})\\s?[-\u2013]\\s?(\\d{1,3})(?![\\d.,:/])");
+    private static final Pattern DATE = Pattern.compile("(?<![\\d/.])([\u05D1\u05DC\u05DE]?)-?(\\d{1,2})(?:/(\\d{1,2})(?:/(\\d{2}|\\d{4}))?|\\.(\\d{1,2})\\.(\\d{2}|\\d{4}))(?![\\d/]|\\.\\d)");
+    private static final Pattern RANGE = Pattern.compile("(?<![\\d.,:/])(\\d{1,3})\\s?[-\u2013]\\s?(\\d{1,3})(?![\\d:/]|[.,]\\d)");
     private static final Pattern DEC = Pattern.compile("(?<![\\d.,])(\\d+)\\.(\\d+)(?![\\d.])");
     private static final Pattern NUM = Pattern.compile("(?<![\\p{L}\\d])([\u05D1\u05DC\u05DE\u05D4\u05D5\u05DB\u05E9]{0,2})-?(\\d{1,3}(?:,\\d{3})+|\\d{1,9})(?![\\d])(\\s+[\\p{L}\"'\u05F3\u05F4]{2,})?");
 
@@ -110,7 +110,7 @@ final class HebrewSpeech {
                 .replaceAll("(\\d)\\s*\u05D3\u05E7['\u05F3]", "$1 \u05D3\u05E7\u05D5\u05EA").replaceAll("(\\d)\\s*\u05E9\u05E2['\u05F3]", "$1 \u05E9\u05E2\u05D5\u05EA")
                 .replaceAll("(\\d)\\s*\u05E1[\"\u05F4]\u05DE", "$1 \u05E1\u05E0\u05D8\u05D9\u05DE\u05D8\u05E8").replaceAll("(\\d)\\s*\u05E7[\"\u05F4]\u05D2", "$1 \u05E7\u05D9\u05DC\u05D5");
         s = each(s, Pattern.compile("(\u05EA\u05E2\u05D5\u05D3\u05EA \u05D6\u05D4\u05D5\u05EA|\u05DE\u05E1\u05E4\u05E8 \u05D6\u05D4\u05D5\u05EA|\u05EA\\.\u05D6\\.?)\\s*:?\\s*(\\d{5,9})"), m -> m.group(1) + " " + digits(m.group(2)));
-        s = s.replaceAll("\u05D1\u05D9\u05DF\\s+(\\d{1,3})\\s?[-\u2013]\\s?(\\d{1,3})(?![\\d.,:/])", "\u05D1\u05D9\u05DF $1 \u05DC-$2");
+        s = s.replaceAll("\u05D1\u05D9\u05DF\\s+(\\d{1,3})\\s?[-\u2013]\\s?(\\d{1,3})(?![\\d:/]|[.,]\\d)", "\u05D1\u05D9\u05DF $1 \u05DC-$2");
         s = each(s, PHONE, m -> digits("0" + m.group(1)) + ", " + digits(m.group(2)) + ", " + digits(m.group(3)));
         s = each(s, LONG, m -> digits(m.group()));
         Fn money = m -> {

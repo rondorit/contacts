@@ -1404,6 +1404,34 @@ async function aiTts(ref, d, org) {
   if (!ok) return fail("daily_limit");
   const voice = /^[A-Za-z]{3,20}$/.test(String(d.type || "")) ? String(d.type) : "Kore";
   const rate = Math.min(1.4, Math.max(0.7, Number(d.q) || 1));
+  // 1st choice: Gemini TTS – it reads Hebrew numbers, sums and names right (checked against Chirp 3 HD); MP3 for the phone.
+  try {
+    const { token: gt, project: gp } = await gcpToken();
+    const pace = rate >= 1.25 ? " Speak quickly." : rate > 1.05 ? " Speak a little faster than usual." : rate < 0.9 ? " Speak slowly." : "";
+    for (const model of ["gemini-2.5-flash-tts", "gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts"]) {
+      const g = await fetch(`https://aiplatform.googleapis.com/v1/projects/${gp}/locations/global/publishers/google/models/${model}:generateContent`, {
+        method: "POST", headers: { authorization: "Bearer " + gt, "content-type": "application/json" },
+        body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "Read aloud in Hebrew, clearly and naturally, exactly this text – do not add, drop or change any word." + pace + "\n\n" + text }] }],
+          generationConfig: { responseModalities: ["AUDIO"], speechConfig: { languageCode: "he-IL", voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } } }) });
+      const j = await g.json().catch(() => ({}));
+      if (!g.ok) continue;
+      const part = ((((j.candidates || [])[0] || {}).content || {}).parts || []).find((x) => x.inlineData);
+      if (!part) continue;
+      const pcm = Buffer.from(part.inlineData.data, "base64");
+      if (pcm.length < 2000) continue;
+      const mp3 = await new Promise((ok, no) => {   // 16-bit 24 kHz mono -> MP3
+        const f = require("child_process").spawn(require("ffmpeg-static"), ["-loglevel", "error", "-f", "s16le", "-ar", "24000", "-ac", "1", "-i", "pipe:0", "-c:a", "libmp3lame", "-b:a", "48k", "-f", "mp3", "pipe:1"]);
+        const out = [];
+        f.stdout.on("data", (x) => out.push(x));
+        f.on("error", no);
+        f.on("close", (c) => c === 0 ? ok(Buffer.concat(out)) : no(new Error("ffmpeg " + c)));
+        f.stdin.end(pcm);
+      });
+      costAdd(org, "tts", (pcm.length / 48000) * 25 * 10 / 1e6 + text.length / 3 * 0.5 / 1e6);
+      return ref.update({ status: "done", audio: mp3.toString("base64"), engine: model, doneAt: Date.now() });
+    }
+  } catch (x) { console.error("gemini tts", x.message); }
+  // else: Chirp 3 HD
   const { GoogleAuth } = require("google-auth-library");
   const auth = new GoogleAuth({ scopes: ["https://www.googleapis.com/auth/cloud-platform"] });
   const token = (await (await auth.getClient()).getAccessToken()).token;

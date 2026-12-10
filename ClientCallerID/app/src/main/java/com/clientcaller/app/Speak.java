@@ -142,10 +142,10 @@ final class Speak {
     static java.util.List<String> chunks(String s) {
         java.util.List<String> out = new java.util.ArrayList<>();
         String rest = s.trim();
-        while (rest.length() > 900) {
-            int cut = -1;
-            for (String m : new String[]{". ", "? ", "! ", "\n", ", ", " "}) { int i = rest.lastIndexOf(m, 900); if (i > 300) { cut = i + 1; break; } }
-            if (cut < 0) cut = 900;
+        while (rest.length() > (out.isEmpty() ? 260 : 700)) {   // a short first piece: the voice starts sooner
+            int max = out.isEmpty() ? 260 : 700, cut = -1;
+            for (String m : new String[]{". ", "? ", "! ", "\n", ", ", " "}) { int i = rest.lastIndexOf(m, max); if (i > max / 3) { cut = i + 1; break; } }
+            if (cut < 0) cut = max;
             out.add(rest.substring(0, cut).trim());
             rest = rest.substring(cut).trim();
         }
@@ -180,7 +180,7 @@ final class Speak {
         final String v = voice(c);
         final java.io.File dir = new java.io.File(c.getCacheDir(), "tts");
         dir.mkdirs();
-        final java.io.File f = new java.io.File(dir, v + "_" + Integer.toHexString(text.hashCode()) + "_" + text.length() + ".mp3");
+        final java.io.File f = new java.io.File(dir, "g" + v + "_" + Integer.toHexString(text.hashCode()) + "_" + text.length() + ".mp3");
         if (f.length() > 0) { h.post(() -> cb.got(f)); return; }
         final String key = f.getName();
         synchronized (inFlight) {
@@ -196,7 +196,7 @@ final class Speak {
             synchronized (inFlight) { if (done[0]) return; done[0] = true; w = inFlight.remove(key); }
             if (w != null) for (Got g : w) h.post(() -> g.got(file));
         };
-        h.postDelayed(() -> { p(c).edit().putString("speak_err", "\u05D4\u05E7\u05D5\u05DC \u05DE\u05D4\u05E2\u05E0\u05DF \u05DC\u05D0 \u05D4\u05D2\u05D9\u05E2 \u05EA\u05D5\u05DA 12 \u05E9\u05E0\u05D9\u05D5\u05EA").apply(); all.got(null); }, 12_000);
+        h.postDelayed(() -> { p(c).edit().putString("speak_err", "\u05D4\u05E7\u05D5\u05DC \u05DE\u05D4\u05E2\u05E0\u05DF \u05DC\u05D0 \u05D4\u05D2\u05D9\u05E2 \u05EA\u05D5\u05DA 20 \u05E9\u05E0\u05D9\u05D5\u05EA").apply(); all.got(null); }, 20_000);
         try {
             java.util.Map<String, Object> m = new java.util.HashMap<>();
             m.put("kind", "tts"); m.put("text", text.length() > 1000 ? text.substring(0, 1000) : text); m.put("type", v);

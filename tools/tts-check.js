@@ -9,7 +9,7 @@ const db = new Firestore({ projectId: "bekis-e82cd" });
     await new Promise((r) => setTimeout(r, 1000));
     const d = (await ref.get()).data() || {};
     if (d.status) {
-      console.log("status:", d.status, "error:", d.error || "-", "audio bytes:", d.audio ? Buffer.from(d.audio, "base64").length : 0);
+      console.log("status:", d.status, "engine:", d.engine || "chirp", "error:", d.error || "-", "audio bytes:", d.audio ? Buffer.from(d.audio, "base64").length : 0);
       if (d.audio) require("fs").writeFileSync("tts-check.mp3", Buffer.from(d.audio, "base64"));
       await ref.delete();
       process.exit(d.status === "done" ? 0 : 1);
