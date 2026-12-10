@@ -1484,6 +1484,7 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
                 startActivity(WaApp.send(s));
             }
             Greet.sent(this, waTo[1], waTo[0], waText);
+            ChatCommit.check(this, waText, waTo[0], waTo[1], "t:" + t.id, true);
             db.addNote(t.id, "\uD83D\uDCAC " + T.t("\u05E0\u05E9\u05DC\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC") + waTo[0] + ": " + waText + (img != null ? "\n\uD83D\uDCF7 " + T.t("\u05E6\u05D5\u05E8\u05E4\u05D4 \u05EA\u05DE\u05D5\u05E0\u05D4") : ""));
             showHistory();
         } catch (Exception e) {
@@ -1581,6 +1582,7 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
         dlg.dismiss();
         Runnable go = () -> {
             Greet.sent(this, r[1], r[0], msg);
+            ChatCommit.check(this, msg, r[0], r[1], "t:" + t.id, true);
             Greet.sent(this, r[2], r[0], msg);
             db.addNote(t.id, "\uD83D\uDD01 " + kindName + " \u2192 " + r[0] + (wa ? T.t(" (\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4)") : T.t(" (\u05DE\u05D9\u05D9\u05DC)")) + ": " + msg);
             if (wa) {
@@ -2414,6 +2416,7 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
                                 String msg = ed.getText().toString().trim();
                                 if (msg.isEmpty()) return;
                                 Greet.sent(this, phone, t.clientName, msg);
+                                ChatCommit.check(this, msg, t.clientName, phone, "t:" + t.id, true);
                                 db.addNote(t.id, "\uD83D\uDCAC " + T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC\u05DC\u05E7\u05D5\u05D7: ") + msg.replace('\n', ' '));
                                 Ask.register(this, "t:" + t.id, t.clientName, phone);
                                 open(WaApp.view(Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(phone) + "?text=" + Uri.encode(msg))));

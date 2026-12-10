@@ -555,6 +555,39 @@ Return only JSON in <json></json>: {"text":"","date":"YYYY-MM-DD","time":"HH:MM"
   return ref.update({ status: "done", remind, doneAt: Date.now() });
 }
 
+// A chat message -> a promise to act on: "אתקשר אליך בעוד שעתיים" (a reminder to call), "נקבע פגישה מחר ב-11 באוסישקין 38" (a meeting).
+async function aiCommit(ref, d, key) {
+  const prompt = `You help an IT services manager in Israel keep what he agrees in WhatsApp chats.
+Now (local time, Asia/Jerusalem): ${String(d.now || "").slice(0, 60)}
+Chat with: "${String(d.cands || "").slice(0, 80)}"
+Message written by ${d.type === "mine" ? "THE MANAGER (me)" : "THE CONTACT (to me)"}: "${String(d.text || "").slice(0, 900)}"
+Decide if this message sets something I (the manager) must do at a time:
+- "call": I will call / get back to them (or they ask me to call) at a time -> a reminder to call.
+- "meeting": a meeting / visit / arrival agreed or proposed at a time (and maybe a place) -> a calendar meeting.
+- "remind": another thing I promised to do at a time (send a quote, check, deliver).
+- "none": nothing for me with a time (e.g. they will call me, small talk, a past event).
+Relative words ("בעוד שעתיים", "מחר", "ביום ראשון", "בשבוע הבא", "אחרי הצהריים") are relative to Now. A time without a date that already passed today means tomorrow. "בבוקר" with no hour = 09:00; "בצהריים" = 13:00; "אחרי הצהריים" = 15:00; "בערב" = 19:00.
+Return only JSON in <json></json>: {"type":"","title":"","date":"YYYY-MM-DD","time":"HH:MM","minutes":60,"address":"","place":"","sure":0.0}
+"title": short, in Hebrew, starting with a verb for call/remind ("להתקשר ל<name>…"), or a meeting subject ("פגישה עם <name>"). "address": a street address if given ("אוסישקין 38, נתניה" – the city only if said). "place": a named place if given. "sure": 0..1 how sure the message really sets this.`;
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: AI_MODEL, max_tokens: 300, messages: [{ role: "user", content: prompt }] })
+  });
+  const j = await r.json();
+  if (!r.ok) return ref.update({ status: "error", error: "api_" + r.status, doneAt: Date.now() });
+  const text = (j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
+  const m = text.match(/<json>([\s\S]*?)<\/json>/) || text.match(/(\{[\s\S]*\})/);
+  let o = {};
+  try { o = JSON.parse(m ? m[1] : "{}"); } catch (x) { o = {}; }
+  const c = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
+  const commit = { type: ["call", "meeting", "remind"].includes(o.type) ? o.type : "none", title: c(o.title, 160),
+    date: /^\d{4}-\d{2}-\d{2}$/.test(o.date) ? o.date : "", time: /^\d{1,2}:\d{2}$/.test(o.time) ? o.time : "",
+    minutes: Math.min(600, Math.max(10, Number(o.minutes) || 60)), address: c(o.address, 160), place: c(o.place, 120),
+    sure: Math.min(1, Math.max(0, Number(o.sure) || 0)) };
+  return ref.update({ status: "done", commitJson: JSON.stringify(commit), doneAt: Date.now() });
+}
+
 // A service ticket's description -> a short subject, the category (from the list or a new one) and the urgency.
 async function aiTicket(ref, d, key) {
   const prompt = `You help an IT services technician in Israel file a service ticket.
@@ -1441,6 +1474,9 @@ async function aiRequest(e) {
   }
   if (d.kind === "projplan") {
     try { return await aiProjPlan(ref, d, key, org); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
+  }
+  if (d.kind === "commit") {
+    try { return await aiCommit(ref, d, key); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
   }
   if (d.kind === "sketch") {
     try { return await aiSketch(ref, d, key); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }

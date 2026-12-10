@@ -220,6 +220,7 @@ public class VoiceReplyActivity extends Activity {
         }
         if (!direct && phone.isEmpty()) { say("\u05D0\u05D9\u05DF \u05DE\u05E1\u05E4\u05E8 \u05DC\u05D4\u05E9\u05D9\u05D1 \u05D0\u05DC\u05D9\u05D5", this::finish); return; }
         Greet.sent(this, phone, who, text);
+        ChatCommit.check(this, text, who, phone, target, true);
         if (target.startsWith("t:") || target.startsWith("k:")) {
             Ask.log(this, target, "\uD83C\uDF99\uFE0F " + "\u05E0\u05E9\u05DC\u05D7 \u05D1\u05E7\u05D5\u05DC \u05DC" + who + (direct ? "" : " (\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05E0\u05E4\u05EA\u05D7 \u05DC\u05E9\u05DC\u05D9\u05D7\u05D4)") + ": " + text);
             if (!phone.isEmpty()) Ask.register(this, target, who, phone);

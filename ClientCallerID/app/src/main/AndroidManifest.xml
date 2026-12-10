@@ -515,6 +515,15 @@
         <activity android:name=".AttendActivity" android:exported="false" />
         <receiver android:name=".Attend$Receiver" android:exported="false" />
         <receiver android:name=".Speak$Receiver" android:exported="false" />
+        <receiver android:name=".ChatCommit$Receiver" android:exported="false" />
+        <activity android:name=".OfferActivity" android:exported="true" android:label="📅 תזכורת / פגישה"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true" android:launchMode="singleTop">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
         <activity android:name=".VoiceReplyActivity" android:exported="false" android:excludeFromRecents="true" android:launchMode="singleTop" />
         <activity android:name=".SpeakTextActivity" android:exported="true" android:label="🔊 הקרא בקול"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true" android:noHistory="true">
