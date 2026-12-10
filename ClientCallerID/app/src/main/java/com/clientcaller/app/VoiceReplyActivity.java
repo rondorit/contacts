@@ -23,7 +23,10 @@ import java.util.ArrayList;
  * like a watch / Android Auto reply; otherwise WhatsApp opens with the text ready).
  */
 public class VoiceReplyActivity extends Activity {
-    private static final int ASK_REPLY = 1, DICTATE = 2, ASK_SEND = 3;
+    private static final int ASK_REPLY = 1, DICTATE = 2, ASK_SEND = 3, ASK_COMMIT = 4;
+    private org.json.JSONObject commit;   // a reminder / meeting found in my answer (on the phone, instantly)
+    private LinearLayout commitBox;
+    private TextView commitT;
 
     // the WhatsApp chat's "reply" from its notification \u2013 kept by the notification listener
     private static Notification.Action waReply;
@@ -103,6 +106,27 @@ public class VoiceReplyActivity extends Activity {
         row.addView(btn("\uD83D\uDCE4 \u05E9\u05DC\u05D7", v -> { if (!answer.isEmpty()) send(); }), gap());
         row.addView(btn("\u2716 \u05E1\u05D2\u05D5\u05E8", v -> { Speak.stop(); finish(); }), gap());
         box.addView(row);
+        // a reminder / meeting in my answer: offered right here, at once
+        commitBox = new LinearLayout(this);
+        commitBox.setOrientation(LinearLayout.VERTICAL);
+        commitBox.setPadding(Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 12));
+        commitBox.setBackground(Theme.shape(Theme.SURFACE_RAISED, 16, this));
+        commitT = Ui.text(this, "", 17, Theme.TEXT_PRIMARY, true);
+        commitBox.addView(commitT);
+        LinearLayout cr = new LinearLayout(this);
+        cr.setPadding(0, Ui.dp(this, 10), 0, 0);
+        cr.addView(btn("\u23F0 \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA", v -> makeCommit("remind")), new LinearLayout.LayoutParams(0, Ui.dp(this, 64), 1f));
+        cr.addView(btn("\uD83D\uDCC5 \u05E4\u05D2\u05D9\u05E9\u05D4", v -> makeCommit("meet")), gap());
+        cr.addView(btn("\uD83D\uDCC5 \u05E4\u05D2\u05D9\u05E9\u05D4 + \u05D9\u05D5\u05DE\u05DF", v -> makeCommit("meetcal")), gap());
+        commitBox.addView(cr);
+        TextView no = btn("\u2716 \u05DC\u05D0 \u05E6\u05E8\u05D9\u05DA", v -> { commit = null; commitBox.setVisibility(android.view.View.GONE); Speak.stop(); finish(); });
+        LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(-1, Ui.dp(this, 48));
+        nl.topMargin = Ui.dp(this, 8);
+        commitBox.addView(no, nl);
+        commitBox.setVisibility(android.view.View.GONE);
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-1, -2);
+        cl.topMargin = Ui.dp(this, 16);
+        box.addView(commitBox, cl);
         android.widget.ScrollView sv = new android.widget.ScrollView(this);
         sv.addView(box);
         setContentView(sv);
@@ -178,8 +202,16 @@ public class VoiceReplyActivity extends Activity {
             }
             answer = Greet.wrap(this, phone, who, said);
             msgT.setText("\uD83D\uDCDD " + answer);
+            commit = ChatCommit.local(said, who, phone, target);   // instant \u2013 shown already now
+            showCommit();
             misses = 0;
             confirm();
+        } else if (req == ASK_COMMIT) {
+            if (has(s, "\u05D9\u05D5\u05DE\u05DF", "\u05DC\u05D5\u05D6", "\u05DC\u05D5\"\u05D6", "\u05DC\u05D5\u05D7")) { makeCommit("meetcal"); return; }
+            if (has(s, "\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA", "\u05EA\u05D6\u05DB\u05D9\u05E8")) { makeCommit("remind"); return; }
+            if (has(s, "\u05E4\u05D2\u05D9\u05E9\u05D4", "\u05DB\u05DF", "\u05E6\u05D5\u05E8", "\u05EA\u05E7\u05D1\u05E2", "\u05E7\u05D1\u05E2")) { makeCommit(commit != null && "meeting".equals(commit.optString("type")) ? "meetcal" : "remind"); return; }
+            if (has(s, "\u05DC\u05D0", "\u05D1\u05D8\u05DC", "\u05E2\u05D6\u05D5\u05D1")) { commit = null; finish(); return; }
+            state.setText("\u23F8 \u05D1\u05D7\u05E8 \u05D1\u05DB\u05E4\u05EA\u05D5\u05E8\u05D9\u05DD");
         } else if (req == ASK_SEND) {
             if (has(s, "\u05E9\u05DC\u05D7", "\u05EA\u05E9\u05DC\u05D7", "\u05D0\u05E9\u05E8", "\u05DE\u05D0\u05E9\u05E8", "\u05DB\u05DF", "\u05E1\u05D1\u05D1\u05D4", "\u05D9\u05D0\u05DC\u05DC\u05D4")) { send(); return; }
             if (has(s, "\u05EA\u05E7\u05DF", "\u05E9\u05E0\u05D4", "\u05DE\u05D7\u05D3\u05E9", "\u05E2\u05D5\u05D3 \u05E4\u05E2\u05DD", "\u05DC\u05D0 \u05E0\u05DB\u05D5\u05DF")) { dictate(); return; }
@@ -220,13 +252,38 @@ public class VoiceReplyActivity extends Activity {
         }
         if (!direct && phone.isEmpty()) { say("\u05D0\u05D9\u05DF \u05DE\u05E1\u05E4\u05E8 \u05DC\u05D4\u05E9\u05D9\u05D1 \u05D0\u05DC\u05D9\u05D5", this::finish); return; }
         Greet.sent(this, phone, who, text);
-        ChatCommit.check(this, text, who, phone, target, true);
+        if (commit != null) ChatCommit.markSeen(this, text);   // offered here \u2013 no notification
+        else ChatCommit.check(this, text, who, phone, target, true);
         if (target.startsWith("t:") || target.startsWith("k:")) {
             Ask.log(this, target, "\uD83C\uDF99\uFE0F " + "\u05E0\u05E9\u05DC\u05D7 \u05D1\u05E7\u05D5\u05DC \u05DC" + who + (direct ? "" : " (\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05E0\u05E4\u05EA\u05D7 \u05DC\u05E9\u05DC\u05D9\u05D7\u05D4)") + ": " + text);
             if (!phone.isEmpty()) Ask.register(this, target, who, phone);
         }
+        if (commit != null) {   // the message is out: now the reminder / meeting, by voice or a tap
+            boolean meet = "meeting".equals(commit.optString("type"));
+            say((direct ? "\u05E0\u05E9\u05DC\u05D7. " : "") + (meet ? "\u05DC\u05E7\u05D1\u05D5\u05E2 " : "\u05DC\u05D9\u05E6\u05D5\u05E8 \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA: ") + ChatCommit.spoken(commit) + "? \u05D0\u05DE\u05D5\u05E8 \u05E4\u05D2\u05D9\u05E9\u05D4, \u05D9\u05D5\u05DE\u05DF, \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA, \u05D0\u05D5 \u05DC\u05D0.",
+                    () -> listen(ASK_COMMIT, "\u05D0\u05DE\u05D5\u05E8 \"\u05E4\u05D2\u05D9\u05E9\u05D4\", \"\u05D9\u05D5\u05DE\u05DF\", \"\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA\" \u05D0\u05D5 \"\u05DC\u05D0\""));
+            if (!direct) Speak.say(this, "\u05E4\u05EA\u05D7\u05EA\u05D9 \u05D0\u05EA \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05E2\u05DD \u05D4\u05D4\u05D5\u05D3\u05E2\u05D4.");
+            return;
+        }
         if (direct) say("\u05E0\u05E9\u05DC\u05D7.", this::finish);
         else { Speak.say(this, "\u05E4\u05EA\u05D7\u05EA\u05D9 \u05D0\u05EA \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05E2\u05DD \u05D4\u05D4\u05D5\u05D3\u05E2\u05D4. \u05DC\u05D7\u05E5 \u05E9\u05DC\u05D7."); finish(); }
+    }
+
+    private void showCommit() {
+        if (commit == null) { commitBox.setVisibility(android.view.View.GONE); return; }
+        boolean meet = "meeting".equals(commit.optString("type"));
+        commitT.setText((meet ? "\uD83D\uDCC5 " : "\u23F0 ") + ChatCommit.describe(commit));
+        commitBox.setVisibility(android.view.View.VISIBLE);
+    }
+
+    private void makeCommit(String as) {
+        if (commit == null) return;
+        String made = ChatCommit.make(this, commit, as);
+        commit = null;
+        commitBox.setVisibility(android.view.View.GONE);
+        String msg = made == null ? "\u05DC\u05D0 \u05E0\u05D5\u05E6\u05E8" : "remind".equals(as) ? "\u05D4\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05E0\u05D5\u05E6\u05E8\u05D4" : "meetcal".equals(as) ? "\u05D4\u05E4\u05D2\u05D9\u05E9\u05D4 \u05E0\u05E7\u05D1\u05E2\u05D4 \u05D5\u05E0\u05DB\u05E0\u05E1\u05D4 \u05DC\u05D9\u05D5\u05DE\u05DF" : "\u05D4\u05E4\u05D2\u05D9\u05E9\u05D4 \u05E0\u05E7\u05D1\u05E2\u05D4";
+        state.setText((made == null ? "\u26A0\uFE0F " : "\u2705 ") + msg);
+        say(msg, this::finish);
     }
 
     @Override

@@ -39,6 +39,56 @@ final class ChatCommit {
     private static final java.util.regex.Pattern WHEN = java.util.regex.Pattern.compile(
             "(\u05D1\u05E2\u05D5\u05D3|\u05DE\u05D7\u05E8|\u05DE\u05D7\u05E8\u05EA\u05D9\u05D9\u05DD|\u05D4\u05D9\u05D5\u05DD|\u05D4\u05E2\u05E8\u05D1|\u05D1\u05D1\u05D5\u05E7\u05E8|\u05D1\u05E6\u05D4\u05E8\u05D9\u05D9\u05DD|\u05D0\u05D7\u05D4\"\u05E6|\u05D0\u05D7\u05E8\u05D9 \u05D4\u05E6\u05D4\u05E8\u05D9\u05D9\u05DD|\u05D1\u05E2\u05E8\u05D1|\u05D1\u05E9\u05E2\u05D4|\u05E9\u05D1\u05D5\u05E2 \u05D4\u05D1\u05D0|\u05D1\u05D9\u05D5\u05DD|\u05E8\u05D0\u05E9\u05D5\u05DF|\u05E9\u05E0\u05D9|\u05E9\u05DC\u05D9\u05E9\u05D9|\u05E8\u05D1\u05D9\u05E2\u05D9|\u05D7\u05DE\u05D9\u05E9\u05D9|\u05E9\u05D9\u05E9\u05D9|\u05DE\u05D5\u05E6\"\u05E9|\\b\\d{1,2}:\\d{2}|\u05D1-?\\s?\\d{1,2}\\b|\u05D3\u05E7\u05D5\u05EA|\u05E9\u05E2\u05D4|\u05E9\u05E2\u05EA\u05D9\u05D9\u05DD)");
 
+    private static final java.util.regex.Pattern MEET = java.util.regex.Pattern.compile("(\u05E4\u05D2\u05D9\u05E9\u05D4|\u05E0\u05D9\u05E4\u05D2\u05E9|\u05E0\u05E4\u05D2\u05E9|\u05E0\u05EA\u05E8\u05D0\u05D4|\u05D0\u05D2\u05D9\u05E2|\u05D0\u05D1\u05D5\u05D0|\u05D0\u05E7\u05E4\u05D5\u05E5|\u05D0\u05E2\u05D1\u05D5\u05E8|\u05DC\u05D1\u05D5\u05D0 \u05D0\u05DC\u05D9|\u05DC\u05D4\u05D2\u05D9\u05E2 \u05D0\u05DC\u05D9|\u05EA\u05D2\u05D9\u05E2|\u05EA\u05D1\u05D5\u05D0)");
+    private static final java.util.regex.Pattern CALL = java.util.regex.Pattern.compile("(\u05D0\u05EA\u05E7\u05E9\u05E8|\u05D0\u05D7\u05D6\u05D5\u05E8|\u05D0\u05D7\u05D9\u05D9\u05D2|\u05EA\u05EA\u05E7\u05E9\u05E8|\u05EA\u05D7\u05D6\u05D5\u05E8|\u05EA\u05D7\u05D9\u05D9\u05D2|\u05E0\u05D3\u05D1\u05E8|\u05E0\u05EA\u05E7\u05E9\u05E8|\u05E9\u05D9\u05D7\u05D4|\u05D0\u05E6\u05DC\u05E6\u05DC)");
+    private static final java.util.regex.Pattern ADDR = java.util.regex.Pattern.compile(
+            "(?:\u05D1\u05E8\u05D7\u05D5\u05D1|\u05D1\u05E8\u05D7['\u05F3]|\u05E8\u05D7\u05D5\u05D1|\u05D1\u05E9\u05D3\u05E8\u05D5\u05EA|\u05D1\u05E9\u05D3['\u05F3])\\s*([\\p{IsHebrew}\"'\u05F3\u05F4\\-]+(?:\\s[\\p{IsHebrew}\"'\u05F3\u05F4\\-]+){0,2}\\s\\d{1,4}[\u05D0-\u05EA]?)");
+    private static final java.util.regex.Pattern ADDR2 = java.util.regex.Pattern.compile(
+            "(?:^|\\s)\u05D1(?!(?:\u05E9\u05E2\u05D4|\u05E2\u05D5\u05D3|\u05D9\u05D5\u05DD|\u05D9\u05DE\u05D9\u05DD|\u05D3\u05E7\u05D5\u05EA|\u05E9\u05D1\u05D5\u05E2|\u05D7\u05D5\u05D3\u05E9|\u05E2\u05E8\u05DA)(?!\\p{L}))([\\p{IsHebrew}\"'\u05F3\u05F4\\-]{3,}(?:\\s[\\p{IsHebrew}]{2,})?\\s\\d{1,4}[\u05D0-\u05EA]?)(?![\\d:])");
+    private static final java.util.regex.Pattern PLACE = java.util.regex.Pattern.compile("\u05D1(\u05DE\u05E9\u05E8\u05D3|\u05DE\u05D7\u05E1\u05DF|\u05DE\u05E4\u05E2\u05DC|\u05D0\u05EA\u05E8|\u05DE\u05D6\u05DB\u05D9\u05E8\u05D5\u05EA|\u05D7\u05D3\u05E8 \u05D4\u05E9\u05E8\u05EA\u05D9\u05DD|\u05D1\u05D9\u05EA \u05E9\u05DC[\u05D9\u05D5\u05D4]|\u05E7\u05D9\u05D1\u05D5\u05E5)");
+
+    /**
+     * Instant, on the phone: the time ("\u05D1\u05E2\u05D5\u05D3 \u05E9\u05E2\u05EA\u05D9\u05D9\u05DD", "\u05DE\u05D7\u05E8 \u05D1-11 \u05D1\u05D1\u05D5\u05E7\u05E8"), the kind (call / meeting / other), the address.
+     * Null when no time is found (then the AI may try).
+     */
+    static JSONObject local(String text, String who, String phone, String target) {
+        try {
+            if (text == null || !looks(text)) return null;
+            HebrewWhen.Parsed p = HebrewWhen.parse(text);
+            if (p.when <= System.currentTimeMillis() - 60_000L) return null;
+            String type = MEET.matcher(text).find() ? "meeting" : CALL.matcher(text).find() ? "call" : "remind";
+            String addr = "", place = "";
+            java.util.regex.Matcher m = ADDR.matcher(text);
+            if (m.find()) addr = m.group(1).trim();
+            else { m = ADDR2.matcher(text); if (m.find()) addr = m.group(1).trim(); }
+            m = PLACE.matcher(text);
+            if (addr.isEmpty() && m.find()) place = m.group(1);
+            String w = who == null || who.matches(".*\\d.*") ? "" : who.trim();
+            String title = "meeting".equals(type) ? "\u05E4\u05D2\u05D9\u05E9\u05D4" + (w.isEmpty() ? "" : " \u05E2\u05DD " + w)
+                    : "call".equals(type) ? "\u05DC\u05D4\u05EA\u05E7\u05E9\u05E8" + (w.isEmpty() ? "" : " \u05DC" + w)
+                    : (p.rest == null || p.rest.trim().isEmpty() ? text : p.rest.trim());
+            return new JSONObject().put("type", type).put("title", title)
+                    .put("date", new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(new Date(p.when)))
+                    .put("time", new SimpleDateFormat("HH:mm", Locale.ROOT).format(new Date(p.when)))
+                    .put("minutes", 60).put("address", addr).put("place", place).put("sure", 1)
+                    .put("who", w).put("phone", phone == null ? "" : phone).put("target", target == null ? "" : target).put("src", text);
+        } catch (Exception e) { return null; }
+    }
+
+    /** For saying it aloud: "\u05E4\u05D2\u05D9\u05E9\u05D4 \u05E2\u05DD \u05D9\u05D5\u05E1\u05D9, \u05D1\u05D9\u05D5\u05DD \u05E9\u05D9\u05E9\u05D9 11/12 \u05D1\u05E9\u05E2\u05D4 11:00, \u05D1\u05D0\u05D5\u05E1\u05D9\u05E9\u05E7\u05D9\u05DF 38". */
+    static String spoken(JSONObject o) {
+        long w = when(o);
+        String where = o.optString("address").isEmpty() ? o.optString("place") : o.optString("address");
+        return o.optString("title") + ", " + new SimpleDateFormat("\u05D1\u05D9\u05D5\u05DD EEEE d/M \u05D1\u05E9\u05E2\u05D4 HH:mm", new Locale("he")).format(new Date(w)) + (where.isEmpty() ? "" : ", \u05D1" + where);
+    }
+
+    /** Already handled on the screen: no notification for this text. */
+    static void markSeen(Context c, String text) {
+        String h = Integer.toHexString(text.trim().hashCode());
+        String seen = p(c).getString("seen", "");
+        p(c).edit().putString("seen", (seen.length() > 2000 ? seen.substring(seen.length() - 2000) : seen) + " " + h).apply();
+    }
+
     /** A quick look: could this message set a time for something? */
     static boolean looks(String t) {
         return t != null && t.length() < 600 && ACT.matcher(t).find() && WHEN.matcher(t).find();
@@ -49,12 +99,14 @@ final class ChatCommit {
      */
     static void check(Context c0, String text, String who, String phone, String target, boolean mine) {
         final Context c = c0.getApplicationContext();
-        if (!on(c) || !looks(text) || !Sync.on() || Cloud.user() == null) return;
+        if (!on(c) || !looks(text)) return;
         String h = Integer.toHexString(text.trim().hashCode());
         String seen = p(c).getString("seen", "");
         if (seen.contains(h)) return;
         p(c).edit().putString("seen", (seen.length() > 2000 ? seen.substring(seen.length() - 2000) : seen) + " " + h).apply();
-        ask(c, text, who, phone, target, mine, false);
+        JSONObject o = local(text, who, phone, target);
+        if (o != null) { offer(c, o, text, who, phone, target); return; }   // instant: no waiting for the server
+        if (Sync.on() && Cloud.user() != null) ask(c, text, who, phone, target, mine, false);
     }
 
     /** Sends the message to the AI; the answer becomes an offer (notification), or \u2013 when forced \u2013 a dialog answer. */
@@ -118,20 +170,27 @@ final class ChatCommit {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel(CH, "\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA \u05D5\u05E4\u05D2\u05D9\u05E9\u05D5\u05EA \u05DE\u05D4\u05E6'\u05D0\u05D8", NotificationManager.IMPORTANCE_HIGH));
         int nid = 860000 + Math.abs(id.hashCode() % 90000);
-        PendingIntent make = PendingIntent.getBroadcast(c, nid, new Intent(c, Receiver.class).setAction(ACTION).putExtra("id", id).putExtra("nid", nid),
+        PendingIntent rem = PendingIntent.getBroadcast(c, nid, new Intent(c, Receiver.class).setAction(ACTION).putExtra("id", id).putExtra("nid", nid).putExtra("as", "remind"),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        PendingIntent mt = PendingIntent.getBroadcast(c, nid + 2, new Intent(c, Receiver.class).setAction(ACTION).putExtra("id", id).putExtra("nid", nid).putExtra("as", "meet"),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        PendingIntent mc = PendingIntent.getBroadcast(c, nid + 3, new Intent(c, Receiver.class).setAction(ACTION).putExtra("id", id).putExtra("nid", nid).putExtra("as", "meetcal"),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         PendingIntent edit = PendingIntent.getActivity(c, nid + 1, new Intent(c, OfferActivity.class).putExtra("id", id).putExtra("nid", nid)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         String body = describe(o) + "\n\uD83D\uDCAC " + (who == null || who.isEmpty() ? "" : who + ": ") + "\"" + (text.length() > 120 ? text.substring(0, 120) + "\u2026" : text) + "\"";
         Notification n = new Notification.Builder(c, CH)
                 .setSmallIcon(android.R.drawable.ic_menu_my_calendar)
-                .setContentTitle(meet ? "\uD83D\uDCC5 \u05DC\u05D4\u05DB\u05E0\u05D9\u05E1 \u05E4\u05D2\u05D9\u05E9\u05D4 \u05DC\u05DC\u05D5\"\u05D6?" : "\u23F0 \u05DC\u05D9\u05E6\u05D5\u05E8 \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA?")
+                .setContentTitle(meet ? "\uD83D\uDCC5 \u05DC\u05E7\u05D1\u05D5\u05E2 \u05E4\u05D2\u05D9\u05E9\u05D4?" : "\u23F0 \u05DC\u05D9\u05E6\u05D5\u05E8 \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA?")
                 .setContentText(o.optString("title"))
                 .setStyle(new Notification.BigTextStyle().bigText(body))
                 .setContentIntent(edit)
                 .setAutoCancel(true)
-                .addAction(0, meet ? "\u2705 \u05D4\u05DB\u05E0\u05E1 \u05DC\u05DC\u05D5\"\u05D6" : "\u2705 \u05E6\u05D5\u05E8 \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA", make)
-                .addAction(0, "\u270F\uFE0F \u05E2\u05E8\u05D5\u05DA", edit)
+                .setCategory(Notification.CATEGORY_REMINDER)
+                .setPriority(Notification.PRIORITY_HIGH)
+                .addAction(0, "\u23F0 \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA", rem)
+                .addAction(0, "\uD83D\uDCC5 \u05E4\u05D2\u05D9\u05E9\u05D4", mt)
+                .addAction(0, "\uD83D\uDCC5 \u05E4\u05D2\u05D9\u05E9\u05D4 + \u05D9\u05D5\u05DE\u05DF", mc)
                 .build();
         try { nm.notify(nid, n); } catch (SecurityException ignored) { }
     }
@@ -139,6 +198,17 @@ final class ChatCommit {
     // ------------------------------------------------------------------ making it
 
     /** Makes the reminder / meeting; returns its id ("r\u2026" reminder, "m\u2026" meeting), or null. */
+    /** as: "remind" \u2013 a reminder; "meet" \u2013 a meeting in On IT only; "meetcal" \u2013 a meeting also in the phone's calendar. */
+    static String make(Context c, JSONObject o, String as) {
+        try {
+            if ("remind".equals(as) && "meeting".equals(o.optString("type"))) o.put("type", "remind");
+            if (as != null && as.startsWith("meet")) o.put("type", "meeting").put("noCal", "meet".equals(as));
+            if (as != null && as.startsWith("meet") && !o.optString("title").startsWith("\u05E4\u05D2\u05D9\u05E9\u05D4"))
+                o.put("title", "\u05E4\u05D2\u05D9\u05E9\u05D4" + (o.optString("who").isEmpty() ? "" : " \u05E2\u05DD " + o.optString("who")));
+        } catch (Exception ignored) { }
+        return make(c, o);
+    }
+
     static String make(Context c, JSONObject o) {
         try {
             long w = when(o);
@@ -156,7 +226,7 @@ final class ChatCommit {
                 JSONObject m = new JSONObject().put("id", id).put("title", o.optString("title")).put("start", w).put("end", w + o.optInt("minutes", 60) * 60_000L)
                         .put("place", o.optString("place")).put("address", o.optString("address")).put("lat", 0).put("lng", 0)
                         .put("phone", o.optString("phone")).put("client", o.optString("who")).put("who", new JSONArray())
-                        .put("notes", note).put("remind", 30).put("by", uid).put("created", System.currentTimeMillis()).put("updated", System.currentTimeMillis());
+                        .put("notes", note).put("remind", 30).put("noCal", o.optBoolean("noCal")).put("by", uid).put("created", System.currentTimeMillis()).put("updated", System.currentTimeMillis());
                 if (link != null) m.put("link", link);
                 MeetingsActivity.Store.save(c, m.toString());
                 if (target.length() > 2) Ask.log(c, target, "\uD83D\uDCC5 \u05E0\u05E7\u05D1\u05E2\u05D4 \u05E4\u05D2\u05D9\u05E9\u05D4: " + describe(o).replace('\n', ' '));
@@ -186,9 +256,9 @@ final class ChatCommit {
             String id = i.getStringExtra("id");
             c.getSystemService(NotificationManager.class).cancel(i.getIntExtra("nid", 0));
             try {
-                String made = make(c, new JSONObject(p(c).getString(id, "{}")));
+                String made = make(c, new JSONObject(p(c).getString(id, "{}")), i.getStringExtra("as"));
                 p(c).edit().remove(id).apply();
-                android.widget.Toast.makeText(c, made == null ? "\u05DC\u05D0 \u05E0\u05D5\u05E6\u05E8" : made.startsWith("m") ? "\uD83D\uDCC5 \u05D4\u05E4\u05D2\u05D9\u05E9\u05D4 \u05E0\u05DB\u05E0\u05E1\u05D4 \u05DC\u05DC\u05D5\"\u05D6" : "\u23F0 \u05D4\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05E0\u05D5\u05E6\u05E8\u05D4",
+                android.widget.Toast.makeText(c, made == null ? "\u05DC\u05D0 \u05E0\u05D5\u05E6\u05E8" : made.startsWith("m") ? ("meetcal".equals(i.getStringExtra("as")) ? "\uD83D\uDCC5 \u05D4\u05E4\u05D2\u05D9\u05E9\u05D4 \u05E0\u05E7\u05D1\u05E2\u05D4 \u05D5\u05E0\u05DB\u05E0\u05E1\u05D4 \u05DC\u05D9\u05D5\u05DE\u05DF" : "\uD83D\uDCC5 \u05D4\u05E4\u05D2\u05D9\u05E9\u05D4 \u05E0\u05E7\u05D1\u05E2\u05D4") : "\u23F0 \u05D4\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05E0\u05D5\u05E6\u05E8\u05D4",
                         android.widget.Toast.LENGTH_LONG).show();
             } catch (Exception ignored) { }
         }
