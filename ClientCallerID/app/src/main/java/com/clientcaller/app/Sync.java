@@ -36,7 +36,13 @@ final class Sync {
         return CallLogger.prefs(app);
     }
 
+    /** The app context, also when no screen started the sync yet (the field screen, a notification, the voice reply\u2026). */
+    static void ensure(Context c) { if (app == null && c != null) app = c.getApplicationContext(); }
+
     static boolean on() {
+        if (app == null) {
+            try { app = (Context) Class.forName("android.app.ActivityThread").getMethod("currentApplication").invoke(null); } catch (Throwable ignored) { }
+        }
         if (app == null) return false;
         try {
             return Cloud.user() != null && !p().getString("cloud_role", "").isEmpty() && !p().getString("cloud_org", "").isEmpty()

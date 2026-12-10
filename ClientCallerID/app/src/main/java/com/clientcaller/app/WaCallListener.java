@@ -21,7 +21,14 @@ public class WaCallListener extends NotificationListenerService {
 
     @Override
     public void onListenerConnected() {
-        CallLogger.prefs(this).edit().putLong(KEY_CONNECTED, System.currentTimeMillis()).apply();
+        CallLogger.prefs(this).edit().putLong(KEY_CONNECTED, System.currentTimeMillis()).putBoolean("wa_listening", true).apply();
+        Sync.ensure(this);
+    }
+
+    @Override
+    public void onListenerDisconnected() {
+        CallLogger.prefs(this).edit().putBoolean("wa_listening", false).putLong("wa_disconnected", System.currentTimeMillis()).apply();
+        try { requestRebind(new android.content.ComponentName(this, WaCallListener.class)); } catch (Throwable ignored) { }
     }
 
     @Override
@@ -43,6 +50,7 @@ public class WaCallListener extends NotificationListenerService {
                 return;
             }
             if (!"com.whatsapp".equals(pkg) && !"com.whatsapp.w4b".equals(pkg)) return;
+            CallLogger.prefs(this).edit().putLong("wa_seen_" + ("com.whatsapp.w4b".equals(pkg) ? "b" : "p"), System.currentTimeMillis()).apply();   // for the health check
             Notification n = sbn.getNotification();
             Bundle ex = n.extras;
             String title = str(ex.getCharSequence(Notification.EXTRA_TITLE));

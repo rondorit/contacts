@@ -8,6 +8,8 @@ public class App extends Application {
     public void onCreate() {
         super.onCreate();
         WaApp.app = getApplicationContext();
+        Sync.ensure(this);   // the cloud is known in every process start (field screen, notifications, voice), not only after the main screen
+        try { Sync.start(this); } catch (Throwable ignored) { }
         T.init(this);
         AppLock.install(this);
         Sim.install(this);

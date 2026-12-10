@@ -22,6 +22,7 @@ public class BotHealthActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Sync.ensure(this);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Theme.CANVAS);
@@ -105,6 +106,15 @@ public class BotHealthActivity extends Activity {
                 on ? "\u05DB\u05D1\u05D4" : "\u05D4\u05E4\u05E2\u05DC", v -> { sp.edit().putBoolean("bot_on", !WaBot.on(this)).apply(); check(); });
         row(listen ? "\u2705" : "\u26D4", "\u05D2\u05D9\u05E9\u05D4 \u05DC\u05D4\u05EA\u05E8\u05D0\u05D5\u05EA", listen ? "On IT \u05E8\u05D5\u05D0\u05D4 \u05D0\u05EA \u05D4\u05D5\u05D3\u05E2\u05D5\u05EA \u05D4\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4" : "\u05D1\u05DC\u05D9 \u05D6\u05D4 \u05D4\u05D1\u05D5\u05D8 \u05DC\u05D0 \u05E8\u05D5\u05D0\u05D4 \u05D4\u05D5\u05D3\u05E2\u05D5\u05EA",
                 listen ? null : "\u05EA\u05E7\u05DF", v -> startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")));
+        boolean conn = sp.getBoolean("wa_listening", true);
+        long seenB = sp.getLong("wa_seen_b", 0), seenP = sp.getLong("wa_seen_p", 0);
+        row(listen && conn ? "\u2705" : "\u26A0\uFE0F", "\u05E7\u05E8\u05D9\u05D0\u05EA \u05D4\u05D4\u05EA\u05E8\u05D0\u05D5\u05EA \u05D1\u05E4\u05D5\u05E2\u05DC",
+                (conn ? "\u05DE\u05D7\u05D5\u05D1\u05E8" : "\u05DE\u05E0\u05D5\u05EA\u05E7 \u05DE\u05D0\u05D6 " + ago(sp.getLong("wa_disconnected", 0))) + " \u00B7 \u05D4\u05EA\u05E8\u05D0\u05D4 \u05D0\u05D7\u05E8\u05D5\u05E0\u05D4 \u05DE-Business: " + ago(seenB) + " \u00B7 \u05DE\u05D4\u05E4\u05E8\u05D8\u05D9: " + ago(seenP),
+                "\u05D7\u05D1\u05E8 \u05DE\u05D7\u05D3\u05E9", v -> {
+                    try { android.service.notification.NotificationListenerService.requestRebind(new android.content.ComponentName(this, WaCallListener.class)); } catch (Throwable ignored) { }
+                    android.widget.Toast.makeText(this, "\uD83D\uDD04 \u05E0\u05E9\u05DC\u05D7\u05D4 \u05D1\u05E7\u05E9\u05EA \u05D7\u05D9\u05D1\u05D5\u05E8 \u05DE\u05D7\u05D3\u05E9. \u05D0\u05DD \u05E2\u05D3\u05D9\u05D9\u05DF \u05DC\u05D0 \u05DE\u05D2\u05D9\u05E2: \u05DB\u05D1\u05D4 \u05D5\u05D4\u05D3\u05DC\u05E7 \u05D0\u05EA \"\u05D2\u05D9\u05E9\u05D4 \u05DC\u05D4\u05EA\u05E8\u05D0\u05D5\u05EA\" \u05DC-On IT", android.widget.Toast.LENGTH_LONG).show();
+                    startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"));
+                });
         boolean w4b = installed("com.whatsapp.w4b");
         row(w4b ? "\u2705" : "\u26A0\uFE0F", "WhatsApp Business \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF", w4b ? "\u05DE\u05D5\u05EA\u05E7\u05DF" : "\u05DC\u05D0 \u05DE\u05D5\u05EA\u05E7\u05DF \u2013 \u05D4\u05D1\u05D5\u05D8 \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF \u05E2\u05D5\u05E0\u05D4 \u05E8\u05E7 \u05DE-Business (\u05D0\u05D5 \u05E9\u05E0\u05D4 \u05D1\u05D4\u05D2\u05D3\u05E8\u05D5\u05EA \u05D4\u05D1\u05D5\u05D8)", null, null);
         android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
