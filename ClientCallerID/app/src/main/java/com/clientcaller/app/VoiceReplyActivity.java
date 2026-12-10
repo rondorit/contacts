@@ -106,15 +106,20 @@ public class VoiceReplyActivity extends Activity {
         row.addView(btn("\uD83C\uDF99\uFE0F \u05D4\u05E9\u05D1", v -> dictate()), new LinearLayout.LayoutParams(0, Ui.dp(this, 60), 1f));
         row.addView(btn("\uD83D\uDCE4 \u05E9\u05DC\u05D7", v -> { if (!answer.isEmpty()) send(); }), gap());
         row.addView(btn("\u2716 \u05E1\u05D2\u05D5\u05E8", v -> { Speak.stop(); finish(); }), gap());
-        TextView waitT = Ui.text(this, "\u23F1\uFE0F \u05D6\u05DE\u05DF \u05D4\u05DE\u05EA\u05E0\u05D4 \u05DC\u05D3\u05D9\u05D1\u05D5\u05E8: " + patience(this) + " \u05E9\u05E0\u05D9\u05D5\u05EA (\u05D4\u05E7\u05E9\u05D4 \u05DC\u05E9\u05D9\u05E0\u05D5\u05D9) \u00B7 \u270B \u05D4\u05E7\u05E9\u05D4 \u05DB\u05D0\u05DF \u05DE\u05E1\u05D9\u05D9\u05DE\u05EA \u05D4\u05E7\u05DC\u05D8\u05D4", 13, Theme.TEXT_SECONDARY, false);
+        final TextView waitT = Ui.text(this, "", 13, Theme.TEXT_SECONDARY, false);
+        final Runnable wt = () -> waitT.setText("\u23F1\uFE0F \u05E9\u05E7\u05D8 \u05DC\u05E1\u05D9\u05D5\u05DD \u05D4\u05D4\u05E7\u05DC\u05D8\u05D4: " + patience(this) + " \u05E9\u05E0\u05D9\u05D5\u05EA \u00B7 \u05D0\u05DE\u05D5\u05E8 \"\u05E9\u05DC\u05D7\" \u05D1\u05E1\u05D5\u05E3 \u2190 "
+                + (sendAtOnce(this) ? "\u26A1 \u05E0\u05E9\u05DC\u05D7 \u05DE\u05D9\u05D3" : "\uD83D\uDD01 \u05DE\u05D5\u05E7\u05E8\u05D0 \u05DC\u05D0\u05D9\u05E9\u05D5\u05E8") + "\n(\u05D4\u05E7\u05E9\u05D4 \u2013 \u05D4\u05D2\u05D3\u05E8\u05D5\u05EA \u00B7 \u05D1\u05D6\u05DE\u05DF \u05D4\u05E7\u05DC\u05D8\u05D4: \u05D4\u05E7\u05E9\u05D4 \u05DE\u05E1\u05D9\u05D9\u05DE\u05EA)");
+        wt.run();
         waitT.setPadding(0, Ui.dp(this, 10), 0, 0);
         waitT.setOnClickListener(v -> {
             if (listeningFor >= 0) { finishListening(); return; }
-            int[] opts = {3, 5, 8, 12};
-            String[] names = {"3 \u05E9\u05E0\u05D9\u05D5\u05EA", "5 \u05E9\u05E0\u05D9\u05D5\u05EA", "8 \u05E9\u05E0\u05D9\u05D5\u05EA", "12 \u05E9\u05E0\u05D9\u05D5\u05EA"};
-            new android.app.AlertDialog.Builder(this).setTitle("\u23F1\uFE0F \u05DB\u05DE\u05D4 \u05DC\u05D7\u05DB\u05D5\u05EA \u05E9\u05D0\u05EA\u05D7\u05D9\u05DC \u05DC\u05D3\u05D1\u05E8").setItems(names, (d, w) -> {
-                CallLogger.prefs(this).edit().putInt("voice_wait", opts[w]).apply();
-                waitT.setText("\u23F1\uFE0F \u05D6\u05DE\u05DF \u05D4\u05DE\u05EA\u05E0\u05D4 \u05DC\u05D3\u05D9\u05D1\u05D5\u05E8: " + opts[w] + " \u05E9\u05E0\u05D9\u05D5\u05EA (\u05D4\u05E7\u05E9\u05D4 \u05DC\u05E9\u05D9\u05E0\u05D5\u05D9) \u00B7 \u270B \u05D4\u05E7\u05E9\u05D4 \u05DB\u05D0\u05DF \u05DE\u05E1\u05D9\u05D9\u05DE\u05EA \u05D4\u05E7\u05DC\u05D8\u05D4");
+            final int[] opts = {3, 4, 6, 8, 12};
+            String[] names = {"\u23F1\uFE0F \u05E9\u05E7\u05D8 3 \u05E9\u05E0\u05D9\u05D5\u05EA", "\u23F1\uFE0F \u05E9\u05E7\u05D8 4 \u05E9\u05E0\u05D9\u05D5\u05EA", "\u23F1\uFE0F \u05E9\u05E7\u05D8 6 \u05E9\u05E0\u05D9\u05D5\u05EA", "\u23F1\uFE0F \u05E9\u05E7\u05D8 8 \u05E9\u05E0\u05D9\u05D5\u05EA", "\u23F1\uFE0F \u05E9\u05E7\u05D8 12 \u05E9\u05E0\u05D9\u05D5\u05EA",
+                    sendAtOnce(this) ? "\uD83D\uDD01 \u05D0\u05D7\u05E8\u05D9 \"\u05E9\u05DC\u05D7\": \u05DC\u05D4\u05E7\u05E8\u05D9\u05D0 \u05D5\u05DC\u05D1\u05E7\u05E9 \u05D0\u05D9\u05E9\u05D5\u05E8" : "\u26A1 \u05D0\u05D7\u05E8\u05D9 \"\u05E9\u05DC\u05D7\": \u05DC\u05E9\u05DC\u05D5\u05D7 \u05DE\u05D9\u05D3"};
+            new android.app.AlertDialog.Builder(this).setTitle("\uD83C\uDF99\uFE0F \u05D4\u05E7\u05DC\u05D8\u05D4").setItems(names, (d, w) -> {
+                if (w < opts.length) CallLogger.prefs(this).edit().putInt("voice_pause", opts[w]).apply();
+                else CallLogger.prefs(this).edit().putBoolean("voice_send_now", !sendAtOnce(this)).apply();
+                wt.run();
             }).show();
         });
         box.addView(row);
@@ -185,14 +190,33 @@ public class VoiceReplyActivity extends Activity {
     private long listenStart, lastSpeech;
     private final StringBuilder heardSoFar = new StringBuilder();
 
-    /** Seconds to wait for me to start talking (and, while dictating, for a pause between sentences). */
-    static int patience(android.content.Context c) { return CallLogger.prefs(c).getInt("voice_wait", 5); }
+    /** Seconds of silence while dictating before the mic closes (a pause to think does not end the message). */
+    static int patience(android.content.Context c) { return CallLogger.prefs(c).getInt("voice_pause", 4); }
+
+    /** After saying "\u05E9\u05DC\u05D7" at the end: read it back and confirm (false) or send at once (true). */
+    static boolean sendAtOnce(android.content.Context c) { return CallLogger.prefs(c).getBoolean("voice_send_now", false); }
+
+    private static final long START_WAIT = 6000;   // to start talking
+    private static final java.util.regex.Pattern SEND_WORD = java.util.regex.Pattern.compile("(?:^|\\s)(?:\u05E9\u05DC\u05D7|\u05E9\u05DC\u05D7\u05D9|\u05EA\u05E9\u05DC\u05D7|\u05EA\u05E9\u05DC\u05D7\u05D9|\u05E9\u05DC\u05D7 \u05D4\u05D5\u05D3\u05E2\u05D4|\u05E9\u05DC\u05D7 \u05D0\u05EA \u05D4\u05D4\u05D5\u05D3\u05E2\u05D4|\u05E1\u05D5\u05E3 \u05D4\u05D5\u05D3\u05E2\u05D4)[.!,]?\\s*$");
+    private boolean saidSend;
+
+    /** The dictation ends with "\u05E9\u05DC\u05D7": take the word off and finish now. */
+    private boolean endsWithSend(String t) {
+        if (listeningFor != DICTATE || t == null) return false;
+        java.util.regex.Matcher m = SEND_WORD.matcher(t.trim());
+        if (!m.find()) return false;
+        saidSend = true;
+        heardSoFar.setLength(0);
+        heardSoFar.append(t.trim().substring(0, m.start()).trim());
+        return true;
+    }
 
     private void listen(int req, String prompt) {
         if (isFinishing()) return;
         state.setText("\uD83C\uDF99\uFE0F " + prompt);
         if (android.speech.SpeechRecognizer.isRecognitionAvailable(this) && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
             listeningFor = req;
+            saidSend = false;
             heardSoFar.setLength(0);
             listenStart = lastSpeech = System.currentTimeMillis();
             try { ((android.os.Vibrator) getSystemService(VIBRATOR_SERVICE)).vibrate(android.os.VibrationEffect.createOneShot(60, 120)); } catch (Exception ignored) { }
@@ -216,13 +240,19 @@ public class VoiceReplyActivity extends Activity {
                     @Override public void onEndOfSpeech() { }
                     @Override public void onPartialResults(Bundle r) {
                         java.util.ArrayList<String> x = r.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION);
-                        if (x != null && !x.isEmpty() && !x.get(0).trim().isEmpty()) { lastSpeech = System.currentTimeMillis(); msgT.setText("\uD83C\uDF99\uFE0F " + (heardSoFar + " " + x.get(0)).trim()); }
+                        if (x != null && !x.isEmpty() && !x.get(0).trim().isEmpty()) {
+                            lastSpeech = System.currentTimeMillis();
+                            String all = (heardSoFar + " " + x.get(0)).trim();
+                            msgT.setText("\uD83C\uDF99\uFE0F " + all);
+                            if (endsWithSend(all)) finishListening();   // "\u2026 \u05E9\u05DC\u05D7" \u2013 no need to wait for the silence
+                        }
                     }
                     @Override public void onEvent(int t, Bundle b) { }
                     @Override public void onResults(Bundle r) {
                         java.util.ArrayList<String> x = r.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION);
                         String got = x == null || x.isEmpty() ? "" : x.get(0).trim();
                         if (!got.isEmpty()) { heardSoFar.append(heardSoFar.length() > 0 ? " " : "").append(got); lastSpeech = System.currentTimeMillis(); }
+                        if (endsWithSend(heardSoFar.toString())) { finishListening(); return; }
                         more();
                     }
                     @Override public void onError(int e) { more(); }
@@ -245,10 +275,10 @@ public class VoiceReplyActivity extends Activity {
      */
     private void more() {
         if (listeningFor < 0 || isFinishing()) return;
-        long now = System.currentTimeMillis(), wait = patience(this) * 1000L;
+        long now = System.currentTimeMillis(), pause = patience(this) * 1000L;
         boolean got = heardSoFar.length() > 0;
-        if (!got && now - listenStart < wait) { h.postDelayed(this::startRec, 120); return; }            // not started talking yet
-        if (got && listeningFor == DICTATE && now - lastSpeech < Math.min(wait, 3500L)) { h.postDelayed(this::startRec, 120); return; }   // a pause in the middle
+        if (!got && now - listenStart < START_WAIT) { h.postDelayed(this::startRec, 120); return; }      // not started talking yet
+        if (got && listeningFor == DICTATE && now - lastSpeech < pause) { h.postDelayed(this::startRec, 120); return; }   // a pause in the middle: keep the mic open
         finishListening();
     }
 
@@ -303,6 +333,7 @@ public class VoiceReplyActivity extends Activity {
             commit = ChatCommit.local(said, who, phone, target);   // instant \u2013 shown already now
             showCommit();
             misses = 0;
+            if (saidSend && sendAtOnce(this)) { send(); return; }   // "\u2026 \u05E9\u05DC\u05D7" and "send at once" chosen
             confirm();
         } else if (req == ASK_COMMIT) {
             if (has(s, "\u05D9\u05D5\u05DE\u05DF", "\u05DC\u05D5\u05D6", "\u05DC\u05D5\"\u05D6", "\u05DC\u05D5\u05D7")) { makeCommit("meetcal"); return; }
@@ -324,7 +355,7 @@ public class VoiceReplyActivity extends Activity {
 
     private void dictate() {
         misses = 0;
-        say("\u05DE\u05D4 \u05DC\u05DB\u05EA\u05D5\u05D1 \u05DC" + who + "?", () -> listen(DICTATE, "\u05DE\u05D4 \u05DC\u05DB\u05EA\u05D5\u05D1 \u05DC" + who + "? (\u05DC\u05E1\u05D9\u05D5\u05DD \u2013 \u05E9\u05EA\u05D9\u05E7\u05D4)"));
+        say("\u05DE\u05D4 \u05DC\u05DB\u05EA\u05D5\u05D1 \u05DC" + who + "?", () -> listen(DICTATE, "\u05DE\u05D4 \u05DC\u05DB\u05EA\u05D5\u05D1 \u05DC" + who + "? \u05D1\u05E1\u05D5\u05E3 \u05D0\u05DE\u05D5\u05E8 \"\u05E9\u05DC\u05D7\""));
     }
 
     /** The answer read back, then a spoken OK. */
