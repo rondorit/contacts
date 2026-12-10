@@ -1,7 +1,6 @@
 // Checks the natural-voice reading end to end: writes a "tts" request like the app does and waits for the server's answer.
-const admin = require("firebase-admin");
-admin.initializeApp({ projectId: "bekis-e82cd" });
-const db = admin.firestore();
+const { Firestore } = require("@google-cloud/firestore");   // works with the keyless (workload identity) login
+const db = new Firestore({ projectId: "bekis-e82cd" });
 (async () => {
   const org = "beki";
   const text = "שלום, זו בדיקה של הקול הטבעי. קריאה מספר 125: הלקוח ענה שאפשר להגיע מחר בעשר וחצי.";
