@@ -171,6 +171,93 @@ exports.reminderPush = onDocumentCreated("orgs/{org}/reminders/{id}", async (ev)
   await send([r.for], "\uD83D\uDD14 " + "\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05DE" + (r.byName || ""), (r.text || "") + (when ? " \u2013 " + when : ""), { kind: "reminder", org: ev.params.org, doc: ev.params.id });
 });
 
+// ---------------------------------------------------------------- attendance enforcement
+// Who hears about a worker: the managers; about a manager – the owner (the super user).
+async function bosses(org, uid) {
+  const m = await db.doc(`orgs/${org}/members/${uid}`).get();
+  if (m.exists && m.get("role") === "admin") {
+    const ow = (await db.doc(`orgs/${org}`).get()).get("owner");
+    return ow && ow !== uid ? [ow] : [];
+  }
+  return admins(org, uid);
+}
+
+const ATT_SAY = {
+  "in:mock": "\u05de\u05d9\u05e7\u05d5\u05dd \u05de\u05d6\u05d5\u05d9\u05e3 \u05d1\u05db\u05e0\u05d9\u05e1\u05d4",
+  "out:mock": "\u05de\u05d9\u05e7\u05d5\u05dd \u05de\u05d6\u05d5\u05d9\u05e3 \u05d1\u05d9\u05e6\u05d9\u05d0\u05d4",
+  "in:outside": "\u05db\u05e0\u05d9\u05e1\u05d4 \u05de\u05d7\u05d5\u05e5 \u05dc\u05de\u05e7\u05d5\u05dd \u05de\u05d5\u05db\u05e8",
+  "arrive:far": "\"\u05d4\u05d2\u05e2\u05ea\u05d9\" \u05e8\u05d7\u05d5\u05e7 \u05de\u05d4\u05dc\u05e7\u05d5\u05d7",
+};
+const attSay = (f) => (ATT_SAY[String(f).split(" ")[0]] || f) + (String(f).includes(" ") ? " " + String(f).slice(String(f).indexOf(" ") + 1) : "");
+
+// An immediate alert the worker's phone raised (did not clock in, forgot to clock out…).
+exports.attendAlertPush = onDocumentCreated("orgs/{org}/attendAlerts/{id}", async (ev) => {
+  const a = ev.data.data() || {};
+  if (!a.uid) return;
+  await send(await bosses(ev.params.org, a.uid), "\u23F1\uFE0F " + (a.name || ""), a.text || "", { kind: "attend", org: ev.params.org, doc: ev.params.id });
+});
+
+// Every shift write: a punch that reached the server long after its time is held for approval ("approve");
+// managers hear about requests, held shifts and suspicious marks ("alerts").
+exports.attendGuard = onDocumentWritten("orgs/{org}/attend/{id}", async (ev) => {
+  const b = ev.data.before.exists ? ev.data.before.data() : null;
+  const a = ev.data.after.exists ? ev.data.after.data() : null;
+  if (!a || !a.uid) return;
+  const org = ev.params.org;
+  const writer = a.by || a.uid;
+  if (writer !== a.uid) return;   // a manager's own change
+  const pol = await db.doc(`orgs/${org}/attendPolicy/${a.uid}`).get();
+  const f = pol.exists ? (pol.get("f") || []) : [];
+  if (!f.length) return;
+  const now = Date.parse(ev.time) || Date.now(), far = 20 * 60000;
+  const upd = {};
+  if (f.includes("approve") && !a.pending) {
+    if (!b && Math.abs(a.inAt - now) > far) upd.pending = true;
+    if (b && !b.outAt && a.outAt && Math.abs(a.outAt - now) > far) upd.pending = true;
+    if (upd.pending) upd.flags = admin.firestore.FieldValue.arrayUnion("late:sync");
+  }
+  if (Object.keys(upd).length) await ev.data.after.ref.update(upd);
+  const to = await bosses(org, a.uid);
+  const data = { kind: "attend", org, doc: ev.params.id };
+  const day = new Date(a.inAt).toLocaleDateString("he-IL", { timeZone: "Asia/Jerusalem", day: "numeric", month: "numeric" });
+  if (a.req && !(b && b.req)) {
+    await send(to, "\u270B " + (a.name || "") + ": \u05d1\u05e7\u05e9\u05ea \u05ea\u05d9\u05e7\u05d5\u05df \u05e9\u05e2\u05d5\u05ea", day + (a.req.note ? " \u2013 " + a.req.note : ""), data);
+  } else if ((a.pending || upd.pending) && !(b && b.pending)) {
+    await send(to, "\u23F3 " + (a.name || "") + ": \u05d3\u05d9\u05d5\u05d5\u05d7 \u05de\u05de\u05ea\u05d9\u05df \u05dc\u05d0\u05d9\u05e9\u05d5\u05e8", day, data);
+  }
+  if (f.includes("alerts")) {
+    const old = (b && b.flags) || [];
+    const fresh = (a.flags || []).filter((x) => !old.includes(x) && /mock|outside|arrive/.test(x));
+    if (fresh.length) await send(to, "\u26A0\uFE0F " + (a.name || ""), fresh.map(attSay).join(" \u2022 ") + (a.note ? " \u2013 " + a.note : ""), data);
+  }
+});
+
+// Weekly: only the exceptions (held, requests, marks not yet checked) – workers to the managers, managers to the owner.
+exports.attendWeekly = onSchedule({ schedule: "40 7 * * 0", timeZone: "Asia/Jerusalem" }, async () => {
+  const week = Date.now() - 7 * 86400000;
+  const orgs = await db.collection("orgs").get();
+  for (const o of orgs.docs) {
+    const q = await db.collection(`orgs/${o.id}/attend`).where("inAt", ">=", week).get();
+    if (q.empty) continue;
+    const roles = {};
+    (await db.collection(`orgs/${o.id}/members`).get()).docs.forEach((d) => { roles[d.id] = d.get("role"); });
+    const per = {};
+    for (const d of q.docs) {
+      const s = d.data();
+      const issue = s.pending || s.req || (!s.checked && ((s.flags && s.flags.length) || (s.edited && !s.approvedBy)));
+      if (!issue) continue;
+      const k = s.uid;
+      per[k] = per[k] || { name: s.name || "", n: 0 };
+      per[k].n++;
+    }
+    const line = (adm) => Object.entries(per).filter(([u]) => (roles[u] === "admin") === adm).map(([, v]) => v.name + ": " + v.n).join(" \u2022 ");
+    const workers = line(false), managers = line(true);
+    const title = "\u23F1\uFE0F \u05d7\u05e8\u05d9\u05d2\u05d9 \u05e0\u05d5\u05db\u05d7\u05d5\u05ea \u05d4\u05e9\u05d1\u05d5\u05e2 \u2013 " + (o.get("name") || "");
+    if (workers) await send(await admins(o.id, ""), title, workers, { kind: "attend", org: o.id, doc: "week" });
+    if (managers && o.get("owner")) await send([o.get("owner")], title + " (\u05de\u05e0\u05d4\u05dc\u05d9\u05dd)", managers, { kind: "attend", org: o.id, doc: "weekm" });
+  }
+});
+
 exports.weeklySummary = onSchedule({ schedule: "30 7 * * 0", timeZone: "Asia/Jerusalem" }, async () => {
   const now = Date.now(), week = now - 7 * 86400000;
   const orgs = await db.collection("orgs").get();

@@ -34,13 +34,18 @@ public class AttendActivity extends Activity {
     private TextView btn, monthT, totals;
     private final Calendar month = Calendar.getInstance();
     private String who = "me";              // "me", "all" or a uid (admins)
+    private boolean onlyIssues;             // managers: only what needs a look
+    private TextView guardT, signT;
     private final List<Shift> shifts = new ArrayList<>();
     private final Map<String, String> people = new LinkedHashMap<>();   // uid -> name (from the month's shifts)
 
     static final class Shift {
-        String id = "", uid = "", name = "", note = "", via = "";
-        long in, out;
-        boolean gps, edited;
+        String id = "", uid = "", name = "", note = "", via = "", place = "";
+        long in, out, reqIn, reqOut;
+        boolean gps, edited, pending, locked, checked, hasReq;
+        String reqNote = "";
+        final List<String> flags = new ArrayList<>();
+        boolean issue() { return pending || hasReq || (!checked && (!flags.isEmpty() || edited)); }
         long len() { return out > 0 ? out - in : (dayOf(in) == dayOf(System.currentTimeMillis()) ? System.currentTimeMillis() - in : 0); }
     }
 
@@ -95,6 +100,24 @@ public class AttendActivity extends Activity {
             box.addView(whoT);
         }
 
+        guardT = Ui.text(this, "", 14, Theme.TEXT_SECONDARY, false);
+        guardT.setPadding(0, dp(8), 0, dp(4));
+        guardT.setOnClickListener(v -> guardInfo());
+        box.addView(guardT);
+        if (Sync.admin() || Cloud.isOwner()) {
+            LinearLayout mg = new LinearLayout(this);
+            mg.setPadding(0, dp(6), 0, dp(6));
+            mg.addView(chip("\uD83D\uDEE1\uFE0F \u05E8\u05DE\u05D5\u05EA \u05D0\u05DB\u05D9\u05E4\u05D4", v -> policies()), new LinearLayout.LayoutParams(0, dp(48), 1f));
+            mg.addView(chip("\uD83D\uDCCD \u05DE\u05E7\u05D5\u05DE\u05D5\u05EA", v -> places()), gap48());
+            final TextView iss = chip("\u26A0\uFE0F \u05D7\u05E8\u05D9\u05D2\u05D9\u05DD", null);
+            iss.setOnClickListener(v -> { onlyIssues = !onlyIssues; iss.setText(onlyIssues ? "\uD83D\uDCCB \u05D4\u05DB\u05DC" : "\u26A0\uFE0F \u05D7\u05E8\u05D9\u05D2\u05D9\u05DD"); if (onlyIssues && "me".equals(who)) { who = "all"; } load(); });
+            mg.addView(iss, gap48());
+            box.addView(mg);
+        }
+        signT = Ui.text(this, "", 15, Theme.WARNING, true);
+        signT.setPadding(0, dp(6), 0, dp(6));
+        signT.setVisibility(View.GONE);
+        box.addView(signT);
         totals = Ui.text(this, "", 15, Theme.TEXT_SECONDARY, false);
         totals.setPadding(0, dp(4), 0, dp(8));
         box.addView(totals);
@@ -113,6 +136,14 @@ public class AttendActivity extends Activity {
         set.setOnClickListener(v -> settings());
         box.addView(set);
         if (!Attend.ready()) totals.setText("\u05E0\u05D5\u05DB\u05D7\u05D5\u05EA \u05E2\u05D5\u05D1\u05D3\u05EA \u05D3\u05E8\u05DA \u05D4\u05E2\u05E0\u05DF \u2013 \u05D9\u05E9 \u05DC\u05D4\u05EA\u05D7\u05D1\u05E8: \u05E0\u05D9\u05D4\u05D5\u05DC \u2190 \u2601\uFE0F \u05E2\u05E0\u05DF");
+        if (getIntent().getBooleanExtra("issues", false) && boss()) { onlyIssues = true; who = "all"; }
+        if (getIntent().getBooleanExtra("punch", false)) btn.postDelayed(() -> Attend.toggle(this, () -> { state(); load(); }), 400);
+    }
+
+    private LinearLayout.LayoutParams gap48() {
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(0, dp(48), 1f);
+        l.setMarginStart(dp(8));
+        return l;
     }
 
     private LinearLayout.LayoutParams gap() {
@@ -143,6 +174,18 @@ public class AttendActivity extends Activity {
                 : "\u2705 \u05DB\u05E0\u05D9\u05E1\u05D4");
         btn.setTextColor(in ? Theme.TEXT_PRIMARY : Theme.ON_MINT);
         btn.setBackground(Theme.shape(in ? Theme.SURFACE_RAISED : Theme.MINT, 20, this));
+        int lv = AttendGuard.level(this);
+        java.util.List<String> fl = AttendGuard.myFlags(this);
+        guardT.setText(fl.isEmpty() ? "" : "\uD83D\uDEE1\uFE0F \u05E8\u05DE\u05EA \u05D0\u05DB\u05D9\u05E4\u05D4: " + (lv >= 0 && lv < AttendGuard.LEVELS.length && fl.equals(AttendGuard.preset(lv)) ? AttendGuard.LEVELS[lv] : "\u05DE\u05D5\u05EA\u05D0\u05DE\u05EA") + " \u00B7 \u05DE\u05D4 \u05D6\u05D4 \u05D0\u05D5\u05DE\u05E8 \u203A");
+        guardT.setVisibility(fl.isEmpty() ? View.GONE : View.VISIBLE);
+    }
+
+    /** What the enforcement means for me \u2013 shown openly to the worker. */
+    private void guardInfo() {
+        StringBuilder b = new StringBuilder();
+        for (String f : AttendGuard.myFlags(this)) b.append("\u2022 ").append(AttendGuard.flagName(f)).append("\n");
+        b.append("\n\u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05E0\u05DC\u05E7\u05D7 \u05E8\u05E7 \u05D1\u05D3\u05D9\u05D5\u05D5\u05D7 \u05DB\u05E0\u05D9\u05E1\u05D4 / \u05D9\u05E6\u05D9\u05D0\u05D4 \u05D5\u05D1\u05D3\u05D9\u05D5\u05D5\u05D7 \"\u05D4\u05D2\u05E2\u05EA\u05D9\" \u2013 \u05DC\u05D0 \u05D1\u05DE\u05E9\u05DA \u05D4\u05D9\u05D5\u05DD \u05D5\u05DC\u05D0 \u05D0\u05D7\u05E8\u05D9 \u05D4\u05D9\u05E6\u05D9\u05D0\u05D4.");
+        new AlertDialog.Builder(this).setTitle("\uD83D\uDEE1\uFE0F \u05E9\u05E2\u05D5\u05DF \u05D4\u05E0\u05D5\u05DB\u05D7\u05D5\u05EA \u05E9\u05DC\u05DA").setMessage(b.toString()).setPositiveButton("\u05D4\u05D1\u05E0\u05EA\u05D9", null).show();
     }
 
     // ------------------------------------------------------------------ loading
@@ -166,7 +209,22 @@ public class AttendActivity extends Activity {
                 s.in = num(d, "inAt"); s.out = num(d, "outAt");
                 s.gps = d.getDouble("inLat") != null && d.getDouble("inLat") != 0;
                 s.edited = Boolean.TRUE.equals(d.getBoolean("edited"));
+                s.pending = Boolean.TRUE.equals(d.getBoolean("pending"));
+                s.locked = Boolean.TRUE.equals(d.getBoolean("locked"));
+                s.checked = Boolean.TRUE.equals(d.getBoolean("checked"));
+                s.place = str(d, "inPlace");
+                Object fl = d.get("flags");
+                if (fl instanceof List) for (Object x : (List<?>) fl) s.flags.add(String.valueOf(x));
+                Object rq = d.get("req");
+                if (rq instanceof Map) {
+                    Map<?, ?> r0 = (Map<?, ?>) rq;
+                    s.hasReq = true;
+                    s.reqIn = r0.get("in") instanceof Number ? ((Number) r0.get("in")).longValue() : s.in;
+                    s.reqOut = r0.get("out") instanceof Number ? ((Number) r0.get("out")).longValue() : s.out;
+                    s.reqNote = r0.get("note") == null ? "" : String.valueOf(r0.get("note"));
+                }
                 if (s.in < f || s.in >= t) continue;
+                if (onlyIssues && !s.issue()) continue;
                 if (!"me".equals(who) && !"all".equals(who) && !who.equals(s.uid)) continue;
                 if (!s.name.isEmpty()) people.put(s.uid, s.name);
                 shifts.add(s);
@@ -182,6 +240,7 @@ public class AttendActivity extends Activity {
     private void show() {
         list.removeAllViews();
         long sum = 0;
+        int pend = 0;
         java.util.Set<String> days = new java.util.HashSet<>();
         String lastName = null;
         boolean many = !"me".equals(who) && people.size() > 1 && "all".equals(who);
@@ -192,12 +251,13 @@ public class AttendActivity extends Activity {
                 h.setPadding(0, dp(12), 0, dp(4));
                 list.addView(h);
             }
-            sum += s.len();
+            if (s.pending) pend++; else sum += s.len();
             days.add(s.uid + dayOf(s.in));
             list.addView(row(s));
         }
-        if ("me".equals(who)) suggestions();
-        totals.setText(shifts.isEmpty() ? "\u05D0\u05D9\u05DF \u05D3\u05D9\u05D5\u05D5\u05D7\u05D9\u05DD \u05D1\u05D7\u05D5\u05D3\u05E9 \u05D4\u05D6\u05D4" : "\u05E1\u05D4\u05F4\u05DB " + Attend.dur(sum) + " \u05E9\u05E2\u05D5\u05EA \u00B7 " + days.size() + " \u05D9\u05DE\u05D9\u05DD" + ("me".equals(who) ? "" : " \u00B7 " + people.size() + " \u05E2\u05D5\u05D1\u05D3\u05D9\u05DD"));
+        if ("me".equals(who)) { suggestions(); signOffer(); } else signT.setVisibility(View.GONE);
+        totals.setText(shifts.isEmpty() ? (onlyIssues ? "\u2705 \u05D0\u05D9\u05DF \u05D7\u05E8\u05D9\u05D2\u05D9\u05DD \u05D1\u05D7\u05D5\u05D3\u05E9 \u05D4\u05D6\u05D4" : "\u05D0\u05D9\u05DF \u05D3\u05D9\u05D5\u05D5\u05D7\u05D9\u05DD \u05D1\u05D7\u05D5\u05D3\u05E9 \u05D4\u05D6\u05D4") : "\u05E1\u05D4\u05F4\u05DB " + Attend.dur(sum) + " \u05E9\u05E2\u05D5\u05EA \u00B7 " + days.size() + " \u05D9\u05DE\u05D9\u05DD"
+                + ("me".equals(who) ? "" : " \u00B7 " + people.size() + " \u05E2\u05D5\u05D1\u05D3\u05D9\u05DD") + (pend > 0 ? " \u00B7 \u23F3 " + pend + " \u05DE\u05DE\u05EA\u05D9\u05E0\u05D9\u05DD \u05DC\u05D0\u05D9\u05E9\u05D5\u05E8 (\u05DC\u05D0 \u05D1\u05E1\u05D4\u05F4\u05DB)" : ""));
     }
 
     private long total(String uid) { long t = 0; for (Shift s : shifts) if (s.uid.equals(uid)) t += s.len(); return t; }
@@ -210,8 +270,17 @@ public class AttendActivity extends Activity {
 
     private View row(final Shift s) {
         String main = dayLabel(s.in) + "   " + Attend.hm(s.in) + "\u2013" + (s.out > 0 ? Attend.hm(s.out) : "\u2026") + "   " + Attend.dur(s.len());
-        String sub = (s.gps ? "\uD83D\uDCCD " : "") + (s.edited ? "\u270F\uFE0F \u05EA\u05D5\u05E7\u05DF " : "") + ("tickets".equals(s.via) ? "\uD83D\uDCA1 \u05DC\u05E4\u05D9 \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA " : "") + ("geo".equals(s.via) ? "\uD83D\uDCCD \u05D1\u05D4\u05D2\u05E2\u05D4 " : "") + s.note;
-        LinearLayout r = Ui.rowCard(this, main, sub.trim(), s.out == 0 ? "\u05D1\u05E4\u05E0\u05D9\u05DD" : "", Theme.MINT, v -> edit(s));
+        StringBuilder sub = new StringBuilder();
+        if (s.pending) sub.append("\u23F3 \u05DE\u05DE\u05EA\u05D9\u05DF \u05DC\u05D0\u05D9\u05E9\u05D5\u05E8 \u05DE\u05E0\u05D4\u05DC  ");
+        if (s.hasReq) sub.append("\u270B \u05D1\u05E7\u05E9\u05EA \u05EA\u05D9\u05E7\u05D5\u05DF: ").append(Attend.hm(s.reqIn)).append("\u2013").append(s.reqOut > 0 ? Attend.hm(s.reqOut) : "\u2026").append(s.reqNote.isEmpty() ? "" : " (" + s.reqNote + ")").append("  ");
+        if (s.locked) sub.append("\uD83D\uDD12 ");
+        sub.append(s.gps ? "\uD83D\uDCCD " : "").append(s.place.isEmpty() ? "" : s.place + " ").append(s.edited ? "\u270F\uFE0F \u05EA\u05D5\u05E7\u05DF " : "")
+                .append("tickets".equals(s.via) ? "\uD83D\uDCA1 \u05DC\u05E4\u05D9 \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA " : "").append("geo".equals(s.via) ? "\uD83D\uDCCD \u05D1\u05D4\u05D2\u05E2\u05D4 " : "").append(s.note);
+        if (!s.flags.isEmpty() && !s.checked) for (String x : s.flags) sub.append("\n").append(AttendGuard.say(x));
+        if (s.checked && !s.flags.isEmpty()) sub.append("  \u2714\uFE0F \u05E0\u05D1\u05D3\u05E7");
+        boolean warn = s.pending || s.hasReq || (!s.checked && !s.flags.isEmpty());
+        LinearLayout r = Ui.rowCard(this, main, sub.toString().trim(), s.out == 0 ? "\u05D1\u05E4\u05E0\u05D9\u05DD" : s.pending ? "\u23F3" : "", warn ? Theme.WARNING : Theme.MINT,
+                v -> { if ((Sync.admin() || Cloud.isOwner()) && s.issue() && !mineShift(s)) review(s); else edit(s); });
         return r;
     }
 
@@ -235,9 +304,15 @@ public class AttendActivity extends Activity {
 
     // ------------------------------------------------------------------ editing
 
+    private boolean mineShift(Shift s) { return Cloud.user() != null && Cloud.user().getUid().equals(s.uid); }
+
+    private boolean boss() { return Sync.admin() || Cloud.isOwner(); }
+
     private void edit(final Shift s) {
-        boolean mine = Cloud.user() != null && Cloud.user().getUid().equals(s.uid);
+        boolean mine = mineShift(s);
         if (!mine && !Sync.admin()) return;
+        final boolean ask = !boss() && AttendGuard.on(this, AttendGuard.APPROVE);   // the worker: a request to the manager
+        if (!boss() && s.locked) { Toast.makeText(this, "\uD83D\uDD12 \u05D4\u05D7\u05D5\u05D3\u05E9 \u05D0\u05D5\u05E9\u05E8 \u05D5\u05E0\u05E0\u05E2\u05DC \u2013 \u05DC\u05EA\u05D9\u05E7\u05D5\u05DF \u05E4\u05E0\u05D4 \u05DC\u05DE\u05E0\u05D4\u05DC", Toast.LENGTH_LONG).show(); return; }
         final long[] in = {s.in}, out = {s.out};
         LinearLayout f = new LinearLayout(this);
         f.setOrientation(LinearLayout.VERTICAL);
@@ -254,23 +329,208 @@ public class AttendActivity extends Activity {
         note.setText(s.note);
         Ui.styleField(note);
         f.addView(tin); f.addView(tout); f.addView(note);
-        new AlertDialog.Builder(this).setTitle(s.name.isEmpty() ? dayLabel(s.in) : s.name + " \u00B7 " + dayLabel(s.in)).setView(f)
-                .setPositiveButton("\u05E9\u05DE\u05D5\u05E8", (d, w) -> {
+        if (ask) f.addView(Ui.text(this, "\u270B \u05D4\u05EA\u05D9\u05E7\u05D5\u05DF \u05D9\u05D9\u05E9\u05DC\u05D7 \u05DC\u05D0\u05D9\u05E9\u05D5\u05E8 \u05D4\u05DE\u05E0\u05D4\u05DC", 14, Theme.WARNING, false));
+        AlertDialog.Builder eb = new AlertDialog.Builder(this).setTitle(s.name.isEmpty() ? dayLabel(s.in) : s.name + " \u00B7 " + dayLabel(s.in)).setView(f)
+                .setPositiveButton(ask ? "\u05E9\u05DC\u05D7 \u05DC\u05D0\u05D9\u05E9\u05D5\u05E8" : "\u05E9\u05DE\u05D5\u05E8", (d, w) -> {
                     if (out[0] > 0 && out[0] <= in[0]) { Toast.makeText(this, "\u05E9\u05E2\u05EA \u05D4\u05D9\u05E6\u05D9\u05D0\u05D4 \u05DC\u05E4\u05E0\u05D9 \u05D4\u05DB\u05E0\u05D9\u05E1\u05D4", Toast.LENGTH_LONG).show(); return; }
                     Map<String, Object> m = new java.util.HashMap<>();
+                    m.put("by", Cloud.user().getUid());
+                    if (ask) {
+                        Map<String, Object> r = new java.util.HashMap<>();
+                        r.put("in", in[0]); r.put("out", out[0]); r.put("note", note.getText().toString().trim()); r.put("at", System.currentTimeMillis());
+                        m.put("req", r);
+                        Cloud.col("attend").document(s.id).update(m).addOnCompleteListener(x -> { load(); Toast.makeText(this, x.isSuccessful() ? "\u270B \u05E0\u05E9\u05DC\u05D7 \u05DC\u05D0\u05D9\u05E9\u05D5\u05E8 \u05D4\u05DE\u05E0\u05D4\u05DC" : "\u05DC\u05D0 \u05E0\u05E9\u05DC\u05D7", Toast.LENGTH_LONG).show(); });
+                        return;
+                    }
                     m.put("inAt", in[0]); m.put("outAt", out[0]); m.put("note", note.getText().toString().trim());
+                    if (boss() && !mineShift(s)) { m.put("pending", false); m.put("approvedBy", Cloud.user().getUid()); m.put("checked", true); m.put("req", com.google.firebase.firestore.FieldValue.delete()); }
                     m.put("edited", s.edited || in[0] != s.in || out[0] != s.out); m.put("at", System.currentTimeMillis());
                     Cloud.col("attend").document(s.id).update(m).addOnCompleteListener(x -> load());
                     if (s.out == 0 && out[0] > 0 && s.id.equals(Attend.p(this).getString("open", ""))) Attend.p(this).edit().remove("open").remove("open_at").apply();
                     state();
                 })
-                .setNeutralButton("\uD83D\uDDD1\uFE0F \u05DE\u05D7\u05E7", (d, w) -> new AlertDialog.Builder(this).setMessage("\u05DC\u05DE\u05D7\u05D5\u05E7 \u05D0\u05EA \u05D4\u05D3\u05D9\u05D5\u05D5\u05D7 \u05E9\u05DC " + dayLabel(s.in) + "?")
+                .setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", null);
+        if (!ask) eb.setNeutralButton("\uD83D\uDDD1\uFE0F \u05DE\u05D7\u05E7", (d, w) -> new AlertDialog.Builder(this).setMessage("\u05DC\u05DE\u05D7\u05D5\u05E7 \u05D0\u05EA \u05D4\u05D3\u05D9\u05D5\u05D5\u05D7 \u05E9\u05DC " + dayLabel(s.in) + "?")
                         .setPositiveButton("\u05DE\u05D7\u05E7", (x, y) -> {
                             Cloud.col("attend").document(s.id).delete().addOnCompleteListener(z -> load());
                             if (s.id.equals(Attend.p(this).getString("open", ""))) Attend.p(this).edit().remove("open").remove("open_at").apply();
                             state();
-                        }).setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", null).show())
+                        }).setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", null).show());
+        eb.show();
+    }
+
+    // ------------------------------------------------------------------ the manager: approvals, levels, places
+
+    /** A shift that needs a look: approve, edit, reject, or mark as checked. */
+    private void review(final Shift s) {
+        StringBuilder b = new StringBuilder(dayLabel(s.in) + "  " + Attend.hm(s.in) + "\u2013" + (s.out > 0 ? Attend.hm(s.out) : "\u2026") + "\n");
+        if (s.pending) b.append("\n\u23F3 \u05D3\u05D9\u05D5\u05D5\u05D7 \u05D1\u05E9\u05E2\u05D4 \u05E9\u05E2\u05D1\u05E8\u05D4 \u2013 \u05DE\u05DE\u05EA\u05D9\u05DF \u05DC\u05D0\u05D9\u05E9\u05D5\u05E8");
+        if (s.hasReq) b.append("\n\u270B \u05DE\u05D1\u05E7\u05E9 \u05DC\u05EA\u05E7\u05DF \u05DC-").append(Attend.hm(s.reqIn)).append("\u2013").append(s.reqOut > 0 ? Attend.hm(s.reqOut) : "\u2026").append(s.reqNote.isEmpty() ? "" : "\n   \"" + s.reqNote + "\"");
+        for (String x : s.flags) b.append("\n").append(AttendGuard.say(x));
+        if (!s.note.isEmpty()) b.append("\n\n\uD83D\uDCDD ").append(s.note);
+        final String[] acts = {"\u2705 \u05D0\u05E9\u05E8" + (s.hasReq ? " \u05D0\u05EA \u05D4\u05EA\u05D9\u05E7\u05D5\u05DF" : ""), "\u270F\uFE0F \u05E2\u05E8\u05D5\u05DA \u05E9\u05E2\u05D5\u05EA", s.hasReq ? "\u274C \u05D3\u05D7\u05D4 \u05D0\u05EA \u05D1\u05E7\u05E9\u05EA \u05D4\u05EA\u05D9\u05E7\u05D5\u05DF" : s.pending ? "\u274C \u05D3\u05D7\u05D4 (\u05DE\u05D7\u05E7 \u05D0\u05EA \u05D4\u05D3\u05D9\u05D5\u05D5\u05D7)" : "\u2714\uFE0F \u05E1\u05DE\u05DF \u05DB\u05E0\u05D1\u05D3\u05E7"};
+        new AlertDialog.Builder(this).setTitle("\uD83D\uDC64 " + s.name).setMessage(b.toString())
+                .setPositiveButton(acts[0], (d, w) -> {
+                    Map<String, Object> m = new java.util.HashMap<>();
+                    m.put("by", Cloud.user().getUid()); m.put("pending", false); m.put("checked", true); m.put("approvedBy", Cloud.user().getUid());
+                    if (s.hasReq) { m.put("inAt", s.reqIn); m.put("outAt", s.reqOut); if (!s.reqNote.isEmpty()) m.put("note", s.reqNote); m.put("edited", true); m.put("req", com.google.firebase.firestore.FieldValue.delete()); }
+                    Cloud.col("attend").document(s.id).update(m).addOnCompleteListener(x -> load());
+                })
+                .setNeutralButton(acts[1], (d, w) -> edit(s))
+                .setNegativeButton(acts[2], (d, w) -> {
+                    Map<String, Object> m = new java.util.HashMap<>();
+                    m.put("by", Cloud.user().getUid());
+                    if (s.hasReq) { m.put("req", com.google.firebase.firestore.FieldValue.delete()); m.put("checked", true); }
+                    else if (s.pending) { Cloud.col("attend").document(s.id).delete().addOnCompleteListener(x -> load()); return; }
+                    else m.put("checked", true);
+                    Cloud.col("attend").document(s.id).update(m).addOnCompleteListener(x -> load());
+                }).show();
+    }
+
+    /** Enforcement level for each worker. Managers set the workers'; the owner (super user) \u2013 the managers' too. */
+    private void policies() {
+        Cloud.col("members").get().addOnSuccessListener(mq -> Cloud.col("attendPolicy").get().addOnCompleteListener(pq -> {
+            final Map<String, DocumentSnapshot> pol = new java.util.HashMap<>();
+            if (pq.isSuccessful() && pq.getResult() != null) for (DocumentSnapshot d : pq.getResult().getDocuments()) pol.put(d.getId(), d);
+            final List<DocumentSnapshot> ms = new ArrayList<>(mq.getDocuments());
+            String[] rows = new String[ms.size()];
+            for (int i = 0; i < ms.size(); i++) {
+                DocumentSnapshot m = ms.get(i);
+                DocumentSnapshot p = pol.get(m.getId());
+                rows[i] = (Cloud.ROLE_ADMIN.equals(m.getString("role")) ? "\uD83E\uDDD1\u200D\uD83D\uDCBC " : "\uD83D\uDC77 ") + (m.getString("name") == null ? m.getString("email") : m.getString("name"))
+                        + " \u00B7 " + levelName(p);
+            }
+            new AlertDialog.Builder(this).setTitle("\uD83D\uDEE1\uFE0F \u05E8\u05DE\u05EA \u05D0\u05DB\u05D9\u05E4\u05D4 \u05DC\u05DB\u05DC \u05E2\u05D5\u05D1\u05D3").setItems(rows, (d, w) -> {
+                DocumentSnapshot m = ms.get(w);
+                boolean isAdmin = Cloud.ROLE_ADMIN.equals(m.getString("role"));
+                String me = Cloud.user().getUid();
+                if (!Cloud.isOwner() && (isAdmin || m.getId().equals(me))) {
+                    Toast.makeText(this, "\u05D0\u05EA \u05E8\u05DE\u05EA \u05D4\u05D0\u05DB\u05D9\u05E4\u05D4 \u05E9\u05DC \u05DE\u05E0\u05D4\u05DC\u05D9\u05DD \u05E7\u05D5\u05D1\u05E2 \u05DE\u05E0\u05D4\u05DC \u05D4\u05E2\u05DC (\u05D1\u05E2\u05DC \u05D4\u05D0\u05E8\u05D2\u05D5\u05DF)", Toast.LENGTH_LONG).show();
+                    return;
+                }
+                setLevel(m.getId(), m.getString("name") == null ? "" : m.getString("name"), pol.get(m.getId()));
+            }).setNegativeButton("\u05E1\u05D2\u05D5\u05E8", null).show();
+        })).addOnFailureListener(e -> Toast.makeText(this, "\u05DC\u05D0 \u05E0\u05D8\u05E2\u05DF: " + e.getMessage(), Toast.LENGTH_LONG).show());
+    }
+
+    private static List<String> flagsOf(DocumentSnapshot p) {
+        List<String> out = new ArrayList<>();
+        if (p != null && p.get("f") instanceof List) for (Object x : (List<?>) p.get("f")) out.add(String.valueOf(x));
+        return out;
+    }
+
+    private static String levelName(DocumentSnapshot p) {
+        if (p == null || !p.exists()) return AttendGuard.LEVELS[0];
+        Long l = p.getLong("level");
+        int lv = l == null ? 0 : l.intValue();
+        return lv >= 0 && lv < AttendGuard.LEVELS.length && flagsOf(p).equals(AttendGuard.preset(lv)) ? AttendGuard.LEVELS[lv] : "\u05DE\u05D5\u05EA\u05D0\u05DE\u05EA (" + flagsOf(p).size() + ")";
+    }
+
+    private void setLevel(final String uid, final String name, DocumentSnapshot cur) {
+        String[] items = new String[AttendGuard.LEVELS.length];
+        for (int i = 0; i < items.length; i++) items[i] = AttendGuard.LEVELS[i] + "\n" + AttendGuard.LEVEL_INFO[i];
+        Long l = cur == null ? null : cur.getLong("level");
+        final List<String> curF = flagsOf(cur);
+        new AlertDialog.Builder(this).setTitle("\uD83D\uDEE1\uFE0F " + name)
+                .setSingleChoiceItems(items, l == null ? 0 : Math.max(0, Math.min(3, l.intValue())), (d, w) -> {
+                    d.dismiss();
+                    savePolicy(uid, name, w, AttendGuard.preset(w));
+                })
+                .setNeutralButton("\u2699\uFE0F \u05D4\u05EA\u05D0\u05DE\u05D4 \u05D0\u05D9\u05E9\u05D9\u05EA", (d, w) -> {
+                    final boolean[] on = new boolean[AttendGuard.FLAGS.length];
+                    for (int i = 0; i < on.length; i++) on[i] = curF.contains(AttendGuard.FLAGS[i]);
+                    new AlertDialog.Builder(this).setTitle("\u2699\uFE0F " + name)
+                            .setMultiChoiceItems(AttendGuard.FLAG_NAMES, on, (x, i, c) -> on[i] = c)
+                            .setPositiveButton("\u05E9\u05DE\u05D5\u05E8", (x, y) -> {
+                                List<String> f = new ArrayList<>();
+                                for (int i = 0; i < on.length; i++) if (on[i]) f.add(AttendGuard.FLAGS[i]);
+                                int lv = 0;
+                                for (int k = 3; k >= 0; k--) if (f.containsAll(AttendGuard.preset(k))) { lv = k; break; }
+                                savePolicy(uid, name, lv, f);
+                            }).setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", null).show();
+                })
                 .setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", null).show();
+    }
+
+    private void savePolicy(String uid, String name, int level, List<String> f) {
+        Map<String, Object> m = new java.util.HashMap<>();
+        m.put("level", level); m.put("f", f); m.put("name", name); m.put("by", Cloud.user().getUid()); m.put("at", System.currentTimeMillis());
+        Cloud.col("attendPolicy").document(uid).set(m).addOnCompleteListener(x -> Toast.makeText(this,
+                x.isSuccessful() ? "\uD83D\uDEE1\uFE0F " + name + ": " + (f.isEmpty() ? "\u05D1\u05DC\u05D9 \u05D0\u05DB\u05D9\u05E4\u05D4" : f.size() + " \u05DB\u05DC\u05DC\u05D9\u05DD") + " \u2013 \u05D4\u05E2\u05D5\u05D1\u05D3 \u05E8\u05D5\u05D0\u05D4 \u05D0\u05EA \u05D6\u05D4 \u05D1\u05E9\u05E2\u05D5\u05DF \u05E9\u05DC\u05D5" : "\u05DC\u05D0 \u05E0\u05E9\u05DE\u05E8: " + x.getException(), Toast.LENGTH_LONG).show());
+    }
+
+    /** Known places of the organisation (office, warehouse\u2026): a clock-in there needs no reason. */
+    private void places() {
+        final org.json.JSONArray a = AttendGuard.places(this);
+        List<String> rows = new ArrayList<>();
+        for (int i = 0; i < a.length(); i++) rows.add("\uD83D\uDCCD " + a.optJSONObject(i).optString("n") + " \u00B7 " + a.optJSONObject(i).optInt("r") + " \u05DE'  (\u05D4\u05E7\u05E9\u05D4 \u2013 \u05DE\u05D7\u05D9\u05E7\u05D4)");
+        rows.add("\u2795 \u05D4\u05D5\u05E1\u05E3 \u05D0\u05EA \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D4\u05E0\u05D5\u05DB\u05D7\u05D9");
+        new AlertDialog.Builder(this).setTitle("\uD83D\uDCCD \u05DE\u05E7\u05D5\u05DE\u05D5\u05EA \u05DE\u05D5\u05DB\u05E8\u05D9\u05DD \u05DC\u05DB\u05E0\u05D9\u05E1\u05D4").setItems(rows.toArray(new String[0]), (d, w) -> {
+            if (w < a.length()) {
+                new AlertDialog.Builder(this).setMessage("\u05DC\u05D4\u05E1\u05D9\u05E8 \u05D0\u05EA \"" + a.optJSONObject(w).optString("n") + "\"?").setPositiveButton("\u05D4\u05E1\u05E8", (x, y) -> {
+                    org.json.JSONArray b = new org.json.JSONArray();
+                    for (int i = 0; i < a.length(); i++) if (i != w) b.put(a.optJSONObject(i));
+                    savePlaces(b);
+                }).setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", null).show();
+                return;
+            }
+            final EditText e = new EditText(this);
+            e.setHint("\u05E9\u05DD: \u05DE\u05E9\u05E8\u05D3 / \u05DE\u05D7\u05E1\u05DF / \u05D7\u05D3\u05E8 \u05E9\u05E8\u05EA\u05D9\u05DD");
+            new AlertDialog.Builder(this).setTitle("\u2795 \u05DE\u05E7\u05D5\u05DD \u05DE\u05D5\u05DB\u05E8").setView(e)
+                    .setItems(new String[]{"\u05E8\u05D3\u05D9\u05D5\u05E1 100 \u05DE'", "\u05E8\u05D3\u05D9\u05D5\u05E1 200 \u05DE'", "\u05E8\u05D3\u05D9\u05D5\u05E1 500 \u05DE'"}, (x, r) -> Attend.where(this, l -> {
+                        if (l == null) { Toast.makeText(this, "\u05DC\u05D0 \u05D4\u05EA\u05E7\u05D1\u05DC \u05DE\u05D9\u05E7\u05D5\u05DD", Toast.LENGTH_LONG).show(); return; }
+                        try {
+                            String n = e.getText().toString().trim();
+                            a.put(new org.json.JSONObject().put("n", n.isEmpty() ? "\u05DE\u05E7\u05D5\u05DD " + (a.length() + 1) : n).put("lat", l.getLatitude()).put("lng", l.getLongitude())
+                                    .put("r", r == 0 ? 100 : r == 1 ? 200 : 500));
+                            savePlaces(a);
+                        } catch (Exception ignored) { }
+                    })).setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", null).show();
+        }).setNegativeButton("\u05E1\u05D2\u05D5\u05E8", null).show();
+    }
+
+    private void savePlaces(org.json.JSONArray a) {
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (int i = 0; i < a.length(); i++) {
+            org.json.JSONObject o = a.optJSONObject(i);
+            Map<String, Object> m = new java.util.HashMap<>();
+            m.put("n", o.optString("n")); m.put("lat", o.optDouble("lat")); m.put("lng", o.optDouble("lng")); m.put("r", o.optInt("r", 200));
+            list.add(m);
+        }
+        Map<String, Object> m = new java.util.HashMap<>();
+        m.put("list", list); m.put("by", Cloud.user().getUid()); m.put("at", System.currentTimeMillis());
+        Cloud.col("attendPolicy").document("_places").set(m).addOnCompleteListener(x -> Toast.makeText(this, x.isSuccessful() ? "\uD83D\uDCCD \u05E0\u05E9\u05DE\u05E8" : "\u05DC\u05D0 \u05E0\u05E9\u05DE\u05E8", Toast.LENGTH_SHORT).show());
+    }
+
+    // ------------------------------------------------------------------ the worker signs the month
+
+    /** A past month with unlocked shifts, when monthly sign-off is on: sign \u2192 the month is locked. */
+    private void signOffer() {
+        signT.setVisibility(View.GONE);
+        if (!AttendGuard.on(this, AttendGuard.SIGN) || to() > System.currentTimeMillis()) return;
+        final List<Shift> open = new ArrayList<>();
+        long sum = 0;
+        for (Shift s : shifts) if (!s.locked && !s.pending && s.out > 0) { open.add(s); sum += s.len(); }
+        if (open.isEmpty()) return;
+        final String what = MONTHS[month.get(Calendar.MONTH)] + " " + month.get(Calendar.YEAR) + " \u00B7 " + Attend.dur(sum) + " \u05E9\u05E2\u05D5\u05EA";
+        signT.setText("\u270D\uFE0F \u05D0\u05E9\u05E8 \u05D5\u05D7\u05EA\u05D5\u05DD \u05E2\u05DC \u05D4\u05E9\u05E2\u05D5\u05EA \u05E9\u05DC " + what + " \u203A");
+        signT.setVisibility(View.VISIBLE);
+        signT.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle("\u270D\uFE0F \u05D0\u05D9\u05E9\u05D5\u05E8 \u05E9\u05E2\u05D5\u05EA")
+                .setMessage("\u05D0\u05E0\u05D9 \u05DE\u05D0\u05E9\u05E8 \u05E9\u05D4\u05E9\u05E2\u05D5\u05EA \u05E9\u05DC " + what + " \u05E0\u05DB\u05D5\u05E0\u05D5\u05EA.\n\u05D0\u05D7\u05E8\u05D9 \u05D4\u05D0\u05D9\u05E9\u05D5\u05E8 \u05D4\u05D7\u05D5\u05D3\u05E9 \u05E0\u05E0\u05E2\u05DC, \u05D5\u05EA\u05D9\u05E7\u05D5\u05DF \u05E8\u05E7 \u05D3\u05E8\u05DA \u05D4\u05DE\u05E0\u05D4\u05DC.")
+                .setPositiveButton("\u05DE\u05D0\u05E9\u05E8", (d, w) -> AttendGuard.biometric(this, "\u05D0\u05D9\u05E9\u05D5\u05E8 \u05E9\u05E2\u05D5\u05EA " + what, () -> {
+                    com.google.firebase.firestore.WriteBatch b = Cloud.db().batch();
+                    for (Shift s : open) {
+                        Map<String, Object> m = new java.util.HashMap<>();
+                        m.put("locked", true); m.put("by", Cloud.user().getUid());
+                        b.update(Cloud.col("attend").document(s.id), m);
+                    }
+                    Map<String, Object> sg = new java.util.HashMap<>();
+                    sg.put("uid", Cloud.user().getUid()); sg.put("name", Sync.myName()); sg.put("month", String.format(java.util.Locale.ROOT, "%04d-%02d", month.get(Calendar.YEAR), month.get(Calendar.MONTH) + 1));
+                    sg.put("text", what); sg.put("at", System.currentTimeMillis());
+                    b.set(Cloud.col("attendSign").document(Cloud.user().getUid() + "_" + sg.get("month")), sg);
+                    b.commit().addOnCompleteListener(x -> { Toast.makeText(this, x.isSuccessful() ? "\u270D\uFE0F \u05D4\u05D7\u05D5\u05D3\u05E9 \u05D0\u05D5\u05E9\u05E8 \u05D5\u05E0\u05E0\u05E2\u05DC" : "\u05DC\u05D0 \u05E0\u05E9\u05DE\u05E8", Toast.LENGTH_LONG).show(); load(); });
+                }))
+                .setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", null).show());
     }
 
     private void time(final long[] slot, long base, final Runnable after) {
@@ -291,6 +551,8 @@ public class AttendActivity extends Activity {
         m.put("uid", Cloud.user().getUid()); m.put("name", Sync.myName());
         m.put("inAt", in); m.put("outAt", out); m.put("via", via);
         m.put("inLat", 0.0); m.put("inLng", 0.0); m.put("note", ""); m.put("edited", true); m.put("at", System.currentTimeMillis());
+        m.put("by", Cloud.user().getUid());
+        if (!boss() && AttendGuard.on(this, AttendGuard.APPROVE)) { m.put("pending", true); m.put("flags", java.util.Collections.singletonList("retro:in")); }
         Cloud.col("attend").add(m).addOnCompleteListener(x -> load());
     }
 

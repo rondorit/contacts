@@ -60,23 +60,29 @@ final class Attend {
 
     // ------------------------------------------------------------------ punching
 
-    private interface Loc { void got(Location l); }
+    interface Loc { void got(Location l); }
 
     /** The current position when location is allowed (max ~8 s), else null. */
-    private static void where(Context c, final Loc cb) {
+    static void where(Context c, final Loc cb) {
         if (!Geo.fineGranted(c)) { cb.got(null); return; }
         final boolean[] once = {false};
         final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
         final Runnable give = () -> { if (!once[0]) { once[0] = true; cb.got(null); } };
         h.postDelayed(give, 8000);
         try {
-            LocationServices.getFusedLocationProviderClient(c).getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, null)
+            LocationServices.getFusedLocationProviderClient(c).getCurrentLocation(
+                            AttendGuard.level(c) > 0 ? Priority.PRIORITY_HIGH_ACCURACY : Priority.PRIORITY_BALANCED_POWER_ACCURACY, null)
                     .addOnSuccessListener(l -> { if (!once[0]) { once[0] = true; h.removeCallbacks(give); cb.got(l); } })
                     .addOnFailureListener(e -> h.post(give));
         } catch (SecurityException e) { h.post(give); }
     }
 
     static void punchIn(final Context c0, final long at, final String via, final Done d) {
+        punchIn(c0, at, via, null, false, "", d);
+    }
+
+    /** A punch-in; with the position already taken (pre, when have) and the reason for a place outside the known ones. */
+    static void punchIn(final Context c0, final long at, final String via, final Location pre, final boolean have, final String reason, final Done d) {
         final Context c = c0.getApplicationContext();
         if (!ready()) { d.done(false, "\u05E0\u05D5\u05DB\u05D7\u05D5\u05EA \u05E2\u05D5\u05D1\u05D3\u05EA \u05D3\u05E8\u05DA \u05D4\u05E2\u05E0\u05DF \u2013 \u05D9\u05E9 \u05DC\u05D4\u05EA\u05D7\u05D1\u05E8: \u05E0\u05D9\u05D4\u05D5\u05DC \u2190 \u2601\uFE0F \u05E2\u05E0\u05DF"); return; }
         if (isIn(c)) { d.done(false, "\u05DB\u05D1\u05E8 \u05D3\u05D9\u05D5\u05D5\u05D7\u05EA \u05DB\u05E0\u05D9\u05E1\u05D4 \u05D1-" + hm(inAt(c))); return; }
@@ -84,8 +90,18 @@ final class Attend {
         // mark at once (offline-safe: Firestore queues the write)
         final com.google.firebase.firestore.DocumentReference ref = Cloud.col("attend").document();
         p(c).edit().putString("open", ref.getId()).putLong("open_at", t).apply();
-        where(c, l -> {
+        final boolean retro = at > 0 && Math.abs(System.currentTimeMillis() - at) > 5 * 60000;
+        final boolean pend = retro && AttendGuard.on(c, AttendGuard.APPROVE);
+        Loc go = l -> {
             Map<String, Object> m = new HashMap<>();
+            java.util.List<String> marks = AttendGuard.marks(c, l, true);
+            if (retro && AttendGuard.level(c) > 0) marks.add("retro:in");
+            String place = AttendGuard.knownPlace(c, l);
+            if (!marks.isEmpty()) m.put("flags", marks);
+            if (pend) m.put("pending", true);
+            if (l != null) { m.put("inAcc", (double) l.getAccuracy()); if (AttendGuard.mock(l)) m.put("inMock", true); }
+            if (place != null) m.put("inPlace", place.length() > 60 ? place.substring(0, 60) : place);
+            m.put("by", Cloud.user().getUid());
             m.put("uid", Cloud.user().getUid());
             m.put("name", Sync.myName());
             m.put("inAt", t);
@@ -93,13 +109,14 @@ final class Attend {
             m.put("via", via);
             m.put("inLat", l == null ? 0.0 : l.getLatitude());
             m.put("inLng", l == null ? 0.0 : l.getLongitude());
-            m.put("note", "");
-            m.put("edited", at > 0 && Math.abs(System.currentTimeMillis() - at) > 5 * 60000);
+            m.put("note", reason == null ? "" : (reason.length() > 290 ? reason.substring(0, 290) : reason));
+            m.put("edited", retro);
             m.put("at", System.currentTimeMillis());
             ref.set(m);
             cancelNote(c);
-            d.done(true, "\u2705 \u05DB\u05E0\u05D9\u05E1\u05D4 \u05D1-" + hm(t) + (l == null ? "" : " \u00B7 \uD83D\uDCCD"));
-        });
+            d.done(true, "\u2705 \u05DB\u05E0\u05D9\u05E1\u05D4 \u05D1-" + hm(t) + (l == null ? "" : " \u00B7 \uD83D\uDCCD") + (pend ? " \u00B7 \u23F3 \u05DE\u05DE\u05EA\u05D9\u05DF \u05DC\u05D0\u05D9\u05E9\u05D5\u05E8 \u05DE\u05E0\u05D4\u05DC" : ""));
+        };
+        if (have) go.got(pre); else where(c, go);
     }
 
     static void punchOut(final Context c0, final long at, final String via, final Done d) {
@@ -109,8 +126,17 @@ final class Attend {
         if (id.isEmpty()) { d.done(false, "\u05DC\u05D0 \u05D3\u05D5\u05D5\u05D7\u05D4 \u05DB\u05E0\u05D9\u05E1\u05D4"); return; }
         final long in = inAt(c), t = at > 0 ? at : System.currentTimeMillis();
         p(c).edit().remove("open").remove("open_at").apply();
+        final boolean retro = at > 0 && Math.abs(System.currentTimeMillis() - at) > 5 * 60000;
+        final boolean pend = retro && AttendGuard.on(c, AttendGuard.APPROVE);
         where(c, l -> {
             Map<String, Object> m = new HashMap<>();
+            java.util.List<String> marks = AttendGuard.marks(c, l, false);
+            if (retro && AttendGuard.level(c) > 0) marks.add("retro:out");
+            marks.addAll(AttendGuard.review(c, in, t));
+            if (!marks.isEmpty()) m.put("flags", com.google.firebase.firestore.FieldValue.arrayUnion(marks.toArray()));
+            if (pend) m.put("pending", true);
+            if (l != null) { m.put("outAcc", (double) l.getAccuracy()); if (AttendGuard.mock(l)) m.put("outMock", true); }
+            m.put("by", Cloud.user().getUid());
             m.put("outAt", t);
             m.put("outVia", via);
             m.put("outLat", l == null ? 0.0 : l.getLatitude());
@@ -119,7 +145,7 @@ final class Attend {
             m.put("at", System.currentTimeMillis());
             Cloud.col("attend").document(id).update(m);
             cancelNote(c);
-            d.done(true, "\uD83D\uDC4B \u05D9\u05E6\u05D9\u05D0\u05D4 \u05D1-" + hm(t) + " \u00B7 " + dur(t - in) + " \u05E9\u05E2\u05D5\u05EA");
+            d.done(true, "\uD83D\uDC4B \u05D9\u05E6\u05D9\u05D0\u05D4 \u05D1-" + hm(t) + " \u00B7 " + dur(t - in) + " \u05E9\u05E2\u05D5\u05EA" + (pend ? " \u00B7 \u23F3 \u05DE\u05DE\u05EA\u05D9\u05DF \u05DC\u05D0\u05D9\u05E9\u05D5\u05E8 \u05DE\u05E0\u05D4\u05DC" : ""));
         });
     }
 
@@ -148,6 +174,33 @@ final class Attend {
      * - a shift left open from an earlier day -> "when did you leave?"
      */
     static void toggle(final Activity a, final Runnable after) {
+        if (AttendGuard.on(a, AttendGuard.BIO)) {
+            AttendGuard.biometric(a, isIn(a) ? "\u05D3\u05D9\u05D5\u05D5\u05D7 \u05D9\u05E6\u05D9\u05D0\u05D4" : "\u05D3\u05D9\u05D5\u05D5\u05D7 \u05DB\u05E0\u05D9\u05E1\u05D4", () -> toggleNow(a, after));
+            return;
+        }
+        toggleNow(a, after);
+    }
+
+    /** Clock in now / from a time: when only known places count, a place outside them needs a reason. */
+    private static void inChecked(final Activity a, final long at, final String via, final Done show) {
+        if (!AttendGuard.on(a, AttendGuard.PLACE)) { punchIn(a, at, via, show); return; }
+        where(a, l -> {
+            if (l == null || AttendGuard.knownPlace(a, l) != null) { punchIn(a, at, via, l, true, "", show); return; }
+            final android.widget.EditText e = new android.widget.EditText(a);
+            e.setHint("\u05DC\u05DE\u05E9\u05DC: \u05D9\u05E9\u05E8 \u05DC\u05DC\u05E7\u05D5\u05D7 \u05D1\u05DC\u05D9 \u05E7\u05E8\u05D9\u05D0\u05D4 \u05D1\u05DE\u05E2\u05E8\u05DB\u05EA");
+            new AlertDialog.Builder(a).setTitle("\uD83D\uDCCD \u05DC\u05D0 \u05D1\u05DE\u05E7\u05D5\u05DD \u05DE\u05D5\u05DB\u05E8")
+                    .setMessage("\u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D4\u05E0\u05D5\u05DB\u05D7\u05D9 \u05D0\u05D9\u05E0\u05D5 \u05D4\u05DE\u05E9\u05E8\u05D3 / \u05D4\u05DE\u05D7\u05E1\u05DF \u05D0\u05D5 \u05DB\u05EA\u05D5\u05D1\u05EA \u05E9\u05DC \u05E7\u05E8\u05D9\u05D0\u05D4 \u05E4\u05EA\u05D5\u05D7\u05D4 \u05E9\u05DC\u05DA.\n\u05DC\u05DE\u05D4 \u05D4\u05DB\u05E0\u05D9\u05E1\u05D4 \u05DE\u05DB\u05D0\u05DF? (\u05D4\u05DE\u05E0\u05D4\u05DC \u05D9\u05E8\u05D0\u05D4)")
+                    .setView(e)
+                    .setPositiveButton("\u05D3\u05D5\u05D5\u05D7 \u05DB\u05E0\u05D9\u05E1\u05D4", (x, y) -> {
+                        String r = e.getText().toString().trim();
+                        if (r.length() < 3) { android.widget.Toast.makeText(a, "\u05E6\u05E8\u05D9\u05DA \u05DC\u05DB\u05EA\u05D5\u05D1 \u05E1\u05D9\u05D1\u05D4", android.widget.Toast.LENGTH_LONG).show(); return; }
+                        punchIn(a, at, via, l, true, "\uD83D\uDCCD \u05DE\u05D7\u05D5\u05E5 \u05DC\u05DE\u05E7\u05D5\u05DD \u05DE\u05D5\u05DB\u05E8: " + r, show);
+                    })
+                    .setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", null).show();
+        });
+    }
+
+    private static void toggleNow(final Activity a, final Runnable after) {
         final Done show = (ok, msg) -> { android.widget.Toast.makeText(a, msg, android.widget.Toast.LENGTH_LONG).show(); if (after != null) after.run(); };
         if (!isIn(a)) {
             long now = System.currentTimeMillis();
@@ -156,12 +209,12 @@ final class Attend {
                 final long from = act[0];
                 new AlertDialog.Builder(a).setTitle("\u23F1\uFE0F \u05DB\u05E0\u05D9\u05E1\u05D4")
                         .setMessage("\u05D4\u05E4\u05E2\u05D9\u05DC\u05D5\u05EA \u05D4\u05E8\u05D0\u05E9\u05D5\u05E0\u05D4 \u05D1\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05D4\u05D9\u05D5\u05DD \u05D4\u05D9\u05D9\u05EA\u05D4 \u05D1-" + hm(from) + ".\n\u05DE\u05D0\u05D9\u05D6\u05D5 \u05E9\u05E2\u05D4 \u05DC\u05D3\u05D5\u05D5\u05D7 \u05DB\u05E0\u05D9\u05E1\u05D4?")
-                        .setPositiveButton("\u05DE-" + hm(from), (x, y) -> punchIn(a, from, "tickets", show))
-                        .setNegativeButton("\u05DE\u05E2\u05DB\u05E9\u05D9\u05D5 (" + hm(now) + ")", (x, y) -> punchIn(a, 0, "btn", show))
+                        .setPositiveButton("\u05DE-" + hm(from) + (AttendGuard.on(a, AttendGuard.APPROVE) ? " (\u05D1\u05D0\u05D9\u05E9\u05D5\u05E8 \u05DE\u05E0\u05D4\u05DC)" : ""), (x, y) -> inChecked(a, from, "tickets", show))
+                        .setNegativeButton("\u05DE\u05E2\u05DB\u05E9\u05D9\u05D5 (" + hm(now) + ")", (x, y) -> inChecked(a, 0, "btn", show))
                         .show();
                 return;
             }
-            punchIn(a, 0, "btn", show);
+            inChecked(a, 0, "btn", show);
             return;
         }
         long in = inAt(a);
@@ -206,7 +259,8 @@ final class Attend {
         am.cancel(checkPi(c));
         if (!remind(c) || !ready() || !Modules.on(c, Modules.ATTEND)) return;
         long now = System.currentTimeMillis(), best = Long.MAX_VALUE;
-        for (int d = 0; d < 8; d++) for (int min : new int[]{remIn(c), remOut(c)}) {
+        int[] times = AttendGuard.on(c, AttendGuard.ALERTS) ? new int[]{remIn(c), remIn(c) + 45, remOut(c), remOut(c) + 90} : new int[]{remIn(c), remOut(c)};
+        for (int d = 0; d < 8; d++) for (int min : times) {
             Calendar k = Calendar.getInstance();
             k.add(Calendar.DAY_OF_YEAR, d);
             k.set(Calendar.HOUR_OF_DAY, min / 60); k.set(Calendar.MINUTE, min % 60); k.set(Calendar.SECOND, 0);
@@ -219,6 +273,15 @@ final class Attend {
     private static void check(Context c) {
         Calendar k = Calendar.getInstance();
         int min = k.get(Calendar.HOUR_OF_DAY) * 60 + k.get(Calendar.MINUTE);
+        if (workDay(c, k) && AttendGuard.on(c, AttendGuard.ALERTS)) {
+            if (Math.abs(min - (remIn(c) + 45)) <= 10 && !isIn(c)) {
+                long now = System.currentTimeMillis();
+                long[] act = TicketDb.get(c).activity(dayStart(now), now);
+                if (act != null) AttendGuard.alert(c, "noIn", "\u05E4\u05E2\u05D9\u05DC \u05D1\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05DE-" + hm(act[0]) + " \u05D5\u05DC\u05D0 \u05D3\u05D9\u05D5\u05D5\u05D7 \u05DB\u05E0\u05D9\u05E1\u05D4");
+            } else if (Math.abs(min - (remOut(c) + 90)) <= 10 && isIn(c)) {
+                AttendGuard.alert(c, "noOut", "\u05E2\u05D3\u05D9\u05D9\u05DF \u05D1\u05DE\u05E9\u05DE\u05E8\u05EA \u05DE-" + hm(inAt(c)) + " (" + dur(System.currentTimeMillis() - inAt(c)) + " \u05E9\u05E2\u05D5\u05EA) \u2013 \u05D0\u05D5\u05DC\u05D9 \u05E9\u05DB\u05D7 \u05DC\u05D3\u05D5\u05D5\u05D7 \u05D9\u05E6\u05D9\u05D0\u05D4");
+            }
+        }
         if (workDay(c, k)) {
             if (Math.abs(min - remIn(c)) <= 10 && !isIn(c)) {
                 long now = System.currentTimeMillis();
@@ -281,13 +344,17 @@ final class Attend {
         if (nm == null) return;
         if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(new NotificationChannel(CH, "\u05E9\u05E2\u05D5\u05DF \u05E0\u05D5\u05DB\u05D7\u05D5\u05EA", NotificationManager.IMPORTANCE_HIGH));
         Intent act = new Intent(c, Receiver.class).setAction(in ? ACTION_IN : ACTION_OUT).putExtra("from", from);
-        PendingIntent pa = PendingIntent.getBroadcast(c, in ? 77303 : 77304, act, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        boolean viaApp = AttendGuard.on(c, AttendGuard.BIO) || AttendGuard.on(c, AttendGuard.PLACE);   // fingerprint / place: in the app
+        PendingIntent pa = viaApp
+                ? PendingIntent.getActivity(c, in ? 77307 : 77308, new Intent(c, AttendActivity.class).putExtra("punch", true),
+                        PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)
+                : PendingIntent.getBroadcast(c, in ? 77303 : 77304, act, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         PendingIntent open = PendingIntent.getActivity(c, 77305, new Intent(c, AttendActivity.class), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         android.app.Notification.Builder b = (Build.VERSION.SDK_INT >= 26 ? new android.app.Notification.Builder(c, CH) : new android.app.Notification.Builder(c))
                 .setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setContentTitle(title).setContentText(text)
                 .setContentIntent(open).setAutoCancel(true)
                 .addAction(0, in ? (from > 0 ? "\u2705 \u05DB\u05E0\u05D9\u05E1\u05D4 \u05DE-" + hm(from) : "\u2705 \u05E0\u05DB\u05E0\u05E1\u05EA\u05D9") : "\uD83D\uDC4B \u05D9\u05E6\u05D0\u05EA\u05D9", pa);
-        if (in && from > 0) {
+        if (in && from > 0 && !viaApp) {
             PendingIntent now = PendingIntent.getBroadcast(c, 77306, new Intent(c, Receiver.class).setAction(ACTION_IN), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             b.addAction(0, "\u05DE\u05E2\u05DB\u05E9\u05D9\u05D5", now);
         }
@@ -311,6 +378,10 @@ final class Attend {
                     note(c, "\uD83D\uDCCD \u05D4\u05D2\u05E2\u05EA \u05DC\u05E2\u05D1\u05D5\u05D3\u05D4", "\u05DC\u05D3\u05D5\u05D5\u05D7 \u05DB\u05E0\u05D9\u05E1\u05D4?", true, 0);
                 else if (e.getGeofenceTransition() == Geofence.GEOFENCE_TRANSITION_EXIT && isIn(c))
                     note(c, "\uD83D\uDCCD \u05D9\u05E6\u05D0\u05EA \u05DE\u05DE\u05E7\u05D5\u05DD \u05D4\u05E2\u05D1\u05D5\u05D3\u05D4", "\u05DC\u05D3\u05D5\u05D5\u05D7 \u05D9\u05E6\u05D9\u05D0\u05D4? (\u05E0\u05DB\u05E0\u05E1\u05EA \u05D1-" + hm(inAt(c)) + ")", false, 0);
+                return;
+            }
+            if ((ACTION_IN.equals(a) || ACTION_OUT.equals(a)) && (AttendGuard.on(c, AttendGuard.BIO) || AttendGuard.on(c, AttendGuard.PLACE))) {
+                c.startActivity(new Intent(c, AttendActivity.class).putExtra("punch", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                 return;
             }
             if (ACTION_IN.equals(a) || ACTION_OUT.equals(a)) {

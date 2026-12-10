@@ -81,6 +81,7 @@ final class Sync {
 
     /** Screen to open for a push about cloud doc {@code doc} ("ticket" or "task"). */
     static Intent openIntent(Context c, String kind, String doc) {
+        if ("attend".equals(kind)) return new Intent(c, AttendActivity.class).putExtra("issues", true);
         if ("task".equals(kind)) {
             long id = localOf("k", doc);
             Intent i = new Intent(c, TasksActivity.class);
@@ -514,6 +515,9 @@ final class Sync {
             uploadAll(app);
         });
         Reminders.listen(app, regs);
+        // Attendance enforcement: my level (set by the manager) and the organisation's known places.
+        regs.add(Cloud.col("attendPolicy").document(uid()).addSnapshotListener((d, err) -> { if (err == null) AttendGuard.cachePolicy(app, d); }));
+        regs.add(Cloud.col("attendPolicy").document("_places").addSnapshotListener((d, err) -> { if (err == null) AttendGuard.cachePlaces(app, d); }));
         // The user's fixed places (home, work\u2026) \u2013 shared with his web app / other phone.
         regs.add(Cloud.db().collection("users").document(uid()).addSnapshotListener((d, err) -> {
             if (d != null && d.exists()) MyPlaces.fromCloud(app, d.get("myPlaces"), d.getLong("myPlacesAt"));

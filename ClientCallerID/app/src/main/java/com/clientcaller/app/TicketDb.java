@@ -305,6 +305,16 @@ final class TicketDb extends SQLiteOpenHelper {
         return null;
     }
 
+    /** The times of all ticket notes (work done) in a range, in order. */
+    List<Long> times(long from, long to) {
+        List<Long> out = new ArrayList<>();
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT time FROM notes WHERE time>=? AND time<? ORDER BY time",
+                new String[]{String.valueOf(from), String.valueOf(to)})) {
+            while (c.moveToNext()) out.add(c.getLong(0));
+        } catch (Exception ignored) { }
+        return out;
+    }
+
     List<Note> notes(long ticketId) {
         List<Note> out = new ArrayList<>();
         try (Cursor c = getReadableDatabase().query("notes", new String[]{"time", "text", "_id"},

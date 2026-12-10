@@ -2328,7 +2328,7 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
                     try {
                         switch (w) {
                             case 0: body = T.t("\u05D0\u05E0\u05D9 \u05D1\u05D3\u05E8\u05DA \u05D0\u05DC\u05D9\u05DA, \u05D0\u05D2\u05D9\u05E2 \u05D1\u05E7\u05E8\u05D5\u05D1."); break;
-                            case 1: body = T.t("\u05D4\u05D2\u05E2\u05EA\u05D9."); break;
+                            case 1: body = T.t("\u05D4\u05D2\u05E2\u05EA\u05D9."); AttendGuard.arrived(this, t); break;
                             case 2: body = T.t("\u05D4\u05EA\u05D7\u05DC\u05EA\u05D9 \u05DC\u05D8\u05E4\u05DC \u05D1\u05EA\u05E7\u05DC\u05D4, \u05D0\u05E2\u05D3\u05DB\u05DF."); break;
                             case 3: T.end(prev); prev = null; requestDetails(); return;
                             case 4: body = T.t("\u05DE\u05EA\u05D9 \u05E0\u05D5\u05D7 \u05DC\u05DA \u05E9\u05D0\u05D2\u05D9\u05E2?"); break;
