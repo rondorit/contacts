@@ -35,6 +35,13 @@ public class WaCallListener extends NotificationListenerService {
     public void onNotificationPosted(StatusBarNotification sbn) {
         try {
             String pkg = sbn.getPackageName();
+            // health check: any notification at all, and the self-test one
+            CallLogger.prefs(this).edit().putLong("nl_any", System.currentTimeMillis()).putString("nl_any_pkg", pkg)
+                    .putBoolean("wa_listening", true).apply();
+            if (getPackageName().equals(pkg) && sbn.getNotification().extras.getBoolean("onit_selftest", false)) {
+                CallLogger.prefs(this).edit().putLong("nl_self", System.currentTimeMillis()).apply();
+                return;
+            }
             if ("com.google.android.gm".equals(pkg) || "com.samsung.android.email.provider".equals(pkg)
                     || "com.microsoft.office.outlook".equals(pkg)) {
                 Notification gn = sbn.getNotification();

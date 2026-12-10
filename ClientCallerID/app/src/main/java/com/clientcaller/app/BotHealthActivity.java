@@ -106,6 +106,10 @@ public class BotHealthActivity extends Activity {
                 on ? "\u05DB\u05D1\u05D4" : "\u05D4\u05E4\u05E2\u05DC", v -> { sp.edit().putBoolean("bot_on", !WaBot.on(this)).apply(); check(); });
         row(listen ? "\u2705" : "\u26D4", "\u05D2\u05D9\u05E9\u05D4 \u05DC\u05D4\u05EA\u05E8\u05D0\u05D5\u05EA", listen ? "On IT \u05E8\u05D5\u05D0\u05D4 \u05D0\u05EA \u05D4\u05D5\u05D3\u05E2\u05D5\u05EA \u05D4\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4" : "\u05D1\u05DC\u05D9 \u05D6\u05D4 \u05D4\u05D1\u05D5\u05D8 \u05DC\u05D0 \u05E8\u05D5\u05D0\u05D4 \u05D4\u05D5\u05D3\u05E2\u05D5\u05EA",
                 listen ? null : "\u05EA\u05E7\u05DF", v -> startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")));
+        long any = sp.getLong("nl_any", 0);
+        row(any > 0 ? "\u2705" : "\u26A0\uFE0F", "\u05E7\u05DC\u05D9\u05D8\u05EA \u05D4\u05EA\u05E8\u05D0\u05D5\u05EA \u2013 \u05D1\u05D3\u05D9\u05E7\u05D4 \u05E2\u05E6\u05DE\u05D9\u05EA",
+                "\u05D4\u05EA\u05E8\u05D0\u05D4 \u05D0\u05D7\u05E8\u05D5\u05E0\u05D4 \u05E9\u05E0\u05E7\u05DC\u05D8\u05D4 (\u05DE\u05DB\u05DC \u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4): " + ago(any) + " \u00B7 \u05DE\u05D7\u05D5\u05D1\u05E8 \u05DC\u05D0\u05D7\u05E8\u05D5\u05E0\u05D4: " + ago(sp.getLong(WaCallListener.KEY_CONNECTED, 0)),
+                "\uD83E\uDDEA \u05D1\u05D3\u05D5\u05E7", v -> selfTest());
         boolean conn = sp.getBoolean("wa_listening", true);
         long seenB = sp.getLong("wa_seen_b", 0), seenP = sp.getLong("wa_seen_p", 0);
         row(listen && conn ? "\u2705" : "\u26A0\uFE0F", "\u05E7\u05E8\u05D9\u05D0\u05EA \u05D4\u05D4\u05EA\u05E8\u05D0\u05D5\u05EA \u05D1\u05E4\u05D5\u05E2\u05DC",
@@ -136,7 +140,8 @@ public class BotHealthActivity extends Activity {
         row("\u2699\uFE0F", "\u05D4\u05D2\u05D3\u05E8\u05D5\u05EA \u05D4\u05D1\u05D5\u05D8 \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF", "\u05DE\u05D4 \u05D4\u05D1\u05D5\u05D8 \u05E2\u05D5\u05E9\u05D4, \u05DC\u05DE\u05D9 \u05E2\u05D5\u05E0\u05D4, \u05D4\u05E9\u05DD \u05E9\u05DC\u05DA, \u05D1\u05D3\u05D9\u05E7\u05D4 \u05D5\u05D0\u05D9\u05E4\u05D5\u05E1", "\u05E4\u05EA\u05D7", v -> WaBot.settings(this, this::check));
 
         head("\u2601\uFE0F \u05D1\u05D5\u05D8 \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA \u05D1\u05E2\u05E0\u05DF (\u05DE\u05E1\u05E4\u05E8 Meta)");
-        if (!Sync.on() || Cloud.user() == null) row("\u26D4", "\u05D7\u05D9\u05D1\u05D5\u05E8 \u05DC\u05E2\u05E0\u05DF", "\u05DC\u05D0 \u05DE\u05D7\u05D5\u05D1\u05E8 \u2013 \u05D4\u05D1\u05D3\u05D9\u05E7\u05D4 \u05E6\u05E8\u05D9\u05DB\u05D4 \u05E2\u05E0\u05DF", null, null);
+        if (!Sync.on() || Cloud.user() == null) row("\u26D4", "\u05D7\u05D9\u05D1\u05D5\u05E8 \u05DC\u05E2\u05E0\u05DF", Sync.whyOff() + " \u00B7 \u05D1\u05DC\u05D9 \u05E2\u05E0\u05DF: \u05D0\u05D9\u05DF \u05E7\u05D5\u05DC \u05D8\u05D1\u05E2\u05D9 \u05D1\u05D4\u05E7\u05E8\u05D0\u05D4 \u05D5\u05D0\u05D9\u05DF \u05D6\u05D9\u05D4\u05D5\u05D9 AI", "\u2601\uFE0F \u05E2\u05E0\u05DF",
+                v -> startActivity(new Intent(this, CloudActivity.class)));
         else {
             row("\u23F3", "\u05D1\u05D5\u05D3\u05E7 \u05DE\u05D5\u05DC Meta\u2026", "", null, null);
             final int at = list.getChildCount() - 1;
@@ -151,6 +156,29 @@ public class BotHealthActivity extends Activity {
         row(cm ? "\u2705" : "\u26D4", "\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA \u05D5\u05E4\u05D2\u05D9\u05E9\u05D5\u05EA \u05DE\u05D4\u05E6'\u05D0\u05D8", cm ? "\u05E4\u05D5\u05E2\u05DC" : "\u05DB\u05D1\u05D5\u05D9", cm ? "\u05DB\u05D1\u05D4" : "\u05D4\u05E4\u05E2\u05DC",
                 v -> { sp.edit().putBoolean("commit_on", !ChatCommit.on(this)).apply(); check(); });
         row("\uD83D\uDD0A", "\u05D4\u05E7\u05E8\u05D0\u05EA \u05EA\u05D2\u05D5\u05D1\u05D5\u05EA", Speak.MODES[Speak.mode(this)] + " \u00B7 " + Speak.voiceName(this), "\u05E9\u05E0\u05D4", v -> Speak.choose(this));
+    }
+
+    /** Posts a notification and checks that On IT's listener received it. */
+    private void selfTest() {
+        final long t0 = System.currentTimeMillis();
+        android.app.NotificationManager nm = getSystemService(android.app.NotificationManager.class);
+        nm.createNotificationChannel(new android.app.NotificationChannel("selftest", "\u05D1\u05D3\u05D9\u05E7\u05EA \u05E7\u05DC\u05D9\u05D8\u05D4", android.app.NotificationManager.IMPORTANCE_LOW));
+        Bundle ex = new Bundle();
+        ex.putBoolean("onit_selftest", true);
+        try {
+            nm.notify(889001, new android.app.Notification.Builder(this, "selftest").setSmallIcon(android.R.drawable.ic_popup_sync)
+                    .setContentTitle("\uD83E\uDDEA \u05D1\u05D3\u05D9\u05E7\u05EA \u05E7\u05DC\u05D9\u05D8\u05D4 \u05E9\u05DC On IT").setContentText("\u05D0\u05E4\u05E9\u05E8 \u05DC\u05DE\u05D7\u05D5\u05E7").addExtras(ex).setAutoCancel(true).build());
+        } catch (SecurityException e) { android.widget.Toast.makeText(this, "\u26D4 \u05D0\u05D9\u05DF \u05D4\u05E8\u05E9\u05D0\u05D4 \u05DC\u05D4\u05E6\u05D9\u05D2 \u05D4\u05EA\u05E8\u05D0\u05D5\u05EA \u05DC-On IT", android.widget.Toast.LENGTH_LONG).show(); return; }
+        android.widget.Toast.makeText(this, "\uD83E\uDDEA \u05D1\u05D5\u05D3\u05E7\u2026", android.widget.Toast.LENGTH_SHORT).show();
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+            nm.cancel(889001);
+            boolean ok = CallLogger.prefs(this).getLong("nl_self", 0) >= t0;
+            new android.app.AlertDialog.Builder(this).setTitle(ok ? "\u2705 \u05D4\u05E7\u05DC\u05D9\u05D8\u05D4 \u05E2\u05D5\u05D1\u05D3\u05EA" : "\u26D4 On IT \u05DC\u05D0 \u05E7\u05D5\u05DC\u05D8 \u05D4\u05EA\u05E8\u05D0\u05D5\u05EA")
+                    .setMessage(ok ? "On IT \u05E7\u05D5\u05DC\u05D8 \u05D4\u05EA\u05E8\u05D0\u05D5\u05EA. \u05D0\u05DD \u05D4\u05D1\u05D5\u05D8 \u05DC\u05D0 \u05E2\u05D5\u05E0\u05D4 \u2013 \u05D4\u05D4\u05EA\u05E8\u05D0\u05D4 \u05E9\u05DC WhatsApp Business \u05DC\u05D0 \u05D4\u05D5\u05E4\u05D9\u05E2\u05D4 \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF (\u05DE\u05D5\u05E9\u05EA\u05E7\u05EA, \u05D0\u05D5 \u05E9\u05D4\u05E6'\u05D0\u05D8 \u05D4\u05D9\u05D4 \u05E4\u05EA\u05D5\u05D7 \u05E2\u05DC \u05D4\u05DE\u05E1\u05DA), \u05D0\u05D5 \u05E9\u05D4\u05D1\u05D5\u05D8 \u05D1\u05D7\u05E8 \u05DC\u05D0 \u05DC\u05E2\u05E0\u05D5\u05EA \u2013 \u05E8\u05D0\u05D4 \"\u05D4\u05D2\u05D3\u05E8\u05D5\u05EA \u05D4\u05D1\u05D5\u05D8\" \u2190 \u05D1\u05D3\u05D9\u05E7\u05D4."
+                            : "\u05D4\u05D4\u05E8\u05E9\u05D0\u05D4 \u05E7\u05D9\u05D9\u05DE\u05EA, \u05D0\u05D1\u05DC \u05D0\u05E0\u05D3\u05E8\u05D5\u05D0\u05D9\u05D3 \u05DC\u05D0 \u05DE\u05E2\u05D1\u05D9\u05E8 \u05D4\u05EA\u05E8\u05D0\u05D5\u05EA \u05DC-On IT (\u05E7\u05D5\u05E8\u05D4 \u05D0\u05D7\u05E8\u05D9 \u05E2\u05D3\u05DB\u05D5\u05DF).\n\n\u05DC\u05EA\u05D9\u05E7\u05D5\u05DF: \u05D1\u05D4\u05D2\u05D3\u05E8\u05D5\u05EA \u05E9\u05E0\u05E4\u05EA\u05D7\u05D5\u05EA \u2013 \u05DB\u05D1\u05D4 \u05D0\u05EA On IT \u05D1\"\u05D2\u05D9\u05E9\u05D4 \u05DC\u05D4\u05EA\u05E8\u05D0\u05D5\u05EA\", \u05D4\u05D3\u05DC\u05E7 \u05E9\u05D5\u05D1, \u05D5\u05D7\u05D6\u05D5\u05E8 \u05DC\u05DC\u05D7\u05D5\u05E5 \"\uD83E\uDDEA \u05D1\u05D3\u05D5\u05E7\".\n\u05D1\u05E1\u05DE\u05E1\u05D5\u05E0\u05D2: \u05D2\u05DD \u05D4\u05D2\u05D3\u05E8\u05D5\u05EA \u2190 \u05E1\u05D5\u05DC\u05DC\u05D4 \u2190 On IT \u2190 \"\u05DC\u05DC\u05D0 \u05D4\u05D2\u05D1\u05DC\u05D4\".")
+                    .setPositiveButton(ok ? "\u05E1\u05D2\u05D5\u05E8" : "\u05E4\u05EA\u05D7 \u05D4\u05D2\u05D3\u05E8\u05D5\u05EA", (d, w) -> { if (!ok) startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")); })
+                    .setOnDismissListener(d -> check()).show();
+        }, 2500);
     }
 
     /** The cloud bots, from the server (and switching one on/off). */
