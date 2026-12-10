@@ -1248,6 +1248,8 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
         final String phone = t.clientPhone == null ? "" : t.clientPhone.trim();
         final java.util.List<String> items = new java.util.ArrayList<>();
         final java.util.List<Runnable> acts = new java.util.ArrayList<>();
+        items.add("\uD83D\uDD0A " + T.t("\u05D4\u05E7\u05E8\u05D0 \u05D1\u05E7\u05D5\u05DC"));
+        acts.add(() -> Speak.say(this, text));
         items.add("\uD83D\uDCCB " + T.t("\u05D4\u05E2\u05EA\u05E7"));
         acts.add(() -> {
             ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("note", text));

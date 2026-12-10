@@ -320,6 +320,7 @@ final class Ask {
     }
 
     private static void notifyAnswer(Context c, String target, String who, String text) {
+        Speak.reply(c, target, who, text);
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel(CHANNEL, T.t("\u05EA\u05E9\u05D5\u05D1\u05D5\u05EA \u05DC\u05E9\u05D0\u05DC\u05D5\u05EA"), NotificationManager.IMPORTANCE_DEFAULT));
         long id = Long.parseLong(target.substring(2));
@@ -335,6 +336,7 @@ final class Ask {
                 .setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text + "\n" + T.t("\u05E0\u05E9\u05DE\u05E8 \u05D1") + where))
                 .setContentIntent(PendingIntent.getActivity(c, nid, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT))
+                .addAction(0, "\uD83D\uDD0A " + T.t("\u05D4\u05E7\u05E8\u05D0"), Speak.action(c, nid % 100000, who + " " + T.t("\u05E2\u05E0\u05D4") + ": " + text))
                 .setAutoCancel(true);
         nm.notify(nid, Car.build(c, b, nid, who + T.t(" \u05E2\u05E0\u05D4"), text, target));
     }

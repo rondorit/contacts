@@ -148,6 +148,7 @@ final class MailReplies {
     }
 
     static void notifyReply(Context c, String target, String who, String text) {
+        Speak.reply(c, target, who, text);
         if (target.startsWith("t:")) {   // a ticket: the pop-up of ticket updates
             try { TicketAlert.update(c, Long.parseLong(target.substring(2)), "\u2709\uFE0F " + who + " " + T.t("\u05D1\u05DE\u05D9\u05D9\u05DC"), text); return; } catch (Exception ignored) { }
         }
@@ -166,6 +167,7 @@ final class MailReplies {
                 .setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text + "\n" + T.t("\u05E0\u05E9\u05DE\u05E8 \u05D1") + where))
                 .setContentIntent(PendingIntent.getActivity(c, nid, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT))
+                .addAction(0, "\uD83D\uDD0A " + T.t("\u05D4\u05E7\u05E8\u05D0"), Speak.action(c, nid % 100000, who + " " + T.t("\u05E2\u05E0\u05D4 \u05D1\u05DE\u05D9\u05D9\u05DC") + ": " + text))
                 .setAutoCancel(true);
         nm.notify(nid, Car.build(c, b, nid, who + T.t(" \u05E2\u05E0\u05D4 \u05D1\u05DE\u05D9\u05D9\u05DC"), text, target));
     }

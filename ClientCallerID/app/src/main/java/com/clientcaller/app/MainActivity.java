@@ -457,6 +457,7 @@ public class MainActivity extends Activity {
             {"\u05DE\u05D5\u05D3\u05D5\u05DC\u05D9\u05DD \u05D5\u05D4\u05E8\u05E9\u05D0\u05D5\u05EA", "\u05DE\u05D5\u05D3\u05D5\u05DC\u05D9\u05DD \u05EA\u05E4\u05E7\u05D9\u05D3\u05D9\u05DD role"},
             {"\u05DE\u05E1\u05DA \u05D4\u05E4\u05EA\u05D9\u05D7\u05D4", "\u05DE\u05E1\u05DA \u05D1\u05D9\u05EA \u05E4\u05EA\u05D9\u05D7\u05D4 \u05E9\u05D8\u05D7 home"},
             {"Android Auto", "\u05E8\u05DB\u05D1 \u05D0\u05D5\u05D8\u05D5 car"},
+            {"\u05D4\u05E7\u05E8\u05D0\u05EA \u05EA\u05D2\u05D5\u05D1\u05D5\u05EA \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA", "\u05D4\u05E7\u05E8\u05D0\u05D4 \u05E7\u05D5\u05DC \u05D4\u05E7\u05E8\u05D0 \u05EA\u05E9\u05D5\u05D1\u05D4 \u05EA\u05D2\u05D5\u05D1\u05D4 \u05D3\u05D9\u05D1\u05D5\u05E8 speak tts \u05E8\u05DE\u05E7\u05D5\u05DC"},
             {"\u05EA\u05D5\u05DB\u05E0\u05D9\u05EA \u05EA\u05E7\u05E9\u05D5\u05E8\u05EA \u05DE\u05E1\u05E7\u05D9\u05E6\u05D4", "\u05E1\u05E7\u05D9\u05E6\u05D4 \u05E9\u05E8\u05D8\u05D5\u05D8 \u05EA\u05D5\u05DB\u05E0\u05D9\u05EA \u05E1\u05E8\u05D9\u05E7\u05D4 \u05E6\u05D9\u05DC\u05D5\u05DD \u05DB\u05EA\u05D1 \u05D9\u05D3 \u05DE\u05EA\u05D0\u05E8 \u05EA\u05E7\u05E9\u05D5\u05E8\u05EA \u05E0\u05E7\u05D5\u05D3\u05D5\u05EA \u05E8\u05E9\u05EA dxf pdf plan"}};
 
     private final java.util.Map<View, String> manageKeys = new java.util.HashMap<>();
@@ -686,6 +687,7 @@ public class MainActivity extends Activity {
         boolean oldBk = System.currentTimeMillis() - lastBk > 7L * 24 * 3600 * 1000;
         List<View> bk = new ArrayList<>();
         int np = NotifCheck.problems(this).size();
+        bk.add(Ui.tile(this, "\uD83D\uDD0A", T.t("\u05D4\u05E7\u05E8\u05D0\u05EA \u05EA\u05D2\u05D5\u05D1\u05D5\u05EA \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA"), T.t(Speak.MODES[Speak.mode(this)].substring(Speak.MODES[Speak.mode(this)].indexOf(' ') + 1)), 0, v -> Speak.choose(this)));
         bk.add(Ui.tile(this, "\uD83D\uDD14", T.t("\u05D1\u05D3\u05D9\u05E7\u05EA \u05D4\u05EA\u05E8\u05D0\u05D5\u05EA"), np == 0 ? T.t("\u05EA\u05E7\u05D9\u05DF") : np + T.t(" \u05D1\u05E2\u05D9\u05D5\u05EA"), np == 0 ? ok : need, v -> NotifCheck.show(this)));
         bk.add(Ui.tile(this, "\uD83D\uDCBE", T.t("\u05D2\u05D9\u05D1\u05D5\u05D9 \u05E0\u05EA\u05D5\u05E0\u05D9\u05DD"), lastBk == 0 ? T.t("\u05DC\u05D0 \u05D1\u05D5\u05E6\u05E2") : T.t("\u05D0\u05D7\u05E8\u05D5\u05DF: ") + TicketDb.fmt(lastBk).substring(0, 10),
                 oldBk ? need : ok, v -> startBackup()));
