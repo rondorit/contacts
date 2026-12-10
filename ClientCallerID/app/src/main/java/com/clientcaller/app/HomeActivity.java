@@ -532,7 +532,7 @@ public class HomeActivity extends DayActivity {
             case "quotes": c = QuotesActivity.class; break;
             case "day": c = DayActivity.class; break;
             case "timer": timerMenu(); return;
-            case "speak": Speak.sayLast(this); return;
+            case "speak": startActivity(VoiceReplyActivity.intent(this)); return;
             case "plan": startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://rondorit.github.io/contacts/plan.html"))); return;
             case "alu": startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://rondorit.github.io/contacts/alu.html"))); return;
             case "attend": c = AttendActivity.class; break;

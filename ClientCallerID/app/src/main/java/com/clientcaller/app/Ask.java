@@ -276,6 +276,7 @@ final class Ask {
 
         String target = hit.optString("t");
         String who = hit.optString("n").isEmpty() ? name : hit.optString("n");
+        VoiceReplyActivity.remember(c, hit.optString("k"), n);   // for answering by voice from this chat
         log(c, target, "\uD83D\uDCAC " + who + T.t(" \u05E2\u05E0\u05D4: ") + text + media(text));
         ClientDetails.onReply(c, target, text);   // ID / address / \u2026 asked for: into the client card
         lastChat(c, target, who);
@@ -336,7 +337,8 @@ final class Ask {
                 .setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text + "\n" + T.t("\u05E0\u05E9\u05DE\u05E8 \u05D1") + where))
                 .setContentIntent(PendingIntent.getActivity(c, nid, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT))
-                .addAction(0, "\uD83D\uDD0A " + T.t("\u05D4\u05E7\u05E8\u05D0"), Speak.action(c, nid % 100000, who + " " + T.t("\u05E2\u05E0\u05D4") + ": " + text))
+                .addAction(0, "\uD83D\uDD0A " + T.t("\u05D4\u05E7\u05E8\u05D0 \u05D5\u05D4\u05E9\u05D1 \u05D1\u05E7\u05D5\u05DC"), PendingIntent.getActivity(c, 880000 + nid % 100000, VoiceReplyActivity.intent(c),
+                        PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT))
                 .setAutoCancel(true);
         nm.notify(nid, Car.build(c, b, nid, who + T.t(" \u05E2\u05E0\u05D4"), text, target));
     }

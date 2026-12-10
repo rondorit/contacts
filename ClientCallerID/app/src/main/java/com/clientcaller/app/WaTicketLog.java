@@ -62,6 +62,10 @@ final class WaTicketLog {
                 if (!mine && WaMedia.kind(text) != null) WaMedia.onMedia(c, hit.id, WaMedia.kind(text), time, hit.clientName.isEmpty() ? name : hit.clientName);
                 if (!mine && WaMedia.kind(text) == null) NewReq.check(c, hit, name, text);   // a different subject? offer a new ticket
                 TicketDb.get(c).addNote(hit.id, "\uD83D\uDCAC " + (mine ? T.t("\u05E2\u05E0\u05D9\u05EA \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4:") : (hit.clientName.isEmpty() ? name : hit.clientName) + " " + T.t("\u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4:")) + " " + text);
+                if (!mine && WaMedia.kind(text) == null) {   // read aloud / answer by voice
+                    VoiceReplyActivity.remember(c, ClientStore.key(hit.clientPhone), n);
+                    Speak.reply(c, "t:" + hit.id, hit.clientName.isEmpty() ? name : hit.clientName, text);
+                }
                 if (!mine) TicketAlert.update(c, hit.id, "\uD83D\uDCAC " + (hit.clientName.isEmpty() ? name : hit.clientName) + " " + T.t("\u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), text);
             }
             if (changed) {

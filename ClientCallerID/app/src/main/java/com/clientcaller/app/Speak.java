@@ -124,7 +124,17 @@ final class Speak {
         int m = mode(c);
         boolean work = p(c).getBoolean(WorkModeActivity.ON, false);
         if (m == ALWAYS || (m == WORK && work)) {
-            if (!inCall(c)) say(c, line);
+            if (inCall(c)) return;
+            if (work) {   // work mode is on the screen: read it and offer to answer by voice
+                p(c).edit().putBoolean("vr_pending", true).apply();
+                try { c.startActivity(VoiceReplyActivity.intent(c)); } catch (Exception ignored) { }
+                final Context ac = c.getApplicationContext();
+                new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                    if (p(ac).getBoolean("vr_pending", false)) { p(ac).edit().putBoolean("vr_pending", false).apply(); say(ac, line); }
+                }, 4000);
+                return;
+            }
+            say(c, line);
         }
     }
 

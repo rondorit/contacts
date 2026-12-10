@@ -102,9 +102,9 @@ public class WorkModeActivity extends Activity {
         btn("\uD83C\uDFA4 " + T.t("\u05D4\u05E2\u05E8\u05D4 \u05D1\u05E7\u05D5\u05DC \u05DC\u05E7\u05E8\u05D9\u05D0\u05D4"), Theme.SURFACE_RAISED, Theme.TEXT_PRIMARY, v -> voiceNote());
         btn("\uD83D\uDCF7 " + T.t("\u05E6\u05DC\u05DD \u05DC\u05E7\u05E8\u05D9\u05D0\u05D4"), Theme.SURFACE_RAISED, Theme.TEXT_PRIMARY, v -> photo());
         btn("\uD83D\uDCAC " + T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC\u05DC\u05E7\u05D5\u05D7"), 0xFF25D366, 0xFF04342C, v -> whatsApp());
-        speakBtn = btn("\uD83D\uDD0A " + T.t("\u05D4\u05E7\u05E8\u05D0 \u05EA\u05D2\u05D5\u05D1\u05D4 \u05D0\u05D7\u05E8\u05D5\u05E0\u05D4"), 0xFF1F6FEB, 0xFFFFFFFF, v -> {
+        speakBtn = btn("\uD83D\uDD0A " + T.t("\u05D4\u05E7\u05E8\u05D0 \u05D5\u05D4\u05E9\u05D1"), 0xFF1F6FEB, 0xFFFFFFFF, v -> {
             if (Speak.speaking()) { Speak.stop(); return; }
-            Speak.sayLast(this);
+            startActivity(VoiceReplyActivity.intent(this));   // read the last reply, then "\u05DC\u05D4\u05E9\u05D9\u05D1?"
         });
         speakBtn.setOnLongClickListener(v -> { Speak.choose(this); return true; });
         LinearLayout foot = new LinearLayout(this);

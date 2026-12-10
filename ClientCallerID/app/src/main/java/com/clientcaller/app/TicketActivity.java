@@ -1251,7 +1251,8 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
         if (Speak.speaking()) { Speak.stop(); return; }
         final List<TicketDb.Note> notes = t.id > 0 ? db.notes(t.id) : new java.util.ArrayList<>();
         String[] opts = {"\uD83D\uDCCB " + T.t("\u05D4\u05E7\u05E8\u05D9\u05D0\u05D4 \u05DB\u05D5\u05DC\u05D4 (\u05E2\u05DD 3 \u05D4\u05E2\u05E8\u05D5\u05EA \u05D0\u05D7\u05E8\u05D5\u05E0\u05D5\u05EA)"), "\uD83D\uDCDD " + T.t("\u05D4\u05EA\u05D9\u05D0\u05D5\u05E8"),
-                "\uD83D\uDCAC " + T.t("\u05D4\u05D4\u05E2\u05E8\u05D4 / \u05D4\u05EA\u05D2\u05D5\u05D1\u05D4 \u05D4\u05D0\u05D7\u05E8\u05D5\u05E0\u05D4"), "\u2611\uFE0F " + T.t("\u05D1\u05D7\u05E8 \u05D4\u05E2\u05E8\u05D5\u05EA \u05DC\u05D4\u05E7\u05E8\u05D0\u05D4\u2026"), "\u23F9 " + T.t("\u05E2\u05E6\u05D5\u05E8")};
+                "\uD83D\uDCAC " + T.t("\u05D4\u05D4\u05E2\u05E8\u05D4 / \u05D4\u05EA\u05D2\u05D5\u05D1\u05D4 \u05D4\u05D0\u05D7\u05E8\u05D5\u05E0\u05D4"), "\u2611\uFE0F " + T.t("\u05D1\u05D7\u05E8 \u05D4\u05E2\u05E8\u05D5\u05EA \u05DC\u05D4\u05E7\u05E8\u05D0\u05D4\u2026"), "\u23F9 " + T.t("\u05E2\u05E6\u05D5\u05E8"),
+                "\uD83C\uDF99\uFE0F " + T.t("\u05D4\u05E7\u05E8\u05D0 \u05D0\u05D7\u05E8\u05D5\u05E0\u05D4 \u05D5\u05D4\u05E9\u05D1 \u05DC\u05DC\u05E7\u05D5\u05D7 \u05D1\u05E7\u05D5\u05DC")};
         new AlertDialog.Builder(this).setTitle("\uD83D\uDD0A " + T.t("\u05D4\u05E7\u05E8\u05D0\u05D4 \u05D1\u05E7\u05D5\u05DC")).setItems(opts, (d, w) -> {
             if (w == 0) Speak.say(this, Speak.ticket(t, notes, 3));
             else if (w == 1) Speak.say(this, t.description.trim().isEmpty() ? T.t("\u05D0\u05D9\u05DF \u05EA\u05D9\u05D0\u05D5\u05E8") : t.description);
@@ -1272,6 +1273,12 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
                             for (int i = 0; i < on.length; i++) if (on[i]) sb.append(notes.get(i).text.trim()).append(". ");
                             Speak.say(this, sb.length() == 0 ? T.t("\u05DC\u05D0 \u05E0\u05D1\u05D7\u05E8\u05D5 \u05D4\u05E2\u05E8\u05D5\u05EA") : sb.toString());
                         }).setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
+            } else if (w == 5) {
+                if (t.clientPhone.trim().isEmpty()) { toast(T.t("\u05D0\u05D9\u05DF \u05D8\u05DC\u05E4\u05D5\u05DF \u05DC\u05DC\u05E7\u05D5\u05D7")); return; }
+                if (!persist()) return;
+                startActivity(new Intent(this, VoiceReplyActivity.class).putExtra("target", "t:" + t.id)
+                        .putExtra("who", t.clientName.isEmpty() ? t.clientPhone : t.clientName).putExtra("phone", t.clientPhone)
+                        .putExtra("text", notes.isEmpty() ? t.title : notes.get(notes.size() - 1).text));
             } else Speak.stop();
         }).show();
     }

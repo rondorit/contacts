@@ -1,0 +1,236 @@
+package com.clientcaller.app;
+
+import android.app.Activity;
+import android.app.Notification;
+import android.app.RemoteInput;
+import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.speech.RecognizerIntent;
+import android.view.Gravity;
+import android.view.WindowManager;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import java.util.ArrayList;
+
+/**
+ * Hands-free answer to a client: reads the reply aloud \u2192 "\u05DC\u05D4\u05E9\u05D9\u05D1?" \u2192 you say "\u05D4\u05E9\u05D1" \u2192 you dictate the answer \u2192
+ * it is read back \u2192 "\u05DC\u05E9\u05DC\u05D5\u05D7?" \u2192 you say "\u05E9\u05DC\u05D7" \u2192 sent in your own WhatsApp (straight from the chat's notification,
+ * like a watch / Android Auto reply; otherwise WhatsApp opens with the text ready).
+ */
+public class VoiceReplyActivity extends Activity {
+    private static final int ASK_REPLY = 1, DICTATE = 2, ASK_SEND = 3;
+
+    // the WhatsApp chat's "reply" from its notification \u2013 kept by the notification listener
+    private static Notification.Action waReply;
+    private static String waReplyKey = "";
+    private static long waReplyAt;
+
+    /** From the WhatsApp notification of this person: its quick-reply action, for sending without opening WhatsApp. */
+    static void remember(Context c, String phoneKey, Notification n) {
+        Notification.Action a = replyOf(n);
+        if (a == null) return;
+        waReply = a;
+        waReplyKey = phoneKey == null ? "" : phoneKey;
+        waReplyAt = System.currentTimeMillis();
+        CallLogger.prefs(c).edit().putString("vr_phone", waReplyKey).apply();
+    }
+
+    private static Notification.Action replyOf(Notification n) {
+        if (n == null) return null;
+        if (n.actions != null)
+            for (Notification.Action a : n.actions) if (a.getRemoteInputs() != null && a.getRemoteInputs().length > 0) return a;
+        try {
+            for (Notification.Action a : new Notification.WearableExtender(n).getActions())
+                if (a.getRemoteInputs() != null && a.getRemoteInputs().length > 0) return a;
+        } catch (Exception ignored) { }
+        return null;
+    }
+
+    /** Opens the flow for the last reply (or a given one). */
+    static Intent intent(Context c) {
+        return new Intent(c, VoiceReplyActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+    }
+
+    private final Handler h = new Handler(Looper.getMainLooper());
+    private TextView state, msgT;
+    private String target = "", who = "", phone = "", reply = "", answer = "";
+    private int misses;
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        if (android.os.Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true); }
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        CallLogger.prefs(this).edit().putBoolean("vr_pending", false).apply();
+        Intent in = getIntent();
+        if (in.hasExtra("target")) {   // from a ticket: answer its client
+            target = in.getStringExtra("target");
+            who = in.getStringExtra("who") == null ? "" : in.getStringExtra("who");
+            reply = in.getStringExtra("text") == null ? "" : in.getStringExtra("text");
+            phone = in.getStringExtra("phone") == null ? "" : in.getStringExtra("phone");
+        } else {
+            target = Speak.lastTarget(this);
+            who = Speak.lastWho(this);
+            reply = Speak.last(this);
+            phone = phoneFor();
+        }
+        build();
+        if (reply.isEmpty()) { say("\u05D0\u05D9\u05DF \u05EA\u05D2\u05D5\u05D1\u05D5\u05EA \u05D7\u05D3\u05E9\u05D5\u05EA \u05DE\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA", this::finish); return; }
+        say(reply + ". \u05DC\u05D4\u05E9\u05D9\u05D1?", () -> listen(ASK_REPLY, "\u05D0\u05DE\u05D5\u05E8 \"\u05D4\u05E9\u05D1\" \u05D0\u05D5 \"\u05DC\u05D0\""));
+    }
+
+    private void build() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(Ui.dp(this, 20), Ui.dp(this, 24), Ui.dp(this, 20), Ui.dp(this, 20));
+        box.setBackgroundColor(Theme.CANVAS);
+        box.setLayoutDirection(android.view.View.LAYOUT_DIRECTION_RTL);
+        state = Ui.text(this, "\uD83D\uDD0A \u05DE\u05E7\u05E8\u05D9\u05D0\u2026", 22, Theme.MINT, true);
+        box.addView(state);
+        TextView r = Ui.text(this, reply, 17, Theme.TEXT_PRIMARY, false);
+        r.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 12));
+        box.addView(r);
+        msgT = Ui.text(this, "", 18, Theme.TEXT_PRIMARY, true);
+        box.addView(msgT);
+        LinearLayout row = new LinearLayout(this);
+        row.setPadding(0, Ui.dp(this, 18), 0, 0);
+        row.addView(btn("\uD83C\uDF99\uFE0F \u05D4\u05E9\u05D1", v -> dictate()), new LinearLayout.LayoutParams(0, Ui.dp(this, 60), 1f));
+        row.addView(btn("\uD83D\uDCE4 \u05E9\u05DC\u05D7", v -> { if (!answer.isEmpty()) send(); }), gap());
+        row.addView(btn("\u2716 \u05E1\u05D2\u05D5\u05E8", v -> { Speak.stop(); finish(); }), gap());
+        box.addView(row);
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        sv.addView(box);
+        setContentView(sv);
+    }
+
+    private LinearLayout.LayoutParams gap() {
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(0, Ui.dp(this, 60), 1f);
+        l.setMarginStart(Ui.dp(this, 8));
+        return l;
+    }
+
+    private TextView btn(String s, android.view.View.OnClickListener l) {
+        TextView t = Ui.text(this, s, 18, Theme.TEXT_PRIMARY, true);
+        t.setGravity(Gravity.CENTER);
+        t.setBackground(Theme.shape(Theme.SURFACE_RAISED, 16, this));
+        t.setOnClickListener(l);
+        return t;
+    }
+
+    /** The phone to answer: the WhatsApp chat it came from, else the ticket's client. */
+    private String phoneFor() {
+        String k = CallLogger.prefs(this).getString("vr_phone", "");
+        if (target.startsWith("t:")) {
+            try {
+                TicketDb.Ticket t = TicketDb.get(this).load(Long.parseLong(target.substring(2)));
+                if (t != null && !t.clientPhone.isEmpty() && (k.isEmpty() || ClientStore.key(t.clientPhone).equals(k))) return t.clientPhone;
+            } catch (Exception ignored) { }
+        }
+        return k.isEmpty() ? "" : (k.length() == 9 ? "0" + k : k);
+    }
+
+    // ------------------------------------------------------------------ speak, then listen
+
+    private void say(String s, Runnable then) {
+        state.setText("\uD83D\uDD0A \u05DE\u05E7\u05E8\u05D9\u05D0\u2026");
+        Speak.say(this, s, () -> h.post(then));
+    }
+
+    private void listen(int req, String prompt) {
+        if (isFinishing()) return;
+        state.setText("\uD83C\uDF99\uFE0F " + prompt);
+        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "he-IL")
+                .putExtra(RecognizerIntent.EXTRA_PROMPT, prompt);
+        if (req == DICTATE) i.putExtra("android.speech.extra.SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS", 2500L);
+        try { startActivityForResult(i, req); } catch (Exception e) { state.setText("\u26A0\uFE0F \u05D0\u05D9\u05DF \u05D6\u05D9\u05D4\u05D5\u05D9 \u05D3\u05D9\u05D1\u05D5\u05E8 \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF \u2013 \u05D0\u05E4\u05E9\u05E8 \u05D1\u05DB\u05E4\u05EA\u05D5\u05E8\u05D9\u05DD"); }
+    }
+
+    private static boolean has(String said, String... words) {
+        for (String w : words) if (said.contains(w)) return true;
+        return false;
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        String said = "";
+        if (res == RESULT_OK && data != null) {
+            ArrayList<String> r = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+            if (r != null && !r.isEmpty()) said = r.get(0).trim();
+        }
+        String s = said.toLowerCase(java.util.Locale.ROOT);
+        if (req == ASK_REPLY) {
+            if (has(s, "\u05D4\u05E9\u05D1", "\u05EA\u05E9\u05D9\u05D1", "\u05DC\u05D4\u05E9\u05D9\u05D1", "\u05EA\u05E2\u05E0\u05D4", "\u05E2\u05E0\u05D4", "\u05DB\u05DF", "\u05EA\u05D2\u05D9\u05D1")) { dictate(); return; }
+            if (s.isEmpty() && ++misses < 2) { say("\u05DC\u05D0 \u05E9\u05DE\u05E2\u05EA\u05D9. \u05DC\u05D4\u05E9\u05D9\u05D1?", () -> listen(ASK_REPLY, "\u05D0\u05DE\u05D5\u05E8 \"\u05D4\u05E9\u05D1\" \u05D0\u05D5 \"\u05DC\u05D0\"")); return; }
+            state.setText("\u2716 \u05DC\u05D0 \u05DE\u05E9\u05D9\u05D1\u05D9\u05DD");
+            h.postDelayed(this::finish, 800);
+        } else if (req == DICTATE) {
+            if (said.isEmpty()) {
+                if (++misses < 3) { say("\u05DC\u05D0 \u05E9\u05DE\u05E2\u05EA\u05D9. \u05DE\u05D4 \u05DC\u05DB\u05EA\u05D5\u05D1?", () -> listen(DICTATE, "\u05DE\u05D4 \u05DC\u05DB\u05EA\u05D5\u05D1 \u05DC" + who + "?")); return; }
+                state.setText("\u2716 \u05D1\u05D5\u05D8\u05DC"); return;
+            }
+            answer = Greet.wrap(this, phone, who, said);
+            msgT.setText("\uD83D\uDCDD " + answer);
+            misses = 0;
+            confirm();
+        } else if (req == ASK_SEND) {
+            if (has(s, "\u05E9\u05DC\u05D7", "\u05EA\u05E9\u05DC\u05D7", "\u05D0\u05E9\u05E8", "\u05DE\u05D0\u05E9\u05E8", "\u05DB\u05DF", "\u05E1\u05D1\u05D1\u05D4", "\u05D9\u05D0\u05DC\u05DC\u05D4")) { send(); return; }
+            if (has(s, "\u05EA\u05E7\u05DF", "\u05E9\u05E0\u05D4", "\u05DE\u05D7\u05D3\u05E9", "\u05E2\u05D5\u05D3 \u05E4\u05E2\u05DD", "\u05DC\u05D0 \u05E0\u05DB\u05D5\u05DF")) { dictate(); return; }
+            if (has(s, "\u05D1\u05D8\u05DC", "\u05D1\u05D9\u05D8\u05D5\u05DC", "\u05DC\u05D0", "\u05E2\u05D6\u05D5\u05D1")) { say("\u05D1\u05D5\u05D8\u05DC. \u05D4\u05D4\u05D5\u05D3\u05E2\u05D4 \u05DC\u05D0 \u05E0\u05E9\u05DC\u05D7\u05D4.", this::finish); return; }
+            if (++misses < 2) { confirm(); return; }
+            state.setText("\u23F8 \u05DE\u05DE\u05EA\u05D9\u05DF \u2013 \u05DC\u05D7\u05E5 \"\uD83D\uDCE4 \u05E9\u05DC\u05D7\" \u05D0\u05D5 \"\u2716 \u05E1\u05D2\u05D5\u05E8\"");
+        }
+    }
+
+    private void dictate() {
+        misses = 0;
+        say("\u05DE\u05D4 \u05DC\u05DB\u05EA\u05D5\u05D1 \u05DC" + who + "?", () -> listen(DICTATE, "\u05DE\u05D4 \u05DC\u05DB\u05EA\u05D5\u05D1 \u05DC" + who + "? (\u05DC\u05E1\u05D9\u05D5\u05DD \u2013 \u05E9\u05EA\u05D9\u05E7\u05D4)"));
+    }
+
+    /** The answer read back, then a spoken OK. */
+    private void confirm() {
+        say("\u05D4\u05D4\u05D5\u05D3\u05E2\u05D4 \u05DC" + who + ": " + answer + ". \u05DC\u05E9\u05DC\u05D5\u05D7?", () -> listen(ASK_SEND, "\u05D0\u05DE\u05D5\u05E8 \"\u05E9\u05DC\u05D7\", \"\u05EA\u05E7\u05DF\" \u05D0\u05D5 \"\u05D1\u05D8\u05DC\""));
+    }
+
+    // ------------------------------------------------------------------ sending
+
+    private void send() {
+        String text = answer;
+        boolean direct = false;
+        String k = phone.isEmpty() ? "" : ClientStore.key(phone);
+        if (waReply != null && System.currentTimeMillis() - waReplyAt < 6 * 3600_000L && (k.isEmpty() || waReplyKey.isEmpty() || k.equals(waReplyKey))) {
+            try {
+                Intent fill = new Intent();
+                Bundle res = new Bundle();
+                for (RemoteInput ri : waReply.getRemoteInputs()) res.putCharSequence(ri.getResultKey(), text);
+                RemoteInput.addResultsToIntent(waReply.getRemoteInputs(), fill, res);
+                waReply.actionIntent.send(this, 0, fill);
+                direct = true;
+            } catch (Exception ignored) { }
+        }
+        if (!direct && !phone.isEmpty()) {
+            try { startActivity(WaApp.view(Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(phone) + "?text=" + Uri.encode(text)))); } catch (Exception ignored) { }
+        }
+        if (!direct && phone.isEmpty()) { say("\u05D0\u05D9\u05DF \u05DE\u05E1\u05E4\u05E8 \u05DC\u05D4\u05E9\u05D9\u05D1 \u05D0\u05DC\u05D9\u05D5", this::finish); return; }
+        Greet.sent(this, phone, who, text);
+        if (target.startsWith("t:") || target.startsWith("k:")) {
+            Ask.log(this, target, "\uD83C\uDF99\uFE0F " + "\u05E0\u05E9\u05DC\u05D7 \u05D1\u05E7\u05D5\u05DC \u05DC" + who + (direct ? "" : " (\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05E0\u05E4\u05EA\u05D7 \u05DC\u05E9\u05DC\u05D9\u05D7\u05D4)") + ": " + text);
+            if (!phone.isEmpty()) Ask.register(this, target, who, phone);
+        }
+        if (direct) say("\u05E0\u05E9\u05DC\u05D7.", this::finish);
+        else { Speak.say(this, "\u05E4\u05EA\u05D7\u05EA\u05D9 \u05D0\u05EA \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05E2\u05DD \u05D4\u05D4\u05D5\u05D3\u05E2\u05D4. \u05DC\u05D7\u05E5 \u05E9\u05DC\u05D7."); finish(); }
+    }
+
+    @Override
+    protected void onDestroy() {
+        h.removeCallbacksAndMessages(null);
+        super.onDestroy();
+    }
+}
