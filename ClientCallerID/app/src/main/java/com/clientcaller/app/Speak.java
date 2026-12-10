@@ -264,13 +264,10 @@ final class Speak {
     /** Without emoji, links and symbols the voice would spell out. */
     static String clean(String s) {
         if (s == null) return "";
-        return s.replaceAll("https?://\\S+", " \u05E7\u05D9\u05E9\u05D5\u05E8 ")
-                .replaceAll("[\\p{So}\\p{Sk}\\p{Cs}\\uFE0F\\u200D]", " ")
-                .replaceAll("#(\\d+)", "\u05DE\u05E1\u05E4\u05E8 $1")
-                .replaceAll("\u05EA[\"\u05F4]\u05D6", "\u05EA\u05E2\u05D5\u05D3\u05EA \u05D6\u05D4\u05D5\u05EA").replaceAll("\u05E9[\"\u05F4]\u05D7|\u20AA", " \u05E9\u05E7\u05DC\u05D9\u05DD ").replaceAll("\u05D1\u05E2[\"\u05F4]\u05DE", "\u05D1\u05E2\u05DE")
-                .replaceAll("\u05DE\u05E2[\"\u05F4]\u05DE", "\u05DE\u05E2\u05DE").replaceAll("(\\d)\\s*%", "$1 \u05D0\u05D7\u05D5\u05D6")
-                .replaceAll("[*_~|<>\\[\\]{}]", " ")
-                .replaceAll("\\s+", " ").trim();
+        s = s.replaceAll("https?://\\S+", " \u05E7\u05D9\u05E9\u05D5\u05E8 ")
+                .replaceAll("[\\p{So}\\p{Sk}\\p{Cs}\\uFE0F\\u200D]", " ");
+        s = HebrewSpeech.normalize(s);   // times, dates, phones, money, numbers -> spoken Hebrew
+        return s.replaceAll("[*_~|<>\\[\\]{}]", " ").replaceAll("\\s+", " ").trim();
     }
 
     // ------------------------------------------------------------------ the last reply
