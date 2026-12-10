@@ -46,8 +46,12 @@ public class WaSendService extends AccessibilityService {
     private final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
     private String draft = "", draftWho = "";
     private boolean draftOffered;
+    /** The typing paused: read the whole draft again \u2013 the card opens, or takes in what was added (time, place). */
     private final Runnable pause = () -> {
-        if (draft.length() > 0 && !draftOffered && ChatCommit.typed(this, draft, draftWho, false)) draftOffered = true;
+        if (draft.isEmpty()) return;
+        org.json.JSONObject o = ChatCommit.typingFind(this, draft, draftWho);
+        if (o != null && WaCard.show(this, o, draft, true)) draftOffered = true;
+        else if (o != null && !draftOffered && ChatCommit.typed(this, draft, draftWho, false)) draftOffered = true;   // no card: the notification
     };
 
     private void typing(AccessibilityEvent e) {
@@ -59,14 +63,16 @@ public class WaSendService extends AccessibilityService {
         if (src != null && src.getText() != null) now = src.getText().toString().trim();
         h.removeCallbacks(pause);
         if (now.isEmpty()) {
-            // the box emptied: the draft was sent (or erased) \u2013 a last, full check when nothing came up yet
-            if (draft.length() > 8 && !draftOffered) ChatCommit.typed(this, draft, draftWho, true);
+            // the box emptied: the draft was sent (or erased) \u2013 the card takes the whole message; with no card, a full check (AI too)
+            if (WaCard.open()) WaCard.sent(this, ChatCommit.typingFind(this, draft, draftWho), draft);
+            else if (draft.length() > 8 && !draftOffered) ChatCommit.typed(this, draft, draftWho, true);
             draft = ""; draftOffered = false;
             return;
         }
         if (draft.isEmpty() || !now.startsWith(draft.substring(0, Math.min(6, draft.length())))) draftOffered = false;   // a new message
         draft = now;
         draftWho = chatName(e.getPackageName().toString());
+        if (WaCard.open()) WaCard.typing(this);   // still typing: the card waits for the rest
         h.postDelayed(pause, 1400);
     }
 

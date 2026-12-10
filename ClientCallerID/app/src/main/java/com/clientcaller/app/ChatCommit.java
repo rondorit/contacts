@@ -227,6 +227,19 @@ final class ChatCommit {
         return true;
     }
 
+    /** For the card over WhatsApp: what the draft says so far (instant, on the phone), or null. */
+    static JSONObject typingFind(Context c, String text, String who) {
+        if (!on(c) || !typingOn(c) || !looks(text)) return null;
+        return local(text, who, "", "");
+    }
+
+    /** Keeps a found offer for the receiver / the edit screen; returns its id. */
+    static String stash(Context c, JSONObject o) {
+        String id = "c" + Long.toString(System.currentTimeMillis(), 36);
+        p(c).edit().putString(id, o.toString()).apply();
+        return id;
+    }
+
     static boolean typingOn(Context c) { return CallLogger.prefs(c).getBoolean("commit_typing", true); }
 
     /** Sends the message to the AI; the answer becomes an offer (notification), or \u2013 when forced \u2013 a dialog answer. */
