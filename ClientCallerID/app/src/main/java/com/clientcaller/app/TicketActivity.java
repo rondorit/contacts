@@ -785,6 +785,7 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
                 {"\uD83D\uDCF7 " + T.t("\u05EA\u05DE\u05D5\u05E0\u05D5\u05EA"), 0},
                 {"\u23F1\uFE0F " + T.t("\u05E9\u05E2\u05D5\u05EA \u05D5\u05D7\u05D5\u05DE\u05E8\u05D9\u05DD"), 1},
                 {"\u270D\uFE0F " + T.t("\u05E1\u05D9\u05D5\u05DD \u05D5\u05D3\u05D5\u05D7 \u05E2\u05D1\u05D5\u05D3\u05D4"), 2},
+                {"\uD83D\uDD0A " + T.t("\u05D4\u05E7\u05E8\u05D0"), -9},
                 {"\u23F0 " + T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA"), -3},
                 {"\uD83D\uDCDD" + " " + T.t("\u05E8\u05E9\u05D9\u05DE\u05D4"), -5},
                 {"\uD83D\uDCB0 " + T.t("\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8"), -2},
@@ -805,6 +806,7 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
             c.setBackground(g);
             c.setOnClickListener(v -> {
                 if (k == -7 || k == -8) { prepareRequest(); return; }
+                if (k == -9) { speakMenu(); return; }
                 if (k == -4) { WaApp.clearNext(); waClient(); return; }
                 if (k == -6) { WaApp.telegramNext(); waClient(); return; }
                 if (k == -3) {   // a reminder linked to this ticket
@@ -1243,6 +1245,37 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
     }
 
     /** A note of the ticket: copy it, make it a reminder / task, send it by WhatsApp, or delete it. */
+    /** \uD83D\uDD0A Read the ticket aloud: all of it, the description, the last note, or notes I pick. */
+    private void speakMenu() {
+        readForm();
+        if (Speak.speaking()) { Speak.stop(); return; }
+        final List<TicketDb.Note> notes = t.id > 0 ? db.notes(t.id) : new java.util.ArrayList<>();
+        String[] opts = {"\uD83D\uDCCB " + T.t("\u05D4\u05E7\u05E8\u05D9\u05D0\u05D4 \u05DB\u05D5\u05DC\u05D4 (\u05E2\u05DD 3 \u05D4\u05E2\u05E8\u05D5\u05EA \u05D0\u05D7\u05E8\u05D5\u05E0\u05D5\u05EA)"), "\uD83D\uDCDD " + T.t("\u05D4\u05EA\u05D9\u05D0\u05D5\u05E8"),
+                "\uD83D\uDCAC " + T.t("\u05D4\u05D4\u05E2\u05E8\u05D4 / \u05D4\u05EA\u05D2\u05D5\u05D1\u05D4 \u05D4\u05D0\u05D7\u05E8\u05D5\u05E0\u05D4"), "\u2611\uFE0F " + T.t("\u05D1\u05D7\u05E8 \u05D4\u05E2\u05E8\u05D5\u05EA \u05DC\u05D4\u05E7\u05E8\u05D0\u05D4\u2026"), "\u23F9 " + T.t("\u05E2\u05E6\u05D5\u05E8")};
+        new AlertDialog.Builder(this).setTitle("\uD83D\uDD0A " + T.t("\u05D4\u05E7\u05E8\u05D0\u05D4 \u05D1\u05E7\u05D5\u05DC")).setItems(opts, (d, w) -> {
+            if (w == 0) Speak.say(this, Speak.ticket(t, notes, 3));
+            else if (w == 1) Speak.say(this, t.description.trim().isEmpty() ? T.t("\u05D0\u05D9\u05DF \u05EA\u05D9\u05D0\u05D5\u05E8") : t.description);
+            else if (w == 2) Speak.say(this, notes.isEmpty() ? T.t("\u05D0\u05D9\u05DF \u05D4\u05E2\u05E8\u05D5\u05EA") : notes.get(notes.size() - 1).text);
+            else if (w == 3) {
+                if (notes.isEmpty()) { toast(T.t("\u05D0\u05D9\u05DF \u05D4\u05E2\u05E8\u05D5\u05EA")); return; }
+                final String[] items = new String[notes.size()];
+                final boolean[] on = new boolean[notes.size()];
+                java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.ROOT);
+                for (int i = 0; i < notes.size(); i++) {
+                    String x = notes.get(i).text.replace('\n', ' ');
+                    items[i] = f.format(new java.util.Date(notes.get(i).time)) + "  " + (x.length() > 90 ? x.substring(0, 90) + "\u2026" : x);
+                }
+                new AlertDialog.Builder(this).setTitle("\u2611\uFE0F " + T.t("\u05D0\u05D9\u05DC\u05D5 \u05D4\u05E2\u05E8\u05D5\u05EA \u05DC\u05D4\u05E7\u05E8\u05D9\u05D0?"))
+                        .setMultiChoiceItems(items, on, (q, i, c) -> on[i] = c)
+                        .setPositiveButton("\uD83D\uDD0A " + T.t("\u05D4\u05E7\u05E8\u05D0"), (q, z) -> {
+                            StringBuilder sb = new StringBuilder();
+                            for (int i = 0; i < on.length; i++) if (on[i]) sb.append(notes.get(i).text.trim()).append(". ");
+                            Speak.say(this, sb.length() == 0 ? T.t("\u05DC\u05D0 \u05E0\u05D1\u05D7\u05E8\u05D5 \u05D4\u05E2\u05E8\u05D5\u05EA") : sb.toString());
+                        }).setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
+            } else Speak.stop();
+        }).show();
+    }
+
     private void noteActions(final TicketDb.Note n) {
         final String text = n.text.trim();
         final String phone = t.clientPhone == null ? "" : t.clientPhone.trim();

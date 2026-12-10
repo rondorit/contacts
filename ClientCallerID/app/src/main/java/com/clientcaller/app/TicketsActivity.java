@@ -106,6 +106,12 @@ public class TicketsActivity extends Activity {
         list.setAdapter(adapter);
         list.setOnItemClickListener((parent, view, pos, id) -> startActivity(
                 new Intent(this, TicketActivity.class).putExtra(TicketActivity.EXTRA_TICKET, shown.get(pos))));
+        list.setOnItemLongClickListener((parent, view, pos, id) -> {   // long press: read it aloud
+            TicketDb.Ticket tk = TicketDb.get(this).load(shown.get(pos));
+            if (tk != null) Speak.say(this, Speak.ticket(tk, TicketDb.get(this).notes(tk.id), 2));
+            android.widget.Toast.makeText(this, "\uD83D\uDD0A " + T.t("\u05DE\u05E7\u05E8\u05D9\u05D0\u2026 (\u05E2\u05E6\u05D9\u05E8\u05D4 \u2013 \u05D1\u05D4\u05EA\u05E8\u05D0\u05D4)"), android.widget.Toast.LENGTH_SHORT).show();
+            return true;
+        });
         root.addView(list, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         setContentView(root);

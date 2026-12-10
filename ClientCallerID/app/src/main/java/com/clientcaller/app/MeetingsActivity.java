@@ -84,6 +84,11 @@ public class MeetingsActivity extends Activity {
                 + (getIntent().hasExtra("pasteText") ? "setTimeout(function(){CAL.pasteText(" + JSONObject.quote(getIntent().getStringExtra("pasteText")) + ")},300);" : "")
                 + (getIntent().hasExtra("show") ? "setTimeout(function(){CAL.open(" + JSONObject.quote(getIntent().getStringExtra("show")) + ")},200);" : "")
                 + (getIntent().hasExtra("leave") ? "setTimeout(function(){CAL.leave(" + JSONObject.quote(getIntent().getStringExtra("leave")) + ")},300);" : "")
+                // \uD83D\uDD0A: reads the marked text, or the open meeting / the page
+                + "(function(){var b=document.createElement('div');b.textContent='\uD83D\uDD0A';b.title='\u05D4\u05E7\u05E8\u05D0';"
+                + "b.style.cssText='position:fixed;left:14px;bottom:18px;width:52px;height:52px;border-radius:26px;background:#1F6FEB;color:#fff;font-size:26px;display:flex;align-items:center;justify-content:center;z-index:9999;box-shadow:0 2px 8px rgba(0,0,0,.4)';"
+                + "b.onclick=function(){var s=String(window.getSelection()||'').trim();if(!s){var o=document.querySelectorAll('.sheet,.modal,dialog[open],.detail,.open');s=o.length?o[o.length-1].innerText:document.getElementById('m').innerText;}App.speak(s.slice(0,4000));};"
+                + "document.body.appendChild(b);})();"
                 + "</script></body></html>";
         web.loadDataWithBaseURL("file:///android_asset/", html, "text/html", "utf-8", null);
     }
@@ -283,6 +288,7 @@ public class MeetingsActivity extends Activity {
             return a.toString();
         }
 
+        @JavascriptInterface public void speak(String text) { Speak.say(MeetingsActivity.this, text); }
         @JavascriptInterface public void share(String text) { runOnUiThread(() -> WebLinks.share(MeetingsActivity.this, text)); }
         @JavascriptInterface public void openUrl(String url) { runOnUiThread(() -> WebLinks.open(MeetingsActivity.this, url)); }
         @JavascriptInterface public void openLink(String json) {

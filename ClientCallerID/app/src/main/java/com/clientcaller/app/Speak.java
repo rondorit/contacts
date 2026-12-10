@@ -17,7 +17,7 @@ import java.util.Locale;
 final class Speak {
     private Speak() { }
 
-    static final String ACTION = "com.clientcaller.app.SPEAK";
+    static final String ACTION = "com.clientcaller.app.SPEAK", STOP = "com.clientcaller.app.SPEAK_STOP";
     static final int OFF = 0, WORK = 1, ALWAYS = 2;
     static final String[] MODES = {"\uD83D\uDD07 \u05DC\u05D0 \u05DC\u05D4\u05E7\u05E8\u05D9\u05D0 \u05DC\u05D1\u05D3", "\uD83D\uDEE0\uFE0F \u05DC\u05D4\u05E7\u05E8\u05D9\u05D0 \u05DC\u05D1\u05D3 \u05E8\u05E7 \u05D1\u05DE\u05E6\u05D1 \u05E2\u05D1\u05D5\u05D3\u05D4", "\uD83D\uDD0A \u05DC\u05D4\u05E7\u05E8\u05D9\u05D0 \u05DC\u05D1\u05D3 \u05DB\u05DC \u05EA\u05D2\u05D5\u05D1\u05D4"};
 
@@ -37,6 +37,7 @@ final class Speak {
 
     static synchronized void say(Context c0, String text, Runnable done) {
         final Context c = c0.getApplicationContext();
+        app = c;
         String s = clean(text);
         if (s.isEmpty()) { if (done != null) done.run(); return; }
         after = done;
@@ -59,11 +60,37 @@ final class Speak {
         });
     }
 
+    private static Context app;
+
     private static void go(String s) {
         tts.speak(s, TextToSpeech.QUEUE_FLUSH, null, "r" + System.currentTimeMillis());
+        showStop(s);
+    }
+
+    /** While reading: a notification with \u23F9 to stop it from anywhere. */
+    private static void showStop(String s) {
+        if (app == null) return;
+        try {
+            android.app.NotificationManager nm = app.getSystemService(android.app.NotificationManager.class);
+            nm.createNotificationChannel(new android.app.NotificationChannel("speak", "\u05D4\u05E7\u05E8\u05D0\u05D4 \u05D1\u05E7\u05D5\u05DC", android.app.NotificationManager.IMPORTANCE_LOW));
+            android.app.Notification n = new android.app.Notification.Builder(app, "speak")
+                    .setSmallIcon(android.R.drawable.ic_lock_silent_mode_off)
+                    .setContentTitle("\uD83D\uDD0A \u05DE\u05E7\u05E8\u05D9\u05D0\u2026")
+                    .setContentText(s.length() > 80 ? s.substring(0, 80) + "\u2026" : s)
+                    .setOngoing(true)
+                    .addAction(0, "\u23F9 \u05E2\u05E6\u05D5\u05E8", PendingIntent.getBroadcast(app, 889999, new Intent(app, Receiver.class).setAction(STOP),
+                            PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT))
+                    .build();
+            nm.notify(889998, n);
+        } catch (Exception ignored) { }
+    }
+
+    private static void hideStop() {
+        try { if (app != null) app.getSystemService(android.app.NotificationManager.class).cancel(889998); } catch (Exception ignored) { }
     }
 
     private static synchronized void finish() {
+        hideStop();
         Runnable r = after;
         after = null;
         if (r != null) r.run();
@@ -133,6 +160,7 @@ final class Speak {
     public static class Receiver extends BroadcastReceiver {
         @Override
         public void onReceive(Context c, Intent i) {
+            if (STOP.equals(i.getAction())) { stop(); return; }
             if (!ACTION.equals(i.getAction())) return;
             final PendingResult pr = goAsync();
             final boolean[] once = {false};
@@ -141,6 +169,38 @@ final class Speak {
             String t = i.getStringExtra("text");
             say(c, t == null || t.isEmpty() ? (last(c).isEmpty() ? "\u05D0\u05D9\u05DF \u05EA\u05D2\u05D5\u05D1\u05D5\u05EA \u05D7\u05D3\u05E9\u05D5\u05EA \u05DE\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA" : last(c)) : t, end);
         }
+    }
+
+    // ------------------------------------------------------------------ what to read
+
+    private static final java.util.Map<String, String> STATUS = new java.util.HashMap<>();
+    static {
+        STATUS.put("Open", "\u05E4\u05EA\u05D5\u05D7\u05D4"); STATUS.put("In progress", "\u05D1\u05D8\u05D9\u05E4\u05D5\u05DC"); STATUS.put("Waiting for client", "\u05DE\u05DE\u05EA\u05D9\u05E0\u05D4 \u05DC\u05DC\u05E7\u05D5\u05D7");
+        STATUS.put("Waiting for outsourcing", "\u05DE\u05DE\u05EA\u05D9\u05E0\u05D4 \u05DC\u05DE\u05D9\u05E7\u05D5\u05E8 \u05D7\u05D5\u05E5"); STATUS.put("Closed", "\u05E1\u05D2\u05D5\u05E8\u05D4");
+    }
+
+    /** A ticket in words: number, title, client, status, description and the last notes. */
+    static String ticket(TicketDb.Ticket t, java.util.List<TicketDb.Note> notes, int lastNotes) {
+        StringBuilder b = new StringBuilder("\u05E7\u05E8\u05D9\u05D0\u05D4 " + t.id + ". " + t.title + ". ");
+        if (!t.clientName.isEmpty()) b.append("\u05DC\u05E7\u05D5\u05D7: ").append(t.clientName).append(". ");
+        b.append("\u05E1\u05D8\u05D8\u05D5\u05E1: ").append(STATUS.containsKey(t.status) ? STATUS.get(t.status) : t.status).append(". ");
+        if ("Urgent".equals(t.priority)) b.append("\u05D3\u05D7\u05D5\u05E4\u05D4. ");
+        if (!t.description.trim().isEmpty()) b.append("\u05EA\u05D9\u05D0\u05D5\u05E8: ").append(t.description.trim()).append(". ");
+        if (notes != null && lastNotes > 0 && !notes.isEmpty()) {
+            b.append("\u05D4\u05E2\u05E8\u05D5\u05EA \u05D0\u05D7\u05E8\u05D5\u05E0\u05D5\u05EA: ");
+            for (int i = Math.max(0, notes.size() - lastNotes); i < notes.size(); i++) b.append(notes.get(i).text.trim()).append(". ");
+        }
+        return b.toString();
+    }
+
+    /** A task in words. */
+    static String task(Tasks.Task k) {
+        StringBuilder b = new StringBuilder("\u05DE\u05E9\u05D9\u05DE\u05D4: " + k.title + ". ");
+        if (!k.client.isEmpty()) b.append("\u05E2\u05D1\u05D5\u05E8 ").append(k.client).append(". ");
+        if (k.dueAt > 0) b.append("\u05E2\u05D3 ").append(new java.text.SimpleDateFormat("d/M \u05D1\u05E9\u05E2\u05D4 HH:mm", Locale.ROOT).format(new java.util.Date(k.dueAt))).append(". ");
+        if (!k.assignee.isEmpty()) b.append("\u05D0\u05D7\u05E8\u05D0\u05D9: ").append(k.assignee).append(". ");
+        if (!k.notes.trim().isEmpty()) b.append("\u05D4\u05E2\u05E8\u05D5\u05EA: ").append(k.notes.trim()).append(". ");
+        return b.toString();
     }
 
     /** The choice: read automatically \u2013 never / only in work mode / always. */

@@ -137,6 +137,7 @@ public class AttendActivity extends Activity {
         box.addView(set);
         if (!Attend.ready()) totals.setText("\u05E0\u05D5\u05DB\u05D7\u05D5\u05EA \u05E2\u05D5\u05D1\u05D3\u05EA \u05D3\u05E8\u05DA \u05D4\u05E2\u05E0\u05DF \u2013 \u05D9\u05E9 \u05DC\u05D4\u05EA\u05D7\u05D1\u05E8: \u05E0\u05D9\u05D4\u05D5\u05DC \u2190 \u2601\uFE0F \u05E2\u05E0\u05DF");
         if (getIntent().getBooleanExtra("issues", false) && boss()) { onlyIssues = true; who = "all"; }
+        if (getIntent().getBooleanExtra("policies", false) && boss()) btn.postDelayed(this::policies, 350);
         if (getIntent().getBooleanExtra("punch", false)) btn.postDelayed(() -> Attend.toggle(this, () -> { state(); load(); }), 400);
     }
 
@@ -577,7 +578,8 @@ public class AttendActivity extends Activity {
                 "\u23F0 \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D9\u05E6\u05D9\u05D0\u05D4: " + hm(Attend.remOut(this)),
                 "\uD83D\uDCC5 \u05D9\u05DE\u05D9 \u05E2\u05D1\u05D5\u05D3\u05D4",
                 Attend.hasWork(this) ? "\uD83D\uDCCD \u05DE\u05E7\u05D5\u05DD \u05D4\u05E2\u05D1\u05D5\u05D3\u05D4: \u05DE\u05D5\u05D2\u05D3\u05E8 (" + Attend.p(this).getInt("w_r", 300) + " \u05DE') \u2013 \u05DC\u05E2\u05D3\u05DB\u05DF \u05DC\u05DE\u05D9\u05E7\u05D5\u05DD \u05D4\u05E0\u05D5\u05DB\u05D7\u05D9" : "\uD83D\uDCCD \u05E7\u05D1\u05E2 \u05D0\u05EA \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D4\u05E0\u05D5\u05DB\u05D7\u05D9 \u05DB\u05DE\u05E7\u05D5\u05DD \u05D4\u05E2\u05D1\u05D5\u05D3\u05D4",
-                Attend.hasWork(this) ? "\u274C \u05D4\u05E1\u05E8 \u05D0\u05EA \u05DE\u05E7\u05D5\u05DD \u05D4\u05E2\u05D1\u05D5\u05D3\u05D4" : ""};
+                Attend.hasWork(this) ? "\u274C \u05D4\u05E1\u05E8 \u05D0\u05EA \u05DE\u05E7\u05D5\u05DD \u05D4\u05E2\u05D1\u05D5\u05D3\u05D4" : "",
+                boss() ? "\uD83D\uDEE1\uFE0F \u05E8\u05DE\u05D5\u05EA \u05D0\u05DB\u05D9\u05E4\u05D4 \u05DC\u05E2\u05D5\u05D1\u05D3\u05D9\u05DD" : "", boss() ? "\uD83D\uDCCD \u05DE\u05E7\u05D5\u05DE\u05D5\u05EA \u05DE\u05D5\u05DB\u05E8\u05D9\u05DD \u05DC\u05DB\u05E0\u05D9\u05E1\u05D4" : ""};
         List<String> show = new ArrayList<>();
         for (String s : items) if (!s.isEmpty()) show.add(s);
         new AlertDialog.Builder(this).setTitle("\u2699\uFE0F \u05D4\u05D2\u05D3\u05E8\u05D5\u05EA \u05E0\u05D5\u05DB\u05D7\u05D5\u05EA").setItems(show.toArray(new String[0]), (d, w) -> {
@@ -598,7 +600,9 @@ public class AttendActivity extends Activity {
                     return;
                 }
                 Attend.hereAsWork(this, 300, null);
-            } else if (w == 5) { Attend.clearWork(this); Toast.makeText(this, "\u05DE\u05E7\u05D5\u05DD \u05D4\u05E2\u05D1\u05D5\u05D3\u05D4 \u05D4\u05D5\u05E1\u05E8", Toast.LENGTH_SHORT).show(); }
+            } else if (show.get(w).startsWith("\u274C")) { Attend.clearWork(this); Toast.makeText(this, "\u05DE\u05E7\u05D5\u05DD \u05D4\u05E2\u05D1\u05D5\u05D3\u05D4 \u05D4\u05D5\u05E1\u05E8", Toast.LENGTH_SHORT).show(); }
+            else if (show.get(w).startsWith("\uD83D\uDEE1\uFE0F")) policies();
+            else if (show.get(w).startsWith("\uD83D\uDCCD \u05DE\u05E7\u05D5\u05DE\u05D5\u05EA")) places();
         }).setNegativeButton("\u05E1\u05D2\u05D5\u05E8", null).show();
     }
 
