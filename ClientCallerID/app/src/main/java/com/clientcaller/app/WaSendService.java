@@ -34,15 +34,57 @@ public class WaSendService extends AccessibilityService {
     static void ask(final android.app.Activity a) {
         new android.app.AlertDialog.Builder(a).setTitle("\u2705 \u05E9\u05DC\u05D9\u05D7\u05D4 \u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9\u05EA \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4")
                 .setMessage("\u05DB\u05D3\u05D9 \u05E9\u05D4\u05D5\u05D3\u05E2\u05D4 \u05E9\u05D4\u05DB\u05EA\u05D1\u05EA \u05EA\u05D9\u05E9\u05DC\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05D2\u05DD \u05D1\u05DC\u05D9 \u05DC\u05DC\u05D7\u05D5\u05E5 \"\u05E9\u05DC\u05D7\":\n\n\u05D4\u05D2\u05D3\u05E8\u05D5\u05EA \u2190 \u05E0\u05D2\u05D9\u05E9\u05D5\u05EA \u2190 \u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D5\u05EA \u05DE\u05D5\u05EA\u05E7\u05E0\u05D5\u05EA \u2190 On IT \u2190 \u05D4\u05E4\u05E2\u05DC.\n\n"
-                        + "On IT \u05DC\u05D5\u05D7\u05E5 \u05E8\u05E7 \u05E2\u05DC \"\u05E9\u05DC\u05D7\" \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4, \u05E8\u05E7 \u05D1\u05E9\u05E0\u05D9\u05D5\u05EA \u05D0\u05D7\u05E8\u05D9 \u05E9\u05D4\u05D5\u05D0 \u05E2\u05E6\u05DE\u05D5 \u05E4\u05EA\u05D7 \u05D0\u05EA \u05D4\u05E6'\u05D0\u05D8 \u05E2\u05DD \u05D4\u05D4\u05D5\u05D3\u05E2\u05D4 \u2013 \u05D5\u05DC\u05D0 \u05E7\u05D5\u05E8\u05D0 \u05D0\u05D5 \u05E9\u05D5\u05DE\u05E8 \u05E9\u05D5\u05DD \u05D3\u05D1\u05E8 \u05D0\u05D7\u05E8 \u05D1\u05DE\u05E1\u05DA.")
+                        + "On IT \u05DC\u05D5\u05D7\u05E5 \u05E8\u05E7 \u05E2\u05DC \"\u05E9\u05DC\u05D7\" \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4, \u05E8\u05E7 \u05D1\u05E9\u05E0\u05D9\u05D5\u05EA \u05D0\u05D7\u05E8\u05D9 \u05E9\u05D4\u05D5\u05D0 \u05E2\u05E6\u05DE\u05D5 \u05E4\u05EA\u05D7 \u05D0\u05EA \u05D4\u05E6'\u05D0\u05D8 \u05E2\u05DD \u05D4\u05D4\u05D5\u05D3\u05E2\u05D4.\n\n"
+                        + "\u05D0\u05D5\u05EA\u05D5 \u05E9\u05D9\u05E8\u05D5\u05EA \u05D2\u05DD \u05D1\u05D5\u05D3\u05E7 \u05D0\u05EA \u05DE\u05D4 \u05E9\u05D0\u05EA\u05D4 \u05DE\u05E7\u05DC\u05D9\u05D3 \u05D0\u05D5 \u05DE\u05DB\u05EA\u05D9\u05D1 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u2013 \u05E8\u05E7 \u05DB\u05D3\u05D9 \u05DC\u05D4\u05E6\u05D9\u05E2 \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D0\u05D5 \u05E4\u05D2\u05D9\u05E9\u05D4 (\"\u05D0\u05EA\u05E7\u05E9\u05E8 \u05D0\u05DC\u05D9\u05DA \u05D1\u05E2\u05D5\u05D3 \u05E9\u05E2\u05EA\u05D9\u05D9\u05DD\", \"\u05E0\u05E7\u05D1\u05E2 \u05DE\u05D7\u05E8 \u05D1-11\"). \u05D4\u05D1\u05D3\u05D9\u05E7\u05D4 \u05E0\u05E2\u05E9\u05D9\u05EA \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF, \u05D5\u05E9\u05D5\u05DD \u05D8\u05E7\u05E1\u05D8 \u05DC\u05D0 \u05E0\u05E9\u05DE\u05E8. \u05D0\u05E4\u05E9\u05E8 \u05DC\u05DB\u05D1\u05D5\u05EA \u05D0\u05EA \u05D6\u05D4 \u05D1\u05DE\u05E1\u05DA \u05DE\u05E6\u05D1 \u05D4\u05D1\u05D5\u05D8\u05D9\u05DD.")
                 .setPositiveButton("\u05E4\u05EA\u05D7 \u05D4\u05D2\u05D3\u05E8\u05D5\u05EA", (d, w) -> {
                     try { a.startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)); } catch (Exception ignored) { }
                 })
                 .setNegativeButton("\u05DC\u05D0 \u05E2\u05DB\u05E9\u05D9\u05D5", null).show();
     }
 
+    // ---- watching what is typed in WhatsApp: reminders / meetings while typing or dictating
+    private final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+    private String draft = "", draftWho = "";
+    private boolean draftOffered;
+    private final Runnable pause = () -> {
+        if (draft.length() > 0 && !draftOffered && ChatCommit.typed(this, draft, draftWho, false)) draftOffered = true;
+    };
+
+    private void typing(AccessibilityEvent e) {
+        if (armedText != null && System.currentTimeMillis() < armedUntil) return;   // On IT's own message
+        AccessibilityNodeInfo src = e.getSource();
+        if (src != null && (src.isPassword() || (src.getViewIdResourceName() != null && !src.getViewIdResourceName().endsWith(":id/entry")))) return;
+        String now = e.getText() == null || e.getText().isEmpty() || e.getText().get(0) == null ? "" : e.getText().get(0).toString().trim();
+        if (src != null && src.getText() != null) now = src.getText().toString().trim();
+        h.removeCallbacks(pause);
+        if (now.isEmpty()) {
+            // the box emptied: the draft was sent (or erased) \u2013 a last, full check when nothing came up yet
+            if (draft.length() > 8 && !draftOffered) ChatCommit.typed(this, draft, draftWho, true);
+            draft = ""; draftOffered = false;
+            return;
+        }
+        if (draft.isEmpty() || !now.startsWith(draft.substring(0, Math.min(6, draft.length())))) draftOffered = false;   // a new message
+        draft = now;
+        draftWho = chatName(e.getPackageName().toString());
+        h.postDelayed(pause, 1400);
+    }
+
+    private String chatName(String p) {
+        try {
+            AccessibilityNodeInfo root = getRootInActiveWindow();
+            if (root == null) return draftWho;
+            AccessibilityNodeInfo n = first(root.findAccessibilityNodeInfosByViewId(p + ":id/conversation_contact_name"));
+            return n == null || n.getText() == null ? draftWho : n.getText().toString();
+        } catch (Exception x) { return draftWho; }
+    }
+
     @Override
     public void onAccessibilityEvent(AccessibilityEvent e) {
+        if (e.getEventType() == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) {
+            CharSequence pk = e.getPackageName();
+            if (pk != null && pk.toString().startsWith("com.whatsapp")) try { typing(e); } catch (Exception ignored) { }
+            return;
+        }
         if (armedText == null || System.currentTimeMillis() > armedUntil) { armedText = null; return; }
         CharSequence pkg = e.getPackageName();
         if (pkg == null || !pkg.toString().startsWith("com.whatsapp")) return;

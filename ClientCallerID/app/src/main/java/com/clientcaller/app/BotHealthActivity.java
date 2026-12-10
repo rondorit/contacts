@@ -155,6 +155,12 @@ public class BotHealthActivity extends Activity {
         boolean cm = ChatCommit.on(this);
         row(cm ? "\u2705" : "\u26D4", "\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA \u05D5\u05E4\u05D2\u05D9\u05E9\u05D5\u05EA \u05DE\u05D4\u05E6'\u05D0\u05D8", cm ? "\u05E4\u05D5\u05E2\u05DC" : "\u05DB\u05D1\u05D5\u05D9", cm ? "\u05DB\u05D1\u05D4" : "\u05D4\u05E4\u05E2\u05DC",
                 v -> { sp.edit().putBoolean("commit_on", !ChatCommit.on(this)).apply(); check(); });
+        boolean ty = ChatCommit.typingOn(this) && cm;
+        row(ty && auto ? "\u2705" : "\u26D4", "\u05D6\u05D9\u05D4\u05D5\u05D9 \u05EA\u05D5\u05DA \u05DB\u05D3\u05D9 \u05D4\u05E7\u05DC\u05D3\u05D4 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4",
+                !auto ? "\u05D3\u05D5\u05E8\u05E9 \u05D0\u05EA \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA \"\u05E9\u05DC\u05D9\u05D7\u05D4 \u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9\u05EA\" (\u05E0\u05D2\u05D9\u05E9\u05D5\u05EA)" : !cm ? "\u05DB\u05D1\u05D5\u05D9 \u2013 \u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA \u05DE\u05D4\u05E6'\u05D0\u05D8 \u05DB\u05D1\u05D5\u05D9\u05D5\u05EA" : ty ? "\u05DE\u05E6\u05D9\u05E2 \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA / \u05E4\u05D2\u05D9\u05E9\u05D4 \u05DB\u05E9\u05D0\u05EA\u05D4 \u05DB\u05D5\u05EA\u05D1 \u05D0\u05D5 \u05DE\u05DB\u05EA\u05D9\u05D1 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4" : "\u05DB\u05D1\u05D5\u05D9",
+                !auto ? "\u05D4\u05E4\u05E2\u05DC" : ChatCommit.typingOn(this) ? "\u05DB\u05D1\u05D4" : "\u05D4\u05E4\u05E2\u05DC",
+                v -> { if (!WaSendService.enabled(this)) { sp.edit().putBoolean("commit_typing", true).putBoolean("commit_on", true).apply(); WaSendService.ask(this); }
+                       else { sp.edit().putBoolean("commit_typing", !ChatCommit.typingOn(this)).apply(); if (ChatCommit.typingOn(this)) sp.edit().putBoolean("commit_on", true).apply(); check(); } });
         row("\uD83D\uDD0A", "\u05D4\u05E7\u05E8\u05D0\u05EA \u05EA\u05D2\u05D5\u05D1\u05D5\u05EA", Speak.MODES[Speak.mode(this)] + " \u00B7 " + Speak.voiceName(this), "\u05E9\u05E0\u05D4", v -> Speak.choose(this));
     }
 

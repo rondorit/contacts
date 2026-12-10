@@ -212,6 +212,23 @@ final class ChatCommit {
         if (Sync.on() && Cloud.user() != null) ask(c, text, who, phone, target, mine, false);
     }
 
+    /** Typed in WhatsApp (seen by the accessibility service). While typing: instant local check only;
+     *  once sent: the full check (AI too) unless an offer already came up for this draft. Returns true when offered. */
+    static boolean typed(Context c0, String text, String who, boolean sent) {
+        final Context c = c0.getApplicationContext();
+        if (!on(c) || !typingOn(c) || !looks(text)) return false;
+        if (sent) { check(c, text, who, "", "", true); return true; }
+        String h = Integer.toHexString(text.trim().hashCode());
+        if (p(c).getString("seen", "").contains(h)) return true;
+        JSONObject o = local(text, who, "", "");
+        if (o == null) return false;
+        markSeen(c, text);
+        offer(c, o, text, who, "", "");
+        return true;
+    }
+
+    static boolean typingOn(Context c) { return CallLogger.prefs(c).getBoolean("commit_typing", true); }
+
     /** Sends the message to the AI; the answer becomes an offer (notification), or \u2013 when forced \u2013 a dialog answer. */
     static void ask(final Context c, final String text, final String who, final String phone, final String target, final boolean mine, final boolean always) {
         try {
