@@ -23,7 +23,8 @@ import java.util.ArrayList;
  * like a watch / Android Auto reply; otherwise WhatsApp opens with the text ready).
  */
 public class VoiceReplyActivity extends Activity {
-    private static final int ASK_REPLY = 1, DICTATE = 2, ASK_SEND = 3, ASK_COMMIT = 4;
+    private static final int ASK_REPLY = 1, DICTATE = 2, ASK_SEND = 3, ASK_COMMIT = 4, ASK_INVITE = 5;
+    private String meetingId;   // a meeting made here \u2013 its invitation can go to the client
     private org.json.JSONObject commit;   // a reminder / meeting found in my answer (on the phone, instantly)
     private LinearLayout commitBox;
     private TextView commitT;
@@ -212,6 +213,9 @@ public class VoiceReplyActivity extends Activity {
             if (has(s, "\u05E4\u05D2\u05D9\u05E9\u05D4", "\u05DB\u05DF", "\u05E6\u05D5\u05E8", "\u05EA\u05E7\u05D1\u05E2", "\u05E7\u05D1\u05E2")) { makeCommit(commit != null && "meeting".equals(commit.optString("type")) ? "meetcal" : "remind"); return; }
             if (has(s, "\u05DC\u05D0", "\u05D1\u05D8\u05DC", "\u05E2\u05D6\u05D5\u05D1")) { commit = null; finish(); return; }
             state.setText("\u23F8 \u05D1\u05D7\u05E8 \u05D1\u05DB\u05E4\u05EA\u05D5\u05E8\u05D9\u05DD");
+        } else if (req == ASK_INVITE) {
+            if (has(s, "\u05E9\u05DC\u05D7", "\u05DB\u05DF", "\u05EA\u05E9\u05DC\u05D7", "\u05D0\u05E9\u05E8")) { sendInvite(); return; }
+            say("\u05D1\u05E1\u05D3\u05E8, \u05D1\u05DC\u05D9 \u05D6\u05D9\u05DE\u05D5\u05DF.", this::finish);
         } else if (req == ASK_SEND) {
             if (has(s, "\u05E9\u05DC\u05D7", "\u05EA\u05E9\u05DC\u05D7", "\u05D0\u05E9\u05E8", "\u05DE\u05D0\u05E9\u05E8", "\u05DB\u05DF", "\u05E1\u05D1\u05D1\u05D4", "\u05D9\u05D0\u05DC\u05DC\u05D4")) { send(); return; }
             if (has(s, "\u05EA\u05E7\u05DF", "\u05E9\u05E0\u05D4", "\u05DE\u05D7\u05D3\u05E9", "\u05E2\u05D5\u05D3 \u05E4\u05E2\u05DD", "\u05DC\u05D0 \u05E0\u05DB\u05D5\u05DF")) { dictate(); return; }
@@ -232,6 +236,26 @@ public class VoiceReplyActivity extends Activity {
     }
 
     // ------------------------------------------------------------------ sending
+
+    /** Sends a text to this chat: straight from the WhatsApp notification, else WhatsApp opens with it. True when sent directly. */
+    private boolean deliver(String text) {
+        boolean direct = false;
+        String k = phone.isEmpty() ? "" : ClientStore.key(phone);
+        if (waReply != null && System.currentTimeMillis() - waReplyAt < 6 * 3600_000L && (k.isEmpty() || waReplyKey.isEmpty() || k.equals(waReplyKey))) {
+            try {
+                Intent fill = new Intent();
+                Bundle res = new Bundle();
+                for (RemoteInput ri : waReply.getRemoteInputs()) res.putCharSequence(ri.getResultKey(), text);
+                RemoteInput.addResultsToIntent(waReply.getRemoteInputs(), fill, res);
+                waReply.actionIntent.send(this, 0, fill);
+                direct = true;
+            } catch (Exception ignored) { }
+        }
+        if (!direct && !phone.isEmpty()) {
+            try { startActivity(WaApp.view(Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(phone) + "?text=" + Uri.encode(text)))); } catch (Exception ignored) { }
+        }
+        return direct;
+    }
 
     private void send() {
         String text = answer;
@@ -269,6 +293,18 @@ public class VoiceReplyActivity extends Activity {
         else { Speak.say(this, "\u05E4\u05EA\u05D7\u05EA\u05D9 \u05D0\u05EA \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05E2\u05DD \u05D4\u05D4\u05D5\u05D3\u05E2\u05D4. \u05DC\u05D7\u05E5 \u05E9\u05DC\u05D7."); finish(); }
     }
 
+    private void sendInvite() {
+        org.json.JSONObject m = meetingId == null ? null : ChatCommit.meeting(this, meetingId);
+        if (m == null) { finish(); return; }
+        String text = ChatCommit.invite(this, m);
+        boolean direct = deliver(text);
+        ChatCommit.invited(this, meetingId, who, phone);
+        ChatCommit.markSeen(this, text);
+        if (target.startsWith("t:") || target.startsWith("k:")) Ask.log(this, target, "\uD83D\uDCE8 \u05E0\u05E9\u05DC\u05D7 \u05D6\u05D9\u05DE\u05D5\u05DF \u05DC\u05E4\u05D2\u05D9\u05E9\u05D4 \u05DC" + who + " (\u05E2\u05DD \u05DE\u05D9\u05E7\u05D5\u05DD, Waze \u05D5\u05D4\u05D5\u05E1\u05E4\u05D4 \u05DC\u05D9\u05D5\u05DE\u05DF)");
+        if (direct) say("\u05D4\u05D6\u05D9\u05DE\u05D5\u05DF \u05E0\u05E9\u05DC\u05D7.", this::finish);
+        else { Speak.say(this, "\u05E4\u05EA\u05D7\u05EA\u05D9 \u05D0\u05EA \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05E2\u05DD \u05D4\u05D6\u05D9\u05DE\u05D5\u05DF. \u05DC\u05D7\u05E5 \u05E9\u05DC\u05D7."); finish(); }
+    }
+
     private void showCommit() {
         if (commit == null) { commitBox.setVisibility(android.view.View.GONE); return; }
         boolean meet = "meeting".equals(commit.optString("type"));
@@ -283,6 +319,15 @@ public class VoiceReplyActivity extends Activity {
         commitBox.setVisibility(android.view.View.GONE);
         String msg = made == null ? "\u05DC\u05D0 \u05E0\u05D5\u05E6\u05E8" : "remind".equals(as) ? "\u05D4\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05E0\u05D5\u05E6\u05E8\u05D4" : "meetcal".equals(as) ? "\u05D4\u05E4\u05D2\u05D9\u05E9\u05D4 \u05E0\u05E7\u05D1\u05E2\u05D4 \u05D5\u05E0\u05DB\u05E0\u05E1\u05D4 \u05DC\u05D9\u05D5\u05DE\u05DF" : "\u05D4\u05E4\u05D2\u05D9\u05E9\u05D4 \u05E0\u05E7\u05D1\u05E2\u05D4";
         state.setText((made == null ? "\u26A0\uFE0F " : "\u2705 ") + msg);
+        if (made != null && made.startsWith("m") && !phone.isEmpty()) {   // and the invitation to the client
+            meetingId = made;
+            org.json.JSONObject m = ChatCommit.meeting(this, made);
+            boolean hasPlace = m != null && !(m.optString("address") + m.optString("place")).trim().isEmpty();
+            msgT.setText("\uD83D\uDCE8 " + ChatCommit.invite(this, m == null ? new org.json.JSONObject() : m));
+            say(msg + ". \u05DC\u05E9\u05DC\u05D5\u05D7 \u05DC" + who + " \u05D6\u05D9\u05DE\u05D5\u05DF \u05DC\u05E4\u05D2\u05D9\u05E9\u05D4" + (hasPlace ? " \u05E2\u05DD \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D5\u05E7\u05D9\u05E9\u05D5\u05E8 \u05DC\u05D5\u05D5\u05D9\u05D9\u05D6" : "") + "? \u05D0\u05DE\u05D5\u05E8 \u05E9\u05DC\u05D7 \u05D0\u05D5 \u05DC\u05D0.",
+                    () -> listen(ASK_INVITE, "\u05D0\u05DE\u05D5\u05E8 \"\u05E9\u05DC\u05D7\" \u05D0\u05D5 \"\u05DC\u05D0\""));
+            return;
+        }
         say(msg, this::finish);
     }
 

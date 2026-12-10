@@ -47,6 +47,22 @@ final class ChatCommit {
             "(?:^|\\s)\u05D1(?!(?:\u05E9\u05E2\u05D4|\u05E2\u05D5\u05D3|\u05D9\u05D5\u05DD|\u05D9\u05DE\u05D9\u05DD|\u05D3\u05E7\u05D5\u05EA|\u05E9\u05D1\u05D5\u05E2|\u05D7\u05D5\u05D3\u05E9|\u05E2\u05E8\u05DA)(?!\\p{L}))([\\p{IsHebrew}\"'\u05F3\u05F4\\-]{3,}(?:\\s[\\p{IsHebrew}]{2,})?\\s\\d{1,4}[\u05D0-\u05EA]?)(?![\\d:])");
     private static final java.util.regex.Pattern PLACE = java.util.regex.Pattern.compile("\u05D1(\u05DE\u05E9\u05E8\u05D3|\u05DE\u05D7\u05E1\u05DF|\u05DE\u05E4\u05E2\u05DC|\u05D0\u05EA\u05E8|\u05DE\u05D6\u05DB\u05D9\u05E8\u05D5\u05EA|\u05D7\u05D3\u05E8 \u05D4\u05E9\u05E8\u05EA\u05D9\u05DD|\u05D1\u05D9\u05EA \u05E9\u05DC[\u05D9\u05D5\u05D4]|\u05E7\u05D9\u05D1\u05D5\u05E5)");
 
+    /** A named place: "\u05D1\u05E7\u05D9\u05D1\u05D5\u05E5 \u05DC\u05D4\u05D1\u05D5\u05EA \u05D7\u05D1\u05D9\u05D1\u05D4, \u05EA\u05D7\u05E0\u05EA \u05D3\u05D5\u05E8 \u05D0\u05DC\u05D5\u05DF", "\u05D1\u05DE\u05DC\u05D5\u05DF \u05D3\u05DF \u05DB\u05E8\u05DE\u05DC", "\u05D1\u05E6\u05D5\u05DE\u05EA \u05DB\u05E4\u05E8 \u05D9\u05D5\u05E0\u05D4" (all the parts, joined). */
+    private static final String KW = "(?:\u05E7\u05D9\u05D1\u05D5\u05E5|\u05DE\u05D5\u05E9\u05D1|\u05DB\u05E4\u05E8|\u05D9\u05D9\u05E9\u05D5\u05D1|\u05EA\u05D7\u05E0\u05EA|\u05EA\u05D7\u05E0\u05D4|\u05E7\u05E0\u05D9\u05D5\u05DF|\u05DE\u05E8\u05DB\u05D6|\u05D1\u05D9\u05EA|\u05DE\u05E9\u05E8\u05D3\u05D9|\u05DE\u05E4\u05E2\u05DC|\u05D0\u05D6\u05D5\u05E8|\u05D4\u05E2\u05D9\u05E8|\u05DE\u05DC\u05D5\u05DF|\u05DE\u05E1\u05E2\u05D3\u05EA|\u05DE\u05E1\u05E2\u05D3\u05D4|\u05E1\u05E0\u05D9\u05E3|\u05D7\u05E0\u05D9\u05D5\u05DF|\u05E4\u05D0\u05E8\u05E7|\u05D0\u05D5\u05E0\u05D9\u05D1\u05E8\u05E1\u05D9\u05D8\u05EA|\u05DE\u05DB\u05DC\u05DC\u05EA|\u05E9\u05DB\u05D5\u05E0\u05EA|\u05E0\u05DE\u05DC|\u05E6\u05D5\u05DE\u05EA|\u05E9\u05D3\u05E8\u05D5\u05EA|\u05DE\u05D2\u05D3\u05DC|\u05DE\u05D2\u05D3\u05DC\u05D9|\u05D1\u05E0\u05D9\u05D9\u05DF|\u05E7\u05E8\u05D9\u05D9\u05EA|\u05E7\u05E8\u05D9\u05EA|\u05DE\u05EA\u05D7\u05DD|\u05D1\u05D9\u05EA \u05E1\u05E4\u05E8|\u05EA\u05D9\u05DB\u05D5\u05DF|\u05DE\u05D5\u05E2\u05E6\u05D4|\u05DE\u05D5\u05E2\u05E6\u05EA)";
+    private static final java.util.regex.Pattern PLACE2 = java.util.regex.Pattern.compile("(?:^|[\\s,])(?:\u05D1|\u05D0\u05E6\u05DC\\s|\u05DC\u05D9\u05D3\\s|\u05DE\u05D5\u05DC\\s)?(" + KW
+            + "\\s+[^,.\\n!?]+?)(?=\\s+(?:\u05DE\u05D7\u05E8|\u05D4\u05D9\u05D5\u05DD|\u05DE\u05D7\u05E8\u05EA\u05D9\u05D9\u05DD|\u05D1\u05E9\u05E2\u05D4|\u05D1\u05D9\u05D5\u05DD|\u05D1\u05E2\u05D5\u05D3|\u05D1\u05D1\u05D5\u05E7\u05E8|\u05D1\u05E2\u05E8\u05D1|\u05D1\u05E6\u05D4\u05E8\u05D9\u05D9\u05DD|\u05D0\u05D7\u05E8\u05D9|\u05DC\u05E4\u05E0\u05D9|\u05D1-?\\s?\\d)|\\s*[,.\\n!?]|\\s*$)");
+
+    static String namedPlace(String t) {
+        java.util.regex.Matcher m = PLACE2.matcher(t);
+        StringBuilder b = new StringBuilder();
+        while (m.find()) {
+            String x = m.group(1).trim();
+            if (x.matches(".*\\d{1,2}:\\d{2}.*") || b.indexOf(x) >= 0) continue;
+            b.append(b.length() > 0 ? ", " : "").append(x);
+        }
+        return b.toString();
+    }
+
     /**
      * Instant, on the phone: the time ("\u05D1\u05E2\u05D5\u05D3 \u05E9\u05E2\u05EA\u05D9\u05D9\u05DD", "\u05DE\u05D7\u05E8 \u05D1-11 \u05D1\u05D1\u05D5\u05E7\u05E8"), the kind (call / meeting / other), the address.
      * Null when no time is found (then the AI may try).
@@ -61,6 +77,7 @@ final class ChatCommit {
             java.util.regex.Matcher m = ADDR.matcher(text);
             if (m.find()) addr = m.group(1).trim();
             else { m = ADDR2.matcher(text); if (m.find()) addr = m.group(1).trim(); }
+            if (addr.isEmpty()) addr = namedPlace(text);   // "\u05E7\u05D9\u05D1\u05D5\u05E5 \u05DC\u05D4\u05D1\u05D5\u05EA \u05D7\u05D1\u05D9\u05D1\u05D4, \u05EA\u05D7\u05E0\u05EA \u05D3\u05D5\u05E8 \u05D0\u05DC\u05D5\u05DF" \u2013 the place is the address
             m = PLACE.matcher(text);
             if (addr.isEmpty() && m.find()) place = m.group(1);
             String w = who == null || who.matches(".*\\d.*") ? "" : who.trim();
@@ -80,6 +97,44 @@ final class ChatCommit {
         long w = when(o);
         String where = o.optString("address").isEmpty() ? o.optString("place") : o.optString("address");
         return o.optString("title") + ", " + new SimpleDateFormat("\u05D1\u05D9\u05D5\u05DD EEEE d/M \u05D1\u05E9\u05E2\u05D4 HH:mm", new Locale("he")).format(new Date(w)) + (where.isEmpty() ? "" : ", \u05D1" + where);
+    }
+
+    // ------------------------------------------------------------------ the invitation to the client: calendar + Waze
+
+    static String waze(String where) {
+        return "https://waze.com/ul?q=" + android.net.Uri.encode(where) + "&navigate=yes";
+    }
+
+    /** A meeting invitation for WhatsApp: when, where, a Waze link and "add to calendar" (Google Calendar, any phone). */
+    static String invite(Context c, JSONObject m) {
+        long s = m.optLong("start"), e = m.optLong("end") > s ? m.optLong("end") : s + 3600_000L;
+        String where = m.optString("address").isEmpty() ? m.optString("place") : m.optString("address");
+        SimpleDateFormat g = new SimpleDateFormat("yyyyMMdd'T'HHmmss", Locale.ROOT);
+        String me = Sync.myName();
+        String title = "\u05E4\u05D2\u05D9\u05E9\u05D4" + (me == null || me.isEmpty() ? "" : " \u05E2\u05DD " + me);
+        String cal = "https://calendar.google.com/calendar/render?action=TEMPLATE&text=" + android.net.Uri.encode(title)
+                + "&dates=" + g.format(new Date(s)) + "/" + g.format(new Date(e)) + "&ctz=Asia/Jerusalem"
+                + (where.isEmpty() ? "" : "&location=" + android.net.Uri.encode(where));
+        return "\uD83D\uDCC5 \u05D6\u05D9\u05DE\u05D5\u05DF \u05DC\u05E4\u05D2\u05D9\u05E9\u05D4\n" + title + "\n\uD83D\uDDD3\uFE0F " + new SimpleDateFormat("EEEE d/M \u00B7 HH:mm", new Locale("he")).format(new Date(s))
+                + (where.isEmpty() ? "" : "\n\uD83D\uDCCD " + where + "\n\uD83D\uDE97 \u05E0\u05D9\u05D5\u05D5\u05D8 \u05D1-Waze: " + waze(where))
+                + "\n\u2795 \u05DC\u05D4\u05D5\u05E1\u05E4\u05D4 \u05DC\u05D9\u05D5\u05DE\u05DF: " + cal + "\n\n\u05D0\u05E4\u05E9\u05E8 \u05DC\u05D0\u05E9\u05E8 \u05D1\u05EA\u05E9\u05D5\u05D1\u05D4 \uD83D\uDC4D";
+    }
+
+    /** The meeting as saved (by id). */
+    static JSONObject meeting(Context c, String id) {
+        try { return MeetingsActivity.Store.map(c).optJSONObject(id); } catch (Exception e) { return null; }
+    }
+
+    /** Marks on the meeting that the invitation went to the client \u2013 his "\u05DE\u05D0\u05E9\u05E8" / \uD83D\uDC4D answers it. */
+    static void invited(Context c, String id, String name, String phone) {
+        try {
+            JSONObject m = meeting(c, id);
+            if (m == null) return;
+            org.json.JSONArray inv = m.optJSONArray("inv") == null ? new org.json.JSONArray() : m.optJSONArray("inv");
+            inv.put(new JSONObject().put("name", name).put("phone", phone).put("st", "sent").put("at", System.currentTimeMillis()));
+            m.put("inv", inv).put("updated", System.currentTimeMillis());
+            MeetingsActivity.Store.save(c, m.toString());
+        } catch (Exception ignored) { }
     }
 
     /** Already handled on the screen: no notification for this text. */
@@ -260,8 +315,29 @@ final class ChatCommit {
                 p(c).edit().remove(id).apply();
                 android.widget.Toast.makeText(c, made == null ? "\u05DC\u05D0 \u05E0\u05D5\u05E6\u05E8" : made.startsWith("m") ? ("meetcal".equals(i.getStringExtra("as")) ? "\uD83D\uDCC5 \u05D4\u05E4\u05D2\u05D9\u05E9\u05D4 \u05E0\u05E7\u05D1\u05E2\u05D4 \u05D5\u05E0\u05DB\u05E0\u05E1\u05D4 \u05DC\u05D9\u05D5\u05DE\u05DF" : "\uD83D\uDCC5 \u05D4\u05E4\u05D2\u05D9\u05E9\u05D4 \u05E0\u05E7\u05D1\u05E2\u05D4") : "\u23F0 \u05D4\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05E0\u05D5\u05E6\u05E8\u05D4",
                         android.widget.Toast.LENGTH_LONG).show();
+                if (made != null && made.startsWith("m")) offerInvite(c, made);
             } catch (Exception ignored) { }
         }
+    }
+
+    /** After a meeting from a chat: "\uD83D\uDCE8 \u05E9\u05DC\u05D7 \u05D6\u05D9\u05DE\u05D5\u05DF" \u2013 WhatsApp opens on the client's chat with the invitation. */
+    static void offerInvite(Context c, String meetingId) {
+        try {
+            JSONObject m = meeting(c, meetingId);
+            if (m == null || m.optString("phone").isEmpty()) return;
+            String text = invite(c, m);
+            invited(c, meetingId, m.optString("client"), m.optString("phone"));
+            int nid = 870000 + Math.abs(meetingId.hashCode() % 90000);
+            PendingIntent wa = PendingIntent.getActivity(c, nid, WaApp.view(android.net.Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(m.optString("phone"))
+                    + "?text=" + android.net.Uri.encode(text))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            NotificationManager nm = c.getSystemService(NotificationManager.class);
+            nm.notify(nid, new Notification.Builder(c, CH).setSmallIcon(android.R.drawable.ic_menu_send)
+                    .setContentTitle("\uD83D\uDCE8 \u05DC\u05E9\u05DC\u05D5\u05D7 \u05DC" + m.optString("client") + " \u05D6\u05D9\u05DE\u05D5\u05DF \u05DC\u05E4\u05D2\u05D9\u05E9\u05D4?")
+                    .setContentText("\u05E2\u05DD \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD, \u05E0\u05D9\u05D5\u05D5\u05D8 \u05D1-Waze \u05D5\u05D4\u05D5\u05E1\u05E4\u05D4 \u05DC\u05D9\u05D5\u05DE\u05DF")
+                    .setStyle(new Notification.BigTextStyle().bigText(text))
+                    .setContentIntent(wa).setAutoCancel(true)
+                    .addAction(0, "\uD83D\uDCE8 \u05E9\u05DC\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4", wa).build());
+        } catch (Exception ignored) { }
     }
 
     // ------------------------------------------------------------------ WhatsApp notifications: the last messages of a private chat
