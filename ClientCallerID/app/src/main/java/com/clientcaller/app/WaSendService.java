@@ -117,4 +117,17 @@ public class WaSendService extends AccessibilityService {
 
     @Override
     public void onInterrupt() { }
+
+    @Override
+    protected void onServiceConnected() {
+        super.onServiceConnected();
+        CallLogger.prefs(this).edit().putBoolean("acc_up", true).putLong("acc_up_at", System.currentTimeMillis()).apply();
+    }
+
+    @Override
+    public boolean onUnbind(Intent i) {
+        CallLogger.prefs(this).edit().putBoolean("acc_up", false).apply();
+        Watchdog.soon(this);
+        return super.onUnbind(i);
+    }
 }

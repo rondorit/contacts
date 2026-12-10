@@ -22,6 +22,7 @@ public class App extends Application {
         new Thread(() -> OutlookMail.sync(this, false)).start();
         new Thread(() -> Reminders.rescheduleAll(this)).start();
         TeamNames.refresh(this);   // names the team gave to unknown numbers
+        Watchdog.schedule(this);   // the routine check of the bots / automations
         CalendarInvites.schedule(this);   // invitations that reach me (Gmail / Outlook) -> meetings with notes
         new Thread(() -> CalendarInvites.scan(this)).start();   // place reminders: geofences are dropped by app updates, re-register them
     }

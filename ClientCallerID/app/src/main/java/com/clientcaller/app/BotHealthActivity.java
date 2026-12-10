@@ -30,8 +30,8 @@ public class BotHealthActivity extends Activity {
         root.setPadding(Ui.dp(this, 16), Ui.dp(this, 16), Ui.dp(this, 16), Ui.dp(this, 16));
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        top.addView(Ui.text(this, "\uD83E\uDE7A \u05DE\u05E6\u05D1 \u05D4\u05D1\u05D5\u05D8\u05D9\u05DD", 22, Theme.TEXT_PRIMARY, true), new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView again = chip("\uD83D\uDD04 \u05D1\u05D3\u05D5\u05E7 \u05E9\u05D5\u05D1", v -> check());
+        top.addView(Ui.text(this, "\uD83C\uDF9B\uFE0F \u05DC\u05D5\u05D7 \u05D1\u05E7\u05E8\u05D4 \u2013 \u05D1\u05D5\u05D8\u05D9\u05DD", 22, Theme.TEXT_PRIMARY, true), new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView again = chip("\uD83D\uDD04 \u05D1\u05D3\u05D5\u05E7 \u05E2\u05DB\u05E9\u05D9\u05D5", v -> runNow());
         top.addView(again);
         root.addView(top);
         ScrollView sv = new ScrollView(this);
@@ -92,9 +92,118 @@ public class BotHealthActivity extends Activity {
         try { getPackageManager().getPackageInfo(pkg, 0); return true; } catch (Exception e) { return false; }
     }
 
+    /** A full check now (self-test + Meta), then the screen again. */
+    private void runNow() {
+        android.widget.Toast.makeText(this, "\uD83D\uDD04 \u05D1\u05D5\u05D3\u05E7 \u05D4\u05DB\u05D5\u05DC\u2026 (\u05DB-10 \u05E9\u05E0\u05D9\u05D5\u05EA)", android.widget.Toast.LENGTH_SHORT).show();
+        Watchdog.cloudCheck(this, true);
+        Watchdog.run(this, () -> { if (!isFinishing()) check(); });
+    }
+
+    private static int color(int level) {
+        return level == 0 ? Theme.MINT : level == 1 ? Theme.WARNING : level == 2 ? Theme.DANGER : Theme.TEXT_TERTIARY;
+    }
+
+    private static String word(int level) {
+        return level == 0 ? "\u05EA\u05E7\u05D9\u05DF" : level == 1 ? "\u05D0\u05D6\u05D4\u05E8\u05D4" : level == 2 ? "\u05EA\u05E7\u05DC\u05D4" : "\u05DB\u05D1\u05D5\u05D9";
+    }
+
+    /** A round gauge: how much of what is switched on works. */
+    private static final class Gauge extends View {
+        float part; int col; String big, small;
+        final android.graphics.Paint pa = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        Gauge(android.content.Context c) { super(c); }
+        @Override protected void onDraw(android.graphics.Canvas cv) {
+            float w = getWidth(), h = getHeight(), s = Math.min(w, h), st = s * 0.09f;
+            android.graphics.RectF r = new android.graphics.RectF((w - s) / 2 + st, (h - s) / 2 + st, (w + s) / 2 - st, (h + s) / 2 - st);
+            pa.setStyle(android.graphics.Paint.Style.STROKE); pa.setStrokeWidth(st); pa.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+            pa.setColor(Theme.HAIRLINE); cv.drawArc(r, 135, 270, false, pa);
+            pa.setColor(col); cv.drawArc(r, 135, Math.max(2, 270 * part), false, pa);
+            pa.setStyle(android.graphics.Paint.Style.FILL); pa.setTextAlign(android.graphics.Paint.Align.CENTER);
+            pa.setTextSize(s * 0.24f); pa.setFakeBoldText(true); pa.setColor(Theme.TEXT_PRIMARY);
+            cv.drawText(big, w / 2, h / 2 + s * 0.06f, pa);
+            pa.setTextSize(s * 0.11f); pa.setFakeBoldText(false); pa.setColor(col);
+            cv.drawText(small, w / 2, h / 2 + s * 0.24f, pa);
+        }
+    }
+
+    /** The dashboard: a gauge per area + a tile per check, the routine check's timing. */
+    private void dashboard() {
+        final android.content.SharedPreferences sp = CallLogger.prefs(this);
+        java.util.List<Watchdog.Item> items = Watchdog.scan(this);
+        java.util.LinkedHashMap<String, java.util.List<Watchdog.Item>> groups = new java.util.LinkedHashMap<>();
+        for (Watchdog.Item i : items) { if (!groups.containsKey(i.group)) groups.put(i.group, new java.util.ArrayList<>()); groups.get(i.group).add(i); }
+        // the gauges
+        LinearLayout gs = new LinearLayout(this);
+        gs.setPadding(0, Ui.dp(this, 8), 0, 0);
+        for (java.util.Map.Entry<String, java.util.List<Watchdog.Item>> e : groups.entrySet()) {
+            int on = 0, ok = 0, worst = -1;
+            for (Watchdog.Item i : e.getValue()) if (i.level >= 0) { on++; if (i.level == 0) ok++; worst = Math.max(worst, i.level); }
+            LinearLayout col = new LinearLayout(this);
+            col.setOrientation(LinearLayout.VERTICAL);
+            col.setGravity(Gravity.CENTER_HORIZONTAL);
+            Gauge g = new Gauge(this);
+            g.part = on == 0 ? 0 : ok / (float) on;
+            g.col = color(worst);
+            g.big = on == 0 ? "\u2013" : ok + "/" + on;
+            g.small = word(worst);
+            col.addView(g, new LinearLayout.LayoutParams(Ui.dp(this, 74), Ui.dp(this, 74)));
+            TextView t = Ui.text(this, e.getKey(), 12, Theme.TEXT_SECONDARY, true);
+            t.setGravity(Gravity.CENTER);
+            col.addView(t);
+            gs.addView(col, new LinearLayout.LayoutParams(0, -2, 1f));
+        }
+        list.addView(gs);
+        // the routine check
+        int ev = Watchdog.every(this);
+        LinearLayout rt = new LinearLayout(this);
+        rt.setGravity(Gravity.CENTER_VERTICAL);
+        rt.setPadding(0, Ui.dp(this, 10), 0, 0);
+        rt.addView(Ui.text(this, "\u23F1\uFE0F \u05D1\u05D3\u05D9\u05E7\u05D4 \u05E9\u05D2\u05E8\u05EA\u05D9\u05EA: " + Watchdog.everyName(ev) + " \u00B7 \u05D0\u05D7\u05E8\u05D5\u05E0\u05D4 " + Watchdog.ago(sp.getLong("wd_at", 0))
+                + (ev > 0 ? " \u00B7 \u05D4\u05EA\u05E8\u05D0\u05D4 \u05DE\u05D9\u05D9\u05D3\u05D9\u05EA \u05D1\u05EA\u05E7\u05DC\u05D4" : ""), 13, Theme.TEXT_SECONDARY, false), new LinearLayout.LayoutParams(0, -2, 1f));
+        rt.addView(chip("\u05E9\u05E0\u05D4", v -> {
+            String[] names = new String[Watchdog.EVERY.length];
+            for (int i = 0; i < names.length; i++) names[i] = Watchdog.everyName(Watchdog.EVERY[i]);
+            new android.app.AlertDialog.Builder(this).setTitle("\u23F1\uFE0F \u05D1\u05D3\u05D9\u05E7\u05D4 \u05E9\u05D2\u05E8\u05EA\u05D9\u05EA \u05E9\u05DC \u05D4\u05D1\u05D5\u05D8\u05D9\u05DD").setItems(names, (d, w) -> {
+                sp.edit().putInt("wd_every", Watchdog.EVERY[w]).apply();
+                Watchdog.schedule(this);
+                check();
+            }).show();
+        }));
+        list.addView(rt);
+        // the tiles, two in a row
+        LinearLayout line = null;
+        int n = 0;
+        for (final Watchdog.Item i : items) {
+            if (n % 2 == 0) { line = new LinearLayout(this); LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.topMargin = Ui.dp(this, 8); list.addView(line, lp); }
+            LinearLayout tile = new LinearLayout(this);
+            tile.setOrientation(LinearLayout.VERTICAL);
+            tile.setPadding(Ui.dp(this, 10), Ui.dp(this, 8), Ui.dp(this, 10), Ui.dp(this, 8));
+            android.graphics.drawable.GradientDrawable bg = Theme.shape(Theme.SURFACE, 12, this);
+            bg.setStroke(Ui.dp(this, 2), color(i.level));
+            tile.setBackground(bg);
+            tile.addView(Ui.text(this, i.title, 13, Theme.TEXT_PRIMARY, true));
+            tile.addView(Ui.text(this, "\u25CF " + word(i.level), 13, color(i.level), true));
+            TextView dt = Ui.text(this, i.detail, 11, Theme.TEXT_SECONDARY, false);
+            dt.setMaxLines(3);
+            dt.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            tile.addView(dt);
+            final Intent fix = Watchdog.fixIntent(this, i.key);
+            if (fix != null && i.level > 0) tile.setOnClickListener(v -> { try { startActivity(fix); } catch (Exception ignored) { } });
+            LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, -1, 1f);
+            if (n % 2 == 0) tp.setMarginEnd(Ui.dp(this, 8));
+            line.addView(tile, tp);
+            n++;
+        }
+        if (n % 2 == 1 && line != null) line.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        TextView hint = Ui.text(this, "\u05E0\u05D2\u05D9\u05E2\u05D4 \u05D1\u05D0\u05E8\u05D9\u05D7 \u05E6\u05D4\u05D5\u05D1 / \u05D0\u05D3\u05D5\u05DD \u05E4\u05D5\u05EA\u05D7\u05EA \u05D0\u05EA \u05D4\u05D4\u05D2\u05D3\u05E8\u05D4 \u05DC\u05EA\u05D9\u05E7\u05D5\u05DF. \u05E4\u05E8\u05D8\u05D9\u05DD \u05D5\u05DE\u05EA\u05D2\u05D9\u05DD \u2013 \u05DC\u05DE\u05D8\u05D4.", 12, Theme.TEXT_TERTIARY, false);
+        hint.setPadding(0, Ui.dp(this, 6), 0, 0);
+        list.addView(hint);
+    }
+
     private void check() {
         list.removeAllViews();
         android.content.SharedPreferences sp = CallLogger.prefs(this);
+        dashboard();
         boolean listen = false;
         String l = android.provider.Settings.Secure.getString(getContentResolver(), "enabled_notification_listeners");
         if (l != null && l.contains(getPackageName())) listen = true;
@@ -210,6 +319,7 @@ public class BotHealthActivity extends Activity {
     }
 
     private void showCloud(String st, String err, String json, int at) {
+        if ("done".equals(st)) Watchdog.saveCloud(this, json);
         if (at < list.getChildCount()) list.removeViewAt(at);
         int before = list.getChildCount();
         java.util.List<View> rows = new java.util.ArrayList<>();

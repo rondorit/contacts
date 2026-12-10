@@ -114,6 +114,11 @@
             android:foregroundServiceType="microphone" />
 
         <!-- Watches the phone's calendar for new meeting invitations (Gmail / Outlook) -> On IT meetings. -->
+        <!-- The routine check of the bots / automations (every 15 min / hour), alerts on a failure. -->
+        <service
+            android:name=".Watchdog$Job"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
         <service
             android:name=".CalendarInvites$Job"
             android:exported="false"
