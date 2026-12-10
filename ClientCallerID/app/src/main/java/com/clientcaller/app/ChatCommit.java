@@ -105,10 +105,40 @@ final class ChatCommit {
         return "https://waze.com/ul?q=" + android.net.Uri.encode(where) + "&navigate=yes";
     }
 
+    static String waze(JSONObject m, String where) {
+        if (m.optDouble("lat", 0) != 0 && m.optDouble("lng", 0) != 0)
+            return "https://waze.com/ul?ll=" + m.optDouble("lat") + "," + m.optDouble("lng") + "&navigate=yes";
+        return waze(where);
+    }
+
+    /** The place on the map (the phone's geocoder, in the background): the meeting gets its point, Waze the exact spot. */
+    static void geocode(final Context c, final String id) {
+        new Thread(() -> {
+            try {
+                JSONObject m = meeting(c, id);
+                if (m == null) return;
+                String where = m.optString("address").isEmpty() ? m.optString("place") : m.optString("address");
+                if (where.isEmpty() || !android.location.Geocoder.isPresent()) return;
+                java.util.List<android.location.Address> r = new android.location.Geocoder(c, new Locale("he", "IL")).getFromLocationName(where + ", \u05D9\u05E9\u05E8\u05D0\u05DC", 1);
+                if (r == null || r.isEmpty()) return;
+                JSONObject n = meeting(c, id);
+                if (n == null) return;
+                n.put("lat", r.get(0).getLatitude()).put("lng", r.get(0).getLongitude()).put("updated", System.currentTimeMillis());
+                MeetingsActivity.Store.save(c, n.toString());
+            } catch (Exception ignored) { }
+        }).start();
+    }
+
     /** A meeting invitation for WhatsApp: when, where, a Waze link and "add to calendar" (Google Calendar, any phone). */
     static String invite(Context c, JSONObject m) {
         long s = m.optLong("start"), e = m.optLong("end") > s ? m.optLong("end") : s + 3600_000L;
-        String where = m.optString("address").isEmpty() ? m.optString("place") : m.optString("address");
+        String where = m.optString("place").isEmpty() ? m.optString("address")
+                : m.optString("place") + (m.optString("address").isEmpty() || m.optString("address").equals(m.optString("place")) ? "" : ", " + m.optString("address"));
+        if (where.isEmpty()) {   // the place said in the chat (kept in the notes)
+            String n = m.optString("notes");
+            java.util.regex.Matcher am = ADDR.matcher(n);
+            where = am.find() ? am.group(1).trim() : namedPlace(n);
+        }
         SimpleDateFormat g = new SimpleDateFormat("yyyyMMdd'T'HHmmss", Locale.ROOT);
         String me = Sync.myName();
         String title = "\u05E4\u05D2\u05D9\u05E9\u05D4" + (me == null || me.isEmpty() ? "" : " \u05E2\u05DD " + me);
@@ -116,7 +146,7 @@ final class ChatCommit {
                 + "&dates=" + g.format(new Date(s)) + "/" + g.format(new Date(e)) + "&ctz=Asia/Jerusalem"
                 + (where.isEmpty() ? "" : "&location=" + android.net.Uri.encode(where));
         return "\uD83D\uDCC5 \u05D6\u05D9\u05DE\u05D5\u05DF \u05DC\u05E4\u05D2\u05D9\u05E9\u05D4\n" + title + "\n\uD83D\uDDD3\uFE0F " + new SimpleDateFormat("EEEE d/M \u00B7 HH:mm", new Locale("he")).format(new Date(s))
-                + (where.isEmpty() ? "" : "\n\uD83D\uDCCD " + where + "\n\uD83D\uDE97 \u05E0\u05D9\u05D5\u05D5\u05D8 \u05D1-Waze: " + waze(where))
+                + (where.isEmpty() ? "" : "\n\uD83D\uDCCD " + where + "\n\uD83D\uDE97 \u05E0\u05D9\u05D5\u05D5\u05D8 \u05D1-Waze: " + waze(m, where))
                 + "\n\u2795 \u05DC\u05D4\u05D5\u05E1\u05E4\u05D4 \u05DC\u05D9\u05D5\u05DE\u05DF: " + cal + "\n\n\u05D0\u05E4\u05E9\u05E8 \u05DC\u05D0\u05E9\u05E8 \u05D1\u05EA\u05E9\u05D5\u05D1\u05D4 \uD83D\uDC4D";
     }
 
@@ -189,6 +219,7 @@ final class ChatCommit {
                             return;
                         }
                         o.put("who", who == null ? "" : who).put("phone", phone == null ? "" : phone).put("target", target == null ? "" : target).put("src", text);
+                        if (o.optString("address").isEmpty()) o.put("address", o.optString("place").isEmpty() ? namedPlace(text) : o.optString("place"));
                         offer(c, o, text, who, phone, target);
                     } catch (Exception e) { if (always) offer(c, null, text, who, phone, target); }
                 });
@@ -275,7 +306,12 @@ final class ChatCommit {
                 TicketDb.Ticket t = TicketDb.get(c).load(Long.parseLong(target.substring(2)));
                 link = CallRec.link("ticket", target.substring(2), t == null ? "" : "#" + t.id + " " + t.title);
             } else if (target.startsWith("k:")) link = CallRec.link("task", target.substring(2), "");
-            String note = "\uD83D\uDCAC \u05DE\u05D4\u05E6'\u05D0\u05D8 \u05E2\u05DD " + o.optString("who") + ": \"" + o.optString("src") + "\"";
+            String note = "\uD83D\uDCAC \u05DE\u05D4\u05E6'\u05D0\u05D8" + (o.optString("who").isEmpty() ? "" : " \u05E2\u05DD " + o.optString("who")) + ": \"" + o.optString("src") + "\"";
+            if (o.optString("address").isEmpty() && o.optString("place").isEmpty() && !o.optString("src").isEmpty()) {
+                java.util.regex.Matcher am = ADDR.matcher(o.optString("src"));
+                o.put("address", am.find() ? am.group(1).trim() : namedPlace(o.optString("src")));
+            }
+            if (o.optString("place").isEmpty()) o.put("place", o.optString("address"));
             if ("meeting".equals(o.optString("type"))) {
                 String id = "m" + Long.toString(System.currentTimeMillis(), 36) + Long.toString((long) (Math.random() * 1679616), 36);
                 JSONObject m = new JSONObject().put("id", id).put("title", o.optString("title")).put("start", w).put("end", w + o.optInt("minutes", 60) * 60_000L)
@@ -285,6 +321,7 @@ final class ChatCommit {
                 if (link != null) m.put("link", link);
                 MeetingsActivity.Store.save(c, m.toString());
                 if (target.length() > 2) Ask.log(c, target, "\uD83D\uDCC5 \u05E0\u05E7\u05D1\u05E2\u05D4 \u05E4\u05D2\u05D9\u05E9\u05D4: " + describe(o).replace('\n', ' '));
+                geocode(c, id);
                 return id;
             }
             String id = "r" + Long.toString(System.currentTimeMillis(), 36) + Long.toString((long) (Math.random() * 1679616), 36);
@@ -351,6 +388,11 @@ final class ChatCommit {
             if (sid.contains("@g.us")) return;
             String jid = sid.replaceAll("@.*", "").replaceAll("[^0-9]", "");
             String name = Outsource.clean(title);
+            if (name.isEmpty() || name.matches("(?i)you|\u05D0\u05EA|\u05D0\u05EA\u05D4|\u05D0\u05E0\u05D9|me")) {   // my own message: the chat is named elsewhere
+                CharSequence ct = ex.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE);
+                name = ct != null ? Outsource.clean(ct.toString()) : "";
+                if (name.isEmpty() && jid.length() >= 8) { String pn = PhoneContacts.name(c, "0" + ClientStore.key(jid)); name = pn == null ? "" : pn; }
+            }
             Parcelable[] msgs = ex.getParcelableArray(Notification.EXTRA_MESSAGES);
             if (msgs == null) return;
             long now = System.currentTimeMillis();
