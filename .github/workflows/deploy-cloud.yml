@@ -25,6 +25,9 @@ jobs:
       # Meeting transcription uses Gemini on Vertex AI in this project (no key): make sure the API is on.
       - name: Enable Vertex AI
         run: gcloud services enable aiplatform.googleapis.com --project bekis-e82cd || echo "::warning::could not enable Vertex AI - enable it once in the Google Cloud console"
+      # Read aloud with a natural Hebrew voice (Cloud Text-to-Speech) in this project (no key).
+      - name: Enable Text-to-Speech
+        run: gcloud services enable texttospeech.googleapis.com --project bekis-e82cd || echo "::warning::could not enable Text-to-Speech - enable it once in the Google Cloud console"
       - name: Install
         run: cd functions && npm install --no-audit --no-fund
       # Claude API key for the AI supplier search (GitHub secret ANTHROPIC_API_KEY; optional).

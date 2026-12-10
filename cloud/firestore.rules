@@ -205,6 +205,7 @@ service cloud.firestore {
           && (!('cands' in request.resource.data) || (request.resource.data.cands is string && request.resource.data.cands.size() <= 12000))
           && (!('items' in request.resource.data) || (request.resource.data.items is string && request.resource.data.items.size() <= 9000));
         allow read: if mem(o) && resource.data.by == request.auth.uid;
+        allow delete: if mem(o) && resource.data.by == request.auth.uid;   // e.g. the voice audio, once played
         // a file for the request (quote check), in parts of up to ~1 MB, written before the request itself
         match /parts/{p} {
           allow create: if mem(o) && request.resource.data.by == request.auth.uid

@@ -1353,6 +1353,43 @@ async function eta(ref, d, org) {
   return fail(gerr || "no_route");
 }
 
+// ---------------------------------------------------------------- read aloud: natural Hebrew voice (Google Cloud Text-to-Speech, Chirp 3 HD)
+// In this Firebase project (no key). The app sends up to ~1000 characters at a time and plays the MP3; it caches the audio.
+const TTS_DAILY_LIMIT = 3000;
+async function aiTts(ref, d, org) {
+  const fail = (error) => ref.update({ status: "error", error, doneAt: Date.now() });
+  const text = String(d.text || "").trim().slice(0, 1000);
+  if (!text) return fail("empty");
+  const day = new Date().toISOString().slice(0, 10);
+  const cnt = db.doc(`orgs/${org}/meta/tts_${day}`);
+  const ok = await db.runTransaction(async (t) => {
+    const c = await t.get(cnt), n = (c.exists ? c.get("n") : 0) || 0;
+    if (n >= TTS_DAILY_LIMIT) return false;
+    t.set(cnt, { n: n + 1, day }, { merge: true });
+    return true;
+  });
+  if (!ok) return fail("daily_limit");
+  const voice = /^[A-Za-z]{3,20}$/.test(String(d.type || "")) ? String(d.type) : "Kore";
+  const rate = Math.min(1.4, Math.max(0.7, Number(d.q) || 1));
+  const { GoogleAuth } = require("google-auth-library");
+  const auth = new GoogleAuth({ scopes: ["https://www.googleapis.com/auth/cloud-platform"] });
+  const token = (await (await auth.getClient()).getAccessToken()).token;
+  const project = process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT || "bekis-e82cd";
+  const r = await fetch("https://texttospeech.googleapis.com/v1/text:synthesize", {
+    method: "POST",
+    headers: { "Authorization": "Bearer " + token, "Content-Type": "application/json", "x-goog-user-project": project },
+    body: JSON.stringify({
+      input: { text },
+      voice: { languageCode: "he-IL", name: "he-IL-Chirp3-HD-" + voice },
+      audioConfig: { audioEncoding: "MP3", speakingRate: rate },
+    }),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.audioContent) return fail("tts: " + String((j.error && j.error.message) || r.status).slice(0, 200));
+  costAdd(org, "tts", text.length * 0.00003);   // Chirp 3 HD list price (the first million characters a month are free)
+  return ref.update({ status: "done", audio: j.audioContent, doneAt: Date.now() });
+}
+
 exports.aiSupplierSearch = onDocumentCreated({ document: "orgs/{org}/aiReq/{id}", timeoutSeconds: 540, memory: "1GiB" }, (e) => {
   const kind = String((e.data.data() || {}).kind || "search");
   countReq(e.params.org, kind);
@@ -1371,6 +1408,7 @@ async function aiRequest(e) {
   if (d.kind === "maplink") return mapLink(ref, d);
   if (d.kind === "eta") return eta(ref, d, org);
   if (d.kind === "route") return routePlan(ref, d, org);
+  if (d.kind === "tts") return aiTts(ref, d, org);
   const fail = (error) => ref.update({ status: "error", error, doneAt: Date.now() });
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) return fail("not_configured");
