@@ -51,6 +51,8 @@ final class Speak {
             cloudSay(c, chunks(s), 0, my);
             return;
         }
+        p(c).edit().putString("speak_engine", "phone").putString("speak_err", "phone".equals(voice(c)) ? "\u05E0\u05D1\u05D7\u05E8 \u05E7\u05D5\u05DC \u05D4\u05D8\u05DC\u05E4\u05D5\u05DF" : "\u05D0\u05D9\u05DF \u05D7\u05D9\u05D1\u05D5\u05E8 \u05DC\u05E2\u05E0\u05DF")
+                .putLong("speak_engine_at", System.currentTimeMillis()).apply();
         phoneSay(c, s);
     }
 
@@ -156,6 +158,7 @@ final class Speak {
         if (i >= parts.size()) { focus(c, false); finish(); return; }
         fetch(c, parts.get(i), f -> {
             if (my != session) return;
+            p(c).edit().putString("speak_engine", f == null ? "phone" : "cloud").putLong("speak_engine_at", System.currentTimeMillis()).apply();
             if (f == null) {   // no answer from the cloud: the phone reads the rest
                 StringBuilder b = new StringBuilder();
                 for (int k = i; k < parts.size(); k++) b.append(parts.get(k)).append(' ');
@@ -193,7 +196,7 @@ final class Speak {
             synchronized (inFlight) { if (done[0]) return; done[0] = true; w = inFlight.remove(key); }
             if (w != null) for (Got g : w) h.post(() -> g.got(file));
         };
-        h.postDelayed(() -> all.got(null), 12_000);
+        h.postDelayed(() -> { p(c).edit().putString("speak_err", "\u05D4\u05E7\u05D5\u05DC \u05DE\u05D4\u05E2\u05E0\u05DF \u05DC\u05D0 \u05D4\u05D2\u05D9\u05E2 \u05EA\u05D5\u05DA 12 \u05E9\u05E0\u05D9\u05D5\u05EA").apply(); all.got(null); }, 12_000);
         try {
             java.util.Map<String, Object> m = new java.util.HashMap<>();
             m.put("kind", "tts"); m.put("text", text.length() > 1000 ? text.substring(0, 1000) : text); m.put("type", v);
@@ -397,8 +400,15 @@ final class Speak {
     }
 
     /** The choice: read automatically \u2013 never / only in work mode / always. */
+    /** Which voice really read last time (and why the phone's, if so). */
+    static String engineLine(Context c) {
+        if (p(c).getLong("speak_engine_at", 0) == 0) return "\u05E2\u05D5\u05D3 \u05DC\u05D0 \u05D4\u05D5\u05E7\u05E8\u05D0 \u05DB\u05DC\u05D5\u05DD \u05D1\u05D2\u05E8\u05E1\u05D4 \u05D4\u05D6\u05D5";
+        return "cloud".equals(p(c).getString("speak_engine", "")) ? "\u2705 \u05D4\u05D4\u05E7\u05E8\u05D0\u05D4 \u05D4\u05D0\u05D7\u05E8\u05D5\u05E0\u05D4: \u05E7\u05D5\u05DC \u05D8\u05D1\u05E2\u05D9 \u05DE\u05D4\u05E2\u05E0\u05DF"
+                : "\u26A0\uFE0F \u05D4\u05D4\u05E7\u05E8\u05D0\u05D4 \u05D4\u05D0\u05D7\u05E8\u05D5\u05E0\u05D4: \u05E7\u05D5\u05DC \u05D4\u05D8\u05DC\u05E4\u05D5\u05DF \u2013 " + p(c).getString("speak_err", "");
+    }
+
     static void choose(final android.app.Activity a) {
-        new android.app.AlertDialog.Builder(a).setTitle("\uD83D\uDD0A \u05D4\u05E7\u05E8\u05D0\u05EA \u05EA\u05D2\u05D5\u05D1\u05D5\u05EA \u05DE\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA")
+        new android.app.AlertDialog.Builder(a).setTitle("\uD83D\uDD0A \u05D4\u05E7\u05E8\u05D0\u05EA \u05EA\u05D2\u05D5\u05D1\u05D5\u05EA \u05DE\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA\n" + engineLine(a))
                 .setSingleChoiceItems(MODES, mode(a), (d, w) -> { setMode(a, w); d.dismiss();
                     android.widget.Toast.makeText(a, MODES[w], android.widget.Toast.LENGTH_SHORT).show(); })
                 .setNeutralButton("\uD83D\uDDE3\uFE0F \u05E7\u05D5\u05DC: " + voiceName(a), (d, w) -> chooseVoice(a))
