@@ -429,6 +429,7 @@ final class ChatCommit {
                 name = ct != null ? Outsource.clean(ct.toString()) : "";
                 if (name.isEmpty() && jid.length() >= 8) { String pn = PhoneContacts.name(c, "0" + ClientStore.key(jid)); name = pn == null ? "" : pn; }
             }
+            if (jid.length() >= 8) VoiceReplyActivity.remember(c, ClientStore.key(jid), n);   // any chat can be answered by voice, sent directly
             Parcelable[] msgs = ex.getParcelableArray(Notification.EXTRA_MESSAGES);
             if (msgs == null) return;
             long now = System.currentTimeMillis();

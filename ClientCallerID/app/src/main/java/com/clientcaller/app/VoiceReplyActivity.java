@@ -87,9 +87,14 @@ public class VoiceReplyActivity extends Activity {
     private static long waReplyAt;
 
     /** From the WhatsApp notification of this person: its quick-reply action, for sending without opening WhatsApp. */
+    /** Each chat's quick-reply action (by phone), from its latest notification. */
+    private static final java.util.Map<String, Notification.Action> replies = new java.util.HashMap<>();
+    private static final java.util.Map<String, Long> repliesAt = new java.util.HashMap<>();
+
     static void remember(Context c, String phoneKey, Notification n) {
         Notification.Action a = replyOf(n);
         if (a == null) return;
+        if (phoneKey != null && !phoneKey.isEmpty()) { replies.put(phoneKey, a); repliesAt.put(phoneKey, System.currentTimeMillis()); }
         waReply = a;
         waReplyKey = phoneKey == null ? "" : phoneKey;
         waReplyAt = System.currentTimeMillis();
@@ -457,21 +462,7 @@ public class VoiceReplyActivity extends Activity {
 
     private void send() {
         String text = answer;
-        boolean direct = false;
-        String k = phone.isEmpty() ? "" : ClientStore.key(phone);
-        if (waReply != null && System.currentTimeMillis() - waReplyAt < 6 * 3600_000L && (k.isEmpty() || waReplyKey.isEmpty() || k.equals(waReplyKey))) {
-            try {
-                Intent fill = new Intent();
-                Bundle res = new Bundle();
-                for (RemoteInput ri : waReply.getRemoteInputs()) res.putCharSequence(ri.getResultKey(), text);
-                RemoteInput.addResultsToIntent(waReply.getRemoteInputs(), fill, res);
-                waReply.actionIntent.send(this, 0, fill);
-                direct = true;
-            } catch (Exception ignored) { }
-        }
-        if (!direct && !phone.isEmpty()) {
-            try { startActivity(WaApp.view(Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(phone) + "?text=" + Uri.encode(text)))); } catch (Exception ignored) { }
-        }
+        boolean direct = deliverTo(this, phone, text);   // the chat's reply action, or WhatsApp + automatic "send"
         if (!direct && phone.isEmpty()) { say("\u05D0\u05D9\u05DF \u05DE\u05E1\u05E4\u05E8 \u05DC\u05D4\u05E9\u05D9\u05D1 \u05D0\u05DC\u05D9\u05D5", this::done); return; }
         Greet.sent(this, phone, who, text);
         if (commit != null) ChatCommit.markSeen(this, text);   // offered here \u2013 no notification
@@ -500,6 +491,11 @@ public class VoiceReplyActivity extends Activity {
             return;
         }
         Speak.say(this, direct ? "\u05E0\u05E9\u05DC\u05D7." : "\u05E4\u05EA\u05D7\u05EA\u05D9 \u05D0\u05EA \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05E2\u05DD \u05D4\u05D4\u05D5\u05D3\u05E2\u05D4. \u05DC\u05D7\u05E5 \u05E9\u05DC\u05D7.");
+        if (!direct && !WaSendService.enabled(this) && System.currentTimeMillis() - CallLogger.prefs(this).getLong("wa_send_asked", 0) > 86_400_000L) {
+            CallLogger.prefs(this).edit().putLong("wa_send_asked", System.currentTimeMillis()).apply();
+            WaSendService.ask(this);   // after the user sends this one by hand, the next ones go by themselves
+            return;
+        }
         done();
     }
 
@@ -601,28 +597,40 @@ public class VoiceReplyActivity extends Activity {
 
     /** Done: back to the field (work mode) screen at once \u2013 the voice keeps talking in the background. */
     private void done() {
+        if (lastViaWhatsApp) { finish(); return; }   // WhatsApp is on top: the service presses send and returns to the field screen
         if (CallLogger.prefs(this).getBoolean(WorkModeActivity.ON, false))
             try { startActivity(new Intent(this, WorkModeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)); } catch (Exception ignored) { }
         finish();
     }
 
+    /** The last text went by opening WhatsApp (the service presses send, then brings back the field screen). */
+    static boolean lastViaWhatsApp;
+
     /** A text to this chat, from anywhere (also after this screen closed). */
     static boolean deliverTo(android.content.Context c0, String phone, String text) {
         android.content.Context c = c0.getApplicationContext();
         boolean direct = false;
+        lastViaWhatsApp = false;
         String k = phone == null || phone.isEmpty() ? "" : ClientStore.key(phone);
-        if (waReply != null && System.currentTimeMillis() - waReplyAt < 6 * 3600_000L && (k.isEmpty() || waReplyKey.isEmpty() || k.equals(waReplyKey))) {
+        Notification.Action act = null;
+        if (!k.isEmpty() && replies.containsKey(k) && System.currentTimeMillis() - repliesAt.get(k) < 12 * 3600_000L) act = replies.get(k);   // this chat's own
+        else if (waReply != null && System.currentTimeMillis() - waReplyAt < 6 * 3600_000L && (k.isEmpty() || waReplyKey.isEmpty() || k.equals(waReplyKey))) act = waReply;
+        if (act != null) {
             try {
                 Intent fill = new Intent();
                 Bundle res = new Bundle();
-                for (RemoteInput ri : waReply.getRemoteInputs()) res.putCharSequence(ri.getResultKey(), text);
-                RemoteInput.addResultsToIntent(waReply.getRemoteInputs(), fill, res);
-                waReply.actionIntent.send(c, 0, fill);
+                for (RemoteInput ri : act.getRemoteInputs()) res.putCharSequence(ri.getResultKey(), text);
+                RemoteInput.addResultsToIntent(act.getRemoteInputs(), fill, res);
+                act.actionIntent.send(c, 0, fill);
                 direct = true;
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { if (!k.isEmpty()) replies.remove(k); }
         }
         if (!direct && phone != null && !phone.isEmpty()) {
+            boolean auto = WaSendService.enabled(c);
+            lastViaWhatsApp = auto;
+            if (auto) WaSendService.arm(text, true);   // the accessibility service presses "send" in WhatsApp
             try { c.startActivity(WaApp.view(Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(phone) + "?text=" + Uri.encode(text))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception ignored) { }
+            return auto;
         }
         return direct;
     }

@@ -516,6 +516,13 @@
         <receiver android:name=".Attend$Receiver" android:exported="false" />
         <receiver android:name=".Speak$Receiver" android:exported="false" />
         <receiver android:name=".ChatCommit$Receiver" android:exported="false" />
+        <service android:name=".WaSendService" android:exported="true" android:label="@string/wa_send_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/wa_send_service" />
+        </service>
         <activity android:name=".OfferActivity" android:exported="true" android:label="📅 תזכורת / פגישה"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true" android:launchMode="singleTop">
             <intent-filter>
