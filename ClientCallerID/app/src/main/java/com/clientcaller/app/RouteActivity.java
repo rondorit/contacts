@@ -54,6 +54,9 @@ public class RouteActivity extends Activity {
     private com.google.android.gms.maps.GoogleMap gm;
     private final java.util.List<com.google.android.gms.maps.model.LatLng> gBounds = new ArrayList<>();
     private boolean gFirst = true;
+    /** The driving route along the roads (OpenStreetMap routing, free): for which points, and its line. */
+    private String roadKey = "", roadBusy = "";
+    private java.util.List<double[]> road;
 
     /** The watch marked a stop: show it if the screen is open. */
     static void refresh(Context c) {
@@ -320,7 +323,8 @@ public class RouteActivity extends Activity {
                 + "d.p.forEach(function(p){var ll=[p.lat,p.lng];var c={done:'#9E9E9E',here:'#2E7D32',late:'#EF6C00',next:'#1E88E5'}[p.st]||'#3949AB';"
                 + "var m=L.marker(ll,{icon:ic(p.n,c),zIndexOffset:p.st=='next'?1000:0}).addTo(lay);"
                 + "m.bindTooltip(p.t,{permanent:true,direction:'top',offset:[0,-16],className:'tt'});m.on('click',function(){App.stop(p.id);});bb.push(ll);line.push(ll);});"
-                + "if(line.length>1)L.polyline(line,{color:'#1E88E5',weight:4,opacity:.55,dashArray:'8 8'}).addTo(lay);"
+                + "if(d.road){L.polyline(d.road,{color:'#0D47A1',weight:8,opacity:.9}).addTo(lay);L.polyline(d.road,{color:'#2196F3',weight:5}).addTo(lay);}"
+                + "else if(line.length>1)L.polyline(line,{color:'#1E88E5',weight:3,opacity:.4,dashArray:'8 8'}).addTo(lay);"
                 + "document.getElementById('e').textContent=d.p.length?'':d.empty;"
                 + "if(first&&bb.length){first=false;fit();}}"
                 + "</script></body></html>";
@@ -364,7 +368,15 @@ public class RouteActivity extends Activity {
         if (gm != null) { gDraw(pts); return; }
         if (!webReady) return;
         try {
-            JSONObject d = new JSONObject().put("p", pts).put("empty", T.t("\u05D0\u05D9\u05DF \u05EA\u05D7\u05E0\u05D5\u05EA \u05E2\u05DD \u05DE\u05D9\u05E7\u05D5\u05DD \u05DC\u05D4\u05D9\u05D5\u05DD"));
+            JSONArray rdj = null;
+            {
+                java.util.List<double[]> pl = new ArrayList<>();
+                if (r.optDouble("slat", 0) != 0 || r.optDouble("slng", 0) != 0) pl.add(new double[]{r.optDouble("slat"), r.optDouble("slng")});
+                for (int i = 0; i < pts.length(); i++) { JSONObject q = pts.optJSONObject(i); if (q != null) pl.add(new double[]{q.optDouble("lat"), q.optDouble("lng")}); }
+                java.util.List<double[]> rd = pl.size() > 1 ? roadFor(pl) : null;
+                if (rd != null) { rdj = new JSONArray(); for (double[] q : rd) rdj.put(new JSONArray().put(q[0]).put(q[1])); }
+            }
+            JSONObject d = new JSONObject().put("p", pts).put("road", rdj == null ? JSONObject.NULL : rdj).put("empty", T.t("\u05D0\u05D9\u05DF \u05EA\u05D7\u05E0\u05D5\u05EA \u05E2\u05DD \u05DE\u05D9\u05E7\u05D5\u05DD \u05DC\u05D4\u05D9\u05D5\u05DD"));
             if (r.optDouble("slat", 0) != 0 || r.optDouble("slng", 0) != 0) {
                 String sn = r.optString("sname");
                 d.put("s", new JSONObject().put("lat", r.optDouble("slat")).put("lng", r.optDouble("slng")).put("n", html(T.t("\u05D9\u05E6\u05D9\u05D0\u05D4") + (sn.isEmpty() ? "" : ": " + sn))));
@@ -399,10 +411,83 @@ public class RouteActivity extends Activity {
             gBounds.add(ll);
             line.add(ll);
         }
-        if (line.size() > 1) gm.addPolyline(new com.google.android.gms.maps.model.PolylineOptions().addAll(line).color(0x991E88E5).width(Ui.dp(this, 4))
-                .pattern(java.util.Arrays.asList(new com.google.android.gms.maps.model.Dash(Ui.dp(this, 10)), new com.google.android.gms.maps.model.Gap(Ui.dp(this, 8)))));
+        if (line.size() > 1) {
+            java.util.List<double[]> pl = new ArrayList<>();
+            for (com.google.android.gms.maps.model.LatLng l : line) pl.add(new double[]{l.latitude, l.longitude});
+            java.util.List<double[]> rd = roadFor(pl);
+            if (rd != null) {
+                java.util.List<com.google.android.gms.maps.model.LatLng> rl = new ArrayList<>();
+                for (double[] q : rd) rl.add(new com.google.android.gms.maps.model.LatLng(q[0], q[1]));
+                gm.addPolyline(new com.google.android.gms.maps.model.PolylineOptions().addAll(rl).color(0xFF0D47A1).width(Ui.dp(this, 8)).zIndex(0f));
+                gm.addPolyline(new com.google.android.gms.maps.model.PolylineOptions().addAll(rl).color(0xFF2196F3).width(Ui.dp(this, 5)).zIndex(0.5f));
+            } else   // until the road route arrives (or without internet): a light straight line in the order
+                gm.addPolyline(new com.google.android.gms.maps.model.PolylineOptions().addAll(line).color(0x661E88E5).width(Ui.dp(this, 3))
+                        .pattern(java.util.Arrays.asList(new com.google.android.gms.maps.model.Dash(Ui.dp(this, 10)), new com.google.android.gms.maps.model.Gap(Ui.dp(this, 8)))));
+        }
         if (pts.length() == 0) toast(T.t("\u05D0\u05D9\u05DF \u05EA\u05D7\u05E0\u05D5\u05EA \u05E2\u05DD \u05DE\u05D9\u05E7\u05D5\u05DD \u05DC\u05D4\u05D9\u05D5\u05DD"));
         if (gFirst && !gBounds.isEmpty()) { gFirst = false; gmv.post(() -> gFit(false)); }
+    }
+
+    /** The road route through these points in order, or null (then it is fetched in the background and the map redrawn).
+     *  OpenStreetMap routing (OSRM) \u2013 no Google cost; kept on the phone until the stops or their order change. */
+    private java.util.List<double[]> roadFor(final java.util.List<double[]> pts) {
+        StringBuilder k = new StringBuilder();
+        for (double[] q : pts) k.append(String.format(java.util.Locale.ROOT, "%.5f,%.5f;", q[1], q[0]));
+        final String key = k.length() > 0 ? k.substring(0, k.length() - 1) : "";
+        if (key.equals(roadKey) && road != null) return road;
+        String saved = CallLogger.prefs(this).getString("route_road_key", "");
+        if (key.equals(saved)) {
+            java.util.List<double[]> d = decode(CallLogger.prefs(this).getString("route_road_line", ""));
+            if (!d.isEmpty()) { roadKey = key; road = d; return d; }
+        }
+        if (key.equals(roadBusy)) return null;
+        roadBusy = key;
+        new Thread(() -> {
+            String enc = null;
+            try {
+                java.net.HttpURLConnection h = (java.net.HttpURLConnection) new java.net.URL("https://router.project-osrm.org/route/v1/driving/" + key
+                        + "?overview=full&geometries=polyline").openConnection();
+                h.setRequestProperty("User-Agent", "OnIT/1.0 (Android)");
+                h.setConnectTimeout(10000);
+                h.setReadTimeout(20000);
+                StringBuilder sb = new StringBuilder();
+                try (java.io.InputStream in = h.getInputStream()) {
+                    byte[] buf = new byte[8192];
+                    int n;
+                    while ((n = in.read(buf)) > 0) sb.append(new String(buf, 0, n, "UTF-8"));
+                }
+                enc = new JSONObject(sb.toString()).getJSONArray("routes").getJSONObject(0).getString("geometry");
+            } catch (Exception ignored) { }
+            final String e = enc;
+            runOnUiThread(() -> {
+                if (!key.equals(roadBusy)) return;
+                roadBusy = "";
+                if (e == null || isFinishing()) return;
+                CallLogger.prefs(this).edit().putString("route_road_key", key).putString("route_road_line", e).apply();
+                roadKey = key;
+                road = decode(e);
+                mapRefresh();
+            });
+        }).start();
+        return null;
+    }
+
+    /** Google's encoded polyline (precision 5, as OSRM returns it) -> [lat, lng] points. */
+    private static java.util.List<double[]> decode(String s) {
+        java.util.List<double[]> out = new ArrayList<>();
+        int i = 0, lat = 0, lng = 0;
+        try {
+            while (i < s.length()) {
+                int b, sh = 0, res = 0;
+                do { b = s.charAt(i++) - 63; res |= (b & 0x1f) << sh; sh += 5; } while (b >= 0x20);
+                lat += (res & 1) != 0 ? ~(res >> 1) : (res >> 1);
+                sh = 0; res = 0;
+                do { b = s.charAt(i++) - 63; res |= (b & 0x1f) << sh; sh += 5; } while (b >= 0x20);
+                lng += (res & 1) != 0 ? ~(res >> 1) : (res >> 1);
+                out.add(new double[]{lat / 1e5, lng / 1e5});
+            }
+        } catch (Exception ignored) { }
+        return out;
     }
 
     private void gFit(boolean animate) {
