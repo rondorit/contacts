@@ -214,20 +214,8 @@ public class HomeActivity extends DayActivity {
         h.removeCallbacks(cdTick);
         h.post(cdTick);
         }
-        // 4 tiles, each opens a screen of your choice (long press \u2013 change)
-        LinearLayout g1 = new LinearLayout(this), g2 = new LinearLayout(this);
-        for (LinearLayout g : new LinearLayout[]{g1, g2}) { g.setOrientation(LinearLayout.HORIZONTAL); g.setBaselineAligned(false); }
-        for (int i = 0; i < 4; i++) {
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(TILE), 1f);
-            if (i % 2 == 0) lp.setMarginEnd(dp(8));
-            (i < 2 ? g1 : g2).addView(slot("home_slot_" + i), lp);
-        }
-        LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(-1, -2);
-        gl.topMargin = dp(10);
-        rows.addView(g1, gl);
-        LinearLayout.LayoutParams gl2 = new LinearLayout.LayoutParams(-1, -2);
-        gl2.topMargin = dp(8);
-        rows.addView(g2, gl2);
+        // 8 tiles (4 + 4 more, Ron's request), each opens a screen of your choice (long press \u2013 change)
+        for (int i = 0; i < 8; i += 2) grid2(slot("home_slot_" + i), slot("home_slot_" + (i + 1)), dp(i == 0 ? 10 : 8));
     }
 
     // ------------------------------------------------------------------ \u23F3 countdown
@@ -389,6 +377,14 @@ public class HomeActivity extends DayActivity {
     /** Tile height: bigger since attendance and the countdown left the screen. */
     private static final int TILE = 80;
 
+    /** Tile height that fits the whole screen without scrolling: 2 rows of counts + 4 rows of chosen screens + the bottom bar
+     *  (7 tile rows) under the clock and the modes; between 56 and 80 dp. */
+    private int tile() {
+        android.util.DisplayMetrics m = getResources().getDisplayMetrics();
+        int h = (int) (m.heightPixels / m.density);
+        return Math.max(56, Math.min(TILE, (h - 290) / 7));
+    }
+
     /** A category tile: the count shown; tap \u2013 new by typing, long press \u2013 new by dictation (\uD83C\uDFA4). */
     private TextView newTile(String label, int n, View.OnClickListener typed, View.OnClickListener voice) {
         TextView b = big(label, n, typed);
@@ -402,10 +398,10 @@ public class HomeActivity extends DayActivity {
         LinearLayout g = new LinearLayout(this);
         g.setOrientation(LinearLayout.HORIZONTAL);
         g.setBaselineAligned(false);
-        LinearLayout.LayoutParams la = new LinearLayout.LayoutParams(0, dp(TILE), 1f);
+        LinearLayout.LayoutParams la = new LinearLayout.LayoutParams(0, dp(tile()), 1f);
         la.setMarginEnd(dp(8));
         g.addView(a, la);
-        g.addView(b, new LinearLayout.LayoutParams(0, dp(TILE), 1f));
+        g.addView(b, new LinearLayout.LayoutParams(0, dp(tile()), 1f));
         LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(-1, -2);
         gl.topMargin = top;
         rows.addView(g, gl);
@@ -421,7 +417,7 @@ public class HomeActivity extends DayActivity {
         r.setBaselineAligned(false);   // a tile whose text wraps must not drop below the others
         for (int i = 0; i < bs.length; i++) {
             boolean narrow = "mic".equals(bs[i].getTag());   // the mic is also "new" (long press \u2013 typed)
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(TILE), narrow ? 0.6f : bs.length == 2 && i == 0 ? 2f : 1f);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(tile()), narrow ? 0.6f : bs.length == 2 && i == 0 ? 2f : 1f);
             if (i < bs.length - 1) lp.setMarginEnd(dp(8));
             r.addView(bs[i], lp);
         }
@@ -528,11 +524,11 @@ public class HomeActivity extends DayActivity {
             if (k.isEmpty()) choosePage("home_page", label); else openPage(k);
         });
         fav.setOnLongClickListener(v -> { choosePage("home_page", label); return true; });
-        LinearLayout.LayoutParams a = new LinearLayout.LayoutParams(0, dp(TILE), 1f);
+        LinearLayout.LayoutParams a = new LinearLayout.LayoutParams(0, dp(tile()), 1f);
         a.setMarginEnd(dp(8));
         bar.addView(mng, a);
         // \uD83D\uDEE0\uFE0F work mode was taken off the bar (Ron's request) \u2013 it stays on the app icon (long press) and in the "\u05E9\u05D8\u05D7" mode
-        bar.addView(fav, new LinearLayout.LayoutParams(0, dp(TILE), 1f));
+        bar.addView(fav, new LinearLayout.LayoutParams(0, dp(tile()), 1f));
         page.addView(bar, new LinearLayout.LayoutParams(-1, -2));
     }
 
