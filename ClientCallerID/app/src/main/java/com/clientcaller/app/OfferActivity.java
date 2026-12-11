@@ -110,7 +110,7 @@ public class OfferActivity extends Activity {
                                 .put("date", df.format(new java.util.Date(w[0]))).put("time", tf.format(new java.util.Date(w[0])));
                         String made = ChatCommit.make(this, o);
                         getSharedPreferences("chat_commit", 0).edit().remove(id).apply();
-                        if (made != null && made.startsWith("m")) ChatCommit.offerInvite(this, made);   // \uD83D\uDCE8 the invitation to the client
+                        if (made != null && made.startsWith("m")) ChatCommit.afterMeeting(this, made, !o.optBoolean("noCal"));   // \uD83D\uDCE8 the invitation to the client
                         if (made != null) startActivity(ChatCommit.openIntent(this, made));
                         android.widget.Toast.makeText(this, made == null ? "\u05DC\u05D0 \u05E0\u05D5\u05E6\u05E8" : meet[0] ? "\uD83D\uDCC5 \u05D4\u05E4\u05D2\u05D9\u05E9\u05D4 \u05E0\u05DB\u05E0\u05E1\u05D4 \u05DC\u05DC\u05D5\"\u05D6" : "\u23F0 \u05D4\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05E0\u05D5\u05E6\u05E8\u05D4", android.widget.Toast.LENGTH_LONG).show();
                     } catch (Exception ignored) { }

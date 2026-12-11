@@ -349,6 +349,10 @@ final class ChatCommit {
             long w = when(o);
             if (w <= 0) return null;
             String uid = Cloud.user() == null ? "" : Cloud.user().getUid();
+            if (o.optString("phone").replaceAll("[^0-9]", "").length() < 8) {   // typed in WhatsApp: only the chat's name is known \u2013 find the number
+                String ph = phoneFor(c, o.optString("who"));
+                if (!ph.isEmpty()) o.put("phone", ph);
+            }
             String target = o.optString("target");
             if (target.length() < 3) { target = ticketOf(c, o.optString("phone"), o.optString("who")); o.put("target", target); }
             JSONObject link = null;
@@ -418,7 +422,7 @@ final class ChatCommit {
                 p(c).edit().remove(id).apply();
                 android.widget.Toast.makeText(c, made == null ? "\u05DC\u05D0 \u05E0\u05D5\u05E6\u05E8" : made.startsWith("m") ? ("meetcal".equals(i.getStringExtra("as")) ? "\uD83D\uDCC5 \u05D4\u05E4\u05D2\u05D9\u05E9\u05D4 \u05E0\u05E7\u05D1\u05E2\u05D4 \u05D5\u05E0\u05DB\u05E0\u05E1\u05D4 \u05DC\u05D9\u05D5\u05DE\u05DF" : "\uD83D\uDCC5 \u05D4\u05E4\u05D2\u05D9\u05E9\u05D4 \u05E0\u05E7\u05D1\u05E2\u05D4") : "\u23F0 \u05D4\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05E0\u05D5\u05E6\u05E8\u05D4",
                         android.widget.Toast.LENGTH_LONG).show();
-                if (made != null && made.startsWith("m")) offerInvite(c, made);
+                if (made != null && made.startsWith("m")) afterMeeting(c, made, "meetcal".equals(i.getStringExtra("as")));
             } catch (Exception ignored) { }
         }
     }
@@ -443,6 +447,62 @@ final class ChatCommit {
         } catch (Exception ignored) { }
     }
 
+    // ------------------------------------------------------------------ who the chat is with, and the invitation
+
+    private static String nameKey(String n) { return n == null ? "" : n.replaceAll("[\\u200E\\u200F\\u202A-\\u202E~]", "").trim().toLowerCase(Locale.ROOT); }
+
+    /** A WhatsApp chat seen in a notification: its name and number (the chat header shows only the name). */
+    static void rememberChat(Context c, String name, String phone) {
+        String k = nameKey(name);
+        if (k.isEmpty() || phone.replaceAll("[^0-9]", "").length() < 8) return;
+        p(c).edit().putString("who_" + k, phone).apply();
+    }
+
+    /** The number of the person I am talking to: the chat name may be a number itself, a chat seen in a notification,
+     *  a saved phone contact, or a client in the client list. "" when unknown. */
+    static String phoneFor(Context c, String who) {
+        if (who == null || who.trim().isEmpty()) return "";
+        String d = who.replaceAll("[^0-9+]", "");
+        if (d.replaceAll("[^0-9]", "").length() >= 9 && who.replaceAll("[0-9+\\-\\s()\\u200E\\u200F\\u202A-\\u202E]", "").isEmpty())
+            return "0" + ClientStore.key(d);
+        String k = nameKey(who);
+        String seen = p(c).getString("who_" + k, "");
+        if (!seen.isEmpty()) return seen;
+        String best = "";
+        for (String n : PhoneContacts.numbersForName(c, who.trim())) {
+            if (ClientStore.mobile(n)) return n;
+            if (best.isEmpty()) best = n;
+        }
+        if (!best.isEmpty()) return best;
+        try {
+            for (TicketDb.Ticket t : TicketDb.get(c).all())
+                if (!t.clientPhone.isEmpty() && nameKey(t.clientName).equals(k)) return t.clientPhone;
+        } catch (Exception ignored) { }
+        return "";
+    }
+
+    /** A meeting made from a chat. Put in the calendar \u2013 the invitation goes to the person right away (WhatsApp, sent by itself
+     *  when automatic sending is on); On IT only \u2013 the "\uD83D\uDCE8 send an invitation?" notification, as before. */
+    static void afterMeeting(Context c, String meetingId, boolean toCalendar) {
+        if (!toCalendar || !sendInvite(c, meetingId)) offerInvite(c, meetingId);
+    }
+
+    /** Opens the chat with the invitation and presses send. false when it cannot (no number / no automatic sending). */
+    static boolean sendInvite(Context c, String meetingId) {
+        try {
+            JSONObject m = meeting(c, meetingId);
+            if (m == null || m.optString("phone").replaceAll("[^0-9]", "").length() < 8 || !WaSendService.enabled(c)) return false;
+            if (!CallLogger.prefs(c).getBoolean("commit_autoinvite", true)) return false;
+            String text = invite(c, m);
+            WaSendService.arm(text, false);
+            c.startActivity(WaApp.view(android.net.Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(m.optString("phone"))
+                    + "?text=" + android.net.Uri.encode(text))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            invited(c, meetingId, m.optString("client"), m.optString("phone"));
+            android.widget.Toast.makeText(c, "\uD83D\uDCE8 \u05D6\u05D9\u05DE\u05D5\u05DF \u05DC\u05E4\u05D2\u05D9\u05E9\u05D4 \u05E0\u05E9\u05DC\u05D7 \u05DC" + (m.optString("client").isEmpty() ? m.optString("phone") : m.optString("client")), android.widget.Toast.LENGTH_LONG).show();
+            return true;
+        } catch (Exception e) { return false; }
+    }
+
     // ------------------------------------------------------------------ WhatsApp notifications: the last messages of a private chat
 
     static void fromWhatsApp(Context c, Notification n, String title) {
@@ -459,7 +519,8 @@ final class ChatCommit {
                 name = ct != null ? Outsource.clean(ct.toString()) : "";
                 if (name.isEmpty() && jid.length() >= 8) { String pn = PhoneContacts.name(c, "0" + ClientStore.key(jid)); name = pn == null ? "" : pn; }
             }
-            if (jid.length() >= 8) VoiceReplyActivity.remember(c, ClientStore.key(jid), n);   // any chat can be answered by voice, sent directly
+            if (jid.length() >= 8) VoiceReplyActivity.remember(c, ClientStore.key(jid), n);
+            if (jid.length() >= 8 && !name.isEmpty()) rememberChat(c, name, "0" + ClientStore.key(jid));   // who this chat is: name -> number (for typing / the card)   // any chat can be answered by voice, sent directly
             Parcelable[] msgs = ex.getParcelableArray(Notification.EXTRA_MESSAGES);
             if (msgs == null) return;
             long now = System.currentTimeMillis();
