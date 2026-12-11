@@ -484,7 +484,7 @@ public class RouteActivity extends Activity {
     }
 
     /** Google's encoded polyline (precision 5, as OSRM returns it) -> [lat, lng] points. */
-    private static java.util.List<double[]> decode(String s) {
+    static java.util.List<double[]> decode(String s) {
         java.util.List<double[]> out = new ArrayList<>();
         int i = 0, lat = 0, lng = 0;
         try {

@@ -1,6 +1,9 @@
 plugins {
     id 'com.android.application'
     id 'com.google.gms.google-services'
+    id 'org.jetbrains.kotlin.android'
+    id 'org.jetbrains.kotlin.plugin.compose'
+    id 'com.google.firebase.crashlytics'
 }
 
 android {
@@ -20,8 +23,8 @@ android {
         targetSdk 34
         // Google Maps key (Maps SDK for Android, restricted to this app) – from the build's MAPS_API_KEY secret; empty = the old map
         manifestPlaceholders = [mapsKey: (System.getenv('MAPS_API_KEY') ?: '')]
-        versionCode 429
-        versionName '10.322-cloud-preview'
+        versionCode 430
+        versionName '10.323-cloud-preview'
     }
 
     // Fixed signing key so new versions install over old ones (your imported data is kept).
@@ -48,6 +51,16 @@ android {
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = '17'
+    }
+    buildFeatures {
+        compose true
+    }
+    // unit tests run on the build machine (no phone): Android calls answer with defaults instead of failing
+    testOptions {
+        unitTests.returnDefaultValues = true
     }
 }
 
@@ -77,4 +90,18 @@ dependencies {
     implementation 'androidx.car.app:app:1.4.0'
     // Android Auto messaging notifications (MessagingStyle, reply / mark-as-read)
     implementation 'androidx.core:core:1.13.1'
+
+    // Kotlin / Jetpack Compose (the new screens)
+    implementation platform('androidx.compose:compose-bom:2024.10.01')
+    implementation 'androidx.compose.material3:material3'
+    implementation 'androidx.compose.ui:ui'
+    implementation 'androidx.compose.ui:ui-tooling-preview'
+    implementation 'androidx.activity:activity-compose:1.9.3'
+    debugImplementation 'androidx.compose.ui:ui-tooling'
+    // crash reports
+    implementation 'com.google.firebase:firebase-crashlytics'
+
+    // automated tests (run by the build before every release)
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
 }

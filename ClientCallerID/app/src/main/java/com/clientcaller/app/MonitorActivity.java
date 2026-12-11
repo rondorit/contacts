@@ -45,14 +45,10 @@ public class MonitorActivity extends Activity {
         return KINDS[KINDS.length - 1][1];
     }
 
-    /** "5 \u05D3\u05E7'" / "2 \u05E9' 10 \u05D3\u05E7'" */
-    static String dur(long ms) {
-        long m = Math.max(0, ms / 60000);
-        return m < 60 ? m + " \u05D3\u05E7'" : m < 1440 ? (m / 60) + " \u05E9'" + (m % 60 > 0 ? " " + (m % 60) + " \u05D3\u05E7'" : "") : (m / 1440) + " \u05D9\u05DE\u05D9\u05DD";
-    }
+    /** The rules (down after 3 failures, valid host, durations) are in MonLogic (Kotlin, with automated tests). */
+    static String dur(long ms) { return MonLogic.dur(ms); }
 
-    /** A host as typed: an IP or a name (letters, digits, dots, dashes, IPv6 colons) - nothing else is ever checked. */
-    static boolean hostOk(String h) { return h != null && h.matches("[A-Za-z0-9.\\-:\\[\\]]{1,253}"); }
+    static boolean hostOk(String h) { return MonLogic.hostOk(h); }
 
     @Override
     protected void onCreate(Bundle b) {
@@ -230,8 +226,7 @@ public class MonitorActivity extends Activity {
         dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String h = host.getText().toString().trim();
             if (!hostOk(h)) { host.setError(T.t("\u05DB\u05EA\u05D5\u05D1\u05EA \u05DC\u05D0 \u05EA\u05E7\u05D9\u05E0\u05D4")); return; }
-            int p = 0;
-            try { p = Math.max(0, Math.min(65535, Integer.parseInt(port.getText().toString().trim()))); } catch (Exception ignored) { }
+            int p = MonLogic.port(port.getText().toString());
             Map<String, Object> m = new HashMap<>();
             m.put("name", name.getText().toString().trim().isEmpty() ? h : name.getText().toString().trim());
             m.put("kind", KINDS[kind.getSelectedItemPosition()][0]);
