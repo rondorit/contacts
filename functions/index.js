@@ -2643,3 +2643,43 @@ Do not invent models: only when the data shows them. Return only JSON in <json><
     });
     await ev.data.after.ref.set({ hosts: out, identAt: Date.now(), identAi: !!ok }, { merge: true });
   }));
+
+// ------------------------------------------------------------------ 🧪 pre-pilot tests: a failed test becomes a GitHub issue
+// orgs/{org}/qa/{test} = {result: pass|fail|partial|none, note, module, what, how, expect, priority, ver, device, byName}.
+// The repo is public: the issue carries the test, what happened, the app version and the phone - never the organisation's
+// name, the client or who reported it. Token: QA_GITHUB_TOKEN (repo secret; Issues read/write on rondorit/contacts).
+const QA_REPO = "rondorit/contacts";
+async function gh(path, method, body) {
+  const r = await fetch("https://api.github.com/repos/" + QA_REPO + path, {
+    method, headers: { Authorization: "Bearer " + process.env.QA_GITHUB_TOKEN, Accept: "application/vnd.github+json", "User-Agent": "OnIT-QA",
+      "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!r.ok) throw new Error("github " + r.status + " " + (await r.text()).slice(0, 200));
+  return r.json();
+}
+exports.qaIssue = onDocumentWritten("orgs/{org}/qa/{test}", async (ev) => {
+  const before = ev.data.before.exists ? ev.data.before.data() : {};
+  const after = ev.data.after.exists ? ev.data.after.data() : null;
+  if (!after || !process.env.QA_GITHUB_TOKEN) return;
+  const bad = after.result === "fail" || after.result === "partial";
+  const changed = after.result !== before.result || (after.note || "") !== (before.note || "");
+  if (!changed) return;
+  const label = after.result === "fail" ? "❌ נכשל" : after.result === "partial" ? "🟡 עבר חלקית" : after.result === "pass" ? "✅ עבר" : "↺ לא נבדק";
+  try {
+    if (bad) {
+      const body = `**בדיקה:** ${after.what || ev.params.test} (\`${ev.params.test}\`)\n**מודול:** ${after.module || ""} · **עדיפות:** ${after.priority || ""}\n` +
+        `**תוצאה:** ${label}\n\n**מה קרה (מהבודק):**\n> ${String(after.note || "—").replace(/\n/g, "\n> ")}\n\n**איך בודקים:** ${after.how || ""}\n**מה אמור לקרות:** ${after.expect || ""}\n\n` +
+        `גרסה: ${after.ver || "?"} · מכשיר: ${after.device || "?"} · ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC`;
+      if (after.issue && after.issueState === "open") {
+        await gh(`/issues/${after.issue}/comments`, "POST", { body: "🔁 עדכון מהבודק:\n\n" + body });
+      } else {
+        const i = await gh("/issues", "POST", { title: `[בדיקה] ${label}: ${after.module || ""} – ${after.what || ev.params.test}`.slice(0, 200), body, labels: ["qa-fail"] });
+        await ev.data.after.ref.set({ issue: i.number, issueUrl: i.html_url, issueState: "open" }, { merge: true });
+      }
+    } else if (after.result === "pass" && after.issue && after.issueState === "open") {
+      await gh(`/issues/${after.issue}/comments`, "POST", { body: `✅ עבר בבדיקה חוזרת (גרסה ${after.ver || "?"}).` + (after.note ? "\n> " + after.note : "") });
+      await gh(`/issues/${after.issue}`, "PATCH", { state: "closed", state_reason: "completed" });
+      await ev.data.after.ref.set({ issueState: "closed" }, { merge: true });
+    }
+  } catch (e) { console.error("qaIssue", e.message); await ev.data.after.ref.set({ issueErr: String(e.message).slice(0, 200) }, { merge: true }); }
+});

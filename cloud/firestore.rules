@@ -164,6 +164,16 @@ service cloud.firestore {
         allow update: if monMem(o) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['agentAt', 'agentBy']);
       }
 
+      // 🧪 the pre-pilot test checklist: a manager marks each test; a failed one becomes a GitHub issue (the server writes issue*)
+      match /qa/{t} {
+        allow read: if admin(o);
+        allow create, update: if admin(o) && request.resource.data.by == request.auth.uid
+          && request.resource.data.diff(resource == null ? {} : resource.data).affectedKeys()
+             .hasOnly(['result', 'note', 'by', 'byName', 'at', 'ver', 'device', 'module', 'what', 'how', 'expect', 'priority'])
+          && request.resource.data.result in ['pass', 'fail', 'partial', 'none']
+          && request.resource.data.get('note', '') is string && request.resource.data.get('note', '').size() < 2000;
+      }
+
       // Daily usage counters (written only by the server); managers can see them.
       match /meta/{d} {
         allow read: if admin(o);

@@ -12,6 +12,11 @@ The user asked that the user guide be updated with **every** change to the app.
 - On every feature change: update the relevant section, the version badge/footer, and the
   "מה חדש" table; then run `docs/guide/build-pdf.sh` and commit both files.
 
+## Pre-pilot tests (in the app)
+`docs/qa/checklist.json` is the test list the app's "🧪 בדיקות לפני פיילוט" screen loads (from GitHub, bundled as fallback).
+When a feature is added or changed, add / update its test there (stable `id`). A test marked failed in the app becomes a
+GitHub issue labelled `qa-fail` (function `qaIssue`); fix it, reply on the issue, and close it when the fix is released.
+
 ## Releases
 Every push to `main` builds the APK and replaces release `latest`; other branches publish to `preview`.
 Bump `versionCode` / `versionName` in `ClientCallerID/app/build.gradle` for each release.

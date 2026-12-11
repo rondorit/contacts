@@ -10,7 +10,7 @@ android {
     // The user guide (docs/guide/user-guide.html) is bundled so it opens inside the app.
     sourceSets {
         main {
-            assets.srcDirs += ['../../docs/guide', '../../web/pm']
+            assets.srcDirs += ['../../docs/guide', '../../web/pm', '../../docs/qa']
         }
     }
 
@@ -24,8 +24,8 @@ android {
         targetSdk 34
         // Google Maps key (Maps SDK for Android, restricted to this app) – from the build's MAPS_API_KEY secret; empty = the old map
         manifestPlaceholders = [mapsKey: (System.getenv('MAPS_API_KEY') ?: '')]
-        versionCode 436
-        versionName '10.329-cloud-preview'
+        versionCode 437
+        versionName '10.330-cloud-preview'
     }
 
     // Fixed signing key so new versions install over old ones (your imported data is kept).

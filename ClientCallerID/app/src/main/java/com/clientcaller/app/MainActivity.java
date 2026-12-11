@@ -276,6 +276,7 @@ public class MainActivity extends Activity {
         quick.add(Ui.tile(this, "\uD83E\uDDE9", DashActivity.boardName(2), "", 0, v -> startActivity(new Intent(this, DashActivity.class).putExtra("board", 2))));
         quick.add(Ui.tile(this, "\uD83E\uDDE9", DashActivity.boardName(3), "", 0, v -> startActivity(new Intent(this, DashActivity.class).putExtra("board", 3))));
         quick.add(Ui.tile(this, "\uD83D\uDEF0\uFE0F", T.t("\u05E0\u05D9\u05D8\u05D5\u05E8"), "", 0, v -> startActivity(new Intent(this, MonitorActivity.class))));
+        if (Sync.admin()) quick.add(Ui.tile(this, "\uD83E\uDDEA", T.t("\u05D1\u05D3\u05D9\u05E7\u05D5\u05EA \u05DC\u05E4\u05E0\u05D9 \u05E4\u05D9\u05D9\u05DC\u05D5\u05D8"), "", 0, v -> startActivity(new Intent(this, QaActivity.class))));
         quick.add(Ui.tile(this, "\uD83D\uDCC5", T.t("\u05DE\u05E1\u05DA \u05D4\u05D9\u05D5\u05DD"), "", 0, v -> startActivity(new Intent(this, DayActivity.class))));
         quick.add(Ui.tile(this, "\uD83D\uDDFA\uFE0F", T.t("\u05DE\u05E1\u05DC\u05D5\u05DC \u05D4\u05D9\u05D5\u05DD"), "", 0, v -> startActivity(new Intent(this, RouteActivity.class))));
         if (Modules.on(this, Modules.TICKETS) || Modules.on(this, Modules.TASKS)) {

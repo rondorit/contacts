@@ -70,7 +70,7 @@ class HomeActivity : ComponentActivity() {
             "quotes" to "\uD83D\uDCB0 \u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8", "rem" to "\uD83D\uDD14 \u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA", "day" to "\uD83D\uDCCB \u05E1\u05D9\u05DB\u05D5\u05DD \u05D9\u05D5\u05DE\u05D9", "attend" to "\u23F1\uFE0F \u05E0\u05D5\u05DB\u05D7\u05D5\u05EA", "timer" to "\u23F3 \u05D8\u05D9\u05D9\u05DE\u05E8",
             "plan" to "\uD83D\uDCD0 \u05EA\u05D5\u05DB\u05E0\u05D9\u05EA \u05DE\u05E1\u05E7\u05D9\u05E6\u05D4", "speak" to "\uD83D\uDD0A \u05D4\u05E7\u05E8\u05D0 \u05EA\u05D2\u05D5\u05D1\u05D4 \u05D0\u05D7\u05E8\u05D5\u05E0\u05D4", "bots" to "\uD83C\uDF9B\uFE0F \u05DC\u05D5\u05D7 \u05D1\u05E7\u05E8\u05D4 \u2013 \u05D1\u05D5\u05D8\u05D9\u05DD", "m_field" to "\uD83D\uDEE0\uFE0F \u05DE\u05E1\u05DA \u05E9\u05D8\u05D7",
             "m_drive" to "\uD83D\uDE97 \u05DE\u05E1\u05DA \u05E0\u05D4\u05D9\u05D2\u05D4", "m_office" to "\uD83C\uDFE2 \u05DE\u05E1\u05DA \u05DE\u05E0\u05D4\u05DC\u05D4", "m_system" to "\u2699\uFE0F \u05E0\u05D9\u05D4\u05D5\u05DC \u05DE\u05E2\u05E8\u05DB\u05EA", "alu" to "\uD83D\uDCCF \u05E1\u05E7\u05D9\u05E6\u05D5\u05EA \u05D0\u05DC\u05D5\u05DE\u05D9\u05E0\u05D9\u05D5\u05DD",
-            "team" to "\u2601\uFE0F \u05E6\u05D5\u05D5\u05EA \u05D1\u05E2\u05E0\u05DF", "lists" to "\uD83D\uDCDD \u05E8\u05E9\u05D9\u05DE\u05D5\u05EA"
+            "team" to "\u2601\uFE0F \u05E6\u05D5\u05D5\u05EA \u05D1\u05E2\u05E0\u05DF", "qa" to "\uD83E\uDDEA \u05D1\u05D3\u05D9\u05E7\u05D5\u05EA \u05DC\u05E4\u05E0\u05D9 \u05E4\u05D9\u05D9\u05DC\u05D5\u05D8", "lists" to "\uD83D\uDCDD \u05E8\u05E9\u05D9\u05DE\u05D5\u05EA"
         )
         private const val DAY = 86_400_000L
         private const val TIMER_END = "home_timer_end"
@@ -290,6 +290,7 @@ class HomeActivity : ComponentActivity() {
             "alu" -> web("alu.html")
             "attend" -> go(AttendActivity::class.java)
             "team" -> go(CloudActivity::class.java)
+            "qa" -> go(QaActivity::class.java)
             "lists" -> go(Intent(this, RemindersActivity::class.java).putExtra("new_list", false))
             else -> go(RemindersActivity::class.java)
         }

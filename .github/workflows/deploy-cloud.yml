@@ -35,9 +35,12 @@ jobs:
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+          QA_GITHUB_TOKEN: ${{ secrets.QA_GITHUB_TOKEN }}
         run: |
           : > functions/.env
           if [ -n "$ANTHROPIC_API_KEY" ]; then printf 'ANTHROPIC_API_KEY=%s\n' "$ANTHROPIC_API_KEY" >> functions/.env; echo "AI key: set"; else echo "AI key: not set"; fi
+          # failed pre-pilot tests -> GitHub issues (a fine-grained token: Issues read/write on this repo only)
+          if [ -n "$QA_GITHUB_TOKEN" ]; then printf 'QA_GITHUB_TOKEN=%s\n' "$QA_GITHUB_TOKEN" >> functions/.env; echo "QA token: set"; else echo "QA token: not set"; fi
           if [ -n "$GOOGLE_MAPS_API_KEY" ]; then printf 'GOOGLE_MAPS_API_KEY=%s\n' "$GOOGLE_MAPS_API_KEY" >> functions/.env; echo "Maps key: set"; else echo "Maps key: not set"; fi
       - name: Deploy
         run: |
