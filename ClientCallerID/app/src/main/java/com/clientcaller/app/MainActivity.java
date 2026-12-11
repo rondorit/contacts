@@ -201,6 +201,32 @@ public class MainActivity extends Activity {
         setIntent(i);   // e.g. the "new version" notification while the app is open
     }
 
+    /** Left with the Home button: coming back from the launcher opens the chosen start screen (not this one). */
+    private boolean leftHome;
+
+    private long ownStart;
+
+    @Override
+    public void startActivityForResult(Intent intent, int requestCode, Bundle options) {
+        ownStart = android.os.SystemClock.uptimeMillis();   // opening a screen of ours is not "leaving the app"
+        super.startActivityForResult(intent, requestCode, options);
+    }
+
+    @Override
+    protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        if (android.os.SystemClock.uptimeMillis() - ownStart > 1500) leftHome = true;
+    }
+
+    @Override
+    protected void onRestart() {
+        super.onRestart();
+        if (!leftHome) return;
+        leftHome = false;
+        Class<?> first = DashActivity.startClass(this);
+        if (first != null) startActivity(new Intent(this, first));
+    }
+
     @Override
     protected void onResume() {
         super.onResume();

@@ -154,7 +154,18 @@ public class DashActivity extends Activity {
         int sel = 0;
         for (int i = 0; i < STARTS.length; i++) { names[i] = T.t(STARTS[i][1]); if (STARTS[i][0].equals(cur)) sel = i; }
         new android.app.AlertDialog.Builder(a).setTitle("\uD83C\uDFE0 \u05DE\u05E1\u05DA \u05D4\u05E4\u05EA\u05D9\u05D7\u05D4")
-                .setSingleChoiceItems(names, sel, (d, w) -> { CallLogger.prefs(a).edit().putString("start_screen", STARTS[w][0]).apply(); d.dismiss(); if (after != null) after.run(); })
+                .setSingleChoiceItems(names, sel, (d, w) -> {
+                    CallLogger.prefs(a).edit().putString("start_screen", STARTS[w][0]).commit();
+                    d.dismiss();
+                    if (after != null) after.run();
+                    // open the chosen screen now: reopening the app from the launcher only brings back the screen that
+                    // was already open, so without this the choice looked as if it was not taken
+                    Class<?> cl = startClass(a);
+                    if (cl != null && cl != a.getClass()) {
+                        a.startActivity(new android.content.Intent(a, cl));
+                        android.widget.Toast.makeText(a, "\uD83C\uDFE0 " + startName(a) + T.t(" \u2013 \u05DE\u05E2\u05DB\u05E9\u05D9\u05D5 \u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05E0\u05E4\u05EA\u05D7\u05EA \u05D1\u05D5"), android.widget.Toast.LENGTH_LONG).show();
+                    }
+                })
                 .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
     }
 
