@@ -253,8 +253,19 @@ public class MainActivity extends Activity {
         LinearLayout p = pages[0];
         p.removeAllViews();
         if (!setupDone()) {
+            // say exactly what is missing; a tap fixes the first missing item directly
+            final boolean noClients = Data.get(this).rows.isEmpty() && !(Sync.on() && !Cloud.isOwner());
+            final boolean noPerms = !hasPermissions(), noOverlay = !Settings.canDrawOverlays(this);
+            List<String> miss = new ArrayList<>();
+            if (noClients) miss.add(T.t("\u05D9\u05D9\u05D1\u05D5\u05D0 \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA"));
+            if (noPerms) miss.add(T.t("\u05D4\u05E8\u05E9\u05D0\u05D5\u05EA (\u05D8\u05DC\u05E4\u05D5\u05DF, \u05D9\u05D5\u05DE\u05DF \u05E9\u05D9\u05D7\u05D5\u05EA, \u05D4\u05EA\u05E8\u05D0\u05D5\u05EA, \u05D9\u05D5\u05DE\u05DF, \u05D0\u05E0\u05E9\u05D9 \u05E7\u05E9\u05E8)"));
+            if (noOverlay) miss.add(T.t("\u05D4\u05E6\u05D2\u05D4 \u05DE\u05E2\u05DC \u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D5\u05EA"));
             LinearLayout warn = Ui.rowCard(this, T.t("\u26A0\uFE0F  \u05D4\u05D4\u05D2\u05D3\u05E8\u05D4 \u05DC\u05D0 \u05D4\u05D5\u05E9\u05DC\u05DE\u05D4"),
-                    T.t("\u05DC\u05D7\u05E5 \u05DB\u05D0\u05DF \u05DB\u05D3\u05D9 \u05DC\u05D4\u05E9\u05DC\u05D9\u05DD \u05D9\u05D9\u05D1\u05D5\u05D0 \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u05D5\u05D4\u05E8\u05E9\u05D0\u05D5\u05EA \u05D1\u05DC\u05E9\u05D5\u05E0\u05D9\u05EA \u05E0\u05D9\u05D4\u05D5\u05DC"), "", 0, v -> showTab(3));
+                    T.t("\u05D7\u05E1\u05E8: ") + String.join(" \u00B7 ", miss) + T.t(" \u2013 \u05DC\u05D7\u05E5 \u05DC\u05D4\u05E9\u05DC\u05DE\u05D4"), "", 0, v -> {
+                        if (noClients) showTab(3);
+                        else if (noPerms) askPermissions();
+                        else if (noOverlay) startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
+                    });
             android.graphics.drawable.GradientDrawable warnBg = Theme.raisedBg(this);
             warnBg.setStroke(dp(1), Theme.WARNING);
             warn.setBackground(warnBg);
