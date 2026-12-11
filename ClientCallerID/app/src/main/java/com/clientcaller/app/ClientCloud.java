@@ -61,7 +61,73 @@ final class ClientCloud {
         String old = CallLogger.prefs(c).getString("org_clients", "{}");
         String now = o == null ? "{}" : o.toString();
         CallLogger.prefs(c).edit().putString("org_clients", now).apply();
-        if (!now.equals(old)) soon(c);
+        if (!now.equals(old)) { soon(c); team(c); }
+    }
+
+    // ------------------------------------------------------------------ team members: the list comes from the cloud
+
+    private static com.google.firebase.firestore.ListenerRegistration teamReg;
+    static final String KEY_TEAM = "clients_team";   // this phone's client list is the team list from the cloud
+
+    /**
+     * A team member (not the super user) gets the team's client list from the cloud into this phone's list
+     * (only the columns the super user shared) - unless he imported a list of his own here.
+     */
+    static synchronized void team(final Context c0) {
+        final Context c = c0.getApplicationContext();
+        if (teamReg != null) { teamReg.remove(); teamReg = null; }
+        if (!Sync.on() || Cloud.isOwner()) return;
+        JSONObject cfg = cfg(c);
+        if (!cfg.optBoolean("on") || (!Sync.admin() && !"all".equals(cfg.optString("who", "all")))) return;
+        if (!CallLogger.prefs(c).getBoolean(KEY_TEAM, false) && !Data.get(c).rows.isEmpty()) return;   // his own list: keep it
+        teamReg = Cloud.col("clients").addSnapshotListener((q, err) -> {
+            if (q == null || (q.isEmpty() && q.getMetadata().isFromCache())) return;
+            try { fill(c, q.getDocuments()); } catch (Exception ignored) { }
+        });
+    }
+
+    static synchronized void stopTeam() {
+        if (teamReg != null) { teamReg.remove(); teamReg = null; }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void fill(Context c, List<com.google.firebase.firestore.DocumentSnapshot> docs) throws Exception {
+        final String H_NAME = "\u05E9\u05DD", H_PHONE = "\u05D8\u05DC\u05E4\u05D5\u05DF", H_ADDR = "\u05DB\u05EA\u05D5\u05D1\u05EA";
+        List<String> heads = new ArrayList<>();
+        heads.add(H_NAME);
+        heads.add(H_PHONE);
+        heads.add(H_ADDR);
+        List<Map<String, String>> recs = new ArrayList<>();
+        for (com.google.firebase.firestore.DocumentSnapshot d : docs) {
+            Map<String, String> r = new HashMap<>();
+            r.put(H_NAME, d.getString("n") == null ? "" : d.getString("n"));
+            r.put(H_PHONE, d.getString("ph") == null ? "" : d.getString("ph"));
+            r.put(H_ADDR, d.getString("ad") == null ? "" : d.getString("ad"));
+            Object f = d.get("f");
+            if (f instanceof List) for (Object o : (List<Object>) f) {
+                if (!(o instanceof Map)) continue;
+                Object h = ((Map<String, Object>) o).get("h"), v = ((Map<String, Object>) o).get("v");
+                if (h == null || v == null) continue;
+                String hs = String.valueOf(h).trim();
+                if (hs.isEmpty() || sensitive(hs)) continue;
+                if (r.containsKey(hs) && !r.get(hs).isEmpty()) continue;
+                r.put(hs, String.valueOf(v));
+                if (!heads.contains(hs)) heads.add(hs);
+            }
+            if (!r.get(H_NAME).trim().isEmpty()) recs.add(r);
+        }
+        List<List<String>> table = new ArrayList<>();
+        table.add(new ArrayList<>(heads));
+        for (Map<String, String> r : recs) {
+            List<String> row = new ArrayList<>();
+            for (String h : heads) row.add(r.get(h) == null ? "" : r.get(h));
+            table.add(row);
+        }
+        ClientStore s = new ClientStore();
+        s.load(table);
+        s.saveFile(new File(c.getFilesDir(), Data.FILE));
+        CallLogger.prefs(c).edit().putBoolean(KEY_TEAM, true).putInt("team_clients", recs.size()).apply();
+        Data.set(c, s);
     }
 
     static boolean on(Context c) {

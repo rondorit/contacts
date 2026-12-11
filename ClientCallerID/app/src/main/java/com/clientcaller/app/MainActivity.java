@@ -214,7 +214,9 @@ public class MainActivity extends Activity {
         // The "caller ID & spam app" role is optional: incoming calls are also caught from the phone state
         // (READ_PHONE_STATE + READ_CALL_LOG), so another app holding it (e.g. Truecaller) is fine.
         boolean role = true;
-        return !Data.get(this).rows.isEmpty() && hasPermissions() && Settings.canDrawOverlays(this) && role;
+        // a team member (not the super user) gets the clients from the team cloud - no import needed here
+        boolean clients = !Data.get(this).rows.isEmpty() || (Sync.on() && !Cloud.isOwner());
+        return clients && hasPermissions() && Settings.canDrawOverlays(this) && role;
     }
 
     private void refresh() {
@@ -1019,7 +1021,9 @@ public class MainActivity extends Activity {
         if (s.rows.isEmpty()) throw new IOException(T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D5 \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u05D1\u05E7\u05D5\u05D1\u05E5"));
         s.saveFile(new File(getFilesDir(), Data.FILE));
         Data.set(this, s);
-        CallLogger.prefs(this).edit().putBoolean(Data.KEY_EDITED, false).apply();
+        // a list of his own replaces the team list from the cloud (which stops filling this phone)
+        ClientCloud.stopTeam();
+        CallLogger.prefs(this).edit().putBoolean(Data.KEY_EDITED, false).putBoolean(ClientCloud.KEY_TEAM, false).apply();
         Data.clearAccessChanges(this);
         final int n = s.rows.size();
         runOnUiThread(() -> {

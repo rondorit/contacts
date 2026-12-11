@@ -533,6 +533,7 @@ final class Sync {
             uploadAll(app);
         });
         Reminders.listen(app, regs);
+        ClientCloud.team(app);   // a team member: the client list from the cloud
         // Attendance enforcement: my level (set by the manager) and the organisation's known places.
         regs.add(Cloud.col("attendPolicy").document(uid()).addSnapshotListener((d, err) -> { if (err == null) AttendGuard.cachePolicy(app, d); }));
         regs.add(Cloud.col("attendPolicy").document("_places").addSnapshotListener((d, err) -> { if (err == null) AttendGuard.cachePlaces(app, d); }));
@@ -678,6 +679,7 @@ final class Sync {
     static synchronized void stop() {
         for (ListenerRegistration r : regs) r.remove();
         regs.clear();
+        ClientCloud.stopTeam();
     }
 
     private static String str(DocumentSnapshot d, String k) {
