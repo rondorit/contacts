@@ -49,6 +49,14 @@ public class CloudActivity extends Activity {
             return;
         }
         box.addView(Ui.text(this, T.t("\u05DE\u05D7\u05D5\u05D1\u05E8: ") + u.getDisplayName() + "\n" + Cloud.email(), 15, Ui.TEXT, true));
+        if (Cloud.testUser()) {
+            TextView qa = Ui.text(this, "\uD83E\uDDEA " + T.t("\u05DE\u05D7\u05D5\u05D1\u05E8 \u05DB\u05D9\u05D5\u05D6\u05E8 \u05D1\u05D3\u05D9\u05E7\u05D4. \u05DC\u05D7\u05D6\u05E8\u05D4 \u05DC\u05D7\u05E9\u05D1\u05D5\u05DF \u05E9\u05DC\u05DA") + " (" + CallLogger.prefs(this).getString("qa_home_email", "")
+                    + "): " + T.t("\u05D4\u05D7\u05DC\u05E4\u05EA \u05D9\u05D5\u05D6\u05E8"), 14, 0xFFB45309, true);
+            qa.setBackgroundColor(0x22F59E0B);
+            int qp = Ui.dp(this, 8);
+            qa.setPadding(qp, qp, qp, qp);
+            box.addView(qa);
+        }
         final TextView role = Ui.text(this, T.t("\u05D1\u05D5\u05D3\u05E7 \u05D4\u05E8\u05E9\u05D0\u05D5\u05EA\u2026"), 14, Ui.MUTED, false);
         box.addView(role);
         Cloud.join(err -> {
@@ -90,6 +98,7 @@ public class CloudActivity extends Activity {
         }));
         if (Cloud.ROLE_ADMIN.equals(CallLogger.prefs(this).getString("cloud_role", "")))
             box.addView(button(T.t("\uD83D\uDDFA\uFE0F \u05DE\u05E4\u05EA \u05E6\u05D5\u05D5\u05EA"), v -> startActivity(new Intent(this, TeamMapActivity.class))));
+        box.addView(button("\uD83D\uDD01 " + T.t("\u05D4\u05D7\u05DC\u05E4\u05EA \u05D9\u05D5\u05D6\u05E8 (\u05D1\u05D3\u05D9\u05E7\u05D5\u05EA)"), v -> switchUserDialog()));
         box.addView(button(T.t("\uD83D\uDEAA \u05D4\u05EA\u05E0\u05EA\u05E7\u05D5\u05EA"), v -> {
             Sync.stop();
             LocationShare.stop(this);
@@ -219,6 +228,21 @@ public class CloudActivity extends Activity {
                         startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain")
                                 .putExtra(Intent.EXTRA_TEXT, msg), T.t("\u05E9\u05DC\u05D9\u05D7\u05EA \u05D4\u05D4\u05D6\u05DE\u05E0\u05D4")));
                     });
+                })
+                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
+    }
+
+    /** QA: sign out, wipe the cloud cache on this phone and open the account picker for another user. */
+    private void switchUserDialog() {
+        String home = CallLogger.prefs(this).getString("qa_home_email", "");
+        new AlertDialog.Builder(this)
+                .setTitle("\uD83D\uDD01 " + T.t("\u05D4\u05D7\u05DC\u05E4\u05EA \u05D9\u05D5\u05D6\u05E8 \u05DC\u05D1\u05D3\u05D9\u05E7\u05D4"))
+                .setMessage(T.t("\u05DE\u05EA\u05E0\u05EA\u05E7, \u05DE\u05D5\u05D7\u05E7 \u05DE\u05D4\u05D8\u05DC\u05E4\u05D5\u05DF \u05D0\u05EA \u05D4\u05DE\u05D8\u05DE\u05D5\u05DF \u05E9\u05DC \u05D4\u05E2\u05E0\u05DF (\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA, \u05D4\u05E8\u05E9\u05D0\u05D5\u05EA \u05D5\u05E8\u05E9\u05D9\u05DE\u05EA \u05D4\u05E6\u05D5\u05D5\u05EA \u05E9\u05DC \u05D4\u05D9\u05D5\u05D6\u05E8 \u05D4\u05E0\u05D5\u05DB\u05D7\u05D9) \u05D5\u05E4\u05D5\u05EA\u05D7 \u05D1\u05D7\u05D9\u05E8\u05EA \u05D7\u05E9\u05D1\u05D5\u05DF Google. \u05DB\u05D3\u05D9 \u05E9\u05D7\u05E9\u05D1\u05D5\u05DF \u05D9\u05D5\u05E4\u05D9\u05E2 \u05D1\u05E8\u05E9\u05D9\u05DE\u05D4 \u2013 \u05D9\u05E9 \u05DC\u05D4\u05D5\u05E1\u05D9\u05E3 \u05D0\u05D5\u05EA\u05D5 \u05E7\u05D5\u05D3\u05DD \u05D1\u05D4\u05D2\u05D3\u05E8\u05D5\u05EA \u05D4\u05D8\u05DC\u05E4\u05D5\u05DF \u2190 \u05D7\u05E9\u05D1\u05D5\u05E0\u05D5\u05EA.")
+                        + "\n\n\u26A0\uFE0F " + T.t("\u05D4\u05E0\u05EA\u05D5\u05E0\u05D9\u05DD \u05D4\u05DE\u05E7\u05D5\u05DE\u05D9\u05D9\u05DD \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF (\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05D5\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA \u05E9\u05E0\u05E9\u05DE\u05E8\u05D5 \u05D1\u05D5) \u05DC\u05D0 \u05E0\u05DE\u05D7\u05E7\u05D9\u05DD, \u05D5\u05E9\u05D9\u05E0\u05D5\u05D9\u05D9\u05DD \u05E9\u05EA\u05E2\u05E9\u05D4 \u05D9\u05E1\u05D5\u05E0\u05DB\u05E8\u05E0\u05D5 \u05DC\u05D0\u05E8\u05D2\u05D5\u05DF \u05E9\u05DC \u05D4\u05D9\u05D5\u05D6\u05E8 \u05D4\u05DE\u05D7\u05D5\u05D1\u05E8. \u05DC\u05D1\u05D3\u05D9\u05E7\u05D5\u05EA \u05E2\u05DD \u05D0\u05E8\u05D2\u05D5\u05DF \u05D0\u05D7\u05E8 \u05E2\u05D3\u05D9\u05E3 \u05E2\u05D5\u05EA\u05E7 \u05E0\u05E4\u05E8\u05D3 \u05E9\u05DC \u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05D1\u05EA\u05D9\u05E7\u05D9\u05D9\u05D4 \u05D4\u05DE\u05D0\u05D5\u05D1\u05D8\u05D7\u05EA (Secure Folder).")
+                        + (home.isEmpty() ? "" : "\n\n" + T.t("\u05D4\u05D7\u05E9\u05D1\u05D5\u05DF \u05D4\u05E8\u05D0\u05E9\u05D9 \u05E9\u05DC\u05DA: ") + home))
+                .setPositiveButton(T.t("\u05D4\u05D7\u05DC\u05E3 \u05D9\u05D5\u05D6\u05E8"), (d, w) -> {
+                    Toast.makeText(this, T.t("\u05DE\u05E0\u05E7\u05D4 \u05D5\u05DE\u05EA\u05E0\u05EA\u05E7\u2026"), Toast.LENGTH_SHORT).show();
+                    Cloud.switchUser(this);
                 })
                 .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
     }

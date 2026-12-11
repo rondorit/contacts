@@ -76,6 +76,45 @@ final class Cloud {
         client(a).signOut().addOnCompleteListener(t -> { if (after != null) after.run(); });
     }
 
+    /**
+     * QA: switch to another account on the same phone. Stops listening, removes this phone's push token from
+     * the previous user, signs out, wipes Firestore's local cache (so nothing of the previous user can show)
+     * and forgets the organisation, role, modules and team list; then the Google account picker opens.
+     * The first account that switches away is remembered as the "home" account (banner + way back).
+     */
+    static void switchUser(final Activity a) {
+        final android.content.SharedPreferences p = CallLogger.prefs(a);
+        if (p.getString("qa_home_email", "").isEmpty() && !email().isEmpty()) p.edit().putString("qa_home_email", email()).apply();
+        Sync.stop();
+        LocationShare.stop(a);
+        final FirebaseUser u = user();
+        final Runnable rest = () -> {
+            p.edit().remove("cloud_role").remove("cloud_org").remove("cloud_org_name").remove("org_owner")
+                    .remove("org_modules").remove("org_clients").remove("cloud_users").apply();
+            FirebaseAuth.getInstance().signOut();
+            final FirebaseFirestore old = db();
+            old.terminate()
+                    .continueWithTask(t -> old.clearPersistence())
+                    .addOnCompleteListener(t -> client(a).signOut().addOnCompleteListener(x -> startSignIn(a)));
+        };
+        if (u == null) { rest.run(); return; }
+        final String uid = u.getUid();
+        com.google.firebase.messaging.FirebaseMessaging.getInstance().getToken()
+                .continueWithTask(t -> {
+                    Map<String, Object> m = new HashMap<>();
+                    m.put("fcmTokens", FieldValue.arrayRemove(t.getResult()));
+                    return db().collection("users").document(uid).set(m, com.google.firebase.firestore.SetOptions.merge());
+                })
+                .addOnCompleteListener(t -> rest.run());
+    }
+
+    /** True while signed in as a test account other than the phone's home account. */
+    static boolean testUser() {
+        if (Sync.app == null || user() == null) return false;
+        String home = CallLogger.prefs(Sync.app).getString("qa_home_email", "");
+        return !home.isEmpty() && !home.equals(email());
+    }
+
     /** Handles the Google sign-in result, then joins the organisation. */
     static void onSignInResult(Intent data, Done done) {
         try {
