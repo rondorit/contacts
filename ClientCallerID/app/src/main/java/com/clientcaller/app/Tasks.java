@@ -223,6 +223,7 @@ final class Tasks {
         else TicketDb.get(c).getWritableDatabase().update("tasks", v, "_id=?", new String[]{String.valueOf(t.id)});
         schedule(c, t);
         Geo.sync(c, t);
+        if (t.isDone()) try { c.getSystemService(NotificationManager.class).cancel(800000 + (int) t.id); } catch (Exception ignored) { }
         try { Sync.taskChanged(t); } catch (Throwable ignored) { }
         TicketsWidget.updateAll(c);
         TasksWidget.updateAll(c);
@@ -230,6 +231,7 @@ final class Tasks {
 
     static void delete(Context c, long id) {
         cancel(c, id);
+        try { c.getSystemService(NotificationManager.class).cancel(800000 + (int) id); } catch (Exception ignored) { }
         Geo.remove(c, id);
         TicketDb.get(c).getWritableDatabase().delete("tasks", "_id=?", new String[]{String.valueOf(id)});
         try { Sync.taskDeleted(id); } catch (Throwable ignored) { }
@@ -286,6 +288,30 @@ final class Tasks {
             save(c, t);
         }
         try { c.getSystemService(NotificationManager.class).cancel(800000 + (int) id); } catch (Exception ignored) { }
+    }
+
+    /**
+     * The launcher badge counts the app's notifications in the shade, not open tasks. Removes the ones that are no
+     * longer relevant: reminders of tasks that were closed or deleted (also from the cloud / another device),
+     * follow-ups of closed tickets, and the morning summary / backup notices (seen once the app is opened).
+     */
+    static void clearStale(Context c) {
+        try {
+            NotificationManager nm = c.getSystemService(NotificationManager.class);
+            for (android.service.notification.StatusBarNotification sb : nm.getActiveNotifications()) {
+                int id = sb.getId();
+                boolean drop = false;
+                if (id == 9988 || id == 9987 || id == 9997) drop = true;
+                else if (id >= 800000 && id < 900000) {
+                    Task t = load(c, id - 800000);
+                    drop = t == null || t.isDone();
+                } else if (id > 50000 && id < 80000 && "followups".equals(sb.getNotification().getChannelId())) {
+                    TicketDb.Ticket k = TicketDb.get(c).load(id - 50000);
+                    drop = k == null || !k.isOpen();
+                }
+                if (drop) nm.cancel(sb.getTag(), id);
+            }
+        } catch (Exception ignored) { }
     }
 
     static int openCount(Context c) {

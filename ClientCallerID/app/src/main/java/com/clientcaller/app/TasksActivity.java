@@ -167,6 +167,7 @@ public class TasksActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        Tasks.clearStale(this);   // badge = notifications in the shade: drop stale ones
         Geo.resume(this);
         refresh();
     }

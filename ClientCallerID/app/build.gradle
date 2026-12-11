@@ -24,8 +24,8 @@ android {
         targetSdk 34
         // Google Maps key (Maps SDK for Android, restricted to this app) – from the build's MAPS_API_KEY secret; empty = the old map
         manifestPlaceholders = [mapsKey: (System.getenv('MAPS_API_KEY') ?: '')]
-        versionCode 445
-        versionName '10.338-cloud-preview'
+        versionCode 446
+        versionName '10.339-cloud-preview'
     }
 
     // Fixed signing key so new versions install over old ones (your imported data is kept).

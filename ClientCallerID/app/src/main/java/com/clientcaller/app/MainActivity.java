@@ -230,6 +230,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        Tasks.clearStale(this);   // badge = notifications in the shade: drop stale ones
         Geo.resume(this);   // a place chosen in Google Maps (fixed places)
         refresh();
         Updater.auto(this);
