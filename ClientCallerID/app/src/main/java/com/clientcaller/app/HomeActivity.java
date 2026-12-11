@@ -120,7 +120,7 @@ public class HomeActivity extends DayActivity {
             t.setOnClickListener(v -> Modes.open(this, m));
             t.setOnLongClickListener(v -> { Modes.settings(this, this::buttons); return true; });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
-            if (md.getChildCount() > 0) lp.setMarginStart(dp(6));   // equal widths across the full row, under the clock
+            if (md.getChildCount() > 0) lp.setMarginStart(dp(8));   // 8dp like the tile grid: the tabs line up with the 2 columns   // equal widths across the full row, under the clock
             md.addView(t, lp);
         }
         LinearLayout.LayoutParams mdl = new LinearLayout.LayoutParams(-1, -2);
@@ -142,11 +142,10 @@ public class HomeActivity extends DayActivity {
                 if (t.created > now - day) added.add(t);
             }
         } catch (Exception ignored) { }
-        row(T.t("\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA"),
-                big("\uD83C\uDFAB " + T.t("\u05E4\u05EA\u05D5\u05D7\u05D5\u05EA"), open.size(), v -> startActivity(new Intent(this, TicketsActivity.class).putExtra(TicketsActivity.EXTRA_FILTER, TicketsActivity.OPEN))),
-                mic(T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05D1\u05E7\u05D5\u05DC"), v -> startActivity(new Intent(this, QuickTicketActivity.class).putExtra("voice", true)),
-                    v -> startActivity(new Intent(this, QuickTicketActivity.class))),
-                big("\uD83C\uDD95 " + T.t("\u05E0\u05D5\u05E1\u05E4\u05D5"), added.size(), v -> listTickets(added)));
+        // tickets / tasks / meetings / reminders: one tile each, a 2×2 grid (Ron's sketch) – tap: new by typing; long press: new by dictation
+        TextView tkT = newTile("\uD83C\uDFAB " + T.t("\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA"), open.size(),
+                v -> startActivity(new Intent(this, QuickTicketActivity.class)),
+                v -> startActivity(new Intent(this, QuickTicketActivity.class).putExtra("voice", true)));
         // tasks
         List<Tasks.Task> todo = new ArrayList<>(), tAdded = new ArrayList<>();
         try {
@@ -155,11 +154,9 @@ public class HomeActivity extends DayActivity {
                 if (k.created > now - day) tAdded.add(k);
             }
         } catch (Exception ignored) { }
-        row(T.t("\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA"),
-                big("\u2705 " + T.t("\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA"), todo.size(), v -> startActivity(new Intent(this, TasksActivity.class))),
-                mic(T.t("\u05DE\u05E9\u05D9\u05DE\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05D1\u05E7\u05D5\u05DC"), v -> startActivity(new Intent(this, TasksActivity.class).putExtra("new", true).putExtra("voice", true)),
-                    v -> startActivity(new Intent(this, TasksActivity.class).putExtra("new", true))),
-                big("\uD83C\uDD95 " + T.t("\u05E0\u05D5\u05E1\u05E4\u05D5"), tAdded.size(), v -> listTasks(tAdded)));
+        TextView tsT = newTile("\u2705 " + T.t("\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA"), todo.size(),
+                v -> startActivity(new Intent(this, TasksActivity.class).putExtra("new", true)),
+                v -> startActivity(new Intent(this, TasksActivity.class).putExtra("new", true).putExtra("voice", true)));
         // meetings: the next one today
         JSONObject next = null;
         int todayN = 0;
@@ -177,19 +174,10 @@ public class HomeActivity extends DayActivity {
                 if (next == null || st < next.optLong("start")) next = m;
             }
         } catch (Exception ignored) { }
-        final JSONObject nm = next;
-        String nl = nm == null ? "\uD83D\uDCC5 " + T.t("\u05D0\u05D9\u05DF \u05E2\u05D5\u05D3 \u05E4\u05D2\u05D9\u05E9\u05D5\u05EA \u05D4\u05D9\u05D5\u05DD")
-                : "\uD83D\uDCC5 " + RouteDay.hm(nm.optLong("start")) + " " + nm.optString("title");
-        TextView nb = big(nl, -1, v -> {
-            if (nm != null) startActivity(new Intent(this, MeetingsActivity.class).putExtra("show", nm.optString("id")));
-            else startActivity(new Intent(this, MeetingsActivity.class));
-        });
-        if (android.os.Build.VERSION.SDK_INT < 26) nb.setTextSize(13);
-        // the same grid as the rows above: [next] [\u2795] [\uD83C\uDFA4] [today] \u2013 the microphones line up
-        row(T.t("\u05E4\u05D2\u05D9\u05E9\u05D5\u05EA"), nb, mic(T.t("\u05E4\u05D2\u05D9\u05E9\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05D1\u05E7\u05D5\u05DC"), v -> startActivity(new Intent(this, MeetingsActivity.class).putExtra("voice", true)),
-                    v -> startActivity(new Intent(this, MeetingsActivity.class).putExtra("pre", "{}"))),
-                big("\uD83D\uDDD3\uFE0F " + T.t("\u05D4\u05D9\u05D5\u05DD"), todayN, v -> startActivity(new Intent(this, MeetingsActivity.class))));
-        // reminders: the same grid \u2013 [open] [\u2795] [\uD83C\uDFA4] [today]
+        TextView mtT = newTile("\uD83D\uDCC5 " + T.t("\u05E4\u05D2\u05D9\u05E9\u05D5\u05EA \u05D4\u05D9\u05D5\u05DD"), todayN,
+                v -> startActivity(new Intent(this, MeetingsActivity.class).putExtra("pre", "{}")),
+                v -> startActivity(new Intent(this, MeetingsActivity.class).putExtra("voice", true)));
+        // reminders
         int remOpen = 0, remToday = 0;
         try {
             JSONArray rs = Reminders.all(this);
@@ -203,11 +191,15 @@ public class HomeActivity extends DayActivity {
                 if (w > 0 && w < d1) remToday++;
             }
         } catch (Exception ignored) { }
-        row(T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA"),
-                big("\uD83D\uDD14 " + T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA"), remOpen, v -> startActivity(new Intent(this, RemindersActivity.class))),
-                mic(T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D7\u05D3\u05E9\u05D4 \u05D1\u05E7\u05D5\u05DC"), v -> startActivity(new Intent(this, RemindersActivity.class).putExtra("voice", true)),
-                    v -> startActivity(new Intent(this, RemindersActivity.class).putExtra("new_rem", true))),
-                big("\uD83D\uDDD3\uFE0F " + T.t("\u05D4\u05D9\u05D5\u05DD"), remToday, v -> startActivity(new Intent(this, RemindersActivity.class))));
+        TextView rmT = newTile("\uD83D\uDD14 " + T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA"), remOpen,
+                v -> startActivity(new Intent(this, RemindersActivity.class).putExtra("new_rem", true)),
+                v -> startActivity(new Intent(this, RemindersActivity.class).putExtra("voice", true)));
+        grid2(tkT, tsT, dp(8));
+        grid2(mtT, rmT, dp(8));
+        TextView hint = Ui.text(this, T.t("\u05E0\u05D2\u05D9\u05E2\u05D4 \u2013 \u05D7\u05D3\u05E9 \u05D1\u05D4\u05E7\u05DC\u05D3\u05D4 \u00B7 \u05DC\u05D7\u05D9\u05E6\u05D4 \u05D0\u05E8\u05D5\u05DB\u05D4 \u2013 \u05D7\u05D3\u05E9 \u05D1\u05D4\u05DB\u05EA\u05D1\u05D4 \uD83C\uDFA4"), 12, Ui.MUTED, false);
+        hint.setGravity(Gravity.CENTER);
+        hint.setPadding(0, dp(4), 0, 0);
+        rows.addView(hint, new LinearLayout.LayoutParams(-1, -2));
         // \u23F3 the countdown tile was taken off (Ron's request) \u2013 the timer is one of the screens for the 4 tiles
         if (false) {
         cd = big("", -1, v -> { if (cdOpen != null) cdOpen.run(); else timerMenu(); });
@@ -396,6 +388,28 @@ public class HomeActivity extends DayActivity {
 
     /** Tile height: bigger since attendance and the countdown left the screen. */
     private static final int TILE = 80;
+
+    /** A category tile: the count shown; tap \u2013 new by typing, long press \u2013 new by dictation (\uD83C\uDFA4). */
+    private TextView newTile(String label, int n, View.OnClickListener typed, View.OnClickListener voice) {
+        TextView b = big(label, n, typed);
+        b.setOnLongClickListener(v -> { voice.onClick(v); return true; });
+        b.setContentDescription(label + " \u2013 " + T.t("\u05E0\u05D2\u05D9\u05E2\u05D4: \u05D7\u05D3\u05E9 \u05D1\u05D4\u05E7\u05DC\u05D3\u05D4; \u05DC\u05D7\u05D9\u05E6\u05D4 \u05D0\u05E8\u05D5\u05DB\u05D4: \u05D1\u05D4\u05DB\u05EA\u05D1\u05D4"));
+        return b;
+    }
+
+    /** Two equal tiles side by side \u2013 the same grid as the 4 tiles and the bottom bar. */
+    private void grid2(TextView a, TextView b, int top) {
+        LinearLayout g = new LinearLayout(this);
+        g.setOrientation(LinearLayout.HORIZONTAL);
+        g.setBaselineAligned(false);
+        LinearLayout.LayoutParams la = new LinearLayout.LayoutParams(0, dp(TILE), 1f);
+        la.setMarginEnd(dp(8));
+        g.addView(a, la);
+        g.addView(b, new LinearLayout.LayoutParams(0, dp(TILE), 1f));
+        LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(-1, -2);
+        gl.topMargin = top;
+        rows.addView(g, gl);
+    }
 
     private void row(String label, TextView... bs) {
         TextView l = Ui.text(this, label, 13, Theme.MINT, true);
