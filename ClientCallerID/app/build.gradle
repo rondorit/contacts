@@ -19,12 +19,13 @@ android {
 
     defaultConfig {
         applicationId 'com.clientcaller.app'
-        minSdk 26
+        // Android 10 and up: fingerprint lock, location sharing, Downloads and battery checks use Android 9/10 calls (older phones crashed there)
+        minSdk 29
         targetSdk 34
         // Google Maps key (Maps SDK for Android, restricted to this app) – from the build's MAPS_API_KEY secret; empty = the old map
         manifestPlaceholders = [mapsKey: (System.getenv('MAPS_API_KEY') ?: '')]
-        versionCode 433
-        versionName '10.326-cloud-preview'
+        versionCode 434
+        versionName '10.327-cloud-preview'
     }
 
     // Fixed signing key so new versions install over old ones (your imported data is kept).

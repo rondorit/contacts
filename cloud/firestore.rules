@@ -100,7 +100,11 @@ service cloud.firestore {
     match /invites/{email} {
       allow read: if signedIn() && (email == myEmail() || legacyAdmin()
         || (resource.data.orgId is string && admin(resource.data.orgId)));
-      allow create, update: if signedIn() && (legacyAdmin() || (admin(request.resource.data.orgId)
+      // a manager invites to his own organisation; a pending invitation of another organisation cannot be taken over
+      allow create: if signedIn() && (legacyAdmin() || (admin(request.resource.data.orgId)
+        && (request.resource.data.role != 'admin' || owner(request.resource.data.orgId))));
+      allow update: if signedIn() && (legacyAdmin() || (admin(request.resource.data.orgId)
+        && resource.data.get('orgId', '') == request.resource.data.orgId
         && (request.resource.data.role != 'admin' || owner(request.resource.data.orgId))));
       allow delete: if signedIn() && (email == myEmail() || admin(resource.data.orgId));
     }
