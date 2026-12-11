@@ -856,6 +856,15 @@ public class RouteActivity extends Activity {
         final EditText title = field(f, T.t("\u05DE\u05D4 / \u05E9\u05DD"), x.optString("client").isEmpty() ? x.optString("title") : x.optString("client"), InputType.TYPE_CLASS_TEXT);
         final EditText phone = field(f, T.t("\u05D8\u05DC\u05E4\u05D5\u05DF (\u05DC\u05D4\u05D5\u05D3\u05E2\u05D5\u05EA)"), x.optString("phone"), InputType.TYPE_CLASS_PHONE);
         final EditText addr = field(f, T.t("\u05DB\u05EA\u05D5\u05D1\u05EA"), x.optString("addr"), InputType.TYPE_CLASS_TEXT);
+        // a meeting from a calendar: the address is kept in On IT (Outlook is not changed)
+        final boolean fromCal = !isNew && !x.optBoolean("manual") && !x.optString("ref").isEmpty() && !"task".equals(x.optString("kind")) && !"rem".equals(x.optString("kind"));
+        final android.widget.CheckBox series = new android.widget.CheckBox(this);
+        if (fromCal) {
+            f.addView(Ui.text(this, "\uD83D\uDCBE " + T.t("\u05D4\u05DB\u05EA\u05D5\u05D1\u05EA \u05E0\u05E9\u05DE\u05E8\u05EA \u05DC\u05E4\u05D2\u05D9\u05E9\u05D4 \u05D4\u05D6\u05D0\u05EA \u05D1-On IT \u2013 \u05DC\u05D0 \u05DE\u05E9\u05E0\u05D4 \u05D0\u05EA \u05D4\u05D9\u05D5\u05DE\u05DF"), 11, Theme.TEXT_TERTIARY, false));
+            series.setText(T.t("\u05D2\u05DD \u05DC\u05DB\u05DC \u05D4\u05E4\u05D2\u05D9\u05E9\u05D5\u05EA \u05D1\u05E9\u05DD \u05D4\u05D6\u05D4 (\u05E4\u05D2\u05D9\u05E9\u05D4 \u05D7\u05D5\u05D6\u05E8\u05EA)"));
+            series.setChecked(RouteDay.remembersSeries(this, x) || x.optString("addr").isEmpty());
+            f.addView(series);
+        }
         final double[] picked = {0, 0};
         final String[] pickedText = {null};
         placeButtons(f, x.optDouble("lat", 0), x.optDouble("lng", 0), (name, address, la, lo) -> {
@@ -894,6 +903,7 @@ public class RouteActivity extends Activity {
                         if (pickedText[0] != null && pickedText[0].equals(a) && (picked[0] != 0 || picked[1] != 0))
                             x.put("addr", a).put("lat", picked[0]).put("lng", picked[1]).remove("mi");
                         else if (!a.equals(x.optString("addr"))) x.put("addr", a).put("lat", 0).put("lng", 0).remove("mi");
+                        if (fromCal) { x.put("addrUser", !a.isEmpty()); x.remove("leg"); }
                         x.put("dur", Math.max(0, (int) QuoteActivity.parse(dur.getText().toString(), RouteDay.DEFAULT_DUR)));
                         if (from[0] == null) { x.remove("fla"); x.remove("flo"); x.remove("fname"); }
                         else { Object[] o = (Object[]) from[0]; x.put("fname", o[0]).put("fla", o[1]).put("flo", o[2]); }
@@ -905,7 +915,12 @@ public class RouteActivity extends Activity {
                         if (x.optString("title").isEmpty() && x.optString("addr").isEmpty()) return;
                         RouteDay.stops(r).put(x);
                     }
-                    new Thread(() -> { RouteDay.locate(this, r); runOnUiThread(this::save); }).start();
+                    final boolean ser = fromCal && series.isChecked();
+                    new Thread(() -> {
+                        RouteDay.locate(this, r);
+                        if (fromCal) RouteDay.rememberPlace(this, x, ser);
+                        runOnUiThread(this::save);
+                    }).start();
                 })
                 .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null);
         if (!isNew) b.setNeutralButton("\uD83D\uDDD1 " + T.t("\u05D4\u05E1\u05E8"), (d, w) -> { RouteDay.removeStop(r, x); save(); });

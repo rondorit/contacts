@@ -262,7 +262,9 @@ final class RouteDay {
             String k = x.optString("kind");
             if (hid.contains(k + "|" + x.optString("ref")) && !x.optBoolean("done")) continue;   // removed by hand: stays out
             boolean gone = read.contains(k) && !x.optBoolean("done") && !x.optBoolean("manual") && !seen.contains(k + "|" + x.optString("ref"));
-            if (!gone) out.put(x);
+            if (gone) continue;
+            applyPlace(c, x);   // an address I entered for this meeting (kept in On IT, not in Outlook)
+            out.put(x);
         }
         // until the route is planned: in time order (fixed times first, by time)
         if (r.optLong("planned") == 0) {
@@ -274,6 +276,47 @@ final class RouteDay {
         }
         try { r.put("stops", out); } catch (Exception ignored) { }
         return n;
+    }
+
+    // ------------------------------------------------------------------ addresses I entered for calendar meetings
+
+    static final String PLACES = "route_mplace";   // {"r:<kind|ref>": {a,la,lo}, "t:<title>": {a,la,lo}}
+
+    private static String titleKey(JSONObject x) {
+        return "t:" + norm(x.optString("title")).replaceAll("\\d+", "").trim();
+    }
+
+    /** Keeps the address I gave a meeting: for this meeting, and (series) for every meeting with the same name. */
+    static void rememberPlace(Context c, JSONObject x, boolean series) {
+        try {
+            JSONObject m = new JSONObject(CallLogger.prefs(c).getString(PLACES, "{}"));
+            String a = x.optString("addr");
+            String rk = "r:" + x.optString("kind") + "|" + x.optString("ref");
+            if (a.isEmpty()) { m.remove(rk); m.remove(titleKey(x)); }
+            else {
+                JSONObject v = new JSONObject().put("a", a).put("la", x.optDouble("lat", 0)).put("lo", x.optDouble("lng", 0));
+                if (!x.optString("ref").isEmpty()) m.put(rk, v);
+                if (series && !x.optString("title").trim().isEmpty()) m.put(titleKey(x), v); else m.remove(titleKey(x));
+            }
+            CallLogger.prefs(c).edit().putString(PLACES, m.toString()).apply();
+        } catch (Exception ignored) { }
+    }
+
+    static boolean remembersSeries(Context c, JSONObject x) {
+        try { return new JSONObject(CallLogger.prefs(c).getString(PLACES, "{}")).has(titleKey(x)); } catch (Exception e) { return false; }
+    }
+
+    /** A meeting from a calendar gets the address I entered for it (or for its series). */
+    static void applyPlace(Context c, JSONObject x) {
+        if (x.optBoolean("addrUser") || x.optBoolean("manual")) return;
+        try {
+            JSONObject m = new JSONObject(CallLogger.prefs(c).getString(PLACES, "{}"));
+            JSONObject v = m.optJSONObject("r:" + x.optString("kind") + "|" + x.optString("ref"));
+            if (v == null) v = m.optJSONObject(titleKey(x));
+            if (v == null) return;
+            x.put("addr", v.optString("a")).put("lat", v.optDouble("la", 0)).put("lng", v.optDouble("lo", 0)).put("addrUser", true).remove("mi");
+            x.remove("leg");
+        } catch (Exception ignored) { }
     }
 
     /** Online meetings (Teams / Zoom / a link) are not a place to drive to. */
@@ -299,7 +342,8 @@ final class RouteDay {
                     if (o.optLong("promised") == oldFix) o.put("promised", x.optLong("fix"));
                     o.put("dur", x.optInt("dur", DEFAULT_DUR));
                 }
-                if (!x.optString("addr").isEmpty() && !x.optString("addr").equals(o.optString("addr"))) {
+                if (o.optBoolean("addrUser")) { /* the address I entered wins over the calendar's */ }
+                else if (!x.optString("addr").isEmpty() && !x.optString("addr").equals(o.optString("addr"))) {
                     o.put("addr", x.optString("addr")).put("lat", x.optDouble("lat", 0)).put("lng", x.optDouble("lng", 0)).remove("mi");
                     o.remove("leg");
                 } else if (x.optDouble("lat", 0) != 0) o.put("lat", x.optDouble("lat")).put("lng", x.optDouble("lng"));
