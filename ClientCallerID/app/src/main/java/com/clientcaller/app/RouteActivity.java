@@ -49,6 +49,11 @@ public class RouteActivity extends Activity {
     private boolean mapMode, webReady;
     private android.webkit.WebView web;
     private TextView mapHead;
+    /** Google Maps (the app's key, free on the phone); OpenStreetMap only when Google is not available. */
+    private com.google.android.gms.maps.MapView gmv;
+    private com.google.android.gms.maps.GoogleMap gm;
+    private final java.util.List<com.google.android.gms.maps.model.LatLng> gBounds = new ArrayList<>();
+    private boolean gFirst = true;
 
     /** The watch marked a stop: show it if the screen is open. */
     static void refresh(Context c) {
@@ -78,6 +83,7 @@ public class RouteActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (gmv != null) gmv.onResume();
         shown = new WeakReference<>(this);
         Geo.resume(this);   // back from Google Maps with a place
         if (back) { back = false; reimport(false); }
@@ -85,6 +91,7 @@ public class RouteActivity extends Activity {
 
     @Override
     protected void onPause() {
+        if (gmv != null) gmv.onPause();
         super.onPause();
         shown = null;
     }
@@ -241,7 +248,7 @@ public class RouteActivity extends Activity {
         TextView fit = Ui.text(this, "\u2922", 20, Theme.CALL_FG, true);
         fit.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 8));
         fit.setContentDescription(T.t("\u05DB\u05DC \u05D4\u05EA\u05D7\u05E0\u05D5\u05EA"));
-        fit.setOnClickListener(v -> { if (webReady) web.evaluateJavascript("fit()", null); });
+        fit.setOnClickListener(v -> { if (gm != null) gFit(true); else if (webReady) web.evaluateJavascript("fit()", null); });
         bar.addView(fit);
         TextView rel = Ui.text(this, "\uD83D\uDD04", 18, Theme.CALL_FG, true);
         rel.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 8));
@@ -252,6 +259,42 @@ public class RouteActivity extends Activity {
         lst.setOnClickListener(v -> { startActivity(new Intent(this, RouteActivity.class).putExtra("day", day)); finish(); });
         bar.addView(lst);
         root.addView(bar, new LinearLayout.LayoutParams(-1, -2));
+        if (PlacePickerActivity.googleOk(this)) {
+            // \uD83D\uDEF0\uFE0F map \u2194 satellite; a long press \u2013 back to OpenStreetMap (if the Google map does not load)
+            final TextView sat = Ui.text(this, "\uD83D\uDEF0\uFE0F", 18, Theme.CALL_FG, true);
+            sat.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 8));
+            sat.setContentDescription(T.t("\u05DE\u05E4\u05D4 / \u05EA\u05E6\u05DC\u05D5\u05DD \u05D0\u05D5\u05D5\u05D9\u05E8"));
+            sat.setOnClickListener(v -> {
+                if (gm == null) return;
+                boolean on = gm.getMapType() == com.google.android.gms.maps.GoogleMap.MAP_TYPE_HYBRID;
+                gm.setMapType(on ? com.google.android.gms.maps.GoogleMap.MAP_TYPE_NORMAL : com.google.android.gms.maps.GoogleMap.MAP_TYPE_HYBRID);
+                sat.setText(on ? "\uD83D\uDEF0\uFE0F" : "\uD83D\uDDFA\uFE0F");
+            });
+            sat.setOnLongClickListener(v -> { CallLogger.prefs(this).edit().putBoolean("gmap_off", true).apply(); recreate(); return true; });
+            bar.addView(sat, 1);
+            gmv = new com.google.android.gms.maps.MapView(this, new com.google.android.gms.maps.GoogleMapOptions().mapType(com.google.android.gms.maps.GoogleMap.MAP_TYPE_NORMAL));
+            gmv.onCreate(null);
+            root.addView(gmv, new LinearLayout.LayoutParams(-1, 0, 1f));
+            setContentView(root);
+            gmv.getMapAsync(m -> {
+                gm = m;
+                m.getUiSettings().setZoomControlsEnabled(true);
+                m.getUiSettings().setMapToolbarEnabled(false);
+                m.getUiSettings().setCompassEnabled(true);
+                if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                        || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                    try { m.setMyLocationEnabled(true); } catch (SecurityException ignored) { }
+                }
+                m.moveCamera(com.google.android.gms.maps.CameraUpdateFactory.newLatLngZoom(new com.google.android.gms.maps.model.LatLng(32.25, 34.95), 9f));
+                m.setOnMarkerClickListener(mk -> {
+                    Object tag = mk.getTag();
+                    if (tag instanceof String && !((String) tag).isEmpty()) stopMenu((String) tag);
+                    return true;
+                });
+                mapRefresh();
+            });
+            return;
+        }
         web = new android.webkit.WebView(this);
         web.getSettings().setJavaScriptEnabled(true);
         web.addJavascriptInterface(new Bridge(), "App");
@@ -318,6 +361,7 @@ public class RouteActivity extends Activity {
         }
         mapHead.setText("\uD83D\uDDFA\uFE0F " + (today() ? T.t("\u05DE\u05E1\u05DC\u05D5\u05DC \u05D4\u05D9\u05D5\u05DD") : T.t("\u05DE\u05E1\u05DC\u05D5\u05DC") + " " + new java.text.SimpleDateFormat("d/M", java.util.Locale.ROOT).format(new java.util.Date(day))) + "  \u00B7  " + st.length() + T.t(" \u05EA\u05D7\u05E0\u05D5\u05EA")
                 + "  \u00B7  \uD83D\uDE97 " + total + T.t(" \u05D3\u05E7'") + (noLoc > 0 ? "\n\u26A0\uFE0F " + noLoc + T.t(" \u05DC\u05DC\u05D0 \u05DE\u05D9\u05E7\u05D5\u05DD \u2013 \u05D1\u05E8\u05E9\u05D9\u05DE\u05D4 \u270F\uFE0F") : ""));
+        if (gm != null) { gDraw(pts); return; }
         if (!webReady) return;
         try {
             JSONObject d = new JSONObject().put("p", pts).put("empty", T.t("\u05D0\u05D9\u05DF \u05EA\u05D7\u05E0\u05D5\u05EA \u05E2\u05DD \u05DE\u05D9\u05E7\u05D5\u05DD \u05DC\u05D4\u05D9\u05D5\u05DD"));
@@ -328,6 +372,94 @@ public class RouteActivity extends Activity {
             web.evaluateJavascript("show(" + d + ")", null);
         } catch (Exception ignored) { }
     }
+
+    /** The route on the Google map: \uD83D\uDEA9 the start, numbered pins with the time and the name, the order line. */
+    private void gDraw(JSONArray pts) {
+        gm.clear();
+        gBounds.clear();
+        java.util.List<com.google.android.gms.maps.model.LatLng> line = new ArrayList<>();
+        if (r.optDouble("slat", 0) != 0 || r.optDouble("slng", 0) != 0) {
+            com.google.android.gms.maps.model.LatLng s = new com.google.android.gms.maps.model.LatLng(r.optDouble("slat"), r.optDouble("slng"));
+            String sn = r.optString("sname");
+            com.google.android.gms.maps.model.BitmapDescriptor si = pin("\uD83D\uDEA9", T.t("\u05D9\u05E6\u05D9\u05D0\u05D4"), 0xFF546E7A);
+            gm.addMarker(new com.google.android.gms.maps.model.MarkerOptions().position(s).anchor(0.5f, pinAnchorY).icon(si).title(sn));
+            gBounds.add(s);
+            line.add(s);
+        }
+        for (int i = 0; i < pts.length(); i++) {
+            JSONObject p = pts.optJSONObject(i);
+            if (p == null) continue;
+            String st = p.optString("st");
+            int c = "done".equals(st) ? 0xFF9E9E9E : "here".equals(st) ? 0xFF2E7D32 : "late".equals(st) ? 0xFFEF6C00 : "next".equals(st) ? 0xFF1E88E5 : 0xFF3949AB;
+            com.google.android.gms.maps.model.LatLng ll = new com.google.android.gms.maps.model.LatLng(p.optDouble("lat"), p.optDouble("lng"));
+            com.google.android.gms.maps.model.BitmapDescriptor ic = pin(String.valueOf(p.optInt("n")), android.text.Html.fromHtml(p.optString("t")).toString(), c);
+            com.google.android.gms.maps.model.Marker mk = gm.addMarker(new com.google.android.gms.maps.model.MarkerOptions().position(ll)
+                    .anchor(0.5f, pinAnchorY).zIndex("next".equals(st) ? 2f : 1f).icon(ic));
+            if (mk != null) mk.setTag(p.optString("id"));
+            gBounds.add(ll);
+            line.add(ll);
+        }
+        if (line.size() > 1) gm.addPolyline(new com.google.android.gms.maps.model.PolylineOptions().addAll(line).color(0x991E88E5).width(Ui.dp(this, 4))
+                .pattern(java.util.Arrays.asList(new com.google.android.gms.maps.model.Dash(Ui.dp(this, 10)), new com.google.android.gms.maps.model.Gap(Ui.dp(this, 8)))));
+        if (pts.length() == 0) toast(T.t("\u05D0\u05D9\u05DF \u05EA\u05D7\u05E0\u05D5\u05EA \u05E2\u05DD \u05DE\u05D9\u05E7\u05D5\u05DD \u05DC\u05D4\u05D9\u05D5\u05DD"));
+        if (gFirst && !gBounds.isEmpty()) { gFirst = false; gmv.post(() -> gFit(false)); }
+    }
+
+    private void gFit(boolean animate) {
+        if (gm == null || gBounds.isEmpty()) return;
+        com.google.android.gms.maps.CameraUpdate u;
+        if (gBounds.size() == 1) u = com.google.android.gms.maps.CameraUpdateFactory.newLatLngZoom(gBounds.get(0), 15f);
+        else {
+            com.google.android.gms.maps.model.LatLngBounds.Builder b = new com.google.android.gms.maps.model.LatLngBounds.Builder();
+            for (com.google.android.gms.maps.model.LatLng l : gBounds) b.include(l);
+            u = com.google.android.gms.maps.CameraUpdateFactory.newLatLngBounds(b.build(), Ui.dp(this, 60));
+        }
+        try { if (animate) gm.animateCamera(u); else gm.moveCamera(u); } catch (Exception ignored) { }
+    }
+
+    private float pinAnchorY = 0.5f;
+
+    /** A pin: a coloured circle with the number, the time and name on a label above it (always visible, like the list). */
+    private com.google.android.gms.maps.model.BitmapDescriptor pin(String num, String label, int color) {
+        float d = getResources().getDisplayMetrics().density;
+        int cs = (int) (34 * d);
+        android.graphics.Paint tp = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        tp.setTextSize(12 * d);
+        tp.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        if (label.length() > 28) label = label.substring(0, 27) + "\u2026";
+        int lw = (int) (tp.measureText(label) + 14 * d), lh = (int) (20 * d), gap = (int) (3 * d);
+        int w = Math.max(cs, lw), h = lh + gap + cs;
+        android.graphics.Bitmap bm = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas cv = new android.graphics.Canvas(bm);
+        android.graphics.Paint bg = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        bg.setColor(0xF2FFFFFF);
+        bg.setShadowLayer(2 * d, 0, d, 0x66000000);
+        cv.drawRoundRect(new android.graphics.RectF((w - lw) / 2f, 0, (w + lw) / 2f, lh), 8 * d, 8 * d, bg);
+        tp.setColor(0xFF202124);
+        tp.setTextAlign(android.graphics.Paint.Align.CENTER);
+        cv.drawText(label, w / 2f, lh / 2f - (tp.descent() + tp.ascent()) / 2f, tp);
+        float cx = w / 2f, cy = lh + gap + cs / 2f;
+        android.graphics.Paint c = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        c.setColor(0xFFFFFFFF);
+        c.setShadowLayer(3 * d, 0, d, 0x88000000);
+        cv.drawCircle(cx, cy, cs / 2f - d, c);
+        c.clearShadowLayer();
+        c.setColor(color);
+        cv.drawCircle(cx, cy, cs / 2f - 3 * d, c);
+        android.graphics.Paint np = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        np.setColor(0xFFFFFFFF);
+        np.setTextSize(15 * d);
+        np.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        np.setTextAlign(android.graphics.Paint.Align.CENTER);
+        cv.drawText(num, cx, cy - (np.descent() + np.ascent()) / 2f, np);
+        pinAnchorY = cy / h;   // the point on the map is the circle's centre
+        return com.google.android.gms.maps.model.BitmapDescriptorFactory.fromBitmap(bm);
+    }
+
+    @Override protected void onStart() { super.onStart(); if (gmv != null) gmv.onStart(); }
+    @Override protected void onStop() { if (gmv != null) gmv.onStop(); super.onStop(); }
+    @Override protected void onDestroy() { if (gmv != null) gmv.onDestroy(); super.onDestroy(); }
+    @Override public void onLowMemory() { super.onLowMemory(); if (gmv != null) gmv.onLowMemory(); }
 
     /** Editing a stop on the map follows the permissions: the stop's module (tickets / tasks / calendar / reminders) must be allowed. */
     private boolean canEdit(JSONObject x) {
