@@ -1,0 +1,51 @@
+name: Lint (code check)
+on:
+  workflow_dispatch:
+  push:
+    branches: [cloud]
+    paths: ['ClientCallerID/**', '.github/workflows/lint.yml']
+permissions:
+  contents: read
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ClientCallerID
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      # Android Lint: real problems (crashes on some phones, missing permissions, wrong API levels) - a report, not a gate
+      - name: Lint
+        run: gradle lintDebug --no-daemon -Pandroid.lint.abortOnError=false > lint.log 2>&1 || true
+      - name: Summary
+        run: |
+          python3 - <<'PY'
+          import glob, collections, xml.etree.ElementTree as ET
+          f = glob.glob("app/build/reports/lint-results-debug.xml")
+          if not f:
+              print("::error::no lint report"); print(open("lint.log").read()[-3000:]); raise SystemExit(0)
+          issues = ET.parse(f[0]).getroot().findall("issue")
+          by = collections.Counter((i.get("severity"), i.get("id")) for i in issues)
+          for (sev, iid), n in sorted(by.items(), key=lambda x: (x[0][0] != "Fatal", x[0][0] != "Error", -x[1])):
+              print(f"::notice::{sev} {iid}: {n}")
+          out = []
+          for i in issues:
+              if i.get("severity") in ("Fatal", "Error"):
+                  loc = i.find("location")
+                  out.append(f"{i.get('severity')} {i.get('id')} {loc.get('file').split('/app/')[-1] if loc is not None else ''}:{loc.get('line') if loc is not None else ''} {i.get('message')[:200]}")
+          open("lint-errors.txt", "w").write("\n".join(out))
+          print("\n".join(out[:300]))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lint
+          path: |
+            ClientCallerID/app/build/reports/lint-results-debug.xml
+            ClientCallerID/lint-errors.txt
