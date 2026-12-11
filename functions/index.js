@@ -2447,3 +2447,106 @@ exports.waMissed = onDocumentCreated("orgs/{org}/missed/{id}", async (ev) => {
   await db.doc(`waBot/${bot.pid}/chats/${to}`).set({ missedAt: now }, { merge: true });
   return ref.update({ status: via || "window", at: now });
 });
+
+// ------------------------------------------------------------------ 🛰️ monitoring: devices checked by the PC agent (internal network) or the cloud (public addresses)
+// orgs/{org}/monDevices/{id}: { name, kind, host, port (0 = ping), client, site ("pc:<computer>" | "cloud"), on, st ("up"|"down"|"unknown"), since, at, ms, ticket }
+const MON_KIND = { router: "נתב", switch: "מתג", ups: "UPS", camera: "מצלמה", nvr: "מקליט", server: "שרת", ap: "נקודת גישה", printer: "מדפסת", pc: "מחשב", other: "ציוד" };
+const monName = (d) => `${MON_KIND[d.kind] || "ציוד"} ${d.name || d.host}`.trim();
+const minutes = (ms) => { const m = Math.round(ms / 60000); return m < 60 ? m + " דק'" : Math.floor(m / 60) + " ש' " + (m % 60) + " דק'"; };
+
+// A device went down: a ticket opens by itself (the managers get the "new ticket" push); back up: a note on that ticket + a push.
+exports.monWatch = onDocumentWritten("orgs/{org}/monDevices/{id}", async (ev) => {
+  const before = ev.data.before.exists ? ev.data.before.data() : null;
+  const after = ev.data.after.exists ? ev.data.after.data() : null;
+  if (!after || !before || before.st === after.st) return;
+  const org = ev.params.org, now = Date.now(), name = monName(after);
+  if (after.st === "down") {
+    if (after.ticket) {
+      const t = await db.doc(`orgs/${org}/tickets/${after.ticket}`).get();
+      if (t.exists && t.get("status") !== "Closed") {
+        await t.ref.collection("notes").add({ text: "🔴 הציוד שוב לא מגיב (" + (after.host || "") + ")", time: now, by: "monitor", byName: "ניטור" });
+        await t.ref.update({ updated: now, updatedBy: "monitor", lastNote: "🔴 " + name + " שוב לא מגיב" });
+        return;
+      }
+    }
+    const ref = db.collection(`orgs/${org}/tickets`).doc();
+    await ref.set({
+      title: ("🔴 לא מגיב: " + name).slice(0, 80),
+      description: `הניטור זיהה שהציוד לא מגיב.\nציוד: ${name}\nכתובת: ${after.host}${after.port ? ":" + after.port : " (ping)"}\n` +
+        `נבדק מ: ${after.site === "cloud" ? "הענן" : "המחשב " + String(after.site || "").replace(/^pc:/, "")}\nמאז: ${new Date(after.since || now).toLocaleString("he-IL", { timeZone: "Asia/Jerusalem" })}\n\n— נפתח אוטומטית מהניטור —`,
+      status: "Open", priority: "Urgent", category: "רשת", clientName: after.client || "", clientPhone: after.clientPhone || "", clientAddress: "",
+      equipment: name, mac: "", provider: "", outStatus: "", followupAt: 0, created: now, updated: now, updatedBy: "monitor",
+      assigneeName: "", assigneeUid: "", source: "monitor", monDevice: ev.params.id,
+    });
+    await ev.data.after.ref.set({ ticket: ref.id }, { merge: true });
+  } else if (after.st === "up" && before.st === "down") {
+    const down = before.since ? now - before.since : 0;
+    if (after.ticket) {
+      const t = db.doc(`orgs/${org}/tickets/${after.ticket}`);
+      await t.collection("notes").add({ text: "✅ הציוד חזר להגיב" + (down ? " אחרי " + minutes(down) : ""), time: now, by: "monitor", byName: "ניטור" }).catch(() => { });
+      await t.update({ updated: now, updatedBy: "monitor" }).catch(() => { });
+    }
+    await send(await admins(org, ""), "✅ חזר לפעול: " + name, [after.client, after.host, down ? "לא הגיב " + minutes(down) : ""].filter(Boolean).join(" • "),
+      after.ticket ? { kind: "ticket", org, doc: after.ticket } : { kind: "monitor", org });
+  }
+});
+
+/** One check from the cloud: a TCP connection (the cloud cannot ping). */
+function monTcp(host, port) {
+  return new Promise((res) => {
+    const t0 = Date.now();
+    const s = require("net").connect({ host, port: port || 443, timeout: 4000 });
+    const done = (ok, err) => { s.destroy(); res({ ok, ms: ok ? Date.now() - t0 : 0, err: err || "" }); };
+    s.on("connect", () => done(true));
+    s.on("timeout", () => done(false, "timeout"));
+    s.on("error", (e) => done(false, e.code || "error"));
+  });
+}
+
+/** Checks the org's cloud devices (all, or the ones asked for); down only after `need` failures in a row (now: two quick tries). */
+async function monCloudCheck(org, ids, need) {
+  const q = await db.collection(`orgs/${org}/monDevices`).where("site", "==", "cloud").get();
+  const now = Date.now();
+  for (const d of q.docs) {
+    const v = d.data();
+    if (v.on === false || !v.host || (ids && !ids.includes(d.id))) continue;
+    let r = await monTcp(v.host, Number(v.port) || 443);
+    if (!r.ok) { await new Promise((x) => setTimeout(x, 1500)); r = await monTcp(v.host, Number(v.port) || 443); }
+    const fails = r.ok ? 0 : (v.fails || 0) + 1;
+    const st = r.ok ? "up" : fails >= need ? "down" : (v.st || "unknown");
+    const upd = { at: now, ms: r.ms, checker: "cloud", fails, err: r.err };
+    if (st !== v.st) { upd.st = st; upd.since = now; }
+    await d.ref.set(upd, { merge: true });
+  }
+}
+
+// "check now" from any screen: the cloud checks its devices at once (the PC agent answers the same request by itself)
+exports.monReqRun = onDocumentCreated("orgs/{org}/monReq/{id}", async (ev) => {
+  const r = ev.data.data() || {};
+  await monCloudCheck(ev.params.org, r.dev && r.dev !== "all" ? [r.dev] : null, 1);
+  await ev.data.ref.set({ cloudAt: Date.now() }, { merge: true });
+});
+
+// every 5 minutes: the cloud devices; and a PC agent that stopped reporting (its devices are no longer checked) → the managers hear
+exports.monTick = onSchedule({ schedule: "every 5 minutes", timeZone: "Asia/Jerusalem" }, async () => {
+  const now = Date.now();
+  const orgs = await db.collection("orgs").get();
+  for (const o of orgs.docs) {
+    const any = await o.ref.collection("monDevices").limit(1).get();
+    if (any.empty) continue;
+    await monCloudCheck(o.id, null, 2).catch((e) => console.error("monCloud", o.id, e.message));
+    const ag = await o.ref.collection("monAgents").get();
+    for (const a of ag.docs) {
+      const v = a.data();
+      if (!v.at || !v.n) continue;
+      if (now - v.at > 15 * 60000 && !v.alertedAt) {
+        await send(await admins(o.id, ""), "🖥️ סוכן הניטור לא מדווח: " + (v.name || a.id),
+          "דיווח אחרון: " + new Date(v.at).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jerusalem" }) + ". " + v.n + " מכשירים לא נבדקים – המחשב כבוי, בלי רשת, או ש-On IT לא רץ בו.", { kind: "monitor", org: o.id });
+        await a.ref.set({ alertedAt: now }, { merge: true });
+      } else if (now - v.at < 5 * 60000 && v.alertedAt) {
+        await send(await admins(o.id, ""), "✅ סוכן הניטור חזר: " + (v.name || a.id), "הבדיקות ממשיכות.", { kind: "monitor", org: o.id });
+        await a.ref.set({ alertedAt: 0 }, { merge: true });
+      }
+    }
+  }
+});

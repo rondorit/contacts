@@ -17,5 +17,12 @@ contextBridge.exposeInMainWorld("onitDesktop", {
     onRows: cb => ipcRenderer.on("onit-agent-rows", (e, d) => cb(d)),
     onState: cb => ipcRenderer.on("onit-agent-state", (e, s) => cb(s)),
     state: s => ipcRenderer.send("agent-state", s)
+  },
+  // 🛰️ the monitoring agent on this PC
+  mon: {
+    set: list => ipcRenderer.invoke("mon-set", list),
+    now: ids => ipcRenderer.invoke("mon-now", ids || null),
+    host: () => ipcRenderer.invoke("mon-host"),
+    onResults: cb => ipcRenderer.on("onit-mon-results", (e, r) => cb(r))
   }
 });

@@ -136,6 +136,23 @@ service cloud.firestore {
           && shortStr(request.resource.data.get('what', ''), 300) && shortStr(request.resource.data.get('byName', ''), 100);
       }
 
+      // 🛰️ Monitoring: devices (managers add / edit), checked by the PC agent or the cloud; any member's agent writes the status only.
+      match /monDevices/{d} {
+        allow read: if mem(o);
+        allow create, delete: if admin(o);
+        allow update: if admin(o) || (mem(o) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['st', 'ms', 'at', 'since', 'checker', 'err']));
+      }
+      // the PCs that run the monitoring agent (heartbeat)
+      match /monAgents/{a} {
+        allow read, write: if mem(o);
+      }
+      // "check now" requests (from the phone / web / PC); agents and the cloud mark them done
+      match /monReq/{r} {
+        allow read: if mem(o);
+        allow create: if mem(o) && request.resource.data.by == request.auth.uid;
+        allow update: if mem(o) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['agentAt', 'agentBy']);
+      }
+
       // Daily usage counters (written only by the server); managers can see them.
       match /meta/{d} {
         allow read: if admin(o);

@@ -186,6 +186,54 @@ ipcMain.on("open-command", () => openCommand());
 ipcMain.on("open-platform", (e, page) => openPlatform(/^(a\.html(\?tab=[a-z]+)?|s\.html|plan\.html)$/.test(String(page)) ? String(page) : "a.html"));
 ipcMain.on("open-ticket", (e, id) => toMain("ticket", String(id || "")));
 ipcMain.on("main-cmd", (e, c) => toMain(String(c && c.cmd || ""), c && c.arg));
+// ------------------------------------------------------------------ 🛰️ monitoring agent: pings / TCP checks of the devices on this PC's network
+// The page (desk.js) hands the devices assigned to this PC; the results go back to it, and it writes the status to the team cloud.
+const net = require("net");
+const os = require("os");
+const { execFile } = require("child_process");
+let monList = [], monTimer = null, monBusy = false;
+const HOST_OK = /^[A-Za-z0-9.\-:\[\]]{1,253}$/;   // an IP / a host name only - never passed through a shell
+
+function monPing(host) {
+  return new Promise(res => {
+    const t0 = Date.now();
+    execFile("ping", process.platform === "win32" ? ["-n", "1", "-w", "1500", host] : ["-c", "1", "-W", "2", host],
+      { timeout: 5000, windowsHide: true }, (err, out) => {
+        const s = String(out || "");
+        const ok = /ttl[=:]/i.test(s);   // "TTL=" in every Windows language (an "unreachable" reply has none)
+        const m = s.match(/[=<]\s*(\d+(?:\.\d+)?)\s*ms/i);
+        res({ ok, ms: ok ? (m ? Math.round(+m[1]) : Date.now() - t0) : 0 });
+      });
+  });
+}
+function monTcp(host, port) {
+  return new Promise(res => {
+    const t0 = Date.now();
+    const s = net.connect({ host, port, timeout: 2500 });
+    const done = ok => { s.destroy(); res({ ok, ms: ok ? Date.now() - t0 : 0 }); };
+    s.on("connect", () => done(true)); s.on("timeout", () => done(false)); s.on("error", () => done(false));
+  });
+}
+async function monRun(ids) {
+  const list = ids ? monList.filter(d => ids.includes(d.id)) : monList;
+  if (!list.length) return [];
+  const out = [];
+  for (let i = 0; i < list.length; i += 16) {   // 16 at a time
+    const part = await Promise.all(list.slice(i, i + 16).map(async d => ({ id: d.id, ...(d.port > 0 ? await monTcp(d.host, d.port) : await monPing(d.host)) })));
+    out.push(...part);
+  }
+  if (win && !win.isDestroyed()) win.webContents.send("onit-mon-results", { at: Date.now(), results: out, manual: !!ids });
+  return out;
+}
+ipcMain.handle("mon-set", (e, list) => {
+  monList = (Array.isArray(list) ? list : []).map(d => ({ id: String(d.id || ""), host: String(d.host || "").trim(), port: Math.max(0, Math.min(65535, Number(d.port) || 0)) }))
+    .filter(d => d.id && HOST_OK.test(d.host));
+  if (!monTimer) monTimer = setInterval(() => { if (monBusy) return; monBusy = true; monRun().finally(() => { monBusy = false; }); }, 60000);
+  return monList.length;
+});
+ipcMain.handle("mon-now", (e, ids) => monRun(Array.isArray(ids) && ids.length ? ids.map(String) : null));
+ipcMain.handle("mon-host", () => os.hostname());
+
 ipcMain.handle("app-info", () => ({ version: app.getVersion(), tray: !!prefs.tray, login: app.getLoginItemSettings().openAtLogin }));
 
 // ------------------------------------------------------------------ tray and menu

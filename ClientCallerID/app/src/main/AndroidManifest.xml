@@ -389,6 +389,10 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode"
             android:name=".RouteActivity"
             android:exported="false" />
+        <activity
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode"
+            android:name=".MonitorActivity"
+            android:exported="false" />
 
         <receiver
             android:name=".OutlookMail$Receiver"

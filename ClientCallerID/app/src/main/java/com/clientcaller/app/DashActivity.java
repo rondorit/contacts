@@ -53,7 +53,7 @@ public class DashActivity extends Activity {
     private static final String[][] SHORTS = {
             {"search", "\uD83D\uDD0E", "\u05D7\u05D9\u05E4\u05D5\u05E9"}, {"tnew", "\uD83C\uDFAB", "\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4"}, {"tickets", "\uD83D\uDCCB", "\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA"}, {"knew", "\u2705", "\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA"},
             {"meet", "\uD83D\uDCC5", "\u05D9\u05D5\u05DE\u05DF"}, {"rem", "\uD83D\uDD14", "\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA"}, {"day", "\uD83D\uDD52", "\u05DE\u05E1\u05DA \u05D4\u05D9\u05D5\u05DD"},
-            {"route", "\uD83D\uDDFA\uFE0F", "\u05DE\u05E1\u05DC\u05D5\u05DC"}, {"routemap", "\uD83D\uDDFA\uFE0F", "\u05DE\u05E4\u05EA \u05DE\u05E1\u05DC\u05D5\u05DC"}, {"qnew", "\uD83D\uDCB0", "\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8"}, {"qcheck", "\uD83D\uDD0D", "\u05D1\u05D3\u05D9\u05E7\u05EA \u05D4\u05E6\u05E2\u05D4"},
+            {"route", "\uD83D\uDDFA\uFE0F", "\u05DE\u05E1\u05DC\u05D5\u05DC"}, {"routemap", "\uD83D\uDDFA\uFE0F", "\u05DE\u05E4\u05EA \u05DE\u05E1\u05DC\u05D5\u05DC"}, {"monitor", "\uD83D\uDEF0\uFE0F", "\u05E0\u05D9\u05D8\u05D5\u05E8"}, {"qnew", "\uD83D\uDCB0", "\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8"}, {"qcheck", "\uD83D\uDD0D", "\u05D1\u05D3\u05D9\u05E7\u05EA \u05D4\u05E6\u05E2\u05D4"},
             {"proj", "\uD83D\uDCD0", "\u05E4\u05E8\u05D5\u05D9\u05E7\u05D8\u05D9\u05DD"}, {"calls", "\uD83C\uDF99\uFE0F", "\u05D4\u05E7\u05DC\u05D8\u05D5\u05EA"}, {"loans", "\uD83D\uDCE6", "\u05D4\u05E9\u05D0\u05DC\u05D5\u05EA"},
             {"catalog", "\uD83C\uDFF7\uFE0F", "\u05E7\u05D8\u05DC\u05D5\u05D2"}, {"providers", "\uD83D\uDC77", "\u05E0\u05D5\u05EA\u05E0\u05D9 \u05E9\u05D9\u05E8\u05D5\u05EA"}, {"stats", "\uD83D\uDCCA", "\u05E1\u05D8\u05D8\u05D9\u05E1\u05D8\u05D9\u05E7\u05D4"},
             {"map", "\uD83D\uDCCD", "\u05DE\u05E4\u05EA \u05E6\u05D5\u05D5\u05EA"}, {"guide", "\uD83D\uDCD8", "\u05DE\u05D3\u05E8\u05D9\u05DA"}, {"dash1", "\uD83E\uDDE9", "\u05D4\u05DC\u05D5\u05D7 \u05E9\u05DC\u05D9"}, {"dash2", "\uD83E\uDDE9", "\u05DC\u05D5\u05D7 \u05D0\u05D9\u05E9\u05D9 2"}, {"dash3", "\uD83E\uDDE9", "\u05DC\u05D5\u05D7 \u05D0\u05D9\u05E9\u05D9 3"}, {"main", "\u2630", "\u05DB\u05DC \u05D4\u05DE\u05E1\u05DB\u05D9\u05DD"}};
@@ -81,6 +81,7 @@ public class DashActivity extends Activity {
             case "map": c = TeamMapActivity.class; break;
             case "guide": c = GuideActivity.class; break;
             case "routemap": extra = new Intent(this, RouteActivity.class).putExtra("map", true); break;
+            case "monitor": c = MonitorActivity.class; break;
             case "dash1": case "dash2": case "dash3": extra = new Intent(this, DashActivity.class).putExtra("board", id.charAt(4) - '0'); break;
             case "main": c = MainActivity.class; extra = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT); break;
         }

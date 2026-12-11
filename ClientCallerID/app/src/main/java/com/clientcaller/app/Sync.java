@@ -99,6 +99,7 @@ final class Sync {
     /** Screen to open for a push about cloud doc {@code doc} ("ticket" or "task"). */
     static Intent openIntent(Context c, String kind, String doc) {
         if ("attend".equals(kind)) return new Intent(c, AttendActivity.class).putExtra("issues", true);
+        if ("monitor".equals(kind)) return new Intent(c, MonitorActivity.class);
         if ("task".equals(kind)) {
             long id = localOf("k", doc);
             Intent i = new Intent(c, TasksActivity.class);
