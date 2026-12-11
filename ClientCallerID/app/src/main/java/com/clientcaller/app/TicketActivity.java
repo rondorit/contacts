@@ -219,11 +219,16 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
         sec("equip", box, m0);
         int m1 = box.getChildCount();
         label(box, T.t("\uD83D\uDC77 \u05D0\u05D7\u05E8\u05D0\u05D9 \u05D1\u05D9\u05E6\u05D5\u05E2 (\u05D0\u05D9\u05E9 \u05E6\u05D5\u05D5\u05EA)"));
-        LinearLayout asRow = row(box);
+        // the name on its own line (tap = choose), the buttons in a row of their own: in one row with the text
+        // the buttons were aligned to its baseline and squashed to empty strips
         tAssignee = new TextView(this);
         tAssignee.setTextSize(Theme.SUBTITLE);
         tAssignee.setTextColor(Theme.TEXT_PRIMARY);
-        asRow.addView(tAssignee, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 2f));
+        tAssignee.setPadding(0, dp(4), 0, dp(6));
+        tAssignee.setOnClickListener(v -> assign());
+        box.addView(tAssignee);
+        LinearLayout asRow = row(box);
+        asRow.setBaselineAligned(false);
         rowButton(asRow, "\uD83D\uDC77 " + T.t("\u05E9\u05D9\u05D9\u05DA"), v -> assign());
         rowButton(asRow, T.t("\uD83D\uDCAC \u05E9\u05DC\u05D7 \u05DC\u05D5"), v -> {
             if (t.assignee.isEmpty()) { assign(); return; }
