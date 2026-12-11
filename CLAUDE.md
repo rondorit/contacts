@@ -15,7 +15,7 @@ The user asked that the user guide be updated with **every** change to the app.
 ## Pre-pilot tests (in the app)
 `docs/qa/checklist.json` is the test list the app's "🧪 בדיקות לפני פיילוט" screen loads (from GitHub, bundled as fallback).
 When a feature is added or changed, add / update its test there (stable `id`). A test marked failed in the app becomes a
-GitHub issue labelled `qa-fail` (function `qaIssue`); fix it, reply on the issue, and close it when the fix is released.
+GitHub issue labelled `qa-fail` in the **private** repo `rondorit/onit-qa` (function `qaIssue`); fix it, reply on the issue, and close it when the fix is released.
 
 ## Releases
 Every push to `main` builds the APK and replaces release `latest`; other branches publish to `preview`.

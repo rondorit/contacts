@@ -54,7 +54,7 @@ import org.json.JSONObject
 /**
  * \uD83E\uDDEA Tests before the pilot (Kotlin + Compose). The list comes from the project (docs/qa/checklist.json - updated with the
  * app, read from GitHub, the copy in the app when offline). A manager marks each test: passed / failed / partly, with what
- * happened. A failed test becomes a GitHub issue by itself (server: qaIssue) for Claude's daily fixing round; passing it
+ * happened. A failed test becomes a GitHub issue in the private repo rondorit/onit-qa by itself (server: qaIssue) for Claude's daily fixing round; passing it
  * again closes the issue. Results: orgs/{org}/qa/{test}.
  */
 class QaActivity : ComponentActivity() {
@@ -174,7 +174,7 @@ class QaActivity : ComponentActivity() {
             }
             item {
                 Text("\u2705 \u05E2\u05D1\u05E8 $done   \u00B7   \u274C \u05E0\u05DB\u05E9\u05DC $failed   \u00B7   \uD83D\uDFE1 \u05D7\u05DC\u05E7\u05D9\u05EA $partial   \u00B7   \u2B1C \u05DC\u05D0 \u05E0\u05D1\u05D3\u05E7 $open", color = text1, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                Text(T.t("\u05D1\u05D3\u05D9\u05E7\u05D4 \u05E9\u05E0\u05DB\u05E9\u05DC\u05D4 \u05E0\u05E9\u05DC\u05D7\u05EA \u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9\u05EA \u05DC\u05EA\u05D9\u05E7\u05D5\u05DF (GitHub). \u05D0\u05DC \u05EA\u05DB\u05EA\u05D1\u05D5 \u05E9\u05DE\u05D5\u05EA \u05D0\u05D5 \u05D8\u05DC\u05E4\u05D5\u05E0\u05D9\u05DD \u05E9\u05DC \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u2013 \u05D4\u05D3\u05D9\u05D5\u05D5\u05D7 \u05E6\u05D9\u05D1\u05D5\u05E8\u05D9.") + "\n" + listInfo, color = text2, fontSize = 12.sp)
+                Text(T.t("\u05D1\u05D3\u05D9\u05E7\u05D4 \u05E9\u05E0\u05DB\u05E9\u05DC\u05D4 \u05E0\u05E9\u05DC\u05D7\u05EA \u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9\u05EA \u05DC\u05EA\u05D9\u05E7\u05D5\u05DF (\u05D3\u05D9\u05D5\u05D5\u05D7 \u05E4\u05E8\u05D8\u05D9 \u05D1-GitHub).") + "\n" + listInfo, color = text2, fontSize = 12.sp)
             }
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -246,7 +246,7 @@ class QaActivity : ComponentActivity() {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(t.what, color = text1, fontWeight = FontWeight.Bold)
                     OutlinedTextField(note, { note = it }, label = { Text(T.t("\u05DE\u05D4 \u05E7\u05E8\u05D4? \u05DE\u05D4 \u05E6\u05D9\u05E4\u05D9\u05EA \u05D5\u05DE\u05D4 \u05E8\u05D0\u05D9\u05EA")) }, minLines = 3, modifier = Modifier.fillMaxWidth())
-                    Text(T.t("\u05E0\u05E9\u05DC\u05D7 \u05DC\u05EA\u05D9\u05E7\u05D5\u05DF \u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9. \u05D1\u05DC\u05D9 \u05E9\u05DE\u05D5\u05EA \u05D0\u05D5 \u05D8\u05DC\u05E4\u05D5\u05E0\u05D9\u05DD \u05E9\u05DC \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA."), color = text2, fontSize = 12.sp)
+                    Text(T.t("\u05E0\u05E9\u05DC\u05D7 \u05DC\u05EA\u05D9\u05E7\u05D5\u05DF \u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9 (\u05D3\u05D9\u05D5\u05D5\u05D7 \u05E4\u05E8\u05D8\u05D9)."), color = text2, fontSize = 12.sp)
                 }
             },
             confirmButton = { TextButton(onClick = {

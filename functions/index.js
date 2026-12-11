@@ -2646,9 +2646,9 @@ Do not invent models: only when the data shows them. Return only JSON in <json><
 
 // ------------------------------------------------------------------ 🧪 pre-pilot tests: a failed test becomes a GitHub issue
 // orgs/{org}/qa/{test} = {result: pass|fail|partial|none, note, module, what, how, expect, priority, ver, device, byName}.
-// The repo is public: the issue carries the test, what happened, the app version and the phone - never the organisation's
-// name, the client or who reported it. Token: QA_GITHUB_TOKEN (repo secret; Issues read/write on rondorit/contacts).
-const QA_REPO = "rondorit/contacts";
+// The reports go to the private repo rondorit/onit-qa: the issue carries the test, what happened, the app version and the phone - not the organisation's
+// name or who reported it. Token: QA_GITHUB_TOKEN (repo secret; Issues read/write on rondorit/onit-qa only).
+const QA_REPO = process.env.QA_REPO || "rondorit/onit-qa";   // a private repo: the reports stay private
 async function gh(path, method, body) {
   const r = await fetch("https://api.github.com/repos/" + QA_REPO + path, {
     method, headers: { Authorization: "Bearer " + process.env.QA_GITHUB_TOKEN, Accept: "application/vnd.github+json", "User-Agent": "OnIT-QA",
