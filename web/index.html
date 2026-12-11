@@ -263,6 +263,24 @@ onAuthStateChanged(auth, async user => {
     $("mk").onclick = async () => { const n = $("on").value.trim(); if (!n) return; try { await createOrg(n); location.reload(); } catch (e) { toast("נכשל: " + e.code); } };
     return;
   }
+  // 🛰️ a monitoring agent (a PC at a client's site): the monitoring only - no tickets, clients or anything else
+  if (role === "agent") {
+    $("who").textContent = `${orgName} • 🛰️ סוכן ניטור`;
+    $("tabs").style.display = "none"; $("fab").style.display = "none";
+    $("main").innerHTML = `<div class="center"><div style="font-size:56px">🛰️</div><h2 style="color:var(--text)">סוכן ניטור</h2>
+      <p>המחשב הזה מחובר ל<b>${esc(orgName)}</b> כסוכן ניטור: הוא בודק את הציוד ברשת ומדווח לצוות על ניתוקים ואיטיות.<br>
+      בחשבון הזה לא רואים קריאות, לקוחות או נתונים אחרים של הארגון.</p>
+      ${window.onitDesktop ? `<button class="btn" id="agMon">🛰️ מצב הציוד</button><p class="sub">On IT צריך לרוץ כל הזמן (גם ברקע, ליד השעון) – מומלץ: "הפעל עם Windows".</p>`
+        : `<p>הסוכן עובד רק באפליקציית On IT ל-Windows, במחשב שברשת של הלקוח.</p>`}
+      <br><button class="btn ghost" id="out">התנתקות</button></div>`;
+    $("out").onclick = () => signOut(auth);
+    if (window.onitDesktop) import("./desk.js").then(m => {
+      m.init({ db, org: () => ORG, orgName: () => orgName, me: () => me, isAdmin: () => false, isRealOwner: () => false, agent: true,
+        newTicket() { }, newTask() { }, goTab() { }, openTicket() { }, toast, esc, sheet, tickets: () => [] });
+      $("agMon").onclick = () => m.openMon();
+    }).catch(e => console.warn("desk", e));
+    return;
+  }
   $("who").textContent = SUPPORT ? `🛟 תמיכה • ${orgName}` : `${orgName} • ${myName()} • ${role === "admin" ? "מנהל" : "טכנאי"}`;
   if (SUPPORT) {
     $("supBar").style.display = "flex";
@@ -632,7 +650,7 @@ function renderMe() {
     <div class="field"><b>צוות</b>${users.map(u => `${u.uid === orgOwner ? "👑" : u.role === "admin" ? "⭐" : "👷"} ${esc(u.name)}${u.uid === orgOwner ? ' <span class="sub">מנהל-על</span>' : ""}`).join("<br>")}</div>
     ${isAdmin() ? `<div class="field"><b>➕ הזמנת איש צוות</b>
       <input id="iname" placeholder="שם" style="margin-top:6px"><input id="imail" type="email" placeholder="כתובת Gmail" style="margin-top:6px">
-      ${isOwner() ? `<label class="check"><input type="checkbox" id="iadm"> מנהל</label>` : ""}<button class="btn small" id="inv">שלח הזמנה</button>
+      ${isOwner() ? `<label class="check"><input type="checkbox" id="iadm"> מנהל</label>` : ""}<label class="check"><input type="checkbox" id="iag"> 🛰️ סוכן ניטור (מחשב אצל לקוח – רואה רק ניטור)</label><button class="btn small" id="inv">שלח הזמנה</button>
       <div id="pend" class="sub" style="margin-top:8px"></div></div>` : ""}
     ${isAdmin() ? modsBox() : ""}
     ${isAdmin() ? `<div class="field"><b>🤖 תקרת AI יומית</b>תמלולים, סיכומי פגישות, הצעות מחיר וחיפושי AI – לכל הארגון ביחד.
@@ -691,7 +709,7 @@ function renderMe() {
     if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(e)) { toast("כתובת לא תקינה"); return; }
     if (/@(gmai|gmial|gamil|gnail)\./.test(e) || e.endsWith("@gmail.co")) { toast("נראה שיש טעות בכתובת (gmail.com?)"); return; }
     try {
-      await setDoc(doc(db, "invites", e), { name: n, role: $("iadm") && $("iadm").checked ? "admin" : "tech", orgId: ORG, orgName, by: me.email, created: serverTimestamp() });
+      await setDoc(doc(db, "invites", e), { name: n, role: $("iag") && $("iag").checked ? "agent" : $("iadm") && $("iadm").checked ? "admin" : "tech", orgId: ORG, orgName, by: me.email, created: serverTimestamp() });
       const msg = `היי ${n}, הוזמנת לצוות של ${orgName} באפליקציה On IT.\nכניסה עם Google: ${e}\n\n🍎 אייפון / מחשב: https://rondorit.github.io/contacts\n📱 אנדרואיד: https://github.com/rondorit/contacts/releases/tag/preview`;
       if (navigator.share) navigator.share({ text: msg }).catch(() => {}); else { await navigator.clipboard.writeText(msg); toast("ההודעה הועתקה – הדבק בוואטסאפ"); }
       renderMe();

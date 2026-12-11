@@ -27,7 +27,7 @@ import java.util.Map;
 final class Cloud {
     static final int REQ_SIGN_IN = 501;
     static final String WEB_CLIENT_ID = "1065393018022-sdqtmgcvg902v3dr9t3knrmgsiupidnn.apps.googleusercontent.com";
-    static final String ROLE_ADMIN = "admin", ROLE_TECH = "tech";
+    static final String ROLE_ADMIN = "admin", ROLE_TECH = "tech", ROLE_AGENT = "agent";
 
     interface Done { void on(String error); }
 
@@ -56,7 +56,7 @@ final class Cloud {
     }
 
     static String roleHe(String r) {
-        return ROLE_ADMIN.equals(r) ? T.t("\u05DE\u05E0\u05D4\u05DC") : ROLE_TECH.equals(r) ? T.t("\u05D8\u05DB\u05E0\u05D0\u05D9") : r;
+        return ROLE_ADMIN.equals(r) ? T.t("\u05DE\u05E0\u05D4\u05DC") : ROLE_TECH.equals(r) ? T.t("\u05D8\u05DB\u05E0\u05D0\u05D9") : ROLE_AGENT.equals(r) ? "\uD83D\uDEF0\uFE0F " + T.t("\u05E1\u05D5\u05DB\u05DF \u05E0\u05D9\u05D8\u05D5\u05E8") : r;
     }
 
     private static GoogleSignInClient client(Context c) {

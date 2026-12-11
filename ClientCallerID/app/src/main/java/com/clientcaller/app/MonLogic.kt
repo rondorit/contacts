@@ -58,4 +58,9 @@ object MonLogic {
     /** Common ports by name (the scan shows them). */
     val PORT_NAMES = mapOf(21 to "FTP", 22 to "SSH", 23 to "Telnet", 53 to "DNS", 80 to "HTTP", 443 to "HTTPS", 445 to "SMB", 554 to "RTSP",
         3389 to "RDP", 5000 to "NAS", 5001 to "NAS", 8000 to "Hikvision", 8080 to "HTTP", 8291 to "Winbox", 8443 to "HTTPS", 9100 to "Printer", 37777 to "Dahua")
+
+    /** \uD83D\uDFE0 A check is slow above the device's own limit (slowMs), else above 4x its usual time and +150ms (same rule as the PC agent). */
+    @JvmStatic
+    fun slow(ms: Long, base: Long, slowMs: Long): Boolean =
+        if (slowMs > 0) ms > slowMs else base > 0 && ms > maxOf(base * 4, base + 150)
 }

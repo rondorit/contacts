@@ -51,4 +51,14 @@ class MonLogicTest {
         assertFalse(MonLogic.pingOf(null, listOf(80)))
         assertEquals("ping \u00B7 80", MonLogic.checks(true, listOf(80)))
     }
+
+    @Test fun slowness() {
+        assertFalse(MonLogic.slow(40, 2, 0))       // a LAN device: 2ms usually, 40ms is still fine
+        assertTrue(MonLogic.slow(200, 2, 0))       // +150ms over its usual
+        assertFalse(MonLogic.slow(500, 0, 0))      // no usual time yet: never slow
+        assertTrue(MonLogic.slow(900, 200, 0))     // 4x of 200ms
+        assertFalse(MonLogic.slow(700, 200, 0))
+        assertTrue(MonLogic.slow(120, 2, 100))     // own limit
+        assertFalse(MonLogic.slow(90, 2, 100))
+    }
 }

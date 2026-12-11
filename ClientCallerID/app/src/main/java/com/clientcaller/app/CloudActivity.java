@@ -191,6 +191,10 @@ public class CloudActivity extends Activity {
         final android.widget.CheckBox admin = new android.widget.CheckBox(this);
         admin.setText(T.t("\u05DE\u05E0\u05D4\u05DC (\u05E8\u05D5\u05D0\u05D4 \u05D5\u05DE\u05E0\u05D4\u05DC \u05D4\u05DB\u05DC)"));
         if (Cloud.isOwner()) lay.addView(admin);   // only the super user adds managers
+        // a monitoring agent: a PC at a client's site that sees the monitoring only (no tickets, clients...)
+        final android.widget.CheckBox agent = new android.widget.CheckBox(this);
+        agent.setText(T.t("\uD83D\uDEF0\uFE0F \u05E1\u05D5\u05DB\u05DF \u05E0\u05D9\u05D8\u05D5\u05E8 \u2013 \u05DE\u05D7\u05E9\u05D1 \u05D0\u05E6\u05DC \u05DC\u05E7\u05D5\u05D7 (\u05E8\u05D5\u05D0\u05D4 \u05E8\u05E7 \u05E0\u05D9\u05D8\u05D5\u05E8)"));
+        lay.addView(agent);
         new AlertDialog.Builder(this).setTitle(T.t("\u05D4\u05D6\u05DE\u05E0\u05EA \u05D0\u05D9\u05E9 \u05E6\u05D5\u05D5\u05EA")).setView(lay)
                 .setPositiveButton(T.t("\u05D4\u05D6\u05DE\u05DF"), (d, w) -> {
                     final String e = mail.getText().toString().trim();
@@ -201,7 +205,7 @@ public class CloudActivity extends Activity {
                         Toast.makeText(this, T.t("\u05E0\u05E8\u05D0\u05D4 \u05E9\u05D9\u05E9 \u05D8\u05E2\u05D5\u05EA \u05D1\u05DB\u05EA\u05D5\u05D1\u05EA: ") + dom + T.t(" (\u05D4\u05EA\u05DB\u05D5\u05D5\u05E0\u05EA \u05DC-gmail.com?)"), Toast.LENGTH_LONG).show();
                         return;
                     }
-                    Cloud.invite(e, n, admin.isChecked() ? Cloud.ROLE_ADMIN : Cloud.ROLE_TECH, err -> {
+                    Cloud.invite(e, n, agent.isChecked() ? Cloud.ROLE_AGENT : admin.isChecked() ? Cloud.ROLE_ADMIN : Cloud.ROLE_TECH, err -> {
                         if (err != null) { Toast.makeText(this, T.t("\u05E0\u05DB\u05E9\u05DC: ") + err, Toast.LENGTH_LONG).show(); return; }
                         refresh();
                         String msg = T.t("\u05D4\u05D9\u05D9 ") + n + T.t(", \u05D4\u05D5\u05D6\u05DE\u05E0\u05EA \u05DC\u05E6\u05D5\u05D5\u05EA \u05E9\u05DC ") + CallLogger.prefs(this).getString("cloud_org_name", "") + T.t(" \u05D1\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 On IT.\n")

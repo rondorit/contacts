@@ -60,6 +60,7 @@ function toolbar() {
     <button data-c="mon">🛰️ ניטור</button>
     <button data-c="agent">🗂️ סוכן לקוחות</button>
     <button data-c="reload" title="F5">🔄</button>`;
+  if (H.agent) bar.innerHTML = `<button class="main" data-c="mon">🛰️ ניטור</button><span class="sp"></span><button data-c="reload" title="F5">🔄</button>`;   // a monitoring agent: nothing else
   const tabs = document.getElementById("tabs");
   tabs.parentNode.insertBefore(bar, tabs);
   bar.querySelectorAll("[data-c]").forEach(b => b.onclick = () => {
@@ -341,15 +342,36 @@ function monInit() {
   }).catch(() => { });
 }
 
+// 🟠 slowness: each device's usual response time (the median of its last good checks) is its baseline; a check counts as slow
+// above 4× the baseline and +150ms (or above the device's own limit, slowMs); 3 slow checks in a row → "slow", 3 normal → back to "up".
+const monHist = {}, monSlowRun = {}, monFastRun = {};
+const median = a => { const v = [...a].sort((x, y) => x - y); return v.length ? v[Math.floor(v.length / 2)] : 0; };
+export function slowCheck(ms, base, slowMs) {
+  if (slowMs > 0) return ms > slowMs;
+  return base > 0 && ms > Math.max(base * 4, base + 150);
+}
+
 async function monApply(r) {
   for (const x of r.results || []) {
     const d = monDevs.find(v => v.id === x.id); if (!d) continue;
     monFails[x.id] = x.ok ? 0 : (monFails[x.id] || 0) + 1;
-    const st = x.ok ? "up" : monFails[x.id] >= (r.manual ? 2 : 3) ? "down" : (d.st || "unknown");
+    const h = monHist[x.id] || (monHist[x.id] = d.base ? Array(5).fill(d.base) : []);
+    const base = h.length >= 5 ? median(h) : 0;
+    let slow = false;
+    if (x.ok) {
+      slow = slowCheck(x.ms || 0, base, Number(d.slowMs) || 0);
+      if (slow) { monSlowRun[x.id] = (monSlowRun[x.id] || 0) + 1; monFastRun[x.id] = 0; }
+      else { monFastRun[x.id] = (monFastRun[x.id] || 0) + 1; monSlowRun[x.id] = 0; h.push(x.ms || 0); if (h.length > 30) h.shift(); }
+    }
+    let st;
+    if (!x.ok) st = monFails[x.id] >= (r.manual ? 2 : 3) ? "down" : (d.st || "unknown");
+    else if ((monSlowRun[x.id] || 0) >= 3) st = "slow";
+    else if (d.st === "slow" && (monFastRun[x.id] || 0) < 3) st = "slow";   // back to normal only after 3 normal checks
+    else st = "up";
     const changed = st !== d.st;
     // the cloud is written only on a change (or a manual check / every 15 min) - not 60 writes an hour per device
     if (!changed && !r.manual && d.at && r.at - d.at < 15 * 60000) continue;
-    const upd = { st, ms: x.ms || 0, at: r.at, checker: monPc, err: x.err || "" };
+    const upd = { st, ms: x.ms || 0, at: r.at, checker: monPc, err: x.err || "", base: h.length >= 5 ? median(h) : (d.base || 0) };
     if (changed) upd.since = r.at;
     try { await updateDoc(doc(H.db, "orgs", H.org(), "monDevices", x.id), upd); Object.assign(d, upd); } catch (e) { }
   }
@@ -358,13 +380,16 @@ async function monApply(r) {
 
 function monSummary() {
   if (!monDevs.length) return "";
-  const down = monDevs.filter(d => d.on !== false && d.st === "down").length, up = monDevs.filter(d => d.on !== false && d.st === "up").length;
-  return `<span class="ag" id="dsMon" title="ניטור">🛰️ ניטור: 🟢 <b>${up}</b>${down ? ` · 🔴 <b style="color:var(--late,#f55)">${down}</b>` : ""}</span>`;
+  const down = monDevs.filter(d => d.on !== false && d.st === "down").length, up = monDevs.filter(d => d.on !== false && d.st === "up").length,
+    slow = monDevs.filter(d => d.on !== false && d.st === "slow").length;
+  return `<span class="ag" id="dsMon" title="ניטור">🛰️ ניטור: 🟢 <b>${up}</b>${slow ? ` · 🟠 <b style="color:#fb3">${slow}</b>` : ""}${down ? ` · 🔴 <b style="color:var(--late,#f55)">${down}</b>` : ""}</span>`;
 }
 
 const ago = t => { if (!t) return ""; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "עכשיו" : m < 60 ? `לפני ${m} דק'` : m < 1440 ? `לפני ${Math.floor(m / 60)} ש'` : new Date(t).toLocaleDateString("he-IL"); };
 let monOpen = false;
 function monRefreshDialog() { if (monOpen && document.getElementById("monList")) monDialog(true); }
+
+export function openMon() { monDialog(); }
 
 function monDialog(refresh) {
   if (!H) return;
@@ -374,12 +399,12 @@ function monDialog(refresh) {
   const sites = [["pc:" + monPc, "🖥️ המחשב הזה (" + monPc + ")"]].concat(monAgents.filter(a => a.id !== monPc).map(a => ["pc:" + a.id, "🖥️ " + a.id + (a.at && Date.now() - a.at < 15 * 60000 ? "" : " (לא מדווח)")]))
     .concat([["cloud", "☁️ הענן – כתובת ציבורית"]]);
   const row = d => {
-    const dot = d.on === false ? "⏸️" : d.st === "up" ? "🟢" : d.st === "down" ? "🔴" : "⚪";
+    const dot = d.on === false ? "⏸️" : d.st === "up" ? "🟢" : d.st === "slow" ? "🟠" : d.st === "down" ? "🔴" : "⚪";
     const where = d.site === "cloud" ? "☁️ ענן" : "🖥️ " + String(d.site || "").replace(/^pc:/, "");
     return `<tr data-id="${H.esc(d.id)}"><td style="font-size:18px">${dot}</td>
-      <td><b>${H.esc(d.name || d.host)}</b><div class="sub">${kindLabel(d.kind)}${d.client ? " · " + H.esc(d.client) : ""}</div></td>
+      <td><b>${H.esc(d.name || d.host)}</b><div class="sub">${kindLabel(d.kind)}${d.model ? " · " + H.esc(d.model) : ""}${d.client ? " · " + H.esc(d.client) : ""}</div></td>
       <td style="direction:ltr;text-align:right">${H.esc(d.host)}<div class="sub">${H.esc(checksOf(d))}</div></td>
-      <td class="sub">${d.st === "down" ? "<b style='color:#f55'>לא מגיב " + ago(d.since).replace("לפני ", "") + (d.err ? " (" + H.esc(d.err) + ")" : "") + "</b>" : d.st === "up" ? (d.ms ? d.ms + "ms · " : "") + "נבדק " + ago(d.at) : "עוד לא נבדק"}</td>
+      <td class="sub">${d.st === "down" ? "<b style='color:#f55'>לא מגיב " + ago(d.since).replace("לפני ", "") + (d.err ? " (" + H.esc(d.err) + ")" : "") + "</b>" : d.st === "slow" ? "<b style='color:#fb3'>איטי · " + d.ms + "ms" + (d.base ? " (רגיל " + d.base + "ms)" : "") + "</b>" : d.st === "up" ? (d.ms ? d.ms + "ms · " : "") + "נבדק " + ago(d.at) : "עוד לא נבדק"}</td>
       <td class="sub">${where}</td>
       <td style="white-space:nowrap"><button class="btn small ghost" data-now="${H.esc(d.id)}">🔄</button>${d.ticket ? `<button class="btn small ghost" data-tk="${H.esc(d.ticket)}">🎫</button>` : ""}${admin ? `<button class="btn small ghost" data-ed="${H.esc(d.id)}">✏️</button>` : ""}</td></tr>`;
   };
@@ -409,6 +434,7 @@ function monDialog(refresh) {
       <label>כתובת IP / שם מחשב</label><input id="mfHost" style="direction:ltr" value="${H.esc(v.host || "")}" placeholder="192.168.1.1">
       <label class="check"><input type="checkbox" id="mfPing" ${vPing ? "checked" : ""}> ping</label>
       <label>פורטים למעקב (מופרדים בפסיק; ריק = רק ping)</label><input id="mfPort" style="direction:ltr" value="${vPorts.join(", ")}" placeholder="80, 443, 554">
+      <label>התראת איטיות מעל (ms; ריק = אוטומטי לפי הרגיל של המכשיר)</label><input id="mfSlow" type="number" style="direction:ltr" value="${v.slowMs || ""}" placeholder="אוטומטי">
       <label>לקוח / מקום</label><input id="mfClient" value="${H.esc(v.client || "")}" placeholder="משרדי הקיבוץ">
       <label>נבדק מ</label><select id="mfSite">${sites.map(x => `<option value="${H.esc(x[0])}" ${x[0] === v.site ? "selected" : ""}>${H.esc(x[1])}</option>`).join("")}</select>
       <label class="check"><input type="checkbox" id="mfOn" ${v.on !== false ? "checked" : ""}> פעיל בניטור</label>
@@ -418,7 +444,7 @@ function monDialog(refresh) {
       const host = $("mfHost").value.trim();
       if (!/^[A-Za-z0-9.\-:\[\]]{1,253}$/.test(host)) { H.toast("כתובת לא תקינה"); return; }
       const ports = parsePorts($("mfPort").value);
-      const data = { name: $("mfName").value.trim() || host, kind: $("mfKind").value, host, port: ports[0] || 0, ports, ping: $("mfPing").checked || !ports.length,
+      const data = { name: $("mfName").value.trim() || host, kind: $("mfKind").value, host, port: ports[0] || 0, ports, ping: $("mfPing").checked || !ports.length, slowMs: Math.max(0, Number($("mfSlow").value) || 0),
         client: $("mfClient").value.trim(), site: $("mfSite").value, on: $("mfOn").checked };
       try {
         if (d) await updateDoc(doc(H.db, "orgs", H.org(), "monDevices", d.id), data);
@@ -464,22 +490,42 @@ async function scanDialog() {
   D.mon.onScan(p => { const el = document.getElementById("scProg"); if (el) el.textContent = p.stage === "ping"
     ? `🔍 בודק כתובות: ${p.done}/${p.total} · נמצאו ${p.found} מכשירים` : `🔌 בודק פורטים: ${p.done}/${p.total}`; });
   const r = await runScan(null);
-  if (r) scanPick(r);
+  if (!r) return;
+  scanPick(r);
+  // 🤖 the identification (maker + AI) arrives from the server a few seconds later: show it in place, keeping the ticks
+  const un = onSnapshot(doc(H.db, "orgs", H.org(), "monScans", monPc), sn => {
+    const v = sn.data();
+    if (!v || !v.identAt || v.at !== r.at) return;
+    un();
+    if (!document.getElementById("scAdd")) return;
+    const keep = {};
+    document.querySelectorAll("tr[data-i]").forEach(tr => {
+      keep[tr.dataset.ip] = { on: (tr.querySelector(".scOn") || {}).checked, name: (tr.querySelector(".scName") || {}).value,
+        kind: (tr.querySelector(".scKind") || {}).value, ping: (tr.querySelector(".scPing") || {}).checked,
+        ports: [...tr.querySelectorAll(".scPort")].filter(x => x.checked).map(x => x.value) };
+    });
+    lastScan = { ...r, hosts: v.hosts.map(h => ({ ...h, known: monDevs.some(d => d.host === h.ip) })) };
+    scanPick(lastScan, keep);
+    H.toast(v.identAi ? "🤖 המכשירים זוהו" : "🏷️ היצרנים זוהו (בלי AI – נגמרה המכסה היומית)");
+  }, () => { });
+  setTimeout(un, 120000);
 }
 
 /** The scan result: tick devices, name them, choose ping / ports, and add them to the monitoring. */
-function scanPick(r) {
-  const rows = r.hosts.filter(h => !h.me).map((h, i) => `<tr data-i="${i}" style="border-top:1px solid var(--line)">
-    <td><input type="checkbox" class="scOn" ${h.known ? "disabled" : ""}></td>
-    <td style="direction:ltr;text-align:right"><b>${h.ip}</b><div class="sub">${H.esc(h.mac || "")}${h.ms ? " · " + h.ms + "ms" : ""}</div></td>
-    <td>${h.known ? `<span class="sub">✅ כבר בניטור</span>` : `<input class="scName" value="${H.esc((h.name || "").split(".")[0])}" placeholder="שם" style="width:140px">
-      <select class="scKind">${KINDS.map(k => `<option value="${k[0]}" ${k[0] === h.kind ? "selected" : ""}>${k[1]}</option>`).join("")}</select>`}</td>
-    <td>${h.known ? "" : `<label class="check" style="margin:0"><input type="checkbox" class="scPing" ${h.ping ? "checked" : ""}> ping</label>` +
-      h.ports.map(p => `<label class="check" style="margin:0;display:inline-flex"><input type="checkbox" class="scPort" value="${p}"> ${p}${PORT_NAMES[p] ? " " + PORT_NAMES[p] : ""}</label>`).join(" ")}</td></tr>`).join("");
+function scanPick(r, keep) {
+  keep = keep || {};
+  const rows = r.hosts.filter(h => !h.me).map((h, i) => `<tr data-i="${i}" data-ip="${h.ip}" style="border-top:1px solid var(--line)">
+    <td><input type="checkbox" class="scOn" ${h.known ? "disabled" : ""} ${keep[h.ip] && keep[h.ip].on ? "checked" : ""}></td>
+    <td style="direction:ltr;text-align:right"><b>${h.ip}</b><div class="sub">${H.esc(h.mac || "")}${h.ms ? " · " + h.ms + "ms" : ""}</div>
+      ${h.vendor ? `<div class="sub">🏷️ ${H.esc(h.vendor)}</div>` : ""}${h.ai && h.ai.label ? `<div style="direction:rtl;text-align:right">🤖 <b>${H.esc(h.ai.label)}</b>${h.ai.model ? " · " + H.esc(h.ai.model) : ""}${h.ai.sure && h.ai.sure < 0.5 ? " <span class='sub'>(לא בטוח)</span>" : ""}</div>` : ""}</td>
+    <td>${h.known ? `<span class="sub">✅ כבר בניטור</span>` : `<input class="scName" value="${H.esc(keep[h.ip] && keep[h.ip].name ? keep[h.ip].name : (h.name || "").split(".")[0] || (h.ai && h.ai.label) || "")}" placeholder="שם" style="width:160px">
+      <select class="scKind">${KINDS.map(k => `<option value="${k[0]}" ${k[0] === (keep[h.ip] && keep[h.ip].on ? keep[h.ip].kind : h.ai && h.ai.kind ? h.ai.kind : h.kind) ? "selected" : ""}>${k[1]}</option>`).join("")}</select>`}</td>
+    <td>${h.known ? "" : `<label class="check" style="margin:0"><input type="checkbox" class="scPing" ${(keep[h.ip] ? keep[h.ip].ping : h.ping) ? "checked" : ""}> ping</label>` +
+      h.ports.map(p => `<label class="check" style="margin:0;display:inline-flex"><input type="checkbox" class="scPort" value="${p}" ${keep[h.ip] && keep[h.ip].ports.includes(String(p)) ? "checked" : ""}> ${p}${PORT_NAMES[p] ? " " + PORT_NAMES[p] : ""}</label>`).join(" ")}</td></tr>`).join("");
   const list = r.hosts.filter(h => !h.me);
   H.sheet("🔍 סריקת רשת", `
     <div class="field">נמצאו <b>${list.length}</b> מכשירים ב-${H.esc(r.nets.join(", "))} (${new Date(r.at).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" })}).
-      מסמנים מכשירים, נותנים שם, ובוחרים מה לבדוק: ping ו/או פורטים פתוחים. הסוג הוא ניחוש לפי הפורטים – אפשר לשנות.</div>
+      מסמנים מכשירים, נותנים שם, ובוחרים מה לבדוק: ping ו/או פורטים פתוחים. ${r.hosts.some(h => h.ai) ? "🤖 הזיהוי (יצרן לפי MAC + AI) הוא הצעה – אפשר לשנות." : "⏳ הזיהוי של המכשירים (יצרן + AI) מגיע תוך כמה שניות…"}</div>
     <div class="row"><label>לקוח / מקום לכולם</label><input id="scClient" placeholder="משרדי הקיבוץ"></div>
     <table style="width:100%;border-collapse:collapse">${rows}</table>
     <div class="row" style="margin-top:10px"><button class="btn" id="scAdd">➕ הוסף את המסומנים לניטור</button><button class="btn ghost" id="scAgain">🔄 סרוק שוב</button></div>`);
@@ -497,7 +543,7 @@ function scanPick(r) {
       const t = Date.now();
       try {
         await addDoc(monCol("monDevices"), { name: tr.querySelector(".scName").value.trim() || h.name || h.ip, kind: tr.querySelector(".scKind").value, host: h.ip,
-          port: ports[0] || 0, ports, ping, mac: h.mac || "", client, site: "pc:" + monPc, on: true, st: "unknown", since: t, at: 0, ms: 0, ticket: "", by: H.me().uid, created: t });
+          port: ports[0] || 0, ports, ping, mac: h.mac || "", vendor: h.vendor || "", model: h.ai ? [h.ai.brand, h.ai.model].filter(Boolean).join(" ") : "", client, site: "pc:" + monPc, on: true, st: "unknown", since: t, at: 0, ms: 0, ticket: "", by: H.me().uid, created: t });
         n++;
       } catch (e) { H.toast("נכשל: " + (e.code || e.message)); break; }
     }

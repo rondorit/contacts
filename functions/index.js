@@ -2479,7 +2479,14 @@ exports.monWatch = onDocumentWritten("orgs/{org}/monDevices/{id}", async (ev) =>
       assigneeName: "", assigneeUid: "", source: "monitor", monDevice: ev.params.id,
     });
     await ev.data.after.ref.set({ ticket: ref.id }, { merge: true });
-  } else if (after.st === "up" && before.st === "down") {
+  } else if (after.st === "slow" && before.st === "up") {
+    // 🟠 slow: a push only (no ticket) - the usual time and now
+    await send(await admins(org, ""), "🟠 איטי: " + name, [after.client, after.host, `${after.ms}ms` + (after.base ? ` (בדרך כלל ${after.base}ms)` : "")].filter(Boolean).join(" • "),
+      { kind: "monitor", org });
+  } else if (after.st === "up" && before.st === "slow") {
+    if (before.since && now - before.since > 10 * 60000)   // a short slow spell ends quietly
+      await send(await admins(org, ""), "✅ חזר לקצב רגיל: " + name, [after.client, "היה איטי " + minutes(now - before.since)].filter(Boolean).join(" • "), { kind: "monitor", org });
+  } else if (after.st !== "down" && before.st === "down") {
     const down = before.since ? now - before.since : 0;
     if (after.ticket) {
       const t = db.doc(`orgs/${org}/tickets/${after.ticket}`);
@@ -2558,3 +2565,81 @@ exports.monTick = onSchedule({ schedule: "every 5 minutes", timeZone: "Asia/Jeru
     }
   }
 });
+
+// ------------------------------------------------------------------ 🤖 identifying the devices of a network scan
+// The PC agent writes orgs/{org}/monScans/{pc} with each device's fingerprint (MAC, name, open ports, web page title /
+// Server, SSH banner). Here: the maker from the MAC (the IEEE list), then the AI names what each device probably is.
+let OUI = null;
+async function ouiMap() {
+  if (OUI) return OUI;
+  try {
+    const r = await fetch("https://standards-oui.ieee.org/oui/oui.csv", { headers: { "User-Agent": "Mozilla/5.0 (OnIT)" } });
+    const t = await r.text();
+    const m = new Map();
+    for (const line of t.split("\n")) {
+      const x = line.match(/^MA-L,([0-9A-F]{6}),(?:"([^"]*)"|([^,]*))/);
+      if (x) m.set(x[1], (x[2] || x[3] || "").trim());
+    }
+    if (m.size > 1000) OUI = m;
+    return m;
+  } catch (e) { console.error("oui", e.message); return new Map(); }
+}
+const MON_KINDS = ["router", "switch", "ap", "ups", "camera", "nvr", "server", "pc", "printer", "other"];
+
+exports.monIdentify = onDocumentWritten({ document: "orgs/{org}/monScans/{pc}", timeoutSeconds: 300, memory: "512MiB" }, (ev) =>
+  costCtx.run({ org: ev.params.org, kind: "monIdentify" }, async () => {
+    const after = ev.data.after.exists ? ev.data.after.data() : null;
+    if (!after || !Array.isArray(after.hosts) || !after.hosts.length || (after.identAt || 0) >= (after.at || 0)) return;
+    const org = ev.params.org;
+    const oui = await ouiMap();
+    const hosts = after.hosts.map((h) => {
+      const mac = String(h.mac || "").toUpperCase();
+      const random = /^.[26AE]/.test(mac);   // a private (random) MAC - phones / laptops
+      return { ...h, vendor: mac ? (random ? "" : oui.get(mac.replace(/[^0-9A-F]/g, "").slice(0, 6)) || "") : "", randomMac: random };
+    });
+    let ai = {};
+    const key = process.env.ANTHROPIC_API_KEY;
+    // the org's daily AI limit (one request per scan)
+    const day = new Date().toISOString().slice(0, 10);
+    const cnt = db.doc(`orgs/${org}/meta/ai_${day}`);
+    let limit = AI_DAILY_LIMIT;
+    try { const o = await db.doc(`orgs/${org}`).get(); const v = Number(o.get("aiDailyLimit")); if (v > 0) limit = v; } catch (err) { /* default */ }
+    const ok = key && await db.runTransaction(async (t) => {
+      const c = await t.get(cnt), n = (c.exists ? c.get("n") : 0) || 0;
+      if (n >= limit) return false;
+      t.set(cnt, { n: n + 1, day }, { merge: true });
+      return true;
+    });
+    if (ok) {
+      const list = hosts.filter((h) => !h.me).slice(0, 254).map((h) => ({
+        ip: h.ip, maker: h.vendor || (h.randomMac ? "(random MAC - phone/laptop)" : ""), name: h.name || "", ports: h.ports || [],
+        web: h.fp && h.fp.http ? [h.fp.http.title, h.fp.http.server, h.fp.http.realm, h.fp.http.loc].filter(Boolean).join(" | ") : "",
+        ssh: (h.fp && h.fp.ssh) || "", ftp: (h.fp && h.fp.ftp) || "",
+      }));
+      const prompt = `You identify devices found in a network scan of a small business / kibbutz office network in Israel, for an IT technician.
+For each device: what it most probably is, from the MAC maker, the host name, the open ports, the web page (title | Server header | login realm | redirect) and banners.
+Devices:
+${JSON.stringify(list)}
+For each ip return: "kind" - one of ${MON_KINDS.join(", ")}; "brand" and "model" if you can tell (else ""); "label" - a short Hebrew description for the technician, like "מצלמת Hikvision", "נתב MikroTik", "מדפסת HP LaserJet", "טלפון / מחשב נייד (MAC אקראי)"; "sure" - 0 to 1.
+Do not invent models: only when the data shows them. Return only JSON in <json></json>: {"<ip>": {"kind":"","brand":"","model":"","label":"","sure":0.0}}`;
+      try {
+        const r = await fetch("https://api.anthropic.com/v1/messages", {
+          method: "POST",
+          headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+          body: JSON.stringify({ model: AI_MODEL, max_tokens: 12000, messages: [{ role: "user", content: prompt }] }),
+        });
+        const j = await r.json();
+        const text = (j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
+        const m = text.match(/<json>([\s\S]*?)<\/json>/) || text.match(/(\{[\s\S]*\})/);
+        ai = JSON.parse(m ? m[1] : "{}") || {};
+      } catch (e) { console.error("monIdentify ai", e.message); }
+    }
+    const c = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
+    const out = hosts.map((h) => {
+      const a = ai[h.ip];
+      if (!a) return h;
+      return { ...h, ai: { kind: MON_KINDS.includes(a.kind) ? a.kind : "other", brand: c(a.brand, 40), model: c(a.model, 60), label: c(a.label, 80),
+        sure: Math.max(0, Math.min(1, Number(a.sure) || 0)) } };
+    });
+    await ev.data.after.ref.set({ hosts: out, identAt: Date.now(), identAi: !!ok }, { merge: true });
+  }));

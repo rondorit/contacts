@@ -263,6 +263,48 @@ function rdns(ip) {
     require("dns").reverse(ip, (e, names) => { clearTimeout(t); res(!e && names && names[0] ? names[0] : ""); });
   });
 }
+// ---- the device's "fingerprint" for the AI identification: its web page (title, Server, login realm) and SSH banner
+function httpInfo(ip, port) {
+  return new Promise(res => {
+    let done = false;
+    const end = v => { if (!done) { done = true; res(v); } };
+    try {
+      const mod = port === 443 || port === 8443 ? require("https") : require("http");
+      const req = mod.get({ host: ip, port, path: "/", timeout: 2500, rejectUnauthorized: false, headers: { "User-Agent": "Mozilla/5.0 (OnIT scan)" } }, r => {
+        let body = "";
+        r.setEncoding("utf8");
+        r.on("data", c => { if (body.length < 30000) body += c; else r.destroy(); });
+        const fin = () => {
+          const t = (body.match(/<title[^>]*>([^<]{0,150})/i) || [])[1] || "";
+          end({ port, status: r.statusCode, server: String(r.headers.server || "").slice(0, 80), title: t.replace(/\s+/g, " ").trim(),
+            realm: String(r.headers["www-authenticate"] || "").slice(0, 80), loc: String(r.headers.location || "").slice(0, 100) });
+        };
+        r.on("end", fin); r.on("close", fin);
+      });
+      req.on("timeout", () => { req.destroy(); end(null); });
+      req.on("error", () => end(null));
+      setTimeout(() => { try { req.destroy(); } catch (e) { } end(null); }, 4000);
+    } catch (e) { end(null); }
+  });
+}
+function banner(ip, port) {
+  return new Promise(res => {
+    let got = "", done = false;
+    const s = net.connect({ host: ip, port, timeout: 2000 });
+    const fin = () => { if (done) return; done = true; s.destroy(); res(got.split(/\r?\n/)[0].trim().slice(0, 80)); };
+    s.on("data", d => { got += d.toString("latin1"); fin(); });
+    s.on("timeout", fin); s.on("error", fin);
+    setTimeout(fin, 2500);
+  });
+}
+async function fingerprint(ip, open) {
+  const fp = {};
+  for (const p of [80, 8080, 443, 8443, 8000]) if (open.includes(p)) { const h = await httpInfo(ip, p); if (h && (h.title || h.server || h.realm)) { fp.http = h; break; } }
+  if (open.includes(22)) fp.ssh = await banner(ip, 22);
+  if (open.includes(21)) fp.ftp = await banner(ip, 21);
+  return fp;
+}
+
 /** A guess of what it is, from the open ports (the user can change it). */
 function guessKind(ports) {
   const has = p => ports.includes(p);
@@ -309,7 +351,7 @@ async function scan(progress) {
       }); if (r) open.push(p); }));
       open.sort((a, b) => a - b);
       hosts.push({ ip, name: await rdns(ip), mac: arp[ip] || "", ping: !alive[ip].noPing, ms: alive[ip].ms, ports: open, kind: guessKind(open),
-        me: ns.some(n => n.me === ip) });
+        me: ns.some(n => n.me === ip), fp: await fingerprint(ip, open) });
       progress({ stage: "ports", done: ++k, total: ips.length, found: ips.length });
     });
     hosts.sort((a, b) => +a.ip.split(".")[3] - +b.ip.split(".")[3]);
