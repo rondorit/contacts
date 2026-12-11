@@ -45,6 +45,10 @@ public class RouteActivity extends Activity {
     private View dragging;
     /** Went to a stop's source (calendar / task...): read again on return. */
     private boolean back;
+    /** \uD83D\uDDFA\uFE0F Full-screen map mode: the same route, the stops on a real map (OpenStreetMap). */
+    private boolean mapMode, webReady;
+    private android.webkit.WebView web;
+    private TextView mapHead;
 
     /** The watch marked a stop: show it if the screen is open. */
     static void refresh(Context c) {
@@ -59,9 +63,13 @@ public class RouteActivity extends Activity {
         page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(Ui.dp(this, 12), Ui.dp(this, 10), Ui.dp(this, 12), Ui.dp(this, 60));
-        sv = new ScrollView(this);
-        sv.addView(page);
-        setContentView(sv);
+        mapMode = getIntent().getBooleanExtra("map", false);
+        if (mapMode) buildMap();
+        else {
+            sv = new ScrollView(this);
+            sv.addView(page);
+            setContentView(sv);
+        }
         He.rtl(this);
         day = RouteDay.dayStart(getIntent().getLongExtra("day", System.currentTimeMillis()));
         open(day);
@@ -118,6 +126,7 @@ public class RouteActivity extends Activity {
     // ------------------------------------------------------------------ the screen
 
     private void show() {
+        if (mapMode) { mapRefresh(); return; }
         page.removeAllViews();
         page.addView(Theme.header(this, "\uD83D\uDDFA\uFE0F " + T.t("\u05DE\u05E1\u05DC\u05D5\u05DC \u05D9\u05D5\u05DD \u05E2\u05D1\u05D5\u05D3\u05D4")));
         LinearLayout days = new LinearLayout(this);
@@ -165,6 +174,9 @@ public class RouteActivity extends Activity {
             acts.addView(go, weight());
         }
         page.addView(acts);
+        Button fullMap = Theme.secondaryButton(this, "\uD83D\uDDFA\uFE0F " + T.t("\u05D4\u05EA\u05D7\u05E0\u05D5\u05EA \u05E2\u05DC \u05DE\u05E4\u05D4 \u2013 \u05DE\u05E1\u05DA \u05DE\u05DC\u05D0"));
+        fullMap.setOnClickListener(v -> startActivity(new Intent(this, RouteActivity.class).putExtra("map", true).putExtra("day", day)));
+        page.addView(fullMap);
         if (today() && r.optBoolean("active"))
             page.addView(Ui.text(this, "\uD83D\uDCE1 " + T.t("\u05DE\u05E2\u05E7\u05D1 \u05E4\u05E2\u05D9\u05DC: \u05DB\u05DC ~10 \u05D3\u05E7' \u05E0\u05D1\u05D3\u05E7 \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD. \u05D4\u05D2\u05E2\u05D4 \u05D5\u05D9\u05E6\u05D9\u05D0\u05D4 \u05DE\u05E1\u05DE\u05E0\u05D5\u05EA \u05EA\u05D7\u05E0\u05D5\u05EA, \u05D5\u05DB\u05E9\u05E6\u05E4\u05D5\u05D9 \u05D0\u05D9\u05D7\u05D5\u05E8 \u05DC\u05DC\u05E7\u05D5\u05D7 \u05E9\u05E0\u05E7\u05D1\u05E2\u05D4 \u05DC\u05D5 \u05E9\u05E2\u05D4 \u2013 \u05D4\u05EA\u05E8\u05D0\u05D4 \u05E2\u05DD \u05D4\u05D5\u05D3\u05E2\u05EA \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DE\u05D5\u05DB\u05E0\u05D4."), 12, Theme.MINT, false));
 
@@ -205,6 +217,189 @@ public class RouteActivity extends Activity {
             perm.setOnClickListener(v -> requestPermissions(new String[]{Manifest.permission.READ_CALENDAR}, 81));
             page.addView(perm);
         }
+    }
+
+    // ------------------------------------------------------------------ \uD83D\uDDFA\uFE0F full-screen map
+
+    /** The JS bridge: a tap on a stop's marker. */
+    public class Bridge {
+        @android.webkit.JavascriptInterface
+        public void stop(final String id) { runOnUiThread(() -> stopMenu(id)); }
+    }
+
+    private void buildMap() {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(Theme.CANVAS);
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        bar.setPadding(Ui.dp(this, 10), Ui.dp(this, 6), Ui.dp(this, 6), Ui.dp(this, 6));
+        mapHead = Ui.text(this, "", 14, Theme.TEXT_PRIMARY, true);
+        mapHead.setMaxLines(2);
+        bar.addView(mapHead, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView fit = Ui.text(this, "\u2922", 20, Theme.CALL_FG, true);
+        fit.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 8));
+        fit.setContentDescription(T.t("\u05DB\u05DC \u05D4\u05EA\u05D7\u05E0\u05D5\u05EA"));
+        fit.setOnClickListener(v -> { if (webReady) web.evaluateJavascript("fit()", null); });
+        bar.addView(fit);
+        TextView rel = Ui.text(this, "\uD83D\uDD04", 18, Theme.CALL_FG, true);
+        rel.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 8));
+        rel.setOnClickListener(v -> reimport(true));
+        bar.addView(rel);
+        TextView lst = Ui.text(this, "\uD83D\uDCCB " + T.t("\u05E8\u05E9\u05D9\u05DE\u05D4"), 15, Theme.CALL_FG, true);
+        lst.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 8));
+        lst.setOnClickListener(v -> { startActivity(new Intent(this, RouteActivity.class).putExtra("day", day)); finish(); });
+        bar.addView(lst);
+        root.addView(bar, new LinearLayout.LayoutParams(-1, -2));
+        web = new android.webkit.WebView(this);
+        web.getSettings().setJavaScriptEnabled(true);
+        web.addJavascriptInterface(new Bridge(), "App");
+        web.setWebViewClient(new android.webkit.WebViewClient() {
+            @Override public void onPageFinished(android.webkit.WebView v, String url) { webReady = true; mapRefresh(); }
+        });
+        String pg = "<!DOCTYPE html><html dir='" + (T.rtl() ? "rtl" : "ltr") + "'><head><meta name='viewport' content='width=device-width,initial-scale=1'>"
+                + "<link rel='stylesheet' href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'>"
+                + "<script src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'></script>"
+                + "<style>html,body,#m{height:100%;margin:0;font-family:sans-serif}"
+                + ".tt{font:bold 12px sans-serif;padding:2px 6px;border-radius:8px;max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
+                + ".pin{color:#fff;border:2px solid #fff;border-radius:50%;width:34px;height:34px;line-height:34px;text-align:center;font:bold 16px sans-serif;box-shadow:0 1px 5px #0009}"
+                + "#e{position:absolute;top:40%;width:100%;text-align:center;z-index:999;color:#444;font-size:15px}</style></head>"
+                + "<body><div id='m'></div><div id='e'></div><script>"
+                + "var map=L.map('m',{zoomControl:false}).setView([32.25,34.95],9);"
+                + "L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'}).addTo(map);"
+                + "L.control.zoom({position:'bottomleft'}).addTo(map);"
+                + "var lay=L.layerGroup().addTo(map),first=true,bb=[];"
+                + "function ic(n,c){return L.divIcon({className:'',html:\"<div class='pin' style='background:\"+c+\"'>\"+n+\"</div>\",iconSize:[34,34],iconAnchor:[17,17]});}"
+                + "function fit(){if(bb.length)map.fitBounds(bb,{padding:[50,50],maxZoom:15});}"
+                + "function show(d){lay.clearLayers();bb=[];var line=[];"
+                + "if(d.s){var s=[d.s.lat,d.s.lng];L.marker(s,{icon:ic('\uD83D\uDEA9','#546E7A')}).addTo(lay).bindTooltip(d.s.n,{className:'tt',direction:'top',offset:[0,-16]});bb.push(s);line.push(s);}"
+                + "d.p.forEach(function(p){var ll=[p.lat,p.lng];var c={done:'#9E9E9E',here:'#2E7D32',late:'#EF6C00',next:'#1E88E5'}[p.st]||'#3949AB';"
+                + "var m=L.marker(ll,{icon:ic(p.n,c),zIndexOffset:p.st=='next'?1000:0}).addTo(lay);"
+                + "m.bindTooltip(p.t,{permanent:true,direction:'top',offset:[0,-16],className:'tt'});m.on('click',function(){App.stop(p.id);});bb.push(ll);line.push(ll);});"
+                + "if(line.length>1)L.polyline(line,{color:'#1E88E5',weight:4,opacity:.55,dashArray:'8 8'}).addTo(lay);"
+                + "document.getElementById('e').textContent=d.p.length?'':d.empty;"
+                + "if(first&&bb.length){first=false;fit();}}"
+                + "</script></body></html>";
+        web.loadDataWithBaseURL("https://rondorit.github.io/contacts/", pg, "text/html", "utf-8", null);
+        root.addView(web, new LinearLayout.LayoutParams(-1, 0, 1f));
+        setContentView(root);
+    }
+
+    private static String html(String s) { return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"); }
+
+    private static String stopName(JSONObject x) {
+        return x.optString("client").isEmpty() ? x.optString("title") : x.optString("client") + (x.optString("title").isEmpty() ? "" : " \u2013 " + x.optString("title"));
+    }
+
+    /** Puts the route on the map: the start, the stops (numbered, coloured by state) and the order line. */
+    private void mapRefresh() {
+        if (mapHead == null || r == null) return;
+        JSONArray st = RouteDay.stops(r);
+        RouteDay.timeline(r);
+        long total = 0;
+        int noLoc = 0;
+        boolean nextSet = false;
+        JSONArray pts = new JSONArray();
+        for (int i = 0; i < st.length(); i++) {
+            JSONObject x = st.optJSONObject(i);
+            if (x == null) continue;
+            total += x.optLong("drive");
+            boolean done = x.optBoolean("done");
+            String state = done ? "done" : x.optLong("here") > 0 ? "here" : (x.optLong("late") > 0 || x.optLong("delay") >= RouteDay.LATE_MIN) ? "late" : "";
+            if (!done && !nextSet) { nextSet = true; if (state.isEmpty()) state = "next"; }
+            if (x.optDouble("lat", 0) == 0 && x.optDouble("lng", 0) == 0) { noLoc++; continue; }
+            long tm = x.optLong("fix") > 0 ? x.optLong("fix") : x.optLong("arr");
+            try {
+                pts.put(new JSONObject().put("id", x.optString("id")).put("n", i + 1).put("st", state)
+                        .put("lat", x.optDouble("lat")).put("lng", x.optDouble("lng"))
+                        .put("t", html((tm > 0 && !done ? RouteDay.hm(tm) + " \u00B7 " : done ? "\u2714 " : "") + stopName(x))));
+            } catch (Exception ignored) { }
+        }
+        mapHead.setText("\uD83D\uDDFA\uFE0F " + (today() ? T.t("\u05DE\u05E1\u05DC\u05D5\u05DC \u05D4\u05D9\u05D5\u05DD") : T.t("\u05DE\u05E1\u05DC\u05D5\u05DC") + " " + new java.text.SimpleDateFormat("d/M", java.util.Locale.ROOT).format(new java.util.Date(day))) + "  \u00B7  " + st.length() + T.t(" \u05EA\u05D7\u05E0\u05D5\u05EA")
+                + "  \u00B7  \uD83D\uDE97 " + total + T.t(" \u05D3\u05E7'") + (noLoc > 0 ? "\n\u26A0\uFE0F " + noLoc + T.t(" \u05DC\u05DC\u05D0 \u05DE\u05D9\u05E7\u05D5\u05DD \u2013 \u05D1\u05E8\u05E9\u05D9\u05DE\u05D4 \u270F\uFE0F") : ""));
+        if (!webReady) return;
+        try {
+            JSONObject d = new JSONObject().put("p", pts).put("empty", T.t("\u05D0\u05D9\u05DF \u05EA\u05D7\u05E0\u05D5\u05EA \u05E2\u05DD \u05DE\u05D9\u05E7\u05D5\u05DD \u05DC\u05D4\u05D9\u05D5\u05DD"));
+            if (r.optDouble("slat", 0) != 0 || r.optDouble("slng", 0) != 0) {
+                String sn = r.optString("sname");
+                d.put("s", new JSONObject().put("lat", r.optDouble("slat")).put("lng", r.optDouble("slng")).put("n", html(T.t("\u05D9\u05E6\u05D9\u05D0\u05D4") + (sn.isEmpty() ? "" : ": " + sn))));
+            }
+            web.evaluateJavascript("show(" + d + ")", null);
+        } catch (Exception ignored) { }
+    }
+
+    /** Editing a stop on the map follows the permissions: the stop's module (tickets / tasks / calendar / reminders) must be allowed. */
+    private boolean canEdit(JSONObject x) {
+        String k = x.optString("kind");
+        String m = "ticket".equals(k) || "tk".equals(k) ? Modules.TICKETS : "task".equals(k) ? Modules.TASKS
+                : "meet".equals(k) || "cal".equals(k) || "ol".equals(k) ? Modules.CALENDAR : "rem".equals(k) ? Modules.REMINDERS : null;
+        return m == null || Modules.allowed(this, m);
+    }
+
+    /** A tap on a stop: its details and what can be done with it. */
+    private void stopMenu(String id) {
+        JSONArray st = RouteDay.stops(r);
+        JSONObject f = null;
+        int idx = 0;
+        for (int i = 0; i < st.length(); i++) {
+            JSONObject x = st.optJSONObject(i);
+            if (x != null && id.equals(x.optString("id"))) { f = x; idx = i; break; }
+        }
+        if (f == null) return;
+        final JSONObject x = f;
+        final int n = idx;
+        final boolean done = x.optBoolean("done"), can = canEdit(x);
+        final String k = x.optString("kind");
+        StringBuilder msg = new StringBuilder();
+        long tm = x.optLong("fix") > 0 ? x.optLong("fix") : x.optLong("arr");
+        if (done) msg.append("\u2705 ").append(T.t("\u05D1\u05D5\u05E6\u05E2"));
+        else if (tm > 0) msg.append("\uD83D\uDD52 ").append(x.optLong("fix") > 0 ? T.t("\u05E9\u05E2\u05D4 \u05E9\u05E0\u05E7\u05D1\u05E2\u05D4: ") : T.t("\u05D4\u05D2\u05E2\u05D4 \u05DE\u05E9\u05D5\u05E2\u05E8\u05EA: ")).append(RouteDay.hm(tm))
+                .append("  \u00B7  \uD83D\uDE97 ").append(x.optLong("drive")).append(T.t(" \u05D3\u05E7'"));
+        if (!done && x.optLong("late") > 0) msg.append("\n\u26A0\uFE0F ").append(T.t("\u05D0\u05D9\u05D7\u05D5\u05E8 \u05E6\u05E4\u05D5\u05D9 \u05E9\u05DC ")).append(x.optLong("late")).append(T.t(" \u05D3\u05E7'"));
+        if (!x.optString("addr").isEmpty()) msg.append("\n\uD83D\uDCCD ").append(x.optString("addr"));
+        if (!x.optString("phone").isEmpty()) msg.append("\n\uD83D\uDCDE ").append(x.optString("phone"));
+        if (!can) msg.append("\n\n\uD83D\uDD12 ").append(T.t("\u05E6\u05E4\u05D9\u05D9\u05D4 \u05D1\u05DC\u05D1\u05D3 \u2013 \u05D0\u05D9\u05DF \u05DC\u05DA \u05D4\u05E8\u05E9\u05D0\u05D4 \u05DC\u05E2\u05E8\u05D5\u05DA \u05D0\u05EA \u05D4\u05EA\u05D7\u05E0\u05D4 \u05D4\u05D6\u05D0\u05EA"));
+        final List<String> labels = new ArrayList<>();
+        final List<Runnable> acts = new ArrayList<>();
+        labels.add("\uD83E\uDDED " + T.t("\u05E0\u05D5\u05D5\u05D8")); acts.add(() -> nav(x));
+        if (!x.optString("phone").isEmpty()) {
+            labels.add("\uD83D\uDCDE " + T.t("\u05D4\u05EA\u05E7\u05E9\u05E8"));
+            acts.add(() -> { try { startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + x.optString("phone")))); } catch (Exception ignored) { } });
+            labels.add("\uD83D\uDCF2 " + T.t("\u05E9\u05DC\u05D7 \u05E9\u05E2\u05EA \u05D4\u05D2\u05E2\u05D4")); acts.add(() -> sendEta(x));
+            if (x.optLong("late") > 0 || x.optLong("delay") > 0) { labels.add("\uD83D\uDCAC " + T.t("\u05D4\u05D5\u05D3\u05E2\u05EA \u05D0\u05D9\u05D7\u05D5\u05E8")); acts.add(() -> sendLate(x)); }
+        }
+        if (can) {
+            labels.add(done ? "\u21A9 " + T.t("\u05D1\u05D8\u05DC \u05E1\u05D9\u05DE\u05D5\u05DF \u05D1\u05D5\u05E6\u05E2") : "\u2714 " + T.t("\u05E1\u05DE\u05DF \u05D1\u05D5\u05E6\u05E2"));
+            acts.add(() -> {
+                try { x.put("done", !done); if (!done && x.optLong("here") == 0) x.put("here", System.currentTimeMillis()); } catch (Exception ignored) { }
+                RouteDay.markSource(this, x, !done);
+                save();
+            });
+            labels.add("\u270F\uFE0F " + T.t("\u05E2\u05E8\u05D5\u05DA \u05EA\u05D7\u05E0\u05D4")); acts.add(() -> edit(x));
+        }
+        if (!"addr".equals(k)) { labels.add("\uD83D\uDDC2\uFE0F " + T.t("\u05E4\u05EA\u05D7 \u05D1\u05DE\u05E7\u05D5\u05E8")); acts.add(() -> openSource(x)); }
+        // one sheet: the details on top, a big button per action (one hand, one tap)
+        LinearLayout sh = new LinearLayout(this);
+        sh.setOrientation(LinearLayout.VERTICAL);
+        sh.setPadding(Ui.dp(this, 18), Ui.dp(this, 4), Ui.dp(this, 18), Ui.dp(this, 4));
+        sh.addView(Ui.text(this, msg.toString(), 14, Theme.TEXT_SECONDARY, false));
+        final AlertDialog[] dlg = new AlertDialog[1];
+        for (int i = 0; i < labels.size(); i++) {
+            final Runnable act = acts.get(i);
+            Button bt = i == 0 ? Theme.primaryButton(this, labels.get(i)) : Theme.secondaryButton(this, labels.get(i));
+            bt.setOnClickListener(v -> { if (dlg[0] != null) dlg[0].dismiss(); act.run(); });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.topMargin = Ui.dp(this, 6);
+            sh.addView(bt, lp);
+        }
+        ScrollView ss = new ScrollView(this);
+        ss.addView(sh);
+        dlg[0] = new AlertDialog.Builder(this)
+                .setTitle((n + 1) + ". " + stopName(x))
+                .setView(ss)
+                .setNegativeButton(T.t("\u05E1\u05D2\u05D5\u05E8"), null)
+                .show();
     }
 
     // ------------------------------------------------------------------ choosing a place (stop address / start point)
