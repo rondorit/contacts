@@ -69,6 +69,43 @@ final class Modes {
         try { c.startActivity(intent(c, m)); } catch (Exception ignored) { }
     }
 
+    /**
+     * From the home screen: a locked mode first re-reads the owner and my role from the cloud (they may not have arrived yet
+     * on a new device / tablet); still locked \u2192 explains why (account, role) instead of hiding the button.
+     */
+    static void openOrExplain(final Activity a, final String m, final Runnable changed) {
+        if (allowed(a, m)) { open(a, m); return; }
+        final com.google.firebase.auth.FirebaseUser u = Cloud.user();
+        if (u == null || Cloud.org().isEmpty()) { explain(a, m); return; }
+        android.widget.Toast.makeText(a, "\u05D1\u05D5\u05D3\u05E7 \u05D4\u05E8\u05E9\u05D0\u05D4 \u05D1\u05E2\u05E0\u05DF\u2026", android.widget.Toast.LENGTH_SHORT).show();
+        Cloud.db().collection("orgs").document(Cloud.org()).get().addOnCompleteListener(t1 -> {
+            if (t1.isSuccessful() && t1.getResult() != null && t1.getResult().exists()) {
+                String o = t1.getResult().getString("owner");
+                sp(a).edit().putString("org_owner", o == null ? "" : o).apply();
+            }
+            Cloud.col("members").document(u.getUid()).get().addOnCompleteListener(t2 -> {
+                if (t2.isSuccessful() && t2.getResult() != null && t2.getResult().exists()) {
+                    String r = t2.getResult().getString("role");
+                    if (r != null && !r.isEmpty()) sp(a).edit().putString("cloud_role", r).apply();
+                }
+                if (a.isFinishing()) return;
+                if (changed != null) changed.run();
+                if (allowed(a, m)) open(a, m); else explain(a, m);
+            });
+        });
+    }
+
+    private static void explain(Activity a, String m) {
+        if (a.isFinishing()) return;
+        String role = sp(a).getString("cloud_role", "");
+        String who = Cloud.user() == null ? "" : Cloud.email();
+        String msg = (OFFICE.equals(m) ? "\u05DE\u05E1\u05DA \u05D4\u05DE\u05E0\u05D4\u05DC\u05D4 \u05E4\u05EA\u05D5\u05D7 \u05DC\u05DE\u05E0\u05D4\u05DC\u05D9\u05DD \u05D5\u05DC\u05D1\u05E2\u05DC \u05D4\u05D0\u05E8\u05D2\u05D5\u05DF." : "\u05E0\u05D9\u05D4\u05D5\u05DC \u05D4\u05DE\u05E2\u05E8\u05DB\u05EA \u05E4\u05EA\u05D5\u05D7 \u05E8\u05E7 \u05DC\u05D1\u05E2\u05DC \u05D4\u05D0\u05E8\u05D2\u05D5\u05DF.")
+                + "\n\n\u05DE\u05D7\u05D5\u05D1\u05E8 \u05DC\u05E2\u05E0\u05DF \u05DB: " + (who.isEmpty() ? "\u2013" : who)
+                + "\n\u05EA\u05E4\u05E7\u05D9\u05D3 \u05D1\u05D0\u05E8\u05D2\u05D5\u05DF: " + (Cloud.isOwner() ? "\u05D1\u05E2\u05DC \u05D4\u05D0\u05E8\u05D2\u05D5\u05DF" : role.isEmpty() ? "\u2013" : Cloud.roleHe(role))
+                + "\n\n\u05D0\u05DD \u05D6\u05D4 \u05D4\u05DE\u05DB\u05E9\u05D9\u05E8 \u05E9\u05DC\u05DA \u2013 \u05D4\u05EA\u05D7\u05D1\u05E8 \u05D1\u05E2\u05E0\u05DF (\u2601\uFE0F) \u05E2\u05DD \u05D4\u05D7\u05E9\u05D1\u05D5\u05DF \u05E9\u05DC \u05D1\u05E2\u05DC \u05D4\u05D0\u05E8\u05D2\u05D5\u05DF. \u05D0\u05D7\u05E8\u05EA, \u05D1\u05E2\u05DC \u05D4\u05D0\u05E8\u05D2\u05D5\u05DF \u05D9\u05DB\u05D5\u05DC \u05DC\u05D4\u05D2\u05D3\u05D9\u05E8 \u05D0\u05D5\u05EA\u05DA \u05DB\u05DE\u05E0\u05D4\u05DC \u05D1\u05DE\u05E1\u05DA \u05D4\u05E6\u05D5\u05D5\u05EA.";
+        new AlertDialog.Builder(a).setTitle(name(m) + " \uD83D\uDD12").setMessage(msg).setPositiveButton("\u05D4\u05D1\u05E0\u05EA\u05D9", null).show();
+    }
+
     // ------------------------------------------------------------------ by itself
 
     private static List<String> list(Context c, String key) {

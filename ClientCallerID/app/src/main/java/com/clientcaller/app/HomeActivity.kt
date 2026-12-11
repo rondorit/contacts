@@ -102,6 +102,21 @@ class HomeActivity : ComponentActivity() {
         }
     }
 
+    // The owner / my role arrive from the cloud after the screen is drawn (a new device): redraw the modes row then.
+    private val rolesListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, k ->
+        if (k == "org_owner" || k == "cloud_role") runOnUiThread { refresh++ }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        CallLogger.prefs(this).registerOnSharedPreferenceChangeListener(rolesListener)
+    }
+
+    override fun onStop() {
+        CallLogger.prefs(this).unregisterOnSharedPreferenceChangeListener(rolesListener)
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         refresh++
@@ -189,14 +204,16 @@ class HomeActivity : ComponentActivity() {
         val cur = remember(refresh) { Modes.current(this) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (m in Modes.ALL) {
-                if (!Modes.allowed(this@HomeActivity, m)) continue
+                // All four always show: a locked one (role / owner not loaded yet, or not allowed) is dimmed with a lock and
+                // a tap re-checks the cloud and explains - it used to disappear (e.g. on a tablet signed in moments ago).
+                val ok = remember(refresh) { Modes.allowed(this@HomeActivity, m) }
                 val on = m == cur
                 Box(
                     Modifier.weight(1f).background(if (on) mint else raised, RoundedCornerShape(14.dp))
-                        .combinedClickable(onClick = { Modes.open(this@HomeActivity, m) }, onLongClick = { Modes.settings(this@HomeActivity) { refresh++ } })
+                        .combinedClickable(onClick = { Modes.openOrExplain(this@HomeActivity, m) { refresh++ } }, onLongClick = { Modes.settings(this@HomeActivity) { refresh++ } })
                         .padding(vertical = 12.dp),
                     contentAlignment = Alignment.Center
-                ) { Text(Modes.name(m), color = if (on) onMint else text1, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+                ) { Text((if (ok) "" else "\uD83D\uDD12") + Modes.name(m), color = if (on) onMint else if (ok) text1 else text1.copy(alpha = 0.45f), fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
             }
         }
     }
