@@ -71,6 +71,7 @@ public class RouteActivity extends Activity {
     protected void onResume() {
         super.onResume();
         shown = new WeakReference<>(this);
+        Geo.resume(this);   // back from Google Maps with a place
         if (back) { back = false; reimport(false); }
     }
 
@@ -214,6 +215,7 @@ public class RouteActivity extends Activity {
     /** \u2B50 a fixed place, \uD83D\uDCCD where I am now, \uD83D\uDDFA\uFE0F a point on the map. */
     private void placeButtons(LinearLayout f, double lat, double lng, final Geo.PlaceCb cb) {
         LinearLayout row = new LinearLayout(this);
+        smallBtn(row, "\uD83E\uDDED Google Maps", v -> Geo.gmapsPlace(this, cb));   // pick in Google Maps itself, share back to On IT
         smallBtn(row, "\u2B50 " + T.t("\u05DE\u05E7\u05D5\u05DD \u05E7\u05D1\u05D5\u05E2"), v -> MyPlaces.pick(this, cb));
         smallBtn(row, "\uD83D\uDCCD " + T.t("\u05D0\u05D9\u05E4\u05D4 \u05E9\u05D0\u05E0\u05D9"), v -> here(cb));
         smallBtn(row, "\uD83D\uDDFA\uFE0F " + T.t("\u05DE\u05E4\u05D4"), v -> map(lat, lng, cb));
