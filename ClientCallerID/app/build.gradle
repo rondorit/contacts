@@ -18,8 +18,10 @@ android {
         applicationId 'com.clientcaller.app'
         minSdk 26
         targetSdk 34
-        versionCode 417
-        versionName '10.310-cloud-preview'
+        // Google Maps key (Maps SDK for Android, restricted to this app) – from the build's MAPS_API_KEY secret; empty = the old map
+        manifestPlaceholders = [mapsKey: (System.getenv('MAPS_API_KEY') ?: '')]
+        versionCode 418
+        versionName '10.311-cloud-preview'
     }
 
     // Fixed signing key so new versions install over old ones (your imported data is kept).
@@ -64,6 +66,7 @@ dependencies {
     implementation 'com.google.android.gms:play-services-mlkit-document-scanner:16.0.0'
     // Geofencing for location-based task reminders
     implementation 'com.google.android.gms:play-services-location:21.3.0'
+    implementation 'com.google.android.gms:play-services-maps:19.0.0'
     // Cloud (multi-user): Firebase sign-in with Google + Firestore
     implementation platform('com.google.firebase:firebase-bom:33.7.0')
     implementation 'com.google.firebase:firebase-auth'

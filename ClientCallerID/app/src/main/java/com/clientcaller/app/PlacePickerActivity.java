@@ -7,6 +7,7 @@ import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import java.util.Locale;
@@ -28,6 +29,7 @@ public class PlacePickerActivity extends Activity {
         setTitle("\uD83D\uDCCD " + getIntent().getStringExtra("client"));
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
+        if (googleOk(this)) { google(root, b); return; }
         WebView web = new WebView(this);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setGeolocationEnabled(false);
@@ -75,6 +77,146 @@ public class PlacePickerActivity extends Activity {
         });
         root.addView(save);
         setContentView(root);
+    }
+
+    // ------------------------------------------------------------------ Google Maps (when the build has a key)
+
+    private com.google.android.gms.maps.MapView mv;
+    private com.google.android.gms.maps.GoogleMap gm;
+    private com.google.android.gms.maps.model.Marker mk;
+    private final java.util.List<com.google.android.gms.maps.model.Marker> mks = new java.util.ArrayList<>();
+
+    /** A Google Maps key in the app, and the Google map not switched off. */
+    static boolean googleOk(android.content.Context c) {
+        try {
+            if (CallLogger.prefs(c).getBoolean("gmap_off", false)) return false;
+            android.os.Bundle md = c.getPackageManager().getApplicationInfo(c.getPackageName(), android.content.pm.PackageManager.GET_META_DATA).metaData;
+            String k = md == null ? null : md.getString("com.google.android.geo.API_KEY");
+            return k != null && k.startsWith("AIza");
+        } catch (Exception e) { return false; }
+    }
+
+    private void google(LinearLayout root, Bundle b) {
+        final boolean has = lat != 0 || lng != 0;
+        // the top bar: search a place / address, map \u2194 satellite
+        LinearLayout bar = new LinearLayout(this);
+        bar.setPadding(Ui.dp(this, 8), Ui.dp(this, 6), Ui.dp(this, 8), Ui.dp(this, 6));
+        bar.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        final android.widget.EditText q = new android.widget.EditText(this);
+        q.setHint(T.t("\u05D7\u05D9\u05E4\u05D5\u05E9 \u05DB\u05EA\u05D5\u05D1\u05EA \u05D0\u05D5 \u05D9\u05D9\u05E9\u05D5\u05D1"));
+        q.setSingleLine(true);
+        q.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        bar.addView(q, new LinearLayout.LayoutParams(0, -2, 1f));
+        Button go = new Button(this);
+        go.setText("\uD83D\uDD0D");
+        bar.addView(go);
+        final Button type = new Button(this);
+        type.setText(has ? T.t("\u05DE\u05E4\u05D4") : T.t("\u05DC\u05D5\u05D5\u05D9\u05D9\u05DF"));
+        bar.addView(type);
+        root.addView(bar);
+        TextView hint = Ui.text(this, multi ? T.t("\u05D4\u05E7\u05E9 \u05E2\u05DC \u05D4\u05DE\u05E4\u05D4 \u05DB\u05D3\u05D9 \u05DC\u05D4\u05D5\u05E1\u05D9\u05E3 \u05DE\u05E7\u05D5\u05DE\u05D5\u05EA (\u05D0\u05E4\u05E9\u05E8 \u05DB\u05DE\u05D4). \u05D4\u05E7\u05E9\u05D4 \u05E2\u05DC \u05E1\u05D9\u05DB\u05D4 \u05DE\u05E1\u05D9\u05E8\u05D4 \u05D0\u05D5\u05EA\u05D4.")
+                : T.t("\u05D4\u05E7\u05E9 \u05E2\u05DC \u05D4\u05DE\u05E7\u05D5\u05DD \u05D4\u05DE\u05D3\u05D5\u05D9\u05E7 (\u05D0\u05E4\u05E9\u05E8 \u05DC\u05D2\u05E8\u05D5\u05E8 \u05D0\u05EA \u05D4\u05E1\u05D9\u05DB\u05D4)."), 13, Theme.TEXT_SECONDARY, false);
+        hint.setPadding(Ui.dp(this, 10), 0, Ui.dp(this, 10), Ui.dp(this, 4));
+        root.addView(hint);
+        mv = new com.google.android.gms.maps.MapView(this, new com.google.android.gms.maps.GoogleMapOptions()
+                .mapType(has ? com.google.android.gms.maps.GoogleMap.MAP_TYPE_HYBRID : com.google.android.gms.maps.GoogleMap.MAP_TYPE_NORMAL));
+        mv.onCreate(b == null ? null : b.getBundle("mv"));
+        root.addView(mv, new LinearLayout.LayoutParams(-1, 0, 1f));
+        Button save = new Button(this);
+        save.setText(T.t("\u2714 \u05E9\u05DE\u05D5\u05E8 \u05DE\u05D9\u05E7\u05D5\u05DD"));
+        save.setTextSize(18);
+        save.setOnClickListener(v -> done());
+        root.addView(save);
+        setContentView(root);
+        mv.getMapAsync(m -> {
+            gm = m;
+            m.getUiSettings().setZoomControlsEnabled(true);
+            m.getUiSettings().setMapToolbarEnabled(false);
+            m.getUiSettings().setCompassEnabled(true);
+            if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                    || checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                try { m.setMyLocationEnabled(true); } catch (SecurityException ignored) { }
+            }
+            com.google.android.gms.maps.model.LatLng start = has ? new com.google.android.gms.maps.model.LatLng(lat, lng) : new com.google.android.gms.maps.model.LatLng(32.25, 34.95);
+            m.moveCamera(com.google.android.gms.maps.CameraUpdateFactory.newLatLngZoom(start, has ? 18f : 9f));
+            if (has && !multi) put(start);
+            m.setOnMapClickListener(ll -> {
+                if (multi) {
+                    com.google.android.gms.maps.model.Marker x = m.addMarker(new com.google.android.gms.maps.model.MarkerOptions().position(ll).title(String.valueOf(mks.size() + 1)));
+                    if (x != null) { mks.add(x); x.showInfoWindow(); }
+                    pts.add(new double[]{ll.latitude, ll.longitude});
+                    return;
+                }
+                put(ll);
+                if (m.getCameraPosition().zoom < 17) m.animateCamera(com.google.android.gms.maps.CameraUpdateFactory.newLatLngZoom(ll, 18f));
+            });
+            m.setOnMarkerClickListener(x -> {
+                if (!multi) return false;
+                int i = mks.indexOf(x);
+                if (i >= 0) { mks.remove(i); pts.remove(i); x.remove(); for (int j = 0; j < mks.size(); j++) mks.get(j).setTitle(String.valueOf(j + 1)); }
+                return true;
+            });
+            m.setOnMarkerDragListener(new com.google.android.gms.maps.GoogleMap.OnMarkerDragListener() {
+                @Override public void onMarkerDragStart(com.google.android.gms.maps.model.Marker x) { }
+                @Override public void onMarkerDrag(com.google.android.gms.maps.model.Marker x) { }
+                @Override public void onMarkerDragEnd(com.google.android.gms.maps.model.Marker x) { lat = x.getPosition().latitude; lng = x.getPosition().longitude; }
+            });
+        });
+        type.setOnClickListener(v -> {
+            if (gm == null) return;
+            boolean sat = gm.getMapType() == com.google.android.gms.maps.GoogleMap.MAP_TYPE_HYBRID;
+            gm.setMapType(sat ? com.google.android.gms.maps.GoogleMap.MAP_TYPE_NORMAL : com.google.android.gms.maps.GoogleMap.MAP_TYPE_HYBRID);
+            type.setText(sat ? T.t("\u05DC\u05D5\u05D5\u05D9\u05D9\u05DF") : T.t("\u05DE\u05E4\u05D4"));
+        });
+        final Runnable search = () -> {
+            final String s = q.getText().toString().trim();
+            if (s.isEmpty() || gm == null) return;
+            new Thread(() -> {
+                double[] ll = Geo.findCoords(s);
+                if (ll == null) ll = LeaveAlert.geocode(this, s);
+                final double[] r = ll;
+                runOnUiThread(() -> {
+                    if (r == null) { Toast.makeText(this, T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0"), Toast.LENGTH_SHORT).show(); return; }
+                    gm.animateCamera(com.google.android.gms.maps.CameraUpdateFactory.newLatLngZoom(new com.google.android.gms.maps.model.LatLng(r[0], r[1]), 17f));
+                });
+            }).start();
+        };
+        go.setOnClickListener(v -> search.run());
+        // the old map (OpenStreetMap), if the Google map does not load: a long press on map/satellite
+        type.setOnLongClickListener(v -> { CallLogger.prefs(this).edit().putBoolean("gmap_off", true).apply(); recreate(); return true; });
+        q.setOnEditorActionListener((v, a, e) -> { search.run(); return true; });
+    }
+
+    private void put(com.google.android.gms.maps.model.LatLng ll) {
+        lat = ll.latitude;
+        lng = ll.longitude;
+        if (mk != null) mk.setPosition(ll);
+        else if (gm != null) mk = gm.addMarker(new com.google.android.gms.maps.model.MarkerOptions().position(ll).draggable(true));
+    }
+
+    private void done() {
+        if (multi) {
+            if (pts.isEmpty()) { Toast.makeText(this, T.t("\u05D4\u05E7\u05E9 \u05E2\u05DC \u05D4\u05DE\u05E4\u05D4 \u05DB\u05D3\u05D9 \u05DC\u05D4\u05D5\u05E1\u05D9\u05E3 \u05DE\u05E7\u05D5\u05DD"), Toast.LENGTH_SHORT).show(); return; }
+            double[] la = new double[pts.size()], lo = new double[pts.size()];
+            for (int i = 0; i < pts.size(); i++) { la[i] = pts.get(i)[0]; lo[i] = pts.get(i)[1]; }
+            setResult(RESULT_OK, new Intent().putExtra("lats", la).putExtra("lngs", lo));
+            finish();
+            return;
+        }
+        if (lat == 0 && lng == 0) { Toast.makeText(this, T.t("\u05D4\u05E7\u05E9 \u05E2\u05DC \u05D4\u05DE\u05E4\u05D4 \u05DC\u05D1\u05D7\u05D9\u05E8\u05EA \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD"), Toast.LENGTH_SHORT).show(); return; }
+        setResult(RESULT_OK, new Intent().putExtra("lat", lat).putExtra("lng", lng));
+        finish();
+    }
+
+    @Override protected void onStart() { super.onStart(); if (mv != null) mv.onStart(); }
+    @Override protected void onResume() { super.onResume(); if (mv != null) mv.onResume(); }
+    @Override protected void onPause() { if (mv != null) mv.onPause(); super.onPause(); }
+    @Override protected void onStop() { if (mv != null) mv.onStop(); super.onStop(); }
+    @Override protected void onDestroy() { if (mv != null) mv.onDestroy(); super.onDestroy(); }
+    @Override public void onLowMemory() { super.onLowMemory(); if (mv != null) mv.onLowMemory(); }
+    @Override protected void onSaveInstanceState(Bundle o) {
+        super.onSaveInstanceState(o);
+        if (mv != null) { Bundle x = new Bundle(); mv.onSaveInstanceState(x); o.putBundle("mv", x); }
     }
 
     @JavascriptInterface

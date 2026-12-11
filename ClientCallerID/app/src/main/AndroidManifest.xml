@@ -268,6 +268,9 @@
         <activity
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode" android:name=".PlacePickerActivity" android:exported="false" />
 
+        <!-- Google Maps (native map in the place picker); the key comes from the build secret -->
+        <meta-data android:name="com.google.android.geo.API_KEY" android:value="${mapsKey}" />
+
         <!-- Android Auto: car notifications + car screen (CarService, switched on in the settings). -->
         <meta-data
             android:name="com.google.android.gms.car.application"
