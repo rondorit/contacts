@@ -601,12 +601,34 @@ final class Sync {
                         try { QuoteApprovals.fromPortal(app, num(d, "quoteId"), st, str(d, "reply")); } catch (Exception ignored) { }
                     }
                 }));
+        // A technician keeps on this phone only the tickets assigned to him: a ticket that left his list
+        // (reassigned, or seen earlier as a manager / another account) is removed here (not in the cloud).
+        final boolean techOnly = !admin();
         regs.add(tq.addSnapshotListener((snap, err) -> {
             if (snap == null) return;
             for (DocumentChange ch : snap.getDocumentChanges()) {
-                if (ch.getType() == DocumentChange.Type.REMOVED) continue;
+                if (ch.getType() == DocumentChange.Type.REMOVED) {
+                    if (techOnly) dropLocalTicket(ch.getDocument().getId());
+                    continue;
+                }
                 try { applyTicket(ch.getDocument()); } catch (Exception ignored) { }
             }
+            if (techOnly && !snap.getMetadata().isFromCache()) {
+                java.util.Set<String> mine = new java.util.HashSet<>();
+                for (QueryDocumentSnapshot d : snap) mine.add(d.getId());
+                List<String> gone = new ArrayList<>();
+                for (String k : p().getAll().keySet()) if (k.startsWith("c2l_t") && !mine.contains(k.substring(5))) gone.add(k.substring(5));
+                for (String doc : gone) dropLocalTicket(doc);
+            }
+        }));
+        // My role as the manager set it (it was read only when joining): a change restarts the sync with the right list.
+        final String roleNow = p().getString("cloud_role", "");
+        regs.add(Cloud.col("members").document(uid()).addSnapshotListener((d, err) -> {
+            if (d == null || !d.exists()) return;
+            String r = str(d, "role");
+            if (r.isEmpty() || r.equals(roleNow)) return;
+            p().edit().putString("cloud_role", r).apply();
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> start(app));
         }));
         regs.add(kq.addSnapshotListener((snap, err) -> {
             if (snap == null) return;
@@ -615,6 +637,16 @@ final class Sync {
                 try { applyTask(ch.getDocument()); } catch (Exception ignored) { }
             }
         }));
+    }
+
+    /** Removes the local copy of cloud ticket {@code doc} from this phone only (the cloud copy stays). */
+    private static void dropLocalTicket(String doc) {
+        long local = localOf("t", doc);
+        if (local <= 0) return;
+        applying = true;
+        try { TicketDb.get(app).delete(local); } catch (Exception ignored) { } finally { applying = false; }
+        try { TicketAlert.cancel(app, local); } catch (Throwable ignored) { }
+        p().edit().remove("c2l_t" + doc).remove("l2c_t" + local).remove("tseen_" + doc).apply();
     }
 
     /** The contact sent a location for a task: place + coordinates (navigation, arrival reminder), a line in the notes. */

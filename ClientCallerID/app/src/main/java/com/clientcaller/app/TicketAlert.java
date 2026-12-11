@@ -35,6 +35,11 @@ final class TicketAlert {
     }
 
     /** A new ticket (from outside: the bot, the web, a client, the team). */
+    /** Removes the ticket's notification (the ticket left this phone). */
+    static void cancel(Context c, long id) {
+        c.getSystemService(NotificationManager.class).cancel(770000 + (int) (id % 100000));
+    }
+
     static void newTicket(Context c, long id, String how) {
         TicketDb.Ticket t = TicketDb.get(c).load(id);
         if (t == null) return;
