@@ -88,7 +88,7 @@ public class HomeActivity extends DayActivity {
         Attend.refresh(this, this::buttons);
         Attend.schedule(this);
         Updater.auto(this);
-        NotifCheck.auto(this);   // the phone's notifications: permission, channels, battery – fix when wrong
+        NotifCheck.auto(this);   // the phone's notifications: permission, channels, battery \u2013 fix when wrong
         h.removeCallbacks(tick);
         h.post(tick);
     }
@@ -142,7 +142,7 @@ public class HomeActivity extends DayActivity {
                 if (t.created > now - day) added.add(t);
             }
         } catch (Exception ignored) { }
-        // tickets / tasks / meetings / reminders: one tile each, a 2×2 grid (Ron's sketch) – tap: new by typing; long press: new by dictation
+        // tickets / tasks / meetings / reminders: one tile each, a 2\u00D72 grid (Ron's sketch) \u2013 tap: new by typing; long press: new by dictation
         TextView tkT = newTile("\uD83C\uDFAB " + T.t("\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA"), open.size(),
                 v -> startActivity(new Intent(this, QuickTicketActivity.class)),
                 v -> startActivity(new Intent(this, QuickTicketActivity.class).putExtra("voice", true)));
@@ -501,7 +501,7 @@ public class HomeActivity extends DayActivity {
 
     private static final String[][] PAGES = {
             {"tickets", "\uD83C\uDFAB \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA"}, {"tasks", "\u2705 \u05DE\u05E9\u05D9\u05DE\u05D5\u05EA"}, {"meet", "\uD83D\uDCC5 \u05D9\u05D5\u05DE\u05DF \u05E4\u05D2\u05D9\u05E9\u05D5\u05EA"}, {"route", "\uD83D\uDDFA\uFE0F \u05DE\u05E1\u05DC\u05D5\u05DC \u05D4\u05D9\u05D5\u05DD"}, {"routemap", "\uD83D\uDDFA\uFE0F \u05DE\u05E4\u05EA \u05D4\u05DE\u05E1\u05DC\u05D5\u05DC"},
-            {"dash", "\uD83E\uDDE9 \u05D4\u05DC\u05D5\u05D7 \u05E9\u05DC\u05D9"}, {"hub", "\uD83C\uDFE0 \u05DE\u05E8\u05DB\u05D6"}, {"search", "\uD83D\uDD0E \u05D7\u05D9\u05E4\u05D5\u05E9"}, {"quotes", "\uD83D\uDCB0 \u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8"}, {"rem", "\uD83D\uDD14 \u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA"},
+            {"dash", "\uD83E\uDDE9 \u05D4\u05DC\u05D5\u05D7 \u05E9\u05DC\u05D9"}, {"dash2", "\uD83E\uDDE9 \u05DC\u05D5\u05D7 \u05D0\u05D9\u05E9\u05D9 2"}, {"dash3", "\uD83E\uDDE9 \u05DC\u05D5\u05D7 \u05D0\u05D9\u05E9\u05D9 3"}, {"hub", "\uD83C\uDFE0 \u05DE\u05E8\u05DB\u05D6"}, {"search", "\uD83D\uDD0E \u05D7\u05D9\u05E4\u05D5\u05E9"}, {"quotes", "\uD83D\uDCB0 \u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8"}, {"rem", "\uD83D\uDD14 \u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA"},
             {"day", "\uD83D\uDCCB \u05E1\u05D9\u05DB\u05D5\u05DD \u05D9\u05D5\u05DE\u05D9"}, {"attend", "\u23F1\uFE0F \u05E0\u05D5\u05DB\u05D7\u05D5\u05EA"}, {"timer", "\u23F3 \u05D8\u05D9\u05D9\u05DE\u05E8"}, {"plan", "\uD83D\uDCD0 \u05EA\u05D5\u05DB\u05E0\u05D9\u05EA \u05DE\u05E1\u05E7\u05D9\u05E6\u05D4"}, {"speak", "\uD83D\uDD0A \u05D4\u05E7\u05E8\u05D0 \u05EA\u05D2\u05D5\u05D1\u05D4 \u05D0\u05D7\u05E8\u05D5\u05E0\u05D4"}, {"bots", "\uD83C\uDF9B\uFE0F \u05DC\u05D5\u05D7 \u05D1\u05E7\u05E8\u05D4 \u2013 \u05D1\u05D5\u05D8\u05D9\u05DD"}, {"m_field", "\uD83D\uDEE0\uFE0F \u05DE\u05E1\u05DA \u05E9\u05D8\u05D7"}, {"m_drive", "\uD83D\uDE97 \u05DE\u05E1\u05DA \u05E0\u05D4\u05D9\u05D2\u05D4"}, {"m_office", "\uD83C\uDFE2 \u05DE\u05E1\u05DA \u05DE\u05E0\u05D4\u05DC\u05D4"}, {"m_system", "\u2699\uFE0F \u05E0\u05D9\u05D4\u05D5\u05DC \u05DE\u05E2\u05E8\u05DB\u05EA"}, {"alu", "\uD83D\uDCCF \u05E1\u05E7\u05D9\u05E6\u05D5\u05EA \u05D0\u05DC\u05D5\u05DE\u05D9\u05E0\u05D9\u05D5\u05DD"}, {"team", "\u2601\uFE0F \u05E6\u05D5\u05D5\u05EA \u05D1\u05E2\u05E0\u05DF"}, {"lists", "\uD83D\uDCDD \u05E8\u05E9\u05D9\u05DE\u05D5\u05EA"}};
 
     @Override
@@ -549,6 +549,7 @@ public class HomeActivity extends DayActivity {
             case "route": c = RouteActivity.class; break;
             case "routemap": startActivity(new Intent(this, RouteActivity.class).putExtra("map", true)); return;
             case "dash": c = DashActivity.class; break;
+            case "dash2": case "dash3": startActivity(new Intent(this, DashActivity.class).putExtra("board", k.charAt(4) - '0')); return;
             case "hub": c = HubActivity.class; break;
             case "search": c = SearchActivity.class; break;
             case "quotes": c = QuotesActivity.class; break;

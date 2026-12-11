@@ -25,11 +25,16 @@ import java.util.List;
  * quick actions.
  */
 public class DashActivity extends Activity {
-    private static final String KEY = "dash_layout";
+    /** Board 1 \u2013 "my board"; boards 2 and 3 \u2013 extra personal boards, each with its own panels / widths / design / order (start empty). */
+    private int board = 1;
+    private String KEY = "dash_layout";
+
+    static String boardName(int b) { return b <= 1 ? T.t("\u05D4\u05DC\u05D5\u05D7 \u05E9\u05DC\u05D9") : T.t("\u05DC\u05D5\u05D7 \u05D0\u05D9\u05E9\u05D9") + " " + b; }
     private static final String[][] PANELS = {
             {"stats", "\uD83D\uDCCA", "\u05DE\u05E1\u05E4\u05E8\u05D9\u05DD \u05E9\u05DC \u05D4\u05D9\u05D5\u05DD"},
             {"day", "\uD83D\uDD52", "\u05E6\u05D9\u05E8 \u05D4\u05D6\u05DE\u05DF \u05E9\u05DC \u05D4\u05D9\u05D5\u05DD"},
             {"route", "\uD83D\uDDFA\uFE0F", "\u05D4\u05DE\u05E1\u05DC\u05D5\u05DC \u05D5\u05D4\u05DC\u05D5\"\u05D6"},
+            {"routemap", "\uD83D\uDDFA\uFE0F", "\u05DE\u05E4\u05EA \u05D4\u05DE\u05E1\u05DC\u05D5\u05DC"},
             {"tickets", "\uD83C\uDFAB", "\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05E4\u05EA\u05D5\u05D7\u05D5\u05EA"},
             {"tasks", "\u2705", "\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA \u05DC\u05D4\u05D9\u05D5\u05DD"},
             {"rem", "\uD83D\uDD14", "\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA \u05E7\u05E8\u05D5\u05D1\u05D5\u05EA"},
@@ -48,10 +53,10 @@ public class DashActivity extends Activity {
     private static final String[][] SHORTS = {
             {"search", "\uD83D\uDD0E", "\u05D7\u05D9\u05E4\u05D5\u05E9"}, {"tnew", "\uD83C\uDFAB", "\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4"}, {"tickets", "\uD83D\uDCCB", "\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA"}, {"knew", "\u2705", "\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA"},
             {"meet", "\uD83D\uDCC5", "\u05D9\u05D5\u05DE\u05DF"}, {"rem", "\uD83D\uDD14", "\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA"}, {"day", "\uD83D\uDD52", "\u05DE\u05E1\u05DA \u05D4\u05D9\u05D5\u05DD"},
-            {"route", "\uD83D\uDDFA\uFE0F", "\u05DE\u05E1\u05DC\u05D5\u05DC"}, {"qnew", "\uD83D\uDCB0", "\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8"}, {"qcheck", "\uD83D\uDD0D", "\u05D1\u05D3\u05D9\u05E7\u05EA \u05D4\u05E6\u05E2\u05D4"},
+            {"route", "\uD83D\uDDFA\uFE0F", "\u05DE\u05E1\u05DC\u05D5\u05DC"}, {"routemap", "\uD83D\uDDFA\uFE0F", "\u05DE\u05E4\u05EA \u05DE\u05E1\u05DC\u05D5\u05DC"}, {"qnew", "\uD83D\uDCB0", "\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8"}, {"qcheck", "\uD83D\uDD0D", "\u05D1\u05D3\u05D9\u05E7\u05EA \u05D4\u05E6\u05E2\u05D4"},
             {"proj", "\uD83D\uDCD0", "\u05E4\u05E8\u05D5\u05D9\u05E7\u05D8\u05D9\u05DD"}, {"calls", "\uD83C\uDF99\uFE0F", "\u05D4\u05E7\u05DC\u05D8\u05D5\u05EA"}, {"loans", "\uD83D\uDCE6", "\u05D4\u05E9\u05D0\u05DC\u05D5\u05EA"},
             {"catalog", "\uD83C\uDFF7\uFE0F", "\u05E7\u05D8\u05DC\u05D5\u05D2"}, {"providers", "\uD83D\uDC77", "\u05E0\u05D5\u05EA\u05E0\u05D9 \u05E9\u05D9\u05E8\u05D5\u05EA"}, {"stats", "\uD83D\uDCCA", "\u05E1\u05D8\u05D8\u05D9\u05E1\u05D8\u05D9\u05E7\u05D4"},
-            {"map", "\uD83D\uDCCD", "\u05DE\u05E4\u05EA \u05E6\u05D5\u05D5\u05EA"}, {"guide", "\uD83D\uDCD8", "\u05DE\u05D3\u05E8\u05D9\u05DA"}, {"main", "\u2630", "\u05DB\u05DC \u05D4\u05DE\u05E1\u05DB\u05D9\u05DD"}};
+            {"map", "\uD83D\uDCCD", "\u05DE\u05E4\u05EA \u05E6\u05D5\u05D5\u05EA"}, {"guide", "\uD83D\uDCD8", "\u05DE\u05D3\u05E8\u05D9\u05DA"}, {"dash1", "\uD83E\uDDE9", "\u05D4\u05DC\u05D5\u05D7 \u05E9\u05DC\u05D9"}, {"dash2", "\uD83E\uDDE9", "\u05DC\u05D5\u05D7 \u05D0\u05D9\u05E9\u05D9 2"}, {"dash3", "\uD83E\uDDE9", "\u05DC\u05D5\u05D7 \u05D0\u05D9\u05E9\u05D9 3"}, {"main", "\u2630", "\u05DB\u05DC \u05D4\u05DE\u05E1\u05DB\u05D9\u05DD"}};
 
     private void go(String id) {
         Class<?> c = null;
@@ -75,6 +80,8 @@ public class DashActivity extends Activity {
             case "stats": c = StatsActivity.class; break;
             case "map": c = TeamMapActivity.class; break;
             case "guide": c = GuideActivity.class; break;
+            case "routemap": extra = new Intent(this, RouteActivity.class).putExtra("map", true); break;
+            case "dash1": case "dash2": case "dash3": extra = new Intent(this, DashActivity.class).putExtra("board", id.charAt(4) - '0'); break;
             case "main": c = MainActivity.class; extra = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT); break;
         }
         if (extra != null) startActivity(extra);
@@ -117,12 +124,24 @@ public class DashActivity extends Activity {
         sv.addView(page);
         setContentView(sv);
         He.rtl(this);
+        board = Math.max(1, Math.min(3, getIntent().getIntExtra("board", 1)));
+        KEY = board == 1 ? "dash_layout" : "dash_layout_" + board;
         layout = load();
     }
+
+    /** The live map views of the "map" panel (Google lite maps): their lifecycle follows the screen. */
+    private final List<com.google.android.gms.maps.MapView> maps = new ArrayList<>();
+
+    private void dropMaps() { for (com.google.android.gms.maps.MapView m : maps) try { m.onPause(); m.onDestroy(); } catch (Exception ignored) { } maps.clear(); }
+
+    @Override protected void onPause() { for (com.google.android.gms.maps.MapView m : maps) try { m.onPause(); } catch (Exception ignored) { } super.onPause(); }
+    @Override protected void onDestroy() { dropMaps(); super.onDestroy(); }
+    @Override public void onLowMemory() { super.onLowMemory(); for (com.google.android.gms.maps.MapView m : maps) try { m.onLowMemory(); } catch (Exception ignored) { } }
 
     @Override
     protected void onResume() {
         super.onResume();
+        for (com.google.android.gms.maps.MapView m : maps) try { m.onResume(); } catch (Exception ignored) { }
         if (getIntent().getBooleanExtra("edit", false) && !editing) { getIntent().removeExtra("edit"); edit(); return; }
         if (!editing) draw();
     }
@@ -150,7 +169,7 @@ public class DashActivity extends Activity {
         // panels added in a later version come at the end, off
         java.util.Set<String> have = new java.util.HashSet<>();
         for (int i = 0; i < a.length(); i++) have.add(a.optJSONObject(i).optString("id"));
-        boolean first = a.length() == 0;
+        boolean first = a.length() == 0 && board == 1;   // boards 2 / 3 start empty \u2013 you choose the panels
         for (String[] p : PANELS) if (!have.contains(p[0])) try {
             boolean on = first && !"quick".equals(p[0]);
             a.put(new JSONObject().put("id", p[0]).put("on", on).put("w", "stats".equals(p[0]) || "day".equals(p[0]) || "route".equals(p[0]) ? 2 : 1));
@@ -166,10 +185,11 @@ public class DashActivity extends Activity {
     // ------------------------------------------------------------------ the board
 
     private void draw() {
+        dropMaps();
         page.removeAllViews();
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        TextView h = Theme.header(this, "\uD83E\uDDE9 " + T.t("\u05D4\u05DC\u05D5\u05D7 \u05E9\u05DC\u05D9"));
+        TextView h = Theme.header(this, "\uD83E\uDDE9 " + boardName(board));
         top.addView(h, new LinearLayout.LayoutParams(0, -2, 1f));
         Button ed = Theme.secondaryButton(this, "\u270F\uFE0F " + T.t("\u05E2\u05E8\u05D9\u05DB\u05EA \u05D4\u05DC\u05D5\u05D7"));
         ed.setOnClickListener(v -> edit());
@@ -294,6 +314,88 @@ public class DashActivity extends Activity {
                             v -> startActivity(new Intent(this, RouteActivity.class))));
                 }
                 c.addView(more(T.t("\u05DE\u05E4\u05D4 \u05D5\u05DE\u05E1\u05DC\u05D5\u05DC"), v -> startActivity(new Intent(this, DayActivity.class))));
+                break;
+            }
+            case "routemap": {
+                // today's stops on a small map (Google lite map, free on the phone); a tap \u2013 the full-screen map
+                JSONArray st = RouteDay.stops(RouteDay.load(this, d0));
+                final JSONObject rr = RouteDay.load(this, d0);
+                final List<double[]> pl = new ArrayList<>();
+                final List<Object[]> pins = new ArrayList<>();
+                if (rr.optDouble("slat", 0) != 0 || rr.optDouble("slng", 0) != 0) { pl.add(new double[]{rr.optDouble("slat"), rr.optDouble("slng")}); pins.add(new Object[]{pl.get(0), "\uD83D\uDEA9", 0xFF546E7A}); }
+                boolean nextSet = false;
+                int noLoc = 0;
+                for (int i = 0; i < st.length(); i++) {
+                    JSONObject x = st.optJSONObject(i);
+                    if (x == null) continue;
+                    boolean done = x.optBoolean("done");
+                    int col = done ? 0xFF9E9E9E : !nextSet ? 0xFF1E88E5 : 0xFF3949AB;
+                    if (!done) nextSet = true;
+                    if (x.optDouble("lat", 0) == 0 && x.optDouble("lng", 0) == 0) { noLoc++; continue; }
+                    double[] q = {x.optDouble("lat"), x.optDouble("lng")};
+                    pl.add(q);
+                    pins.add(new Object[]{q, String.valueOf(i + 1), col});
+                }
+                final View.OnClickListener open = v -> startActivity(new Intent(this, RouteActivity.class).putExtra("map", true));
+                c.addView(line(st.length() + T.t(" \u05EA\u05D7\u05E0\u05D5\u05EA \u05D4\u05D9\u05D5\u05DD") + (noLoc > 0 ? "  \u00B7  \u26A0\uFE0F " + noLoc + T.t(" \u05DC\u05DC\u05D0 \u05DE\u05D9\u05E7\u05D5\u05DD") : ""), open));
+                int h = Ui.dp(this, cur != null && cur.optBoolean("big") ? 340 : 220);
+                if (PlacePickerActivity.googleOk(this)) {
+                    final com.google.android.gms.maps.MapView mv = new com.google.android.gms.maps.MapView(this,
+                            new com.google.android.gms.maps.GoogleMapOptions().liteMode(true).mapToolbarEnabled(false));
+                    mv.onCreate(null);
+                    mv.onResume();
+                    maps.add(mv);
+                    c.addView(mv, new LinearLayout.LayoutParams(-1, h));
+                    final List<double[]> road = RouteActivity.cachedRoad(this, pl);
+                    mv.getMapAsync(m -> {
+                        m.setOnMapClickListener(ll -> open.onClick(mv));
+                        m.setOnMarkerClickListener(mk -> { open.onClick(mv); return true; });
+                        com.google.android.gms.maps.model.LatLngBounds.Builder b = new com.google.android.gms.maps.model.LatLngBounds.Builder();
+                        for (Object[] o : pins) {
+                            double[] q = (double[]) o[0];
+                            float[] ay = new float[1];
+                            com.google.android.gms.maps.model.BitmapDescriptor ic = RouteActivity.pin(this, (String) o[1], "", (Integer) o[2], ay);
+                            com.google.android.gms.maps.model.LatLng ll = new com.google.android.gms.maps.model.LatLng(q[0], q[1]);
+                            m.addMarker(new com.google.android.gms.maps.model.MarkerOptions().position(ll).anchor(0.5f, ay[0]).icon(ic));
+                            b.include(ll);
+                        }
+                        List<com.google.android.gms.maps.model.LatLng> ln = new ArrayList<>();
+                        for (double[] q : road != null ? road : pl) ln.add(new com.google.android.gms.maps.model.LatLng(q[0], q[1]));
+                        if (ln.size() > 1) m.addPolyline(new com.google.android.gms.maps.model.PolylineOptions().addAll(ln)
+                                .color(road != null ? 0xFF2196F3 : 0x661E88E5).width(Ui.dp(this, road != null ? 5 : 3)));
+                        final boolean any = !pins.isEmpty();
+                        final com.google.android.gms.maps.model.LatLngBounds bb = any ? b.build() : null;
+                        mv.post(() -> {
+                            try {
+                                if (!any) m.moveCamera(com.google.android.gms.maps.CameraUpdateFactory.newLatLngZoom(new com.google.android.gms.maps.model.LatLng(32.25, 34.95), 8f));
+                                else if (pins.size() == 1) m.moveCamera(com.google.android.gms.maps.CameraUpdateFactory.newLatLngZoom(bb.getCenter(), 14f));
+                                else m.moveCamera(com.google.android.gms.maps.CameraUpdateFactory.newLatLngBounds(bb, Ui.dp(this, 36)));
+                            } catch (Exception ignored) { }
+                        });
+                    });
+                } else {
+                    // without Google: the same small map on OpenStreetMap
+                    android.webkit.WebView w = new android.webkit.WebView(this);
+                    w.getSettings().setJavaScriptEnabled(true);
+                    JSONArray pj = new JSONArray();
+                    try { for (Object[] o : pins) { double[] q = (double[]) o[0]; pj.put(new JSONArray().put(q[0]).put(q[1]).put(o[1]).put(String.format("#%06X", 0xFFFFFF & (Integer) o[2]))); } } catch (Exception ignored) { }
+                    String pg = "<!DOCTYPE html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'>"
+                            + "<link rel='stylesheet' href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'><script src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'></script>"
+                            + "<style>html,body,#m{height:100%;margin:0}.p{color:#fff;border:2px solid #fff;border-radius:50%;width:26px;height:26px;line-height:26px;text-align:center;font:bold 13px sans-serif;box-shadow:0 1px 4px #0009}</style></head>"
+                            + "<body><div id='m'></div><script>var p=" + pj + ";var map=L.map('m',{zoomControl:false,dragging:false,touchZoom:false,doubleClickZoom:false,scrollWheelZoom:false,attributionControl:false}).setView([32.25,34.95],8);"
+                            + "L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19}).addTo(map);var b=[];"
+                            + "p.forEach(function(q){L.marker([q[0],q[1]],{icon:L.divIcon({className:'',html:\"<div class='p' style='background:\"+q[3]+\"'>\"+q[2]+\"</div>\",iconSize:[26,26],iconAnchor:[13,13]})}).addTo(map);b.push([q[0],q[1]]);});"
+                            + "if(b.length>1){L.polyline(b,{color:'#1E88E5',weight:3,opacity:.5}).addTo(map);map.fitBounds(b,{padding:[30,30]});}else if(b.length)map.setView(b[0],14);"
+                            + "</script></body></html>";
+                    w.loadDataWithBaseURL("https://rondorit.github.io/contacts/", pg, "text/html", "utf-8", null);
+                    android.widget.FrameLayout fr = new android.widget.FrameLayout(this);
+                    fr.addView(w, new android.widget.FrameLayout.LayoutParams(-1, -1));
+                    View cover = new View(this);   // a tap anywhere opens the full map
+                    cover.setOnClickListener(open);
+                    fr.addView(cover, new android.widget.FrameLayout.LayoutParams(-1, -1));
+                    c.addView(fr, new LinearLayout.LayoutParams(-1, h));
+                }
+                c.addView(more(T.t("\u05DE\u05E4\u05D4 \u05D1\u05DE\u05E1\u05DA \u05DE\u05DC\u05D0"), open));
                 break;
             }
             case "tickets": {
@@ -571,7 +673,7 @@ public class DashActivity extends Activity {
     private void edit() {
         editing = true;
         page.removeAllViews();
-        page.addView(Theme.header(this, "\u270F\uFE0F " + T.t("\u05E2\u05E8\u05D9\u05DB\u05EA \u05D4\u05DC\u05D5\u05D7")));
+        page.addView(Theme.header(this, "\u270F\uFE0F " + T.t("\u05E2\u05E8\u05D9\u05DB\u05D4") + " \u2013 " + boardName(board)));
         page.addView(Ui.text(this, T.t("\u05E1\u05DE\u05DF \u05D0\u05D9\u05DC\u05D5 \u05D7\u05DC\u05D5\u05E0\u05D5\u05EA \u05D9\u05D5\u05E4\u05D9\u05E2\u05D5, \u05D1\u05D7\u05E8 \u05E8\u05D5\u05D7\u05D1 (\u05D7\u05E6\u05D9 / \u05DE\u05DC\u05D0 / \u05E9\u05DC\u05D9\u05E9), \uD83C\uDFA8 \u05DC\u05E9\u05DD, \u05E6\u05D1\u05E2, \u05DE\u05E1\u05E4\u05E8 \u05E9\u05D5\u05E8\u05D5\u05EA \u05D5\u05D2\u05D5\u05D3\u05DC \u05DB\u05D5\u05EA\u05E8\u05EA, \u05D5\u05D2\u05E8\u05D5\u05E8 \u05D1\u05E2\u05D6\u05E8\u05EA \u2261 \u05DB\u05D3\u05D9 \u05DC\u05E1\u05D3\u05E8. \u05D1\u05DC\u05D5\u05D7: \u05DC\u05D7\u05D9\u05E6\u05D4 \u05E2\u05DC \u05DB\u05D5\u05EA\u05E8\u05EA \u05D7\u05DC\u05D5\u05DF \u05DE\u05E7\u05E4\u05DC\u05EA / \u05E4\u05D5\u05EA\u05D7\u05EA \u05D0\u05D5\u05EA\u05D5."), 13, Ui.MUTED, false));
         editList = new LinearLayout(this);
         editList.setOrientation(LinearLayout.VERTICAL);

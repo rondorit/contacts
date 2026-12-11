@@ -431,9 +431,7 @@ public class RouteActivity extends Activity {
     /** The road route through these points in order, or null (then it is fetched in the background and the map redrawn).
      *  OpenStreetMap routing (OSRM) \u2013 no Google cost; kept on the phone until the stops or their order change. */
     private java.util.List<double[]> roadFor(final java.util.List<double[]> pts) {
-        StringBuilder k = new StringBuilder();
-        for (double[] q : pts) k.append(String.format(java.util.Locale.ROOT, "%.5f,%.5f;", q[1], q[0]));
-        final String key = k.length() > 0 ? k.substring(0, k.length() - 1) : "";
+        final String key = roadKeyOf(pts);
         if (key.equals(roadKey) && road != null) return road;
         String saved = CallLogger.prefs(this).getString("route_road_key", "");
         if (key.equals(saved)) {
@@ -472,6 +470,19 @@ public class RouteActivity extends Activity {
         return null;
     }
 
+    static String roadKeyOf(java.util.List<double[]> pts) {
+        StringBuilder k = new StringBuilder();
+        for (double[] q : pts) k.append(String.format(java.util.Locale.ROOT, "%.5f,%.5f;", q[1], q[0]));
+        return k.length() > 0 ? k.substring(0, k.length() - 1) : "";
+    }
+
+    /** The road route last fetched for exactly these points (kept on the phone), or null. */
+    static java.util.List<double[]> cachedRoad(android.content.Context c, java.util.List<double[]> pts) {
+        if (pts.size() < 2 || !roadKeyOf(pts).equals(CallLogger.prefs(c).getString("route_road_key", ""))) return null;
+        java.util.List<double[]> d = decode(CallLogger.prefs(c).getString("route_road_line", ""));
+        return d.isEmpty() ? null : d;
+    }
+
     /** Google's encoded polyline (precision 5, as OSRM returns it) -> [lat, lng] points. */
     private static java.util.List<double[]> decode(String s) {
         java.util.List<double[]> out = new ArrayList<>();
@@ -506,23 +517,32 @@ public class RouteActivity extends Activity {
 
     /** A pin: a coloured circle with the number, the time and name on a label above it (always visible, like the list). */
     private com.google.android.gms.maps.model.BitmapDescriptor pin(String num, String label, int color) {
-        float d = getResources().getDisplayMetrics().density;
+        float[] ay = new float[1];
+        com.google.android.gms.maps.model.BitmapDescriptor b = pin(this, num, label, color, ay);
+        pinAnchorY = ay[0];
+        return b;
+    }
+
+    /** The same pin for any screen (the board's map panel too); label "" \u2013 the circle only. ay[0] = the vertical anchor. */
+    static com.google.android.gms.maps.model.BitmapDescriptor pin(android.content.Context ctx, String num, String label, int color, float[] ay) {
+        float d = ctx.getResources().getDisplayMetrics().density;
         int cs = (int) (34 * d);
         android.graphics.Paint tp = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
         tp.setTextSize(12 * d);
         tp.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         if (label.length() > 28) label = label.substring(0, 27) + "\u2026";
-        int lw = (int) (tp.measureText(label) + 14 * d), lh = (int) (20 * d), gap = (int) (3 * d);
+        boolean lab = !label.isEmpty();
+        int lw = lab ? (int) (tp.measureText(label) + 14 * d) : 0, lh = lab ? (int) (20 * d) : 0, gap = lab ? (int) (3 * d) : 0;
         int w = Math.max(cs, lw), h = lh + gap + cs;
         android.graphics.Bitmap bm = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888);
         android.graphics.Canvas cv = new android.graphics.Canvas(bm);
         android.graphics.Paint bg = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
         bg.setColor(0xF2FFFFFF);
         bg.setShadowLayer(2 * d, 0, d, 0x66000000);
-        cv.drawRoundRect(new android.graphics.RectF((w - lw) / 2f, 0, (w + lw) / 2f, lh), 8 * d, 8 * d, bg);
+        if (lab) cv.drawRoundRect(new android.graphics.RectF((w - lw) / 2f, 0, (w + lw) / 2f, lh), 8 * d, 8 * d, bg);
         tp.setColor(0xFF202124);
         tp.setTextAlign(android.graphics.Paint.Align.CENTER);
-        cv.drawText(label, w / 2f, lh / 2f - (tp.descent() + tp.ascent()) / 2f, tp);
+        if (lab) cv.drawText(label, w / 2f, lh / 2f - (tp.descent() + tp.ascent()) / 2f, tp);
         float cx = w / 2f, cy = lh + gap + cs / 2f;
         android.graphics.Paint c = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
         c.setColor(0xFFFFFFFF);
@@ -537,7 +557,7 @@ public class RouteActivity extends Activity {
         np.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         np.setTextAlign(android.graphics.Paint.Align.CENTER);
         cv.drawText(num, cx, cy - (np.descent() + np.ascent()) / 2f, np);
-        pinAnchorY = cy / h;   // the point on the map is the circle's centre
+        ay[0] = cy / h;   // the point on the map is the circle's centre
         return com.google.android.gms.maps.model.BitmapDescriptorFactory.fromBitmap(bm);
     }
 

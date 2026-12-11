@@ -207,7 +207,7 @@ public class MainActivity extends Activity {
         Geo.resume(this);   // a place chosen in Google Maps (fixed places)
         refresh();
         Updater.auto(this);
-        NotifCheck.auto(this);   // the phone's notifications: permission, channels, battery – fix when wrong   // "a new version is available" (at most every 4 hours); from the notification \u2013 download now
+        NotifCheck.auto(this);   // the phone's notifications: permission, channels, battery \u2013 fix when wrong   // "a new version is available" (at most every 4 hours); from the notification \u2013 download now
     }
 
     private boolean setupDone() {
@@ -273,6 +273,8 @@ public class MainActivity extends Activity {
         if (Modules.on(this, Modules.QUOTES)) quick.add(Ui.tile(this, "\uD83D\uDCB0", T.t("\u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8"), "", 0, v -> startActivity(new Intent(this, QuotesActivity.class))));
         quick.add(Ui.tile(this, "\uD83D\uDCC5", T.t("\u05D4\u05D9\u05D5\u05DD \u05E9\u05DC\u05D9"), "", 0, v -> startActivity(new Intent(this, TodayActivity.class))));
         quick.add(Ui.tile(this, "\uD83E\uDDE9", T.t("\u05D4\u05DC\u05D5\u05D7 \u05E9\u05DC\u05D9"), "", 0, v -> startActivity(new Intent(this, DashActivity.class))));
+        quick.add(Ui.tile(this, "\uD83E\uDDE9", DashActivity.boardName(2), "", 0, v -> startActivity(new Intent(this, DashActivity.class).putExtra("board", 2))));
+        quick.add(Ui.tile(this, "\uD83E\uDDE9", DashActivity.boardName(3), "", 0, v -> startActivity(new Intent(this, DashActivity.class).putExtra("board", 3))));
         quick.add(Ui.tile(this, "\uD83D\uDCC5", T.t("\u05DE\u05E1\u05DA \u05D4\u05D9\u05D5\u05DD"), "", 0, v -> startActivity(new Intent(this, DayActivity.class))));
         quick.add(Ui.tile(this, "\uD83D\uDDFA\uFE0F", T.t("\u05DE\u05E1\u05DC\u05D5\u05DC \u05D4\u05D9\u05D5\u05DD"), "", 0, v -> startActivity(new Intent(this, RouteActivity.class))));
         if (Modules.on(this, Modules.TICKETS) || Modules.on(this, Modules.TASKS)) {
@@ -856,6 +858,8 @@ public class MainActivity extends Activity {
         perms.add(Ui.tile(this, "\uD83C\uDF9B\uFE0F", T.t("\u05DC\u05D5\u05D7 \u05D1\u05E7\u05E8\u05D4 \u2013 \u05D1\u05D5\u05D8\u05D9\u05DD"), T.t("\u05DE\u05DB\u05D5\u05D5\u05E0\u05D9\u05DD, \u05D1\u05D3\u05D9\u05E7\u05D4 \u05E9\u05D2\u05E8\u05EA\u05D9\u05EA, \u05D4\u05E4\u05E2\u05DC\u05D4 \u05D5\u05DB\u05D9\u05D1\u05D5\u05D9 \u05D1\u05DE\u05E7\u05D5\u05DD \u05D0\u05D7\u05D3"), 0, v -> startActivity(new Intent(this, BotHealthActivity.class))));
         perms.add(Ui.tile(this, "\uD83C\uDFE0", T.t("\u05DE\u05E1\u05DA \u05D4\u05E4\u05EA\u05D9\u05D7\u05D4"), DashActivity.startName(this), 0, v -> DashActivity.chooseStart(this, this::refresh)));
         perms.add(Ui.tile(this, "\uD83E\uDDE9", T.t("\u05D4\u05DC\u05D5\u05D7 \u05E9\u05DC\u05D9 \u2013 \u05E2\u05E8\u05D9\u05DB\u05D4"), T.t("\u05D7\u05DC\u05D5\u05E0\u05D5\u05EA, \u05E8\u05D5\u05D7\u05D1, \u05E2\u05D9\u05E6\u05D5\u05D1, \u05E1\u05D3\u05E8"), 0, v -> startActivity(new Intent(this, DashActivity.class).putExtra("edit", true))));
+        perms.add(Ui.tile(this, "\uD83E\uDDE9", DashActivity.boardName(2) + " \u2013 " + T.t("\u05E2\u05E8\u05D9\u05DB\u05D4"), T.t("\u05DC\u05D5\u05D7 \u05E8\u05D9\u05E7 \u05DC\u05E2\u05D9\u05E6\u05D5\u05D1 \u05D0\u05D9\u05E9\u05D9"), 0, v -> startActivity(new Intent(this, DashActivity.class).putExtra("board", 2).putExtra("edit", true))));
+        perms.add(Ui.tile(this, "\uD83E\uDDE9", DashActivity.boardName(3) + " \u2013 " + T.t("\u05E2\u05E8\u05D9\u05DB\u05D4"), T.t("\u05DC\u05D5\u05D7 \u05E8\u05D9\u05E7 \u05DC\u05E2\u05D9\u05E6\u05D5\u05D1 \u05D0\u05D9\u05E9\u05D9"), 0, v -> startActivity(new Intent(this, DashActivity.class).putExtra("board", 3).putExtra("edit", true))));
         perms.add(Ui.tile(this, "\uD83D\uDCCB", T.t("\u05E9\u05D3\u05D5\u05EA \u05D7\u05D5\u05D1\u05D4 \u05D1\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4"), QuickTicketActivity.summary(this), 0, v -> QuickTicketActivity.settings(this, this::refresh)));
         perms.add(Ui.tile(this, "\uD83E\uDDEA", T.t("\u05DE\u05E6\u05D1 \u05D4\u05D3\u05DE\u05D9\u05D4"), Sim.summary(this), Sim.on(this) ? 0xFFFFB020 : 0, v -> Sim.settings(this, this::refresh)));
         if (Modules.on(this, Modules.ATTEND))
