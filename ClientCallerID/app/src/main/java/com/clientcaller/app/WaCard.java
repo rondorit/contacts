@@ -112,7 +112,7 @@ final class WaCard {
             try { if (!ph.isEmpty()) cur.put("phone", ph); } catch (Exception ignored) { }
         }
         who.setVisibility(wh.isEmpty() ? View.GONE : View.VISIBLE);
-        who.setText("\uD83D\uDC64 \u05E2\u05DD: " + wh + (ph.isEmpty() ? "" : "  \u00B7  " + ph + (meet ? "\n" + "\uD83D\uDCE8 "\u05E4\u05D2\u05D9\u05E9\u05D4 + \u05D9\u05D5\u05DE\u05DF" \u2013 \u05D4\u05D6\u05D9\u05DE\u05D5\u05DF \u05D9\u05D9\u05E9\u05DC\u05D7 \u05D0\u05DC\u05D9\u05D5 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4" : ""))
+        who.setText("\uD83D\uDC64 \u05E2\u05DD: " + wh + (ph.isEmpty() ? "" : "  \u00B7  " + ph + (meet ? "\n" + "\uD83D\uDCE8 \u00AB\u05E4\u05D2\u05D9\u05E9\u05D4 + \u05D9\u05D5\u05DE\u05DF\u00BB \u2013 \u05D4\u05D6\u05D9\u05DE\u05D5\u05DF \u05D9\u05D9\u05E9\u05DC\u05D7 \u05D0\u05DC\u05D9\u05D5 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4" : ""))
                 + (ph.isEmpty() && meet ? "\n" + "\u26A0\uFE0F \u05D4\u05DE\u05E1\u05E4\u05E8 \u05DC\u05D0 \u05D6\u05D5\u05D4\u05D4 \u2013 \u05D4\u05D6\u05D9\u05DE\u05D5\u05DF \u05DC\u05D0 \u05D9\u05D9\u05E9\u05DC\u05D7 \u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9\u05EA" : ""));
         src.setText("\uD83D\uDCAC \"" + (text.length() > 220 ? text.substring(0, 220) + "\u2026" : text) + "\"");
     }
