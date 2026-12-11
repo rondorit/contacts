@@ -146,6 +146,10 @@ service cloud.firestore {
       match /monAgents/{a} {
         allow read, write: if mem(o);
       }
+      // the last network scan of each PC (the phone shows it and adds devices from it)
+      match /monScans/{pc} {
+        allow read, write: if mem(o);
+      }
       // "check now" requests (from the phone / web / PC); agents and the cloud mark them done
       match /monReq/{r} {
         allow read: if mem(o);

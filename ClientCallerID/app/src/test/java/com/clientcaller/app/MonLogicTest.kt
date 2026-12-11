@@ -39,4 +39,16 @@ class MonLogicTest {
         assertEquals(554, MonLogic.port(" 554 "))
         assertEquals(65535, MonLogic.port("99999"))
     }
+
+    @Test fun portLists() {
+        assertEquals(listOf(80, 443, 554), MonLogic.parsePorts("80, 443 554"))
+        assertEquals(listOf(80), MonLogic.parsePorts("80,80, 0, 70000"))
+        assertEquals(emptyList<Int>(), MonLogic.parsePorts(""))
+        assertEquals(listOf(443), MonLogic.portsOf(null, 443))
+        assertEquals(listOf(80, 554), MonLogic.portsOf(listOf(80L, 554L), 0))
+        assertTrue(MonLogic.pingOf(false, emptyList()))
+        assertFalse(MonLogic.pingOf(false, listOf(80)))
+        assertFalse(MonLogic.pingOf(null, listOf(80)))
+        assertEquals("ping \u00B7 80", MonLogic.checks(true, listOf(80)))
+    }
 }

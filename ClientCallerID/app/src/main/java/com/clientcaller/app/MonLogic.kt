@@ -36,4 +36,26 @@ object MonLogic {
     /** A port as typed: 0 (= ping) when empty or not a number; never above 65535. */
     @JvmStatic
     fun port(s: String?): Int = (s?.trim()?.toIntOrNull() ?: 0).coerceIn(0, 65535)
+
+    /** Ports as typed ("80, 443 554"): numbers 1-65535, no repeats, at most 12. */
+    @JvmStatic
+    fun parsePorts(s: String?): List<Int> =
+        (s ?: "").split(Regex("[^0-9]+")).mapNotNull { it.toIntOrNull() }.filter { it in 1..65535 }.distinct().take(12)
+
+    /** The ports of a device (older devices kept one "port"). */
+    @JvmStatic
+    fun portsOf(ports: List<*>?, port: Long): List<Int> =
+        ports?.mapNotNull { (it as? Number)?.toInt() }?.filter { it in 1..65535 } ?: if (port > 0) listOf(port.toInt()) else emptyList()
+
+    /** Ping is checked when asked, and always when no port is chosen. */
+    @JvmStatic
+    fun pingOf(ping: Boolean?, ports: List<Int>): Boolean = ports.isEmpty() || (ping ?: ports.isEmpty())
+
+    /** What is checked, for the screen: "ping \u00B7 80 \u00B7 443". */
+    @JvmStatic
+    fun checks(ping: Boolean, ports: List<Int>): String = (listOfNotNull(if (ping) "ping" else null) + ports.map { it.toString() }).joinToString(" \u00B7 ")
+
+    /** Common ports by name (the scan shows them). */
+    val PORT_NAMES = mapOf(21 to "FTP", 22 to "SSH", 23 to "Telnet", 53 to "DNS", 80 to "HTTP", 443 to "HTTPS", 445 to "SMB", 554 to "RTSP",
+        3389 to "RDP", 5000 to "NAS", 5001 to "NAS", 8000 to "Hikvision", 8080 to "HTTP", 8291 to "Winbox", 8443 to "HTTPS", 9100 to "Printer", 37777 to "Dahua")
 }

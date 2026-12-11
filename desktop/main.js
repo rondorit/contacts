@@ -214,20 +214,115 @@ function monTcp(host, port) {
     s.on("connect", () => done(true)); s.on("timeout", () => done(false)); s.on("error", () => done(false));
   });
 }
+/** One device: ping (if asked) and every chosen port; down when any of them fails (err says which). */
+async function monCheck(d) {
+  const fails = [];
+  let ms = 0;
+  if (d.ping) { const r = await monPing(d.host); if (r.ok) ms = r.ms; else fails.push("ping"); }
+  for (const p of d.ports) { const r = await monTcp(d.host, p); if (r.ok) ms = ms || r.ms; else fails.push(String(p)); }
+  return { ok: !fails.length, ms, err: fails.join(", ") };
+}
 async function monRun(ids) {
   const list = ids ? monList.filter(d => ids.includes(d.id)) : monList;
   if (!list.length) return [];
   const out = [];
   for (let i = 0; i < list.length; i += 16) {   // 16 at a time
-    const part = await Promise.all(list.slice(i, i + 16).map(async d => ({ id: d.id, ...(d.port > 0 ? await monTcp(d.host, d.port) : await monPing(d.host)) })));
+    const part = await Promise.all(list.slice(i, i + 16).map(async d => ({ id: d.id, ...(await monCheck(d)) })));
     out.push(...part);
   }
   if (win && !win.isDestroyed()) win.webContents.send("onit-mon-results", { at: Date.now(), results: out, manual: !!ids });
   return out;
 }
+
+// ---- 🔍 network scan: every address of this PC's networks (/24), who answers, its name / MAC, and which common ports are open
+const SCAN_PORTS = [21, 22, 23, 53, 80, 443, 445, 554, 3389, 5000, 5001, 8000, 8080, 8291, 8443, 9100, 37777];
+let scanning = false;
+function nets() {
+  const out = [];
+  for (const [nm, list] of Object.entries(os.networkInterfaces())) for (const a of list || []) {
+    if (a.family !== "IPv4" && a.family !== 4) continue;
+    if (a.internal || a.address.startsWith("169.254.")) continue;
+    const p = a.address.split(".");
+    out.push({ ifname: nm, me: a.address, base: p.slice(0, 3).join("."), cidr: p.slice(0, 3).join(".") + ".0/24" });
+  }
+  return out.filter((n, i) => out.findIndex(x => x.base === n.base) === i);
+}
+function arpTable() {
+  return new Promise(res => execFile("arp", ["-a"], { timeout: 8000, windowsHide: true }, (e, out) => {
+    const m = {};
+    for (const line of String(out || "").split(/\r?\n/)) {
+      const x = line.match(/(\d+\.\d+\.\d+\.\d+)\s+([0-9a-f]{2}[-:][0-9a-f]{2}[-:][0-9a-f]{2}[-:][0-9a-f]{2}[-:][0-9a-f]{2}[-:][0-9a-f]{2})/i);
+      if (x && !/^ff[-:]ff/i.test(x[2]) && !/^01[-:]00[-:]5e/i.test(x[2])) m[x[1]] = x[2].toUpperCase().replace(/-/g, ":");
+    }
+    res(m);
+  }));
+}
+function rdns(ip) {
+  return new Promise(res => {
+    const t = setTimeout(() => res(""), 1500);
+    require("dns").reverse(ip, (e, names) => { clearTimeout(t); res(!e && names && names[0] ? names[0] : ""); });
+  });
+}
+/** A guess of what it is, from the open ports (the user can change it). */
+function guessKind(ports) {
+  const has = p => ports.includes(p);
+  if (has(8291)) return "router";
+  if (has(9100)) return "printer";
+  if (has(37777) || has(554) || has(8000)) return has(445) ? "server" : "camera";
+  if (has(5000) || has(5001)) return "server";
+  if (has(3389) || has(445)) return "pc";
+  if (has(53)) return "router";
+  return "other";
+}
+async function pool(items, n, fn) {
+  let i = 0;
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) { const k = i++; await fn(items[k], k); } }));
+}
+async function scan(progress) {
+  if (scanning) return { error: "סריקה כבר רצה" };
+  scanning = true;
+  try {
+    const ns = nets();
+    if (!ns.length) return { error: "המחשב לא מחובר לרשת" };
+    const alive = {};
+    let done = 0;
+    const all = [];
+    for (const n of ns) for (let h = 1; h < 255; h++) all.push(n.base + "." + h);
+    await pool(all, 48, async ip => {
+      const r = await new Promise(res => execFile("ping", process.platform === "win32" ? ["-n", "1", "-w", "700", ip] : ["-c", "1", "-W", "1", ip],
+        { timeout: 3000, windowsHide: true }, (e, out) => { const s = String(out || ""); const m = s.match(/[=<]\s*(\d+)\s*ms/i); res(/ttl[=:]/i.test(s) ? (m ? +m[1] : 1) : -1); }));
+      if (r >= 0) alive[ip] = { ms: r };
+      if (++done % 16 === 0) progress({ stage: "ping", done, total: all.length, found: Object.keys(alive).length });
+    });
+    // devices that do not answer ping (a firewall) but talked to this PC are in the ARP table
+    const arp = await arpTable();
+    for (const ip of Object.keys(arp)) if (ns.some(n => ip.startsWith(n.base + ".")) && !alive[ip]) alive[ip] = { ms: 0, noPing: true };
+    const ips = Object.keys(alive).sort((a, b) => +a.split(".")[3] - +b.split(".")[3]);
+    let k = 0;
+    const hosts = [];
+    await pool(ips, 12, async ip => {
+      const open = [];
+      await Promise.all(SCAN_PORTS.map(async p => { const r = await new Promise(res => {
+        const s = net.connect({ host: ip, port: p, timeout: 700 });
+        const done = ok => { s.destroy(); res(ok); };
+        s.on("connect", () => done(true)); s.on("timeout", () => done(false)); s.on("error", () => done(false));
+      }); if (r) open.push(p); }));
+      open.sort((a, b) => a - b);
+      hosts.push({ ip, name: await rdns(ip), mac: arp[ip] || "", ping: !alive[ip].noPing, ms: alive[ip].ms, ports: open, kind: guessKind(open),
+        me: ns.some(n => n.me === ip) });
+      progress({ stage: "ports", done: ++k, total: ips.length, found: ips.length });
+    });
+    hosts.sort((a, b) => +a.ip.split(".")[3] - +b.ip.split(".")[3]);
+    return { at: Date.now(), pc: os.hostname(), nets: ns.map(n => n.cidr), hosts, ports: SCAN_PORTS };
+  } finally { scanning = false; }
+}
+ipcMain.handle("mon-scan", async () => scan(p => { if (win && !win.isDestroyed()) win.webContents.send("onit-mon-scan", p); }));
+
 ipcMain.handle("mon-set", (e, list) => {
-  monList = (Array.isArray(list) ? list : []).map(d => ({ id: String(d.id || ""), host: String(d.host || "").trim(), port: Math.max(0, Math.min(65535, Number(d.port) || 0)) }))
-    .filter(d => d.id && HOST_OK.test(d.host));
+  monList = (Array.isArray(list) ? list : []).map(d => {
+    const ports = [...new Set((Array.isArray(d.ports) ? d.ports : d.port ? [d.port] : []).map(Number).filter(p => p > 0 && p < 65536))].slice(0, 12);
+    return { id: String(d.id || ""), host: String(d.host || "").trim(), ports, ping: d.ping === undefined ? !ports.length : !!d.ping || !ports.length };
+  }).filter(d => d.id && HOST_OK.test(d.host));
   if (!monTimer) monTimer = setInterval(() => { if (monBusy) return; monBusy = true; monRun().finally(() => { monBusy = false; }); }, 60000);
   return monList.length;
 });

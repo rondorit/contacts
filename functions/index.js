@@ -2472,7 +2472,7 @@ exports.monWatch = onDocumentWritten("orgs/{org}/monDevices/{id}", async (ev) =>
     const ref = db.collection(`orgs/${org}/tickets`).doc();
     await ref.set({
       title: ("🔴 לא מגיב: " + name).slice(0, 80),
-      description: `הניטור זיהה שהציוד לא מגיב.\nציוד: ${name}\nכתובת: ${after.host}${after.port ? ":" + after.port : " (ping)"}\n` +
+      description: `הניטור זיהה שהציוד לא מגיב.\nציוד: ${name}\nכתובת: ${after.host}\n` + (after.err ? `לא עונה: ${after.err}\n` : "") +
         `נבדק מ: ${after.site === "cloud" ? "הענן" : "המחשב " + String(after.site || "").replace(/^pc:/, "")}\nמאז: ${new Date(after.since || now).toLocaleString("he-IL", { timeZone: "Asia/Jerusalem" })}\n\n— נפתח אוטומטית מהניטור —`,
       status: "Open", priority: "Urgent", category: "רשת", clientName: after.client || "", clientPhone: after.clientPhone || "", clientAddress: "",
       equipment: name, mac: "", provider: "", outStatus: "", followupAt: 0, created: now, updated: now, updatedBy: "monitor",
@@ -2510,8 +2510,16 @@ async function monCloudCheck(org, ids, need) {
   for (const d of q.docs) {
     const v = d.data();
     if (v.on === false || !v.host || (ids && !ids.includes(d.id))) continue;
-    let r = await monTcp(v.host, Number(v.port) || 443);
-    if (!r.ok) { await new Promise((x) => setTimeout(x, 1500)); r = await monTcp(v.host, Number(v.port) || 443); }
+    // the cloud cannot ping: every chosen port (none chosen: 443); down when any of them fails twice
+    const ports = (Array.isArray(v.ports) && v.ports.length ? v.ports : [Number(v.port) || 443]).slice(0, 12);
+    const bad = [];
+    let ms = 0;
+    for (const p of ports) {
+      let x = await monTcp(v.host, Number(p));
+      if (!x.ok) { await new Promise((w) => setTimeout(w, 1500)); x = await monTcp(v.host, Number(p)); }
+      if (x.ok) ms = ms || x.ms; else bad.push(String(p));
+    }
+    const r = { ok: !bad.length, ms, err: bad.join(", ") };
     const fails = r.ok ? 0 : (v.fails || 0) + 1;
     const st = r.ok ? "up" : fails >= need ? "down" : (v.st || "unknown");
     const upd = { at: now, ms: r.ms, checker: "cloud", fails, err: r.err };
