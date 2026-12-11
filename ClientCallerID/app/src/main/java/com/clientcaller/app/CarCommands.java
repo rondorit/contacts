@@ -34,7 +34,10 @@ final class CarCommands {
             + "\u05DE\u05E9\u05D9\u05DE\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05DC\u05D4\u05D6\u05DE\u05D9\u05DF \u05DB\u05D1\u05DC\u05D9\u05DD \u00B7 \u05EA\u05D5\u05E1\u05D9\u05E3 \u05D7\u05DC\u05D1 \u05DC\u05E8\u05E9\u05D9\u05DE\u05EA \u05D4\u05E7\u05E0\u05D9\u05D5\u05EA";
 
     /** Runs what was said; returns the answer to read aloud. */
-    static String run(Context c, String said) {
+    static String run(Context c, String said) { return run(c, said, true); }
+
+    /** keep = what is not a command is saved as a task (the car); false = null (the field / driving screen asks the AI). */
+    static String run(Context c, String said, boolean keep) {
         String s = said == null ? "" : said.trim().replaceAll("[.!?]+$", "").trim();
         String n = " " + s.toLowerCase(Locale.ROOT) + " ";
         try {
@@ -57,6 +60,7 @@ final class CarCommands {
         } catch (Throwable e) {
             return "\u05DE\u05E9\u05D4\u05D5 \u05D4\u05E9\u05EA\u05D1\u05E9: " + e.getMessage();
         }
+        if (!keep) return null;
         // not a command: kept as a task, so nothing said in the car is lost
         Tasks.Task t = new Tasks.Task();
         t.title = s;

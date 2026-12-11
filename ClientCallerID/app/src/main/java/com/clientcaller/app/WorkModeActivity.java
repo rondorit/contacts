@@ -98,6 +98,9 @@ public class WorkModeActivity extends Activity implements HandsFree.Host {
         hfState = Ui.text(this, "", 16, Theme.MINT, true);
         hfState.setPadding(dp(4), dp(10), dp(4), 0);
         page.addView(hfState);
+        TextView ex = Ui.text(this, "\u05DC\u05DE\u05E9\u05DC: \"\u05D4\u05E2\u05E8\u05D4 \u05D4\u05D5\u05D7\u05DC\u05E3 \u05E1\u05E4\u05E7 \u05DB\u05D5\u05D7\" \u00B7 \"\u05E6\u05DC\u05DD\" \u00B7 \"\u05D7\u05D6\u05D5\u05E8 \u05DC\u05DC\u05E7\u05D5\u05D7\" \u00B7 \"\u05E0\u05D5\u05D5\u05D8\" \u00B7 \"\u05DE\u05D4 \u05D7\u05D3\u05E9\" \u00B7 \"\u05D4\u05E9\u05D1\" \u00B7 \"\u05DE\u05D4 \u05E0\u05E9\u05D0\u05E8 \u05D4\u05D9\u05D5\u05DD\" \u00B7 \"\u05EA\u05D6\u05DB\u05D9\u05E8 \u05DC\u05D9 \u05DE\u05D7\u05E8 \u05D1\u05EA\u05E9\u05E2\u2026\"", 12, Theme.TEXT_TERTIARY, false);
+        ex.setPadding(dp(4), dp(2), dp(4), 0);
+        page.addView(ex);
         page.setOnClickListener(v -> tap());
         // the buttons sit low, where the thumb reaches
         View spring = new View(this);
@@ -245,7 +248,7 @@ public class WorkModeActivity extends Activity implements HandsFree.Host {
     /** A voice command in the field: the ticket's own (a note, a photo, WhatsApp, call back), then everything else. */
     @Override
     public void onCommand(String said) {
-        hfState.setText("\u23F3 " + said);
+        hfState.setText("\uD83D\uDC42 \u05E9\u05DE\u05E2\u05EA\u05D9: \"" + said + "\"");
         VoiceCmd.handle(this, said, (s, n) -> {
             java.util.regex.Matcher note = java.util.regex.Pattern.compile("^(?:\u05D4\u05E2\u05E8\u05D4|\u05EA\u05E8\u05E9\u05D5\u05DD|\u05E8\u05E9\u05D5\u05DD|\u05EA\u05DB\u05EA\u05D5\u05D1)\\s+(?:\u05DC\u05E7\u05E8\u05D9\u05D0\u05D4\\s+|\u05D1\u05E7\u05E8\u05D9\u05D0\u05D4\\s+)?(.+)$").matcher(s);
             if (note.find() && last != null) {
@@ -259,7 +262,7 @@ public class WorkModeActivity extends Activity implements HandsFree.Host {
             if (n.matches(".*\\s(\u05D4\u05EA\u05E7\u05E9\u05E8 \u05DC\u05DC\u05E7\u05D5\u05D7|\u05D7\u05D9\u05D9\u05D2 \u05DC\u05DC\u05E7\u05D5\u05D7|\u05D7\u05D6\u05D5\u05E8 \u05DC\u05DC\u05E7\u05D5\u05D7|\u05E9\u05D9\u05D7\u05D4 \u05D0\u05D7\u05E8\u05D5\u05E0\u05D4|\u05EA\u05E2\u05E0\u05D4|\u05E2\u05E0\u05D4)\\s.*")) { answerOrCall(); return true; }
             if (n.matches(".*\\s(\u05E4\u05EA\u05D7 \u05E7\u05E8\u05D9\u05D0\u05D4|\u05E4\u05EA\u05D7 \u05D0\u05EA \u05D4\u05E7\u05E8\u05D9\u05D0\u05D4|\u05D4\u05E7\u05E8\u05D9\u05D0\u05D4 \u05E9\u05DC\u05D9)\\s.*")) { openTicket(); return true; }
             return false;
-        }, () -> { if (!isFinishing()) { refreshTicket(); hf.idle(); } });
+        }, () -> { if (!isFinishing()) { refreshTicket(); hf.idle(); } }, this, true);
     }
 
     // ------------------------------------------------------------------ the five buttons

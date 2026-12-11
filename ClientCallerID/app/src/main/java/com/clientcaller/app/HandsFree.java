@@ -29,9 +29,26 @@ final class HandsFree {
         void onState(String s, boolean listening);
     }
 
-    static boolean wakeOn(Context c) { return CallLogger.prefs(c).getBoolean("hf_wake", true); }
+    /** Off unless switched on: continuous listening restarts the recognizer, and many phones beep each time. */
+    static boolean wakeOn(Context c) { return CallLogger.prefs(c).getBoolean("hf_wake2", false); }
 
-    private static final Pattern WAKE = Pattern.compile("(?:\u05D4\u05D9\u05D9|\u05D4\u05D9|hey|hi)?\\s*(?:\u05D0\u05D5\u05DF\\s*-?\\s*\u05D0\u05D9+\\s*\u05D8\u05D9|\u05D0\u05D5\u05E0\\s*\u05D0\u05D9\u05D8\u05D9|\u05D0\u05D5\u05E0\u05D9\u05D8\u05D9|\u05D0\u05D5\u05DF\\s*\u05D0\u05D9\u05D8|on\\s*-?\\s*it|onit)[\\s,.!?]*(.*)$",
+    // ------------------------------------------------------------------ silencing the recognizer's beep while waiting for "\u05D4\u05D9\u05D9 On IT"
+
+    private static final int[] BEEP_STREAMS = {android.media.AudioManager.STREAM_NOTIFICATION, android.media.AudioManager.STREAM_SYSTEM,
+            android.media.AudioManager.STREAM_MUSIC};
+    private boolean muted;
+
+    private void mute(boolean on) {
+        if (on == muted) return;
+        try {
+            android.media.AudioManager am = (android.media.AudioManager) a.getSystemService(Context.AUDIO_SERVICE);
+            for (int s : BEEP_STREAMS)
+                try { am.adjustStreamVolume(s, on ? android.media.AudioManager.ADJUST_MUTE : android.media.AudioManager.ADJUST_UNMUTE, 0); } catch (Exception ignored) { }
+            muted = on;
+        } catch (Exception ignored) { }
+    }
+
+    private static final Pattern WAKE = Pattern.compile("(?:\u05D4\u05D9\u05D9|\u05D4\u05D9|hey|hi)?\\s*(?:\u05D0\u05D5\u05DF\\s*-?\\s*\u05D0\u05D9+\\s*\u05D8\u05D9|\u05D0\u05D5\u05E0\\s*\u05D0\u05D9\u05D8\u05D9|\u05D0\u05D5\u05E0\u05D9\u05D8\u05D9|\u05D0\u05D5\u05DF\\s*\u05D0\u05D9\u05D8|\u05D0\u05D5\u05E0\u05D9\u05EA|\u05D0\u05D5\u05E0\u05D0\u05D9\u05D8\u05D9|\u05D4\u05D5\u05DF\\s*\u05D0\u05D9\u05D8\u05D9|on\\s*-?\\s*it|onit)[\\s,.!?]*(.*)$",
             Pattern.CASE_INSENSITIVE);
 
     private final Activity a;
@@ -62,6 +79,7 @@ final class HandsFree {
 
     void pause() {
         on = false;
+        mute(false);
         h.removeCallbacksAndMessages(null);
         stopRec();
         mediaButton(false);
@@ -70,6 +88,7 @@ final class HandsFree {
     /** Listen for one command now (a touch, the headset button). */
     void command() {
         command = true;
+        mute(false);
         Speak.stop();
         stopRec();
         host.onState("\uD83C\uDF99\uFE0F \u05DE\u05E7\u05E9\u05D9\u05D1 \u2013 \u05D0\u05DE\u05D5\u05E8 \u05E4\u05E7\u05D5\u05D3\u05D4", true);
@@ -82,7 +101,7 @@ final class HandsFree {
         command = false;
         h.removeCallbacksAndMessages(null);
         if (!on) return;
-        if (Speak.speaking()) { h.postDelayed(this::idle, 600); return; }
+        if (Speak.speaking()) { mute(false); h.postDelayed(this::idle, 600); return; }
         if (!wakeOn(a)) { stopRec(); host.onState("\uD83D\uDC46 \u05E0\u05D2\u05D9\u05E2\u05D4 \u05D1\u05DE\u05E1\u05DA / \u05DB\u05E4\u05EA\u05D5\u05E8 \u05D4\u05D0\u05D5\u05D6\u05E0\u05D9\u05D9\u05D4 \u2013 \u05D5\u05D3\u05D1\u05E8", false); return; }
         host.onState("\uD83D\uDC42 \u05D0\u05DE\u05D5\u05E8 \"\u05D4\u05D9\u05D9 On IT\" \u05D5\u05D0\u05D6 \u05D0\u05EA \u05D4\u05E4\u05E7\u05D5\u05D3\u05D4", false);
         h.postDelayed(this::startRec, 400);
@@ -105,6 +124,11 @@ final class HandsFree {
                     .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                     .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
             if (command) i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2000L);
+            else {   // waiting for the wake words: long sessions (fewer restarts), silent
+                i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 15000L);
+                i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 3000L);
+                mute(true);
+            }
             listening = true;
             sr.startListening(i);
         } catch (Exception e) {
@@ -145,6 +169,7 @@ final class HandsFree {
 
     private void heard(ArrayList<String> x) {
         listening = false;
+        mute(false);
         if (x == null || x.isEmpty()) { again(); return; }
         if (command) { command = false; host.onCommand(x.get(0)); return; }
         for (String s : x) {

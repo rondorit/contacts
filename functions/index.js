@@ -645,6 +645,32 @@ Return only JSON in <json></json>: {"type":"","title":"","date":"YYYY-MM-DD","ti
   return ref.update({ status: "done", commitJson: JSON.stringify(commit), doneAt: Date.now() });
 }
 
+// A spoken command (field / driving screen) the phone did not understand -> one of the app's commands, in its exact words.
+async function aiVoiceCmd(ref, d, key) {
+  const prompt = `You turn a spoken Hebrew command (from speech recognition, may be misheard or informal) into ONE command of a field-technician app.
+Screen: ${d.type === "drive" ? "driving (no hands)" : "field work (one hand)"}
+Heard: "${String(d.text || "").slice(0, 400)}"
+Commands (write the chosen one in Hebrew, in exactly this form, filling <...>):
+- "נווט" (navigate to the next stop)  - "מה חדש" (read the last client reply)  - "השב" (answer it by voice)  - "עזרה"
+- "מה נשאר" (summary of the day)  - "הלקוח הבא"  - "התקשר ל<name>"  - "אני בדרך"  - "סיימתי"  - "אני מאחר <N> דקות"
+- "תזכיר לי <when> <what>"  - "קריאה חדשה <client> <problem>"  - "משימה חדשה <text>"  - "תוסיף <item> לרשימת <list>"
+${d.type === "drive" ? '- "סיים נהיגה"' : '- "הערה <text>" (note on the open ticket)  - "צלם"  - "וואטסאפ" (to the client)  - "חזור ללקוח" (call back / answer)  - "פתח את הקריאה"'}
+If the words clearly mean one of these (even with recognition errors), return it; keep names and texts as heard. If not – an empty cmd.
+Return only JSON in <json></json>: {"cmd":""}`;
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: AI_MODEL, max_tokens: 150, messages: [{ role: "user", content: prompt }] })
+  });
+  const j = await r.json();
+  if (!r.ok) return ref.update({ status: "error", error: "api_" + r.status, doneAt: Date.now() });
+  const text = (j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
+  const m = text.match(/<json>([\s\S]*?)<\/json>/) || text.match(/(\{[\s\S]*\})/);
+  let o = {};
+  try { o = JSON.parse(m ? m[1] : "{}"); } catch (x) { o = {}; }
+  return ref.update({ status: "done", cmd: String(o.cmd || "").trim().slice(0, 300), doneAt: Date.now() });
+}
+
 // A service ticket's description -> a short subject, the category (from the list or a new one) and the urgency.
 async function aiTicket(ref, d, key) {
   const prompt = `You help an IT services technician in Israel file a service ticket.
@@ -1638,6 +1664,9 @@ async function aiRequest(e) {
   }
   if (d.kind === "projplan") {
     try { return await aiProjPlan(ref, d, key, org); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
+  }
+  if (d.kind === "voicecmd") {
+    try { return await aiVoiceCmd(ref, d, key); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
   }
   if (d.kind === "commit") {
     try { return await aiCommit(ref, d, key); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }

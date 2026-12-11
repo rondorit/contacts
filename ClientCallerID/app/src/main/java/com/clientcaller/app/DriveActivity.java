@@ -183,6 +183,6 @@ public class DriveActivity extends Activity implements HandsFree.Host {
                 return true;
             }
             return false;
-        }, () -> { if (!isFinishing()) { loadNext(false); hf.idle(); } });
+        }, () -> { if (!isFinishing()) { loadNext(false); hf.idle(); } }, this, true);
     }
 }

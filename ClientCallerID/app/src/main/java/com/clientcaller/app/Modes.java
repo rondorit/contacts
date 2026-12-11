@@ -143,7 +143,7 @@ final class Modes {
             else if (w == 2) pickOffice(a, after);
             else if (w == 3) { sp(a).edit().putBoolean("drive_reply_on", !Drive.replyOn(a)).apply(); after.run(); }
             else if (w == 4) Drive.editText(a, after);
-            else { sp(a).edit().putBoolean("hf_wake", !HandsFree.wakeOn(a)).apply(); after.run(); }
+            else { sp(a).edit().putBoolean("hf_wake2", !HandsFree.wakeOn(a)).apply(); after.run(); }
         }).show();
     }
 
