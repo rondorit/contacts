@@ -320,14 +320,16 @@ function monInit() {
     onSnapshot(monCol("monDevices"), s => {
       monDevs = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.st === "down" ? 0 : 1) - (b.st === "down" ? 0 : 1) || String(a.name).localeCompare(String(b.name), "he"));
       monDevs.forEach(d => { if (!(d.id in monFails)) monFails[d.id] = d.st === "down" ? 3 : 0; });
-      D.mon.set(monDevs.filter(mineDev).map(d => ({ id: d.id, host: d.host, port: d.port || 0 })));
+      D.mon.set(monDevs.filter(mineDev).map(d => ({ id: d.id, host: d.host, port: d.port || 0, ports: d.ports || null, ping: d.ping })));
       status(); monRefreshDialog();
     }, () => { });
     onSnapshot(monCol("monAgents"), s => { monAgents = s.docs.map(d => ({ id: d.id, ...d.data() })); monRefreshDialog(); }, () => { });
     // "check now" from the phone / the web / here: answer at once
     onSnapshot(query(monCol("monReq"), where("at", ">", monStarted)), s => s.docChanges().forEach(ch => {
       if (ch.type !== "added") return;
-      const r = ch.doc.data(), ids = r.dev && r.dev !== "all" ? [r.dev] : null;
+      const r = ch.doc.data();
+      if (r.kind === "scan") { if (r.pc === monPc) runScan(ch.doc.ref); return; }   // a scan asked from the phone
+      const ids = r.dev && r.dev !== "all" ? [r.dev] : null;
       if (ids && !monDevs.some(d => d.id === ids[0] && mineDev(d))) return;
       if (!monDevs.some(mineDev)) return;
       D.mon.now(ids).then(() => updateDoc(ch.doc.ref, { agentAt: Date.now(), agentBy: monPc }).catch(() => { }));
@@ -347,7 +349,7 @@ async function monApply(r) {
     const changed = st !== d.st;
     // the cloud is written only on a change (or a manual check / every 15 min) - not 60 writes an hour per device
     if (!changed && !r.manual && d.at && r.at - d.at < 15 * 60000) continue;
-    const upd = { st, ms: x.ms || 0, at: r.at, checker: monPc };
+    const upd = { st, ms: x.ms || 0, at: r.at, checker: monPc, err: x.err || "" };
     if (changed) upd.since = r.at;
     try { await updateDoc(doc(H.db, "orgs", H.org(), "monDevices", x.id), upd); Object.assign(d, upd); } catch (e) { }
   }
@@ -376,8 +378,8 @@ function monDialog(refresh) {
     const where = d.site === "cloud" ? "☁️ ענן" : "🖥️ " + String(d.site || "").replace(/^pc:/, "");
     return `<tr data-id="${H.esc(d.id)}"><td style="font-size:18px">${dot}</td>
       <td><b>${H.esc(d.name || d.host)}</b><div class="sub">${kindLabel(d.kind)}${d.client ? " · " + H.esc(d.client) : ""}</div></td>
-      <td style="direction:ltr;text-align:right">${H.esc(d.host)}${d.port ? ":" + d.port : ""}</td>
-      <td class="sub">${d.st === "down" ? "<b style='color:#f55'>לא מגיב " + ago(d.since).replace("לפני ", "") + "</b>" : d.st === "up" ? (d.ms ? d.ms + "ms · " : "") + "נבדק " + ago(d.at) : "עוד לא נבדק"}</td>
+      <td style="direction:ltr;text-align:right">${H.esc(d.host)}<div class="sub">${H.esc(checksOf(d))}</div></td>
+      <td class="sub">${d.st === "down" ? "<b style='color:#f55'>לא מגיב " + ago(d.since).replace("לפני ", "") + (d.err ? " (" + H.esc(d.err) + ")" : "") + "</b>" : d.st === "up" ? (d.ms ? d.ms + "ms · " : "") + "נבדק " + ago(d.at) : "עוד לא נבדק"}</td>
       <td class="sub">${where}</td>
       <td style="white-space:nowrap"><button class="btn small ghost" data-now="${H.esc(d.id)}">🔄</button>${d.ticket ? `<button class="btn small ghost" data-tk="${H.esc(d.ticket)}">🎫</button>` : ""}${admin ? `<button class="btn small ghost" data-ed="${H.esc(d.id)}">✏️</button>` : ""}</td></tr>`;
   };
@@ -385,7 +387,7 @@ function monDialog(refresh) {
     <div class="field"><b>מה זה</b>המחשב הזה בודק כל דקה את הציוד ברשת (ping, או פורט מסוים) ומעדכן את הצוות. ציוד שלא מגיב 3 בדיקות ברצף ⇠ נפתחת קריאה דחופה אוטומטית
       והמנהלים מקבלים התראה; כשהוא חוזר ⇠ הערה בקריאה והתראה "חזר לפעול". כתובות ציבוריות אפשר לבדוק גם מהענן.
       <div class="sub" style="margin-top:6px">המחשב: <b>${H.esc(monPc)}</b> · בודק ${monDevs.filter(mineDev).length} מכשירים · On IT צריך לרוץ (גם ברקע, ליד השעון).</div></div>
-    <div class="row"><button class="btn" id="monAll">🔄 בדוק הכול עכשיו</button>${admin ? `<button class="btn ghost" id="monAdd">➕ הוסף ציוד</button>` : ""}</div>
+    <div class="row"><button class="btn" id="monAll">🔄 בדוק הכול עכשיו</button>${admin ? `<button class="btn ghost" id="monScan">🔍 סרוק את הרשת</button><button class="btn ghost" id="monAdd">➕ הוסף ציוד</button>` : ""}</div>
     <div id="monForm"></div>
     <table id="monList" style="width:100%;border-collapse:collapse;margin-top:8px">${monDevs.map(row).join("") || `<tr><td class="sub">עוד אין ציוד בניטור${admin ? " – \"➕ הוסף ציוד\"" : ""}.</td></tr>`}</table>`;
   if (refresh && document.getElementById("monList")) { const f = document.getElementById("monForm"); if (f && f.innerHTML) return; }   // keep a form being filled
@@ -397,13 +399,16 @@ function monDialog(refresh) {
   document.querySelectorAll("[data-tk]").forEach(b => b.onclick = () => { H.goTab("tickets"); H.openTicket(b.dataset.tk); });
   document.querySelectorAll("[data-ed]").forEach(b => b.onclick = () => form(monDevs.find(d => d.id === b.dataset.ed)));
   if ($("monAdd")) $("monAdd").onclick = () => form(null);
+  if ($("monScan")) $("monScan").onclick = () => scanDialog();
   function form(d) {
     const v = d || { name: "", kind: "router", host: "", port: 0, client: "", site: "pc:" + monPc, on: true };
+    const vPorts = portsOf(v), vPing = pingOf(v);
     $("monForm").innerHTML = `<div class="field"><b>${d ? "✏️ עריכת ציוד" : "➕ ציוד חדש"}</b>
       <label>שם</label><input id="mfName" value="${H.esc(v.name || "")}" placeholder="נתב ראשי – משרד">
       <label>סוג</label><select id="mfKind">${KINDS.map(k => `<option value="${k[0]}" ${k[0] === v.kind ? "selected" : ""}>${k[1]}</option>`).join("")}</select>
       <label>כתובת IP / שם מחשב</label><input id="mfHost" style="direction:ltr" value="${H.esc(v.host || "")}" placeholder="192.168.1.1">
-      <label>פורט (ריק = ping)</label><input id="mfPort" type="number" style="direction:ltr" value="${v.port || ""}" placeholder="למשל 80, 443, 554">
+      <label class="check"><input type="checkbox" id="mfPing" ${vPing ? "checked" : ""}> ping</label>
+      <label>פורטים למעקב (מופרדים בפסיק; ריק = רק ping)</label><input id="mfPort" style="direction:ltr" value="${vPorts.join(", ")}" placeholder="80, 443, 554">
       <label>לקוח / מקום</label><input id="mfClient" value="${H.esc(v.client || "")}" placeholder="משרדי הקיבוץ">
       <label>נבדק מ</label><select id="mfSite">${sites.map(x => `<option value="${H.esc(x[0])}" ${x[0] === v.site ? "selected" : ""}>${H.esc(x[1])}</option>`).join("")}</select>
       <label class="check"><input type="checkbox" id="mfOn" ${v.on !== false ? "checked" : ""}> פעיל בניטור</label>
@@ -412,7 +417,8 @@ function monDialog(refresh) {
     $("mfSave").onclick = async () => {
       const host = $("mfHost").value.trim();
       if (!/^[A-Za-z0-9.\-:\[\]]{1,253}$/.test(host)) { H.toast("כתובת לא תקינה"); return; }
-      const data = { name: $("mfName").value.trim() || host, kind: $("mfKind").value, host, port: Math.max(0, Math.min(65535, Number($("mfPort").value) || 0)),
+      const ports = parsePorts($("mfPort").value);
+      const data = { name: $("mfName").value.trim() || host, kind: $("mfKind").value, host, port: ports[0] || 0, ports, ping: $("mfPing").checked || !ports.length,
         client: $("mfClient").value.trim(), site: $("mfSite").value, on: $("mfOn").checked };
       try {
         if (d) await updateDoc(doc(H.db, "orgs", H.org(), "monDevices", d.id), data);
@@ -425,4 +431,77 @@ function monDialog(refresh) {
       try { await deleteDoc(doc(H.db, "orgs", H.org(), "monDevices", d.id)); $("monForm").innerHTML = ""; } catch (e) { H.toast("נכשל: " + e.code); }
     };
   }
+}
+
+// ---- checks of a device: ping and / or ports (older devices: one "port")
+const portsOf = d => Array.isArray(d.ports) ? d.ports : d.port ? [d.port] : [];
+const pingOf = d => d.ping === undefined ? !portsOf(d).length : !!d.ping || !portsOf(d).length;
+const checksOf = d => [pingOf(d) ? "ping" : "", ...portsOf(d).map(String)].filter(Boolean).join(" · ");
+const parsePorts = t => [...new Set(String(t || "").split(/[^0-9]+/).map(Number).filter(p => p > 0 && p < 65536))].slice(0, 12);
+const PORT_NAMES = { 21: "FTP", 22: "SSH", 23: "Telnet", 53: "DNS", 80: "HTTP", 443: "HTTPS", 445: "SMB", 554: "RTSP", 3389: "RDP", 5000: "NAS", 5001: "NAS", 8000: "Hikvision",
+  8080: "HTTP", 8291: "Winbox", 8443: "HTTPS", 9100: "מדפסת", 37777: "Dahua" };
+
+// ---- 🔍 network scan: run here (button) or asked from the phone; the result is kept in the cloud (orgs/{org}/monScans/{pc})
+let lastScan = null, scanProg = null;
+async function runScan(reqRef) {
+  if (!D.mon.scan) return null;
+  scanProg = { stage: "ping", done: 0, total: 1, found: 0 };
+  const r = await D.mon.scan();
+  scanProg = null;
+  if (!r || r.error) { H.toast("🔍 " + ((r && r.error) || "הסריקה נכשלה")); return null; }
+  const known = new Set(monDevs.map(d => d.host));
+  r.hosts.forEach(h => { h.known = known.has(h.ip); });
+  lastScan = r;
+  try { await setDoc(doc(H.db, "orgs", H.org(), "monScans", monPc), { ...r, by: (H.me() || {}).uid || "" }); } catch (e) { }
+  if (reqRef) updateDoc(reqRef, { agentAt: Date.now(), agentBy: monPc }).catch(() => { });
+  return r;
+}
+
+async function scanDialog() {
+  if (!D.mon.scan) { H.sheet("🔍 סריקת רשת", `<div class="field">צריך לעדכן את On IT ל-Windows לגרסה 1.5 ומעלה.</div>`); return; }
+  monOpen = false;
+  H.sheet("🔍 סריקת רשת", `<div class="field" id="scProg">סורק את הרשת של המחשב הזה… (כדקה–שתיים)</div>`);
+  D.mon.onScan(p => { const el = document.getElementById("scProg"); if (el) el.textContent = p.stage === "ping"
+    ? `🔍 בודק כתובות: ${p.done}/${p.total} · נמצאו ${p.found} מכשירים` : `🔌 בודק פורטים: ${p.done}/${p.total}`; });
+  const r = await runScan(null);
+  if (r) scanPick(r);
+}
+
+/** The scan result: tick devices, name them, choose ping / ports, and add them to the monitoring. */
+function scanPick(r) {
+  const rows = r.hosts.filter(h => !h.me).map((h, i) => `<tr data-i="${i}" style="border-top:1px solid var(--line)">
+    <td><input type="checkbox" class="scOn" ${h.known ? "disabled" : ""}></td>
+    <td style="direction:ltr;text-align:right"><b>${h.ip}</b><div class="sub">${H.esc(h.mac || "")}${h.ms ? " · " + h.ms + "ms" : ""}</div></td>
+    <td>${h.known ? `<span class="sub">✅ כבר בניטור</span>` : `<input class="scName" value="${H.esc((h.name || "").split(".")[0])}" placeholder="שם" style="width:140px">
+      <select class="scKind">${KINDS.map(k => `<option value="${k[0]}" ${k[0] === h.kind ? "selected" : ""}>${k[1]}</option>`).join("")}</select>`}</td>
+    <td>${h.known ? "" : `<label class="check" style="margin:0"><input type="checkbox" class="scPing" ${h.ping ? "checked" : ""}> ping</label>` +
+      h.ports.map(p => `<label class="check" style="margin:0;display:inline-flex"><input type="checkbox" class="scPort" value="${p}"> ${p}${PORT_NAMES[p] ? " " + PORT_NAMES[p] : ""}</label>`).join(" ")}</td></tr>`).join("");
+  const list = r.hosts.filter(h => !h.me);
+  H.sheet("🔍 סריקת רשת", `
+    <div class="field">נמצאו <b>${list.length}</b> מכשירים ב-${H.esc(r.nets.join(", "))} (${new Date(r.at).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" })}).
+      מסמנים מכשירים, נותנים שם, ובוחרים מה לבדוק: ping ו/או פורטים פתוחים. הסוג הוא ניחוש לפי הפורטים – אפשר לשנות.</div>
+    <div class="row"><label>לקוח / מקום לכולם</label><input id="scClient" placeholder="משרדי הקיבוץ"></div>
+    <table style="width:100%;border-collapse:collapse">${rows}</table>
+    <div class="row" style="margin-top:10px"><button class="btn" id="scAdd">➕ הוסף את המסומנים לניטור</button><button class="btn ghost" id="scAgain">🔄 סרוק שוב</button></div>`);
+  document.querySelectorAll("tr[data-i] .scPort, tr[data-i] .scPing, tr[data-i] .scName").forEach(x => x.addEventListener("change", () => {
+    const on = x.closest("tr").querySelector(".scOn"); if (on && !on.disabled) on.checked = true; }));
+  document.getElementById("scAgain").onclick = () => scanDialog();
+  document.getElementById("scAdd").onclick = async () => {
+    const client = document.getElementById("scClient").value.trim();
+    let n = 0;
+    for (const tr of document.querySelectorAll("tr[data-i]")) {
+      const on = tr.querySelector(".scOn"); if (!on || !on.checked) continue;
+      const h = list[+tr.dataset.i];
+      const ports = [...tr.querySelectorAll(".scPort")].filter(x => x.checked).map(x => +x.value);
+      const ping = tr.querySelector(".scPing").checked || !ports.length;
+      const t = Date.now();
+      try {
+        await addDoc(monCol("monDevices"), { name: tr.querySelector(".scName").value.trim() || h.name || h.ip, kind: tr.querySelector(".scKind").value, host: h.ip,
+          port: ports[0] || 0, ports, ping, mac: h.mac || "", client, site: "pc:" + monPc, on: true, st: "unknown", since: t, at: 0, ms: 0, ticket: "", by: H.me().uid, created: t });
+        n++;
+      } catch (e) { H.toast("נכשל: " + (e.code || e.message)); break; }
+    }
+    if (n) { H.toast(`✅ ${n} מכשירים נוספו לניטור`); setTimeout(() => D.mon.now(), 1500); monDialog(); }
+    else H.toast("לא סומן אף מכשיר");
+  };
 }
