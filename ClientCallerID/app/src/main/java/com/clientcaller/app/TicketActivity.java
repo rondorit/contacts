@@ -494,7 +494,7 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
         LinearLayout outer = new LinearLayout(this);
         outer.setOrientation(LinearLayout.VERTICAL);
         outer.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        outer.setPadding(dp(12), dp(14), dp(12), dp(12));
+        outer.setPadding(dp(10), dp(14), dp(10), dp(14));
         android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP, new int[]{Theme.CANVAS, Theme.CANVAS, Theme.CANVAS, 0x00000000});
         outer.setBackground(bg);
@@ -531,21 +531,23 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
         outer.addView(nb, nlp);
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setBaselineAligned(false);   // a two-line label must not push its button down and out of the screen
+        bar.setGravity(android.view.Gravity.CENTER_VERTICAL);
         outer.addView(bar);
         bar.addView(floatBtn("\u2705 " + T.t("\u05E1\u05D2\u05D5\u05E8 \u05E7\u05E8\u05D9\u05D0\u05D4"), Theme.MINT, Theme.ON_MINT, v -> closeTicket()),
-                new LinearLayout.LayoutParams(0, dp(54), 1.3f));
+                new LinearLayout.LayoutParams(0, dp(52), 1.3f));
         View gap = new View(this);
-        bar.addView(gap, new LinearLayout.LayoutParams(dp(10), 1));
+        bar.addView(gap, new LinearLayout.LayoutParams(dp(8), 1));
         bar.addView(floatBtn("\uD83D\uDCBE " + T.t("\u05E9\u05DE\u05D5\u05E8"), Theme.SURFACE_RAISED, Theme.TEXT_PRIMARY, v -> save()),
-                new LinearLayout.LayoutParams(0, dp(50), 1f));
+                new LinearLayout.LayoutParams(0, dp(52), 1f));
         View gap2 = new View(this);
-        bar.addView(gap2, new LinearLayout.LayoutParams(dp(10), 1));
+        bar.addView(gap2, new LinearLayout.LayoutParams(dp(8), 1));
         View del = floatBtn("\uD83D\uDDD1\uFE0F", Theme.SURFACE_RAISED, Theme.TEXT_PRIMARY, v -> deleteTicket());
         del.setContentDescription(T.t("\u05DE\u05D7\u05E7 \u05E7\u05E8\u05D9\u05D0\u05D4"));
-        bar.addView(del, new LinearLayout.LayoutParams(dp(56), dp(50)));
+        bar.addView(del, new LinearLayout.LayoutParams(dp(52), dp(52)));
         // \uD83D\uDCAC WhatsApp, always at hand: tap \u2013 to the client; long press \u2013 to whom, with a photo, logged in the ticket
         View gap4 = new View(this);
-        bar.addView(gap4, new LinearLayout.LayoutParams(dp(10), 1));
+        bar.addView(gap4, new LinearLayout.LayoutParams(dp(8), 1));
         View spk = floatBtn("\uD83D\uDD0A", 0xFF1F6FEB, 0xFFFFFFFF, v -> speakMenu());   // read aloud: tap \u2013 what to read; long \u2013 the last note
         spk.setOnLongClickListener(v -> {
             java.util.List<TicketDb.Note> ns = t.id > 0 ? db.notes(t.id) : new java.util.ArrayList<>();
@@ -553,13 +555,13 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
             return true;
         });
         spk.setContentDescription(T.t("\u05D4\u05E7\u05E8\u05D0 \u05D1\u05E7\u05D5\u05DC \u2013 \u05DC\u05D7\u05D9\u05E6\u05D4 \u05D0\u05E8\u05D5\u05DB\u05D4: \u05D4\u05D4\u05E2\u05E8\u05D4 \u05D4\u05D0\u05D7\u05E8\u05D5\u05E0\u05D4"));
-        bar.addView(spk, new LinearLayout.LayoutParams(dp(56), dp(50)));
+        bar.addView(spk, new LinearLayout.LayoutParams(dp(52), dp(52)));
         View gap3 = new View(this);
-        bar.addView(gap3, new LinearLayout.LayoutParams(dp(10), 1));
+        bar.addView(gap3, new LinearLayout.LayoutParams(dp(8), 1));
         View wa = floatBtn("\uD83D\uDCAC", 0xFF25D366, 0xFFFFFFFF, v -> waQuick());
         wa.setOnLongClickListener(v -> { waMenu(); return true; });
         wa.setContentDescription(T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u2013 \u05DC\u05D7\u05D9\u05E6\u05D4 \u05D0\u05E8\u05D5\u05DB\u05D4: \u05DC\u05DE\u05D9 \u05DC\u05E9\u05DC\u05D5\u05D7, \u05E2\u05DD \u05EA\u05DE\u05D5\u05E0\u05D4"));
-        bar.addView(wa, new LinearLayout.LayoutParams(dp(56), dp(50)));
+        bar.addView(wa, new LinearLayout.LayoutParams(dp(52), dp(52)));
         return outer;
     }
 
@@ -1035,6 +1037,11 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
         b.setTextSize(17);
         b.setTypeface(Typeface.DEFAULT_BOLD);
         b.setGravity(android.view.Gravity.CENTER);
+        b.setMaxLines(1);
+        b.setPadding(dp(4), 0, dp(4), 0);
+        b.setIncludeFontPadding(false);
+        // shrink the label to fit on one line (large system font / narrow phone) instead of wrapping and being cut
+        b.setAutoSizeTextTypeUniformWithConfiguration(10, 17, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
         android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
         g.setColor(bgc);
         g.setCornerRadius(dp(Theme.R_BUTTON));
