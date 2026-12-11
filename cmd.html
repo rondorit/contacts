@@ -49,7 +49,8 @@
   .cnt { background: var(--surface2); border: 1px solid var(--line); border-radius: 10px; padding: 1px 8px; font-weight: 700; font-size: 12px; }
   /* board */
   .board { display: flex; gap: 10px; overflow-x: auto; height: 100%; padding: 8px; }
-  .col { flex: 0 0 250px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; display: flex; flex-direction: column; min-height: 0; }
+  .col { flex: 1 1 200px; min-width: 170px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; display: flex; flex-direction: column; min-height: 0; }
+  .tech.drop { outline: 2px solid var(--mint); border-radius: 10px; }
   .col.drop { border-color: var(--mint); box-shadow: 0 0 0 1px var(--mint) inset; }
   .col > h3 { margin: 0; padding: 8px 10px; font-size: 13px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--line); }
   .col > .list { overflow-y: auto; padding: 6px; flex: 1; min-height: 40px; }
@@ -181,7 +182,7 @@ function layout() {
     <div class="side">
       <div class="panel" style="flex:1"><h2>👷 הצוות</h2><div class="body" id="techs"></div></div>
     </div>
-    <div class="panel"><h2>🎫 קריאות לפי טכנאי <span class="muted" style="font-weight:normal">· גוררים כרטיס לטכנאי אחר כדי לשייך</span></h2><div class="board" id="board"></div></div>
+    <div class="panel"><h2>🎫 קריאות לפי טכנאי <span class="muted" style="font-weight:normal">· גוררים כרטיס לעמודה של טכנאי, או לשם שלו ברשימת הצוות, כדי לשייך</span></h2><div class="board" id="board"></div></div>
     <div class="side">
       <div class="panel" style="flex:1.1"><h2>⚠️ דורש תשומת לב</h2><div class="body" id="att"></div></div>
       <div class="panel" style="flex:1"><h2>🗺️ מפת צוות</h2><div id="map"></div></div>
@@ -266,6 +267,12 @@ function drawTechs() {
   el.innerHTML = `<div class="tech ${techSel === "-" ? "on" : ""}" data-u="-"><div class="av">?</div><div class="nm"><b>לא משויכות</b><span>ממתינות לשיוך</span></div><span class="cnt" style="${un ? "color:var(--orange)" : ""}">${un}</span></div>` + rows.join("")
     + `<div class="muted" style="padding:8px;font-size:12px">🟢 משתף מיקום · 🟠 במשמרת · לחיצה מסננת את הלוח</div>`;
   el.querySelectorAll("[data-u]").forEach(e => e.onclick = () => { techSel = techSel === e.dataset.u ? "" : e.dataset.u; drawTechs(); drawBoard(); });
+  // a ticket card can also be dropped on a name in the team list (handy when the board is wider than the screen)
+  el.querySelectorAll("[data-u]").forEach(e => {
+    e.ondragover = ev => { ev.preventDefault(); e.classList.add("drop"); };
+    e.ondragleave = () => e.classList.remove("drop");
+    e.ondrop = ev => { ev.preventDefault(); e.classList.remove("drop"); assign(ev.dataTransfer.getData("text/plain"), e.dataset.u === "-" ? "" : e.dataset.u); };
+  });
 }
 
 function card(t) {
