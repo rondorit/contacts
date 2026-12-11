@@ -540,9 +540,36 @@ final class RouteDay {
     // ------------------------------------------------------------------ the timeline
 
     /** Arrival / leaving time of every stop in the current order (fields "arr", "dep", "drive", "late" in minutes). */
+    static final long LEAVE_EARLY_MIN = 10;   // arrive this much before a meeting with a set time
+
+    /**
+     * The departure, when it was not set by hand: back from the first stop with a set time (its time \u2212 the drive \u2212
+     * 10 minutes), not before now on today; with no set time \u2013 now (today) or 08:00. Then the timeline.
+     */
     static void timeline(JSONObject r) {
+        long day0 = dayStart(r.optLong("day")), now = System.currentTimeMillis();
+        boolean today = day0 == dayStart(now);
+        if (!r.optBoolean("tfixed")) {
+            long base = today ? now : day0 + 8 * 3600_000L;
+            pass(r, base);
+            JSONArray st = stops(r);
+            long t = base;
+            for (int i = 0; i < st.length(); i++) {
+                JSONObject x = st.optJSONObject(i);
+                if (x == null || x.optBoolean("done")) continue;
+                if (x.optLong("fix") > 0) t = x.optLong("fix") - x.optLong("drive") * 60_000L - LEAVE_EARLY_MIN * 60_000L;
+                break;
+            }
+            if (today) t = Math.max(now, t);
+            else if (t < day0) t = day0;
+            try { r.put("startAt", t).put("sauto", true); } catch (Exception ignored) { }
+        }
+        pass(r, r.optLong("startAt"));
+    }
+
+    /** One run over the stops from the departure t: each stop leaves from the stop before it. */
+    private static void pass(JSONObject r, long t) {
         JSONArray st = stops(r);
-        long t = r.optLong("startAt");
         if (t == 0) t = Math.max(System.currentTimeMillis(), dayStart(r.optLong("day")) + 8 * 3600_000L);
         JSONArray mx = null;
         try { mx = new JSONArray(r.optString("mx", "")); } catch (Exception ignored) { }

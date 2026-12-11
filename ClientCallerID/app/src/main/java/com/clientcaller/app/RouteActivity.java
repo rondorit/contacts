@@ -93,6 +93,14 @@ public class RouteActivity extends Activity {
         final long d = day;
         new Thread(() -> {
             final JSONObject copy = RouteDay.load(this, d);
+            // today: the day starts from where I am now (unless a place was chosen by hand)
+            if (d == RouteDay.dayStart(System.currentTimeMillis()) && (!copy.optBoolean("sfixed") || copy.optBoolean("sdef"))) {
+                Location me = LeaveAlert.where(this);
+                if (me != null) try {
+                    copy.put("slat", me.getLatitude()).put("slng", me.getLongitude()).put("sfixed", false).remove("sdef");
+                    copy.put("sname", "\uD83D\uDCCD \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05E9\u05DC\u05D9 \u05E2\u05DB\u05E9\u05D9\u05D5 (" + RouteDay.hm(System.currentTimeMillis()) + ")");
+                } catch (Exception ignored) { }
+            }
             final int n = RouteDay.importMeetings(this, copy);
             RouteDay.save(this, copy);
             runOnUiThread(() -> {
@@ -141,6 +149,7 @@ public class RouteActivity extends Activity {
         if (sname.isEmpty()) sname = r.optDouble("slat", 0) != 0 ? T.t("\u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D1\u05D6\u05DE\u05DF \u05D4\u05EA\u05DB\u05E0\u05D5\u05DF") : T.t("\u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D4\u05E0\u05D5\u05DB\u05D7\u05D9 (\u05D1\u05EA\u05DB\u05E0\u05D5\u05DF)");
         else if (r.optBoolean("sdef")) sname = sname + " (" + T.t("\u05D1\u05E8\u05D9\u05E8\u05EA \u05DE\u05D7\u05D3\u05DC") + ")";
         startRow.addView(Ui.text(this, "\uD83D\uDEA9 " + T.t("\u05D9\u05E6\u05D9\u05D0\u05D4: ") + (r.optLong("startAt") > 0 ? RouteDay.hm(r.optLong("startAt")) : today() ? T.t("\u05E2\u05DB\u05E9\u05D9\u05D5") : "08:00") + "  \u00B7  " + sname + "   \u270F\uFE0F", 14, Theme.CALL_FG, true));
+        if (!r.optBoolean("tfixed")) startRow.addView(Ui.text(this, T.t("\u05E9\u05E2\u05EA \u05D4\u05D9\u05E6\u05D9\u05D0\u05D4 \u05DE\u05D7\u05D5\u05E9\u05D1\u05EA: \u05D4\u05E4\u05D2\u05D9\u05E9\u05D4 \u05D4\u05E8\u05D0\u05E9\u05D5\u05E0\u05D4 \u05E4\u05D7\u05D5\u05EA \u05D4\u05E0\u05E1\u05D9\u05E2\u05D4 \u05D5-10 \u05D3\u05E7' \u05DE\u05E8\u05D5\u05D5\u05D7. \u05DB\u05DC \u05EA\u05D7\u05E0\u05D4 \u05D9\u05D5\u05E6\u05D0\u05EA \u05DE\u05D4\u05EA\u05D7\u05E0\u05D4 \u05E9\u05DC\u05E4\u05E0\u05D9\u05D4. \u05DC\u05E7\u05D1\u05D9\u05E2\u05D4 \u05D9\u05D3\u05E0\u05D9\u05EA \u2013 \u270F\uFE0F"), 11, Theme.TEXT_TERTIARY, false));
         startRow.setOnClickListener(v -> editStart());
         page.addView(startRow);
 
