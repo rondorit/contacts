@@ -16,6 +16,10 @@ The user asked that the user guide be updated with **every** change to the app.
 Every push to `main` builds the APK and replaces release `latest`; other branches publish to `preview`.
 Bump `versionCode` / `versionName` in `ClientCallerID/app/build.gradle` for each release.
 
+## Web app (GitHub Pages)
+The site https://rondorit.github.io/contacts is served from the `gh-pages` branch (a copy of `web/`), not built automatically:
+after changing anything in `web/`, copy the changed files to `gh-pages` and push it (the Windows app loads `desk.js` from there too).
+
 ## Privacy
 Client data files (Excel/Access with names and ID numbers) must never be committed — the repo is public.
 
