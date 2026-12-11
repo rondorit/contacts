@@ -511,7 +511,10 @@ public class QuickTicketActivity extends Activity {
         TicketDb.get(this).addNote(id, "\uD83D\uDCDE " + T.t("\u05E0\u05E4\u05EA\u05D7\u05D4 \u05DE\u05E9\u05D9\u05D7\u05D4 \u2013 ") + T.t(tp[0]) + (missing.isEmpty() ? "" : "\n" + T.t("\u05D7\u05E1\u05E8: ") + String.join(", ", missing)));
         final boolean tech = "1".equals(tp[2]);
         if (tech) followupToday(this, t, id);
-        if (!missing.isEmpty() && askBot.isChecked() && ClientStore.mobile(phone)) askClient(getApplicationContext(), id, missing);
+        if (!missing.isEmpty() && askBot.isChecked()) {
+            if (ClientStore.mobile(phone)) askClient(getApplicationContext(), id, missing);
+            else Toast.makeText(this, T.t("\u26A0\uFE0F \u05D0\u05D9\u05DF \u05DC\u05DC\u05E7\u05D5\u05D7 \u05DE\u05E1\u05E4\u05E8 \u05E0\u05D9\u05D9\u05D3 \u2013 \u05D4\u05D1\u05E7\u05E9\u05D4 \u05DC\u05D4\u05E9\u05DC\u05DE\u05EA \u05E4\u05E8\u05D8\u05D9\u05DD \u05DC\u05D0 \u05E0\u05E9\u05DC\u05D7\u05D4"), Toast.LENGTH_LONG).show();
+        }
         boolean provTpl = prov >= 0 && !Templates.ofProvider(this, pnames.get(prov)).isEmpty();
         if ((!tech || provTpl) && Sync.on()) {   // office: the template for the provider, prepared for approval
             status.setText("\u23F3 " + T.t("\u05DE\u05DB\u05D9\u05DF \u05D0\u05EA \u05D4\u05EA\u05D1\u05E0\u05D9\u05EA \u05D4\u05DE\u05EA\u05D0\u05D9\u05DE\u05D4\u2026"));
@@ -590,21 +593,76 @@ public class QuickTicketActivity extends Activity {
     /** The bot (business WhatsApp number) asks the client for what is missing; the answers come back to the ticket's notes. */
     static void askClient(final Context c, final long id, final List<String> missing) { askClient(c, id, missing, null); }
 
+    /**
+     * Asks the client in WhatsApp for the missing details. Through the bot when the ticket is in the cloud; the server's answer
+     * (sent / why not) is checked, written on the ticket, and when the bot cannot send (no bot, the client has not written in
+     * 24 hours and the message template is not approved, a technician's own ticket...) - a notification opens the client's
+     * chat in my own WhatsApp with the text ready (sent by itself when automatic sending is on). Nothing fails silently.
+     */
     static void askClient(final Context c, final long id, final List<String> missing, final String intro) {
         new Thread(() -> {
+            StringBuilder b = intro != null ? new StringBuilder(intro) : new StringBuilder(T.t("\u05E9\u05DC\u05D5\u05DD! \u05E4\u05EA\u05D7\u05E0\u05D5 \u05E2\u05D1\u05D5\u05E8\u05DA \u05E7\u05E8\u05D9\u05D0\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA #") + id + ".\n" + T.t("\u05DB\u05D3\u05D9 \u05E9\u05E0\u05D5\u05DB\u05DC \u05DC\u05D8\u05E4\u05DC, \u05E0\u05E9\u05DE\u05D7 \u05E9\u05EA\u05E9\u05DC\u05D7\u05D5 \u05DB\u05D0\u05DF:"));
+            for (String m : missing) b.append("\n\u2022 ").append(m);
+            final String text = b.toString();
+            String why;
             try {
                 String doc = "";
-                for (int i = 0; i < 20 && doc.isEmpty(); i++) { Thread.sleep(1500); doc = Sync.cloudDoc("t", id); }
-                if (doc.isEmpty() || Cloud.user() == null) return;
-                StringBuilder b = intro != null ? new StringBuilder(intro) : new StringBuilder(T.t("\u05E9\u05DC\u05D5\u05DD! \u05E4\u05EA\u05D7\u05E0\u05D5 \u05E2\u05D1\u05D5\u05E8\u05DA \u05E7\u05E8\u05D9\u05D0\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA #") + id + ".\n" + T.t("\u05DB\u05D3\u05D9 \u05E9\u05E0\u05D5\u05DB\u05DC \u05DC\u05D8\u05E4\u05DC, \u05E0\u05E9\u05DE\u05D7 \u05E9\u05EA\u05E9\u05DC\u05D7\u05D5 \u05DB\u05D0\u05DF:"));
-                for (String m : missing) b.append("\n\u2022 ").append(m);
-                Map<String, Object> m = new HashMap<>();
-                m.put("text", b.toString());
-                m.put("by", Cloud.user().getUid());
-                m.put("byName", Sync.myName());
-                m.put("time", System.currentTimeMillis());
-                com.google.android.gms.tasks.Tasks.await(Cloud.col("tickets").document(doc).collection("waOut").add(m), 1, java.util.concurrent.TimeUnit.MINUTES);
-            } catch (Exception ignored) { }
+                if (Sync.on() && Cloud.user() != null) {
+                    TicketDb.Ticket t = TicketDb.get(c).load(id);
+                    if (t != null) try { Sync.ticketChanged(t); } catch (Throwable ignored) { }   // make sure it is in the cloud
+                    for (int i = 0; i < 40 && doc.isEmpty(); i++) { doc = Sync.cloudDoc("t", id); if (doc.isEmpty()) Thread.sleep(1500); }
+                }
+                if (doc.isEmpty()) why = Sync.on() && Cloud.user() != null ? T.t("\u05D4\u05E7\u05E8\u05D9\u05D0\u05D4 \u05DC\u05D0 \u05D1\u05E2\u05E0\u05DF \u05E9\u05DC \u05D4\u05E6\u05D5\u05D5\u05EA (\u05E7\u05E8\u05D9\u05D0\u05D4 \u05E9\u05DC \u05D8\u05DB\u05E0\u05D0\u05D9 \u05E9\u05DC\u05D0 \u05D4\u05D2\u05D9\u05E2\u05D4 \u05DE\u05D4\u05E2\u05E0\u05DF)") : T.t("\u05D4\u05E2\u05E0\u05DF \u05DC\u05D0 \u05DE\u05D7\u05D5\u05D1\u05E8 \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF \u05D4\u05D6\u05D4");
+                else {
+                    Map<String, Object> m = new HashMap<>();
+                    m.put("text", text);
+                    m.put("by", Cloud.user().getUid());
+                    m.put("byName", Sync.myName());
+                    m.put("time", System.currentTimeMillis());
+                    com.google.firebase.firestore.DocumentReference r = com.google.android.gms.tasks.Tasks.await(
+                            Cloud.col("tickets").document(doc).collection("waOut").add(m), 1, java.util.concurrent.TimeUnit.MINUTES);
+                    // the server writes back what happened
+                    String st = "";
+                    for (int i = 0; i < 30 && st.isEmpty(); i++) {
+                        Thread.sleep(2000);
+                        com.google.firebase.firestore.DocumentSnapshot d = com.google.android.gms.tasks.Tasks.await(r.get(com.google.firebase.firestore.Source.SERVER), 20, java.util.concurrent.TimeUnit.SECONDS);
+                        st = d.getString("status") == null ? "" : d.getString("status");
+                    }
+                    if ("sent".equals(st)) {
+                        TicketDb.get(c).addNote(id, "\uD83D\uDCE4 \u05E0\u05E9\u05DC\u05D7\u05D4 \u05DC\u05DC\u05E7\u05D5\u05D7 \u05D1\u05E7\u05E9\u05D4 \u05DC\u05D4\u05E9\u05DC\u05DE\u05EA \u05E4\u05E8\u05D8\u05D9\u05DD \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 (\u05D1\u05D5\u05D8): " + String.join(", ", missing));
+                        return;
+                    }
+                    why = "nobot".equals(st) ? T.t("\u05D0\u05D9\u05DF \u05D1\u05D5\u05D8 \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05E4\u05E2\u05D9\u05DC \u05DC\u05D0\u05E8\u05D2\u05D5\u05DF")
+                            : "nophone".equals(st) ? T.t("\u05D4\u05DE\u05E1\u05E4\u05E8 \u05E9\u05DC \u05D4\u05DC\u05E7\u05D5\u05D7 \u05D1\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D0\u05D9\u05E0\u05D5 \u05E0\u05D9\u05D9\u05D3")
+                            : "window".equals(st) ? T.t("\u05D4\u05DC\u05E7\u05D5\u05D7 \u05DC\u05D0 \u05DB\u05EA\u05D1 \u05DC\u05D1\u05D5\u05D8 \u05D1-24 \u05D4\u05E9\u05E2\u05D5\u05EA \u05D4\u05D0\u05D7\u05E8\u05D5\u05E0\u05D5\u05EA, \u05D5\u05EA\u05D1\u05E0\u05D9\u05EA \u05D4\u05D4\u05D5\u05D3\u05E2\u05D4 onit_update \u05DC\u05D0 \u05DE\u05D0\u05D5\u05E9\u05E8\u05EA \u05D1-Meta (\u05DE\u05E1\u05DA \u05D4\u05D1\u05D5\u05D8 \u2190 \u05EA\u05D1\u05E0\u05D9\u05D5\u05EA)")
+                            : st.isEmpty() ? T.t("\u05D4\u05E9\u05E8\u05EA \u05DC\u05D0 \u05E2\u05E0\u05D4 \u05D1\u05D6\u05DE\u05DF") : st;
+                }
+            } catch (Exception e) {
+                why = T.t("\u05E9\u05D2\u05D9\u05D0\u05D4") + ": " + e.getMessage();
+            }
+            TicketDb.Ticket t = TicketDb.get(c).load(id);
+            String phone = t == null ? "" : t.clientPhone;
+            TicketDb.get(c).addNote(id, "\u26A0\uFE0F \u05D4\u05D1\u05E7\u05E9\u05D4 \u05DC\u05D4\u05E9\u05DC\u05DE\u05EA \u05E4\u05E8\u05D8\u05D9\u05DD \u05DC\u05D0 \u05E0\u05E9\u05DC\u05D7\u05D4 \u05D3\u05E8\u05DA \u05D4\u05D1\u05D5\u05D8: " + why + (phone.isEmpty() ? "" : "\n" + T.t("\u05E0\u05E9\u05DC\u05D7\u05D4 \u05D4\u05EA\u05E8\u05D0\u05D4 \u05DC\u05E9\u05DC\u05D9\u05D7\u05D4 \u05DE\u05D4\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05E9\u05DC\u05DA.")));
+            if (!phone.isEmpty()) ownWhatsApp(c, id, phone, text, why);
         }).start();
+    }
+
+    /** The fallback: a notification that opens the client's chat in my WhatsApp with the request ready. */
+    private static void ownWhatsApp(Context c, long id, String phone, String text, String why) {
+        try {
+            android.app.NotificationManager nm = c.getSystemService(android.app.NotificationManager.class);
+            nm.createNotificationChannel(new android.app.NotificationChannel("askclient", T.t("\u05D1\u05E7\u05E9\u05D5\u05EA \u05E4\u05E8\u05D8\u05D9\u05DD \u05DE\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA"), android.app.NotificationManager.IMPORTANCE_HIGH));
+            Intent wa = WaApp.view(android.net.Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(phone) + "?text=" + android.net.Uri.encode(text)))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (WaSendService.enabled(c)) WaSendService.arm(text, false);
+            int nid = 930000 + (int) (id % 60000);
+            android.app.PendingIntent pi = android.app.PendingIntent.getActivity(c, nid, wa, android.app.PendingIntent.FLAG_IMMUTABLE | android.app.PendingIntent.FLAG_UPDATE_CURRENT);
+            nm.notify(nid, new android.app.Notification.Builder(c, "askclient").setSmallIcon(android.R.drawable.ic_menu_send)
+                    .setContentTitle(T.t("\uD83D\uDCE4 \u05DC\u05E9\u05DC\u05D5\u05D7 \u05DC\u05DC\u05E7\u05D5\u05D7 \u05D1\u05E7\u05E9\u05D4 \u05DC\u05E4\u05E8\u05D8\u05D9\u05DD \u05DE\u05D4\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05E9\u05DC\u05DA?") + " #" + id)
+                    .setContentText(why)
+                    .setStyle(new android.app.Notification.BigTextStyle().bigText(why + "\n\n" + text))
+                    .setContentIntent(pi).setAutoCancel(true)
+                    .addAction(0, T.t("\uD83D\uDCE4 \u05E9\u05DC\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), pi).build());
+        } catch (Exception ignored) { }
     }
 }
