@@ -2,7 +2,7 @@
 // a toolbar and a status bar, menu / shortcut commands, desktop notifications on new tickets,
 // and the client agent: the Excel / Access file on this PC uploaded to the team cloud (orgs/{org}/clients),
 // in the same format and with the same ids as the Android app.
-import { doc, getDoc, getDocs, collection, updateDoc, writeBatch, serverTimestamp }
+import { doc, getDoc, getDocs, collection, updateDoc, writeBatch, serverTimestamp, onSnapshot, query, where, setDoc, addDoc, deleteDoc }
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const D = window.onitDesktop;
@@ -20,6 +20,7 @@ export function init(hooks) {
   D.agent.onRows(rows => upload(rows).catch(e => state("error", "ההעלאה נכשלה: " + (e.code || e.message))));
   D.agent.get().then(a => { if (a.state) agentState = a.state; status(); if (a.on) D.agent.now(); }).catch(() => {});
   watchNew();
+  monInit();
   setTimeout(status, 2500);
   window.addEventListener("online", status);
   window.addEventListener("offline", status);
@@ -56,6 +57,7 @@ function toolbar() {
     <button data-c="cmd">🖥️ מסך פיקוד<span class="k">Ctrl+Shift+D</span></button>
     <span class="sp"></span>
     <button data-c="plat" id="dkPlat" style="display:none">👑 ניהול הפלטפורמה<span class="k">Ctrl+Shift+P</span></button>
+    <button data-c="mon">🛰️ ניטור</button>
     <button data-c="agent">🗂️ סוכן לקוחות</button>
     <button data-c="reload" title="F5">🔄</button>`;
   const tabs = document.getElementById("tabs");
@@ -85,8 +87,10 @@ function status() {
   el.innerHTML = `<span>${navigator.onLine ? "🟢 מחובר" : "🔴 אין אינטרנט"}${me ? ": <b>" + H.esc(me.displayName || me.email) + "</b>" : ""}</span>
     <span>🏢 <b>${H.esc(H.orgName() || "")}</b></span>
     <span class="ag" id="dsAgent" title="הגדרות הסוכן">🗂️ סוכן לקוחות: ${dot} <b>${H.esc(agentState.text || "כבוי")}</b>${agentState.at ? " · " + new Date(agentState.at).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" }) : ""}</span>
+    ${monSummary()}
     <span style="margin-inline-start:auto">On IT ל-Windows ${H.esc(ver)}</span>`;
   const a = document.getElementById("dsAgent"); if (a) a.onclick = agentDialog;
+  const mn = document.getElementById("dsMon"); if (mn) mn.onclick = monDialog;
 }
 
 function state(s, text) { agentState = { ...agentState, status: s, text, at: Date.now() }; D.agent.state(agentState); status(); }
@@ -98,6 +102,7 @@ function onCommand(c) {
   else if (c.cmd === "newTask") { H.goTab("tasks"); H.newTask(); }
   else if (c.cmd === "tab") H.goTab(c.arg);
   else if (c.cmd === "agent") agentDialog();
+  else if (c.cmd === "mon") monDialog();
   else if (c.cmd === "ticket") openWhenReady(c.arg, 0);
 }
 function openWhenReady(id, n) {
@@ -295,4 +300,129 @@ async function agentDialog() {
   };
   if (file) { prev = await D.agent.preview(file, table); if (table) tables = [table]; }
   render();
+}
+
+// ---------------------------------------------------------------- 🛰️ monitoring: the devices of this PC's network, checked every minute
+// orgs/{org}/monDevices: site "pc:<computer name>" → checked here (ping / TCP); "cloud" → checked by the server (public addresses).
+// Down after 3 failed checks in a row (≈3 minutes) → the server opens a ticket; back up → a note + a push.
+const KINDS = [["router", "📶 נתב"], ["switch", "🔀 מתג"], ["ap", "📡 נקודת גישה"], ["ups", "🔋 UPS"], ["camera", "📷 מצלמה"], ["nvr", "📼 מקליט"],
+  ["server", "🗄️ שרת"], ["pc", "🖥️ מחשב"], ["printer", "🖨️ מדפסת"], ["other", "🔌 אחר"]];
+const kindLabel = k => (KINDS.find(x => x[0] === k) || KINDS[KINDS.length - 1])[1];
+let monPc = "", monDevs = [], monAgents = [], monFails = {}, monStarted = 0;
+const monCol = n => collection(H.db, "orgs", H.org(), n);
+const mineDev = d => d.on !== false && d.site === "pc:" + monPc;
+
+function monInit() {
+  if (!D.mon || !H.org()) return;
+  monStarted = Date.now();
+  D.mon.host().then(h => {
+    monPc = String(h || "PC");
+    onSnapshot(monCol("monDevices"), s => {
+      monDevs = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.st === "down" ? 0 : 1) - (b.st === "down" ? 0 : 1) || String(a.name).localeCompare(String(b.name), "he"));
+      monDevs.forEach(d => { if (!(d.id in monFails)) monFails[d.id] = d.st === "down" ? 3 : 0; });
+      D.mon.set(monDevs.filter(mineDev).map(d => ({ id: d.id, host: d.host, port: d.port || 0 })));
+      status(); monRefreshDialog();
+    }, () => { });
+    onSnapshot(monCol("monAgents"), s => { monAgents = s.docs.map(d => ({ id: d.id, ...d.data() })); monRefreshDialog(); }, () => { });
+    // "check now" from the phone / the web / here: answer at once
+    onSnapshot(query(monCol("monReq"), where("at", ">", monStarted)), s => s.docChanges().forEach(ch => {
+      if (ch.type !== "added") return;
+      const r = ch.doc.data(), ids = r.dev && r.dev !== "all" ? [r.dev] : null;
+      if (ids && !monDevs.some(d => d.id === ids[0] && mineDev(d))) return;
+      if (!monDevs.some(mineDev)) return;
+      D.mon.now(ids).then(() => updateDoc(ch.doc.ref, { agentAt: Date.now(), agentBy: monPc }).catch(() => { }));
+    }), () => { });
+    D.mon.onResults(monApply);
+    const beat = () => setDoc(doc(H.db, "orgs", H.org(), "monAgents", monPc), { name: monPc, at: Date.now(), n: monDevs.filter(mineDev).length, by: (H.me() || {}).uid || "" }, { merge: true }).catch(() => { });
+    setTimeout(beat, 5000); setInterval(beat, 120000);
+    setTimeout(() => D.mon.now(), 4000);   // a first round right away
+  }).catch(() => { });
+}
+
+async function monApply(r) {
+  for (const x of r.results || []) {
+    const d = monDevs.find(v => v.id === x.id); if (!d) continue;
+    monFails[x.id] = x.ok ? 0 : (monFails[x.id] || 0) + 1;
+    const st = x.ok ? "up" : monFails[x.id] >= (r.manual ? 2 : 3) ? "down" : (d.st || "unknown");
+    const changed = st !== d.st;
+    // the cloud is written only on a change (or a manual check / every 15 min) - not 60 writes an hour per device
+    if (!changed && !r.manual && d.at && r.at - d.at < 15 * 60000) continue;
+    const upd = { st, ms: x.ms || 0, at: r.at, checker: monPc };
+    if (changed) upd.since = r.at;
+    try { await updateDoc(doc(H.db, "orgs", H.org(), "monDevices", x.id), upd); Object.assign(d, upd); } catch (e) { }
+  }
+  status(); monRefreshDialog();
+}
+
+function monSummary() {
+  if (!monDevs.length) return "";
+  const down = monDevs.filter(d => d.on !== false && d.st === "down").length, up = monDevs.filter(d => d.on !== false && d.st === "up").length;
+  return `<span class="ag" id="dsMon" title="ניטור">🛰️ ניטור: 🟢 <b>${up}</b>${down ? ` · 🔴 <b style="color:var(--late,#f55)">${down}</b>` : ""}</span>`;
+}
+
+const ago = t => { if (!t) return ""; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "עכשיו" : m < 60 ? `לפני ${m} דק'` : m < 1440 ? `לפני ${Math.floor(m / 60)} ש'` : new Date(t).toLocaleDateString("he-IL"); };
+let monOpen = false;
+function monRefreshDialog() { if (monOpen && document.getElementById("monList")) monDialog(true); }
+
+function monDialog(refresh) {
+  if (!H) return;
+  if (!D.mon) { H.sheet("🛰️ ניטור", `<div class="field">צריך לעדכן את On IT ל-Windows לגרסה 1.4 ומעלה כדי שהמחשב יבדוק את הציוד.</div>`); return; }
+  monOpen = true;
+  const admin = H.isAdmin();
+  const sites = [["pc:" + monPc, "🖥️ המחשב הזה (" + monPc + ")"]].concat(monAgents.filter(a => a.id !== monPc).map(a => ["pc:" + a.id, "🖥️ " + a.id + (a.at && Date.now() - a.at < 15 * 60000 ? "" : " (לא מדווח)")]))
+    .concat([["cloud", "☁️ הענן – כתובת ציבורית"]]);
+  const row = d => {
+    const dot = d.on === false ? "⏸️" : d.st === "up" ? "🟢" : d.st === "down" ? "🔴" : "⚪";
+    const where = d.site === "cloud" ? "☁️ ענן" : "🖥️ " + String(d.site || "").replace(/^pc:/, "");
+    return `<tr data-id="${H.esc(d.id)}"><td style="font-size:18px">${dot}</td>
+      <td><b>${H.esc(d.name || d.host)}</b><div class="sub">${kindLabel(d.kind)}${d.client ? " · " + H.esc(d.client) : ""}</div></td>
+      <td style="direction:ltr;text-align:right">${H.esc(d.host)}${d.port ? ":" + d.port : ""}</td>
+      <td class="sub">${d.st === "down" ? "<b style='color:#f55'>לא מגיב " + ago(d.since).replace("לפני ", "") + "</b>" : d.st === "up" ? (d.ms ? d.ms + "ms · " : "") + "נבדק " + ago(d.at) : "עוד לא נבדק"}</td>
+      <td class="sub">${where}</td>
+      <td style="white-space:nowrap"><button class="btn small ghost" data-now="${H.esc(d.id)}">🔄</button>${d.ticket ? `<button class="btn small ghost" data-tk="${H.esc(d.ticket)}">🎫</button>` : ""}${admin ? `<button class="btn small ghost" data-ed="${H.esc(d.id)}">✏️</button>` : ""}</td></tr>`;
+  };
+  const html = `
+    <div class="field"><b>מה זה</b>המחשב הזה בודק כל דקה את הציוד ברשת (ping, או פורט מסוים) ומעדכן את הצוות. ציוד שלא מגיב 3 בדיקות ברצף ⇠ נפתחת קריאה דחופה אוטומטית
+      והמנהלים מקבלים התראה; כשהוא חוזר ⇠ הערה בקריאה והתראה "חזר לפעול". כתובות ציבוריות אפשר לבדוק גם מהענן.
+      <div class="sub" style="margin-top:6px">המחשב: <b>${H.esc(monPc)}</b> · בודק ${monDevs.filter(mineDev).length} מכשירים · On IT צריך לרוץ (גם ברקע, ליד השעון).</div></div>
+    <div class="row"><button class="btn" id="monAll">🔄 בדוק הכול עכשיו</button>${admin ? `<button class="btn ghost" id="monAdd">➕ הוסף ציוד</button>` : ""}</div>
+    <div id="monForm"></div>
+    <table id="monList" style="width:100%;border-collapse:collapse;margin-top:8px">${monDevs.map(row).join("") || `<tr><td class="sub">עוד אין ציוד בניטור${admin ? " – \"➕ הוסף ציוד\"" : ""}.</td></tr>`}</table>`;
+  if (refresh && document.getElementById("monList")) { const f = document.getElementById("monForm"); if (f && f.innerHTML) return; }   // keep a form being filled
+  H.sheet("🛰️ ניטור", html);
+  const $ = id => document.getElementById(id);
+  const ask = dev => addDoc(monCol("monReq"), { by: H.me().uid, at: Date.now(), dev: dev || "all" }).then(() => H.toast("🔄 בודק…")).catch(e => H.toast("נכשל: " + e.code));
+  $("monAll").onclick = () => ask("all");
+  document.querySelectorAll("[data-now]").forEach(b => b.onclick = () => ask(b.dataset.now));
+  document.querySelectorAll("[data-tk]").forEach(b => b.onclick = () => { H.goTab("tickets"); H.openTicket(b.dataset.tk); });
+  document.querySelectorAll("[data-ed]").forEach(b => b.onclick = () => form(monDevs.find(d => d.id === b.dataset.ed)));
+  if ($("monAdd")) $("monAdd").onclick = () => form(null);
+  function form(d) {
+    const v = d || { name: "", kind: "router", host: "", port: 0, client: "", site: "pc:" + monPc, on: true };
+    $("monForm").innerHTML = `<div class="field"><b>${d ? "✏️ עריכת ציוד" : "➕ ציוד חדש"}</b>
+      <label>שם</label><input id="mfName" value="${H.esc(v.name || "")}" placeholder="נתב ראשי – משרד">
+      <label>סוג</label><select id="mfKind">${KINDS.map(k => `<option value="${k[0]}" ${k[0] === v.kind ? "selected" : ""}>${k[1]}</option>`).join("")}</select>
+      <label>כתובת IP / שם מחשב</label><input id="mfHost" style="direction:ltr" value="${H.esc(v.host || "")}" placeholder="192.168.1.1">
+      <label>פורט (ריק = ping)</label><input id="mfPort" type="number" style="direction:ltr" value="${v.port || ""}" placeholder="למשל 80, 443, 554">
+      <label>לקוח / מקום</label><input id="mfClient" value="${H.esc(v.client || "")}" placeholder="משרדי הקיבוץ">
+      <label>נבדק מ</label><select id="mfSite">${sites.map(x => `<option value="${H.esc(x[0])}" ${x[0] === v.site ? "selected" : ""}>${H.esc(x[1])}</option>`).join("")}</select>
+      <label class="check"><input type="checkbox" id="mfOn" ${v.on !== false ? "checked" : ""}> פעיל בניטור</label>
+      <div class="row"><button class="btn" id="mfSave">💾 שמור</button>${d ? `<button class="btn ghost" id="mfDel">🗑️ מחק</button>` : ""}<button class="btn ghost" id="mfX">ביטול</button></div></div>`;
+    $("mfX").onclick = () => { $("monForm").innerHTML = ""; };
+    $("mfSave").onclick = async () => {
+      const host = $("mfHost").value.trim();
+      if (!/^[A-Za-z0-9.\-:\[\]]{1,253}$/.test(host)) { H.toast("כתובת לא תקינה"); return; }
+      const data = { name: $("mfName").value.trim() || host, kind: $("mfKind").value, host, port: Math.max(0, Math.min(65535, Number($("mfPort").value) || 0)),
+        client: $("mfClient").value.trim(), site: $("mfSite").value, on: $("mfOn").checked };
+      try {
+        if (d) await updateDoc(doc(H.db, "orgs", H.org(), "monDevices", d.id), data);
+        else await addDoc(monCol("monDevices"), { ...data, st: "unknown", since: Date.now(), at: 0, ms: 0, ticket: "", by: H.me().uid, created: Date.now() });
+        $("monForm").innerHTML = ""; H.toast("✅ נשמר"); setTimeout(() => D.mon.now(), 1500);
+      } catch (e) { H.toast("השמירה נכשלה: " + (e.code || e.message)); }
+    };
+    if ($("mfDel")) $("mfDel").onclick = async () => {
+      if (!confirm("למחוק את " + (d.name || d.host) + " מהניטור?")) return;
+      try { await deleteDoc(doc(H.db, "orgs", H.org(), "monDevices", d.id)); $("monForm").innerHTML = ""; } catch (e) { H.toast("נכשל: " + e.code); }
+    };
+  }
 }
