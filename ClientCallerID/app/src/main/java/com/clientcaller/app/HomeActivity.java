@@ -106,7 +106,7 @@ public class HomeActivity extends DayActivity {
         if (rows == null) return;
         rows.removeAllViews();
         long now = System.currentTimeMillis(), day = 86_400_000L;
-        workShortcut();   // \uD83D\uDEE0\uFE0F work mode: the middle button of the bottom bar, and on the app icon
+        workShortcut();   // \uD83D\uDEE0\uFE0F work mode: on the app icon (long press)
         // the four modes: field \u00B7 driving \u00B7 office \u00B7 system (long press \u2013 the car / office / listening settings)
         LinearLayout md = new LinearLayout(this);
         md.setBaselineAligned(false);
@@ -120,7 +120,7 @@ public class HomeActivity extends DayActivity {
             t.setOnClickListener(v -> Modes.open(this, m));
             t.setOnLongClickListener(v -> { Modes.settings(this, this::buttons); return true; });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
-            lp.setMarginEnd(dp(6));
+            if (md.getChildCount() > 0) lp.setMarginStart(dp(6));   // equal widths across the full row, under the clock
             md.addView(t, lp);
         }
         LinearLayout.LayoutParams mdl = new LinearLayout.LayoutParams(-1, -2);
@@ -144,8 +144,8 @@ public class HomeActivity extends DayActivity {
         } catch (Exception ignored) { }
         row(T.t("\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA"),
                 big("\uD83C\uDFAB " + T.t("\u05E4\u05EA\u05D5\u05D7\u05D5\u05EA"), open.size(), v -> startActivity(new Intent(this, TicketsActivity.class).putExtra(TicketsActivity.EXTRA_FILTER, TicketsActivity.OPEN))),
-                big("\u2795 " + T.t("\u05D7\u05D3\u05E9\u05D4"), -1, v -> startActivity(new Intent(this, QuickTicketActivity.class))),
-                mic(T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05D1\u05E7\u05D5\u05DC"), v -> startActivity(new Intent(this, QuickTicketActivity.class).putExtra("voice", true))),
+                mic(T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05D1\u05E7\u05D5\u05DC"), v -> startActivity(new Intent(this, QuickTicketActivity.class).putExtra("voice", true)),
+                    v -> startActivity(new Intent(this, QuickTicketActivity.class))),
                 big("\uD83C\uDD95 " + T.t("\u05E0\u05D5\u05E1\u05E4\u05D5"), added.size(), v -> listTickets(added)));
         // tasks
         List<Tasks.Task> todo = new ArrayList<>(), tAdded = new ArrayList<>();
@@ -157,8 +157,8 @@ public class HomeActivity extends DayActivity {
         } catch (Exception ignored) { }
         row(T.t("\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA"),
                 big("\u2705 " + T.t("\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA"), todo.size(), v -> startActivity(new Intent(this, TasksActivity.class))),
-                big("\u2795 " + T.t("\u05D7\u05D3\u05E9\u05D4"), -1, v -> startActivity(new Intent(this, TasksActivity.class).putExtra("new", true))),
-                mic(T.t("\u05DE\u05E9\u05D9\u05DE\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05D1\u05E7\u05D5\u05DC"), v -> startActivity(new Intent(this, TasksActivity.class).putExtra("new", true).putExtra("voice", true))),
+                mic(T.t("\u05DE\u05E9\u05D9\u05DE\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05D1\u05E7\u05D5\u05DC"), v -> startActivity(new Intent(this, TasksActivity.class).putExtra("new", true).putExtra("voice", true)),
+                    v -> startActivity(new Intent(this, TasksActivity.class).putExtra("new", true))),
                 big("\uD83C\uDD95 " + T.t("\u05E0\u05D5\u05E1\u05E4\u05D5"), tAdded.size(), v -> listTasks(tAdded)));
         // meetings: the next one today
         JSONObject next = null;
@@ -186,8 +186,8 @@ public class HomeActivity extends DayActivity {
         });
         if (android.os.Build.VERSION.SDK_INT < 26) nb.setTextSize(13);
         // the same grid as the rows above: [next] [\u2795] [\uD83C\uDFA4] [today] \u2013 the microphones line up
-        row(T.t("\u05E4\u05D2\u05D9\u05E9\u05D5\u05EA"), nb, big("\u2795 " + T.t("\u05D7\u05D3\u05E9\u05D4"), -1, v -> startActivity(new Intent(this, MeetingsActivity.class).putExtra("pre", "{}"))),
-                mic(T.t("\u05E4\u05D2\u05D9\u05E9\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05D1\u05E7\u05D5\u05DC"), v -> startActivity(new Intent(this, MeetingsActivity.class).putExtra("voice", true))),
+        row(T.t("\u05E4\u05D2\u05D9\u05E9\u05D5\u05EA"), nb, mic(T.t("\u05E4\u05D2\u05D9\u05E9\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05D1\u05E7\u05D5\u05DC"), v -> startActivity(new Intent(this, MeetingsActivity.class).putExtra("voice", true)),
+                    v -> startActivity(new Intent(this, MeetingsActivity.class).putExtra("pre", "{}"))),
                 big("\uD83D\uDDD3\uFE0F " + T.t("\u05D4\u05D9\u05D5\u05DD"), todayN, v -> startActivity(new Intent(this, MeetingsActivity.class))));
         // reminders: the same grid \u2013 [open] [\u2795] [\uD83C\uDFA4] [today]
         int remOpen = 0, remToday = 0;
@@ -205,8 +205,8 @@ public class HomeActivity extends DayActivity {
         } catch (Exception ignored) { }
         row(T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA"),
                 big("\uD83D\uDD14 " + T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA"), remOpen, v -> startActivity(new Intent(this, RemindersActivity.class))),
-                big("\u2795 " + T.t("\u05D7\u05D3\u05E9\u05D4"), -1, v -> startActivity(new Intent(this, RemindersActivity.class).putExtra("new_rem", true))),
-                mic(T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D7\u05D3\u05E9\u05D4 \u05D1\u05E7\u05D5\u05DC"), v -> startActivity(new Intent(this, RemindersActivity.class).putExtra("voice", true))),
+                mic(T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D7\u05D3\u05E9\u05D4 \u05D1\u05E7\u05D5\u05DC"), v -> startActivity(new Intent(this, RemindersActivity.class).putExtra("voice", true)),
+                    v -> startActivity(new Intent(this, RemindersActivity.class).putExtra("new_rem", true))),
                 big("\uD83D\uDDD3\uFE0F " + T.t("\u05D4\u05D9\u05D5\u05DD"), remToday, v -> startActivity(new Intent(this, RemindersActivity.class))));
         // \u23F3 the countdown tile was taken off (Ron's request) \u2013 the timer is one of the screens for the 4 tiles
         if (false) {
@@ -406,7 +406,7 @@ public class HomeActivity extends DayActivity {
         r.setOrientation(LinearLayout.HORIZONTAL);
         r.setBaselineAligned(false);   // a tile whose text wraps must not drop below the others
         for (int i = 0; i < bs.length; i++) {
-            boolean narrow = "mic".equals(bs[i].getTag());
+            boolean narrow = "mic".equals(bs[i].getTag());   // the mic is also "new" (long press \u2013 typed)
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(TILE), narrow ? 0.6f : bs.length == 2 && i == 0 ? 2f : 1f);
             if (i < bs.length - 1) lp.setMarginEnd(dp(8));
             r.addView(bs[i], lp);
@@ -414,13 +414,14 @@ public class HomeActivity extends DayActivity {
         rows.addView(r, new LinearLayout.LayoutParams(-1, -2));
     }
 
-    /** \uD83C\uDFA4 A narrow microphone button: a new ticket / task by voice. */
-    private TextView mic(String what, View.OnClickListener l) {
-        TextView b = big("\uD83C\uDFA4", -1, l);
+    /** \uD83C\uDFA4 The "new" button: tap \u2013 new by voice (dictation); long press \u2013 new by typing. */
+    private TextView mic(String what, View.OnClickListener voice, View.OnClickListener typed) {
+        TextView b = big("\uD83C\uDFA4", -1, voice);
+        b.setOnLongClickListener(v -> { typed.onClick(v); return true; });
         if (android.os.Build.VERSION.SDK_INT >= 26) b.setAutoSizeTextTypeWithDefaults(TextView.AUTO_SIZE_TEXT_TYPE_NONE);
         b.setTextSize(31);
         b.setTag("mic");
-        b.setContentDescription(what);
+        b.setContentDescription(what + " \u2013 " + T.t("\u05DC\u05D7\u05D9\u05E6\u05D4 \u05D0\u05E8\u05D5\u05DB\u05D4: \u05D4\u05E7\u05DC\u05D3\u05D4"));
         android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
         g.setColor(Theme.MINT);
         g.setCornerRadius(dp(16));
@@ -513,19 +514,10 @@ public class HomeActivity extends DayActivity {
             if (k.isEmpty()) choosePage("home_page", label); else openPage(k);
         });
         fav.setOnLongClickListener(v -> { choosePage("home_page", label); return true; });
-        // \uD83D\uDEE0\uFE0F work mode \u2013 the middle one, green and clear
-        TextView work = big("\uD83D\uDEE0\uFE0F " + T.t("\u05DE\u05E6\u05D1 \u05E2\u05D1\u05D5\u05D3\u05D4"), -1, v -> WorkModeActivity.start(this));
-        android.graphics.drawable.GradientDrawable wg = new android.graphics.drawable.GradientDrawable();
-        wg.setColor(Theme.MINT);
-        wg.setCornerRadius(dp(16));
-        work.setBackground(wg);
-        work.setTextColor(Theme.ON_MINT);
         LinearLayout.LayoutParams a = new LinearLayout.LayoutParams(0, dp(TILE), 1f);
         a.setMarginEnd(dp(8));
         bar.addView(mng, a);
-        LinearLayout.LayoutParams m = new LinearLayout.LayoutParams(0, dp(TILE), 1f);
-        m.setMarginEnd(dp(8));
-        bar.addView(work, m);
+        // \uD83D\uDEE0\uFE0F work mode was taken off the bar (Ron's request) \u2013 it stays on the app icon (long press) and in the "\u05E9\u05D8\u05D7" mode
         bar.addView(fav, new LinearLayout.LayoutParams(0, dp(TILE), 1f));
         page.addView(bar, new LinearLayout.LayoutParams(-1, -2));
     }
