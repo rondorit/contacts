@@ -126,6 +126,9 @@ public class QuickTicketActivity extends Activity {
     private EditText desc;
     private final Map<String, EditText> fields = new LinkedHashMap<>();
     private CheckBox askBot;
+    /** \uD83D\uDC77 the team member the new ticket is assigned to (empty = none). */
+    private String assignee = "";
+    private TextView assignTv;
     private final List<TextView> pchips = new ArrayList<>();
     private final List<String> pnames = new ArrayList<>();
     private int prov = -1;
@@ -272,6 +275,13 @@ public class QuickTicketActivity extends Activity {
         askBot.setChecked(Sync.on() && (eName != null || ClientStore.mobile(phone)));
         askBot.setEnabled(Sync.on() && (eName != null || ClientStore.mobile(phone)));
         box.addView(askBot);
+        // \uD83D\uDC77 assign to a team member right when opening (local team list + cloud members)
+        assignTv = Ui.text(this, "", 17, Theme.MINT, true);
+        assignTv.setPadding(0, dp(14), 0, dp(10));
+        assignTv.setMinHeight(dp(48));
+        assignTv.setOnClickListener(v -> Team.choose(this, assignee, n -> { assignee = n == null ? "" : n; paintAssignee(); }));
+        box.addView(assignTv);
+        paintAssignee();
         status = Ui.text(this, "", 13, Theme.TEXT_SECONDARY, false);
         box.addView(status);
         // the main action stays at the bottom of the screen, in thumb reach
@@ -505,7 +515,9 @@ public class QuickTicketActivity extends Activity {
         t.equipment = equip;
         t.mac = mac;
         if (prov >= 0) t.provider = pnames.get(prov);
+        t.assignee = assignee;
         final long id = TicketDb.get(this).save(t);
+        if (!assignee.isEmpty()) TicketDb.get(this).addNote(id, T.t("\u05E9\u05D5\u05D9\u05DA \u05DC\u05D0\u05D9\u05E9 \u05D4\u05E6\u05D5\u05D5\u05EA ") + assignee);
         saveToCard();
         if (!email.isEmpty()) CallLogger.prefs(this).edit().putString("tmail_" + id, email).apply();
         TicketDb.get(this).addNote(id, "\uD83D\uDCDE " + T.t("\u05E0\u05E4\u05EA\u05D7\u05D4 \u05DE\u05E9\u05D9\u05D7\u05D4 \u2013 ") + T.t(tp[0]) + (missing.isEmpty() ? "" : "\n" + T.t("\u05D7\u05E1\u05E8: ") + String.join(", ", missing)));
@@ -520,6 +532,11 @@ public class QuickTicketActivity extends Activity {
             status.setText("\u23F3 " + T.t("\u05DE\u05DB\u05D9\u05DF \u05D0\u05EA \u05D4\u05EA\u05D1\u05E0\u05D9\u05EA \u05D4\u05DE\u05EA\u05D0\u05D9\u05DE\u05D4\u2026"));
             TplSuggest.check(this, id, false, ok -> runOnUiThread(() -> openTicket(id)));
         } else openTicket(id);
+    }
+
+    private void paintAssignee() {
+        if (assignTv == null) return;
+        assignTv.setText("\uD83D\uDC77 " + (assignee.isEmpty() ? T.t("\u05E9\u05D9\u05D9\u05DA \u05DC\u05D0\u05D9\u05E9 \u05E6\u05D5\u05D5\u05EA (\u05DC\u05D0 \u05D7\u05D5\u05D1\u05D4)") : T.t("\u05D0\u05D7\u05E8\u05D0\u05D9: ") + assignee + "  \u270E"));
     }
 
     /**
