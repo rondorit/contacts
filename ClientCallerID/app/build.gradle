@@ -23,8 +23,8 @@ android {
         targetSdk 34
         // Google Maps key (Maps SDK for Android, restricted to this app) – from the build's MAPS_API_KEY secret; empty = the old map
         manifestPlaceholders = [mapsKey: (System.getenv('MAPS_API_KEY') ?: '')]
-        versionCode 432
-        versionName '10.325-cloud-preview'
+        versionCode 433
+        versionName '10.326-cloud-preview'
     }
 
     // Fixed signing key so new versions install over old ones (your imported data is kept).
@@ -97,6 +97,7 @@ dependencies {
     implementation 'androidx.compose.ui:ui'
     implementation 'androidx.compose.ui:ui-tooling-preview'
     implementation 'androidx.activity:activity-compose:1.9.3'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1'
     debugImplementation 'androidx.compose.ui:ui-tooling'
     // crash reports
     implementation 'com.google.firebase:firebase-crashlytics'
