@@ -79,6 +79,7 @@ public class MeetingsActivity extends Activity {
                 + "people:function(q){return JSON.parse(App.people(q))},phoneOf:function(n){return App.phoneOf(n)},wa:function(p,t){App.wa(p,t)},"
                 + "x:0});"
                 + "CAL.setMeetings(JSON.parse(App.all()));CAL.render(document.getElementById('m'));App.extLoad();"
+                + (getIntent().getBooleanExtra("today", false) ? "CAL.today();" : "")
                 + (getIntent().hasExtra("pre") ? "CAL.newMeeting(" + getIntent().getStringExtra("pre") + ");" : "")
                 + (getIntent().getBooleanExtra("voice", false) ? "setTimeout(function(){CAL.voice()},300);" : "")
                 + (getIntent().hasExtra("pasteText") ? "setTimeout(function(){CAL.pasteText(" + JSONObject.quote(getIntent().getStringExtra("pasteText")) + ")},300);" : "")

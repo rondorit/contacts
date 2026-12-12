@@ -126,12 +126,14 @@
       + '<button class="pm-btn pri" data-a="new">＋ ' + tr("פגישה") + "</button></div>"
       + (S.meId && canSeeAll() ? '<div class="pm-seg">' + [["mine", "👤 " + tr("שלי")], ["all", "👥 " + tr("כל הצוות")]].map(function (v) {
         return '<button data-scope="' + v[0] + '" class="' + (scope === v[0] ? "on" : "") + '">' + v[1] + "</button>"; }).join("") + "</div>" : "")
-      + '<div class="pm-seg">' + [["agenda", "📋 " + tr("קרובות")], ["month", "🗓️ " + tr("חודש")]].map(function (v) {
+      + '<div class="pm-seg">' + [["today", "📍 " + tr("היום")], ["agenda", "📋 " + tr("קרובות")], ["month", "🗓️ " + tr("חודש")]].map(function (v) {
         return '<button data-v="' + v[0] + '" class="' + (view === v[0] ? "on" : "") + '">' + v[1] + "</button>"; }).join("") + "</div>";
     box.innerHTML = h;
     var body = document.createElement("div");
     box.appendChild(body);
-    if (view === "month") monthView(body); else agenda(body, null);
+    if (view === "month") monthView(body);
+    else if (view === "today") { var td = dayStart(Date.now()), hd = document.createElement("div"); hd.className = "pm-sub"; hd.style.cssText = "font-weight:700;color:var(--pm-t);margin:2px 2px 4px"; hd.textContent = dayLabel(td); body.appendChild(hd); var tl = document.createElement("div"); body.appendChild(tl); agenda(tl, td); }
+    else agenda(body, null);
     box.onclick = function (e) {
       var t = e.target.closest("[data-a],[data-v],[data-scope]");
       if (!t || body.contains(t)) return;
@@ -1246,6 +1248,8 @@
       if (root && root.isConnected && !document.querySelector(".pm-ov")) draw();
     },
     render: function (el) { root = el; draw(); },
+    /** Only today's meetings (the "today's meetings" tile on the field home screen). */
+    today: function () { view = "today"; dayPick = null; if (root) draw(); },
     detach: function () { root = null; },
     /** A new meeting from a ticket / task / project: pre = {title, client, notes, link}. */
     newMeeting: function (pre) {

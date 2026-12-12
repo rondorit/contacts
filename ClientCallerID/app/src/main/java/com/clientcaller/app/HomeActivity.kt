@@ -57,7 +57,8 @@ import java.util.Locale
 /**
  * The field technician's home screen (from Ron's sketches) - Kotlin + Jetpack Compose (step 3 of the move from Java).
  * Top: the time, the day, the Hebrew date and holiday; the four modes. Then tickets / tasks / today's meetings / reminders,
- * one tile each with its count (tap - new by typing, long press - new by dictation); 8 tiles that open a screen of your
+ * one tile each with its count (tickets / meetings: tap - the open tickets / today's meetings, long press - new by
+ * dictation; tasks / reminders: tap - new by typing, long press - new by dictation); 8 tiles that open a screen of your
  * choice (long press - change); at the bottom - management and a page of your choice. Everything one-handed, fits one screen.
  */
 class HomeActivity : ComponentActivity() {
@@ -149,16 +150,16 @@ class HomeActivity : ComponentActivity() {
                 ModesRow()
                 Spacer(Modifier.height(8.dp))
                 Grid2(th,
-                    { Tile("\uD83C\uDFAB " + T.t("\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA"), c.tickets, th, typed = { go(QuickTicketActivity::class.java) }, voice = { go(Intent(this@HomeActivity, QuickTicketActivity::class.java).putExtra("voice", true)) }) },
+                    { Tile("\uD83C\uDFAB " + T.t("\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA"), c.tickets, th, list = true, typed = { go(TicketsActivity::class.java) }, voice = { go(Intent(this@HomeActivity, QuickTicketActivity::class.java).putExtra("voice", true)) }) },
                     { Tile("\u2705 " + T.t("\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA"), c.tasks, th, typed = { go(Intent(this@HomeActivity, TasksActivity::class.java).putExtra("new", true)) },
                         voice = { go(Intent(this@HomeActivity, TasksActivity::class.java).putExtra("new", true).putExtra("voice", true)) }) })
                 Spacer(Modifier.height(8.dp))
                 Grid2(th,
-                    { Tile("\uD83D\uDCC5 " + T.t("\u05E4\u05D2\u05D9\u05E9\u05D5\u05EA \u05D4\u05D9\u05D5\u05DD"), c.meetings, th, typed = { go(Intent(this@HomeActivity, MeetingsActivity::class.java).putExtra("pre", "{}")) },
+                    { Tile("\uD83D\uDCC5 " + T.t("\u05E4\u05D2\u05D9\u05E9\u05D5\u05EA \u05D4\u05D9\u05D5\u05DD"), c.meetings, th, list = true, typed = { go(Intent(this@HomeActivity, MeetingsActivity::class.java).putExtra("today", true)) },
                         voice = { go(Intent(this@HomeActivity, MeetingsActivity::class.java).putExtra("voice", true)) }) },
                     { Tile("\uD83D\uDD14 " + T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA"), c.reminders, th, typed = { go(Intent(this@HomeActivity, RemindersActivity::class.java).putExtra("new_rem", true)) },
                         voice = { go(Intent(this@HomeActivity, RemindersActivity::class.java).putExtra("voice", true)) }) })
-                Text(T.t("\u05E0\u05D2\u05D9\u05E2\u05D4 \u2013 \u05D7\u05D3\u05E9 \u05D1\u05D4\u05E7\u05DC\u05D3\u05D4 \u00B7 \u05DC\u05D7\u05D9\u05E6\u05D4 \u05D0\u05E8\u05D5\u05DB\u05D4 \u2013 \u05D7\u05D3\u05E9 \u05D1\u05D4\u05DB\u05EA\u05D1\u05D4 \uD83C\uDFA4"), Modifier.fillMaxWidth().padding(top = 4.dp),
+                Text(T.t("\u05E0\u05D2\u05D9\u05E2\u05D4: \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05E4\u05EA\u05D5\u05D7\u05D5\u05EA \u00B7 \u05E4\u05D2\u05D9\u05E9\u05D5\u05EA \u05D4\u05D9\u05D5\u05DD \u00B7 \u05DE\u05E9\u05D9\u05DE\u05D4 / \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D7\u05D3\u05E9\u05D4  |  \u05D0\u05E8\u05D5\u05DB\u05D4: \u05D7\u05D3\u05E9 \u05D1\u05D4\u05DB\u05EA\u05D1\u05D4 \uD83C\uDFA4"), Modifier.fillMaxWidth().padding(top = 4.dp),
                     color = Color(Ui.MUTED), fontSize = 12.sp, textAlign = TextAlign.Center)
                 // 8 tiles, each opens a screen of your choice (long press - change)
                 for (i in 0 until 8 step 2) {
@@ -230,13 +231,13 @@ class HomeActivity : ComponentActivity() {
     /** A big tile; n >= 0 shows a count. The text shrinks for long labels instead of being cut. */
     @OptIn(ExperimentalFoundationApi::class)
     @Composable
-    private fun Tile(label: String, n: Int, h: androidx.compose.ui.unit.Dp, typed: () -> Unit, voice: (() -> Unit)? = null) {
+    private fun Tile(label: String, n: Int, h: androidx.compose.ui.unit.Dp, list: Boolean = false, typed: () -> Unit, voice: (() -> Unit)? = null) {
         val t = label + if (n >= 0) "  $n" else ""
         val size = when { t.length > 22 -> 14.sp; t.length > 15 -> 17.sp; else -> 21.sp }
         Box(
             Modifier.fillMaxSize().height(h).background(raised, RoundedCornerShape(16.dp)).border(1.dp, hair, RoundedCornerShape(16.dp))
                 .combinedClickable(onClick = typed, onLongClick = voice)
-                .semantics { if (voice != null) contentDescription = label + " \u2013 " + T.t("\u05E0\u05D2\u05D9\u05E2\u05D4: \u05D7\u05D3\u05E9 \u05D1\u05D4\u05E7\u05DC\u05D3\u05D4; \u05DC\u05D7\u05D9\u05E6\u05D4 \u05D0\u05E8\u05D5\u05DB\u05D4: \u05D1\u05D4\u05DB\u05EA\u05D1\u05D4") }
+                .semantics { if (voice != null) contentDescription = label + " \u2013 " + T.t(if (list) "\u05E0\u05D2\u05D9\u05E2\u05D4: \u05D4\u05E8\u05E9\u05D9\u05DE\u05D4; \u05DC\u05D7\u05D9\u05E6\u05D4 \u05D0\u05E8\u05D5\u05DB\u05D4: \u05D7\u05D3\u05E9 \u05D1\u05D4\u05DB\u05EA\u05D1\u05D4" else "\u05E0\u05D2\u05D9\u05E2\u05D4: \u05D7\u05D3\u05E9 \u05D1\u05D4\u05E7\u05DC\u05D3\u05D4; \u05DC\u05D7\u05D9\u05E6\u05D4 \u05D0\u05E8\u05D5\u05DB\u05D4: \u05D1\u05D4\u05DB\u05EA\u05D1\u05D4") }
                 .padding(horizontal = 6.dp),
             contentAlignment = Alignment.Center
         ) { Text(t, color = text1, fontSize = size, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis) }
