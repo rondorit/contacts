@@ -318,13 +318,15 @@ function monInit() {
   monStarted = Date.now();
   D.mon.host().then(h => {
     monPc = String(h || "PC");
-    onSnapshot(monCol("monDevices"), s => {
+    const own = H.agentPc && H.agentPc();   // a code agent: the rules give it this PC's devices only
+    if (own && own !== monPc) H.toast("🛰️ שם המחשב השתנה מאז החיבור (" + own + ") – צריך לחבר מחדש עם קוד חדש");
+    onSnapshot(own ? query(monCol("monDevices"), where("site", "==", "pc:" + own)) : monCol("monDevices"), s => {
       monDevs = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.st === "down" ? 0 : 1) - (b.st === "down" ? 0 : 1) || String(a.name).localeCompare(String(b.name), "he"));
       monDevs.forEach(d => { if (!(d.id in monFails)) monFails[d.id] = d.st === "down" ? 3 : 0; });
       D.mon.set(monDevs.filter(mineDev).map(d => ({ id: d.id, host: d.host, port: d.port || 0, ports: d.ports || null, ping: d.ping })));
       status(); monRefreshDialog();
     }, () => { });
-    onSnapshot(monCol("monAgents"), s => { monAgents = s.docs.map(d => ({ id: d.id, ...d.data() })); monRefreshDialog(); }, () => { });
+    if (!own) onSnapshot(monCol("monAgents"), s => { monAgents = s.docs.map(d => ({ id: d.id, ...d.data() })); monRefreshDialog(); }, () => { });
     // "check now" from the phone / the web / here: answer at once
     onSnapshot(query(monCol("monReq"), where("at", ">", monStarted)), s => s.docChanges().forEach(ch => {
       if (ch.type !== "added") return;

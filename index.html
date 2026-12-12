@@ -109,8 +109,9 @@
 <script src="pm/reminders.js"></script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut }
+import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut, signInWithCustomToken }
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-functions.js";
 import { getFirestore, doc, getDoc, setDoc as fsSet, updateDoc as fsUpdate, deleteDoc as fsDelete, collection, query, where, onSnapshot, addDoc as fsAdd, getDocs, orderBy, limit, serverTimestamp, arrayUnion, arrayRemove }
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import { getMessaging, getToken, onMessage, isSupported } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging.js";
@@ -174,6 +175,7 @@ function modOn(k) {
   return !r || r[k] !== false;
 }
 let locs = [], lmap = null, llayer = null, watchId = null;
+let memberPc = "";   // a code agent belongs to one PC (members/{uid}.pc)
 let me = null, role = "", ORG = "", orgName = "", view = "tickets", tickets = [], tasks = [], users = [], unsub = [], tFilter = "open";
 
 function toast(t) { const e = $("toast"); e.textContent = t; e.style.display = "block"; setTimeout(() => e.style.display = "none", 2500); }
@@ -196,6 +198,7 @@ async function useOrg(o) {
   if (!m || !m.exists()) return null;
   const od = await getDoc(doc(db, "orgs", o)).catch(() => null);
   ORG = o; orgName = od && od.exists() ? od.data().name : "";
+  memberPc = String(m.data().pc || "");
   await setDoc(doc(db, "users", me.uid), { currentOrg: o, orgs: arrayUnion(o), email: (me.email || "").toLowerCase() }, { merge: true });
   return m.data().role;
 }
@@ -220,6 +223,7 @@ async function join() {
   const old = await getDoc(doc(db, "org", "main")).catch(() => null);
   if (old && old.exists() && old.data().admin === me.uid && !old.data().migratedTo) return "LEGACY";
   const r = await useOrg("beki").catch(() => null); if (r) return r;
+  if (!email) return null;   // a code agent that was disconnected
   const inv = await getDoc(doc(db, "invites", email)).catch(() => null);
   if (!inv || !inv.exists() || !inv.data().orgId) return null;
   const o = inv.data().orgId, role = inv.data().role || "tech";
@@ -255,7 +259,7 @@ onAuthStateChanged(auth, async user => {
     return;
   }
   if (!role) {
-    $("main").innerHTML = `<div class="center">החשבון <b>${esc(user.email)}</b> עוד לא הוזמן לצוות.<br><br>בקש מהמנהל להזמין את הכתובת הזו.<br><br>
+    $("main").innerHTML = `<div class="center">החשבון <b>${esc(user.email || "🛰️ סוכן ניטור שנותק")}</b> עוד לא הוזמן לצוות.<br><br>בקש מהמנהל להזמין את הכתובת הזו.<br><br>
       <button class="btn ghost" id="out">התנתקות</button>
       <br><br><hr style="border-color:var(--line)"><br>מנהל עסק? אפשר לפתוח ארגון חדש:<br><br>
       <input id="on" placeholder="שם הארגון / העסק"><br><br><button class="btn" id="mk">🏢 פתיחת ארגון</button></div>`;
@@ -275,7 +279,7 @@ onAuthStateChanged(auth, async user => {
       <br><button class="btn ghost" id="out">התנתקות</button></div>`;
     $("out").onclick = () => signOut(auth);
     if (window.onitDesktop) import("./desk.js").then(m => {
-      m.init({ db, org: () => ORG, orgName: () => orgName, me: () => me, isAdmin: () => false, isRealOwner: () => false, agent: true,
+      m.init({ db, org: () => ORG, orgName: () => orgName, me: () => me, isAdmin: () => false, isRealOwner: () => false, agent: true, agentPc: () => memberPc,
         newTicket() { }, newTask() { }, goTab() { }, openTicket() { }, toast, esc, sheet, tickets: () => [] });
       $("agMon").onclick = () => m.openMon();
     }).catch(e => console.warn("desk", e));
@@ -306,8 +310,28 @@ function loginScreen() {
   $("main").innerHTML = `<div class="center"><div style="font-size:56px">🛠️</div><h2 style="color:var(--text)">On IT</h2>
     <p>קריאות שירות ומשימות של הצוות.<br>נכנסים עם חשבון Google שהוזמן.</p><br>
     <button class="btn" id="login">🔑 כניסה עם Google</button>
+    ${window.onitDesktop && window.onitDesktop.mon ? `<br><br><hr style="border-color:var(--line)"><br><b style="color:var(--text)">🛰️ מחשב סוכן ניטור</b>
+      <p style="font-size:13px">בלי חשבון Google: מקלידים את הקוד שהמנהל הפיק (🛰️ סוכני ניטור בקוד).</p>
+      <input id="agCode" placeholder="XXXX-XXXX" maxlength="12" autocomplete="off" style="max-width:220px;text-align:center;direction:ltr;letter-spacing:3px;text-transform:uppercase">
+      <br><br><button class="btn ghost" id="agJoin">🛰️ חבר את המחשב הזה כסוכן</button>` : ""}
     <p style="margin-top:30px;font-size:13px">באייפון: שתף ← "הוסף למסך הבית" כדי שזה ייפתח כמו אפליקציה.</p></div>`;
   $("login").onclick = signIn;
+  // 🛰️ a monitoring agent PC joins with a one-time code: the server opens an account that sees this PC's devices only
+  if ($("agJoin")) $("agJoin").onclick = async () => {
+    const code = $("agCode").value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (code.length !== 8) { toast("קוד של 8 תווים"); return; }
+    const b = $("agJoin"); b.disabled = true; b.textContent = "⏳ מתחבר…";
+    try {
+      const pc = await window.onitDesktop.mon.host();
+      const r = await httpsCallable(getFunctions(app, "europe-west1"), "agentJoin")({ code, pc });
+      await signInWithCustomToken(auth, r.data.token);
+    } catch (e) {
+      const c = String(e.code || ""), m = String(e.message || "");
+      toast(m.includes("token-permission") ? "השרת עוד לא הורשה להפיק חיבורי סוכן – ראה במדריך (הרשאה חד-פעמית)" : c.includes("deadline") ? "הקוד פג תוקף – מפיקים קוד חדש"
+        : c.includes("not-found") ? "הקוד לא נכון או שכבר השתמשו בו" : "החיבור נכשל: " + (c || m));
+      b.disabled = false; b.textContent = "🛰️ חבר את המחשב הזה כסוכן";
+    }
+  };
 }
 
 // ---------------------------------------------------------------- live data
@@ -645,6 +669,40 @@ function pushBox() {
   return `<button class="btn" id="push" style="width:100%;margin-bottom:10px">🔔 הפעל התראות</button>`;
 }
 
+// 🛰️ code agents: the codes (waiting / used) and the connected agent PCs; "disconnect" removes the membership (the server deletes the account)
+let agCodes = [], agUn = null;
+function agentsFill() {
+  const el = $("agList"); if (!el) return;
+  const now = Date.now();
+  const wait = agCodes.filter(c => !c.usedAt);
+  const ags = users.filter(u => u.role === "agent");
+  el.innerHTML = wait.map(c => `<div style="margin:8px 0;padding:8px;border:1px dashed var(--line);border-radius:10px">${c.code
+      ? (c.exp > now ? `קוד${c.client ? " ל" + esc(c.client) : ""}: <b style="font-size:22px;letter-spacing:3px;direction:ltr;display:inline-block;color:var(--text);user-select:all">${esc(c.code.slice(0, 4) + "-" + c.code.slice(4))}</b>
+        <br>בתוקף עד ${new Date(c.exp).toLocaleString("he-IL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })} · לשימוש אחד. במחשב באתר: On IT ל-Windows ← מסך הכניסה ← "🛰️ מחשב סוכן ניטור".`
+        : `קוד${c.client ? " ל" + esc(c.client) : ""} – פג תוקף`)
+      : "⏳ מפיק קוד…"} <button class="btn small ghost" data-agdel="${esc(c.id)}">🗑️</button></div>`).join("")
+    + (ags.length ? `<div style="margin-top:8px"><b>מחוברים:</b></div>` + ags.map(u => `<div style="margin:6px 0">${esc(u.name || u.email || u.uid)}${u.byCode ? "" : ` <span class="sub">(חשבון Google)</span>`}
+        <button class="btn small ghost" data-agrm="${esc(u.uid)}">✂️ נתק</button></div>`).join("") : "")
+    || "עוד אין סוכנים.";
+  el.querySelectorAll("[data-agdel]").forEach(b => b.onclick = () => deleteDoc(dref("agentCodes", b.dataset.agdel)).catch(e => toast("נכשל: " + e.code)));
+  el.querySelectorAll("[data-agrm]").forEach(b => b.onclick = async () => {
+    if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "לחץ שוב לניתוק"; return; }
+    try { await deleteDoc(dref("members", b.dataset.agrm)); toast("הסוכן נותק"); } catch (e) { toast("נכשל: " + e.code); }
+  });
+}
+function agentsWire() {
+  if (!$("agNew")) return;
+  if (!agUn || !unsub.includes(agUn)) {
+    agUn = onSnapshot(col("agentCodes"), s => { agCodes = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.at || 0) - (a.at || 0)); agentsFill(); }, () => {});
+    unsub.push(agUn);
+  }
+  agentsFill();
+  $("agNew").onclick = async () => {
+    try { await addDoc(col("agentCodes"), { by: me.uid, client: $("agClient").value.trim().slice(0, 100), clientPhone: "", at: Date.now() }); $("agClient").value = ""; }
+    catch (e) { toast("נכשל: " + e.code); }
+  };
+}
+
 function renderMe() {
   $("main").innerHTML = pushBox() + `<div class="field"><b>מחובר</b>${esc(myName())}<br>${esc(me.email)}</div>
     <div class="field"><b>תפקיד</b>${SUPPORT ? "🛟 מצב תמיכה – הרשאות מנהל-על בארגון הזה. כל שינוי נרשם ביומן התמיכה שמנהל-העל של הארגון רואה." : isOwner() ? "👑 מנהל-על – כל ההרשאות, מעל המנהלים" : isAdmin() ? "מנהל – רואה את כל הקריאות והמשימות" : "טכנאי – רואה מה ששויך אליך"}</div>
@@ -653,6 +711,9 @@ function renderMe() {
       <input id="iname" placeholder="שם" style="margin-top:6px"><input id="imail" type="email" placeholder="כתובת Gmail" style="margin-top:6px">
       ${isOwner() ? `<label class="check"><input type="checkbox" id="iadm"> מנהל</label>` : ""}<label class="check"><input type="checkbox" id="iag"> 🛰️ סוכן ניטור (מחשב אצל לקוח – רואה רק ניטור)</label><button class="btn small" id="inv">שלח הזמנה</button>
       <div id="pend" class="sub" style="margin-top:8px"></div></div>` : ""}
+    ${isAdmin() ? `<div class="field"><b>🛰️ סוכני ניטור בקוד (בלי חשבון Google)</b>מחשב באתר של לקוח מתחבר עם קוד חד-פעמי, ורואה ובודק רק את הציוד של המחשב שלו.
+      <div class="row" style="margin-top:6px"><input id="agClient" placeholder="לקוח / אתר (לא חובה)"><button class="btn small" id="agNew">➕ הפק קוד</button></div>
+      <div id="agList" class="sub" style="margin-top:8px"></div></div>` : ""}
     ${isAdmin() ? modsBox() : ""}
     ${isAdmin() ? `<div class="field"><b>🤖 תקרת AI יומית</b>תמלולים, סיכומי פגישות, הצעות מחיר וחיפושי AI – לכל הארגון ביחד.
       <div class="sub" id="aiuse" style="margin-top:4px">בשימוש היום: …</div>
@@ -702,6 +763,7 @@ function renderMe() {
     if (!Object.keys(m[who]).length) delete m[who];
     try { await updateDoc(doc(db, "orgs", ORG), { modules: m }); toast("ההרשאות נשמרו"); } catch (e) { toast("השמירה נכשלה: " + e.code); renderMe(); }
   });
+  agentsWire();
   getDocs(query(collection(db, "invites"), where("orgId", "==", ORG))).then(q => {
     $("pend").innerHTML = q.empty ? "אין הזמנות שממתינות" : "ממתינות: " + q.docs.map(d => esc(d.data().name) + " (" + esc(d.id) + ")").join(", ");
   }).catch(() => {});
