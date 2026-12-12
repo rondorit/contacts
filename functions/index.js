@@ -2611,7 +2611,7 @@ exports.monIdentify = onDocumentWritten({ document: "orgs/{org}/monScans/{pc}", 
       return true;
     });
     if (ok) {
-      const list = hosts.filter((h) => !h.me).slice(0, 254).map((h) => ({
+      const list = hosts.filter((h) => !h.me && !h.switcher).slice(0, 254).map((h) => ({
         ip: h.ip, maker: h.vendor || (h.randomMac ? "(random MAC - phone/laptop)" : ""), name: h.name || "", ports: h.ports || [],
         web: h.fp && h.fp.http ? [h.fp.http.title, h.fp.http.server, h.fp.http.realm, h.fp.http.loc].filter(Boolean).join(" | ") : "",
         ssh: (h.fp && h.fp.ssh) || "", ftp: (h.fp && h.fp.ftp) || "",
@@ -2636,6 +2636,11 @@ Do not invent models: only when the data shows them. Return only JSON in <json><
     }
     const c = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
     const out = hosts.map((h) => {
+      // ⚡ a Switcher device identified itself (its own broadcast, with the name from the Switcher app): no guess needed
+      if (h.switcher) {
+        return { ...h, vendor: "Switcher", ai: { kind: "other", brand: "Switcher", model: c(h.switcher.model, 60),
+          label: c("⚡ " + (h.switcher.model || "Switcher") + (h.switcher.name ? " · " + h.switcher.name : ""), 80), sure: 1 } };
+      }
       const a = ai[h.ip];
       if (!a) return h;
       return { ...h, ai: { kind: MON_KINDS.includes(a.kind) ? a.kind : "other", brand: c(a.brand, 40), model: c(a.model, 60), label: c(a.label, 80),

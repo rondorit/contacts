@@ -316,6 +316,31 @@ function guessKind(ports) {
   if (has(53)) return "router";
   return "other";
 }
+// ---- ⚡ Switcher (smart-home switches / plugs / boilers / shutters): every device broadcasts a UDP status packet every few
+// seconds with the name given to it in the Switcher app. Listening during the scan matches each IP to its app name.
+// Packet layout as in aioswitcher (open source): starts fe f0; device id at bytes 18-20; name at 42-73; model at 74-75.
+const SW_PORTS = [20002, 20003, 10002, 10003];
+const SW_MODELS = { "030f": "Switcher Mini", "01a8": "Switcher Power Plug", "030b": "Switcher Touch", "01a7": "Switcher V2", "01a1": "Switcher V2",
+  "0317": "Switcher V4", "0e01": "Switcher Breeze", "0c01": "Switcher Runner", "0c02": "Switcher Runner Mini" };
+function switcherListen() {
+  const dgram = require("dgram");
+  const found = {};
+  const socks = SW_PORTS.map(port => {
+    try {
+      const s = dgram.createSocket({ type: "udp4", reuseAddr: true });
+      s.on("error", () => { try { s.close(); } catch (e) { } });
+      s.on("message", (m, rinfo) => {
+        if (m.length < 76 || m[0] !== 0xfe || m[1] !== 0xf0) return;
+        const name = m.slice(42, 74).toString("utf8").replace(/\0[\s\S]*$/, "").trim();
+        const code = m.slice(74, 76).toString("hex");
+        found[rinfo.address] = { name, id: m.slice(18, 21).toString("hex"), model: SW_MODELS[code] || "Switcher" };
+      });
+      s.bind(port);
+      return s;
+    } catch (e) { return null; }
+  });
+  return { found, stop: () => socks.forEach(s => { try { s && s.close(); } catch (e) { } }) };
+}
 async function pool(items, n, fn) {
   let i = 0;
   await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) { const k = i++; await fn(items[k], k); } }));
@@ -323,6 +348,7 @@ async function pool(items, n, fn) {
 async function scan(progress) {
   if (scanning) return { error: "סריקה כבר רצה" };
   scanning = true;
+  const sw = switcherListen();
   try {
     const ns = nets();
     if (!ns.length) return { error: "המחשב לא מחובר לרשת" };
@@ -339,6 +365,7 @@ async function scan(progress) {
     // devices that do not answer ping (a firewall) but talked to this PC are in the ARP table
     const arp = await arpTable();
     for (const ip of Object.keys(arp)) if (ns.some(n => ip.startsWith(n.base + ".")) && !alive[ip]) alive[ip] = { ms: 0, noPing: true };
+    for (const ip of Object.keys(sw.found)) if (ns.some(n => ip.startsWith(n.base + ".")) && !alive[ip]) alive[ip] = { ms: 0, noPing: true };
     const ips = Object.keys(alive).sort((a, b) => +a.split(".")[3] - +b.split(".")[3]);
     let k = 0;
     const hosts = [];
@@ -350,13 +377,14 @@ async function scan(progress) {
         s.on("connect", () => done(true)); s.on("timeout", () => done(false)); s.on("error", () => done(false));
       }); if (r) open.push(p); }));
       open.sort((a, b) => a - b);
-      hosts.push({ ip, name: await rdns(ip), mac: arp[ip] || "", ping: !alive[ip].noPing, ms: alive[ip].ms, ports: open, kind: guessKind(open),
-        me: ns.some(n => n.me === ip), fp: await fingerprint(ip, open) });
+      const swd = sw.found[ip];
+      hosts.push({ ip, name: (swd && swd.name) || await rdns(ip), mac: arp[ip] || "", ping: !alive[ip].noPing, ms: alive[ip].ms, ports: open, kind: guessKind(open),
+        me: ns.some(n => n.me === ip), fp: await fingerprint(ip, open), ...(swd ? { switcher: swd } : {}) });
       progress({ stage: "ports", done: ++k, total: ips.length, found: ips.length });
     });
     hosts.sort((a, b) => +a.ip.split(".")[3] - +b.ip.split(".")[3]);
     return { at: Date.now(), pc: os.hostname(), nets: ns.map(n => n.cidr), hosts, ports: SCAN_PORTS };
-  } finally { scanning = false; }
+  } finally { scanning = false; sw.stop(); }
 }
 ipcMain.handle("mon-scan", async () => scan(p => { if (win && !win.isDestroyed()) win.webContents.send("onit-mon-scan", p); }));
 

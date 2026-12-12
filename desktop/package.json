@@ -1,7 +1,7 @@
 {
   "name": "on-it-desktop",
   "productName": "On IT",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "description": "On IT – the team app on the PC: command center, toolbars and shortcuts, tray, and a local agent that syncs the client Excel / Access to the team cloud",
   "author": "Ron Solomon",
   "main": "main.js",
