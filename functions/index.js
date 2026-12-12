@@ -2,7 +2,7 @@
 // Push notifications: a technician gets a push when a ticket/task is assigned to him or the
 // manager adds a note; the managers get a push when a technician changes status or adds a note.
 // Device tokens live in users/{uid}.fcmTokens (written by the app / web app).
-const { onDocumentWritten, onDocumentCreated } = require("firebase-functions/v2/firestore");
+const { onDocumentWritten, onDocumentCreated, onDocumentDeleted } = require("firebase-functions/v2/firestore");
 const { setGlobalOptions } = require("firebase-functions/v2");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
@@ -2712,4 +2712,65 @@ exports.qaIssue = onDocumentWritten("orgs/{org}/qa/{test}", async (ev) => {
       await ev.data.after.ref.set({ issueState: "closed" }, { merge: true });
     }
   } catch (e) { console.error("qaIssue", e.message); await ev.data.after.ref.set({ issueErr: String(e.message).slice(0, 200) }, { merge: true }); }
+});
+
+
+// ---------------------------------------------------------------- 🛰️ a monitoring agent connected with a code (no Google account)
+// A manager adds orgs/{org}/agentCodes/{id} { by, client, clientPhone, at }; the server gives it a one-time code (24 hours).
+// On the agent PC, On IT for Windows sends the code + the PC's name (agentJoin) and gets a sign-in token for a new account
+// that is a member with the role "agent" and "pc" = that PC: by the rules it reads / writes only that PC's devices.
+// Deleting the membership disconnects it (agentGone deletes the account).
+const AGENT_ABC = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+const agentRand = (n) => Array.from(require("crypto").randomBytes(n)).map((b) => AGENT_ABC[b % AGENT_ABC.length]).join("");
+
+exports.agentCode = onDocumentCreated("orgs/{org}/agentCodes/{id}", async (ev) => {
+  const v = ev.data.data() || {};
+  if (v.code) return;
+  const org = ev.params.org;
+  const m = await db.doc(`orgs/${org}/members/${v.by || "-"}`).get();
+  if (!m.exists || m.get("role") !== "admin") { await ev.data.ref.delete(); return; }
+  const code = agentRand(8), exp = Date.now() + 24 * 3600000;
+  await db.doc(`agentJoin/${code}`).set({ org, id: ev.params.id, exp });
+  await ev.data.ref.update({ code, exp });
+});
+
+exports.agentJoin = onCall({ maxInstances: 2 }, async (req) => {
+  const code = String((req.data || {}).code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const pc = String((req.data || {}).pc || "").trim().replace(/[\/\s]+/g, "-").slice(0, 63);
+  if (code.length !== 8 || !pc) throw new HttpsError("invalid-argument", "code");
+  const jref = db.doc(`agentJoin/${code}`);
+  const j = await jref.get();
+  if (!j.exists) throw new HttpsError("not-found", "code");
+  const { org, id, exp } = j.data();
+  const cref = db.doc(`orgs/${org}/agentCodes/${id}`);
+  const c = await cref.get();
+  if (!c.exists || c.get("usedAt") || c.get("code") !== code) throw new HttpsError("not-found", "code");   // deleted by the manager / used
+  if (!(exp > Date.now())) throw new HttpsError("deadline-exceeded", "expired");
+  const uid = "agent_" + agentRand(20).toLowerCase();
+  // the token first: when the server may not sign tokens yet, the code is not spent
+  let token;
+  try { token = await admin.auth().createCustomToken(uid); }
+  catch (e) { console.error("agentJoin token", e.message); throw new HttpsError("failed-precondition", "token-permission"); }
+  const ok = await db.runTransaction(async (t) => {
+    const cur = await t.get(cref);
+    if (!cur.exists || cur.get("usedAt")) return false;
+    t.update(cref, { usedAt: Date.now(), pc, uid });
+    t.delete(jref);
+    return true;
+  });
+  if (!ok) throw new HttpsError("not-found", "code");
+  const client = String(c.get("client") || "").slice(0, 100), name = ("🛰️ " + pc + (client ? " · " + client : "")).slice(0, 120);
+  await admin.auth().createUser({ uid, displayName: name });
+  await db.doc(`orgs/${org}/members/${uid}`).set({ role: "agent", name, email: "", pc, client, clientPhone: String(c.get("clientPhone") || "").slice(0, 30),
+    byCode: true, invitedBy: c.get("by") || "", joined: admin.firestore.FieldValue.serverTimestamp() });
+  await db.doc(`users/${uid}`).set({ currentOrg: org, orgs: [org], email: "" });
+  return { token, org };
+});
+
+// the membership of a code agent was removed (the manager disconnected it): its account goes too
+exports.agentGone = onDocumentDeleted("orgs/{org}/members/{uid}", async (ev) => {
+  const uid = ev.params.uid;
+  if (!uid.startsWith("agent_")) return;
+  await admin.auth().deleteUser(uid).catch(() => { });
+  await db.doc(`users/${uid}`).delete().catch(() => { });
 });

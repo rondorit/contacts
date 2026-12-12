@@ -146,6 +146,7 @@ class MonitorActivity : ComponentActivity() {
     private var editing by mutableStateOf<Edit?>(null)
     private var scanning by mutableStateOf(false)
     private var assigning by mutableStateOf(false)
+    private var coding by mutableStateOf(false)
     /** Devices ticked in the list (managers): "remove from the monitoring" takes them all off. */
     private val sel = mutableStateMapOf<String, Boolean>()
     /** The client shown (null = all; an empty name = devices with no client). */
@@ -305,12 +306,18 @@ class MonitorActivity : ComponentActivity() {
                     color = text2, fontSize = 13.sp
                 )
             }
+            if (Sync.admin()) item {
+                OutlinedButton(onClick = { coding = true }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
+                    Text("\uD83D\uDEF0\uFE0F " + T.t("\u05D7\u05D9\u05D1\u05D5\u05E8 \u05DE\u05D7\u05E9\u05D1 \u05E1\u05D5\u05DB\u05DF \u05D1\u05E7\u05D5\u05D3"), color = text1, fontSize = 15.sp)
+                }
+            }
             items(shown, key = { it.id }) { DeviceCard(it, now) }
         }
         menuFor?.let { DeviceMenu(it) }
         editing?.let { EditDialog(it.doc, it.pre) }
         if (scanning) ScanDialog()
         if (assigning) AssignDialog()
+        if (coding) AgentCodeDialog()
     }
 
     /** The client shown: all / one client / with no client; from the monitoring's clients or from the client list. */
@@ -689,6 +696,56 @@ class MonitorActivity : ComponentActivity() {
                 }
             },
             dismissButton = { TextButton(onClick = close) { Text(T.t("\u05E1\u05D2\u05D5\u05E8")) } }
+        )
+    }
+
+    /**
+     * \uD83D\uDEF0\uFE0F Connect an agent PC with a one-time code (no Google account): the manager adds orgs/{org}/agentCodes/{id},
+     * the server fills in the code; on the PC it is typed in On IT for Windows' sign-in screen. Such an agent sees its own PC's devices only.
+     */
+    @Composable
+    private fun AgentCodeDialog() {
+        val close = { coding = false }
+        var client by remember { mutableStateOf(startClient().first) }
+        var cphone by remember { mutableStateOf(startClient().second) }
+        var ref by remember { mutableStateOf<com.google.firebase.firestore.DocumentReference?>(null) }
+        var doc by remember { mutableStateOf<DocumentSnapshot?>(null) }
+        var busy by remember { mutableStateOf(false) }
+        DisposableEffect(ref) {
+            val r = ref?.addSnapshotListener { s, _ -> if (s != null) doc = s }
+            onDispose { r?.remove() }
+        }
+        val code = doc?.s("code") ?: ""
+        val shown = if (code.length == 8) code.substring(0, 4) + "-" + code.substring(4) else code
+        AlertDialog(
+            onDismissRequest = close,
+            title = { Text("\uD83D\uDEF0\uFE0F " + T.t("\u05D7\u05D9\u05D1\u05D5\u05E8 \u05DE\u05D7\u05E9\u05D1 \u05E1\u05D5\u05DB\u05DF \u05D1\u05E7\u05D5\u05D3")) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(T.t("\u05DC\u05DE\u05D7\u05E9\u05D1 \u05D1\u05D0\u05EA\u05E8 \u05E9\u05DC \u05DC\u05E7\u05D5\u05D7, \u05D1\u05DC\u05D9 \u05D7\u05E9\u05D1\u05D5\u05DF Google: \u05DE\u05E4\u05D9\u05E7\u05D9\u05DD \u05E7\u05D5\u05D3 \u05D7\u05D3-\u05E4\u05E2\u05DE\u05D9 (24 \u05E9\u05E2\u05D5\u05EA) \u05D5\u05DE\u05E7\u05DC\u05D9\u05D3\u05D9\u05DD \u05D0\u05D5\u05EA\u05D5 \u05D1-On IT \u05DC-Windows, \u05D1\u05DE\u05E1\u05DA \u05D4\u05DB\u05E0\u05D9\u05E1\u05D4 \u2190 \"\u05DE\u05D7\u05E9\u05D1 \u05E1\u05D5\u05DB\u05DF \u05E0\u05D9\u05D8\u05D5\u05E8\". \u05D4\u05E1\u05D5\u05DB\u05DF \u05E8\u05D5\u05D0\u05D4 \u05D5\u05D1\u05D5\u05D3\u05E7 \u05E8\u05E7 \u05D0\u05EA \u05D4\u05E6\u05D9\u05D5\u05D3 \u05E9\u05DC \u05D4\u05DE\u05D7\u05E9\u05D1 \u05E9\u05DC\u05D5."), color = text2, fontSize = 13.sp)
+                    if (code.isEmpty()) {
+                        ClientField(client, cphone, T.t("\u05DC\u05E7\u05D5\u05D7 / \u05D0\u05EA\u05E8 (\u05DC\u05D0 \u05D7\u05D5\u05D1\u05D4)")) { n, p -> client = n; cphone = p }
+                        Button(onClick = {
+                            val u = Cloud.user() ?: return@Button
+                            busy = true
+                            Cloud.col("agentCodes").add(hashMapOf<String, Any>("by" to u.uid, "client" to client.trim().take(100), "clientPhone" to cphone.take(30), "at" to System.currentTimeMillis()))
+                                .addOnSuccessListener { ref = it }
+                                .addOnFailureListener { busy = false; toast(T.t("\u05E0\u05DB\u05E9\u05DC") + ": " + (it.message ?: "")) }
+                        }, Modifier.fillMaxWidth().height(52.dp), enabled = !busy) {
+                            Text(if (busy) "\u23F3 " + T.t("\u05DE\u05E4\u05D9\u05E7 \u05E7\u05D5\u05D3\u2026") else "\u2795 " + T.t("\u05D4\u05E4\u05E7 \u05E7\u05D5\u05D3"), fontSize = 16.sp)
+                        }
+                    } else {
+                        Text("\u200E$shown\u200F", color = mint, fontSize = 34.sp, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth(),
+                            style = TextStyle(textDirection = TextDirection.Ltr, letterSpacing = 3.sp))
+                        Text(T.t("\u05D1\u05EA\u05D5\u05E7\u05E3 \u05E2\u05D3") + " " + hm(doc?.n("exp") ?: 0L) + " \u00B7 " + T.t("\u05DC\u05E9\u05D9\u05DE\u05D5\u05E9 \u05D0\u05D7\u05D3"), color = text2, fontSize = 13.sp)
+                        OutlinedButton(onClick = {
+                            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,
+                                T.t("\u05E7\u05D5\u05D3 \u05D7\u05D9\u05D1\u05D5\u05E8 \u05E1\u05D5\u05DB\u05DF \u05E0\u05D9\u05D8\u05D5\u05E8 \u05DC-On IT") + ": $shown\n" + T.t("On IT \u05DC-Windows") + ": https://github.com/rondorit/contacts/releases/tag/desktop"), null))
+                        }, Modifier.fillMaxWidth().height(52.dp)) { Text("\uD83D\uDCE4 " + T.t("\u05E9\u05DC\u05D7 \u05D0\u05EA \u05D4\u05E7\u05D5\u05D3"), color = text1, fontSize = 16.sp) }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = close) { Text(T.t("\u05E1\u05D2\u05D5\u05E8")) } }
         )
     }
 

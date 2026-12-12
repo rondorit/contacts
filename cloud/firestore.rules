@@ -16,6 +16,11 @@ service cloud.firestore {
     // clients, meetings or anything else of the organisation.
     function mem(o) { return (realMem(o) && get(memberPath(o)).data.get('role', '') != 'agent') || sup(o); }
     function monMem(o) { return realMem(o) || sup(o); }
+    // An agent connected with a code belongs to one PC (members/{uid}.pc): it sees and updates only that PC's devices.
+    function agentPc(o) { return get(memberPath(o)).data.get('pc', ''); }
+    function monAll(o) { return (realMem(o) && agentPc(o) == '') || sup(o); }
+    function monPc(o, pc) { return realMem(o) && agentPc(o) != '' && agentPc(o) == pc; }
+    function monSite(o, site) { return realMem(o) && agentPc(o) != '' && site == 'pc:' + agentPc(o); }
     function admin(o) { return (realMem(o) && get(memberPath(o)).data.role == 'admin') || sup(o); }
     // Super user = the organisation's owner: above the managers.
     function realOwner(o) { return signedIn() && get(/databases/$(database)/documents/orgs/$(o)).data.owner == request.auth.uid; }
@@ -145,17 +150,24 @@ service cloud.firestore {
 
       // 🛰️ Monitoring: devices (managers add / edit), checked by the PC agent or the cloud; any member's agent writes the status only.
       match /monDevices/{d} {
-        allow read: if monMem(o);
+        allow read: if monAll(o) || monSite(o, resource.data.site);
         allow create, delete: if admin(o);
-        allow update: if admin(o) || (monMem(o) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['st', 'ms', 'at', 'since', 'checker', 'err', 'base']));
+        allow update: if admin(o) || ((monAll(o) || monSite(o, resource.data.site))
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['st', 'ms', 'at', 'since', 'checker', 'err', 'base']));
+      }
+      // one-time codes that connect an agent PC without a Google account (the server fills code / exp / usedAt)
+      match /agentCodes/{c} {
+        allow read, delete: if admin(o);
+        allow create: if admin(o) && request.resource.data.by == request.auth.uid
+          && request.resource.data.keys().hasOnly(['by', 'client', 'clientPhone', 'at']);
       }
       // the PCs that run the monitoring agent (heartbeat)
       match /monAgents/{a} {
-        allow read, write: if monMem(o);
+        allow read, write: if monAll(o) || monPc(o, a);
       }
       // the last network scan of each PC (the phone shows it and adds devices from it)
       match /monScans/{pc} {
-        allow read, write: if monMem(o);
+        allow read, write: if monAll(o) || monPc(o, pc);
       }
       // "check now" requests (from the phone / web / PC); agents and the cloud mark them done
       match /monReq/{r} {
