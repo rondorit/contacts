@@ -14,7 +14,7 @@ class MonClientTest {
     }
 
     @Test fun byPhoneWhenBothHaveOne() {
-        assertTrue(MonLogic.ofClient("Kibbutz office", "+972501234567", "משרדי הקיבוץ", "050-1234567"))
+        assertTrue(MonLogic.ofClient("Kibbutz office", "+972501234567", "\u05DE\u05E9\u05E8\u05D3\u05D9 \u05D4\u05E7\u05D9\u05D1\u05D5\u05E5", "050-1234567"))
         assertFalse(MonLogic.ofClient("Dana", "0501234567", "Dana", "0529999999"))   // same name, another client
     }
 
@@ -40,13 +40,13 @@ class MonClientTest {
     }
 
     @Test fun kindsFromTheEquipmentList() {
-        assertEquals("router", MonLogic.kindOfEquip("📶 ראוטר / מודם"))
-        assertEquals("switch", MonLogic.kindOfEquip("🔀 מתג"))
-        assertEquals("ap", MonLogic.kindOfEquip("📡 נקודת גישה"))
-        assertEquals("ups", MonLogic.kindOfEquip("🔋 UPS"))
-        assertEquals("pc", MonLogic.kindOfEquip("💻 מחשב"))
-        assertEquals("printer", MonLogic.kindOfEquip("🖨️ מדפסת"))
-        assertEquals("other", MonLogic.kindOfEquip("📺 ממיר / סטרימר"))
+        assertEquals("router", MonLogic.kindOfEquip("\uD83D\uDCF6 \u05E8\u05D0\u05D5\u05D8\u05E8 / \u05DE\u05D5\u05D3\u05DD"))
+        assertEquals("switch", MonLogic.kindOfEquip("\uD83D\uDD00 \u05DE\u05EA\u05D2"))
+        assertEquals("ap", MonLogic.kindOfEquip("\uD83D\uDCE1 \u05E0\u05E7\u05D5\u05D3\u05EA \u05D2\u05D9\u05E9\u05D4"))
+        assertEquals("ups", MonLogic.kindOfEquip("\uD83D\uDD0B UPS"))
+        assertEquals("pc", MonLogic.kindOfEquip("\uD83D\uDCBB \u05DE\u05D7\u05E9\u05D1"))
+        assertEquals("printer", MonLogic.kindOfEquip("\uD83D\uDDA8\uFE0F \u05DE\u05D3\u05E4\u05E1\u05EA"))
+        assertEquals("other", MonLogic.kindOfEquip("\uD83D\uDCFA \u05DE\u05DE\u05D9\u05E8 / \u05E1\u05D8\u05E8\u05D9\u05DE\u05E8"))
         assertEquals("other", MonLogic.kindOfEquip(null))
     }
 }

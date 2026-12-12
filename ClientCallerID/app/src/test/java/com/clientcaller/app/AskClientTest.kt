@@ -10,13 +10,13 @@ import org.junit.Test
 /** Asking the client for missing details: the message, when to wait for the cloud, and the request kept for the ticket screen. */
 class AskClientTest {
     @Test fun defaultMessageListsEveryMissingDetail() {
-        val m = AskClientText.request(null, 42, listOf("כתובת", " ", "מייל"))
+        val m = AskClientText.request(null, 42, listOf("\u05DB\u05EA\u05D5\u05D1\u05EA", " ", "\u05DE\u05D9\u05D9\u05DC"))
         assertTrue(m.contains("#42"))
-        assertTrue(m.endsWith("\n• כתובת\n• מייל"))
+        assertTrue(m.endsWith("\n\u2022 \u05DB\u05EA\u05D5\u05D1\u05EA\n\u2022 \u05DE\u05D9\u05D9\u05DC"))
     }
 
     @Test fun ownIntroIsKept() {
-        assertEquals("Hi\n• a", AskClientText.request("Hi ", 1, listOf("a")))
+        assertEquals("Hi\n\u2022 a", AskClientText.request("Hi ", 1, listOf("a")))
     }
 
     @Test fun technicianTicketDoesNotWaitForTheCloud() {
