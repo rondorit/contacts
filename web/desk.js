@@ -586,7 +586,7 @@ function scanPick(r, keep) {
   const list = r.hosts.filter(h => !h.me);
   H.sheet("🔍 סריקת רשת", `
     <div class="field">נמצאו <b>${list.length}</b> מכשירים ב-${H.esc(r.nets.join(", "))} (${new Date(r.at).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" })}).
-      מסמנים מכשירים, נותנים שם, ובוחרים מה לבדוק: ping ו/או פורטים פתוחים. מכשיר שכבר בניטור מסומן ✔ – <b>מבטלים את הסימון והוא יורד מהניטור</b>. ${r.hosts.some(h => h.ai) ? "🤖 הזיהוי (יצרן לפי MAC + AI) הוא הצעה – אפשר לשנות." : "⏳ הזיהוי של המכשירים (יצרן + AI) מגיע תוך כמה שניות…"}</div>
+      מסמנים מכשירים, נותנים שם, ובוחרים מה לבדוק: ping ו/או פורטים פתוחים. מכשיר שכבר בניטור מסומן ✔ – <b>מבטלים את הסימון והוא יורד מהניטור</b>. ${r.hosts.some(h => h.switcher) ? `<b>⚡ זוהו ${r.hosts.filter(h => h.switcher).length} רכיבי Switcher</b> – מכשיר Switcher שכבר בניטור מקבל את השם שלו מהאפליקציה אוטומטית. ` : ""}${r.hosts.some(h => h.ai) ? "🤖 הזיהוי (יצרן לפי MAC + AI) הוא הצעה – אפשר לשנות." : "⏳ הזיהוי של המכשירים (יצרן + AI) מגיע תוך כמה שניות…"}</div>
     <div class="row"><label>לקוח / מקום לכולם</label><input id="scClient" list="monCl" autocomplete="off" value="${H.esc(monFilter && monFilter !== "-" ? monFilter : "")}" placeholder="משרדי הקיבוץ">${clientOpts()}</div>
     <table style="width:100%;border-collapse:collapse">${rows}</table>
     <div class="row" style="margin-top:10px"><button class="btn" id="scAdd">💾 עדכן את הניטור</button><span class="sub" id="scSum"></span><button class="btn ghost" id="scAgain">🔄 סרוק שוב</button></div>`);

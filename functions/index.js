@@ -2638,7 +2638,7 @@ Do not invent models: only when the data shows them. Return only JSON in <json><
     const out = hosts.map((h) => {
       // ⚡ a Switcher device identified itself (its own broadcast, with the name from the Switcher app): no guess needed
       if (h.switcher) {
-        return { ...h, vendor: "Switcher", ai: { kind: "other", brand: "Switcher", model: c(h.switcher.model, 60),
+        return { ...h, vendor: "Switcher", ai: { kind: "other", brand: "", model: c(h.switcher.model, 60),
           label: c("⚡ " + (h.switcher.model || "Switcher") + (h.switcher.name ? " · " + h.switcher.name : ""), 80), sure: 1 } };
       }
       const a = ai[h.ip];
@@ -2647,6 +2647,31 @@ Do not invent models: only when the data shows them. Return only JSON in <json><
         sure: Math.max(0, Math.min(1, Number(a.sure) || 0)) } };
     });
     await ev.data.after.ref.set({ hosts: out, identAt: Date.now(), identAi: !!ok }, { merge: true });
+    // ⚡ Switcher devices that are already monitored from this PC: give them the name from the Switcher app.
+    // Only a name that was never chosen by hand is replaced: empty, the IP, a network name like ESP_D1767A, or the
+    // Switcher name it got before (so a rename in the Switcher app follows). Maker / model are filled in any case.
+    try {
+      const sw = out.filter((h) => h.switcher && h.ip);
+      if (sw.length) {
+        const snap = await db.collection(`orgs/${org}/monDevices`).where("site", "==", "pc:" + ev.params.pc).get();
+        const batch = db.batch();
+        let n = 0;
+        for (const d of snap.docs) {
+          const v = d.data(), h = sw.find((x) => x.ip === v.host);
+          if (!h) continue;
+          const swName = c(h.switcher.name, 60), model = c(h.switcher.model || "Switcher", 60), cur = String(v.name || "").trim();
+          const auto = !cur || cur === v.host || /^ESP[_-]?[0-9A-F]{4,}$/i.test(cur) || (v.swName && cur === v.swName);
+          const up = {};
+          if (swName && auto && cur !== swName) up.name = swName;
+          if (swName && v.swName !== swName) up.swName = swName;
+          if (v.vendor !== "Switcher") up.vendor = "Switcher";
+          if (v.model !== model) up.model = model;
+          if (!v.mac && h.mac) up.mac = h.mac;
+          if (Object.keys(up).length) { batch.update(d.ref, up); n++; }
+        }
+        if (n) await batch.commit();
+      }
+    } catch (e) { console.error("monIdentify switcher names", e.message); }
   }));
 
 // ------------------------------------------------------------------ 🧪 pre-pilot tests: a failed test becomes a GitHub issue
