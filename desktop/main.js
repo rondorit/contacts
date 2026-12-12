@@ -457,6 +457,25 @@ ipcMain.handle("mon-set", (e, list) => {
 ipcMain.handle("mon-now", (e, ids) => monRun(Array.isArray(ids) && ids.length ? ids.map(String) : null));
 ipcMain.handle("mon-host", () => os.hostname());
 
+// ---- The pages come from the site, and the window stays loaded for days (closing only hides it beside the clock): when the site
+// was updated, reload the page - at once when the window is not in use, otherwise as soon as it loses the focus.
+let siteTag = "", sitePending = false;
+async function siteCheck() {
+  try {
+    const tags = await Promise.all(["index.html", "desk.js"].map(async f => {
+      const r = await require("electron").net.fetch(`https://${SITE}/contacts/${f}?t=${Date.now()}`, { method: "HEAD", cache: "no-store" });
+      return r.ok ? (r.headers.get("etag") || r.headers.get("last-modified") || "") : "";
+    }));
+    if (tags.some(t => !t)) return;
+    const tag = tags.join("|");
+    if (!siteTag) { siteTag = tag; return; }
+    if (tag !== siteTag) { siteTag = tag; sitePending = true; }
+    if (sitePending && win && !win.isDestroyed() && !win.isFocused()) { sitePending = false; win.webContents.reloadIgnoringCache(); }
+  } catch (e) { }
+}
+setTimeout(siteCheck, 60000);
+setInterval(siteCheck, 10 * 60000);
+
 ipcMain.handle("app-info", () => ({ version: app.getVersion(), tray: !!prefs.tray, login: app.getLoginItemSettings().openAtLogin }));
 
 // ------------------------------------------------------------------ tray and menu
