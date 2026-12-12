@@ -342,6 +342,7 @@ function listen() {
     const un = onSnapshot(ref, d => { const r = d.data() || {}; if (!r.status) return; un(); done(r.status === "error" ? { error: r.error } : r); });
   }).catch(e => done({ error: e.code || "failed" }));
   CAL.init({
+    seeAll: () => isAdmin() || isOwner(),
     save: m => setDoc(dref("meetings", m.id), m).catch(e => toast("השמירה נכשלה: " + e.code)),
     remove: id => setDoc(dref("meetings", id), { id, deleted: true, updated: Date.now() }).catch(e => toast("המחיקה נכשלה: " + e.code)),
     clients: () => [...new Set(clients.map(c => c.n).concat(tickets.map(t => t.clientName)).filter(Boolean))].sort(),
