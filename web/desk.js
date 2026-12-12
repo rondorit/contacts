@@ -402,7 +402,7 @@ function monDialog(refresh) {
     const dot = d.on === false ? "⏸️" : d.st === "up" ? "🟢" : d.st === "slow" ? "🟠" : d.st === "down" ? "🔴" : "⚪";
     const where = d.site === "cloud" ? "☁️ ענן" : "🖥️ " + String(d.site || "").replace(/^pc:/, "");
     return `<tr data-id="${H.esc(d.id)}"><td style="font-size:18px">${dot}</td>
-      <td><b>${H.esc(d.name || d.host)}</b><div class="sub">${kindLabel(d.kind)}${d.model ? " · " + H.esc(d.model) : ""}${d.client ? " · " + H.esc(d.client) : ""}</div></td>
+      <td><b>${H.esc(d.name || d.host)}</b><div class="sub">${kindLabel(d.kind)}${d.model ? " · " + H.esc(d.model) : ""}${d.client ? " · 👤 " + H.esc(d.client) + (d.clientPhone ? " 🔗" : "") : ""}</div></td>
       <td style="direction:ltr;text-align:right">${H.esc(d.host)}<div class="sub">${H.esc(checksOf(d))}</div></td>
       <td class="sub">${d.st === "down" ? "<b style='color:#f55'>לא מגיב " + ago(d.since).replace("לפני ", "") + (d.err ? " (" + H.esc(d.err) + ")" : "") + "</b>" : d.st === "slow" ? "<b style='color:#fb3'>איטי · " + d.ms + "ms" + (d.base ? " (רגיל " + d.base + "ms)" : "") + "</b>" : d.st === "up" ? (d.ms ? d.ms + "ms · " : "") + "נבדק " + ago(d.at) : "עוד לא נבדק"}</td>
       <td class="sub">${where}</td>
@@ -414,7 +414,9 @@ function monDialog(refresh) {
       <div class="sub" style="margin-top:6px">המחשב: <b>${H.esc(monPc)}</b> · בודק ${monDevs.filter(mineDev).length} מכשירים · On IT צריך לרוץ (גם ברקע, ליד השעון).</div></div>
     <div class="row"><button class="btn" id="monAll">🔄 בדוק הכול עכשיו</button>${admin ? `<button class="btn ghost" id="monScan">🔍 סרוק את הרשת</button><button class="btn ghost" id="monAdd">➕ הוסף ציוד</button>` : ""}</div>
     <div id="monForm"></div>
-    <table id="monList" style="width:100%;border-collapse:collapse;margin-top:8px">${monDevs.map(row).join("") || `<tr><td class="sub">עוד אין ציוד בניטור${admin ? " – \"➕ הוסף ציוד\"" : ""}.</td></tr>`}</table>`;
+    <div class="row"><label>👤 לקוח</label><select id="monFil"><option value="">כל הלקוחות (${monDevs.length})</option>${[...new Set(monDevs.map(d => String(d.client || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "he"))
+      .map(n => `<option value="${H.esc(n)}" ${n === monFilter ? "selected" : ""}>${H.esc(n)} (${monDevs.filter(d => String(d.client || "").trim() === n).length})</option>`).join("")}<option value="-" ${monFilter === "-" ? "selected" : ""}>ציוד בלי לקוח</option></select>${admin ? `<button class="btn ghost" id="monAssign">👤 שיוך ללקוח</button>` : ""}</div>
+    <table id="monList" style="width:100%;border-collapse:collapse;margin-top:8px">${monDevs.filter(d => !monFilter ? true : monFilter === "-" ? !String(d.client || "").trim() : String(d.client || "").trim() === monFilter).map(row).join("") || `<tr><td class="sub">עוד אין ציוד בניטור${admin ? " – \"➕ הוסף ציוד\"" : ""}.</td></tr>`}</table>`;
   if (refresh && document.getElementById("monList")) { const f = document.getElementById("monForm"); if (f && f.innerHTML) return; }   // keep a form being filled
   H.sheet("🛰️ ניטור", html);
   const $ = id => document.getElementById(id);
@@ -425,6 +427,34 @@ function monDialog(refresh) {
   document.querySelectorAll("[data-ed]").forEach(b => b.onclick = () => form(monDevs.find(d => d.id === b.dataset.ed)));
   if ($("monAdd")) $("monAdd").onclick = () => form(null);
   if ($("monScan")) $("monScan").onclick = () => scanDialog();
+  $("monFil").onchange = () => { monFilter = $("monFil").value; monDialog(); };
+  if ($("monAssign")) $("monAssign").onclick = () => assignForm();
+  // 👤 assign devices to a client: pick the client (from the list - linked to its card), tick its devices
+  function assignForm() {
+    const start = monFilter && monFilter !== "-" ? monFilter : "";
+    const draw = name => {
+      const ph = clientPhoneOf(name, monDevs.find(d => String(d.client || "").trim() === name.trim()));
+      $("monForm").innerHTML = `<div class="field"><b>👤 שיוך ציוד ללקוח</b>
+        <label>לקוח</label><input id="asName" list="monCl" autocomplete="off" value="${H.esc(name)}">${clientOpts()}
+        <div class="sub">${!name ? "בוחרים לקוח, ואז מסמנים את הציוד שלו." : ph ? "🔗 מקושר לכרטיס הלקוח · " + H.esc(ph) : "⚠️ לא בכרטיסי הלקוחות – השיוך לפי השם בלבד"}</div>
+        ${name ? monDevs.map(d => `<label class="check"><input type="checkbox" data-as="${H.esc(d.id)}" ${ofClient(d, name, ph) ? "checked" : ""}> ${H.esc(d.name || d.host)} <span class="sub">${H.esc(d.host)}${d.client && !ofClient(d, name, ph) ? " · 👤 " + H.esc(d.client) : ""}</span></label>`).join("") : ""}
+        <div class="row"><button class="btn" id="asSave" ${name ? "" : "disabled"}>💾 שמור</button><button class="btn ghost" id="asX">ביטול</button></div></div>`;
+      $("asName").onchange = () => draw($("asName").value.trim());
+      $("asX").onclick = () => { $("monForm").innerHTML = ""; };
+      $("asSave").onclick = async () => {
+        let n = 0;
+        for (const b of document.querySelectorAll("[data-as]")) {
+          const d = monDevs.find(x => x.id === b.dataset.as); if (!d) continue;
+          const was = ofClient(d, name, ph);
+          const upd = b.checked && (!was || (d.clientPhone || "") !== ph) ? { client: name.trim(), clientPhone: ph } : !b.checked && was ? { client: "", clientPhone: "" } : null;
+          if (!upd) continue;
+          try { await updateDoc(doc(H.db, "orgs", H.org(), "monDevices", d.id), upd); Object.assign(d, upd); n++; } catch (e) { H.toast("נכשל: " + (e.code || e.message)); return; }
+        }
+        H.toast("✅ עודכנו " + n + " מכשירים"); monFilter = name.trim(); $("monForm").innerHTML = ""; monDialog();
+      };
+    };
+    draw(start);
+  }
   function form(d) {
     const v = d || { name: "", kind: "router", host: "", port: 0, client: "", site: "pc:" + monPc, on: true };
     const vPorts = portsOf(v), vPing = pingOf(v);
@@ -435,7 +465,7 @@ function monDialog(refresh) {
       <label class="check"><input type="checkbox" id="mfPing" ${vPing ? "checked" : ""}> ping</label>
       <label>פורטים למעקב (מופרדים בפסיק; ריק = רק ping)</label><input id="mfPort" style="direction:ltr" value="${vPorts.join(", ")}" placeholder="80, 443, 554">
       <label>התראת איטיות מעל (ms; ריק = אוטומטי לפי הרגיל של המכשיר)</label><input id="mfSlow" type="number" style="direction:ltr" value="${v.slowMs || ""}" placeholder="אוטומטי">
-      <label>לקוח / מקום</label><input id="mfClient" value="${H.esc(v.client || "")}" placeholder="משרדי הקיבוץ">
+      <label>לקוח / מקום (בחירה מהרשימה מקשרת לכרטיס הלקוח)</label><input id="mfClient" list="monCl" autocomplete="off" value="${H.esc(v.client || (monFilter && monFilter !== "-" ? monFilter : ""))}" placeholder="משרדי הקיבוץ">${clientOpts()}
       <label>נבדק מ</label><select id="mfSite">${sites.map(x => `<option value="${H.esc(x[0])}" ${x[0] === v.site ? "selected" : ""}>${H.esc(x[1])}</option>`).join("")}</select>
       <label class="check"><input type="checkbox" id="mfOn" ${v.on !== false ? "checked" : ""}> פעיל בניטור</label>
       <div class="row"><button class="btn" id="mfSave">💾 שמור</button>${d ? `<button class="btn ghost" id="mfDel">🗑️ מחק</button>` : ""}<button class="btn ghost" id="mfX">ביטול</button></div></div>`;
@@ -445,7 +475,7 @@ function monDialog(refresh) {
       if (!/^[A-Za-z0-9.\-:\[\]]{1,253}$/.test(host)) { H.toast("כתובת לא תקינה"); return; }
       const ports = parsePorts($("mfPort").value);
       const data = { name: $("mfName").value.trim() || host, kind: $("mfKind").value, host, port: ports[0] || 0, ports, ping: $("mfPing").checked || !ports.length, slowMs: Math.max(0, Number($("mfSlow").value) || 0),
-        client: $("mfClient").value.trim(), site: $("mfSite").value, on: $("mfOn").checked };
+        client: $("mfClient").value.trim(), clientPhone: clientPhoneOf($("mfClient").value, d), site: $("mfSite").value, on: $("mfOn").checked };
       try {
         if (d) await updateDoc(doc(H.db, "orgs", H.org(), "monDevices", d.id), data);
         else await addDoc(monCol("monDevices"), { ...data, st: "unknown", since: Date.now(), at: 0, ms: 0, ticket: "", by: H.me().uid, created: Date.now() });
@@ -463,6 +493,23 @@ function monDialog(refresh) {
 const portsOf = d => Array.isArray(d.ports) ? d.ports : d.port ? [d.port] : [];
 const pingOf = d => d.ping === undefined ? !portsOf(d).length : !!d.ping || !portsOf(d).length;
 const checksOf = d => [pingOf(d) ? "ping" : "", ...portsOf(d).map(String)].filter(Boolean).join(" · ");
+// ---- 👤 a device's client: picked from the client list -> its phone is kept too (the trouble ticket opens on that client)
+const clientList = () => (H && H.clients ? H.clients() : []) || [];
+const phoneKey = p => { const d = String(p || "").replace(/\D/g, ""); return d.startsWith("972") && d.length > 10 ? "0" + d.slice(3) : d; };
+const ofClient = (d, name, phone) => {
+  const a = phoneKey(d.clientPhone), b = phoneKey(phone);
+  if (a.length >= 7 && b.length >= 7) return a === b;
+  const n = s => String(s || "").trim().replace(/\s+/g, " ").toLowerCase();
+  return !!n(d.client) && n(d.client) === n(name);
+};
+const clientOpts = () => `<datalist id="monCl">${clientList().slice(0, 4000).map(c => `<option value="${H.esc(c.n || "")}">${H.esc(c.ph || "")}</option>`).join("")}</datalist>`;
+function clientPhoneOf(name, keep) {
+  const n = String(name || "").trim(); if (!n) return "";
+  const c = clientList().find(x => String(x.n || "").trim() === n);
+  return c && c.ph ? String(c.ph) : keep && keep.client === n ? keep.clientPhone || "" : "";
+}
+let monFilter = "";   // "" = all, "-" = no client, else a client name
+
 const parsePorts = t => [...new Set(String(t || "").split(/[^0-9]+/).map(Number).filter(p => p > 0 && p < 65536))].slice(0, 12);
 const PORT_NAMES = { 21: "FTP", 22: "SSH", 23: "Telnet", 53: "DNS", 80: "HTTP", 443: "HTTPS", 445: "SMB", 554: "RTSP", 3389: "RDP", 5000: "NAS", 5001: "NAS", 8000: "Hikvision",
   8080: "HTTP", 8291: "Winbox", 8443: "HTTPS", 9100: "מדפסת", 37777: "Dahua" };
@@ -526,7 +573,7 @@ function scanPick(r, keep) {
   H.sheet("🔍 סריקת רשת", `
     <div class="field">נמצאו <b>${list.length}</b> מכשירים ב-${H.esc(r.nets.join(", "))} (${new Date(r.at).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" })}).
       מסמנים מכשירים, נותנים שם, ובוחרים מה לבדוק: ping ו/או פורטים פתוחים. ${r.hosts.some(h => h.ai) ? "🤖 הזיהוי (יצרן לפי MAC + AI) הוא הצעה – אפשר לשנות." : "⏳ הזיהוי של המכשירים (יצרן + AI) מגיע תוך כמה שניות…"}</div>
-    <div class="row"><label>לקוח / מקום לכולם</label><input id="scClient" placeholder="משרדי הקיבוץ"></div>
+    <div class="row"><label>לקוח / מקום לכולם</label><input id="scClient" list="monCl" autocomplete="off" value="${H.esc(monFilter && monFilter !== "-" ? monFilter : "")}" placeholder="משרדי הקיבוץ">${clientOpts()}</div>
     <table style="width:100%;border-collapse:collapse">${rows}</table>
     <div class="row" style="margin-top:10px"><button class="btn" id="scAdd">➕ הוסף את המסומנים לניטור</button><button class="btn ghost" id="scAgain">🔄 סרוק שוב</button></div>`);
   document.querySelectorAll("tr[data-i] .scPort, tr[data-i] .scPing, tr[data-i] .scName").forEach(x => x.addEventListener("change", () => {
@@ -543,7 +590,7 @@ function scanPick(r, keep) {
       const t = Date.now();
       try {
         await addDoc(monCol("monDevices"), { name: tr.querySelector(".scName").value.trim() || h.name || h.ip, kind: tr.querySelector(".scKind").value, host: h.ip,
-          port: ports[0] || 0, ports, ping, mac: h.mac || "", vendor: h.vendor || "", model: h.ai ? [h.ai.brand, h.ai.model].filter(Boolean).join(" ") : "", client, site: "pc:" + monPc, on: true, st: "unknown", since: t, at: 0, ms: 0, ticket: "", by: H.me().uid, created: t });
+          port: ports[0] || 0, ports, ping, mac: h.mac || "", vendor: h.vendor || "", model: h.ai ? [h.ai.brand, h.ai.model].filter(Boolean).join(" ") : "", client, clientPhone: clientPhoneOf(client), site: "pc:" + monPc, on: true, st: "unknown", since: t, at: 0, ms: 0, ticket: "", by: H.me().uid, created: t });
         n++;
       } catch (e) { H.toast("נכשל: " + (e.code || e.message)); break; }
     }

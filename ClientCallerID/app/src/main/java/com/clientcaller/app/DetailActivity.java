@@ -129,6 +129,9 @@ public class DetailActivity extends Activity {
         relBox.setOrientation(LinearLayout.VERTICAL);
         box.addView(relBox);
 
+        monBox = new LinearLayout(this);
+        monBox.setOrientation(LinearLayout.VERTICAL);
+        box.addView(monBox);
         equipBox = new LinearLayout(this);
         equipBox.setOrientation(LinearLayout.VERTICAL);
         box.addView(equipBox);
@@ -305,7 +308,7 @@ public class DetailActivity extends Activity {
     private LinearLayout ticketBox, calBox, sentBox;
     private LinearLayout relBox;
     private int row = -1;
-    private LinearLayout equipBox, loanBox, placeBox;
+    private LinearLayout equipBox, loanBox, placeBox, monBox;
     private long shownAt;
 
     @Override
@@ -339,6 +342,7 @@ public class DetailActivity extends Activity {
                 String v = pc < rr.size() ? rr.get(pc) : "";
                 if (v != null && !v.trim().isEmpty()) { ph = v.trim(); break; }
             }
+            MonClient.show(this, monBox, st.name(row), ph);   // the client's monitored devices + quick actions
             if (Modules.on(this, Modules.MAINT)) {
                 Equipment.show(this, equipBox, st.name(row), ph);
                 Loans.show(this, loanBox, st.name(row), ph);

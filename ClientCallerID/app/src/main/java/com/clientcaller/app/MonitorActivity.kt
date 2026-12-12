@@ -1,5 +1,8 @@
 package com.clientcaller.app
 
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -79,6 +82,50 @@ class MonitorActivity : ComponentActivity() {
 
         fun kindLabel(k: String?): String = KINDS.firstOrNull { it.first == k }?.second ?: KINDS.last().second
 
+        // opening the screen for a client (client card / equipment card): the filter, and what to do at once
+        const val EXTRA_CLIENT = "mon_client"
+        const val EXTRA_PHONE = "mon_phone"
+        const val EXTRA_ACTION = "mon_action"   // add / scan / assign
+        const val EXTRA_NAME = "mon_name"
+        const val EXTRA_KIND = "mon_kind"
+        const val EXTRA_MAC = "mon_mac"
+
+        /** The monitoring of one client (empty name = everything), optionally doing [action] at once. */
+        @JvmStatic
+        fun intent(c: Context, client: String?, phone: String?, action: String?): Intent =
+            Intent(c, MonitorActivity::class.java).putExtra(EXTRA_CLIENT, client ?: "").putExtra(EXTRA_PHONE, phone ?: "").putExtra(EXTRA_ACTION, action ?: "")
+
+        /** An item of the client's equipment list: its monitored device (by MAC), or - for a manager - a new one with its details. */
+        @JvmStatic
+        fun forEquipment(c: Context, client: String?, phone: String?, name: String?, type: String?, mac: String?): Intent =
+            intent(c, client, phone, "add").putExtra(EXTRA_NAME, name ?: "").putExtra(EXTRA_KIND, MonLogic.kindOfEquip(type)).putExtra(EXTRA_MAC, mac ?: "")
+
+        /** The client card's row of this client (by phone, else by name), or -1. */
+        @JvmStatic
+        fun clientRow(c: Context, name: String?, phone: String?): Int = try {
+            val st = Data.get(c)
+            var r = if ((phone ?: "").isBlank()) -1 else st.find(phone)
+            if (r < 0 && !name.isNullOrBlank()) r = (0 until st.rows.size).firstOrNull { st.name(it).trim().equals(name.trim(), true) } ?: -1
+            r
+        } catch (e: Exception) { -1 }
+
+        /** Opens the client card; false when the client is not in the list. */
+        @JvmStatic
+        fun openClient(a: Activity, name: String?, phone: String?): Boolean {
+            val r = clientRow(a, name, phone)
+            if (r < 0) return false
+            a.startActivity(Intent(a, DetailActivity::class.java).putExtra(DetailActivity.EXTRA_ROW, r))
+            return true
+        }
+
+        /** A typed client name that is exactly a client in the list gets that client's phone (= linked to the client card). */
+        @JvmStatic
+        fun phoneOfName(c: Context, name: String?): String = try {
+            val st = Data.get(c)
+            val r = if (name.isNullOrBlank()) -1 else (0 until st.rows.size).firstOrNull { st.name(it).trim().equals(name.trim(), true) } ?: -1
+            if (r < 0) "" else st.firstPhone(r) ?: ""
+        } catch (e: Exception) { "" }
+
         private const val FRESH = 15 * 60000L   // a PC that reported within 15 minutes is checking
     }
 
@@ -98,9 +145,19 @@ class MonitorActivity : ComponentActivity() {
     private var menuFor by mutableStateOf<DocumentSnapshot?>(null)
     private var editing by mutableStateOf<Edit?>(null)
     private var scanning by mutableStateOf(false)
+    private var assigning by mutableStateOf(false)
+    /** The client shown (null = all; an empty name = devices with no client). */
+    private var filter by mutableStateOf<MonLogic.Who?>(null)
+    private var filterOpen by mutableStateOf(false)
+    /** Opened from an equipment item: its MAC, looked up when the devices first arrive. */
+    private var pendingMac: String? = null
+    private var pre: Pre? = null
 
     /** The device being added (doc == null) or edited. */
-    private class Edit(val doc: DocumentSnapshot?)
+    private class Edit(val doc: DocumentSnapshot?, val pre: Pre? = null)
+
+    /** A new device's details given in advance (from the client's equipment list). */
+    private class Pre(val name: String, val kind: String, val mac: String)
 
     private fun DocumentSnapshot.s(f: String): String = getString(f) ?: ""
     private fun DocumentSnapshot.n(f: String): Long = (get(f) as? Number)?.toLong() ?: 0L
@@ -108,6 +165,11 @@ class MonitorActivity : ComponentActivity() {
     private fun DocumentSnapshot.title(): String = s("name").ifEmpty { s("host") }
     private fun DocumentSnapshot.ports(): List<Int> = MonLogic.portsOf(get("ports") as? List<*>, n("port"))
     private fun DocumentSnapshot.ping(): Boolean = MonLogic.pingOf(getBoolean("ping"), ports())
+    private fun DocumentSnapshot.of(w: MonLogic.Who?): Boolean = when {
+        w == null -> true
+        w.name.isEmpty() && w.phone.isEmpty() -> s("client").isBlank() && s("clientPhone").isBlank()
+        else -> MonLogic.ofClient(s("client"), s("clientPhone"), w.name, w.phone)
+    }
 
     private fun hm(t: Long): String = if (t <= 0) "" else
         SimpleDateFormat(if (System.currentTimeMillis() - t < 20 * 3600000L) "HH:mm" else "d/M HH:mm", Locale.ROOT).format(Date(t))
@@ -117,11 +179,32 @@ class MonitorActivity : ComponentActivity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         Theme.applyWindow(this)
+        intent.getStringExtra(EXTRA_CLIENT)?.takeIf { it.isNotBlank() }?.let { filter = MonLogic.Who(it, intent.getStringExtra(EXTRA_PHONE) ?: "", 0) }
+        val action = intent.getStringExtra(EXTRA_ACTION) ?: ""
+        if (b == null && cloudOk) when (action) {
+            "scan" -> if (Sync.admin()) scanning = true
+            "assign" -> if (Sync.admin()) assigning = true
+            "add" -> {
+                pre = Pre(intent.getStringExtra(EXTRA_NAME) ?: "", intent.getStringExtra(EXTRA_KIND) ?: "", intent.getStringExtra(EXTRA_MAC) ?: "")
+                pendingMac = MonLogic.macKey(pre!!.mac)
+            }
+        }
         if (cloudOk) {
             regs += Cloud.col("monDevices").addSnapshotListener { s, _ ->
                 if (s == null) return@addSnapshotListener
                 devs.clear()
                 devs.addAll(s.documents.sortedWith(compareBy<DocumentSnapshot>({ if (it.s("st") == "down") 0 else 1 }, { it.title() })))
+                val p = pre
+                if (p != null) {   // from an equipment item: its device if it is monitored, else add it (managers)
+                    pre = null
+                    val mac = pendingMac ?: ""
+                    val found = if (mac.isEmpty()) null else devs.firstOrNull { MonLogic.macKey(it.s("mac")) == mac }
+                    when {
+                        found != null -> menuFor = found
+                        Sync.admin() -> editing = Edit(null, p)
+                        else -> toast(T.t("\u05D4\u05E4\u05E8\u05D9\u05D8 \u05DC\u05D0 \u05D1\u05E0\u05D9\u05D8\u05D5\u05E8. \u05E8\u05E7 \u05DE\u05E0\u05D4\u05DC \u05DE\u05D5\u05E1\u05D9\u05E3 \u05E6\u05D9\u05D5\u05D3 \u05DC\u05E0\u05D9\u05D8\u05D5\u05E8."))
+                    }
+                }
             }
             regs += Cloud.col("monAgents").addSnapshotListener { s, _ ->
                 if (s == null) return@addSnapshotListener
@@ -163,17 +246,40 @@ class MonitorActivity : ComponentActivity() {
                 item { Text(T.t("\u05D4\u05E0\u05D9\u05D8\u05D5\u05E8 \u05E2\u05D5\u05D1\u05D3 \u05D3\u05E8\u05DA \u05D4\u05E2\u05E0\u05DF \u05E9\u05DC \u05D4\u05E6\u05D5\u05D5\u05EA. \u05DE\u05EA\u05D7\u05D1\u05E8\u05D9\u05DD \u05D1: \u05E0\u05D9\u05D4\u05D5\u05DC \u2190 \u2601\uFE0F \u05E2\u05E0\u05DF."), color = text2, fontSize = 15.sp) }
                 return@LazyColumn
             }
+            val shown = devs.filter { it.of(filter) }
             item {
-                val live = devs.filter { !it.off() }
+                val live = shown.filter { !it.off() }
                 val down = live.count { it.s("st") == "down" }
                 val up = live.count { it.s("st") == "up" }
                 val slow = live.count { it.s("st") == "slow" }
                 Text(
-                    if (devs.isEmpty()) T.t("\u05E2\u05D5\u05D3 \u05D0\u05D9\u05DF \u05E6\u05D9\u05D5\u05D3 \u05D1\u05E0\u05D9\u05D8\u05D5\u05E8.")
+                    if (shown.isEmpty()) T.t(if (filter == null) "\u05E2\u05D5\u05D3 \u05D0\u05D9\u05DF \u05E6\u05D9\u05D5\u05D3 \u05D1\u05E0\u05D9\u05D8\u05D5\u05E8." else "\u05D0\u05D9\u05DF \u05E6\u05D9\u05D5\u05D3 \u05D1\u05E0\u05D9\u05D8\u05D5\u05E8 \u05DC\u05DC\u05E7\u05D5\u05D7 \u05D4\u05D6\u05D4.")
                     else "\uD83D\uDFE2 " + T.t("\u05EA\u05E7\u05D9\u05DF") + ": $up" + (if (slow > 0) "   \u00B7   \uD83D\uDFE0 " + T.t("\u05D0\u05D9\u05D8\u05D9") + ": $slow" else "") + if (down > 0) "   \u00B7   \uD83D\uDD34 " + T.t("\u05DC\u05D0 \u05DE\u05D2\u05D9\u05D1") + ": $down" else "   \u00B7   \u2705 " + T.t("\u05D4\u05DB\u05D5\u05DC \u05EA\u05E7\u05D9\u05DF"),
                     color = if (down > 0) danger else mint, fontSize = 18.sp, fontWeight = FontWeight.Bold
                 )
             }
+            // \u26A1 quick actions, right at the top: check, scan, assign to a client, add
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { ask("all") }, Modifier.weight(1f).height(56.dp), shape = RoundedCornerShape(16.dp)) {
+                            Text("\uD83D\uDD04 " + T.t("\u05D1\u05D3\u05D5\u05E7 \u05D4\u05DB\u05D5\u05DC"), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        }
+                        if (Sync.admin()) Button(onClick = { scanning = true }, Modifier.weight(1f).height(56.dp), shape = RoundedCornerShape(16.dp)) {
+                            Text("\uD83D\uDD0D " + T.t("\u05E1\u05E8\u05D9\u05E7\u05EA \u05E8\u05E9\u05EA"), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    if (Sync.admin()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { assigning = true }, Modifier.weight(1f).height(56.dp), shape = RoundedCornerShape(16.dp)) {
+                            Text("\uD83D\uDC64 " + T.t("\u05E9\u05D9\u05D5\u05DA \u05DC\u05DC\u05E7\u05D5\u05D7"), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(onClick = { editing = Edit(null) }, Modifier.weight(1f).height(56.dp), shape = RoundedCornerShape(16.dp)) {
+                            Text("\u2795 " + T.t("\u05E6\u05D9\u05D5\u05D3"), color = text1, fontSize = 16.sp)
+                        }
+                    }
+                }
+            }
+            item { FilterRow() }
             item {
                 Text(
                     if (agents.isEmpty()) T.t("\uD83D\uDDA5\uFE0F \u05D0\u05D9\u05DF \u05E2\u05D3\u05D9\u05D9\u05DF \u05DE\u05D7\u05E9\u05D1 \u05E9\u05D1\u05D5\u05D3\u05E7. \u05DE\u05EA\u05E7\u05D9\u05E0\u05D9\u05DD \u05D0\u05EA On IT \u05DC-Windows \u05D1\u05DE\u05D7\u05E9\u05D1 \u05E9\u05D1\u05E8\u05E9\u05EA, \u05D5\u05D1\u05D5: \uD83D\uDEF0\uFE0F \u05E0\u05D9\u05D8\u05D5\u05E8 \u2190 \u2795 \u05D4\u05D5\u05E1\u05E3 \u05E6\u05D9\u05D5\u05D3.")
@@ -184,26 +290,134 @@ class MonitorActivity : ComponentActivity() {
                     color = text2, fontSize = 13.sp
                 )
             }
-            item {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { ask("all") }, Modifier.weight(1f).height(52.dp), shape = RoundedCornerShape(16.dp)) {
-                        Text("\uD83D\uDD04 " + T.t("\u05D1\u05D3\u05D5\u05E7 \u05D4\u05DB\u05D5\u05DC \u05E2\u05DB\u05E9\u05D9\u05D5"), fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                    }
-                    if (Sync.admin()) OutlinedButton(onClick = { editing = Edit(null) }, Modifier.weight(0.6f).height(52.dp), shape = RoundedCornerShape(16.dp)) {
-                        Text("\u2795 " + T.t("\u05E6\u05D9\u05D5\u05D3"), color = text1, fontSize = 16.sp)
-                    }
-                }
-            }
-            if (Sync.admin()) item {
-                OutlinedButton(onClick = { scanning = true }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
-                    Text("\uD83D\uDD0D \u05E1\u05E8\u05D9\u05E7\u05EA \u05E8\u05E9\u05EA \u2013 \u05D1\u05D7\u05D9\u05E8\u05EA \u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD \u05D5\u05E4\u05D5\u05E8\u05D8\u05D9\u05DD", color = text1, fontSize = 16.sp)
-                }
-            }
-            items(devs, key = { it.id }) { DeviceCard(it, now) }
+            items(shown, key = { it.id }) { DeviceCard(it, now) }
         }
         menuFor?.let { DeviceMenu(it) }
-        editing?.let { EditDialog(it.doc) }
+        editing?.let { EditDialog(it.doc, it.pre) }
         if (scanning) ScanDialog()
+        if (assigning) AssignDialog()
+    }
+
+    /** The client shown: all / one client / with no client; from the monitoring's clients or from the client list. */
+    @Composable
+    private fun FilterRow() {
+        val f = filter
+        val who = MonLogic.clients(devs.map { it.s("client") to it.s("clientPhone") })
+        val none = devs.count { it.s("client").isBlank() && it.s("clientPhone").isBlank() }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
+                OutlinedButton(onClick = { filterOpen = true }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = text1)) {
+                    Text("\uD83D\uDC64 " + when {
+                        f == null -> T.t("\u05DB\u05DC \u05D4\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA") + " (${devs.size})"
+                        f.name.isEmpty() && f.phone.isEmpty() -> T.t("\u05E6\u05D9\u05D5\u05D3 \u05D1\u05DC\u05D9 \u05DC\u05E7\u05D5\u05D7") + " ($none)"
+                        else -> f.name
+                    } + "  \u25BE", fontSize = 16.sp, maxLines = 1)
+                }
+                DropdownMenu(filterOpen, { filterOpen = false }) {
+                    DropdownMenuItem(text = { Text(T.t("\u05DB\u05DC \u05D4\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA") + " (${devs.size})") }, onClick = { filter = null; filterOpen = false })
+                    who.forEach { w ->
+                        DropdownMenuItem(text = { Text("\uD83D\uDC64 " + w.name + " (${w.n})" + if (w.phone.isEmpty()) "" else "  \uD83D\uDD17") }, onClick = { filter = w; filterOpen = false })
+                    }
+                    if (none > 0) DropdownMenuItem(text = { Text(T.t("\u05E6\u05D9\u05D5\u05D3 \u05D1\u05DC\u05D9 \u05DC\u05E7\u05D5\u05D7") + " ($none)") }, onClick = { filter = MonLogic.Who("", "", none); filterOpen = false })
+                    DropdownMenuItem(text = { Text("\uD83D\uDCCB " + T.t("\u05DC\u05E7\u05D5\u05D7 \u05DE\u05D4\u05E8\u05E9\u05D9\u05DE\u05D4\u2026")) }, onClick = {
+                        filterOpen = false
+                        ClientPick.show(this@MonitorActivity, "") { n, ph -> if (!n.isNullOrBlank()) filter = MonLogic.Who(n.trim(), ph ?: "", 0) }
+                    })
+                }
+            }
+            if (f != null && f.name.isNotEmpty() && clientRow(this@MonitorActivity, f.name, f.phone) >= 0)
+                OutlinedButton(onClick = { openClient(this@MonitorActivity, f.name, f.phone) }, Modifier.height(52.dp), shape = RoundedCornerShape(16.dp)) {
+                    Text("\uD83D\uDCC7 " + T.t("\u05DB\u05E8\u05D8\u05D9\u05E1"), color = text1, fontSize = 15.sp)
+                }
+        }
+    }
+
+    /** The client a new device / a scan starts with: the one shown, if any. */
+    private fun startClient(): Pair<String, String> = filter?.let { if (it.name.isEmpty()) null else it.name to it.phone } ?: ("" to "")
+
+    /** The client of a device as typed or picked: "client" + "clientPhone" (the phone links it to the client card). */
+    @Composable
+    private fun ClientField(client: String, phone: String, label: String, onChange: (String, String) -> Unit) {
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(client, { onChange(it, "") }, label = { Text(label) }, singleLine = true, modifier = Modifier.weight(1f))
+                OutlinedButton(onClick = {
+                    ClientPick.show(this@MonitorActivity, client) { n, ph -> if (!n.isNullOrBlank()) onChange(n.trim(), ph ?: "") }
+                }, Modifier.height(56.dp)) { Text("\uD83D\uDCCB", fontSize = 18.sp) }
+            }
+            Text(
+                when {
+                    phone.isNotEmpty() -> "\uD83D\uDD17 " + T.t("\u05DE\u05E7\u05D5\u05E9\u05E8 \u05DC\u05DB\u05E8\u05D8\u05D9\u05E1 \u05D4\u05DC\u05E7\u05D5\u05D7") + " \u00B7 \u200E" + phone + "\u200F"
+                    client.isBlank() -> T.t("\uD83D\uDCCB \u05D1\u05D7\u05E8 \u05DC\u05E7\u05D5\u05D7 \u05DE\u05D4\u05E8\u05E9\u05D9\u05DE\u05D4 \u2013 \u05D4\u05E7\u05E8\u05D9\u05D0\u05D4 \u05E9\u05DC \u05EA\u05E7\u05DC\u05D4 \u05EA\u05D9\u05E4\u05EA\u05D7 \u05E2\u05DC \u05D4\u05DC\u05E7\u05D5\u05D7")
+                    phoneOfName(this@MonitorActivity, client).isNotEmpty() -> "\uD83D\uDD17 " + T.t("\u05D9\u05E7\u05D5\u05E9\u05E8 \u05DC\u05DB\u05E8\u05D8\u05D9\u05E1 \u05D4\u05DC\u05E7\u05D5\u05D7 \u05D1\u05E9\u05DE\u05D9\u05E8\u05D4")
+                    else -> T.t("\u26A0\uFE0F \u05DC\u05D0 \u05DE\u05E7\u05D5\u05E9\u05E8 \u05DC\u05DB\u05E8\u05D8\u05D9\u05E1 \u05DC\u05E7\u05D5\u05D7 (\u05E9\u05DD \u05D7\u05D5\u05E4\u05E9\u05D9 / \u05DE\u05E7\u05D5\u05DD). \uD83D\uDCCB \u05DC\u05D1\u05D7\u05D9\u05E8\u05D4 \u05DE\u05D4\u05E8\u05E9\u05D9\u05DE\u05D4")
+                },
+                color = if (phone.isNotEmpty() || client.isBlank() || phoneOfName(this@MonitorActivity, client).isNotEmpty()) text2 else warning, fontSize = 12.sp
+            )
+        }
+    }
+
+    /** Saves a device's client: the phone of a picked client, or of a typed name that is exactly a client in the list. */
+    private fun clientData(client: String, phone: String): Map<String, Any> {
+        val n = client.trim()
+        val p = phone.ifEmpty { phoneOfName(this, n) }
+        return mapOf("client" to n, "clientPhone" to if (n.isEmpty()) "" else p)
+    }
+
+    /**
+     * \uD83D\uDC64 Assigning devices to a client, from the monitoring panel: pick the client, tick its devices (the ones it already has
+     * are ticked; unticking one takes it off the client). The client's devices open their trouble tickets on the client.
+     */
+    @Composable
+    private fun AssignDialog() {
+        val close = { assigning = false }
+        var who by remember { mutableStateOf(startClient()) }
+        val picks = remember(who) {
+            mutableStateMapOf<String, Boolean>().apply { if (who.first.isNotEmpty()) devs.forEach { put(it.id, MonLogic.ofClient(it.s("client"), it.s("clientPhone"), who.first, who.second)) } }
+        }
+        AlertDialog(
+            onDismissRequest = close,
+            title = { Text("\uD83D\uDC64 " + T.t("\u05E9\u05D9\u05D5\u05DA \u05E6\u05D9\u05D5\u05D3 \u05DC\u05DC\u05E7\u05D5\u05D7")) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Button(onClick = {
+                        ClientPick.show(this@MonitorActivity, who.first) { n, ph -> if (!n.isNullOrBlank()) who = n.trim() to (ph ?: "").ifEmpty { phoneOfName(this@MonitorActivity, n) } }
+                    }, Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(16.dp)) {
+                        Text(if (who.first.isEmpty()) "\uD83D\uDCCB " + T.t("\u05D1\u05D7\u05E8 \u05DC\u05E7\u05D5\u05D7") else "\uD83D\uDC64 " + who.first + "  \u25BE", fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                    if (who.first.isNotEmpty() && who.second.isEmpty()) Text(T.t("\u26A0\uFE0F \u05DC\u05DC\u05E7\u05D5\u05D7 \u05D4\u05D6\u05D4 \u05D0\u05D9\u05DF \u05D8\u05DC\u05E4\u05D5\u05DF \u05D1\u05DB\u05E8\u05D8\u05D9\u05E1 \u2013 \u05D4\u05E9\u05D9\u05D5\u05DA \u05DC\u05E4\u05D9 \u05D4\u05E9\u05DD \u05D1\u05DC\u05D1\u05D3."), color = warning, fontSize = 12.sp)
+                    if (who.first.isEmpty()) { Text(T.t("\u05D1\u05D5\u05D7\u05E8\u05D9\u05DD \u05DC\u05E7\u05D5\u05D7, \u05D5\u05D0\u05D6 \u05DE\u05E1\u05DE\u05E0\u05D9\u05DD \u05D0\u05EA \u05D4\u05E6\u05D9\u05D5\u05D3 \u05E9\u05DC\u05D5."), color = text2); return@Column }
+                    if (devs.isEmpty()) Text(T.t("\u05E2\u05D5\u05D3 \u05D0\u05D9\u05DF \u05E6\u05D9\u05D5\u05D3 \u05D1\u05E0\u05D9\u05D8\u05D5\u05E8. \uD83D\uDD0D \u05E1\u05E8\u05D9\u05E7\u05EA \u05E8\u05E9\u05EA \u05DE\u05D5\u05E1\u05D9\u05E4\u05D4 \u05E6\u05D9\u05D5\u05D3 \u05D9\u05E9\u05E8 \u05DC\u05DC\u05E7\u05D5\u05D7."), color = text2)
+                    devs.forEach { d ->
+                        val on = picks[d.id] == true
+                        val other = d.s("client").takeIf { it.isNotBlank() && !MonLogic.ofClient(d.s("client"), d.s("clientPhone"), who.first, who.second) }
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { picks[d.id] = !on }) {
+                            Checkbox(on, null)
+                            Column {
+                                Text(d.title(), color = text1, fontWeight = FontWeight.Bold)
+                                Text(kindLabel(d.s("kind")) + " \u00B7 \u200E" + d.s("host") + "\u200F" + (other?.let { " \u00B7 \uD83D\uDC64 $it" } ?: ""), color = if (other != null && on) warning else text2, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    var n = 0
+                    devs.forEach { d ->
+                        val was = MonLogic.ofClient(d.s("client"), d.s("clientPhone"), who.first, who.second)
+                        val want = picks[d.id] == true
+                        if (want && (!was || d.s("clientPhone") != who.second)) { d.reference.update(clientData(who.first, who.second)); n++ }
+                        else if (!want && was) { d.reference.update(mapOf<String, Any>("client" to "", "clientPhone" to "")); n++ }
+                    }
+                    if (n > 0) toast("\u2705 " + T.t("\u05E2\u05D5\u05D3\u05DB\u05E0\u05D5") + " $n " + T.t("\u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD"))
+                    filter = MonLogic.Who(who.first, who.second, 0)
+                    close()
+                }, enabled = who.first.isNotEmpty()) { Text("\uD83D\uDCBE " + T.t("\u05E9\u05DE\u05D5\u05E8")) }
+            },
+            dismissButton = { TextButton(onClick = close) { Text(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC")) } }
+        )
     }
 
     @Composable
@@ -217,7 +431,8 @@ class MonitorActivity : ComponentActivity() {
         ) {
             Column(Modifier.padding(16.dp)) {
                 Text("$dot " + d.title(), color = text1, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                Text(kindLabel(d.s("kind")) + (if (d.s("model").isEmpty()) "" else " \u00B7 " + d.s("model")) + (if (d.s("client").isEmpty()) "" else " \u00B7 " + d.s("client")), color = text2, fontSize = 13.sp)
+                Text(kindLabel(d.s("kind")) + (if (d.s("model").isEmpty()) "" else " \u00B7 " + d.s("model")), color = text2, fontSize = 13.sp)
+                if (d.s("client").isNotBlank()) Text("\uD83D\uDC64 " + d.s("client") + if (d.s("clientPhone").isNotEmpty()) "  \uD83D\uDD17" else "", color = mint, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 Text("\u200E" + d.s("host") + "  (" + MonLogic.checks(d.ping(), d.ports()) + ")\u200F \u00B7 " + where, color = text2, fontSize = 13.sp)
                 Text(
                     when {
@@ -244,6 +459,20 @@ class MonitorActivity : ComponentActivity() {
                     val tk = d.s("ticket")
                     if (tk.isNotEmpty()) OutlinedButton(onClick = { close(); startActivity(Sync.openIntent(this@MonitorActivity, "ticket", tk)) },
                         Modifier.fillMaxWidth().height(52.dp)) { Text("\uD83C\uDFAB " + T.t("\u05D4\u05E7\u05E8\u05D9\u05D0\u05D4 \u05E9\u05DC \u05D4\u05EA\u05E7\u05DC\u05D4"), color = text1, fontSize = 16.sp) }
+                    val cl = d.s("client")
+                    if (cl.isNotBlank() && clientRow(this@MonitorActivity, cl, d.s("clientPhone")) >= 0)
+                        OutlinedButton(onClick = { close(); openClient(this@MonitorActivity, cl, d.s("clientPhone")) }, Modifier.fillMaxWidth().height(52.dp)) {
+                            Text("\uD83D\uDCC7 " + T.t("\u05DB\u05E8\u05D8\u05D9\u05E1 \u05D4\u05DC\u05E7\u05D5\u05D7") + " \u00B7 " + cl, color = text1, fontSize = 16.sp, maxLines = 1)
+                        }
+                    if (Sync.admin()) OutlinedButton(onClick = {
+                        close()
+                        ClientPick.show(this@MonitorActivity, cl) { n, ph ->
+                            if (!n.isNullOrBlank()) d.reference.update(clientData(n, ph ?: "")).addOnSuccessListener { toast("\u2705 " + d.title() + " \u2190 " + n.trim()) }
+                                .addOnFailureListener { toast(T.t("\u05D4\u05E9\u05DE\u05D9\u05E8\u05D4 \u05E0\u05DB\u05E9\u05DC\u05D4") + ": " + it.message) }
+                        }
+                    }, Modifier.fillMaxWidth().height(52.dp)) { Text("\uD83D\uDC64 " + T.t(if (cl.isBlank()) "\u05E9\u05D9\u05D9\u05DA \u05DC\u05DC\u05E7\u05D5\u05D7" else "\u05D4\u05D7\u05DC\u05E3 \u05DC\u05E7\u05D5\u05D7"), color = text1, fontSize = 16.sp) }
+                    if (Sync.admin() && cl.isNotBlank()) OutlinedButton(onClick = { close(); d.reference.update(mapOf<String, Any>("client" to "", "clientPhone" to "")) },
+                        Modifier.fillMaxWidth().height(52.dp)) { Text("\u2702\uFE0F " + T.t("\u05D1\u05D8\u05DC \u05E9\u05D9\u05D5\u05DA \u05DC\u05DC\u05E7\u05D5\u05D7"), color = text1, fontSize = 16.sp) }
                     if (Sync.admin()) OutlinedButton(onClick = { close(); editing = Edit(d) }, Modifier.fillMaxWidth().height(52.dp)) {
                         Text("\u270F\uFE0F " + T.t("\u05E2\u05E8\u05D9\u05DB\u05D4"), color = text1, fontSize = 16.sp)
                     }
@@ -255,14 +484,15 @@ class MonitorActivity : ComponentActivity() {
 
     /** Add (d == null) or edit a device - managers only (the cloud rules check it too). */
     @Composable
-    private fun EditDialog(d: DocumentSnapshot?) {
+    private fun EditDialog(d: DocumentSnapshot?, pr: Pre?) {
         val now = System.currentTimeMillis()
-        var name by remember { mutableStateOf(d?.s("name") ?: "") }
-        var kind by remember { mutableStateOf(d?.s("kind")?.ifEmpty { "router" } ?: "router") }
+        var name by remember { mutableStateOf(d?.s("name") ?: pr?.name ?: "") }
+        var kind by remember { mutableStateOf(d?.s("kind")?.ifEmpty { "router" } ?: pr?.kind?.ifEmpty { null } ?: "router") }
         var host by remember { mutableStateOf(d?.s("host") ?: "") }
         var port by remember { mutableStateOf(d?.ports()?.joinToString(", ") ?: "") }
         var ping by remember { mutableStateOf(d?.ping() ?: true) }
-        var client by remember { mutableStateOf(d?.s("client") ?: "") }
+        var client by remember { mutableStateOf(d?.s("client") ?: startClient().first) }
+        var cphone by remember { mutableStateOf(d?.s("clientPhone") ?: startClient().second) }
         var slowMs by remember { mutableStateOf(if (d == null || d.n("slowMs") == 0L) "" else d.n("slowMs").toString()) }
         val sites = remember {
             val l = agents.map { "pc:" + it.id to "\uD83D\uDDA5\uFE0F " + it.id + if (now - it.n("at") < FRESH) "" else " " + T.t("(\u05DC\u05D0 \u05DE\u05D3\u05D5\u05D5\u05D7)") }.toMutableList()
@@ -291,7 +521,8 @@ class MonitorActivity : ComponentActivity() {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { ping = !ping }) { Checkbox(ping, { ping = it }); Text("ping", color = text1) }
                     OutlinedTextField(port, { port = it.filter { c -> c.isDigit() || c == ',' || c == ' ' }.take(80) }, label = { Text(T.t("\u05E4\u05D5\u05E8\u05D8\u05D9\u05DD \u05DC\u05DE\u05E2\u05E7\u05D1 (\u05E4\u05E1\u05D9\u05E7 \u05D1\u05D9\u05DF \u05E4\u05D5\u05E8\u05D8\u05D9\u05DD; \u05E8\u05D9\u05E7 = \u05E8\u05E7 ping)")) },
                         placeholder = { Text("80, 443, 554") }, singleLine = true, textStyle = ltr, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(client, { client = it }, label = { Text(T.t("\u05DC\u05E7\u05D5\u05D7 / \u05DE\u05E7\u05D5\u05DD")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    ClientField(client, cphone, T.t("\u05DC\u05E7\u05D5\u05D7 / \u05DE\u05E7\u05D5\u05DD")) { n, p -> client = n; cphone = p }
+                    if (d == null && pr != null && pr.mac.isNotEmpty()) Text("MAC: \u200E" + pr.mac + "\u200F", color = text2, fontSize = 12.sp)
                     OutlinedTextField(slowMs, { slowMs = it.filter(Char::isDigit).take(5) }, label = { Text(T.t("\u05D4\u05EA\u05E8\u05D0\u05EA \u05D0\u05D9\u05D8\u05D9\u05D5\u05EA \u05DE\u05E2\u05DC (ms; \u05E8\u05D9\u05E7 = \u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9)")) },
                         singleLine = true, textStyle = ltr, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
                     Picker(T.t("\u05E0\u05D1\u05D3\u05E7 \u05DE"), sites, site) { site = it }
@@ -307,7 +538,9 @@ class MonitorActivity : ComponentActivity() {
                     if (!MonLogic.hostOk(host)) { bad = true; return@Button }
                     val m = hashMapOf<String, Any>("name" to name.trim().ifEmpty { host }, "kind" to kind, "host" to host, "port" to (MonLogic.parsePorts(port).firstOrNull() ?: 0), "ports" to MonLogic.parsePorts(port),
                         "ping" to (ping || MonLogic.parsePorts(port).isEmpty()),
-                        "client" to client.trim(), "site" to site, "on" to on, "slowMs" to (slowMs.toLongOrNull() ?: 0L))
+                        "site" to site, "on" to on, "slowMs" to (slowMs.toLongOrNull() ?: 0L))
+                    m += clientData(client, cphone)
+                    if (d == null && pr != null && pr.mac.isNotEmpty()) m["mac"] = pr.mac
                     if (d == null) {
                         val t = System.currentTimeMillis()
                         m += mapOf("st" to "unknown", "since" to t, "at" to 0, "ms" to 0, "ticket" to "", "by" to (Cloud.user()?.uid ?: ""), "created" to t)
@@ -338,7 +571,8 @@ class MonitorActivity : ComponentActivity() {
         var res by remember { mutableStateOf<DocumentSnapshot?>(null) }
         var asked by remember { mutableStateOf(0L) }
         val picks = remember { mutableStateMapOf<String, Pick>() }
-        var client by remember { mutableStateOf("") }
+        var client by remember { mutableStateOf(startClient().first) }
+        var cphone by remember { mutableStateOf(startClient().second) }
         DisposableEffect(pc) {
             val r = if (pc.isEmpty()) null else Cloud.col("monScans").document(pc).addSnapshotListener { s, _ -> if (s != null && s.exists()) res = s }
             onDispose { r?.remove() }
@@ -366,7 +600,7 @@ class MonitorActivity : ComponentActivity() {
                     if (at > 0) Text(T.t("\u05E0\u05DE\u05E6\u05D0\u05D5") + " ${hosts.size} " + T.t("\u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD \u00B7 \u05E0\u05E1\u05E8\u05E7 \u05D1-") + hm(at) + " \u00B7 " +
                         ((res?.get("nets") as? List<*>)?.joinToString(", ") ?: ""), color = text2, fontSize = 13.sp)
                     if (hosts.isNotEmpty() && res?.get("identAt") == null) Text(T.t("\u23F3 \u05D4\u05D6\u05D9\u05D4\u05D5\u05D9 \u05E9\u05DC \u05D4\u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD (\u05D9\u05E6\u05E8\u05DF + AI) \u05DE\u05D2\u05D9\u05E2 \u05EA\u05D5\u05DA \u05DB\u05DE\u05D4 \u05E9\u05E0\u05D9\u05D5\u05EA\u2026"), color = warning, fontSize = 12.sp)
-                    if (hosts.isNotEmpty()) OutlinedTextField(client, { client = it }, label = { Text(T.t("\u05DC\u05E7\u05D5\u05D7 / \u05DE\u05E7\u05D5\u05DD \u05DC\u05DB\u05DC \u05D4\u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    ClientField(client, cphone, T.t("\u05DC\u05E7\u05D5\u05D7 / \u05DE\u05E7\u05D5\u05DD \u05DC\u05DB\u05DC \u05D4\u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD")) { n, p -> client = n; cphone = p }
                     hosts.forEach { h ->
                         val ip = h["ip"] as? String ?: return@forEach
                         val known = devs.any { it.s("host") == ip }
@@ -412,10 +646,11 @@ class MonitorActivity : ComponentActivity() {
             confirmButton = {
                 Button(onClick = {
                     val t = System.currentTimeMillis()
+                    val cd = clientData(client, cphone)
                     picks.forEach { (ip, pk) ->
                         val ports = pk.ports.sorted()
                         Cloud.col("monDevices").add(hashMapOf<String, Any>("name" to pk.name.ifEmpty { ip }, "kind" to pk.kind, "host" to ip, "port" to (ports.firstOrNull() ?: 0),
-                            "ports" to ports, "ping" to (pk.ping || ports.isEmpty()), "mac" to pk.mac, "vendor" to pk.vendor, "model" to pk.model, "client" to client.trim(), "site" to "pc:$pc", "on" to true,
+                            "ports" to ports, "ping" to (pk.ping || ports.isEmpty()), "mac" to pk.mac, "vendor" to pk.vendor, "model" to pk.model, "client" to (cd["client"] ?: ""), "clientPhone" to (cd["clientPhone"] ?: ""), "site" to "pc:$pc", "on" to true,
                             "st" to "unknown", "since" to t, "at" to 0, "ms" to 0, "ticket" to "", "by" to (Cloud.user()?.uid ?: ""), "created" to t))
                     }
                     if (picks.isNotEmpty()) { toast("\u2705 " + picks.size + " " + T.t("\u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD \u05E0\u05D5\u05E1\u05E4\u05D5 \u05DC\u05E0\u05D9\u05D8\u05D5\u05E8")); ask("all") }

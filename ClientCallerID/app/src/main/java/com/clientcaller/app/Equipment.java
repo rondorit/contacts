@@ -135,7 +135,9 @@ final class Equipment {
 
     private static void options(final Activity a, final LinearLayout box, final String client, final String phone, final Item it) {
         final List<TicketDb.Ticket> hist = history(a, it);
-        String[] opts = {T.t("\u270F\uFE0F \u05E2\u05E8\u05D9\u05DB\u05D4"), T.t("\uD83D\uDCDD \u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05E2\u05DC \u05D4\u05E4\u05E8\u05D9\u05D8"), T.t("\uD83D\uDD58 \u05D4\u05D9\u05E1\u05D8\u05D5\u05E8\u05D9\u05D9\u05EA \u05EA\u05E7\u05DC\u05D5\u05EA (") + hist.size() + ")"};
+        java.util.List<String> ol = new java.util.ArrayList<>(java.util.Arrays.asList(T.t("\u270F\uFE0F \u05E2\u05E8\u05D9\u05DB\u05D4"), T.t("\uD83D\uDCDD \u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05E2\u05DC \u05D4\u05E4\u05E8\u05D9\u05D8"), T.t("\uD83D\uDD58 \u05D4\u05D9\u05E1\u05D8\u05D5\u05E8\u05D9\u05D9\u05EA \u05EA\u05E7\u05DC\u05D5\u05EA (") + hist.size() + ")"));
+        if (MonClient.on()) ol.add("\uD83D\uDEF0\uFE0F " + T.t("\u05E0\u05D9\u05D8\u05D5\u05E8 \u05D4\u05E4\u05E8\u05D9\u05D8 (\u05D1\u05D3\u05D9\u05E7\u05D4 \u05DB\u05DC \u05D3\u05E7\u05D4)"));
+        String[] opts = ol.toArray(new String[0]);
         new AlertDialog.Builder(a)
                 .setTitle(it.type + (it.model.isEmpty() ? "" : " \u2022 " + it.model))
                 .setItems(opts, (d, w) -> {
@@ -148,6 +150,9 @@ final class Equipment {
                                 .putExtra(TicketActivity.EXTRA_PHONE, phone)
                                 .putExtra(TicketActivity.EXTRA_EQUIP, eq)
                                 .putExtra(TicketActivity.EXTRA_MAC, it.mac));
+                    } else if (w == 3) {
+                        String nm = (it.type.replaceAll("^\\S+\\s", "") + " " + it.model).trim();
+                        a.startActivity(MonitorActivity.forEquipment(a, client, phone, nm, it.type, it.mac));
                     } else {
                         if (hist.isEmpty()) {
                             android.widget.Toast.makeText(a, T.t("\u05D0\u05D9\u05DF \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05E7\u05D5\u05D3\u05DE\u05D5\u05EA \u05E2\u05DC \u05D4\u05E4\u05E8\u05D9\u05D8"), android.widget.Toast.LENGTH_SHORT).show();

@@ -63,4 +63,63 @@ object MonLogic {
     @JvmStatic
     fun slow(ms: Long, base: Long, slowMs: Long): Boolean =
         if (slowMs > 0) ms > slowMs else base > 0 && ms > maxOf(base * 4, base + 150)
+
+    // ------------------------------------------------------------------ \uD83D\uDC64 a device's client
+
+    /** A phone for comparing: digits only, +972 / 972 -> 0. */
+    @JvmStatic
+    fun phoneKey(p: String?): String {
+        val d = (p ?: "").filter(Char::isDigit)
+        return if (d.startsWith("972") && d.length > 10) "0" + d.substring(3) else d
+    }
+
+    private fun nameKey(s: String?): String = (s ?: "").trim().replace(Regex("\\s+"), " ").lowercase()
+
+    /** Is the device this client's: by phone when both have one (the name may be written differently), else by the name. */
+    @JvmStatic
+    fun ofClient(devName: String?, devPhone: String?, name: String?, phone: String?): Boolean {
+        val dp = phoneKey(devPhone)
+        val p = phoneKey(phone)
+        if (dp.length >= 7 && p.length >= 7) return dp == p
+        val a = nameKey(devName)
+        return a.isNotEmpty() && a == nameKey(name)
+    }
+
+    /** A client in the monitoring: name, phone (may be empty - typed, not linked to a client card) and how many devices. */
+    data class Who(val name: String, val phone: String, val n: Int)
+
+    /** The clients of the devices (name, phone), for the filter: one per client (by phone, else by name), most devices first. */
+    @JvmStatic
+    fun clients(devs: List<Pair<String, String>>): List<Who> {
+        val by = LinkedHashMap<String, Who>()
+        for ((name, phone) in devs) {
+            if (name.isBlank() && phoneKey(phone).length < 7) continue
+            val k = phoneKey(phone).let { if (it.length >= 7) "p:$it" else "n:" + nameKey(name) }
+            val w = by[k]
+            by[k] = if (w == null) Who(name.trim(), phone.trim(), 1) else w.copy(n = w.n + 1, name = w.name.ifEmpty { name.trim() })
+        }
+        return by.values.sortedWith(compareByDescending<Who> { it.n }.thenBy { it.name })
+    }
+
+    /** A MAC for comparing: hex digits only, upper case (12 of them, else empty). */
+    @JvmStatic
+    fun macKey(m: String?): String = (m ?: "").uppercase().filter { it in '0'..'9' || it in 'A'..'F' }.let { if (it.length == 12) it else "" }
+
+    /** The monitoring kind of an item from the client's equipment list (its type text). */
+    @JvmStatic
+    fun kindOfEquip(type: String?): String {
+        val t = (type ?: "").lowercase()
+        return when {
+            "\u05E8\u05D0\u05D5\u05D8\u05E8" in t || "\u05DE\u05D5\u05D3\u05DD" in t || "\u05E0\u05EA\u05D1" in t || "router" in t -> "router"
+            "\u05DE\u05EA\u05D2" in t || "switch" in t -> "switch"
+            "\u05E0\u05E7\u05D5\u05D3\u05EA \u05D2\u05D9\u05E9\u05D4" in t || "access point" in t -> "ap"
+            "ups" in t -> "ups"
+            "\u05DE\u05E6\u05DC\u05DE\u05D4" in t || "camera" in t -> "camera"
+            "\u05DE\u05E7\u05DC\u05D9\u05D8" in t || "nvr" in t || "dvr" in t -> "nvr"
+            "\u05E9\u05E8\u05EA" in t || "server" in t || "nas" in t -> "server"
+            "\u05DE\u05D7\u05E9\u05D1" in t -> "pc"
+            "\u05DE\u05D3\u05E4\u05E1\u05EA" in t || "printer" in t -> "printer"
+            else -> "other"
+        }
+    }
 }
