@@ -278,7 +278,7 @@ onAuthStateChanged(auth, async user => {
         : `<p>הסוכן עובד רק באפליקציית On IT ל-Windows, במחשב שברשת של הלקוח.</p>`}
       <br><button class="btn ghost" id="out">התנתקות</button></div>`;
     $("out").onclick = () => signOut(auth);
-    if (window.onitDesktop) import("./desk.js").then(m => {
+    if (window.onitDesktop) import("./desk.js?t=" + Math.floor(Date.now() / 600000)).then(m => {
       m.init({ db, org: () => ORG, orgName: () => orgName, me: () => me, isAdmin: () => false, isRealOwner: () => false, agent: true, agentPc: () => memberPc,
         newTicket() { }, newTask() { }, goTab() { }, openTicket() { }, toast, esc, sheet, tickets: () => [] });
       $("agMon").onclick = () => m.openMon();
@@ -299,7 +299,7 @@ onAuthStateChanged(auth, async user => {
   const tq = new URLSearchParams(location.search).get("t");
   if (tq) { history.replaceState(null, "", location.pathname); let n = 0; const w = setInterval(() => { if (tickets.some(x => x.id === tq) || ++n > 30) { clearInterval(w); if (tickets.some(x => x.id === tq)) openTicket(tq); } }, 300); }
   // inside On IT for Windows: toolbar, status bar, shortcuts, notifications and the client agent
-  if (window.onitDesktop) import("./desk.js").then(m => m.init({
+  if (window.onitDesktop) import("./desk.js?t=" + Math.floor(Date.now() / 600000)).then(m => m.init({
     db, org: () => ORG, orgName: () => orgName, me: () => me, isAdmin, isRealOwner, newTicket: () => newTicket(), newTask: () => newTask(),
     goTab, openTicket, toast, esc, sheet, tickets: () => tickets, clients: () => (clientsReadable() ? clients : [])
   })).catch(e => console.warn("desk", e));
