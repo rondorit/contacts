@@ -547,7 +547,7 @@ async function scanDialog() {
     if (!document.getElementById("scAdd")) return;
     const keep = {};
     document.querySelectorAll("tr[data-i]").forEach(tr => {
-      keep[tr.dataset.ip] = { on: (tr.querySelector(".scOn") || {}).checked, name: (tr.querySelector(".scName") || {}).value,
+      keep[tr.dataset.ip] = { has: (tr.querySelector(".scHas") || {}).checked, on: (tr.querySelector(".scOn") || {}).checked, name: (tr.querySelector(".scName") || {}).value,
         kind: (tr.querySelector(".scKind") || {}).value, ping: (tr.querySelector(".scPing") || {}).checked,
         ports: [...tr.querySelectorAll(".scPort")].filter(x => x.checked).map(x => x.value) };
     });
@@ -561,23 +561,34 @@ async function scanDialog() {
 /** The scan result: tick devices, name them, choose ping / ports, and add them to the monitoring. */
 function scanPick(r, keep) {
   keep = keep || {};
+  const mineOf = ip => monDevs.filter(d => d.host === ip && d.site === "pc:" + monPc);   // monitored from this PC: unticking removes it
   const rows = r.hosts.filter(h => !h.me).map((h, i) => `<tr data-i="${i}" data-ip="${h.ip}" style="border-top:1px solid var(--line)">
-    <td><input type="checkbox" class="scOn" ${h.known ? "disabled" : ""} ${keep[h.ip] && keep[h.ip].on ? "checked" : ""}></td>
+    <td>${h.known ? `<input type="checkbox" class="scHas" ${mineOf(h.ip).length ? "" : "disabled"} ${keep[h.ip] && keep[h.ip].has === false ? "" : "checked"}>` : `<input type="checkbox" class="scOn" ${keep[h.ip] && keep[h.ip].on ? "checked" : ""}>`}</td>
     <td style="direction:ltr;text-align:right"><b>${h.ip}</b><div class="sub">${H.esc(h.mac || "")}${h.ms ? " · " + h.ms + "ms" : ""}</div>
       ${h.switcher ? `<div style="direction:rtl;text-align:right">⚡ <b>${H.esc(h.switcher.name || "Switcher")}</b> <span class="sub">(${H.esc(h.switcher.model || "Switcher")})</span></div>` : h.vendor ? `<div class="sub">🏷️ ${H.esc(h.vendor)}</div>` : ""}${h.ai && h.ai.label ? `<div style="direction:rtl;text-align:right">🤖 <b>${H.esc(h.ai.label)}</b>${h.ai.model ? " · " + H.esc(h.ai.model) : ""}${h.ai.sure && h.ai.sure < 0.5 ? " <span class='sub'>(לא בטוח)</span>" : ""}</div>` : ""}</td>
-    <td>${h.known ? `<span class="sub">✅ כבר בניטור</span>` : `<input class="scName" value="${H.esc(keep[h.ip] && keep[h.ip].name ? keep[h.ip].name : (h.name || "").split(".")[0] || (h.ai && h.ai.label) || "")}" placeholder="שם" style="width:160px">
+    <td>${h.known ? `<span class="sub scSt">${keep[h.ip] && keep[h.ip].has === false ? "<b style='color:#f55'>🗑️ יוסר מהניטור</b>" : "✅ בניטור" + (mineOf(h.ip)[0] ? " · " + H.esc(mineOf(h.ip)[0].name || "") : "")}</span>` : `<input class="scName" value="${H.esc(keep[h.ip] && keep[h.ip].name ? keep[h.ip].name : (h.name || "").split(".")[0] || (h.ai && h.ai.label) || "")}" placeholder="שם" style="width:160px">
       <select class="scKind">${KINDS.map(k => `<option value="${k[0]}" ${k[0] === (keep[h.ip] && keep[h.ip].on ? keep[h.ip].kind : h.ai && h.ai.kind ? h.ai.kind : h.kind) ? "selected" : ""}>${k[1]}</option>`).join("")}</select>`}</td>
     <td>${h.known ? "" : `<label class="check" style="margin:0"><input type="checkbox" class="scPing" ${(keep[h.ip] ? keep[h.ip].ping : h.ping) ? "checked" : ""}> ping</label>` +
       h.ports.map(p => `<label class="check" style="margin:0;display:inline-flex"><input type="checkbox" class="scPort" value="${p}" ${keep[h.ip] && keep[h.ip].ports.includes(String(p)) ? "checked" : ""}> ${p}${PORT_NAMES[p] ? " " + PORT_NAMES[p] : ""}</label>`).join(" ")}</td></tr>`).join("");
   const list = r.hosts.filter(h => !h.me);
   H.sheet("🔍 סריקת רשת", `
     <div class="field">נמצאו <b>${list.length}</b> מכשירים ב-${H.esc(r.nets.join(", "))} (${new Date(r.at).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" })}).
-      מסמנים מכשירים, נותנים שם, ובוחרים מה לבדוק: ping ו/או פורטים פתוחים. ${r.hosts.some(h => h.ai) ? "🤖 הזיהוי (יצרן לפי MAC + AI) הוא הצעה – אפשר לשנות." : "⏳ הזיהוי של המכשירים (יצרן + AI) מגיע תוך כמה שניות…"}</div>
+      מסמנים מכשירים, נותנים שם, ובוחרים מה לבדוק: ping ו/או פורטים פתוחים. מכשיר שכבר בניטור מסומן ✔ – <b>מבטלים את הסימון והוא יורד מהניטור</b>. ${r.hosts.some(h => h.ai) ? "🤖 הזיהוי (יצרן לפי MAC + AI) הוא הצעה – אפשר לשנות." : "⏳ הזיהוי של המכשירים (יצרן + AI) מגיע תוך כמה שניות…"}</div>
     <div class="row"><label>לקוח / מקום לכולם</label><input id="scClient" list="monCl" autocomplete="off" value="${H.esc(monFilter && monFilter !== "-" ? monFilter : "")}" placeholder="משרדי הקיבוץ">${clientOpts()}</div>
     <table style="width:100%;border-collapse:collapse">${rows}</table>
-    <div class="row" style="margin-top:10px"><button class="btn" id="scAdd">➕ הוסף את המסומנים לניטור</button><button class="btn ghost" id="scAgain">🔄 סרוק שוב</button></div>`);
+    <div class="row" style="margin-top:10px"><button class="btn" id="scAdd">💾 עדכן את הניטור</button><span class="sub" id="scSum"></span><button class="btn ghost" id="scAgain">🔄 סרוק שוב</button></div>`);
   document.querySelectorAll("tr[data-i] .scPort, tr[data-i] .scPing, tr[data-i] .scName").forEach(x => x.addEventListener("change", () => {
     const on = x.closest("tr").querySelector(".scOn"); if (on && !on.disabled) on.checked = true; }));
+  const sum = () => {
+    const a = document.querySelectorAll("tr[data-i] .scOn:checked").length, d = document.querySelectorAll("tr[data-i] .scHas:not(:checked)").length;
+    const el = document.getElementById("scSum"); if (el) el.innerHTML = a || d ? `${a ? "➕ " + a + " יתווספו" : ""}${a && d ? " · " : ""}${d ? "<b style='color:#f55'>🗑️ " + d + " יוסרו</b>" : ""}` : "";
+  };
+  document.querySelectorAll("tr[data-i] input").forEach(x => x.addEventListener("change", () => setTimeout(sum, 0)));
+  document.querySelectorAll("tr[data-i] .scHas").forEach(x => x.addEventListener("change", () => {
+    const st = x.closest("tr").querySelector(".scSt"), dv = mineOf(x.closest("tr").dataset.ip)[0];
+    if (st) st.innerHTML = x.checked ? "✅ בניטור" + (dv ? " · " + H.esc(dv.name || "") : "") : "<b style='color:#f55'>🗑️ יוסר מהניטור</b>";
+  }));
+  sum();
   document.getElementById("scAgain").onclick = () => scanDialog();
   document.getElementById("scAdd").onclick = async () => {
     const client = document.getElementById("scClient").value.trim();
@@ -594,7 +605,15 @@ function scanPick(r, keep) {
         n++;
       } catch (e) { H.toast("נכשל: " + (e.code || e.message)); break; }
     }
-    if (n) { H.toast(`✅ ${n} מכשירים נוספו לניטור`); setTimeout(() => D.mon.now(), 1500); monDialog(); }
-    else H.toast("לא סומן אף מכשיר");
+    // ✔ removed from a monitored device = out of the monitoring
+    let gone = 0;
+    for (const tr of document.querySelectorAll("tr[data-i]")) {
+      const has = tr.querySelector(".scHas"); if (!has || has.checked || has.disabled) continue;
+      for (const d of mineOf(tr.dataset.ip)) {
+        try { await deleteDoc(doc(H.db, "orgs", H.org(), "monDevices", d.id)); gone++; } catch (e) { H.toast("נכשל: " + (e.code || e.message)); }
+      }
+    }
+    if (n || gone) { H.toast([n ? `✅ ${n} נוספו לניטור` : "", gone ? `🗑️ ${gone} הוסרו מהניטור` : ""].filter(Boolean).join(" · ")); if (n) setTimeout(() => D.mon.now(), 1500); monDialog(); }
+    else H.toast("אין שינוי – לא סומן ולא בוטל אף מכשיר");
   };
 }

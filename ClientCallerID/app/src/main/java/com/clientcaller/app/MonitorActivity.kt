@@ -571,6 +571,7 @@ class MonitorActivity : ComponentActivity() {
         var res by remember { mutableStateOf<DocumentSnapshot?>(null) }
         var asked by remember { mutableStateOf(0L) }
         val picks = remember { mutableStateMapOf<String, Pick>() }
+        val drops = remember { mutableStateMapOf<String, Boolean>() }   // monitored devices whose tick was removed -> out of the monitoring
         var client by remember { mutableStateOf(startClient().first) }
         var cphone by remember { mutableStateOf(startClient().second) }
         DisposableEffect(pc) {
@@ -589,7 +590,7 @@ class MonitorActivity : ComponentActivity() {
                         Text(T.t("\u05D4\u05E1\u05E8\u05D9\u05E7\u05D4 \u05E8\u05E6\u05D4 \u05DE\u05DE\u05D7\u05E9\u05D1 \u05E2\u05DD On IT \u05DC-Windows (\u05D2\u05E8\u05E1\u05D4 1.5 \u05D5\u05DE\u05E2\u05DC\u05D4) \u05E9\u05DE\u05D7\u05D5\u05D1\u05E8 \u05DC\u05E8\u05E9\u05EA. \u05D0\u05D9\u05DF \u05E2\u05D3\u05D9\u05D9\u05DF \u05DE\u05D7\u05E9\u05D1 \u05DB\u05D6\u05D4."), color = warning)
                         return@Column
                     }
-                    Picker(T.t("\u05E1\u05D5\u05E8\u05E7 \u05DE\u05D4\u05DE\u05D7\u05E9\u05D1"), agents.map { it.id to "\uD83D\uDDA5\uFE0F " + it.id }, pc) { pc = it; res = null }
+                    Picker(T.t("\u05E1\u05D5\u05E8\u05E7 \u05DE\u05D4\u05DE\u05D7\u05E9\u05D1"), agents.map { it.id to "\uD83D\uDDA5\uFE0F " + it.id }, pc) { pc = it; res = null; drops.clear() }
                     Button(onClick = {
                         val u = Cloud.user() ?: return@Button
                         asked = System.currentTimeMillis()
@@ -604,6 +605,8 @@ class MonitorActivity : ComponentActivity() {
                     hosts.forEach { h ->
                         val ip = h["ip"] as? String ?: return@forEach
                         val known = devs.any { it.s("host") == ip }
+                        val mine = known && devs.any { it.s("host") == ip && it.s("site") == "pc:$pc" }   // monitored from this PC: unticking removes it
+                        val drop = drops[ip] == true
                         val open = (h["ports"] as? List<*>)?.mapNotNull { (it as? Number)?.toInt() } ?: emptyList()
                         val pk = picks[ip]
                         val ai = h["ai"] as? Map<*, *>
@@ -611,18 +614,20 @@ class MonitorActivity : ComponentActivity() {
                         val vendor = h["vendor"] as? String ?: ""
                         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = if (pk != null) Color(Theme.MINT_CONTAINER) else surface)) {
                             Column(Modifier.padding(10.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable(enabled = !known) {
-                                    if (pk == null) picks[ip] = Pick((h["name"] as? String ?: "").substringBefore('.').ifEmpty { aiLabel }, ai?.get("kind") as? String ?: h["kind"] as? String ?: "other",
+                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable(enabled = !known || mine) {
+                                    if (known) { if (drop) drops.remove(ip) else drops[ip] = true }
+                                    else if (pk == null) picks[ip] = Pick((h["name"] as? String ?: "").substringBefore('.').ifEmpty { aiLabel }, ai?.get("kind") as? String ?: h["kind"] as? String ?: "other",
                                         h["ping"] != false, emptySet(), h["mac"] as? String ?: "", vendor, listOfNotNull(ai?.get("brand") as? String, ai?.get("model") as? String).filter { it.isNotEmpty() }.joinToString(" "))
                                     else picks.remove(ip)
                                 }) {
-                                    if (!known) Checkbox(pk != null, null)
+                                    if (!known) Checkbox(pk != null, null) else if (mine) Checkbox(!drop, null)
                                     Column {
                                         Text("\u200E$ip\u200F" + ((h["name"] as? String)?.let { if (it.isEmpty()) "" else " \u00B7 $it" } ?: ""), color = text1, fontWeight = FontWeight.Bold)
                                         if (aiLabel.isNotEmpty()) Text("\uD83E\uDD16 " + aiLabel + ((ai?.get("model") as? String)?.let { if (it.isEmpty()) "" else " \u00B7 $it" } ?: ""), color = mint, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                         if (vendor.isNotEmpty()) Text("\uD83C\uDFF7\uFE0F " + vendor, color = text2, fontSize = 12.sp)
                                         Text(kindLabel(ai?.get("kind") as? String ?: h["kind"] as? String) + (if (open.isEmpty()) "" else " \u00B7 " + open.joinToString(", ")) +
-                                            (if (known) " \u00B7 " + T.t("\u2705 \u05DB\u05D1\u05E8 \u05D1\u05E0\u05D9\u05D8\u05D5\u05E8") else ""), color = text2, fontSize = 12.sp)
+                                            (if (known && !drop) " \u00B7 " + T.t("\u2705 \u05DB\u05D1\u05E8 \u05D1\u05E0\u05D9\u05D8\u05D5\u05E8") else ""), color = text2, fontSize = 12.sp)
+                                        if (drop) Text("\uD83D\uDDD1\uFE0F " + T.t("\u05D9\u05D5\u05E1\u05E8 \u05DE\u05D4\u05E0\u05D9\u05D8\u05D5\u05E8"), color = danger, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
                                 if (pk != null) {
@@ -654,8 +659,15 @@ class MonitorActivity : ComponentActivity() {
                             "st" to "unknown", "since" to t, "at" to 0, "ms" to 0, "ticket" to "", "by" to (Cloud.user()?.uid ?: ""), "created" to t))
                     }
                     if (picks.isNotEmpty()) { toast("\u2705 " + picks.size + " " + T.t("\u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD \u05E0\u05D5\u05E1\u05E4\u05D5 \u05DC\u05E0\u05D9\u05D8\u05D5\u05E8")); ask("all") }
+                    // the tick was removed from a monitored device: out of the monitoring
+                    val gone = devs.filter { drops[it.s("host")] == true && it.s("site") == "pc:$pc" }
+                    gone.forEach { it.reference.delete() }
+                    if (gone.isNotEmpty()) toast("\uD83D\uDDD1\uFE0F " + gone.size + " " + T.t("\u05D4\u05D5\u05E1\u05E8\u05D5 \u05DE\u05D4\u05E0\u05D9\u05D8\u05D5\u05E8"))
                     close()
-                }, enabled = picks.isNotEmpty()) { Text("\u2795 " + T.t("\u05D4\u05D5\u05E1\u05E3") + " (${picks.size})") }
+                }, enabled = picks.isNotEmpty() || drops.isNotEmpty()) {
+                    Text(listOfNotNull(if (picks.isNotEmpty() || drops.isEmpty()) "\u2795 " + T.t("\u05D4\u05D5\u05E1\u05E3") + " (${picks.size})" else null,
+                        if (drops.isNotEmpty()) "\uD83D\uDDD1\uFE0F " + T.t("\u05D4\u05E1\u05E8") + " (${drops.size})" else null).joinToString(" \u00B7 "))
+                }
             },
             dismissButton = { TextButton(onClick = close) { Text(T.t("\u05E1\u05D2\u05D5\u05E8")) } }
         )
