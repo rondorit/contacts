@@ -297,7 +297,7 @@ onAuthStateChanged(auth, async user => {
   // inside On IT for Windows: toolbar, status bar, shortcuts, notifications and the client agent
   if (window.onitDesktop) import("./desk.js").then(m => m.init({
     db, org: () => ORG, orgName: () => orgName, me: () => me, isAdmin, isRealOwner, newTicket: () => newTicket(), newTask: () => newTask(),
-    goTab, openTicket, toast, esc, sheet, tickets: () => tickets
+    goTab, openTicket, toast, esc, sheet, tickets: () => tickets, clients: () => (clientsReadable() ? clients : [])
   })).catch(e => console.warn("desk", e));
 });
 
