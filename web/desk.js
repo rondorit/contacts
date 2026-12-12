@@ -387,6 +387,7 @@ function monSummary() {
 
 const ago = t => { if (!t) return ""; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "עכשיו" : m < 60 ? `לפני ${m} דק'` : m < 1440 ? `לפני ${Math.floor(m / 60)} ש'` : new Date(t).toLocaleDateString("he-IL"); };
 let monOpen = false;
+const monSel = new Set();   // devices ticked in the list (kept while the list refreshes itself)
 function monRefreshDialog() { if (monOpen && document.getElementById("monList")) monDialog(true); }
 
 export function openMon() { monDialog(); }
@@ -401,7 +402,7 @@ function monDialog(refresh) {
   const row = d => {
     const dot = d.on === false ? "⏸️" : d.st === "up" ? "🟢" : d.st === "slow" ? "🟠" : d.st === "down" ? "🔴" : "⚪";
     const where = d.site === "cloud" ? "☁️ ענן" : "🖥️ " + String(d.site || "").replace(/^pc:/, "");
-    return `<tr data-id="${H.esc(d.id)}"><td style="font-size:18px">${dot}</td>
+    return `<tr data-id="${H.esc(d.id)}">${admin ? `<td><input type="checkbox" class="monTick" value="${H.esc(d.id)}" ${monSel.has(d.id) ? "checked" : ""} title="סימון להסרה מהניטור"></td>` : ""}<td style="font-size:18px">${dot}</td>
       <td><b>${H.esc(d.name || d.host)}</b><div class="sub">${kindLabel(d.kind)}${d.model ? " · " + H.esc(d.model) : ""}${d.client ? " · 👤 " + H.esc(d.client) + (d.clientPhone ? " 🔗" : "") : ""}</div></td>
       <td style="direction:ltr;text-align:right">${H.esc(d.host)}<div class="sub">${H.esc(checksOf(d))}</div></td>
       <td class="sub">${d.st === "down" ? "<b style='color:#f55'>לא מגיב " + ago(d.since).replace("לפני ", "") + (d.err ? " (" + H.esc(d.err) + ")" : "") + "</b>" : d.st === "slow" ? "<b style='color:#fb3'>איטי · " + d.ms + "ms" + (d.base ? " (רגיל " + d.base + "ms)" : "") + "</b>" : d.st === "up" ? (d.ms ? d.ms + "ms · " : "") + "נבדק " + ago(d.at) : "עוד לא נבדק"}</td>
@@ -412,7 +413,7 @@ function monDialog(refresh) {
     <div class="field"><b>מה זה</b>המחשב הזה בודק כל דקה את הציוד ברשת (ping, או פורט מסוים) ומעדכן את הצוות. ציוד שלא מגיב 3 בדיקות ברצף ⇠ נפתחת קריאה דחופה אוטומטית
       והמנהלים מקבלים התראה; כשהוא חוזר ⇠ הערה בקריאה והתראה "חזר לפעול". כתובות ציבוריות אפשר לבדוק גם מהענן.
       <div class="sub" style="margin-top:6px">המחשב: <b>${H.esc(monPc)}</b> · בודק ${monDevs.filter(mineDev).length} מכשירים · On IT צריך לרוץ (גם ברקע, ליד השעון).</div></div>
-    <div class="row"><button class="btn" id="monAll">🔄 בדוק הכול עכשיו</button>${admin ? `<button class="btn ghost" id="monScan">🔍 סרוק את הרשת</button><button class="btn ghost" id="monAdd">➕ הוסף ציוד</button>` : ""}</div>
+    <div class="row"><button class="btn" id="monAll">🔄 בדוק הכול עכשיו</button>${admin ? `<button class="btn ghost" id="monScan">🔍 סרוק את הרשת</button><button class="btn ghost" id="monAdd">➕ הוסף ציוד</button><button class="btn" id="monRm" style="background:#c33;display:none"></button><button class="btn ghost" id="monRmX" style="display:none">בטל סימון</button>` : ""}</div>
     <div id="monForm"></div>
     <div class="row"><label>👤 לקוח</label><select id="monFil"><option value="">כל הלקוחות (${monDevs.length})</option>${[...new Set(monDevs.map(d => String(d.client || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "he"))
       .map(n => `<option value="${H.esc(n)}" ${n === monFilter ? "selected" : ""}>${H.esc(n)} (${monDevs.filter(d => String(d.client || "").trim() === n).length})</option>`).join("")}<option value="-" ${monFilter === "-" ? "selected" : ""}>ציוד בלי לקוח</option></select>${admin ? `<button class="btn ghost" id="monAssign">👤 שיוך ללקוח</button>` : ""}</div>
@@ -426,6 +427,18 @@ function monDialog(refresh) {
   document.querySelectorAll("[data-tk]").forEach(b => b.onclick = () => { H.goTab("tickets"); H.openTicket(b.dataset.tk); });
   document.querySelectorAll("[data-ed]").forEach(b => b.onclick = () => form(monDevs.find(d => d.id === b.dataset.ed)));
   if ($("monAdd")) $("monAdd").onclick = () => form(null);
+  // ✔ tick devices in the list -> "remove from the monitoring" (several at once)
+  for (const id of [...monSel]) if (!monDevs.some(d => d.id === id)) monSel.delete(id);
+  const rmBtn = () => { if (!$("monRm")) return; const n = monSel.size; $("monRm").style.display = $("monRmX").style.display = n ? "" : "none"; $("monRm").textContent = `🗑️ הסר מהניטור (${n})`; };
+  document.querySelectorAll(".monTick").forEach(x => x.onchange = () => { if (x.checked) monSel.add(x.value); else monSel.delete(x.value); rmBtn(); });
+  rmBtn();
+  if ($("monRmX")) $("monRmX").onclick = () => { monSel.clear(); monDialog(); };
+  if ($("monRm")) $("monRm").onclick = async () => {
+    let n = 0;
+    for (const id of [...monSel]) { try { await deleteDoc(doc(H.db, "orgs", H.org(), "monDevices", id)); monSel.delete(id); n++; } catch (e) { H.toast("נכשל: " + (e.code || e.message)); break; } }
+    if (n) H.toast(`🗑️ ${n} מכשירים הוסרו מהניטור`);
+    monDialog();
+  };
   if ($("monScan")) $("monScan").onclick = () => scanDialog();
   $("monFil").onchange = () => { monFilter = $("monFil").value; monDialog(); };
   if ($("monAssign")) $("monAssign").onclick = () => assignForm();

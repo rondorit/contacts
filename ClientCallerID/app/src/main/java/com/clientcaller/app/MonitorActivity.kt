@@ -146,6 +146,8 @@ class MonitorActivity : ComponentActivity() {
     private var editing by mutableStateOf<Edit?>(null)
     private var scanning by mutableStateOf(false)
     private var assigning by mutableStateOf(false)
+    /** Devices ticked in the list (managers): "remove from the monitoring" takes them all off. */
+    private val sel = mutableStateMapOf<String, Boolean>()
     /** The client shown (null = all; an empty name = devices with no client). */
     private var filter by mutableStateOf<MonLogic.Who?>(null)
     private var filterOpen by mutableStateOf(false)
@@ -277,6 +279,19 @@ class MonitorActivity : ComponentActivity() {
                             Text("\u2795 " + T.t("\u05E6\u05D9\u05D5\u05D3"), color = text1, fontSize = 16.sp)
                         }
                     }
+                }
+            }
+            if (sel.isNotEmpty()) item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = {
+                        val gone = devs.filter { sel[it.id] == true }
+                        gone.forEach { it.reference.delete() }
+                        sel.clear()
+                        if (gone.isNotEmpty()) toast("\uD83D\uDDD1\uFE0F " + gone.size + " " + T.t("\u05D4\u05D5\u05E1\u05E8\u05D5 \u05DE\u05D4\u05E0\u05D9\u05D8\u05D5\u05E8"))
+                    }, Modifier.weight(1f).height(56.dp), shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.buttonColors(containerColor = danger)) {
+                        Text("\uD83D\uDDD1\uFE0F " + T.t("\u05D4\u05E1\u05E8 \u05DE\u05D4\u05E0\u05D9\u05D8\u05D5\u05E8") + " (${sel.size})", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(onClick = { sel.clear() }, Modifier.height(56.dp), shape = RoundedCornerShape(16.dp)) { Text(T.t("\u05D1\u05D8\u05DC \u05E1\u05D9\u05DE\u05D5\u05DF"), color = text1, fontSize = 15.sp) }
                 }
             }
             item { FilterRow() }
@@ -429,7 +444,8 @@ class MonitorActivity : ComponentActivity() {
             Modifier.fillMaxWidth().clickable { menuFor = d }, shape = RoundedCornerShape(Theme.R_CARD.dp),
             colors = CardDefaults.cardColors(containerColor = surface)
         ) {
-            Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(16.dp)) {
                 Text("$dot " + d.title(), color = text1, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 Text(kindLabel(d.s("kind")) + (if (d.s("model").isEmpty()) "" else " \u00B7 " + d.s("model")), color = text2, fontSize = 13.sp)
                 if (d.s("client").isNotBlank()) Text("\uD83D\uDC64 " + d.s("client") + if (d.s("clientPhone").isNotEmpty()) "  \uD83D\uDD17" else "", color = mint, fontSize = 14.sp, fontWeight = FontWeight.Bold)
@@ -444,6 +460,9 @@ class MonitorActivity : ComponentActivity() {
                     },
                     color = if (st == "down") danger else if (st == "slow") warning else text2, fontSize = 14.sp, fontWeight = if (st == "down") FontWeight.Bold else FontWeight.Normal
                 )
+            }
+            // \u2714 tick to remove from the monitoring (managers)
+            if (Sync.admin()) Checkbox(sel[d.id] == true, { if (it) sel[d.id] = true else sel.remove(d.id) }, Modifier.padding(end = 8.dp))
             }
         }
     }

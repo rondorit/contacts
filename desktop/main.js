@@ -320,8 +320,12 @@ function guessKind(ports) {
 // seconds with the name given to it in the Switcher app. Listening during the scan matches each IP to its app name.
 // Packet layout as in aioswitcher (open source): starts fe f0; device id at bytes 18-20; name at 42-73; model at 74-75.
 const SW_PORTS = [20002, 20003, 10002, 10003];
+// newer firmware sends the status to this multicast group (ports 10002 / 10003) instead of a broadcast
+const SW_GROUP = "239.145.145.145", SW_GROUP_PORTS = [10002, 10003];
 const SW_MODELS = { "030f": "Switcher Mini", "01a8": "Switcher Power Plug", "030b": "Switcher Touch", "01a7": "Switcher V2", "01a1": "Switcher V2",
-  "0317": "Switcher V4", "0e01": "Switcher Breeze", "0c01": "Switcher Runner", "0c02": "Switcher Runner Mini" };
+  "0317": "Switcher V4", "0e01": "Switcher Breeze", "0c01": "Switcher Runner", "0c02": "Switcher Runner Mini", "0f01": "Switcher Runner S11",
+  "0f02": "Switcher Runner S12", "0f04": "Switcher Light SL01", "0f07": "Switcher Light SL01 Mini", "0f05": "Switcher Light SL02",
+  "0f08": "Switcher Light SL02 Mini", "0f06": "Switcher Light SL03", "031f": "Switcher Heater" };
 function switcherListen() {
   const dgram = require("dgram");
   const found = {};
@@ -335,7 +339,11 @@ function switcherListen() {
         const code = m.slice(74, 76).toString("hex");
         found[rinfo.address] = { name, id: m.slice(18, 21).toString("hex"), model: SW_MODELS[code] || "Switcher" };
       });
-      s.bind(port);
+      s.bind(port, () => {
+        if (!SW_GROUP_PORTS.includes(port)) return;
+        // join on every network card of this PC (the default one alone may be the wrong card / VLAN)
+        for (const n of nets()) { try { s.addMembership(SW_GROUP, n.me); } catch (e) { } }
+      });
       return s;
     } catch (e) { return null; }
   });
