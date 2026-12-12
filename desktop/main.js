@@ -279,6 +279,12 @@ async function monRun(ids) {
     const part = await Promise.all(list.slice(i, i + 16).map(async d => ({ id: d.id, ...(await monCheck(d, cache)) })));
     out.push(...part.filter(x => !x.skip));
   }
+  // the MAC of every device checked by its address: from this PC's ARP table, read after the pings (so it is fresh).
+  // The page fills a missing MAC and notices when another device now answers on that address.
+  if (list.some(d => !d.swHost)) {
+    const arp = await arpTable().catch(() => ({}));
+    for (const x of out) { const d = list.find(v => v.id === x.id); if (d && !d.swHost && arp[d.host]) x.mac = arp[d.host]; }
+  }
   if (win && !win.isDestroyed()) win.webContents.send("onit-mon-results", { at: Date.now(), results: out, manual: !!ids });
   return out;
 }

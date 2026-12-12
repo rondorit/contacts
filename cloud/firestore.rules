@@ -153,7 +153,7 @@ service cloud.firestore {
         allow read: if monAll(o) || monSite(o, resource.data.site);
         allow create, delete: if admin(o);
         allow update: if admin(o) || ((monAll(o) || monSite(o, resource.data.site))
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['st', 'ms', 'at', 'since', 'checker', 'err', 'base']));
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['st', 'ms', 'at', 'since', 'checker', 'err', 'base', 'mac', 'macPrev', 'macAt']));
       }
       // one-time codes that connect an agent PC without a Google account (the server fills code / exp / usedAt)
       match /agentCodes/{c} {
