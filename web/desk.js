@@ -537,7 +537,7 @@ async function runScan(reqRef) {
   const r = await D.mon.scan();
   scanProg = null;
   if (!r || r.error) { H.toast("🔍 " + ((r && r.error) || "הסריקה נכשלה")); return null; }
-  const known = new Set(monDevs.map(d => d.host));
+  const known = new Set(monDevs.filter(d => d.site === "pc:" + monPc).map(d => d.host));   // per checking PC: two sites may use the same addresses
   r.hosts.forEach(h => { h.known = known.has(h.ip); });
   lastScan = r;
   try { await setDoc(doc(H.db, "orgs", H.org(), "monScans", monPc), { ...r, by: (H.me() || {}).uid || "" }); } catch (e) { }
@@ -566,7 +566,7 @@ async function scanDialog() {
         kind: (tr.querySelector(".scKind") || {}).value, ping: (tr.querySelector(".scPing") || {}).checked,
         ports: [...tr.querySelectorAll(".scPort")].filter(x => x.checked).map(x => x.value) };
     });
-    lastScan = { ...r, hosts: v.hosts.map(h => ({ ...h, known: monDevs.some(d => d.host === h.ip) })) };
+    lastScan = { ...r, hosts: v.hosts.map(h => ({ ...h, known: monDevs.some(d => d.host === h.ip && d.site === "pc:" + monPc) })) };
     scanPick(lastScan, keep);
     H.toast(v.identAi ? "🤖 המכשירים זוהו" : "🏷️ היצרנים זוהו (בלי AI – נגמרה המכסה היומית)");
   }, () => { });

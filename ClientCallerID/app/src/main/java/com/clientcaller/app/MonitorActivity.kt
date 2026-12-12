@@ -593,7 +593,14 @@ class MonitorActivity : ComponentActivity() {
         val close = { scanning = false }
         val now = System.currentTimeMillis()
         val live = agents.filter { now - it.n("at") < FRESH }.ifEmpty { agents.toList() }
-        var pc by remember { mutableStateOf(live.firstOrNull()?.id ?: "") }
+        // \uD83D\uDCF1 the phone itself can scan the Wi-Fi it is on (at a client's site, with no agent PC there)
+        val phoneId = remember { "phone-" + android.os.Build.MODEL.replace(Regex("[^A-Za-z0-9_-]"), "-") }
+        var pc by remember { mutableStateOf(live.firstOrNull()?.id ?: phoneId) }
+        val onPhone = pc == phoneId
+        var prog by remember { mutableStateOf("") }
+        // devices found by the phone are checked by an agent PC: which one
+        var target by remember { mutableStateOf(live.firstOrNull()?.id ?: "") }
+        val site = "pc:" + if (onPhone) target else pc
         var res by remember { mutableStateOf<DocumentSnapshot?>(null) }
         var asked by remember { mutableStateOf(0L) }
         val picks = remember { mutableStateMapOf<String, Pick>() }
@@ -612,26 +619,45 @@ class MonitorActivity : ComponentActivity() {
             title = { Text("\uD83D\uDD0D \u05E1\u05E8\u05D9\u05E7\u05EA \u05E8\u05E9\u05EA") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (agents.isEmpty()) {
-                        Text(T.t("\u05D4\u05E1\u05E8\u05D9\u05E7\u05D4 \u05E8\u05E6\u05D4 \u05DE\u05DE\u05D7\u05E9\u05D1 \u05E2\u05DD On IT \u05DC-Windows (\u05D2\u05E8\u05E1\u05D4 1.5 \u05D5\u05DE\u05E2\u05DC\u05D4) \u05E9\u05DE\u05D7\u05D5\u05D1\u05E8 \u05DC\u05E8\u05E9\u05EA. \u05D0\u05D9\u05DF \u05E2\u05D3\u05D9\u05D9\u05DF \u05DE\u05D7\u05E9\u05D1 \u05DB\u05D6\u05D4."), color = warning)
-                        return@Column
-                    }
-                    Picker(T.t("\u05E1\u05D5\u05E8\u05E7 \u05DE\u05D4\u05DE\u05D7\u05E9\u05D1"), agents.map { it.id to "\uD83D\uDDA5\uFE0F " + it.id }, pc) { pc = it; res = null; drops.clear() }
+                    Picker(T.t("\u05E1\u05D5\u05E8\u05E7 \u05DE\u05D4\u05DE\u05D7\u05E9\u05D1"), listOf(phoneId to "\uD83D\uDCF1 " + T.t("\u05D4\u05D8\u05DC\u05E4\u05D5\u05DF \u05D4\u05D6\u05D4 (\u05D4-Wi-Fi \u05E9\u05D4\u05D5\u05D0 \u05DE\u05D7\u05D5\u05D1\u05E8 \u05D0\u05DC\u05D9\u05D5)")) + agents.map { it.id to "\uD83D\uDDA5\uFE0F " + it.id }, pc) { pc = it; res = null; drops.clear(); picks.clear(); asked = 0L }
+                    if (onPhone) Text(T.t("\u05D4\u05D8\u05DC\u05E4\u05D5\u05DF \u05E1\u05D5\u05E8\u05E7 \u05D1\u05E2\u05E6\u05DE\u05D5 \u05D0\u05EA \u05E8\u05E9\u05EA \u05D4-Wi-Fi \u05E9\u05D4\u05D5\u05D0 \u05DE\u05D7\u05D5\u05D1\u05E8 \u05D0\u05DC\u05D9\u05D4 \u05E2\u05DB\u05E9\u05D9\u05D5 \u2013 \u05D1\u05DC\u05D9 \u05DE\u05D7\u05E9\u05D1 \u05E1\u05D5\u05DB\u05DF \u05D1\u05D0\u05EA\u05E8. \u05D1\u05DC\u05D9 \u05DB\u05EA\u05D5\u05D1\u05D5\u05EA MAC (\u05D0\u05E0\u05D3\u05E8\u05D5\u05D0\u05D9\u05D3 \u05DC\u05D0 \u05E0\u05D5\u05EA\u05DF \u05D0\u05D5\u05EA\u05DF)."), color = text2, fontSize = 12.sp)
                     Button(onClick = {
                         val u = Cloud.user() ?: return@Button
+                        if (onPhone) {
+                            // the phone scans by itself; the result is kept like a PC's scan, so the server identifies the devices
+                            if (PhoneScan.wifi() == null) { toast(T.t("\u05D4\u05D8\u05DC\u05E4\u05D5\u05DF \u05DC\u05D0 \u05DE\u05D7\u05D5\u05D1\u05E8 \u05DC-Wi-Fi")); return@Button }
+                            asked = System.currentTimeMillis()
+                            prog = ""
+                            Thread {
+                                val r = PhoneScan.run(this@MonitorActivity, phoneId) { stage, d, t, f ->
+                                    runOnUiThread { prog = if (stage == "ping") "\uD83D\uDD0D $d/$t \u00B7 " + T.t("\u05E0\u05DE\u05E6\u05D0\u05D5") + " $f" else "\uD83D\uDD0C $d/$t" }
+                                }
+                                runOnUiThread {
+                                    val data = r.data
+                                    if (data == null) { asked = 0L; toast("\uD83D\uDD0D " + T.t("\u05D4\u05E1\u05E8\u05D9\u05E7\u05D4 \u05E0\u05DB\u05E9\u05DC\u05D4") + (if (r.error == "wifi") " \u2013 " + T.t("\u05D4\u05D8\u05DC\u05E4\u05D5\u05DF \u05DC\u05D0 \u05DE\u05D7\u05D5\u05D1\u05E8 \u05DC-Wi-Fi") else "")) }
+                                    else Cloud.col("monScans").document(phoneId).set(data + mapOf("by" to u.uid)).addOnFailureListener { asked = 0L; toast(T.t("\u05E0\u05DB\u05E9\u05DC") + ": " + (it.message ?: "")) }
+                                }
+                            }.start()
+                            return@Button
+                        }
                         asked = System.currentTimeMillis()
                         Cloud.col("monReq").add(mapOf("by" to u.uid, "at" to asked, "dev" to "scan", "kind" to "scan", "pc" to pc))
                     }, Modifier.fillMaxWidth().height(52.dp), enabled = pc.isNotEmpty() && !busy) {
-                        Text(if (busy) T.t("\u23F3 \u05E1\u05D5\u05E8\u05E7\u2026 (\u05DB\u05D3\u05E7\u05D4\u2013\u05E9\u05EA\u05D9\u05D9\u05DD)") else if (at > 0) T.t("\uD83D\uDD04 \u05E1\u05E8\u05D5\u05E7 \u05E9\u05D5\u05D1") else T.t("\uD83D\uDD0D \u05E1\u05E8\u05D5\u05E7 \u05E2\u05DB\u05E9\u05D9\u05D5"), fontSize = 16.sp)
+                        Text(if (busy && onPhone) "\u23F3 " + T.t("\u05E1\u05D5\u05E8\u05E7\u2026") + " " + prog else if (busy) T.t("\u23F3 \u05E1\u05D5\u05E8\u05E7\u2026 (\u05DB\u05D3\u05E7\u05D4\u2013\u05E9\u05EA\u05D9\u05D9\u05DD)") else if (at > 0) T.t("\uD83D\uDD04 \u05E1\u05E8\u05D5\u05E7 \u05E9\u05D5\u05D1") else T.t("\uD83D\uDD0D \u05E1\u05E8\u05D5\u05E7 \u05E2\u05DB\u05E9\u05D9\u05D5"), fontSize = 16.sp)
                     }
                     if (at > 0) Text(T.t("\u05E0\u05DE\u05E6\u05D0\u05D5") + " ${hosts.size} " + T.t("\u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD \u00B7 \u05E0\u05E1\u05E8\u05E7 \u05D1-") + hm(at) + " \u00B7 " +
                         ((res?.get("nets") as? List<*>)?.joinToString(", ") ?: ""), color = text2, fontSize = 13.sp)
                     if (hosts.isNotEmpty() && res?.get("identAt") == null) Text(T.t("\u23F3 \u05D4\u05D6\u05D9\u05D4\u05D5\u05D9 \u05E9\u05DC \u05D4\u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD (\u05D9\u05E6\u05E8\u05DF + AI) \u05DE\u05D2\u05D9\u05E2 \u05EA\u05D5\u05DA \u05DB\u05DE\u05D4 \u05E9\u05E0\u05D9\u05D5\u05EA\u2026"), color = warning, fontSize = 12.sp)
                     ClientField(client, cphone, T.t("\u05DC\u05E7\u05D5\u05D7 / \u05DE\u05E7\u05D5\u05DD \u05DC\u05DB\u05DC \u05D4\u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD")) { n, p -> client = n; cphone = p }
+                    if (onPhone && hosts.isNotEmpty()) {
+                        if (agents.isEmpty()) Text(T.t("\u05DB\u05D3\u05D9 \u05DC\u05D4\u05D5\u05E1\u05D9\u05E3 \u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD \u05DC\u05E0\u05D9\u05D8\u05D5\u05E8 \u05E6\u05E8\u05D9\u05DA \u05DE\u05D7\u05E9\u05D1 \u05E1\u05D5\u05DB\u05DF \u05E9\u05D9\u05D1\u05D3\u05D5\u05E7 \u05D0\u05D5\u05EA\u05DD (\u05D0\u05E4\u05E9\u05E8 \u05DC\u05D7\u05D1\u05E8 \u05DE\u05D7\u05E9\u05D1 \u05D1\u05D0\u05EA\u05E8 \u05D1\u05E7\u05D5\u05D3). \u05D1\u05D9\u05E0\u05EA\u05D9\u05D9\u05DD \u05D4\u05E1\u05E8\u05D9\u05E7\u05D4 \u05DE\u05E8\u05D0\u05D4 \u05DE\u05D4 \u05D9\u05E9 \u05D1\u05E8\u05E9\u05EA."), color = warning, fontSize = 13.sp)
+                        else Picker(T.t("\u05DE\u05D9 \u05D9\u05D1\u05D3\u05D5\u05E7 \u05D0\u05EA \u05D4\u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD \u05E9\u05D9\u05EA\u05D5\u05D5\u05E1\u05E4\u05D5"), agents.map { it.id to "\uD83D\uDDA5\uFE0F " + it.id }, target) { target = it; drops.clear() }
+                    }
                     hosts.forEach { h ->
                         val ip = h["ip"] as? String ?: return@forEach
-                        val known = devs.any { it.s("host") == ip }
-                        val mine = known && devs.any { it.s("host") == ip && it.s("site") == "pc:$pc" }   // monitored from this PC: unticking removes it
+                        // "already monitored" is per checking PC: two sites may use the same addresses (192.168.1.x)
+                        val known = site != "pc:" && devs.any { it.s("host") == ip && it.s("site") == site }
+                        val mine = known   // monitored from this PC: unticking removes it
                         val drop = drops[ip] == true
                         val open = (h["ports"] as? List<*>)?.mapNotNull { (it as? Number)?.toInt() } ?: emptyList()
                         val pk = picks[ip]
@@ -681,16 +707,16 @@ class MonitorActivity : ComponentActivity() {
                     picks.forEach { (ip, pk) ->
                         val ports = pk.ports.sorted()
                         Cloud.col("monDevices").add(hashMapOf<String, Any>("name" to pk.name.ifEmpty { ip }, "kind" to pk.kind, "host" to ip, "port" to (ports.firstOrNull() ?: 0),
-                            "ports" to ports, "ping" to (pk.ping || ports.isEmpty()), "mac" to pk.mac, "vendor" to pk.vendor, "model" to pk.model, "client" to (cd["client"] ?: ""), "clientPhone" to (cd["clientPhone"] ?: ""), "site" to "pc:$pc", "on" to true,
+                            "ports" to ports, "ping" to (pk.ping || ports.isEmpty()), "mac" to pk.mac, "vendor" to pk.vendor, "model" to pk.model, "client" to (cd["client"] ?: ""), "clientPhone" to (cd["clientPhone"] ?: ""), "site" to site, "on" to true,
                             "st" to "unknown", "since" to t, "at" to 0, "ms" to 0, "ticket" to "", "by" to (Cloud.user()?.uid ?: ""), "created" to t))
                     }
                     if (picks.isNotEmpty()) { toast("\u2705 " + picks.size + " " + T.t("\u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD \u05E0\u05D5\u05E1\u05E4\u05D5 \u05DC\u05E0\u05D9\u05D8\u05D5\u05E8")); ask("all") }
                     // the tick was removed from a monitored device: out of the monitoring
-                    val gone = devs.filter { drops[it.s("host")] == true && it.s("site") == "pc:$pc" }
+                    val gone = devs.filter { drops[it.s("host")] == true && it.s("site") == site }
                     gone.forEach { it.reference.delete() }
                     if (gone.isNotEmpty()) toast("\uD83D\uDDD1\uFE0F " + gone.size + " " + T.t("\u05D4\u05D5\u05E1\u05E8\u05D5 \u05DE\u05D4\u05E0\u05D9\u05D8\u05D5\u05E8"))
                     close()
-                }, enabled = picks.isNotEmpty() || drops.isNotEmpty()) {
+                }, enabled = (picks.isNotEmpty() && site != "pc:") || drops.isNotEmpty()) {
                     Text(listOfNotNull(if (picks.isNotEmpty() || drops.isEmpty()) "\u2795 " + T.t("\u05D4\u05D5\u05E1\u05E3") + " (${picks.size})" else null,
                         if (drops.isNotEmpty()) "\uD83D\uDDD1\uFE0F " + T.t("\u05D4\u05E1\u05E8") + " (${drops.size})" else null).joinToString(" \u00B7 "))
                 }
