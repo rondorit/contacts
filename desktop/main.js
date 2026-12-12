@@ -61,7 +61,8 @@ function create() {
   // started with Windows (--hidden): stays in the tray
   win.once("ready-to-show", () => { if (!(process.argv.includes("--hidden") && prefs.tray)) win.show(); });
   wire(win);
-  win.loadURL(HOME);
+  // the screens come from the site: never start from an old copy kept on this PC
+  session.defaultSession.clearCache().catch(() => { }).then(() => win.loadURL(HOME));
   ["resize", "move"].forEach(ev => win.on(ev, () => saveState(win, "window.json")));
   // closing hides to the tray (the agent and the notifications keep working); "יציאה" really quits
   win.on("close", e => {
@@ -538,7 +539,7 @@ function buildMenu() {
       { label: "(למפעיל הפלטפורמה בלבד – בעלי Beki Projects)", enabled: false }
     ] },
     { label: "תצוגה", submenu: [
-      { label: "רענון", accelerator: "F5", click: () => { const w = BrowserWindow.getFocusedWindow() || win; w && w.reload(); } },
+      { label: "רענון", accelerator: "F5", click: () => { const w = BrowserWindow.getFocusedWindow() || win; w && w.webContents.reloadIgnoringCache(); } },
       { label: "הגדלה", accelerator: "CmdOrCtrl+=", role: "zoomIn" },
       { label: "הקטנה", accelerator: "CmdOrCtrl+-", role: "zoomOut" },
       { label: "גודל רגיל", accelerator: "CmdOrCtrl+0", role: "resetZoom" },
