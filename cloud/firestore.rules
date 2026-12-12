@@ -166,6 +166,11 @@ service cloud.firestore {
         allow read, write: if monAll(o) || monPc(o, a);
       }
       // the last network scan of each PC (the phone shows it and adds devices from it)
+      // the MAC table an agent PC read from a managed switch (asked for by a manager: swHost / swComm / ask)
+      match /monFdb/{pc} {
+        allow read: if monAll(o) || monPc(o, pc);
+        allow write: if admin(o) || monPc(o, pc);
+      }
       match /monScans/{pc} {
         allow read, write: if monAll(o) || monPc(o, pc);
       }

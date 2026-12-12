@@ -323,7 +323,8 @@ function monInit() {
     onSnapshot(own ? query(monCol("monDevices"), where("site", "==", "pc:" + own)) : monCol("monDevices"), s => {
       monDevs = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.st === "down" ? 0 : 1) - (b.st === "down" ? 0 : 1) || String(a.name).localeCompare(String(b.name), "he"));
       monDevs.forEach(d => { if (!(d.id in monFails)) monFails[d.id] = d.st === "down" ? 3 : 0; });
-      D.mon.set(monDevs.filter(mineDev).map(d => ({ id: d.id, host: d.host, port: d.port || 0, ports: d.ports || null, ping: d.ping })));
+      D.mon.set(monDevs.filter(mineDev).map(d => ({ id: d.id, host: d.host, port: d.port || 0, ports: d.ports || null, ping: d.ping,
+        ...(d.check === "fdb" ? { mac: d.mac, swHost: d.swHost, swComm: d.swComm } : {}) })));
       status(); monRefreshDialog();
     }, () => { });
     if (!own) onSnapshot(monCol("monAgents"), s => { monAgents = s.docs.map(d => ({ id: d.id, ...d.data() })); monRefreshDialog(); }, () => { });
@@ -338,6 +339,15 @@ function monInit() {
       D.mon.now(ids).then(() => updateDoc(ch.doc.ref, { agentAt: Date.now(), agentBy: monPc }).catch(() => { }));
     }), () => { });
     D.mon.onResults(monApply);
+    // 🔌 "read the switch's MAC table" asked for this PC (from any manager's screen): orgs/{org}/monFdb/{pc} { swHost, swComm, ask } -> { at, rows / err }
+    let fdbDone = 0;
+    if (D.mon.fdb) onSnapshot(doc(H.db, "orgs", H.org(), "monFdb", monPc), async sn => {
+      const v = sn.data();
+      if (!v || !v.ask || v.ask <= (v.at || 0) || v.ask <= fdbDone || !v.swHost || !v.swComm) return;
+      fdbDone = v.ask;
+      const r = await D.mon.fdb(v.swHost, v.swComm);
+      setDoc(sn.ref, { at: Date.now(), rows: r.rows || [], err: r.err || "" }, { merge: true }).catch(() => { });
+    }, () => { });
     const beat = () => setDoc(doc(H.db, "orgs", H.org(), "monAgents", monPc), { name: monPc, at: Date.now(), n: monDevs.filter(mineDev).length, by: (H.me() || {}).uid || "" }, { merge: true }).catch(() => { });
     setTimeout(beat, 5000); setInterval(beat, 120000);
     setTimeout(() => D.mon.now(), 4000);   // a first round right away
@@ -406,7 +416,7 @@ function monDialog(refresh) {
     const where = d.site === "cloud" ? "☁️ ענן" : "🖥️ " + String(d.site || "").replace(/^pc:/, "");
     return `<tr data-id="${H.esc(d.id)}">${admin ? `<td><input type="checkbox" class="monTick" value="${H.esc(d.id)}" ${monSel.has(d.id) ? "checked" : ""} title="סימון להסרה מהניטור"></td>` : ""}<td style="font-size:18px">${dot}</td>
       <td><b>${H.esc(d.name || d.host)}</b><div class="sub">${kindLabel(d.kind)}${d.model ? " · " + H.esc(d.model) : ""}${d.client ? " · 👤 " + H.esc(d.client) + (d.clientPhone ? " 🔗" : "") : ""}</div></td>
-      <td style="direction:ltr;text-align:right">${H.esc(d.host)}<div class="sub">${H.esc(checksOf(d))}</div></td>
+      <td style="direction:ltr;text-align:right">${d.check === "fdb" ? `${H.esc(d.mac || "")}<div class="sub">🔌 ${H.esc(d.host)}${d.swPort ? " · " + H.esc(d.swPort) : ""}</div>` : `${H.esc(d.host)}<div class="sub">${H.esc(checksOf(d))}</div>`}</td>
       <td class="sub">${d.st === "down" ? "<b style='color:#f55'>לא מגיב " + ago(d.since).replace("לפני ", "") + (d.err ? " (" + H.esc(d.err) + ")" : "") + "</b>" : d.st === "slow" ? "<b style='color:#fb3'>איטי · " + d.ms + "ms" + (d.base ? " (רגיל " + d.base + "ms)" : "") + "</b>" : d.st === "up" ? (d.ms ? d.ms + "ms · " : "") + "נבדק " + ago(d.at) : "עוד לא נבדק"}</td>
       <td class="sub">${where}</td>
       <td style="white-space:nowrap"><button class="btn small ghost" data-now="${H.esc(d.id)}">🔄</button>${d.ticket ? `<button class="btn small ghost" data-tk="${H.esc(d.ticket)}">🎫</button>` : ""}${admin ? `<button class="btn small ghost" data-ed="${H.esc(d.id)}">✏️</button>` : ""}</td></tr>`;
@@ -415,7 +425,7 @@ function monDialog(refresh) {
     <div class="field"><b>מה זה</b>המחשב הזה בודק כל דקה את הציוד ברשת (ping, או פורט מסוים) ומעדכן את הצוות. ציוד שלא מגיב 3 בדיקות ברצף ⇠ נפתחת קריאה דחופה אוטומטית
       והמנהלים מקבלים התראה; כשהוא חוזר ⇠ הערה בקריאה והתראה "חזר לפעול". כתובות ציבוריות אפשר לבדוק גם מהענן.
       <div class="sub" style="margin-top:6px">המחשב: <b>${H.esc(monPc)}</b> · בודק ${monDevs.filter(mineDev).length} מכשירים · On IT צריך לרוץ (גם ברקע, ליד השעון).</div></div>
-    <div class="row"><button class="btn" id="monAll">🔄 בדוק הכול עכשיו</button>${admin ? `<button class="btn ghost" id="monScan">🔍 סרוק את הרשת</button><button class="btn ghost" id="monAdd">➕ הוסף ציוד</button><button class="btn" id="monRm" style="background:#c33;display:none"></button><button class="btn ghost" id="monRmX" style="display:none">בטל סימון</button>` : ""}</div>
+    <div class="row"><button class="btn" id="monAll">🔄 בדוק הכול עכשיו</button>${admin ? `<button class="btn ghost" id="monScan">🔍 סרוק את הרשת</button><button class="btn ghost" id="monFdb">🔌 MAC בסוויץ'</button><button class="btn ghost" id="monAdd">➕ הוסף ציוד</button><button class="btn" id="monRm" style="background:#c33;display:none"></button><button class="btn ghost" id="monRmX" style="display:none">בטל סימון</button>` : ""}</div>
     <div id="monForm"></div>
     <div class="row"><label>👤 לקוח</label><select id="monFil"><option value="">כל הלקוחות (${monDevs.length})</option>${[...new Set(monDevs.map(d => String(d.client || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "he"))
       .map(n => `<option value="${H.esc(n)}" ${n === monFilter ? "selected" : ""}>${H.esc(n)} (${monDevs.filter(d => String(d.client || "").trim() === n).length})</option>`).join("")}<option value="-" ${monFilter === "-" ? "selected" : ""}>ציוד בלי לקוח</option></select>${admin ? `<button class="btn ghost" id="monAssign">👤 שיוך ללקוח</button>` : ""}</div>
@@ -442,6 +452,7 @@ function monDialog(refresh) {
     monDialog();
   };
   if ($("monScan")) $("monScan").onclick = () => scanDialog();
+  if ($("monFdb")) $("monFdb").onclick = () => fdbDialog();
   $("monFil").onchange = () => { monFilter = $("monFil").value; monDialog(); };
   if ($("monAssign")) $("monAssign").onclick = () => assignForm();
   // 👤 assign devices to a client: pick the client (from the list - linked to its card), tick its devices
@@ -543,6 +554,78 @@ async function runScan(reqRef) {
   try { await setDoc(doc(H.db, "orgs", H.org(), "monScans", monPc), { ...r, by: (H.me() || {}).uid || "" }); } catch (e) { }
   if (reqRef) updateDoc(reqRef, { agentAt: Date.now(), agentBy: monPc }).catch(() => { });
   return r;
+}
+
+// 🔌 Follow devices by their MAC address on a managed switch (SNMP): the agent PC reads the switch's MAC table; the manager ticks
+// the addresses of the clients (kibbutz members) and each becomes a monitored device that is "up" while the switch sees its MAC.
+const macKey = m => String(m || "").toUpperCase().replace(/[^0-9A-F]/g, "");
+let fdbUn = null;
+function fdbDialog() {
+  monOpen = false;
+  if (fdbUn) { fdbUn(); fdbUn = null; }
+  const last = monDevs.find(d => d.check === "fdb") || {};
+  const pcs = [...new Set([monPc, ...monAgents.map(a => a.id)])];
+  H.sheet("🔌 מעקב לפי MAC בסוויץ' (SNMP)", `${clientOpts()}
+    <div class="field">מחשב הסוכן קורא מהסוויץ' המנוהל את טבלת כתובות ה-MAC (SNMP v2c, קריאה בלבד). מסמנים את הכתובות של הלקוחות, וכל אחת נכנסת לניטור:
+      <b>מחוברת</b> כל עוד הסוויץ' רואה אותה, ו<b>לא מגיבה</b> כשהיא נעלמת מהטבלה (כמה דקות אחרי ניתוק) – בלי תלות בכתובת ה-IP.</div>
+    <div class="row"><label>מחשב סוכן</label><select id="fdPc">${pcs.map(p => `<option ${p === monPc ? "selected" : ""}>${H.esc(p)}</option>`).join("")}</select></div>
+    <div class="row"><label>כתובת הסוויץ'</label><input id="fdHost" style="direction:ltr" placeholder="192.168.1.2" value="${H.esc(last.swHost || "")}"></div>
+    <div class="row"><label>SNMP community</label><input id="fdComm" style="direction:ltr" autocomplete="off" placeholder="קריאה בלבד" value="${H.esc(last.swComm || "")}"></div>
+    <div class="row"><button class="btn" id="fdRead">🔌 קרא את טבלת ה-MAC</button></div>
+    <div id="fdOut"></div>`);
+  const $ = id => document.getElementById(id);
+  $("fdRead").onclick = async () => {
+    const pc = $("fdPc").value, swHost = $("fdHost").value.trim(), swComm = $("fdComm").value.trim();
+    if (!swHost || !swComm) { H.toast("כתובת הסוויץ' ו-community"); return; }
+    $("fdOut").innerHTML = `<div class="field">⏳ קורא מהסוויץ'…</div>`;
+    const show = (rows, err) => fdbPick(pc, swHost, swComm, rows || [], err);
+    if (pc === monPc && D.mon.fdb) { const r = await D.mon.fdb(swHost, swComm); show(r.rows, r.err); return; }
+    const ask = Date.now(), ref = doc(H.db, "orgs", H.org(), "monFdb", pc);
+    try { await setDoc(ref, { swHost, swComm, ask, by: H.me().uid }, { merge: true }); } catch (e) { H.toast("נכשל: " + (e.code || e.message)); return; }
+    if (fdbUn) fdbUn();
+    fdbUn = onSnapshot(ref, sn => { const v = sn.data(); if (v && v.at >= ask) { fdbUn(); fdbUn = null; show(v.rows, v.err); } });
+    setTimeout(() => { if (fdbUn && $("fdOut") && $("fdOut").textContent.includes("⏳")) $("fdOut").innerHTML = `<div class="field">המחשב ${H.esc(pc)} לא ענה – On IT ל-Windows (1.7 ומעלה) צריך לרוץ עליו.</div>`; }, 45000);
+  };
+}
+function fdbPick(pc, swHost, swComm, rows, err) {
+  const out = document.getElementById("fdOut"); if (!out) return;
+  if (err || !rows.length) {
+    out.innerHTML = `<div class="field"><b style="color:#f55">הסוויץ' לא החזיר טבלת MAC</b>${err ? " (" + H.esc(err) + ")" : ""}.<br>בודקים: SNMP v2c מופעל בסוויץ', ה-community נכון, ולמחשב ${H.esc(pc)} מותר לתשאל (UDP 161).${!D.mon.fdb && pc === monPc ? "<br>צריך On IT ל-Windows 1.7 ומעלה." : ""}</div>`;
+    return;
+  }
+  const site = "pc:" + pc;
+  const has = m => monDevs.find(d => d.check === "fdb" && d.site === site && macKey(d.mac) === macKey(m));
+  rows = [...rows].sort((a, b) => String(a.port).localeCompare(String(b.port), "en", { numeric: true }) || a.mac.localeCompare(b.mac));
+  out.innerHTML = `<div class="field"><b>${rows.length} כתובות MAC</b> בסוויץ' ${H.esc(swHost)}. מסמנים, ולכל אחת כותבים את הלקוח שלה.
+      <div class="row" style="margin-top:6px"><input id="fdFind" placeholder="🔎 סינון: MAC / פורט / IP"></div>
+      <label class="check"><input type="checkbox" id="fdTell"> 📲 לשלוח ללקוח הודעת וואטסאפ (דרך הבוט) כשנפתחת קריאה על ניתוק</label></div>
+    <div style="max-height:46vh;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:13px">
+    <tr><th></th><th>MAC</th><th>פורט</th><th>לקוח</th><th>שם בניטור</th></tr>
+    ${rows.map((r, i) => { const d = has(r.mac); return `<tr data-f="${i}" data-q="${H.esc((r.mac + " " + r.port + " " + (r.ip || "") + " " + (d ? d.client || "" : "")).toLowerCase())}" style="border-top:1px solid var(--line)">
+      <td>${d ? "✅" : `<input type="checkbox" class="fdOn">`}</td>
+      <td style="direction:ltr;text-align:right"><b>${H.esc(r.mac)}</b>${r.ip ? `<div class="sub">${H.esc(r.ip)}</div>` : ""}</td>
+      <td style="direction:ltr;text-align:right">${H.esc(r.port)}${r.vlan ? `<div class="sub">VLAN ${r.vlan}</div>` : ""}</td>
+      ${d ? `<td colspan="2" class="sub">בניטור · ${H.esc(d.name || "")}${d.client ? " · 👤 " + H.esc(d.client) : ""}</td>`
+        : `<td><input class="fdClient" list="monCl" autocomplete="off" placeholder="חבר / לקוח" style="min-width:120px"></td><td><input class="fdName" placeholder="ראוטר" style="min-width:90px"></td>`}</tr>`; }).join("")}
+    </table></div>
+    <div class="row"><button class="btn" id="fdAdd">➕ הוסף את המסומנים לניטור</button></div>`;
+  document.getElementById("fdFind").oninput = e => { const q = e.target.value.trim().toLowerCase(); out.querySelectorAll("tr[data-f]").forEach(tr => tr.style.display = !q || tr.dataset.q.includes(q) ? "" : "none"); };
+  out.querySelectorAll(".fdClient, .fdName").forEach(x => x.addEventListener("input", () => { const on = x.closest("tr").querySelector(".fdOn"); if (on && x.value.trim()) on.checked = true; }));
+  document.getElementById("fdAdd").onclick = async () => {
+    const tell = document.getElementById("fdTell").checked;
+    let n = 0;
+    for (const tr of out.querySelectorAll("tr[data-f]")) {
+      const on = tr.querySelector(".fdOn"); if (!on || !on.checked) continue;
+      const r = rows[+tr.dataset.f], client = tr.querySelector(".fdClient").value.trim(), t = Date.now();
+      try {
+        await addDoc(monCol("monDevices"), { name: tr.querySelector(".fdName").value.trim() || (client ? "ראוטר " + client : r.mac), kind: "router", host: swHost, check: "fdb", mac: r.mac,
+          swHost, swComm, swPort: r.port, port: 0, ports: [], ping: false, vendor: "", model: "", client, clientPhone: clientPhoneOf(client), tellClient: tell, site, on: true,
+          st: "unknown", since: t, at: 0, ms: 0, ticket: "", by: H.me().uid, created: t });
+        n++;
+      } catch (e) { H.toast("נכשל: " + (e.code || e.message)); break; }
+    }
+    if (n) { H.toast(`✅ ${n} כתובות MAC נוספו לניטור`); monDialog(); } else H.toast("לא סומנה אף כתובת");
+  };
 }
 
 async function scanDialog() {

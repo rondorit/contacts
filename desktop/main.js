@@ -214,8 +214,56 @@ function monTcp(host, port) {
     s.on("connect", () => done(true)); s.on("timeout", () => done(false)); s.on("error", () => done(false));
   });
 }
+// ---- 🔌 the MAC table of a managed switch, over SNMP v2c (read only). A device followed by its MAC address (a kibbutz member's
+// router on the central switch) is "up" while the switch still sees that MAC on one of its ports - whatever its IP address is.
+// Standard tables: Q-BRIDGE-MIB dot1qTpFdbPort (per VLAN), or BRIDGE-MIB dot1dTpFdbPort; port names from IF-MIB ifName.
+const OID_QFDB = "1.3.6.1.2.1.17.7.1.2.2.1.2", OID_FDB = "1.3.6.1.2.1.17.4.3.1.2", OID_BPIF = "1.3.6.1.2.1.17.1.4.1.2", OID_IFNAME = "1.3.6.1.2.1.31.1.1.1.1";
+const macKey = m => String(m || "").toUpperCase().replace(/[^0-9A-F]/g, "");
+function snmpWalk(session, oid) {
+  const snmp = require("net-snmp");
+  return new Promise((res, rej) => {
+    const out = [];
+    session.subtree(oid, 40, vbs => { for (const vb of vbs) if (!snmp.isVarbindError(vb)) out.push(vb); }, err => err ? rej(err) : res(out));
+  });
+}
+/** [{ mac: "AA:BB:CC:DD:EE:FF", port: "port12", vlan: 10, ip }] - every MAC address the switch sees now. */
+async function fdbRead(host, community) {
+  const snmp = require("net-snmp");
+  if (!HOST_OK.test(String(host || "")) || !community) throw new Error("bad-args");
+  const session = snmp.createSession(String(host), String(community), { version: snmp.Version2c, timeout: 4000, retries: 1 });
+  try {
+    const tail = (vb, base) => vb.oid.slice(base.length + 1).split(".").map(Number);
+    let rows = (await snmpWalk(session, OID_QFDB)).map(vb => { const t = tail(vb, OID_QFDB); return { vlan: t[0], mac: t.slice(1, 7), bp: Number(vb.value) }; });
+    if (!rows.length) rows = (await snmpWalk(session, OID_FDB)).map(vb => ({ vlan: 0, mac: tail(vb, OID_FDB).slice(0, 6), bp: Number(vb.value) }));
+    const bpIf = {}, ifName = {};
+    for (const vb of await snmpWalk(session, OID_BPIF).catch(() => [])) bpIf[tail(vb, OID_BPIF)[0]] = Number(vb.value);
+    for (const vb of await snmpWalk(session, OID_IFNAME).catch(() => [])) ifName[tail(vb, OID_IFNAME)[0]] = String(vb.value);
+    const arp = await arpTable(), ipOf = {};
+    for (const ip of Object.keys(arp)) ipOf[macKey(arp[ip])] = ip;
+    return rows.filter(r => r.mac.length === 6 && r.bp > 0).map(r => {
+      const mac = r.mac.map(b => b.toString(16).padStart(2, "0")).join(":").toUpperCase(), ifx = bpIf[r.bp] || r.bp;
+      return { mac, port: ifName[ifx] || "port " + r.bp, vlan: r.vlan || 0, ip: ipOf[macKey(mac)] || "" };
+    }).slice(0, 4000);
+  } finally { try { session.close(); } catch (e) { } }
+}
+ipcMain.handle("mon-fdb", async (e, host, community) => {
+  try { return { rows: await fdbRead(host, community) }; } catch (err) { return { err: String(err && err.message || err).slice(0, 200) }; }
+});
+/** A device followed by its MAC: on the switch's table = up (and a ping to its address, when this PC knows it, gives the response time). */
+async function monCheckMac(d, cache) {
+  const key = d.swHost + "|" + d.swComm;
+  if (!cache[key]) cache[key] = fdbRead(d.swHost, d.swComm).then(rows => { const m = {}; for (const r of rows) m[macKey(r.mac)] = r; return m; }).catch(() => null);
+  const tbl = await cache[key];
+  if (!tbl) return { skip: true };   // the switch itself did not answer: says nothing about the client's line (no result, no ticket)
+  const r = tbl[macKey(d.mac)];
+  if (!r) return { ok: false, ms: 0, err: "MAC" };
+  let ms = 0;
+  if (r.ip) { const p = await monPing(r.ip); if (p.ok) ms = p.ms; }
+  return { ok: true, ms, err: "" };
+}
 /** One device: ping (if asked) and every chosen port; down when any of them fails (err says which). */
-async function monCheck(d) {
+async function monCheck(d, cache) {
+  if (d.swHost) return monCheckMac(d, cache || {});
   const fails = [];
   let ms = 0;
   if (d.ping) { const r = await monPing(d.host); if (r.ok) ms = r.ms; else fails.push("ping"); }
@@ -225,10 +273,10 @@ async function monCheck(d) {
 async function monRun(ids) {
   const list = ids ? monList.filter(d => ids.includes(d.id)) : monList;
   if (!list.length) return [];
-  const out = [];
+  const out = [], cache = {};   // one read of each switch's MAC table per round
   for (let i = 0; i < list.length; i += 16) {   // 16 at a time
-    const part = await Promise.all(list.slice(i, i + 16).map(async d => ({ id: d.id, ...(await monCheck(d)) })));
-    out.push(...part);
+    const part = await Promise.all(list.slice(i, i + 16).map(async d => ({ id: d.id, ...(await monCheck(d, cache)) })));
+    out.push(...part.filter(x => !x.skip));
   }
   if (win && !win.isDestroyed()) win.webContents.send("onit-mon-results", { at: Date.now(), results: out, manual: !!ids });
   return out;
@@ -399,7 +447,9 @@ ipcMain.handle("mon-scan", async () => scan(p => { if (win && !win.isDestroyed()
 ipcMain.handle("mon-set", (e, list) => {
   monList = (Array.isArray(list) ? list : []).map(d => {
     const ports = [...new Set((Array.isArray(d.ports) ? d.ports : d.port ? [d.port] : []).map(Number).filter(p => p > 0 && p < 65536))].slice(0, 12);
-    return { id: String(d.id || ""), host: String(d.host || "").trim(), ports, ping: d.ping === undefined ? !ports.length : !!d.ping || !ports.length };
+    const mac = macKey(d.mac), sw = mac.length === 12 && d.swHost && d.swComm && HOST_OK.test(String(d.swHost));   // followed by its MAC on a switch
+    return { id: String(d.id || ""), host: String(d.host || "").trim(), ports, ping: d.ping === undefined ? !ports.length : !!d.ping || !ports.length,
+      ...(sw ? { mac, swHost: String(d.swHost), swComm: String(d.swComm) } : {}) };
   }).filter(d => d.id && HOST_OK.test(d.host));
   if (!monTimer) monTimer = setInterval(() => { if (monBusy) return; monBusy = true; monRun().finally(() => { monBusy = false; }); }, 60000);
   return monList.length;

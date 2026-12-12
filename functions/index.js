@@ -2454,6 +2454,22 @@ const MON_KIND = { router: "נתב", switch: "מתג", ups: "UPS", camera: "מצ
 const monName = (d) => `${MON_KIND[d.kind] || "ציוד"} ${d.name || d.host}`.trim();
 const minutes = (ms) => { const m = Math.round(ms / 60000); return m < 60 ? m + " דק'" : Math.floor(m / 60) + " ש' " + (m % 60) + " דק'"; };
 
+// 📲 The client of a monitored device (tellClient - chosen by the manager when the device was added) gets a WhatsApp message
+// from the organization's bot when its ticket opens / when the device answers again. A reply continues on that ticket.
+async function monTellClient(org, dev, ticket, title, msg) {
+  try {
+    if (!dev.tellClient || !ticket || !waMobile(dev.clientPhone)) return;
+    const bot = await waCfgOf(org);
+    if (!bot) return;
+    const to = waIntl(dev.clientPhone), first = firstName(dev.client);
+    const via = await waTell(bot.pid, bot.cfg, to, { text: `שלום ${first},\n${msg}` }, { name: "onit_update", params: [first, title, msg] });
+    if (!via) return;
+    const now = Date.now();
+    await db.doc(`waBot/${bot.pid}/chats/${to}`).set({ ticket, replyAt: now, ticketAt: now }, { merge: true });
+    await db.collection(`orgs/${org}/tickets/${ticket}/notes`).add({ text: "📤 הודעה נשלחה ללקוח (וואטסאפ): " + msg, time: now, by: "whatsapp", byName: "WhatsApp" });
+  } catch (e) { console.error("monTellClient", e.message); }
+}
+
 // A device went down: a ticket opens by itself (the managers get the "new ticket" push); back up: a note on that ticket + a push.
 exports.monWatch = onDocumentWritten("orgs/{org}/monDevices/{id}", async (ev) => {
   const before = ev.data.before.exists ? ev.data.before.data() : null;
@@ -2472,13 +2488,16 @@ exports.monWatch = onDocumentWritten("orgs/{org}/monDevices/{id}", async (ev) =>
     const ref = db.collection(`orgs/${org}/tickets`).doc();
     await ref.set({
       title: ("🔴 לא מגיב: " + name).slice(0, 80),
-      description: `הניטור זיהה שהציוד לא מגיב.\nציוד: ${name}\nכתובת: ${after.host}\n` + (after.err ? `לא עונה: ${after.err}\n` : "") +
+      description: `הניטור זיהה שהציוד לא מגיב.\nציוד: ${name}\n` + (after.check === "fdb" ? `MAC: ${after.mac || ""} (בסוויץ' ${after.host}${after.swPort ? ", " + after.swPort : ""})\n` : `כתובת: ${after.host}\n`) +
+        (after.err ? `לא עונה: ${after.err === "MAC" ? "הכתובת נעלמה מטבלת ה-MAC של הסוויץ'" : after.err === "SNMP" ? "הסוויץ' לא עונה ב-SNMP" : after.err}\n` : "") +
         `נבדק מ: ${after.site === "cloud" ? "הענן" : "המחשב " + String(after.site || "").replace(/^pc:/, "")}\nמאז: ${new Date(after.since || now).toLocaleString("he-IL", { timeZone: "Asia/Jerusalem" })}\n\n— נפתח אוטומטית מהניטור —`,
       status: "Open", priority: "Urgent", category: "רשת", clientName: after.client || "", clientPhone: after.clientPhone || "", clientAddress: "",
       equipment: name, mac: "", provider: "", outStatus: "", followupAt: 0, created: now, updated: now, updatedBy: "monitor",
       assigneeName: "", assigneeUid: "", source: "monitor", monDevice: ev.params.id,
     });
     await ev.data.after.ref.set({ ticket: ref.id }, { merge: true });
+    if (after.err !== "SNMP")   // the switch itself not answering is not the client's line
+      await monTellClient(org, after, ref.id, "ניתוק מהרשת", "מערכת הניטור זיהתה שהחיבור שלך לרשת לא מגיב. נפתחה קריאת שירות ואנחנו בודקים. אפשר להשיב כאן.");
   } else if (after.st === "slow" && before.st === "up") {
     // 🟠 slow: a push only (no ticket) - the usual time and now
     await send(await admins(org, ""), "🟠 איטי: " + name, [after.client, after.host, `${after.ms}ms` + (after.base ? ` (בדרך כלל ${after.base}ms)` : "")].filter(Boolean).join(" • "),
@@ -2492,6 +2511,7 @@ exports.monWatch = onDocumentWritten("orgs/{org}/monDevices/{id}", async (ev) =>
       const t = db.doc(`orgs/${org}/tickets/${after.ticket}`);
       await t.collection("notes").add({ text: "✅ הציוד חזר להגיב" + (down ? " אחרי " + minutes(down) : ""), time: now, by: "monitor", byName: "ניטור" }).catch(() => { });
       await t.update({ updated: now, updatedBy: "monitor" }).catch(() => { });
+      if (before.err !== "SNMP") await monTellClient(org, after, after.ticket, "החיבור חזר", "החיבור שלך לרשת חזר לפעול. אם משהו עדיין לא תקין – אפשר להשיב כאן.");
     }
     await send(await admins(org, ""), "✅ חזר לפעול: " + name, [after.client, after.host, down ? "לא הגיב " + minutes(down) : ""].filter(Boolean).join(" • "),
       after.ticket ? { kind: "ticket", org, doc: after.ticket } : { kind: "monitor", org });
