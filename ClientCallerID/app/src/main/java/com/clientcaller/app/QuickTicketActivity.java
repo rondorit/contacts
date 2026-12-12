@@ -610,26 +610,35 @@ public class QuickTicketActivity extends Activity {
     /** The bot (business WhatsApp number) asks the client for what is missing; the answers come back to the ticket's notes. */
     static void askClient(final Context c, final long id, final List<String> missing) { askClient(c, id, missing, null); }
 
+    /** The ticket screen showing this ticket refreshes (and offers my own WhatsApp) as soon as the result is known. */
+    interface AskListener { void askResult(long id); }
+    static volatile java.lang.ref.WeakReference<AskListener> askListener;
+    static final String ASK_PENDING = "askpend_";
+
     /**
      * Asks the client in WhatsApp for the missing details. Through the bot when the ticket is in the cloud; the server's answer
-     * (sent / why not) is checked, written on the ticket, and when the bot cannot send (no bot, the client has not written in
-     * 24 hours and the message template is not approved, a technician's own ticket...) - a notification opens the client's
-     * chat in my own WhatsApp with the text ready (sent by itself when automatic sending is on). Nothing fails silently.
+     * (sent / why not) is checked and written on the ticket. When the bot cannot send (no bot, the client has not written in
+     * 24 hours and the message template is not approved, a technician's own ticket...) the request is kept for the ticket:
+     * the ticket screen offers to send it from my own WhatsApp at once, and a notification does the same when I am elsewhere
+     * (sent by itself when automatic sending is on). Nothing fails silently, and nothing depends on the notification alone.
      */
     static void askClient(final Context c, final long id, final List<String> missing, final String intro) {
+        final String text = AskClientText.request(intro, id, missing);
+        TicketDb.get(c).addNote(id, "\u23F3 " + T.t("\u05E9\u05D5\u05DC\u05D7 \u05DC\u05DC\u05E7\u05D5\u05D7 \u05D1\u05E7\u05E9\u05D4 \u05DC\u05D4\u05E9\u05DC\u05DE\u05EA \u05E4\u05E8\u05D8\u05D9\u05DD: ") + String.join(", ", missing));
+        done(id);
         new Thread(() -> {
-            StringBuilder b = intro != null ? new StringBuilder(intro) : new StringBuilder(T.t("\u05E9\u05DC\u05D5\u05DD! \u05E4\u05EA\u05D7\u05E0\u05D5 \u05E2\u05D1\u05D5\u05E8\u05DA \u05E7\u05E8\u05D9\u05D0\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA #") + id + ".\n" + T.t("\u05DB\u05D3\u05D9 \u05E9\u05E0\u05D5\u05DB\u05DC \u05DC\u05D8\u05E4\u05DC, \u05E0\u05E9\u05DE\u05D7 \u05E9\u05EA\u05E9\u05DC\u05D7\u05D5 \u05DB\u05D0\u05DF:"));
-            for (String m : missing) b.append("\n\u2022 ").append(m);
-            final String text = b.toString();
             String why;
             try {
                 String doc = "";
-                if (Sync.on() && Cloud.user() != null) {
+                boolean cloud = Sync.on() && Cloud.user() != null;
+                if (cloud) {
                     TicketDb.Ticket t = TicketDb.get(c).load(id);
                     if (t != null) try { Sync.ticketChanged(t); } catch (Throwable ignored) { }   // make sure it is in the cloud
-                    for (int i = 0; i < 40 && doc.isEmpty(); i++) { doc = Sync.cloudDoc("t", id); if (doc.isEmpty()) Thread.sleep(1500); }
+                    doc = Sync.cloudDoc("t", id);
+                    if (AskClientText.waitForCloud(true, !doc.isEmpty(), Sync.admin()))
+                        for (int i = 0; i < 40 && doc.isEmpty(); i++) { Thread.sleep(1500); doc = Sync.cloudDoc("t", id); }
                 }
-                if (doc.isEmpty()) why = Sync.on() && Cloud.user() != null ? T.t("\u05D4\u05E7\u05E8\u05D9\u05D0\u05D4 \u05DC\u05D0 \u05D1\u05E2\u05E0\u05DF \u05E9\u05DC \u05D4\u05E6\u05D5\u05D5\u05EA (\u05E7\u05E8\u05D9\u05D0\u05D4 \u05E9\u05DC \u05D8\u05DB\u05E0\u05D0\u05D9 \u05E9\u05DC\u05D0 \u05D4\u05D2\u05D9\u05E2\u05D4 \u05DE\u05D4\u05E2\u05E0\u05DF)") : T.t("\u05D4\u05E2\u05E0\u05DF \u05DC\u05D0 \u05DE\u05D7\u05D5\u05D1\u05E8 \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF \u05D4\u05D6\u05D4");
+                if (doc.isEmpty()) why = AskClientText.reason(cloud ? "nocloud" : "offline");
                 else {
                     Map<String, Object> m = new HashMap<>();
                     m.put("text", text);
@@ -646,26 +655,41 @@ public class QuickTicketActivity extends Activity {
                         st = d.getString("status") == null ? "" : d.getString("status");
                     }
                     if ("sent".equals(st)) {
-                        TicketDb.get(c).addNote(id, "\uD83D\uDCE4 \u05E0\u05E9\u05DC\u05D7\u05D4 \u05DC\u05DC\u05E7\u05D5\u05D7 \u05D1\u05E7\u05E9\u05D4 \u05DC\u05D4\u05E9\u05DC\u05DE\u05EA \u05E4\u05E8\u05D8\u05D9\u05DD \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 (\u05D1\u05D5\u05D8): " + String.join(", ", missing));
+                        TicketDb.get(c).addNote(id, "\uD83D\uDCE4 " + T.t("\u05E0\u05E9\u05DC\u05D7\u05D4 \u05DC\u05DC\u05E7\u05D5\u05D7 \u05D1\u05E7\u05E9\u05D4 \u05DC\u05D4\u05E9\u05DC\u05DE\u05EA \u05E4\u05E8\u05D8\u05D9\u05DD \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 (\u05D1\u05D5\u05D8): ") + String.join(", ", missing));
+                        done(id);
                         return;
                     }
-                    why = "nobot".equals(st) ? T.t("\u05D0\u05D9\u05DF \u05D1\u05D5\u05D8 \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05E4\u05E2\u05D9\u05DC \u05DC\u05D0\u05E8\u05D2\u05D5\u05DF")
-                            : "nophone".equals(st) ? T.t("\u05D4\u05DE\u05E1\u05E4\u05E8 \u05E9\u05DC \u05D4\u05DC\u05E7\u05D5\u05D7 \u05D1\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D0\u05D9\u05E0\u05D5 \u05E0\u05D9\u05D9\u05D3")
-                            : "window".equals(st) ? T.t("\u05D4\u05DC\u05E7\u05D5\u05D7 \u05DC\u05D0 \u05DB\u05EA\u05D1 \u05DC\u05D1\u05D5\u05D8 \u05D1-24 \u05D4\u05E9\u05E2\u05D5\u05EA \u05D4\u05D0\u05D7\u05E8\u05D5\u05E0\u05D5\u05EA, \u05D5\u05EA\u05D1\u05E0\u05D9\u05EA \u05D4\u05D4\u05D5\u05D3\u05E2\u05D4 onit_update \u05DC\u05D0 \u05DE\u05D0\u05D5\u05E9\u05E8\u05EA \u05D1-Meta (\u05DE\u05E1\u05DA \u05D4\u05D1\u05D5\u05D8 \u2190 \u05EA\u05D1\u05E0\u05D9\u05D5\u05EA)")
-                            : st.isEmpty() ? T.t("\u05D4\u05E9\u05E8\u05EA \u05DC\u05D0 \u05E2\u05E0\u05D4 \u05D1\u05D6\u05DE\u05DF") : st;
+                    why = AskClientText.reason(st);
                 }
             } catch (Exception e) {
                 why = T.t("\u05E9\u05D2\u05D9\u05D0\u05D4") + ": " + e.getMessage();
             }
             TicketDb.Ticket t = TicketDb.get(c).load(id);
             String phone = t == null ? "" : t.clientPhone;
-            TicketDb.get(c).addNote(id, "\u26A0\uFE0F \u05D4\u05D1\u05E7\u05E9\u05D4 \u05DC\u05D4\u05E9\u05DC\u05DE\u05EA \u05E4\u05E8\u05D8\u05D9\u05DD \u05DC\u05D0 \u05E0\u05E9\u05DC\u05D7\u05D4 \u05D3\u05E8\u05DA \u05D4\u05D1\u05D5\u05D8: " + why + (phone.isEmpty() ? "" : "\n" + T.t("\u05E0\u05E9\u05DC\u05D7\u05D4 \u05D4\u05EA\u05E8\u05D0\u05D4 \u05DC\u05E9\u05DC\u05D9\u05D7\u05D4 \u05DE\u05D4\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05E9\u05DC\u05DA.")));
-            if (!phone.isEmpty()) ownWhatsApp(c, id, phone, text, why);
+            boolean notif = false;
+            try { notif = c.getSystemService(android.app.NotificationManager.class).areNotificationsEnabled(); } catch (Exception ignored) { }
+            TicketDb.get(c).addNote(id, "\u26A0\uFE0F " + T.t("\u05D4\u05D1\u05E7\u05E9\u05D4 \u05DC\u05D4\u05E9\u05DC\u05DE\u05EA \u05E4\u05E8\u05D8\u05D9\u05DD \u05DC\u05D0 \u05E0\u05E9\u05DC\u05D7\u05D4 \u05D3\u05E8\u05DA \u05D4\u05D1\u05D5\u05D8: ") + why
+                    + (phone.isEmpty() ? "" : "\n" + T.t("\u05DC\u05E9\u05DC\u05D9\u05D7\u05D4 \u05DE\u05D4\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05E9\u05DC\u05DA: \u05D1\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D4\u05D6\u05D5 (\u05E0\u05E4\u05EA\u05D7 \u05DE\u05D9\u05D3 \u05DB\u05E9\u05D4\u05D9\u05D0 \u05E4\u05EA\u05D5\u05D7\u05D4)")
+                    + (notif ? T.t(" \u05D0\u05D5 \u05DE\u05D4\u05D4\u05EA\u05E8\u05D0\u05D4.") : T.t(". \u05D4\u05D4\u05EA\u05E8\u05D0\u05D5\u05EA \u05E9\u05DC \u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05DB\u05D1\u05D5\u05D9\u05D5\u05EA \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF."))));
+            if (!phone.isEmpty()) {
+                CallLogger.prefs(c).edit().putString(ASK_PENDING + id, AskClientText.pending(phone, text, why)).apply();
+                ownWhatsApp(c, id, phone, text, why);
+            }
+            done(id);
         }).start();
     }
 
+    /** Tells the ticket screen (if it is showing) that the request's result is known. */
+    private static void done(final long id) {
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+            java.lang.ref.WeakReference<AskListener> w = askListener;
+            AskListener l = w == null ? null : w.get();
+            if (l != null) l.askResult(id);
+        });
+    }
+
     /** The fallback: a notification that opens the client's chat in my WhatsApp with the request ready. */
-    private static void ownWhatsApp(Context c, long id, String phone, String text, String why) {
+    static void ownWhatsApp(Context c, long id, String phone, String text, String why) {
         try {
             android.app.NotificationManager nm = c.getSystemService(android.app.NotificationManager.class);
             nm.createNotificationChannel(new android.app.NotificationChannel("askclient", T.t("\u05D1\u05E7\u05E9\u05D5\u05EA \u05E4\u05E8\u05D8\u05D9\u05DD \u05DE\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA"), android.app.NotificationManager.IMPORTANCE_HIGH));

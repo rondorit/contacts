@@ -1095,6 +1095,8 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
             if (history != null) history.post(this::approveSuggestion);
         }
         if (t != null && t.id > 0) Sync.refreshNotes(t.id, () -> { if (isFinishing() || history == null) return; showHistory(); showPhotos(); });
+        QuickTicketActivity.askListener = new java.lang.ref.WeakReference<>(askL);
+        if (history != null) history.post(this::askPending);
         if (sProvider != null) {
             int pi = sProvider.getSelectedItemPosition();
             loadProviders(pi <= 0 || pi > providerNames.size() ? "" : providerNames.get(pi - 1));
@@ -2076,7 +2078,36 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
     protected void onPause() {
         super.onPause();
         TicketAlert.onScreen = 0;
+        java.lang.ref.WeakReference<QuickTicketActivity.AskListener> w = QuickTicketActivity.askListener;
+        if (w != null && w.get() == askL) QuickTicketActivity.askListener = null;
         TicketsWidget.updateAll(this);
+    }
+
+    // ------------------------------------------------------------------ a details request the bot could not send
+
+    private final QuickTicketActivity.AskListener askL = id -> {
+        if (isFinishing() || t == null || t.id != id || history == null) return;
+        showHistory();
+        askPending();
+    };
+
+    /** The bot could not send the request to complete details: offer it here, from my own WhatsApp, right away. */
+    private void askPending() {
+        if (t == null || t.id <= 0 || isFinishing()) return;
+        final String key = QuickTicketActivity.ASK_PENDING + t.id;
+        final String[] p = AskClientText.readPending(CallLogger.prefs(this).getString(key, ""));
+        if (p == null) return;
+        CallLogger.prefs(this).edit().remove(key).apply();
+        try { getSystemService(android.app.NotificationManager.class).cancel(930000 + (int) (t.id % 60000)); } catch (Exception ignored) { }
+        new AlertDialog.Builder(this).setTitle("\uD83D\uDCE4 " + T.t("\u05D4\u05D1\u05E7\u05E9\u05D4 \u05DC\u05D4\u05E9\u05DC\u05DE\u05EA \u05E4\u05E8\u05D8\u05D9\u05DD \u05DC\u05D0 \u05E0\u05E9\u05DC\u05D7\u05D4 \u05D3\u05E8\u05DA \u05D4\u05D1\u05D5\u05D8"))
+                .setMessage(p[2] + "\n\n" + T.t("\u05DC\u05E9\u05DC\u05D5\u05D7 \u05D0\u05D5\u05EA\u05D4 \u05DC\u05DC\u05E7\u05D5\u05D7 \u05DE\u05D4\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05E9\u05DC\u05DA?") + "\n\n" + p[1])
+                .setPositiveButton("\uD83D\uDCAC " + T.t("\u05E9\u05DC\u05D7 \u05DE\u05D4\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05E9\u05DC\u05D9"), (d, w) -> {
+                    if (WaSendService.enabled(this)) WaSendService.arm(p[1], false);
+                    db.addNote(t.id, "\uD83D\uDCE4 " + T.t("\u05E0\u05E4\u05EA\u05D7 \u05D4\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05E9\u05DC\u05DA \u05DC\u05E9\u05DC\u05D9\u05D7\u05EA \u05D4\u05D1\u05E7\u05E9\u05D4 \u05DC\u05D4\u05E9\u05DC\u05DE\u05EA \u05E4\u05E8\u05D8\u05D9\u05DD \u05DC\u05DC\u05E7\u05D5\u05D7"));
+                    open(WaApp.view(Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(p[0]) + "?text=" + Uri.encode(p[1]))));
+                    showHistory();
+                })
+                .setNegativeButton(T.t("\u05DC\u05D0 \u05E2\u05DB\u05E9\u05D9\u05D5"), null).show();
     }
 
     // ------------------------------------------------------------------ fields by category / quick mode
