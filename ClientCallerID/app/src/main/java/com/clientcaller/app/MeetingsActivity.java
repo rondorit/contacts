@@ -70,7 +70,7 @@ public class MeetingsActivity extends Activity {
                 + "myPlaces:function(){return JSON.parse(App.myPlaces())},manageMyPlaces:function(cb){window.__mm=cb;App.manageMyPlaces()},"
                 + "listen:function(cb){window.__vo=cb;App.listen()},when:function(t){return JSON.parse(App.when(t))},clip:function(cb){cb(App.clip())},"
                 + (Sync.on() && Modules.on(this, Modules.AI) ? "aiMeeting:function(r,cb){window.__am=cb;App.aiMeeting(JSON.stringify(r))}," : "")
-                + "me:App.me(),meId:App.meId(),tr:function(s){return App.t(s)},back:function(){App.close()},"
+                + "me:App.me(),meId:App.meId(),seeAll:function(){return App.seeAll()},tr:function(s){return App.t(s)},back:function(){App.close()},"
                 + "locate:function(cb){window.__loc=cb;App.locate()},geocode:function(a,cb){window.__geo=cb;App.geocode(a)},"
                 + (Sync.on() ? "places:function(r,cb){window.__pl=cb;App.places(JSON.stringify(r))}," : "")
                 + (Sync.on() && Modules.on(this, Modules.AI) ? "aiVenue:function(r,cb){window.__ai=cb;App.aiVenue(JSON.stringify(r))},aiAuto:function(){return App.aiAuto()}," : "")
@@ -164,6 +164,8 @@ public class MeetingsActivity extends Activity {
         @JavascriptInterface public void remove(String id) { Store.remove(MeetingsActivity.this, id); }
         @JavascriptInterface public String t(String s) { return T.t(s); }
         @JavascriptInterface public String me() { return Cloud.user() == null ? "" : Sync.myName(); }
+        /** A manager / the owner sees the whole team's meetings; a technician only his own (made by him or invited). */
+        @JavascriptInterface public boolean seeAll() { return !Sync.on() || Sync.admin() || Cloud.isOwner(); }
         @JavascriptInterface public String meId() { return Cloud.user() == null ? "" : Cloud.user().getUid(); }
         @JavascriptInterface public void close() { runOnUiThread(MeetingsActivity.this::finish); }
         @JavascriptInterface public void callRecs(String json) {

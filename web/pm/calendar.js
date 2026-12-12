@@ -8,6 +8,8 @@
  *   lang                         the user's language ("he" / "en" / "ru") – names and AI answers in it
  *   overpass(query, cb)          optional: run an OpenStreetMap query (native on the phone) – cb(json | null)
  *   me, meId                     current user
+ *   seeAll                       optional: true = a manager (sees the whole team's meetings, with a "mine / team" switch);
+ *                                false = a technician – only meetings he made or takes part in (plus his own device calendars)
  *   tr(s)                        translation (optional)
  *   locate(cb)                   cb(lat, lng) or cb(null) – the device location
  *   geocode(addr, cb)            cb(lat, lng) or cb(null)
@@ -33,7 +35,7 @@
  */
 (function () {
   "use strict";
-  var S = null, root = null, meetings = [], ext = [], view = "agenda", month = null, dayPick = null, showPast = false;
+  var S = null, root = null, meetings = [], allMeetings = [], scope = "all", ext = [], view = "agenda", month = null, dayPick = null, showPast = false;
   var MIN = 60000, DAYMS = 86400000;
   var TYPES = [
     ["cafe", "☕ בית קפה", "amenity", "cafe", "קפה,בית קפה,קפוצ'ינו,cafe,coffee"],
@@ -122,6 +124,8 @@
       + (S.calendars ? '<button class="pm-btn" data-a="cals" title="' + tr("יומנים מחוברים") + '">🗂️</button>' : "")
       + '<button class="pm-btn" data-a="paste" title="' + tr("פגישה מטקסט שהועתק מוואטסאפ") + '">📋</button>'
       + '<button class="pm-btn pri" data-a="new">＋ ' + tr("פגישה") + "</button></div>"
+      + (S.meId && canSeeAll() ? '<div class="pm-seg">' + [["mine", "👤 " + tr("שלי")], ["all", "👥 " + tr("כל הצוות")]].map(function (v) {
+        return '<button data-scope="' + v[0] + '" class="' + (scope === v[0] ? "on" : "") + '">' + v[1] + "</button>"; }).join("") + "</div>" : "")
       + '<div class="pm-seg">' + [["agenda", "📋 " + tr("קרובות")], ["month", "🗓️ " + tr("חודש")]].map(function (v) {
         return '<button data-v="' + v[0] + '" class="' + (view === v[0] ? "on" : "") + '">' + v[1] + "</button>"; }).join("") + "</div>";
     box.innerHTML = h;
@@ -129,9 +133,10 @@
     box.appendChild(body);
     if (view === "month") monthView(body); else agenda(body, null);
     box.onclick = function (e) {
-      var t = e.target.closest("[data-a],[data-v]");
+      var t = e.target.closest("[data-a],[data-v],[data-scope]");
       if (!t || body.contains(t)) return;
-      if (t.dataset.v) { view = t.dataset.v; dayPick = null; draw(); }
+      if (t.dataset.scope) { scope = t.dataset.scope; try { localStorage.setItem("cal_scope", scope); } catch (er) { } applyScope(); draw(); }
+      else if (t.dataset.v) { view = t.dataset.v; dayPick = null; draw(); }
       else if (t.dataset.a === "new") edit(null, dayPick);
       else if (t.dataset.a === "mic") voice();
       else if (t.dataset.a === "paste") fromClipboard();
@@ -639,6 +644,16 @@
 
   function byId(id) { var l = items(); for (var i = 0; i < l.length; i++) if (l[i].id === id) return l[i]; return null; }
   /** On IT's meetings and the events of the other connected calendars (shown, changed in their own calendar). */
+  /** Mine: I made it, I take part in it, or it has no team owner (made on this device before the cloud). */
+  function isMine(m) {
+    if (!S || !S.meId || !m.by || m.by === S.meId) return true;
+    return (m.who || []).some(function (w) { return w && w.id === S.meId; });
+  }
+  function canSeeAll() { return !S || !S.meId || S.seeAll === undefined || !!(typeof S.seeAll === "function" ? S.seeAll() : S.seeAll); }
+  function applyScope() {
+    var all = canSeeAll() && scope === "all";
+    meetings = all ? allMeetings.slice() : allMeetings.filter(isMine);
+  }
   function items() { return ext.length ? meetings.concat(ext) : meetings; }
   function tap(id) {
     var m = byId(id);
@@ -665,7 +680,7 @@
       var x = m.raw || {}, mt = { id: "e" + String(x.id || Date.now()).replace(/[^A-Za-z0-9_]/g, ""), title: m.title || "", start: m.start, end: m.end,
         place: m.place || "", address: "", client: "", notes: "", from: m.from, calEv: x.ev || 0, extCopy: true, updated: Date.now() };
       var ex = byId(mt.id);
-      if (!ex || ex.ext) { S.save(mt); meetings.push(mt); ext = ext.filter(function (y) { return y.id !== m.id; }); }
+      if (!ex || ex.ext) { S.save(mt); meetings.push(mt); allMeetings.push(mt); ext = ext.filter(function (y) { return y.id !== m.id; }); }
       close(ov);
       draw();
       if (a === "calls") S.callRecs(JSON.stringify({ id: mt.id, title: mt.title, client: "" }));
@@ -990,7 +1005,7 @@
     ov.onclick = function (e) {
       if (e.target === ov || e.target.closest("[data-c]")) { close(ov); return; }
       if (e.target.closest("[data-del]")) {
-        if (confirm(tr("למחוק את הפגישה?"))) { S.remove(m.id); meetings = meetings.filter(function (x) { return x.id !== m.id; }); close(ov); draw(); }
+        if (confirm(tr("למחוק את הפגישה?"))) { S.remove(m.id); meetings = meetings.filter(function (x) { return x.id !== m.id; }); allMeetings = allMeetings.filter(function (x) { return x.id !== m.id; }); close(ov); draw(); }
         return;
       }
       if (e.target.closest("[data-ul]")) { link = null; drawLink(); return; }
@@ -1037,7 +1052,7 @@
       read();
       if (!m.title) { $("#mt", ov).focus(); return; }
       m.updated = Date.now(); m.by = m.by || S.meId || ""; m.byName = m.byName || S.me || "";
-      if (isNew) meetings.push(m);
+      if (isNew) { meetings.push(m); allMeetings.push(m); }
       S.save(JSON.parse(JSON.stringify(m)));
       close(ov); draw();
       // invitations not sent yet (or the time / place changed): send them in WhatsApp
@@ -1216,9 +1231,13 @@
 
   // ------------------------------------------------------------------ public
   window.CAL = {
-    init: function (store) { S = store; if (window.PM) PM.css(); },
+    init: function (store) {
+      S = store; if (window.PM) PM.css();
+      try { scope = localStorage.getItem("cal_scope") === "mine" ? "mine" : "all"; } catch (e) { scope = "all"; }
+    },
     setMeetings: function (list) {
-      meetings = (list || []).filter(function (m) { return m && m.id && !m.deleted; });
+      allMeetings = (list || []).filter(function (m) { return m && m.id && !m.deleted; });
+      applyScope();
       if (root && root.isConnected && !document.querySelector(".pm-ov")) draw();
     },
     /** Events of the other calendars: [{id, start, end, title, loc, src, ...}]. */

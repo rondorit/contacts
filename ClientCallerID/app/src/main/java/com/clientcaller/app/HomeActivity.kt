@@ -202,9 +202,10 @@ class HomeActivity : ComponentActivity() {
     @Composable
     private fun ModesRow() {
         val cur = remember(refresh) { Modes.current(this) }
+        val shownModes = remember(refresh) { Modes.ALL.filter { Modes.shown(this, it) } }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (m in Modes.ALL) {
-                // All four always show: a locked one (role / owner not loaded yet, or not allowed) is dimmed with a lock and
+            for (m in shownModes) {
+                // Shown modes: a locked one (role / owner not loaded yet, or not allowed) is dimmed with a lock and
                 // a tap re-checks the cloud and explains - it used to disappear (e.g. on a tablet signed in moments ago).
                 val ok = remember(refresh) { Modes.allowed(this@HomeActivity, m) }
                 val on = m == cur

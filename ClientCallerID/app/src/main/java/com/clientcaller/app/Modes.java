@@ -53,6 +53,17 @@ final class Modes {
         return true;
     }
 
+    /**
+     * Whether the home screen shows the mode at all. A technician whose role already came from the cloud does not see
+     * office / system (they are role screens, not module permissions - nothing to unlock). Locked + shown only while the
+     * role / owner may not have arrived yet (a new device), so a tap can re-check.
+     */
+    static boolean shown(Context c, String m) {
+        if (allowed(c, m)) return true;
+        boolean roleKnown = !sp(c).getString("cloud_role", "").isEmpty() && !sp(c).getString("org_owner", "").isEmpty();
+        return !roleKnown;
+    }
+
     static Intent intent(Context c, String m) {
         Class<?> k = DRIVE.equals(m) ? DriveActivity.class : OFFICE.equals(m) ? OfficeActivity.class : SYSTEM.equals(m) ? SystemActivity.class : WorkModeActivity.class;
         return new Intent(c, k).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
