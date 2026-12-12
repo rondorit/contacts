@@ -458,14 +458,14 @@ function monDialog(refresh) {
   // 👤 assign devices to a client: pick the client (from the list - linked to its card), tick its devices
   function assignForm() {
     const start = monFilter && monFilter !== "-" ? monFilter : "";
-    const draw = name => {
-      const ph = clientPhoneOf(name, monDevs.find(d => String(d.client || "").trim() === name.trim()));
+    const draw = (name, phone) => {
+      const ph = phone || clientPhoneOf(name, monDevs.find(d => String(d.client || "").trim() === name.trim()));
       $("monForm").innerHTML = `<div class="field"><b>👤 שיוך ציוד ללקוח</b>
         <label>לקוח</label><input id="asName" list="monCl" autocomplete="off" value="${H.esc(name)}">${clientOpts()}
         <div class="sub">${!name ? "בוחרים לקוח, ואז מסמנים את הציוד שלו." : ph ? "🔗 מקושר לכרטיס הלקוח · " + H.esc(ph) : "⚠️ לא בכרטיסי הלקוחות – השיוך לפי השם בלבד"}</div>
         ${name ? monDevs.map(d => `<label class="check"><input type="checkbox" data-as="${H.esc(d.id)}" ${ofClient(d, name, ph) ? "checked" : ""}> ${H.esc(d.name || d.host)} <span class="sub">${H.esc(d.host)}${d.client && !ofClient(d, name, ph) ? " · 👤 " + H.esc(d.client) : ""}</span></label>`).join("") : ""}
         <div class="row"><button class="btn" id="asSave" ${name ? "" : "disabled"}>💾 שמור</button><button class="btn ghost" id="asX">ביטול</button></div></div>`;
-      $("asName").onchange = () => draw($("asName").value.trim());
+      $("asName").onchange = () => { const p = clientPick($("asName").value); draw(p.n, p.ph); };
       $("asX").onclick = () => { $("monForm").innerHTML = ""; };
       $("asSave").onclick = async () => {
         let n = 0;
@@ -501,7 +501,7 @@ function monDialog(refresh) {
       if (!/^[A-Za-z0-9.\-:\[\]]{1,253}$/.test(host)) { H.toast("כתובת לא תקינה"); return; }
       const ports = parsePorts($("mfPort").value);
       const data = { name: $("mfName").value.trim() || host, kind: $("mfKind").value, host, port: ports[0] || 0, ports, ping: $("mfPing").checked || !ports.length, slowMs: Math.max(0, Number($("mfSlow").value) || 0),
-        client: $("mfClient").value.trim(), clientPhone: clientPhoneOf($("mfClient").value, d), site: $("mfSite").value, on: $("mfOn").checked };
+        client: clientPick($("mfClient").value).n, clientPhone: clientPick($("mfClient").value).ph || clientPhoneOf(clientPick($("mfClient").value).n, d), site: $("mfSite").value, on: $("mfOn").checked };
       try {
         if (d) await updateDoc(doc(H.db, "orgs", H.org(), "monDevices", d.id), data);
         else await addDoc(monCol("monDevices"), { ...data, st: "unknown", since: Date.now(), at: 0, ms: 0, ticket: "", by: H.me().uid, created: Date.now() });
@@ -528,7 +528,16 @@ const ofClient = (d, name, phone) => {
   const n = s => String(s || "").trim().replace(/\s+/g, " ").toLowerCase();
   return !!n(d.client) && n(d.client) === n(name);
 };
-const clientOpts = () => `<datalist id="monCl">${clientList().slice(0, 4000).map(c => `<option value="${H.esc(c.n || "")}">${H.esc(c.ph || "")}</option>`).join("")}</datalist>`;
+// the choice shows "name · phone" (two clients may share a name) and beside it the address / the card's first fields (family name...)
+const clientOptVal = c => String(c.n || "").trim() + (c.ph ? " · " + c.ph : "");
+const clientOptMore = c => [c.ad, ...(Array.isArray(c.f) ? c.f.slice(0, 3).map(x => x && x.v) : [])].filter(x => x && String(x).trim() !== String(c.n || "").trim() && x !== c.ph).join(" · ").slice(0, 80);
+const clientOpts = () => `<datalist id="monCl">${clientList().slice(0, 4000).map(c => `<option value="${H.esc(clientOptVal(c))}">${H.esc(clientOptMore(c))}</option>`).join("")}</datalist>`;
+/** What was typed / chosen in a client box -> { n: the client's name, ph: its phone when it was chosen from the list }. */
+function clientPick(v) {
+  const s = String(v || "").trim();
+  const c = s && clientList().find(x => clientOptVal(x) === s);
+  return c ? { n: String(c.n || "").trim(), ph: String(c.ph || "") } : { n: s, ph: "" };
+}
 function clientPhoneOf(name, keep) {
   const n = String(name || "").trim(); if (!n) return "";
   const c = clientList().find(x => String(x.n || "").trim() === n);
@@ -616,10 +625,10 @@ function fdbPick(pc, swHost, swComm, rows, err) {
     let n = 0;
     for (const tr of out.querySelectorAll("tr[data-f]")) {
       const on = tr.querySelector(".fdOn"); if (!on || !on.checked) continue;
-      const r = rows[+tr.dataset.f], client = tr.querySelector(".fdClient").value.trim(), t = Date.now();
+      const r = rows[+tr.dataset.f], cp = clientPick(tr.querySelector(".fdClient").value), client = cp.n, t = Date.now();
       try {
         await addDoc(monCol("monDevices"), { name: tr.querySelector(".fdName").value.trim() || (client ? "ראוטר " + client : r.mac), kind: "router", host: swHost, check: "fdb", mac: r.mac,
-          swHost, swComm, swPort: r.port, port: 0, ports: [], ping: false, vendor: "", model: "", client, clientPhone: clientPhoneOf(client), tellClient: tell, site, on: true,
+          swHost, swComm, swPort: r.port, port: 0, ports: [], ping: false, vendor: "", model: "", client, clientPhone: cp.ph || clientPhoneOf(client), tellClient: tell, site, on: true,
           st: "unknown", since: t, at: 0, ms: 0, ticket: "", by: H.me().uid, created: t });
         n++;
       } catch (e) { H.toast("נכשל: " + (e.code || e.message)); break; }
@@ -689,7 +698,7 @@ function scanPick(r, keep) {
   sum();
   document.getElementById("scAgain").onclick = () => scanDialog();
   document.getElementById("scAdd").onclick = async () => {
-    const client = document.getElementById("scClient").value.trim();
+    const cp = clientPick(document.getElementById("scClient").value), client = cp.n;
     let n = 0;
     for (const tr of document.querySelectorAll("tr[data-i]")) {
       const on = tr.querySelector(".scOn"); if (!on || !on.checked) continue;
@@ -699,7 +708,7 @@ function scanPick(r, keep) {
       const t = Date.now();
       try {
         await addDoc(monCol("monDevices"), { name: tr.querySelector(".scName").value.trim() || h.name || h.ip, kind: tr.querySelector(".scKind").value, host: h.ip,
-          port: ports[0] || 0, ports, ping, mac: h.mac || "", vendor: h.vendor || "", model: h.ai ? [h.ai.brand, h.ai.model].filter(Boolean).join(" ") : "", client, clientPhone: clientPhoneOf(client), site: "pc:" + monPc, on: true, st: "unknown", since: t, at: 0, ms: 0, ticket: "", by: H.me().uid, created: t });
+          port: ports[0] || 0, ports, ping, mac: h.mac || "", vendor: h.vendor || "", model: h.ai ? [h.ai.brand, h.ai.model].filter(Boolean).join(" ") : "", client, clientPhone: cp.ph || clientPhoneOf(client), site: "pc:" + monPc, on: true, st: "unknown", since: t, at: 0, ms: 0, ticket: "", by: H.me().uid, created: t });
         n++;
       } catch (e) { H.toast("נכשל: " + (e.code || e.message)); break; }
     }
