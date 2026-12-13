@@ -153,7 +153,10 @@ service cloud.firestore {
         allow read: if monAll(o) || monSite(o, resource.data.site);
         allow create, delete: if admin(o);
         allow update: if admin(o) || ((monAll(o) || monSite(o, resource.data.site))
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['st', 'ms', 'at', 'since', 'checker', 'err', 'base', 'mac', 'macPrev', 'macAt']));
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['st', 'ms', 'at', 'since', 'checker', 'err', 'base', 'mac', 'macPrev', 'macAt']))
+          // an agent PC (connected with a code) names its own devices
+          || (monSite(o, resource.data.site) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'kind', 'model'])
+              && request.resource.data.name is string && request.resource.data.name.size() <= 100);
       }
       // each device's changes of state (written by the server - monWatch): the disconnections report
       match /monEvents/{e} {

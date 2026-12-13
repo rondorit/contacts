@@ -428,7 +428,7 @@ function monDialog(refresh) {
       <td style="direction:ltr;text-align:right">${d.check === "fdb" ? `${H.esc(d.mac || "")}<div class="sub">🔌 ${H.esc(d.host)}${d.swPort ? " · " + H.esc(d.swPort) : ""}</div>` : `${H.esc(d.host)}<div class="sub">${H.esc(checksOf(d))}</div><div class="sub" title="כתובת MAC (מטבלת ה-ARP של מחשב הסוכן)">${d.mac ? "🏷️ " + H.esc(d.mac) : "🏷️ MAC: עוד לא ידוע"}${d.macPrev && d.macAt && Date.now() - d.macAt < 7 * 864e5 ? `<br><b style="color:#fb3">⚠️ MAC התחלף ${ago(d.macAt)} (היה ${H.esc(d.macPrev)})</b>` : ""}</div>`}</td>
       <td class="sub">${d.st === "down" ? "<b style='color:#f55'>לא מגיב " + ago(d.since).replace("לפני ", "") + (d.err ? " (" + H.esc(d.err) + ")" : "") + "</b>" : d.st === "slow" ? "<b style='color:#fb3'>איטי · " + d.ms + "ms" + (d.base ? " (רגיל " + d.base + "ms)" : "") + "</b>" : d.st === "up" ? (d.ms ? d.ms + "ms · " : "") + "נבדק " + ago(d.at) : "עוד לא נבדק"}</td>
       <td class="sub">${where}</td>
-      <td style="white-space:nowrap"><button class="btn small ghost" data-now="${H.esc(d.id)}">🔄</button><button class="btn small ghost" data-rep="${H.esc(d.id)}" title="דוח ניתוקים">📊</button>${d.ticket ? `<button class="btn small ghost" data-tk="${H.esc(d.ticket)}">🎫</button>` : ""}${admin ? `<button class="btn small ghost" data-ed="${H.esc(d.id)}">✏️</button>` : ""}</td></tr>`;
+      <td style="white-space:nowrap"><button class="btn small ghost" data-now="${H.esc(d.id)}">🔄</button><button class="btn small ghost" data-rep="${H.esc(d.id)}" title="דוח ניתוקים">📊</button>${d.ticket ? `<button class="btn small ghost" data-tk="${H.esc(d.ticket)}">🎫</button>` : ""}${admin ? `<button class="btn small ghost" data-ed="${H.esc(d.id)}">✏️</button>` : d.site === "pc:" + monPc ? `<button class="btn small ghost" data-nm="${H.esc(d.id)}" title="שם וסוג">✏️</button>` : ""}</td></tr>`;
   };
   const html = `
     <div class="field"><b>מה זה</b>המחשב הזה בודק כל דקה את הציוד ברשת (ping, או פורט מסוים) ומעדכן את הצוות. ציוד שלא מגיב 3 בדיקות ברצף ⇠ נפתחת קריאה דחופה אוטומטית
@@ -451,6 +451,23 @@ function monDialog(refresh) {
   document.querySelectorAll("[data-now]").forEach(b => b.onclick = () => ask(b.dataset.now));
   document.querySelectorAll("[data-tk]").forEach(b => b.onclick = () => { H.goTab("tickets"); H.openTicket(b.dataset.tk); });
   document.querySelectorAll("[data-ed]").forEach(b => b.onclick = () => form(monDevs.find(d => d.id === b.dataset.ed)));
+  // ✏️ an agent PC (connected with a code, not a manager): the name, kind and model of its own devices
+  document.querySelectorAll("[data-nm]").forEach(b => b.onclick = () => {
+    const d = monDevs.find(x => x.id === b.dataset.nm); if (!d) return;
+    $("monForm").innerHTML = `<div class="field"><b>✏️ שם הציוד – ${H.esc(d.host || "")}</b>
+      <label>שם</label><input id="mnName" value="${H.esc(d.name || "")}" placeholder="נתב ראשי – משרד">
+      <label>סוג</label><select id="mnKind">${KINDS.map(k => `<option value="${k[0]}" ${k[0] === d.kind ? "selected" : ""}>${k[1]}</option>`).join("")}</select>
+      <label>דגם</label><input id="mnModel" value="${H.esc(d.model || "")}">
+      <div class="sub">במחשב שחובר בקוד אפשר לשנות שם, סוג ודגם. לקוח, בדיקות והסרה – מנהל (או כניסה לחשבון מנהל במחשב הזה).</div>
+      <div class="row"><button class="btn" id="mnSave">💾 שמור</button><button class="btn ghost" id="mnX">ביטול</button></div></div>`;
+    $("mnX").onclick = () => { $("monForm").innerHTML = ""; };
+    $("mnSave").onclick = async () => {
+      const up = { name: $("mnName").value.trim().slice(0, 100), kind: $("mnKind").value, model: $("mnModel").value.trim().slice(0, 60) };
+      try { await updateDoc(doc(H.db, "orgs", H.org(), "monDevices", d.id), up); Object.assign(d, up); H.toast("✅ נשמר"); $("monForm").innerHTML = ""; monDialog(); }
+      catch (e) { H.toast("נכשל: " + (e.code || e.message)); }
+    };
+    $("mnName").focus();
+  });
   if ($("monAdd")) $("monAdd").onclick = () => form(null);
   // ✔ tick devices in the list -> "remove from the monitoring" (several at once)
   for (const id of [...monSel]) if (!monDevs.some(d => d.id === id)) monSel.delete(id);
