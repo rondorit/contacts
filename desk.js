@@ -6,7 +6,7 @@ import { doc, getDoc, getDocs, collection, updateDoc, writeBatch, serverTimestam
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const D = window.onitDesktop;
-const DESK_VER = "13.12-21";   // shown in the monitoring screen: which version of the screens is loaded
+const DESK_VER = "13.12-22";   // shown in the monitoring screen: which version of the screens is loaded
 let H = null, agentState = { status: "off", text: "כבוי" }, ver = "";
 
 export function init(hooks) {
@@ -1033,6 +1033,8 @@ function macToAccess(list, tab) {
   document.body.appendChild(box);
   const $ = id => document.getElementById(id), close = () => box.remove();
   $("maX").onclick = close;
+  // show the agent's file path in the choice (so it is clear which file is written)
+  if (D.access.agentFile) D.access.agentFile().then(f => { const o = $("maF") && $("maF").querySelector('option[value="agent"]'); if (o && f) o.textContent = "קובץ הלקוחות של הסוכן – " + f; }).catch(() => { });
   $("maF").onchange = async () => { if ($("maF").value !== "?") return; const f = await D.access.choose(); if (!f) { $("maF").value = "agent"; return; }
     const o = document.createElement("option"); o.value = f; o.textContent = f; $("maF").insertBefore(o, $("maF").lastElementChild); $("maF").value = f; };
   $("maGo").onclick = async () => {
@@ -1046,7 +1048,13 @@ function macToAccess(list, tab) {
     $("maGo").disabled = false;
     if (res && res.ok) {
       try { localStorage.setItem("macAcc", JSON.stringify({ file, table, mode })); } catch (e) { }
-      $("maOut").innerHTML = `<div class="field">✅ ${res.created ? "הטבלה נבנתה ו" : ""}נכתבו ${res.inserted} שורות חדשות${res.updated ? ` ועודכנו ${res.updated}` : ""}.<br><span class="sub">${H.esc(res.file)} ← ${H.esc(table)}</span></div>`;
+      const chk = res.verified === undefined ? "" : res.verified ? `<br>✔️ נבדק: הטבלה <b>${H.esc(table)}</b> נמצאת בקובץ.`
+        : `<br><b style="color:#f80">⚠️ הטבלה לא נמצאה בקריאה חוזרת של הקובץ.</b> טבלאות בקובץ: ${H.esc((res.tables || []).join(", ") || "—")}`;
+      $("maOut").innerHTML = `<div class="field">✅ ${res.created ? "הטבלה נבנתה ו" : ""}נכתבו ${res.inserted} שורות חדשות${res.updated ? ` ועודכנו ${res.updated}` : ""}.${chk}
+        <br>📁 הקובץ: <b style="direction:ltr;unicode-bidi:embed">${H.esc(res.file)}</b><br>📋 הטבלה: <b>${H.esc(table)}</b>
+        <br><span class="sub">ב-Access: חלונית הניווט ← טבלאות. אם Access היה פתוח על הקובץ – סגור ופתח אותו מחדש.</span>
+        ${D.access.open ? `<div class="row"><button class="btn" id="maOpen">📂 פתח את הקובץ הזה ב-Access</button></div>` : ""}</div>`;
+      if ($("maOpen")) $("maOpen").onclick = async () => { const e2 = await D.access.open(res.file); if (e2) H.toast("לא נפתח: " + e2); };
     } else {
       const e = res && res.error;
       $("maOut").innerHTML = `<div class="field"><b style="color:#f55">הכתיבה נכשלה</b><br>${e === "noprov" ? "לא נמצא מנוע Access במחשב (ACE). מתקינים את \"Microsoft Access Database Engine 2016 Redistributable\" מאתר Microsoft – באותה סיביות (32 / 64) של ה-Office."
