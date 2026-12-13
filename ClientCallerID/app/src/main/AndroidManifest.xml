@@ -559,6 +559,7 @@
             </intent-filter>
         </activity>
         <activity android:name=".VoiceReplyActivity" android:exported="false" android:excludeFromRecents="true" android:launchMode="singleTop" />
+        <activity android:name=".AcctActivity" android:exported="false" />
         <activity android:name=".SpeakTextActivity" android:exported="true" android:label="🔊 הקרא בקול"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true" android:noHistory="true">
             <intent-filter>

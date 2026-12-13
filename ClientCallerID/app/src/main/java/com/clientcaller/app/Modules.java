@@ -22,10 +22,10 @@ import java.util.Map;
  * Without the team cloud only the phone's own choice counts.
  */
 final class Modules {
-    static final String TICKETS = "tickets", TASKS = "tasks", PROJECTS = "projects", QUOTES = "quotes", MAINT = "maint", REPORTS = "reports", CLIENTS = "clients", AI = "ai", CALENDAR = "calendar", REMINDERS = "reminders", ATTEND = "attend";
-    static final String[] KEYS = {TICKETS, TASKS, PROJECTS, QUOTES, MAINT, REPORTS, CLIENTS, AI, CALENDAR, REMINDERS, ATTEND};
-    static final String[] ICONS = {"\uD83C\uDFAB", "\u2705", "\uD83D\uDCD0", "\uD83D\uDCB0", "\uD83D\uDD27", "\uD83D\uDCCA", "\uD83D\uDC65", "\uD83E\uDD16", "\uD83D\uDCC5", "\uD83D\uDD14", "\u23F1\uFE0F"};
-    static final String[] NAMES = {"\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA", "\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA", "\u05E4\u05E8\u05D5\u05D9\u05E7\u05D8\u05D9\u05DD \u05D5\u05D2\u05D0\u05E0\u05D8", "\u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8 \u05D5\u05DE\u05D7\u05D9\u05E8\u05D5\u05DF", "\u05EA\u05D7\u05D6\u05D5\u05E7\u05D4, \u05E6\u05D9\u05D5\u05D3 \u05D5\u05D4\u05E9\u05D0\u05DC\u05D5\u05EA", "\u05D3\u05D5\u05D7\u05D5\u05EA, \u05E0\u05EA\u05D5\u05E0\u05D9\u05DD \u05D5\u05DE\u05E4\u05EA \u05E6\u05D5\u05D5\u05EA", "\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u05D1\u05E2\u05E0\u05DF (\u05DE\u05D7\u05E9\u05D1 / \u05D0\u05D9\u05D9\u05E4\u05D5\u05DF)", "\u05D7\u05D9\u05E4\u05D5\u05E9 \u05E1\u05E4\u05E7\u05D9\u05DD \u05E2\u05DD AI", "\u05D9\u05D5\u05DE\u05DF \u05E4\u05D2\u05D9\u05E9\u05D5\u05EA", "\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA", "\u05E9\u05E2\u05D5\u05DF \u05E0\u05D5\u05DB\u05D7\u05D5\u05EA"};
+    static final String TICKETS = "tickets", TASKS = "tasks", PROJECTS = "projects", QUOTES = "quotes", MAINT = "maint", REPORTS = "reports", CLIENTS = "clients", AI = "ai", CALENDAR = "calendar", REMINDERS = "reminders", ATTEND = "attend", ACCT = "acct";
+    static final String[] KEYS = {TICKETS, TASKS, PROJECTS, QUOTES, MAINT, REPORTS, CLIENTS, AI, CALENDAR, REMINDERS, ATTEND, ACCT};
+    static final String[] ICONS = {"\uD83C\uDFAB", "\u2705", "\uD83D\uDCD0", "\uD83D\uDCB0", "\uD83D\uDD27", "\uD83D\uDCCA", "\uD83D\uDC65", "\uD83E\uDD16", "\uD83D\uDCC5", "\uD83D\uDD14", "\u23F1\uFE0F", "\uD83E\uDDFE"};
+    static final String[] NAMES = {"\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA", "\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA", "\u05E4\u05E8\u05D5\u05D9\u05E7\u05D8\u05D9\u05DD \u05D5\u05D2\u05D0\u05E0\u05D8", "\u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8 \u05D5\u05DE\u05D7\u05D9\u05E8\u05D5\u05DF", "\u05EA\u05D7\u05D6\u05D5\u05E7\u05D4, \u05E6\u05D9\u05D5\u05D3 \u05D5\u05D4\u05E9\u05D0\u05DC\u05D5\u05EA", "\u05D3\u05D5\u05D7\u05D5\u05EA, \u05E0\u05EA\u05D5\u05E0\u05D9\u05DD \u05D5\u05DE\u05E4\u05EA \u05E6\u05D5\u05D5\u05EA", "\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u05D1\u05E2\u05E0\u05DF (\u05DE\u05D7\u05E9\u05D1 / \u05D0\u05D9\u05D9\u05E4\u05D5\u05DF)", "\u05D7\u05D9\u05E4\u05D5\u05E9 \u05E1\u05E4\u05E7\u05D9\u05DD \u05E2\u05DD AI", "\u05D9\u05D5\u05DE\u05DF \u05E4\u05D2\u05D9\u05E9\u05D5\u05EA", "\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA", "\u05E9\u05E2\u05D5\u05DF \u05E0\u05D5\u05DB\u05D7\u05D5\u05EA", "\u05D7\u05E9\u05D1\u05D5\u05E0\u05D9\u05D5\u05EA\u0020\u05D5\u05D4\u05E0\u05D4\u05DC\u05EA\u0020\u05D7\u05E9\u05D1\u05D5\u05E0\u05D5\u05EA"};
 
     private Modules() { }
 
@@ -59,8 +59,11 @@ final class Modules {
         JSONObject o = org(c);
         JSONObject u = o.optJSONObject("u_" + uid());
         if (u != null && u.has(key)) return u.optBoolean(key, true);
-        JSONObject r = o.optJSONObject("role_" + CallLogger.prefs(c).getString("cloud_role", ""));
-        return r == null || r.optBoolean(key, true);
+        String role = CallLogger.prefs(c).getString("cloud_role", "");
+        JSONObject r = o.optJSONObject("role_" + role);
+        // money (invoices / bookkeeping) is closed by default except for the managers
+        boolean def = !ACCT.equals(key) || Cloud.ROLE_ADMIN.equals(role);
+        return r == null ? def : r.optBoolean(key, def);
     }
 
     static boolean on(Context c, String key) {
@@ -153,7 +156,8 @@ final class Modules {
         final boolean[] checked = new boolean[KEYS.length];
         for (int i = 0; i < KEYS.length; i++) {
             labels[i] = name(KEYS[i]);
-            checked[i] = !Boolean.FALSE.equals(r.get(KEYS[i]));
+            Object v = r.get(KEYS[i]);
+            checked[i] = v == null ? (!ACCT.equals(KEYS[i]) || Cloud.ROLE_ADMIN.equals(role)) : !Boolean.FALSE.equals(v);
         }
         new AlertDialog.Builder(a).setTitle((Cloud.ROLE_ADMIN.equals(role) ? "\uD83D\uDC54 " + T.t("\u05E4\u05EA\u05D5\u05D7 \u05DC\u05DE\u05E0\u05D4\u05DC\u05D9\u05DD") : "\uD83D\uDEE0\uFE0F " + T.t("\u05E4\u05EA\u05D5\u05D7 \u05DC\u05D8\u05DB\u05E0\u05D0\u05D9\u05DD")))
                 .setMultiChoiceItems(labels, checked, (d, w, on) -> checked[w] = on)

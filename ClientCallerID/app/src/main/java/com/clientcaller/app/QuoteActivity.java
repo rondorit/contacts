@@ -205,6 +205,11 @@ public class QuoteActivity extends Activity {
             rowButton(w, T.t("\uD83D\uDEE0\uFE0F \u05E6\u05D5\u05E8 \u05DB\u05E8\u05D8\u05D9\u05E1 \u05E9\u05D9\u05E8\u05D5\u05EA \u05DE\u05D4\u05D4\u05E6\u05E2\u05D4"), v -> makeTicket());
             if (q.ticketId > 0) rowButton(w, T.t("\uD83C\uDFAB \u05E4\u05EA\u05D7 \u05E7\u05E8\u05D9\u05D0\u05D4 #") + q.ticketId, v -> openTicket(q.ticketId));
             box.addView(w);
+            if (Acct.available(this) && !q.lines.isEmpty()) {
+                LinearLayout inv = new LinearLayout(this);
+                rowButton(inv, "\uD83E\uDDFE " + T.t("\u05D4\u05E4\u05E7 \u05D7\u05E9\u05D1\u05D5\u05E0\u05D9\u05EA \u05DE\u05D4\u05D4\u05E6\u05E2\u05D4"), v -> Acct.issue(this, Acct.Draft.of(q), null));
+                box.addView(inv);
+            }
         }
         box.addView(Ui.sectionTitle(this, T.t("\u05E9\u05DC\u05D9\u05D7\u05D4 \u05DC\u05DC\u05E7\u05D5\u05D7")));
         LinearLayout s1 = new LinearLayout(this);

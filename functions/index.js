@@ -2932,3 +2932,226 @@ exports.agentGone = onDocumentDeleted("orgs/{org}/members/{uid}", async (ev) => 
   await admin.auth().deleteUser(uid).catch(() => { });
   await db.doc(`users/${uid}`).delete().catch(() => { });
 });
+
+// ---------------------------------------------------------------- 🧾 Invoices & basic bookkeeping (Morning / Green Invoice)
+// Documents are issued by Morning - registered with the Tax Authority, it asks for the allocation number (חשבוניות ישראל)
+// itself; On IT keeps a copy of each document for the lists, the debts and the reports.
+// acctKeys/{org} = {env, id, secret}: the organisation's API key - server only (no Firestore rule opens it to any device).
+// orgs/{org}/acct/cfg = connection status (managers read it). orgs/{org}/invoices/{morningId} = the documents issued.
+// The app asks through orgs/{org}/invReq/{id} {op, by, ...}; the answer is written on the same document.
+const MORNING = { prod: "https://api.greeninvoice.co.il/api/v1", sandbox: "https://sandbox.d.greeninvoice.co.il/api/v1" };
+const INV_TYPES = { 300: "חשבון עסקה", 305: "חשבונית מס", 320: "חשבונית מס / קבלה", 330: "חשבונית זיכוי", 400: "קבלה" };
+const INV_PAY = [1, 2, 3, 4, 10, 11];   // cash, check, credit card, bank transfer, payment app (bit / PayBox), other
+const INV_VAT = 0.18;
+const mTok = new Map();
+const r2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
+const ilDate = (t) => new Date((t || Date.now()) + 2 * 3600000).toISOString().slice(0, 10);
+
+async function morningKey(org) {
+  const k = (await db.doc(`acctKeys/${org}`).get()).data();
+  if (!k || !k.id || !k.secret) throw new Error("not_connected");
+  return k;
+}
+async function morningTok(k, org, force) {
+  const base = MORNING[k.env] || MORNING.prod;
+  const c = mTok.get(org);
+  if (!force && c && c.id === k.id && c.env === k.env && c.exp > Date.now()) return { tok: c.tok, base };
+  const r = await fetch(base + "/account/token", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: k.id, secret: k.secret }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.token) throw new Error("auth: " + String(j.errorMessage || j.message || r.status).slice(0, 200));
+  mTok.set(org, { tok: j.token, id: k.id, env: k.env, exp: Date.now() + 45 * 60000 });
+  return { tok: j.token, base };
+}
+async function morning(org, method, path, body, key) {
+  const k = key || await morningKey(org);
+  for (let i = 0; i < 2; i++) {
+    const { tok, base } = await morningTok(k, org, i > 0);
+    const r = await fetch(base + path, { method, headers: { "content-type": "application/json", Authorization: "Bearer " + tok }, body: body ? JSON.stringify(body) : undefined });
+    if (r.status === 401 && i === 0) continue;
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error("morning " + r.status + ": " + String(j.errorMessage || j.message || "").slice(0, 300));
+    return j;
+  }
+}
+
+/** Who may issue: the owner (and support access), managers, or a member the manager gave the "acct" module. */
+async function acctRights(org, uid) {
+  const o = (await db.doc(`orgs/${org}`).get()).data() || {};
+  if (o.owner === uid) return { issue: true, manage: true };
+  if (o.support && o.support.until > Date.now() && uid === await platformOwner()) return { issue: true, manage: true };
+  const m = (await db.doc(`orgs/${org}/members/${uid}`).get()).data();
+  if (!m || m.role === "agent") return { issue: false, manage: false };
+  const mods = o.modules || {}, u = mods["u_" + uid], r = mods["role_" + m.role];
+  let issue = m.role === "admin";
+  if (r && r.acct !== undefined) issue = !!r.acct;
+  if (u && u.acct !== undefined) issue = !!u.acct;
+  return { issue, manage: m.role === "admin" && issue };
+}
+
+function invBody(d) {
+  const type = Number(d.type);
+  const lines = (Array.isArray(d.lines) ? d.lines : []).slice(0, 100).map((l) => ({
+    description: String(l.name || "").trim().slice(0, 300), quantity: Number(l.qty) > 0 ? Number(l.qty) : 1, price: r2(l.price), currency: "ILS",
+    vatType: d.vatIncluded ? 1 : 0   // 0 = the price is before VAT, 1 = VAT included
+  })).filter((l) => l.description && l.price !== 0);
+  const c = d.client || {};
+  const body = {
+    description: String(d.title || "").slice(0, 200), type, date: ilDate(), lang: d.lang === "en" ? "en" : "he", currency: "ILS", vatType: 0,
+    rounding: false, signed: true, attachment: false,
+    client: { name: String(c.name || "").slice(0, 120), phone: String(c.phone || "").slice(0, 30), emails: c.email ? [String(c.email).slice(0, 120)] : [],
+      taxId: String(c.taxId || "").replace(/\D/g, "").slice(0, 9), add: true },
+    remarks: String(d.remarks || "").slice(0, 1000)
+  };
+  // net / VAT / total as On IT calculates them (the reports use Morning's own numbers when it returns them)
+  let gross = lines.reduce((s, l) => s + l.quantity * l.price, 0);
+  const disc = Math.min(100, Math.max(0, Number(d.discountPct) || 0));
+  gross = gross * (1 - disc / 100);
+  const net = r2(d.vatIncluded ? gross / (1 + INV_VAT) : gross), vat = r2(net * INV_VAT);
+  const calc = { net, vat, total: r2(net + vat) };
+  if (type !== 400) {
+    if (!lines.length) throw new Error("no_lines");
+    body.income = lines;
+    if (disc) body.discount = { amount: disc, type: "percentage" };
+  }
+  if (type === 320 || type === 400) {
+    const pay = INV_PAY.includes(Number(d.payType)) ? Number(d.payType) : 4;
+    const amount = type === 400 ? r2(d.amount) : calc.total;
+    if (!(amount > 0)) throw new Error("no_amount");
+    body.payment = [{ type: pay, price: amount, date: ilDate(), currency: "ILS" }];
+    if (type === 400) { calc.net = 0; calc.vat = 0; calc.total = amount; }
+  }
+  if (d.linked) body.linkedDocumentIds = [String(d.linked).slice(0, 80)];
+  if (!body.client.name) throw new Error("no_client");
+  return { body, calc };
+}
+
+/** The document's address for the client (PDF), whatever shape Morning returns it in. */
+function invUrl(x) {
+  const u = x && x.url;
+  if (typeof u === "string") return u;
+  return u ? String(u.he || u.origin || u.en || Object.values(u)[0] || "") : "";
+}
+function invAlloc(x) {
+  for (const k of Object.keys(x || {})) if (/alloc/i.test(k) && x[k] && typeof x[k] !== "object") return String(x[k]);
+  return "";
+}
+
+async function invIssue(org, ref, d) {
+  const { body, calc } = invBody(d);
+  const made = await morning(org, "POST", "/documents", body);
+  if (!made || !made.id) throw new Error("morning: no id");
+  let full = {};
+  try { full = await morning(org, "GET", "/documents/" + made.id); } catch (e) { /* the copy keeps On IT's numbers */ }
+  const type = body.type;
+  const num = (v, f) => (typeof v === "number" && isFinite(v) ? r2(v) : f);
+  const total = num(full.amount, calc.total), vat = num(full.vat, calc.vat);
+  const net = num(full.amountExcludeVat, type === 400 ? 0 : r2(total - vat));
+  const sign = type === 330 ? -1 : 1;
+  const inv = {
+    mid: made.id, num: String(made.number || full.number || ""), type, typeName: INV_TYPES[type] || String(type), title: body.description,
+    client: { name: body.client.name, phone: body.client.phone, email: (body.client.emails || [])[0] || "", taxId: body.client.taxId },
+    net: sign * Math.abs(net), vat: sign * Math.abs(vat), total: sign * Math.abs(total), date: body.date, at: Date.now(), by: d.by,
+    url: invUrl(made) || invUrl(full), alloc: invAlloc(full) || invAlloc(made),
+    status: type === 305 || type === 300 ? "open" : type === 330 ? "credit" : "paid", payType: (body.payment || [{}])[0].type || null,
+    linked: body.linkedDocumentIds ? body.linkedDocumentIds[0] : "", src: d.src && typeof d.src === "object" ? { kind: String(d.src.kind || "").slice(0, 20), id: String(d.src.id || "").slice(0, 80) } : null,
+    env: (await morningKey(org)).env || "prod"
+  };
+  if (inv.status === "paid" && type !== 400) inv.paidAt = Date.now();
+  await db.doc(`orgs/${org}/invoices/${made.id}`).set(inv);
+  // a receipt (or invoice-receipt) for an open invoice closes it; a credit invoice marks the original as credited
+  if (inv.linked) {
+    const lref = db.doc(`orgs/${org}/invoices/${inv.linked}`);
+    const l = await lref.get();
+    if (l.exists) await lref.update(type === 330 ? { credited: admin.firestore.FieldValue.increment(Math.abs(inv.total)) } : { status: "paid", paidAt: Date.now(), paidBy: made.id });
+  }
+  return ref.update({ status: "done", inv, doneAt: Date.now() });
+}
+
+/** Payment status from Morning (0 open, 1 closed, 2 closed by hand, 3/4 being cancelled / cancelled). */
+async function invRefresh(org, limit) {
+  const qs = await db.collection(`orgs/${org}/invoices`).where("status", "==", "open").limit(limit || 60).get();
+  let changed = 0;
+  for (const d of qs.docs) {
+    try {
+      const x = await morning(org, "GET", "/documents/" + d.id);
+      const st = Number(x.status);
+      if (st === 1 || st === 2) { await d.ref.update({ status: "paid", paidAt: Date.now(), paidVia: "morning" }); changed++; }
+      else if (st === 3 || st === 4) { await d.ref.update({ status: "canceled" }); changed++; }
+      const a = invAlloc(x);
+      if (a && !d.get("alloc")) await d.ref.update({ alloc: a });
+    } catch (e) { if (/not_connected|auth/.test(e.message)) break; }
+  }
+  return changed;
+}
+
+/** A photo of an expense receipt / supplier invoice -> its details (AI). */
+async function invScan(org, ref, d) {
+  const key = process.env.ANTHROPIC_API_KEY;
+  if (!key) throw new Error("ai_not_configured");
+  const img = String(d.img || "");
+  if (!img) throw new Error("no_image");
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: AI_MODEL, max_tokens: 1500, messages: [{ role: "user", content: [
+      { type: "image", source: { type: "base64", media_type: "image/jpeg", data: img } },
+      { type: "text", text: `This is a photo of an expense document (supplier tax invoice / receipt) of a small Israeli IT & communications business.
+Read it. Amounts in ILS. Israel VAT is 18%: if only the total is printed, VAT = total * 18 / 118.
+category: one of "ציוד וחומרים", "קבלני משנה", "רכב ודלק", "תקשורת וטלפון", "תוכנה ומנויים", "משרד", "אחר".
+Return only JSON in <json></json>:
+{"supplier":"","taxId":"","docNum":"","date":"YYYY-MM-DD","net":0,"vat":0,"total":0,"category":"","desc":"short Hebrew description of what was bought"}` }] }] })
+  });
+  const j = await r.json();
+  if (!r.ok) throw new Error("api_" + r.status);
+  const o = readJson((j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("")) || {};
+  const s = (v, n) => String(v || "").trim().slice(0, n);
+  const out = { supplier: s(o.supplier, 120), taxId: s(o.taxId, 12).replace(/\D/g, ""), docNum: s(o.docNum, 40), date: /^\d{4}-\d\d-\d\d$/.test(o.date) ? o.date : "",
+    net: r2(o.net), vat: r2(o.vat), total: r2(o.total), category: s(o.category, 40), desc: s(o.desc, 200) };
+  if (!out.total && out.net) out.total = r2(out.net + out.vat);
+  return ref.update({ status: "done", scan: out, img: admin.firestore.FieldValue.delete(), doneAt: Date.now() });
+}
+
+exports.invReq = onDocumentCreated({ document: "orgs/{org}/invReq/{id}", timeoutSeconds: 120 }, async (ev) => {
+  const ref = ev.data.ref, d = ev.data.data() || {}, org = ev.params.org;
+  const fail = (e) => ref.update({ status: "error", error: String(e && e.message || e).slice(0, 300), secret: admin.firestore.FieldValue.delete(),
+    img: admin.firestore.FieldValue.delete(), doneAt: Date.now() }).catch(() => { });
+  try {
+    const rights = await acctRights(org, d.by);
+    if (d.op === "connect") {
+      const secret = String(d.secret || "");
+      await ref.update({ secret: admin.firestore.FieldValue.delete() });   // never left readable on the request
+      if (!rights.manage) throw new Error("permission");
+      const k = { env: d.env === "sandbox" ? "sandbox" : "prod", id: String(d.keyId || "").trim().slice(0, 100), secret: secret.trim().slice(0, 200) };
+      if (!k.id || !k.secret) throw new Error("missing_key");
+      mTok.delete(org);
+      await morningTok(k, org, true);   // checks the key
+      let biz = {};
+      try { const b = await morning(org, "GET", "/businesses/me", null, k); biz = { name: String(b.name || "").slice(0, 120), taxId: String(b.taxId || "").slice(0, 12) }; } catch (e) { /* optional */ }
+      await db.doc(`acctKeys/${org}`).set({ ...k, at: Date.now(), by: d.by });
+      await db.doc(`orgs/${org}/acct/cfg`).set({ provider: "morning", env: k.env, keyId: k.id, ok: true, at: Date.now(), by: d.by, biz, err: "" });
+      return ref.update({ status: "done", biz, doneAt: Date.now() });
+    }
+    if (d.op === "disconnect") {
+      if (!rights.manage) throw new Error("permission");
+      mTok.delete(org);
+      await db.doc(`acctKeys/${org}`).delete();
+      await db.doc(`orgs/${org}/acct/cfg`).set({ ok: false, at: Date.now(), by: d.by, err: "" }, { merge: true });
+      return ref.update({ status: "done", doneAt: Date.now() });
+    }
+    if (!rights.issue) throw new Error("permission");
+    if (d.op === "issue") return await costCtx.run({ org, kind: "invoice" }, () => invIssue(org, ref, d));
+    if (d.op === "refresh") return ref.update({ status: "done", changed: await invRefresh(org, 100), doneAt: Date.now() });
+    if (d.op === "scan") { countReq(org, "invscan"); return await costCtx.run({ org, kind: "invscan" }, () => invScan(org, ref, d)); }
+    throw new Error("bad_op");
+  } catch (e) {
+    console.error("invReq", org, d.op, e.message);
+    if (/^auth/.test(e.message) && d.op !== "connect") await db.doc(`orgs/${org}/acct/cfg`).set({ ok: false, err: e.message.slice(0, 200), at: Date.now() }, { merge: true }).catch(() => { });
+    return fail(e);
+  }
+});
+
+// every two hours: open invoices that were paid (a receipt issued in Morning, a payment page) become "paid" in On IT
+exports.invSync = onSchedule({ schedule: "every 2 hours", timeZone: "Asia/Jerusalem", timeoutSeconds: 300 }, async () => {
+  const qs = await db.collection("acctKeys").get();
+  for (const k of qs.docs) await invRefresh(k.id, 60).catch((e) => console.error("invSync", k.id, e.message));
+});

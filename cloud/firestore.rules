@@ -377,6 +377,30 @@ service cloud.firestore {
         allow delete: if admin(o) || (mem(o) && resource.data.by == request.auth.uid);
       }
 
+      // 🧾 Invoices (Morning): the connection status for managers; the API key itself is in acctKeys/{o} (server only).
+      match /acct/{d} {
+        allow read: if admin(o);
+        allow write: if false;
+      }
+      // requests to the server (connect / issue / refresh / scan a receipt): the server checks the rights and answers here
+      match /invReq/{id} {
+        allow create: if mem(o) && request.resource.data.by == request.auth.uid
+          && request.resource.data.op in ['connect', 'disconnect', 'issue', 'refresh', 'scan']
+          && request.resource.data.get('img', '').size() < 900000
+          && !('status' in request.resource.data) && !('inv' in request.resource.data);
+        allow read, delete: if mem(o) && resource.data.by == request.auth.uid;
+      }
+      // issued documents (written by the server); managers mark payment / notes, the issuer sees his own
+      match /invoices/{id} {
+        allow read: if admin(o) || (mem(o) && resource.data.by == request.auth.uid);
+        allow update: if admin(o) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'paidAt', 'paidVia', 'note', 'sentAt', 'sentTo']);
+        allow create, delete: if false;
+      }
+      // expenses (bookkeeping): managers only
+      match /expenses/{id} {
+        allow read, write: if admin(o);
+      }
+
       // Projects (Gantt): the whole team sees and edits them; only managers delete.
       match /projects/{id} {
         allow read: if mem(o);

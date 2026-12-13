@@ -171,6 +171,7 @@ public class OfficeActivity extends Activity {
         rp.add(Ui.tile(this, "\uD83D\uDCC8", "\u05DC\u05D5\u05D7 \u05E0\u05EA\u05D5\u05E0\u05D9\u05DD", "\u05DE\u05D2\u05DE\u05D5\u05EA \u05D5\u05D8\u05DB\u05E0\u05D0\u05D9\u05DD", 0, v -> go(StatsActivity.class)));
         rp.add(Ui.tile(this, "\uD83C\uDFC1", "\u05E0\u05E1\u05D2\u05E8\u05D5 \u05DC\u05D0\u05D7\u05E8\u05D5\u05E0\u05D4", "", 0, v -> go(ClosedActivity.class)));
         rp.add(Ui.tile(this, "\uD83D\uDCB0", "\u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8", "", 0, v -> go(QuotesActivity.class)));
+        if (Acct.available(this)) rp.add(Ui.tile(this, "\uD83E\uDDFE", T.t("\u05D7\u05E9\u05D1\u05D5\u05E0\u05D9\u05D5\u05EA \u05D5\u05D4\u05E0\u05D4\u05DC\u05EA \u05D7\u05E9\u05D1\u05D5\u05E0\u05D5\u05EA"), "", 0, v -> go(AcctActivity.class)));
         Ui.grid(this, page, rp, 2);
     }
 }
