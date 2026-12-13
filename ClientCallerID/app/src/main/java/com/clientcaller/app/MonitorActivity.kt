@@ -664,11 +664,13 @@ class MonitorActivity : ComponentActivity() {
                         val ai = h["ai"] as? Map<*, *>
                         val aiLabel = ai?.get("label") as? String ?: ""
                         val vendor = h["vendor"] as? String ?: ""
+                        // its MAC is written in a client's card (found by the server): the device is that client's
+                        val owner = (h["owner"] as? Map<*, *>)?.get("name") as? String ?: ""
                         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = if (pk != null) Color(Theme.MINT_CONTAINER) else surface)) {
                             Column(Modifier.padding(10.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable(enabled = !known || mine) {
                                     if (known) { if (drop) drops.remove(ip) else drops[ip] = true }
-                                    else if (pk == null) picks[ip] = Pick((h["name"] as? String ?: "").substringBefore('.').ifEmpty { aiLabel }, ai?.get("kind") as? String ?: h["kind"] as? String ?: "other",
+                                    else if (pk == null) picks[ip] = Pick((if (owner.isNotEmpty() && h["switcher"] == null) owner else (h["name"] as? String ?: "").substringBefore('.')).ifEmpty { aiLabel }, ai?.get("kind") as? String ?: h["kind"] as? String ?: "other",
                                         h["ping"] != false, emptySet(), h["mac"] as? String ?: "", vendor, listOfNotNull(ai?.get("brand") as? String, ai?.get("model") as? String).filter { it.isNotEmpty() }.joinToString(" "))
                                     else picks.remove(ip)
                                 }) {
@@ -677,6 +679,7 @@ class MonitorActivity : ComponentActivity() {
                                         Text("\u200E$ip\u200F" + ((h["name"] as? String)?.let { if (it.isEmpty()) "" else " \u00B7 $it" } ?: ""), color = text1, fontWeight = FontWeight.Bold)
                                         if (aiLabel.isNotEmpty()) Text("\uD83E\uDD16 " + aiLabel + ((ai?.get("model") as? String)?.let { if (it.isEmpty()) "" else " \u00B7 $it" } ?: ""), color = mint, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                         if (vendor.isNotEmpty()) Text("\uD83C\uDFF7\uFE0F " + vendor, color = text2, fontSize = 12.sp)
+                                        if (owner.isNotEmpty()) Text("\uD83D\uDC64 $owner \uD83D\uDD17 " + T.t("\u05D4-MAC \u05E8\u05E9\u05D5\u05DD \u05D1\u05DB\u05E8\u05D8\u05D9\u05E1 \u05D4\u05DC\u05E7\u05D5\u05D7"), color = mint, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                         Text(kindLabel(ai?.get("kind") as? String ?: h["kind"] as? String) + (if (open.isEmpty()) "" else " \u00B7 " + open.joinToString(", ")) +
                                             (if (known && !drop) " \u00B7 " + T.t("\u2705 \u05DB\u05D1\u05E8 \u05D1\u05E0\u05D9\u05D8\u05D5\u05E8") else ""), color = text2, fontSize = 12.sp)
                                         if (drop) Text("\uD83D\uDDD1\uFE0F " + T.t("\u05D9\u05D5\u05E1\u05E8 \u05DE\u05D4\u05E0\u05D9\u05D8\u05D5\u05E8"), color = danger, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -706,8 +709,9 @@ class MonitorActivity : ComponentActivity() {
                     val cd = clientData(client, cphone)
                     picks.forEach { (ip, pk) ->
                         val ports = pk.ports.sorted()
+                        val ow = hosts.firstOrNull { it["ip"] == ip }?.get("owner") as? Map<*, *>   // the client whose card has this MAC, not the one chosen for all
                         Cloud.col("monDevices").add(hashMapOf<String, Any>("name" to pk.name.ifEmpty { ip }, "kind" to pk.kind, "host" to ip, "port" to (ports.firstOrNull() ?: 0),
-                            "ports" to ports, "ping" to (pk.ping || ports.isEmpty()), "mac" to pk.mac, "vendor" to pk.vendor, "model" to pk.model, "client" to (cd["client"] ?: ""), "clientPhone" to (cd["clientPhone"] ?: ""), "site" to site, "on" to true,
+                            "ports" to ports, "ping" to (pk.ping || ports.isEmpty()), "mac" to pk.mac, "vendor" to pk.vendor, "model" to pk.model, "client" to (ow?.get("name") as? String ?: cd["client"] ?: ""), "clientPhone" to (if (ow != null) (ow["phone"] as? String ?: "") else (cd["clientPhone"] ?: "")), "site" to site, "on" to true,
                             "st" to "unknown", "since" to t, "at" to 0, "ms" to 0, "ticket" to "", "by" to (Cloud.user()?.uid ?: ""), "created" to t))
                     }
                     if (picks.isNotEmpty()) { toast("\u2705 " + picks.size + " " + T.t("\u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD \u05E0\u05D5\u05E1\u05E4\u05D5 \u05DC\u05E0\u05D9\u05D8\u05D5\u05E8")); ask("all") }

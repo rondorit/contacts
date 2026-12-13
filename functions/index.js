@@ -2606,6 +2606,25 @@ async function ouiMap() {
 }
 const MON_KINDS = ["router", "switch", "ap", "ups", "camera", "nvr", "server", "pc", "printer", "other"];
 
+// 👤 MAC addresses written in the clients' cards (in any field): a scanned device with that MAC belongs to that client.
+// Accepted: AA:BB:CC:DD:EE:FF, AA-BB-..., AABB.CCDD.EEFF, and 12 hex digits in a row that include a letter.
+const MAC_IN_TEXT = /(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}|(?:[0-9A-Fa-f]{4}\.){2}[0-9A-Fa-f]{4}|(?<![0-9A-Za-z])(?=[0-9]*[A-Fa-f])[0-9A-Fa-f]{12}(?![0-9A-Za-z])/g;
+const macKeyOf = (m) => String(m || "").toUpperCase().replace(/[^0-9A-F]/g, "");
+async function macOwners(org) {
+  const map = {};
+  const qs = await db.collection(`orgs/${org}/clients`).get();
+  qs.forEach((d) => {
+    const v = d.data() || {}, name = String(v.n || "").trim();
+    if (!name) return;
+    const texts = [v.n, v.ad, v.k, ...(Array.isArray(v.f) ? v.f.map((x) => x && x.v) : v.f && typeof v.f === "object" ? Object.values(v.f) : [])];
+    for (const t of texts) for (const m of String(t == null ? "" : t).match(MAC_IN_TEXT) || []) {
+      const k = macKeyOf(m);
+      if (k.length === 12 && !map[k]) map[k] = { name: name.slice(0, 100), phone: String(v.ph || "").slice(0, 30) };
+    }
+  });
+  return map;
+}
+
 exports.monIdentify = onDocumentWritten({ document: "orgs/{org}/monScans/{pc}", timeoutSeconds: 300, memory: "512MiB" }, (ev) =>
   costCtx.run({ org: ev.params.org, kind: "monIdentify" }, async () => {
     const after = ev.data.after.exists ? ev.data.after.data() : null;
@@ -2666,7 +2685,27 @@ Do not invent models: only when the data shows them. Return only JSON in <json><
       return { ...h, ai: { kind: MON_KINDS.includes(a.kind) ? a.kind : "other", brand: c(a.brand, 40), model: c(a.model, 60), label: c(a.label, 80),
         sure: Math.max(0, Math.min(1, Number(a.sure) || 0)) } };
     });
+    // 👤 whose device it is: its MAC is written in a client's card
+    const owners = await macOwners(org).catch((e) => { console.error("monIdentify owners", e.message); return {}; });
+    for (let i = 0; i < out.length; i++) { const o = out[i].mac && owners[macKeyOf(out[i].mac)]; if (o) out[i] = { ...out[i], owner: o }; }
     await ev.data.after.ref.set({ hosts: out, identAt: Date.now(), identAi: !!ok }, { merge: true });
+    // devices already monitored from this PC with no client yet: the client of the card (and its name, when the device has only an automatic name)
+    try {
+      const own = out.filter((h) => h.owner && h.ip);
+      if (own.length) {
+        const snap = await db.collection(`orgs/${org}/monDevices`).where("site", "==", "pc:" + ev.params.pc).get();
+        const batch = db.batch();
+        let n = 0;
+        for (const d of snap.docs) {
+          const v = d.data(), h = own.find((x) => x.ip === v.host && (!v.mac || macKeyOf(v.mac) === macKeyOf(x.mac)));
+          if (!h || v.check === "fdb" || String(v.client || "").trim()) continue;
+          const cur = String(v.name || "").trim(), up = { client: h.owner.name, clientPhone: h.owner.phone };
+          if (!h.switcher && (!cur || cur === v.host || /^ESP[_-]?[0-9A-F]{4,}$/i.test(cur))) up.name = h.owner.name;
+          batch.update(d.ref, up); n++;
+        }
+        if (n) await batch.commit();
+      }
+    } catch (e) { console.error("monIdentify owners apply", e.message); }
     // ⚡ Switcher devices that are already monitored from this PC: give them the name from the Switcher app.
     // Only a name that was never chosen by hand is replaced: empty, the IP, a network name like ESP_D1767A, or the
     // Switcher name it got before (so a rename in the Switcher app follows). Maker / model are filled in any case.
