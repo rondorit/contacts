@@ -1,0 +1,80 @@
+package com.clientcaller.app
+
+/**
+ * The MAC delta report: every MAC address the monitoring saw (network scans of the agent PCs, the switch's MAC table)
+ * against what identifies it in the system - the network table (owner), a client's card, a monitored device, or the
+ * server's identification of the scan (client card / Switcher name). Rows with none of these are "unidentified".
+ * Also the other side: addresses registered in the network table that no scan saw.
+ */
+object MacDelta {
+    /** One sighting: a scan host or a switch MAC-table row. */
+    data class Seen(val mac: String, val ip: String = "", val name: String = "", val vendor: String = "", val ai: String = "",
+                    val where: String = "", val at: Long = 0L, val owner: String = "")
+
+    data class Row(val key: String, val mac: String, val ips: List<String>, val names: List<String>, val vendor: String, val ai: String,
+                   val wheres: List<String>, val at: Long, val how: String, val who: String, val random: Boolean) {
+        val identified get() = how.isNotEmpty()
+    }
+
+    fun key(m: String?): String = (m ?: "").uppercase().filter { it in "0123456789ABCDEF" }
+    fun pretty(k: String): String = if (k.length == 12) k.chunked(2).joinToString(":") else k
+    /** A randomized ("private") MAC: phones and laptops on Wi-Fi - it changes, so it will never be in a table. */
+    fun random(k: String): Boolean = k.length == 12 && k[1] in "26AE"
+
+    const val NET = "net"; const val CARD = "card"; const val MON = "mon"; const val SCAN = "scan"
+
+    /**
+     * net / cards / monitored: MAC key -> the name it is known by. A MAC is identified by the first that knows it
+     * (network table, client card, monitored device, the scan's own owner); the rest of its sightings are merged.
+     */
+    fun build(seen: List<Seen>, net: Map<String, String>, cards: Map<String, String>, monitored: Map<String, String>): List<Row> {
+        val by = LinkedHashMap<String, MutableList<Seen>>()
+        for (s in seen) { val k = key(s.mac); if (k.length == 12 && k != "000000000000" && k != "FFFFFFFFFFFF") by.getOrPut(k) { mutableListOf() }.add(s) }
+        return by.map { (k, ss) ->
+            val scanOwner = ss.firstOrNull { it.owner.isNotBlank() }?.owner ?: ""
+            val (how, who) = when {
+                !net[k].isNullOrBlank() -> NET to net[k]!!
+                !cards[k].isNullOrBlank() -> CARD to cards[k]!!
+                !monitored[k].isNullOrBlank() -> MON to monitored[k]!!
+                scanOwner.isNotBlank() -> SCAN to scanOwner
+                else -> "" to ""
+            }
+            Row(k, pretty(k), ss.map { it.ip }.filter { it.isNotBlank() }.distinct(), ss.map { it.name }.filter { it.isNotBlank() }.distinct(),
+                ss.firstOrNull { it.vendor.isNotBlank() }?.vendor ?: "", ss.firstOrNull { it.ai.isNotBlank() }?.ai ?: "",
+                ss.map { it.where }.filter { it.isNotBlank() }.distinct(), ss.maxOf { it.at }, how, who, random(k))
+        }.sortedWith(compareBy<Row>({ it.identified }, { it.random }, { it.wheres.firstOrNull() ?: "" }, { it.key }))
+    }
+
+    /** Registered in the network table but never seen by a scan / the switch. */
+    fun notSeen(net: Map<String, String>, rows: List<Row>): List<Pair<String, String>> {
+        val seen = rows.map { it.key }.toHashSet()
+        return net.filterKeys { it.length == 12 && it !in seen }.map { pretty(it.key) to it.value }.sortedBy { it.second }
+    }
+
+    private val MAC_IN_TEXT = Regex("(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}|(?:[0-9A-Fa-f]{4}\\.){2}[0-9A-Fa-f]{4}|(?<![0-9A-Za-z])(?=[0-9]*[A-Fa-f])[0-9A-Fa-f]{12}(?![0-9A-Za-z])")
+
+    /** MAC addresses written anywhere in a client's card -> that client's name. */
+    fun macsIn(text: String?): List<String> = MAC_IN_TEXT.findAll(text ?: "").map { key(it.value) }.filter { it.length == 12 }.toList()
+
+    private fun c(v: Any?) = "\"" + (v?.toString() ?: "").replace("\"", "\"\"") + "\""
+
+    fun howHe(h: String): String = when (h) {
+        NET -> T.t("\u05D8\u05D1\u05DC\u05EA \u05E8\u05E9\u05EA"); CARD -> T.t("\u05DB\u05E8\u05D8\u05D9\u05E1 \u05DC\u05E7\u05D5\u05D7")
+        MON -> T.t("\u05D1\u05E0\u05D9\u05D8\u05D5\u05E8"); SCAN -> T.t("\u05D6\u05D9\u05D4\u05D5\u05D9 \u05D1\u05E1\u05E8\u05D9\u05E7\u05D4"); else -> ""
+    }
+
+    /** A table for Excel (UTF-8 with BOM): the rows shown, and the registered-but-unseen ones at the end. */
+    fun csv(rows: List<Row>, unseen: List<Pair<String, String>>, fmt: (Long) -> String): String {
+        val sb = StringBuilder("\uFEFF")
+        sb.append(listOf("MAC", "IP", T.t("\u05E9\u05DD \u05D1\u05E8\u05E9\u05EA"), T.t("\u05D9\u05E6\u05E8\u05DF"), T.t("\u05D6\u05D9\u05D4\u05D5\u05D9 AI"),
+            T.t("\u05D0\u05D9\u05E4\u05D4 \u05E0\u05E8\u05D0\u05D4"), T.t("\u05E0\u05E8\u05D0\u05D4 \u05DC\u05D0\u05D7\u05E8\u05D5\u05E0\u05D4"), T.t("\u05DE\u05D6\u05D5\u05D4\u05D4"),
+            T.t("\u05E9\u05DC \u05DE\u05D9"), T.t("\u05DE\u05E7\u05D5\u05E8 \u05D4\u05D6\u05D9\u05D4\u05D5\u05D9"), T.t("MAC \u05D0\u05E7\u05E8\u05D0\u05D9")).joinToString(",") { c(it) }).append("\r\n")
+        for (r in rows) sb.append(listOf(r.mac, r.ips.joinToString(" "), r.names.joinToString(" "), r.vendor, r.ai, r.wheres.joinToString(" | "),
+            if (r.at > 0) fmt(r.at) else "", if (r.identified) "\u2713" else "\u2717", r.who, howHe(r.how), if (r.random) "\u2713" else "").joinToString(",") { c(it) }).append("\r\n")
+        if (unseen.isNotEmpty()) {
+            sb.append("\r\n").append(c(T.t("\u05D1\u05D8\u05D1\u05DC\u05EA \u05D4\u05E8\u05E9\u05EA \u05D5\u05DC\u05D0 \u05E0\u05E8\u05D0\u05D5 \u05D1\u05E1\u05E8\u05D9\u05E7\u05D4"))).append("\r\n")
+            for ((m, o) in unseen) sb.append(c(m)).append(',').append(c(o)).append("\r\n")
+        }
+        return sb.toString()
+    }
+}

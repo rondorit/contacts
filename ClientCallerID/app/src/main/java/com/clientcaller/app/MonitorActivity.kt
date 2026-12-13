@@ -159,6 +159,125 @@ class MonitorActivity : ComponentActivity() {
     private val danger = Color(Theme.DANGER)
     private val warning = Color(Theme.WARNING)
 
+    /** Every MAC the monitoring saw (the agent PCs' network scans + the switches' MAC tables), from the cloud. */
+    private fun loadDelta(done: (List<MacDelta.Row>?, List<Pair<String, String>>) -> Unit) {
+        val seen = mutableListOf<MacDelta.Seen>()
+        fun finish() {
+            // what identifies a MAC: the network table (owner, house), a client's card, a monitored device
+            val net = HashMap<String, String>()
+            netRecs.forEach { (k, d) -> net[k] = (d.s("owner").ifEmpty { "?" }) + (if (d.s("house").isNotEmpty()) " \u00B7 " + T.t("\u05D1\u05D9\u05EA") + " " + d.s("house") else "") }
+            val cards = HashMap<String, String>()
+            try {
+                val cs = Data.get(this)
+                for (r in cs.rows.indices) { val n = cs.name(r); if (n.isBlank()) continue
+                    for (k in MacDelta.macsIn(cs.rows[r].joinToString(" "))) cards.putIfAbsent(k, n) }
+            } catch (e: Exception) { }
+            val mon = HashMap<String, String>()
+            devs.forEach { d -> val k = macK(d.s("mac")); if (k.length == 12) mon.putIfAbsent(k, listOf(d.title(), d.s("client")).filter { it.isNotBlank() }.distinct().joinToString(" \u00B7 ")) }
+            val rows = MacDelta.build(seen, net, cards, mon)
+            done(rows, MacDelta.notSeen(net, rows))
+        }
+        Cloud.col("monScans").get().addOnSuccessListener { sc ->
+            for (d in sc.documents) {
+                val at = d.n("at")
+                (d.get("hosts") as? List<*>)?.mapNotNull { it as? Map<*, *> }?.forEach { h ->
+                    val mac = h["mac"] as? String ?: return@forEach
+                    val ai = h["ai"] as? Map<*, *>
+                    val ow = h["owner"] as? Map<*, *>
+                    val owner = (ow?.get("dev") as? String)?.ifEmpty { null } ?: (ow?.get("name") as? String)?.ifEmpty { null } ?: ((h["switcher"] as? Map<*, *>)?.get("name") as? String) ?: ""
+                    seen += MacDelta.Seen(mac, h["ip"] as? String ?: "", h["name"] as? String ?: "", h["vendor"] as? String ?: "",
+                        listOfNotNull(ai?.get("label") as? String, ai?.get("model") as? String).filter { it.isNotEmpty() }.joinToString(" \u00B7 "), "\uD83D\uDD0D " + d.id, at, owner)
+                }
+            }
+            Cloud.col("monFdb").get().addOnSuccessListener { fd ->
+                for (d in fd.documents) {
+                    val at = d.n("at"); val sw = d.s("swHost")
+                    (d.get("rows") as? List<*>)?.mapNotNull { it as? Map<*, *> }?.forEach { r ->
+                        val vlan = r["vlan"]?.toString() ?: ""
+                        seen += MacDelta.Seen(r["mac"] as? String ?: "", r["ip"] as? String ?: "", where = "\uD83D\uDD0C $sw \u00B7 " + T.t("\u05E4\u05D5\u05E8\u05D8") + " " + (r["port"] ?: "") +
+                            (if (vlan.isNotEmpty() && vlan != "0") " \u00B7 VLAN $vlan" else ""), at = at)
+                    }
+                }
+                finish()
+            }.addOnFailureListener { finish() }
+        }.addOnFailureListener { toast(T.t("\u05E0\u05DB\u05E9\u05DC") + ": " + (it.message ?: "")); done(null, emptyList()) }
+    }
+
+    /** \u2753 The MAC delta: unidentified (default) / identified / in the network table but never seen; filter, copy, CSV. */
+    @Composable
+    private fun MacDeltaDialog() {
+        val close = { delta = false }
+        var rows by remember { mutableStateOf<List<MacDelta.Row>?>(null) }
+        var unseen by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+        var tab by remember { mutableStateOf(0) }
+        var q by remember { mutableStateOf("") }
+        var noRandom by remember { mutableStateOf(false) }
+        DisposableEffect(Unit) { loadDelta { r, u -> rows = r ?: emptyList(); unseen = u }; onDispose { } }
+        val all = rows
+        val un = all?.filter { !it.identified } ?: emptyList()
+        val idd = all?.filter { it.identified } ?: emptyList()
+        val ql = q.trim().lowercase(); val qk = macK(q)
+        fun ok(r: MacDelta.Row) = (!noRandom || !r.random) && (ql.isEmpty() || (qk.length >= 4 && r.key.contains(qk)) ||
+            (listOf(r.vendor, r.ai, r.who) + r.ips + r.names + r.wheres).any { it.lowercase().contains(ql) })
+        val list = (if (tab == 0) un else idd).filter { ok(it) }
+        AlertDialog(
+            onDismissRequest = close,
+            title = { Text("\u2753 " + T.t("MAC \u05DC\u05D0 \u05DE\u05D6\u05D5\u05D4\u05D9\u05DD \u05DE\u05D5\u05DC \u05D4\u05E1\u05E8\u05D9\u05E7\u05D4")) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (all == null) { Text("\u23F3 " + T.t("\u05D0\u05D5\u05E1\u05E3 \u05D0\u05EA \u05D4\u05E1\u05E8\u05D9\u05E7\u05D5\u05EA \u05D5\u05D0\u05EA \u05D8\u05D1\u05DC\u05D0\u05D5\u05EA \u05D4-MAC \u05DE\u05D4\u05E1\u05D5\u05D5\u05D9\u05E6'\u05D9\u05DD\u2026"), color = text2); return@Column }
+                    Text(T.t("\u05E0\u05E8\u05D0\u05D5") + " ${all.size} " + T.t("\u05DB\u05EA\u05D5\u05D1\u05D5\u05EA") + " \u00B7 \u2705 ${idd.size} " + T.t("\u05DE\u05D6\u05D5\u05D4\u05D5\u05EA") + " \u00B7 \u2753 ${un.size} " + T.t("\u05DC\u05D0 \u05DE\u05D6\u05D5\u05D4\u05D5\u05EA") +
+                        (if (unseen.isNotEmpty()) " \u00B7 \uD83D\uDCE1 ${unseen.size} " + T.t("\u05D1\u05D8\u05D1\u05DC\u05D4 \u05D5\u05DC\u05D0 \u05E0\u05E8\u05D0\u05D5") else ""), color = text1, fontWeight = FontWeight.Bold)
+                    if (all.isEmpty()) Text(T.t("\u05D0\u05D9\u05DF \u05E2\u05D3\u05D9\u05D9\u05DF \u05E1\u05E8\u05D9\u05E7\u05D4 \u05E2\u05DD \u05DB\u05EA\u05D5\u05D1\u05D5\u05EA MAC. \u05DE\u05E8\u05D9\u05E6\u05D9\u05DD \uD83D\uDD0D \u05E1\u05E8\u05D9\u05E7\u05EA \u05E8\u05E9\u05EA \u05DE\u05DE\u05D7\u05E9\u05D1 \u05E1\u05D5\u05DB\u05DF, \u05D0\u05D5 \uD83D\uDD0C \u05E7\u05E8\u05D9\u05D0\u05EA \u05D8\u05D1\u05DC\u05EA MAC \u05DE\u05D4\u05E1\u05D5\u05D5\u05D9\u05E5' (On IT \u05DC-Windows) \u2013 \u05D4\u05D8\u05DC\u05E4\u05D5\u05DF \u05DC\u05D0 \u05E8\u05D5\u05D0\u05D4 MAC."), color = warning, fontSize = 13.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("\u2753 ${un.size}", "\u2705 ${idd.size}", "\uD83D\uDCE1 ${unseen.size}").forEachIndexed { i, l ->
+                            if (tab == i) Button(onClick = { }, Modifier.weight(1f)) { Text(l, fontSize = 14.sp) }
+                            else OutlinedButton(onClick = { tab = i }, Modifier.weight(1f)) { Text(l, color = text1, fontSize = 14.sp) }
+                        }
+                    }
+                    Text(when (tab) { 0 -> T.t("\u05E0\u05E8\u05D0\u05D5 \u05D1\u05E1\u05E8\u05D9\u05E7\u05D4 / \u05D1\u05E1\u05D5\u05D5\u05D9\u05E5' \u05D5\u05D0\u05D9\u05DF \u05DC\u05D4\u05DD \u05D6\u05D9\u05D4\u05D5\u05D9: \u05DC\u05D0 \u05D1\u05D8\u05D1\u05DC\u05EA \u05D4\u05E8\u05E9\u05EA, \u05DC\u05D0 \u05D1\u05DB\u05E8\u05D8\u05D9\u05E1 \u05DC\u05E7\u05D5\u05D7 \u05D5\u05DC\u05D0 \u05D1\u05E0\u05D9\u05D8\u05D5\u05E8")
+                        1 -> T.t("\u05DE\u05D6\u05D5\u05D4\u05D5\u05EA \u2013 \u05D5\u05DE\u05D0\u05D9\u05E4\u05D4 \u05D4\u05D6\u05D9\u05D4\u05D5\u05D9"); else -> T.t("\u05E8\u05E9\u05D5\u05DE\u05D5\u05EA \u05D1\u05D8\u05D1\u05DC\u05EA \u05D4\u05E8\u05E9\u05EA \u05D5\u05DC\u05D0 \u05E0\u05E8\u05D0\u05D5 \u05D1\u05D0\u05E3 \u05E1\u05E8\u05D9\u05E7\u05D4 (\u05DB\u05D1\u05D5\u05D9\u05D5\u05EA / \u05DC\u05D0 \u05DE\u05D7\u05D5\u05D1\u05E8\u05D5\u05EA / \u05DC\u05D0 \u05E0\u05E1\u05E8\u05E7\u05D5)") }, color = text2, fontSize = 12.sp)
+                    if (tab < 2) {
+                        OutlinedTextField(q, { q = it }, label = { Text("\uD83D\uDD0E " + T.t("MAC / IP / \u05D9\u05E6\u05E8\u05DF / \u05E4\u05D5\u05E8\u05D8")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { noRandom = !noRandom }) {
+                            Checkbox(noRandom, null); Text(T.t("\u05D1\u05DC\u05D9 MAC \u05D0\u05E7\u05E8\u05D0\u05D9 (\u05D8\u05DC\u05E4\u05D5\u05E0\u05D9\u05DD) \u2013") + " ${(if (tab == 0) un else idd).count { it.random }}", color = text1, fontSize = 13.sp)
+                        }
+                        list.take(300).forEach { r ->
+                            Card(Modifier.fillMaxWidth().clickable {
+                                (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("MAC", r.mac)); toast("\uD83D\uDCCB " + r.mac)
+                            }, colors = CardDefaults.cardColors(containerColor = surface)) {
+                                Column(Modifier.padding(10.dp)) {
+                                    Text("\u200E" + r.mac + "\u200F" + (if (r.ips.isNotEmpty()) "  \u00B7  \u200E" + r.ips.joinToString(", ") + "\u200F" else ""), color = text1, fontWeight = FontWeight.Bold)
+                                    if (r.identified) Text("\uD83D\uDC64 " + r.who + "  \u00B7  " + MacDelta.howHe(r.how), color = mint, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                    val info = listOf(r.names.joinToString(", "), r.vendor.let { if (it.isEmpty()) "" else "\uD83C\uDFF7\uFE0F $it" }, r.ai.let { if (it.isEmpty()) "" else "\uD83E\uDD16 $it" }).filter { it.isNotEmpty() }
+                                    if (info.isNotEmpty()) Text(info.joinToString("  \u00B7  "), color = text2, fontSize = 12.sp)
+                                    Text(r.wheres.joinToString("  |  ") + (if (r.at > 0) "  \u00B7  " + hm(r.at) else ""), color = text2, fontSize = 12.sp)
+                                    if (r.random) Text("\uD83C\uDFB2 " + T.t("MAC \u05D0\u05E7\u05E8\u05D0\u05D9 \u2013 \u05DB\u05E0\u05E8\u05D0\u05D4 \u05D8\u05DC\u05E4\u05D5\u05DF / \u05DE\u05D7\u05E9\u05D1 \u05E0\u05D9\u05D9\u05D3 \u05D1-Wi-Fi; \u05DE\u05E9\u05EA\u05E0\u05D4 \u05D5\u05DC\u05D0 \u05D9\u05D5\u05E4\u05D9\u05E2 \u05D1\u05D8\u05D1\u05DC\u05D4"), color = warning, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                        if (list.size > 300) Text("\u2026 " + T.t("\u05D5\u05E2\u05D5\u05D3") + " ${list.size - 300} " + T.t("\u2013 \u05D4\u05DB\u05D5\u05DC \u05D1\u05E7\u05D5\u05D1\u05E5 \u05D4-CSV"), color = text2)
+                    } else unseen.take(400).forEach { (m, o) -> Text("\u200E$m\u200F  \u00B7  $o", color = text1, fontSize = 14.sp) }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val rs = rows ?: return@Button
+                    try {
+                        val dir = java.io.File(cacheDir, "share"); dir.mkdirs()
+                        val f = java.io.File(dir, "mac-delta.csv")
+                        val shown = if (tab == 2) emptyList() else list
+                        f.writeText(MacDelta.csv(shown, if (tab == 2 || shown.isEmpty()) unseen else emptyList()) { hm(it) }, Charsets.UTF_8)
+                        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/csv").putExtra(Intent.EXTRA_STREAM, FilesProvider.uriFor(f))
+                            .putExtra(Intent.EXTRA_SUBJECT, T.t("\u05D3\u05D5\u05D7 MAC \u05DC\u05D0 \u05DE\u05D6\u05D5\u05D4\u05D9\u05DD")).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), T.t("\u05E9\u05EA\u05E3 \u05D0\u05EA \u05D4\u05D3\u05D5\u05D7")))
+                    } catch (e: Exception) { toast(e.message ?: "") }
+                    if (rs.isEmpty()) toast(T.t("\u05D0\u05D9\u05DF \u05E0\u05EA\u05D5\u05E0\u05D9\u05DD"))
+                }) { Text("\uD83D\uDCE4 CSV") }
+            },
+            dismissButton = { TextButton(onClick = close) { Text(T.t("\u05E1\u05D2\u05D5\u05E8")) } }
+        )
+    }
+
     /** \uD83D\uDCF2 Who is told when a device disconnects / comes back: the managers (push), the client (WhatsApp, by the bot), or both. */
     private val NOTIFY get() = listOf("me" to "\uD83D\uDD14 " + T.t("\u05E8\u05E7 \u05D0\u05DC\u05D9\u05D9 (\u05D4\u05DE\u05E0\u05D4\u05DC\u05D9\u05DD)"), "client" to "\uD83D\uDCF2 " + T.t("\u05E8\u05E7 \u05DC\u05DC\u05E7\u05D5\u05D7 (\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4)"), "both" to "\uD83D\uDD14\uD83D\uDCF2 " + T.t("\u05DC\u05E9\u05E0\u05D9\u05E0\u05D5"))
     private fun DocumentSnapshot.notify(): String = getString("notify")?.ifEmpty { null } ?: if (getBoolean("tellClient") == true) "both" else "me"
@@ -179,6 +298,8 @@ class MonitorActivity : ComponentActivity() {
     private var coding by mutableStateOf(false)
     /** The disconnections report open (with a search / one device to start from). */
     private var reporting by mutableStateOf<Rep?>(null)
+    /** \u2753 The MAC delta report open (seen by the scans / the switch vs. identified). */
+    private var delta by mutableStateOf(false)
     private class Rep(val q: String = "", val dev: String = "")
     /** Devices ticked in the list (managers): "remove from the monitoring" takes them all off. */
     private val sel = mutableStateMapOf<String, Boolean>()
@@ -324,6 +445,9 @@ class MonitorActivity : ComponentActivity() {
                     OutlinedButton(onClick = { reporting = Rep(filter?.name ?: "") }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
                         Text("\uD83D\uDCCA " + T.t("\u05D3\u05D5\u05D7 \u05E0\u05D9\u05EA\u05D5\u05E7\u05D9\u05DD (\u05DC\u05E7\u05D5\u05D7 / MAC)"), color = text1, fontSize = 16.sp)
                     }
+                    if (Sync.admin()) OutlinedButton(onClick = { delta = true }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
+                        Text("\u2753 " + T.t("\u05D3\u05D5\u05D7 MAC \u05DC\u05D0 \u05DE\u05D6\u05D5\u05D4\u05D9\u05DD (\u05DE\u05D5\u05DC \u05D4\u05E1\u05E8\u05D9\u05E7\u05D4)"), color = text1, fontSize = 16.sp)
+                    }
                     if (Sync.admin()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { assigning = true }, Modifier.weight(1f).height(56.dp), shape = RoundedCornerShape(16.dp)) {
                             Text("\uD83D\uDC64 " + T.t("\u05E9\u05D9\u05D5\u05DA \u05DC\u05DC\u05E7\u05D5\u05D7"), fontSize = 16.sp, fontWeight = FontWeight.Bold)
@@ -405,6 +529,7 @@ class MonitorActivity : ComponentActivity() {
         if (restoring) RestoreDialog()
         if (byNet) NetAssignDialog()
         netOpen?.let { NetDialog(it) }
+        if (delta) MacDeltaDialog()
     }
 
     /** \uD83D\uDDA5\uFE0F Which agent's devices (one group: mine / a client's site), and \uD83D\uDD0E a search by MAC / IP / name / client. */
