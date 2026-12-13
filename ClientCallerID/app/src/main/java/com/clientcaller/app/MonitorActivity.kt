@@ -139,6 +139,11 @@ class MonitorActivity : ComponentActivity() {
     private val danger = Color(Theme.DANGER)
     private val warning = Color(Theme.WARNING)
 
+    /** \uD83D\uDCF2 Who is told when a device disconnects / comes back: the managers (push), the client (WhatsApp, by the bot), or both. */
+    private val NOTIFY get() = listOf("me" to "\uD83D\uDD14 " + T.t("\u05E8\u05E7 \u05D0\u05DC\u05D9\u05D9 (\u05D4\u05DE\u05E0\u05D4\u05DC\u05D9\u05DD)"), "client" to "\uD83D\uDCF2 " + T.t("\u05E8\u05E7 \u05DC\u05DC\u05E7\u05D5\u05D7 (\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4)"), "both" to "\uD83D\uDD14\uD83D\uDCF2 " + T.t("\u05DC\u05E9\u05E0\u05D9\u05E0\u05D5"))
+    private fun DocumentSnapshot.notify(): String = getString("notify")?.ifEmpty { null } ?: if (getBoolean("tellClient") == true) "both" else "me"
+    private var notifying by mutableStateOf(false)
+
     private val devs = mutableStateListOf<DocumentSnapshot>()
     private val agents = mutableStateListOf<DocumentSnapshot>()
     private val regs = mutableListOf<ListenerRegistration>()
@@ -292,16 +297,33 @@ class MonitorActivity : ComponentActivity() {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = {
                         val gone = devs.filter { sel[it.id] == true }
-                        gone.forEach { it.reference.delete() }
-                        sel.clear()
-                        if (gone.isNotEmpty()) toast("\uD83D\uDDD1\uFE0F " + gone.size + " " + T.t("\u05D4\u05D5\u05E1\u05E8\u05D5 \u05DE\u05D4\u05E0\u05D9\u05D8\u05D5\u05E8"))
+                        val doIt = {
+                            gone.forEach { it.reference.delete() }
+                            sel.clear()
+                            if (gone.isNotEmpty()) toast("\uD83D\uDDD1\uFE0F " + gone.size + " " + T.t("\u05D4\u05D5\u05E1\u05E8\u05D5 \u05DE\u05D4\u05E0\u05D9\u05D8\u05D5\u05E8"))
+                        }
+                        if (gone.size <= 5) doIt()
+                        else android.app.AlertDialog.Builder(this@MonitorActivity).setMessage(T.t("\u05DC\u05D4\u05E1\u05D9\u05E8") + " ${gone.size} " + T.t("\u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD \u05DE\u05D4\u05E0\u05D9\u05D8\u05D5\u05E8? (\u05D0\u05E4\u05E9\u05E8 \u05DC\u05D4\u05D5\u05E1\u05D9\u05E3 \u05D0\u05D5\u05EA\u05DD \u05DE\u05D7\u05D3\u05E9 \u05D1\u05E1\u05E8\u05D9\u05E7\u05EA \u05E8\u05E9\u05EA)"))
+                            .setPositiveButton(T.t("\u05D4\u05E1\u05E8")) { _, _ -> doIt() }.setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show()
                     }, Modifier.weight(1f).height(56.dp), shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.buttonColors(containerColor = danger)) {
                         Text("\uD83D\uDDD1\uFE0F " + T.t("\u05D4\u05E1\u05E8 \u05DE\u05D4\u05E0\u05D9\u05D8\u05D5\u05E8") + " (${sel.size})", fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     }
                     OutlinedButton(onClick = { sel.clear() }, Modifier.height(56.dp), shape = RoundedCornerShape(16.dp)) { Text(T.t("\u05D1\u05D8\u05DC \u05E1\u05D9\u05DE\u05D5\u05DF"), color = text1, fontSize = 15.sp) }
                 }
             }
+            if (sel.isNotEmpty()) item {
+                OutlinedButton(onClick = { notifying = true }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
+                    Text("\uD83D\uDCF2 " + T.t("\u05D4\u05D5\u05D3\u05E2\u05D4 \u05D1\u05E0\u05D9\u05EA\u05D5\u05E7 / \u05D1\u05D7\u05D6\u05E8\u05D4 \u05DC\u05DE\u05E1\u05D5\u05DE\u05E0\u05D9\u05DD") + " (${sel.size})", color = text1, fontSize = 15.sp)
+                }
+            }
             item { FilterRow() }
+            // \u2611\uFE0F select all the devices shown (the client filter applies): then remove them, or set who is told, in one go
+            if (Sync.admin() && shown.isNotEmpty()) item {
+                val all = shown.all { sel[it.id] == true }
+                OutlinedButton(onClick = { if (all) shown.forEach { sel.remove(it.id) } else shown.forEach { sel[it.id] = true } }, Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(16.dp)) {
+                    Text(if (all) "\u2B1C " + T.t("\u05D1\u05D8\u05DC \u05D1\u05D7\u05D9\u05E8\u05EA \u05D4\u05DB\u05DC") else "\u2611\uFE0F " + T.t("\u05D1\u05D7\u05E8 \u05D4\u05DB\u05DC") + " (${shown.size})", color = text1, fontSize = 15.sp)
+                }
+            }
             item {
                 Text(
                     if (agents.isEmpty()) T.t("\uD83D\uDDA5\uFE0F \u05D0\u05D9\u05DF \u05E2\u05D3\u05D9\u05D9\u05DF \u05DE\u05D7\u05E9\u05D1 \u05E9\u05D1\u05D5\u05D3\u05E7. \u05DE\u05EA\u05E7\u05D9\u05E0\u05D9\u05DD \u05D0\u05EA On IT \u05DC-Windows \u05D1\u05DE\u05D7\u05E9\u05D1 \u05E9\u05D1\u05E8\u05E9\u05EA, \u05D5\u05D1\u05D5: \uD83D\uDEF0\uFE0F \u05E0\u05D9\u05D8\u05D5\u05E8 \u2190 \u2795 \u05D4\u05D5\u05E1\u05E3 \u05E6\u05D9\u05D5\u05D3.")
@@ -325,6 +347,7 @@ class MonitorActivity : ComponentActivity() {
         if (assigning) AssignDialog()
         if (coding) AgentCodeDialog()
         reporting?.let { ReportDialog(it) }
+        if (notifying) NotifyDialog()
     }
 
     /** The client shown: all / one client / with no client; from the monitoring's clients or from the client list. */
@@ -418,6 +441,13 @@ class MonitorActivity : ComponentActivity() {
                     if (who.first.isNotEmpty() && who.second.isEmpty()) Text(T.t("\u26A0\uFE0F \u05DC\u05DC\u05E7\u05D5\u05D7 \u05D4\u05D6\u05D4 \u05D0\u05D9\u05DF \u05D8\u05DC\u05E4\u05D5\u05DF \u05D1\u05DB\u05E8\u05D8\u05D9\u05E1 \u2013 \u05D4\u05E9\u05D9\u05D5\u05DA \u05DC\u05E4\u05D9 \u05D4\u05E9\u05DD \u05D1\u05DC\u05D1\u05D3."), color = warning, fontSize = 12.sp)
                     if (who.first.isEmpty()) { Text(T.t("\u05D1\u05D5\u05D7\u05E8\u05D9\u05DD \u05DC\u05E7\u05D5\u05D7, \u05D5\u05D0\u05D6 \u05DE\u05E1\u05DE\u05E0\u05D9\u05DD \u05D0\u05EA \u05D4\u05E6\u05D9\u05D5\u05D3 \u05E9\u05DC\u05D5."), color = text2); return@Column }
                     if (devs.isEmpty()) Text(T.t("\u05E2\u05D5\u05D3 \u05D0\u05D9\u05DF \u05E6\u05D9\u05D5\u05D3 \u05D1\u05E0\u05D9\u05D8\u05D5\u05E8. \uD83D\uDD0D \u05E1\u05E8\u05D9\u05E7\u05EA \u05E8\u05E9\u05EA \u05DE\u05D5\u05E1\u05D9\u05E4\u05D4 \u05E6\u05D9\u05D5\u05D3 \u05D9\u05E9\u05E8 \u05DC\u05DC\u05E7\u05D5\u05D7."), color = text2)
+                    // \u2611\uFE0F all the devices to this card (e.g. the kibbutz's), also those assigned to someone else; a second press clears them
+                    if (devs.size > 1) {
+                        val all = devs.all { picks[it.id] == true }
+                        OutlinedButton(onClick = { devs.forEach { picks[it.id] = !all } }, Modifier.fillMaxWidth().height(48.dp)) {
+                            Text(if (all) "\u2B1C " + T.t("\u05D1\u05D8\u05DC \u05D4\u05DB\u05DC") else "\u2611\uFE0F " + T.t("\u05E1\u05DE\u05DF \u05D4\u05DB\u05DC") + " (${devs.size})", color = text1, fontSize = 15.sp)
+                        }
+                    }
                     devs.forEach { d ->
                         val on = picks[d.id] == true
                         val other = d.s("client").takeIf { it.isNotBlank() && !MonLogic.ofClient(d.s("client"), d.s("clientPhone"), who.first, who.second) }
@@ -611,6 +641,31 @@ class MonitorActivity : ComponentActivity() {
         )
     }
 
+    /** \uD83D\uDCF2 Who is told for the ticked devices: me (the managers), the client (WhatsApp), or both. */
+    @Composable
+    private fun NotifyDialog() {
+        val close = { notifying = false }
+        AlertDialog(
+            onDismissRequest = close,
+            title = { Text("\uD83D\uDCF2 " + T.t("\u05D4\u05D5\u05D3\u05E2\u05D4 \u05D1\u05E0\u05D9\u05EA\u05D5\u05E7 / \u05D1\u05D7\u05D6\u05E8\u05D4") + " (${sel.size})") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(T.t("\u05DC\u05DE\u05D9 \u05DC\u05E9\u05DC\u05D5\u05D7 \u05DB\u05E9\u05DE\u05DB\u05E9\u05D9\u05E8 \u05DE\u05EA\u05E0\u05EA\u05E7 (\u05E0\u05E4\u05EA\u05D7\u05EA \u05E7\u05E8\u05D9\u05D0\u05D4) \u05D5\u05DB\u05E9\u05D4\u05D5\u05D0 \u05D7\u05D5\u05D6\u05E8 \u05DC\u05E4\u05E2\u05D5\u05DC:"), color = text2, fontSize = 13.sp)
+                    NOTIFY.forEach { (k, l) ->
+                        Button(onClick = {
+                            val ds = devs.filter { sel[it.id] == true }
+                            ds.forEach { it.reference.update(mapOf<String, Any>("notify" to k, "tellClient" to (k != "me"))) }
+                            toast("\u2705 ${ds.size} " + T.t("\u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD") + ": " + l)
+                            sel.clear(); close()
+                        }, Modifier.fillMaxWidth().height(52.dp)) { Text(l, fontSize = 16.sp) }
+                    }
+                    Text(T.t("\u05DC\u05DC\u05E7\u05D5\u05D7 \u2013 \u05D4\u05D5\u05D3\u05E2\u05EA \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DE\u05D4\u05D1\u05D5\u05D8, \u05E8\u05E7 \u05DB\u05E9\u05D9\u05E9 \u05DC\u05D5 \u05D8\u05DC\u05E4\u05D5\u05DF \u05E0\u05D9\u05D9\u05D3 \u05D1\u05DB\u05E8\u05D8\u05D9\u05E1."), color = text2, fontSize = 12.sp)
+                }
+            },
+            confirmButton = { TextButton(onClick = close) { Text(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC")) } }
+        )
+    }
+
     /** Add (d == null) or edit a device - managers only (the cloud rules check it too). */
     @Composable
     private fun EditDialog(d: DocumentSnapshot?, pr: Pre?) {
@@ -632,6 +687,7 @@ class MonitorActivity : ComponentActivity() {
         }
         var site by remember { mutableStateOf(d?.s("site")?.ifEmpty { null } ?: sites.first().first) }
         var on by remember { mutableStateOf(d == null || !d.off()) }
+        var nt by remember { mutableStateOf(d?.notify() ?: "me") }
         var bad by remember { mutableStateOf(false) }
         var askDelete by remember { mutableStateOf(false) }
         val close = { editing = null }
@@ -655,6 +711,7 @@ class MonitorActivity : ComponentActivity() {
                     OutlinedTextField(slowMs, { slowMs = it.filter(Char::isDigit).take(5) }, label = { Text(T.t("\u05D4\u05EA\u05E8\u05D0\u05EA \u05D0\u05D9\u05D8\u05D9\u05D5\u05EA \u05DE\u05E2\u05DC (ms; \u05E8\u05D9\u05E7 = \u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9)")) },
                         singleLine = true, textStyle = ltr, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
                     Picker(T.t("\u05E0\u05D1\u05D3\u05E7 \u05DE"), sites, site) { site = it }
+                    Picker("\uD83D\uDCF2 " + T.t("\u05D4\u05D5\u05D3\u05E2\u05D4 \u05D1\u05E0\u05D9\u05EA\u05D5\u05E7 / \u05D1\u05D7\u05D6\u05E8\u05D4"), NOTIFY, nt) { nt = it }
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { on = !on }) {
                         Checkbox(on, { on = it }); Text(T.t("\u05E4\u05E2\u05D9\u05DC \u05D1\u05E0\u05D9\u05D8\u05D5\u05E8"), color = text1)
                     }
@@ -667,7 +724,7 @@ class MonitorActivity : ComponentActivity() {
                     if (!MonLogic.hostOk(host)) { bad = true; return@Button }
                     val m = hashMapOf<String, Any>("name" to name.trim().ifEmpty { host }, "kind" to kind, "host" to host, "port" to (MonLogic.parsePorts(port).firstOrNull() ?: 0), "ports" to MonLogic.parsePorts(port),
                         "ping" to (ping || MonLogic.parsePorts(port).isEmpty()),
-                        "site" to site, "on" to on, "slowMs" to (slowMs.toLongOrNull() ?: 0L))
+                        "site" to site, "on" to on, "slowMs" to (slowMs.toLongOrNull() ?: 0L), "notify" to nt, "tellClient" to (nt != "me"))
                     m += clientData(client, cphone)
                     if (d == null && pr != null && pr.mac.isNotEmpty()) m["mac"] = pr.mac
                     if (d == null) {
