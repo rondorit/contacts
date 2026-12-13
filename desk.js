@@ -490,6 +490,7 @@ function monDialog(refresh) {
       it("🔔", "הודעות: רק אליי", () => upAll({ notify: "me", tellClient: false }, "מכשירים: רק אליי"), admin),
       it("📲", "הודעות: רק ללקוח", () => upAll({ notify: "client", tellClient: true }, "מכשירים: רק ללקוח"), admin),
       it("🔔📲", "הודעות: לשנינו", () => upAll({ notify: "both", tellClient: true }, "מכשירים: לשנינו"), admin),
+      it("🏷️", "שם לפי MAC (מכרטיס הלקוח)", () => upAll({ macNamed: "" }, "מכשירים – מחפש שם לפי MAC…"), admin && ds.some(d => d.mac)),
       it("🔌", "פורט 80 במקום ping", () => { const b = $("monP80"); if (b) b.click(); }, admin),
       it("⏸️", "השהה בדיקות", () => upAll({ on: false }, "מכשירים הושהו"), admin && ds.some(d => d.on !== false)),
       it("▶️", "הפעל בדיקות", () => upAll({ on: true }, "מכשירים הופעלו"), admin && ds.some(d => d.on === false)),
