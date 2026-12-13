@@ -31,6 +31,17 @@ public class TicketsActivity extends Activity {
     private TextView empty;
     private ArrayAdapter<String> adapter;
     private final List<Long> shown = new ArrayList<>();
+    /** \u2611\uFE0F selection mode: tap = tick; then delete them all at once. */
+    private boolean picking = false;
+    private final java.util.Set<Long> picked = new java.util.HashSet<>();
+    private LinearLayout pickBar;
+    private Button pickAll, pickDel, pickBtn;
+    /** Swiped away, waiting a few seconds for "undo" before they are really deleted. */
+    private final java.util.Set<Long> pending = new java.util.LinkedHashSet<>();
+    private TextView undoBar;
+    private final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable commit = this::commitPending;
+    private ListView list;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -75,7 +86,30 @@ public class TicketsActivity extends Activity {
         tpls.setText(T.t("\u05EA\u05D1\u05E0\u05D9\u05D5\u05EA"));
         tpls.setOnClickListener(v -> startActivity(new Intent(this, TemplatesActivity.class)));
         addRow.addView(tpls, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        pickBtn = new Button(this);
+        pickBtn.setAllCaps(false);
+        pickBtn.setText("\u2611\uFE0F " + T.t("\u05D1\u05D7\u05D9\u05E8\u05D4"));
+        pickBtn.setOnClickListener(v -> setPicking(!picking));
+        addRow.addView(pickBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         root.addView(addRow);
+
+        // \u2611\uFE0F the selection bar: select all shown / delete the ticked ones / cancel
+        pickBar = new LinearLayout(this);
+        pickAll = new Button(this);
+        pickAll.setAllCaps(false);
+        pickAll.setOnClickListener(v -> {
+            boolean all = !shown.isEmpty() && picked.containsAll(shown);
+            if (all) picked.removeAll(shown); else picked.addAll(shown);
+            adapter.notifyDataSetChanged(); pickLabels();
+        });
+        pickBar.addView(pickAll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        pickDel = new Button(this);
+        pickDel.setAllCaps(false);
+        pickDel.setTextColor(Theme.DANGER);
+        pickDel.setOnClickListener(v -> deletePicked());
+        pickBar.addView(pickDel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        pickBar.setVisibility(android.view.View.GONE);
+        root.addView(pickBar);
 
         search = new EditText(this);
         search.setHint(T.t("\u05D7\u05D9\u05E4\u05D5\u05E9 \u05DC\u05E7\u05D5\u05D7, \u05E0\u05D5\u05E9\u05D0, \u05E6\u05D9\u05D5\u05D3\u2026"));
@@ -92,7 +126,7 @@ public class TicketsActivity extends Activity {
         empty.setPadding(0, dp(12), 0, 0);
         root.addView(empty);
 
-        ListView list = new ListView(this);
+        list = new ListView(this);
         adapter = new ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, new ArrayList<>()) {
             @Override
             public android.view.View getView(int position, android.view.View convertView, ViewGroup parent) {
@@ -104,8 +138,16 @@ public class TicketsActivity extends Activity {
         list.setPadding(0, dp(8), 0, dp(8));
         list.setClipToPadding(false);
         list.setAdapter(adapter);
-        list.setOnItemClickListener((parent, view, pos, id) -> startActivity(
-                new Intent(this, TicketActivity.class).putExtra(TicketActivity.EXTRA_TICKET, shown.get(pos))));
+        list.setOnItemClickListener((parent, view, pos, id) -> {
+            if (picking) {   // selection mode: tap = tick / untick
+                long tid = shown.get(pos);
+                if (!picked.remove(tid)) picked.add(tid);
+                adapter.notifyDataSetChanged(); pickLabels();
+                return;
+            }
+            startActivity(new Intent(this, TicketActivity.class).putExtra(TicketActivity.EXTRA_TICKET, shown.get(pos)));
+        });
+        swipeToDelete(list);
         list.setOnItemLongClickListener((parent, view, pos, id) -> {   // long press: read it aloud
             TicketDb.Ticket tk = TicketDb.get(this).load(shown.get(pos));
             if (tk != null) Speak.say(this, Speak.ticket(tk, TicketDb.get(this).notes(tk.id), 2));
@@ -113,6 +155,16 @@ public class TicketsActivity extends Activity {
             return true;
         });
         root.addView(list, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        // \u21A9\uFE0F after a swipe: "deleted - undo" for a few seconds
+        undoBar = new TextView(this);
+        undoBar.setTextSize(16);
+        undoBar.setTextColor(Theme.TEXT_PRIMARY);
+        undoBar.setBackground(Theme.pillBg(this, Theme.SURFACE_RAISED));
+        undoBar.setPadding(dp(16), dp(14), dp(16), dp(14));
+        undoBar.setVisibility(android.view.View.GONE);
+        undoBar.setOnClickListener(v -> { h.removeCallbacks(commit); pending.clear(); undoBar.setVisibility(android.view.View.GONE); refresh(); });
+        root.addView(undoBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         setContentView(root);
         He.rtl(this);
@@ -138,6 +190,13 @@ public class TicketsActivity extends Activity {
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(dp(4), ViewGroup.LayoutParams.MATCH_PARENT);
         slp.setMargins(dp(8), dp(12), dp(8), dp(12));
         card.addView(stripe, slp);
+        if (picking && pos < shown.size()) {
+            TextView box = new TextView(this);
+            box.setText(picked.contains(shown.get(pos)) ? "\u2611\uFE0F" : "\u2B1C");
+            box.setTextSize(22);
+            box.setGravity(android.view.Gravity.CENTER);
+            card.addView(box, new LinearLayout.LayoutParams(dp(40), ViewGroup.LayoutParams.MATCH_PARENT));
+        }
         TextView tv = new TextView(this);
         android.text.SpannableString sp = new android.text.SpannableString(text);
         int nl = text.indexOf('\n');
@@ -160,6 +219,7 @@ public class TicketsActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        commitPending();   // leaving the screen: a swiped ticket is deleted now
         TicketsWidget.updateAll(this);
     }
 
@@ -182,6 +242,7 @@ public class TicketsActivity extends Activity {
         String q = search.getText().toString().trim().toLowerCase(Locale.ROOT);
         List<TicketDb.Ticket> sel = new ArrayList<>();
         for (TicketDb.Ticket t : all) {
+            if (pending.contains(t.id)) continue;   // swiped away (undo still possible)
             boolean ok = filter == ALL
                     || (filter == OPEN && t.isOpen())
                     || (filter == OVERDUE && t.isOverdue())
@@ -225,6 +286,113 @@ public class TicketsActivity extends Activity {
         adapter.clear();
         adapter.addAll(items);
         empty.setText(items.isEmpty() ? T.t("\u05D0\u05D9\u05DF \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05DB\u05D0\u05DF.") : "");
+        picked.retainAll(shown);
+        pickLabels();
+    }
+
+    private void setPicking(boolean on) {
+        picking = on;
+        picked.clear();
+        pickBar.setVisibility(on ? android.view.View.VISIBLE : android.view.View.GONE);
+        pickBtn.setText(on ? "\u2715 " + T.t("\u05E1\u05D9\u05D5\u05DD \u05D1\u05D7\u05D9\u05E8\u05D4") : "\u2611\uFE0F " + T.t("\u05D1\u05D7\u05D9\u05E8\u05D4"));
+        adapter.notifyDataSetChanged();
+        pickLabels();
+    }
+
+    private void pickLabels() {
+        if (pickAll == null) return;
+        boolean all = !shown.isEmpty() && picked.containsAll(shown);
+        pickAll.setText(all ? "\u2B1C " + T.t("\u05D1\u05D8\u05DC \u05D4\u05DB\u05DC") : "\u2611\uFE0F " + T.t("\u05D1\u05D7\u05E8 \u05D4\u05DB\u05DC") + " (" + shown.size() + ")");
+        pickDel.setText("\uD83D\uDDD1\uFE0F " + T.t("\u05DE\u05D7\u05E7") + " (" + picked.size() + ")");
+        pickDel.setEnabled(!picked.isEmpty());
+    }
+
+    /** \uD83D\uDDD1\uFE0F Delete the ticked tickets at once (asks first; and the fingerprint / screen lock, when set for deleting). */
+    private void deletePicked() {
+        if (picked.isEmpty()) return;
+        final List<Long> ids = new ArrayList<>(picked);
+        new android.app.AlertDialog.Builder(this)
+                .setMessage(T.t("\u05DC\u05DE\u05D7\u05D5\u05E7") + " " + ids.size() + " " + T.t("\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA? \u05D0\u05D9 \u05D0\u05E4\u05E9\u05E8 \u05DC\u05E9\u05D7\u05D6\u05E8."))
+                .setPositiveButton("\uD83D\uDDD1\uFE0F " + T.t("\u05DE\u05D7\u05E7"), (d, w) -> Auth.confirm(this, T.t("\u05DE\u05D7\u05D9\u05E7\u05EA") + " " + ids.size() + " " + T.t("\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA"), () -> {
+                    for (long id : ids) deleteNow(id);
+                    android.widget.Toast.makeText(this, "\uD83D\uDDD1\uFE0F " + ids.size() + " " + T.t("\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05E0\u05DE\u05D7\u05E7\u05D5"), android.widget.Toast.LENGTH_SHORT).show();
+                    setPicking(false);
+                    refresh();
+                }))
+                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null)
+                .show();
+    }
+
+    private void deleteNow(long id) {
+        TicketDb db = TicketDb.get(this);
+        TicketDb.Ticket t = db.load(id);
+        Followups.cancel(this, id);
+        if (t != null) try { Followups.removeEvent(this, t); } catch (Throwable ignored) { }
+        db.delete(id);
+    }
+
+    /** A swiped ticket goes away at once; it is really deleted after a few seconds (or on leaving the screen) unless "undo". */
+    private void swipeDelete(long id) {
+        Auth.confirm(this, T.t("\u05DE\u05D7\u05D9\u05E7\u05EA \u05E7\u05E8\u05D9\u05D0\u05D4 #") + id, () -> {
+            pending.add(id);
+            refresh();
+            undoBar.setText("\uD83D\uDDD1\uFE0F " + (pending.size() == 1 ? T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 #") + id + " " + T.t("\u05E0\u05DE\u05D7\u05E7\u05D4") : pending.size() + " " + T.t("\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05E0\u05DE\u05D7\u05E7\u05D5")) + "   \u00B7   \u21A9\uFE0F " + T.t("\u05D1\u05D8\u05DC"));
+            undoBar.setVisibility(android.view.View.VISIBLE);
+            h.removeCallbacks(commit);
+            h.postDelayed(commit, 5000);
+        });
+    }
+
+    private void commitPending() {
+        h.removeCallbacks(commit);
+        if (pending.isEmpty()) return;
+        for (long id : new ArrayList<>(pending)) deleteNow(id);
+        pending.clear();
+        if (undoBar != null) undoBar.setVisibility(android.view.View.GONE);
+        TicketsWidget.updateAll(this);
+    }
+
+    /** \uD83D\uDC49 Swipe a ticket to the right = quick delete (with undo). Up / down still scrolls, a tap still opens it. */
+    private void swipeToDelete(final ListView lv) {
+        final int slop = android.view.ViewConfiguration.get(this).getScaledTouchSlop() * 2;
+        lv.setOnTouchListener(new android.view.View.OnTouchListener() {
+            float x0, y0; boolean swiping; android.view.View row; int pos = -1;
+            @Override public boolean onTouch(android.view.View v, android.view.MotionEvent e) {
+                switch (e.getActionMasked()) {
+                    case android.view.MotionEvent.ACTION_DOWN:
+                        x0 = e.getX(); y0 = e.getY(); swiping = false;
+                        pos = picking ? -1 : lv.pointToPosition((int) x0, (int) y0);
+                        row = pos < 0 ? null : lv.getChildAt(pos - lv.getFirstVisiblePosition());
+                        return false;
+                    case android.view.MotionEvent.ACTION_MOVE: {
+                        if (row == null) return false;
+                        float dx = e.getX() - x0, dy = e.getY() - y0;
+                        if (!swiping && dx > slop && Math.abs(dx) > Math.abs(dy) * 1.5f) {
+                            swiping = true;
+                            lv.requestDisallowInterceptTouchEvent(true);
+                            android.view.MotionEvent c = android.view.MotionEvent.obtain(e);   // no click / long press / scroll for this touch
+                            c.setAction(android.view.MotionEvent.ACTION_CANCEL);
+                            lv.onTouchEvent(c); c.recycle();
+                        }
+                        if (swiping) { float t = Math.max(0, dx); row.setTranslationX(t); row.setAlpha(1f - Math.min(0.7f, t / row.getWidth())); return true; }
+                        return false;
+                    }
+                    case android.view.MotionEvent.ACTION_UP:
+                    case android.view.MotionEvent.ACTION_CANCEL: {
+                        if (!swiping) return false;
+                        swiping = false;
+                        final android.view.View r = row; final int p = pos; row = null;
+                        float dx = e.getX() - x0;
+                        if (e.getActionMasked() == android.view.MotionEvent.ACTION_UP && dx > r.getWidth() * 0.35f && p < shown.size()) {
+                            final long id = shown.get(p);
+                            r.animate().translationX(r.getWidth()).alpha(0f).setDuration(150).withEndAction(() -> { r.setTranslationX(0); r.setAlpha(1f); swipeDelete(id); }).start();
+                        } else r.animate().translationX(0).alpha(1f).setDuration(150).start();
+                        return true;
+                    }
+                }
+                return false;
+            }
+        });
     }
 
     private int dp(int v) {
