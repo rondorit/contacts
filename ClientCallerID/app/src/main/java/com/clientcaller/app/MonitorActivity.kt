@@ -594,8 +594,10 @@ class MonitorActivity : ComponentActivity() {
         val aiLabel = ai?.get("label") as? String ?: ""
         val owner = (h["owner"] as? Map<*, *>)?.get("name") as? String ?: ""
         val ownerDev = (h["owner"] as? Map<*, *>)?.get("dev") as? String ?: owner
+        // checked on port 80 by default (another open port if 80 is closed), not ping; ping only when no port is open, or ticked as an extra
+        val dp = MonLogic.defaultPort((h["ports"] as? List<*>)?.mapNotNull { (it as? Number)?.toInt() } ?: emptyList())
         return Pick((if (ownerDev.isNotEmpty()) ownerDev else (h["name"] as? String ?: "").substringBefore('.')).ifEmpty { aiLabel }, ai?.get("kind") as? String ?: h["kind"] as? String ?: "other",
-            h["ping"] != false, emptySet(), h["mac"] as? String ?: "", h["vendor"] as? String ?: "", listOfNotNull(ai?.get("brand") as? String, ai?.get("model") as? String).filter { it.isNotEmpty() }.joinToString(" "))
+            dp == null, if (dp == null) emptySet() else setOf(dp), h["mac"] as? String ?: "", h["vendor"] as? String ?: "", listOfNotNull(ai?.get("brand") as? String, ai?.get("model") as? String).filter { it.isNotEmpty() }.joinToString(" "))
     }
 
     @Composable
@@ -702,7 +704,8 @@ class MonitorActivity : ComponentActivity() {
                                         if (vendor.isNotEmpty()) Text("\uD83C\uDFF7\uFE0F " + vendor, color = text2, fontSize = 12.sp)
                                         if (owner.isNotEmpty()) Text("\uD83D\uDC64 $owner \uD83D\uDD17 " + T.t("\u05D4-MAC \u05E8\u05E9\u05D5\u05DD \u05D1\u05DB\u05E8\u05D8\u05D9\u05E1 \u05D4\u05DC\u05E7\u05D5\u05D7"), color = mint, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                         Text(kindLabel(ai?.get("kind") as? String ?: h["kind"] as? String) + (if (open.isEmpty()) "" else " \u00B7 " + open.joinToString(", ")) +
-                                            (if (known && !drop) " \u00B7 " + T.t("\u2705 \u05DB\u05D1\u05E8 \u05D1\u05E0\u05D9\u05D8\u05D5\u05E8") else ""), color = text2, fontSize = 12.sp)
+                                            (if (known && !drop) " \u00B7 " + T.t("\u2705 \u05DB\u05D1\u05E8 \u05D1\u05E0\u05D9\u05D8\u05D5\u05E8") else "") +
+                                            (if (h["ping"] == false) " \u00B7 " + T.t("\u05DC\u05D0 \u05E2\u05D5\u05E0\u05D4 \u05DC-ping") else ""), color = text2, fontSize = 12.sp)
                                         if (drop) Text("\uD83D\uDDD1\uFE0F " + T.t("\u05D9\u05D5\u05E1\u05E8 \u05DE\u05D4\u05E0\u05D9\u05D8\u05D5\u05E8"), color = danger, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }

@@ -55,6 +55,12 @@ object MonLogic {
     @JvmStatic
     fun checks(ping: Boolean, ports: List<Int>): String = (listOfNotNull(if (ping) "ping" else null) + ports.map { it.toString() }).joinToString(" \u00B7 ")
 
+    /** The port a scanned device is checked on by default: port 80 first (many devices don't answer ping but do answer on it), else another open one. */
+    val CHECK_PREF = listOf(80, 443, 8080, 8443, 8000, 554, 22, 9100, 8291, 445, 3389, 5000, 5001, 37777, 21, 23, 53)
+
+    @JvmStatic
+    fun defaultPort(open: List<Int>): Int? = CHECK_PREF.firstOrNull { it in open } ?: open.firstOrNull()
+
     /** Common ports by name (the scan shows them). */
     val PORT_NAMES = mapOf(21 to "FTP", 22 to "SSH", 23 to "Telnet", 53 to "DNS", 80 to "HTTP", 443 to "HTTPS", 445 to "SMB", 554 to "RTSP",
         3389 to "RDP", 5000 to "NAS", 5001 to "NAS", 8000 to "Hikvision", 8080 to "HTTP", 8291 to "Winbox", 8443 to "HTTPS", 9100 to "Printer", 37777 to "Dahua")
