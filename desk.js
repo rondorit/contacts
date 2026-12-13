@@ -702,6 +702,9 @@ async function scanDialog() {
 
 /** The scan result: tick devices, name them, choose ping / ports, and add them to the monitoring. */
 const ownerOf = h => h.owner || macOwner(h.mac);
+// the port a scanned device is checked on by default: 80 first (many devices don't answer ping but do on it), else another open one; ping only when none is open
+const CHECK_PREF = [80, 443, 8080, 8443, 8000, 554, 22, 9100, 8291, 445, 3389, 5000, 5001, 37777, 21, 23, 53];
+const defPort = h => { const o = h.ports || []; const p = CHECK_PREF.find(x => o.includes(x)); return p !== undefined ? p : o.length ? o[0] : null; };
 function scanPick(r, keep) {
   keep = keep || {};
   const mineOf = ip => monDevs.filter(d => d.host === ip && d.site === "pc:" + monPc);   // monitored from this PC: unticking removes it
@@ -711,8 +714,8 @@ function scanPick(r, keep) {
       ${h.switcher ? `<div style="direction:rtl;text-align:right">⚡ <b>${H.esc(h.switcher.name || "Switcher")}</b> <span class="sub">(${H.esc(h.switcher.model || "Switcher")})</span></div>` : h.vendor ? `<div class="sub">🏷️ ${H.esc(h.vendor)}</div>` : ""}${h.ai && h.ai.label ? `<div style="direction:rtl;text-align:right">🤖 <b>${H.esc(h.ai.label)}</b>${h.ai.model ? " · " + H.esc(h.ai.model) : ""}${h.ai.sure && h.ai.sure < 0.5 ? " <span class='sub'>(לא בטוח)</span>" : ""}</div>` : ""}</td>
     <td>${h.known ? `<span class="sub scSt">${keep[h.ip] && keep[h.ip].has === false ? "<b style='color:#f55'>🗑️ יוסר מהניטור</b>" : "✅ בניטור" + (mineOf(h.ip)[0] ? " · " + H.esc(mineOf(h.ip)[0].name || "") : "")}</span>` : `<input class="scName" value="${H.esc(keep[h.ip] && keep[h.ip].name ? keep[h.ip].name : ownerDev(h) || (h.switcher && h.switcher.name) || (h.name || "").split(".")[0] || (h.ai && h.ai.label) || "")}" placeholder="שם" style="width:160px">${ownerOf(h) ? `<div class="sub">👤 ${H.esc(ownerOf(h).name)} <span title="ה-MAC רשום בכרטיס הלקוח">🔗</span></div>` : ""}
       <select class="scKind">${KINDS.map(k => `<option value="${k[0]}" ${k[0] === (keep[h.ip] && keep[h.ip].on ? keep[h.ip].kind : h.ai && h.ai.kind ? h.ai.kind : h.kind) ? "selected" : ""}>${k[1]}</option>`).join("")}</select>`}</td>
-    <td>${h.known ? "" : `<label class="check" style="margin:0"><input type="checkbox" class="scPing" ${(keep[h.ip] ? keep[h.ip].ping : h.ping) ? "checked" : ""}> ping</label>` +
-      h.ports.map(p => `<label class="check" style="margin:0;display:inline-flex"><input type="checkbox" class="scPort" value="${p}" ${keep[h.ip] && keep[h.ip].ports.includes(String(p)) ? "checked" : ""}> ${p}${PORT_NAMES[p] ? " " + PORT_NAMES[p] : ""}</label>`).join(" ")}</td></tr>`).join("");
+    <td>${h.known ? "" : `<label class="check" style="margin:0"><input type="checkbox" class="scPing" ${(keep[h.ip] ? keep[h.ip].ping : defPort(h) === null) ? "checked" : ""}> ping${h.ping === false ? " <span class='sub'>(לא עונה)</span>" : ""}</label>` +
+      h.ports.map(p => `<label class="check" style="margin:0;display:inline-flex"><input type="checkbox" class="scPort" value="${p}" ${(keep[h.ip] ? keep[h.ip].ports.includes(String(p)) : p === defPort(h)) ? "checked" : ""}> ${p}${PORT_NAMES[p] ? " " + PORT_NAMES[p] : ""}</label>`).join(" ")}</td></tr>`).join("");
   const list = r.hosts.filter(h => !h.me);
   H.sheet("🔍 סריקת רשת", `
     <div class="field">נמצאו <b>${list.length}</b> מכשירים ב-${H.esc(r.nets.join(", "))} (${new Date(r.at).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" })}).
