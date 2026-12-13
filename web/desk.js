@@ -6,7 +6,7 @@ import { doc, getDoc, getDocs, collection, updateDoc, writeBatch, serverTimestam
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const D = window.onitDesktop;
-const DESK_VER = "13.12-22";   // shown in the monitoring screen: which version of the screens is loaded
+const DESK_VER = "13.12-23";   // shown in the monitoring screen: which version of the screens is loaded
 let H = null, agentState = { status: "off", text: "כבוי" }, ver = "";
 
 export function init(hooks) {
@@ -978,9 +978,10 @@ function fdbPick(pc, swHost, swComm, rows, err) {
 // (the network table, a client's card, a monitored device, the scan's own identification). Mirrors MacDelta.kt in the app.
 const isRandomMac = k => k.length === 12 && "26AE".includes(k[1]);
 const prettyMac = k => k.length === 12 ? k.match(/../g).join(":") : k;
-async function macDeltaData() {
+async function macDeltaData(pc) {   // pc: one agent PC (its scan and its switch reads) / "" = all of them
   const seen = [];
   (await getDocs(collection(H.db, "orgs", H.org(), "monScans"))).forEach(d => {
+    if (pc && d.id !== pc) return;
     const v = d.data();
     for (const h of v.hosts || []) {
       if (!h.mac) continue;
@@ -991,6 +992,7 @@ async function macDeltaData() {
   });
   try {
     (await getDocs(collection(H.db, "orgs", H.org(), "monFdb"))).forEach(d => {
+      if (pc && d.id !== pc) return;
       const v = d.data();
       for (const r of v.rows || []) seen.push({ mac: r.mac, ip: r.ip || "", where: `🔌 ${v.swHost || d.id} · פורט ${r.port}${r.vlan && r.vlan !== "0" ? " · VLAN " + r.vlan : ""}`, at: v.at || 0, port: String(r.port || "") });
     });
@@ -1062,12 +1064,17 @@ function macToAccess(list, tab) {
     }
   };
 }
-async function macDeltaDialog() {
+let macDeltaPc = null;
+async function macDeltaDialog(pcPick) {
   monOpen = false;
   netListen();
-  H.sheet("❓ MAC לא מזוהים מול הסריקה", `<div class="field">⏳ אוסף את הסריקות ואת טבלאות ה-MAC מהסוויצ'ים…</div>`);
+  // which agent: the one chosen now / last time / the monitoring's site filter ("pc:<name>"); "" = all the agents
+  if (pcPick !== undefined) macDeltaPc = pcPick;
+  if (macDeltaPc === null) macDeltaPc = monSiteF && monSiteF.startsWith("pc:") ? monSiteF.slice(3) : "";
+  const pc = macDeltaPc;
+  H.sheet("❓ MAC לא מזוהים מול הסריקה", `<div class="field">⏳ אוסף את הסריקות ואת טבלאות ה-MAC מהסוויצ'ים${pc ? " של " + H.esc(pc) : ""}…</div>`);
   let data;
-  try { data = await macDeltaData(); } catch (e) { H.sheet("❓ MAC לא מזוהים", `<div class="field">נכשל: ${H.esc(e.code || e.message)}</div>`); return; }
+  try { data = await macDeltaData(pc); } catch (e) { H.sheet("❓ MAC לא מזוהים", `<div class="field">נכשל: ${H.esc(e.code || e.message)}</div>`); return; }
   const { rows, unseen } = data, un = rows.filter(r => !r.how), idd = rows.filter(r => r.how);
   let tab = 0, sel = new Set(), last = null;
   const fmt = t => t ? new Date(t).toLocaleString("he-IL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
@@ -1075,7 +1082,9 @@ async function macDeltaDialog() {
     const q = (document.getElementById("mdQ") || {}).value || "", ql = q.trim().toLowerCase(), qk = macK(q), noRnd = (document.getElementById("mdRnd") || {}).checked;
     const list = (tab === 0 ? un : idd).filter(r => (!noRnd || !r.random) && (!ql || (qk.length >= 4 && r.k.includes(qk)) || [r.vendor, r.ai, r.who, ...r.ips, ...r.names, ...r.wheres].some(x => String(x).toLowerCase().includes(ql))));
     H.sheet("❓ MAC לא מזוהים מול הסריקה", `
-      <div class="field"><b>נראו ${rows.length} כתובות MAC</b> בסריקות ובסוויצ'ים · ✅ ${idd.length} מזוהות · <b style="color:#f80">❓ ${un.length} לא מזוהות</b>${unseen.length ? ` · 📡 ${unseen.length} בטבלת הרשת ולא נראו` : ""}
+      <div class="row"><label>🖥️ סוכן</label><select id="mdPc"><option value="">כל הסוכנים</option>${[...new Set([monPc, ...monAgents.map(a => a.id)].filter(Boolean))].map(id => `<option value="${H.esc(id)}" ${id === pc ? "selected" : ""}>${H.esc(id)}${id === monPc ? " (המחשב הזה)" : ""}</option>`).join("")}</select>
+        <span class="sub">הסריקה וטבלאות הסוויץ' של הסוכן הזה בלבד</span></div>
+      <div class="field"><b>נראו ${rows.length} כתובות MAC</b> ${pc ? "אצל " + H.esc(pc) : "בכל הסוכנים"} (סריקות וסוויצ'ים) · ✅ ${idd.length} מזוהות · <b style="color:#f80">❓ ${un.length} לא מזוהות</b>${unseen.length ? ` · 📡 ${unseen.length} בטבלת הרשת ולא נראו` : ""}
         ${!rows.length ? `<br>אין עדיין סריקה עם כתובות MAC: 🔍 סרוק את הרשת, או 🔌 MAC בסוויץ'.` : ""}</div>
       <div class="row"><button class="btn ${tab === 0 ? "" : "ghost"}" data-tab="0">❓ לא מזוהים (${un.length})</button><button class="btn ${tab === 1 ? "" : "ghost"}" data-tab="1">✅ מזוהים (${idd.length})</button><button class="btn ${tab === 2 ? "" : "ghost"}" data-tab="2">📡 בטבלה ולא נראו (${unseen.length})</button>
         <button class="btn ghost" id="mdCsv">📤 ייצוא ל-Excel (CSV)</button><button class="btn ghost" id="mdAcc">💾 לטבלה ב-Access</button><button class="btn ghost" id="mdBack">← חזרה לניטור</button></div>
@@ -1095,6 +1104,7 @@ async function macDeltaDialog() {
     const $ = id => document.getElementById(id);
     document.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { tab = +b.dataset.tab; sel.clear(); draw(); });
     $("mdBack").onclick = () => monDialog();
+    $("mdPc").onchange = () => macDeltaDialog($("mdPc").value);
     $("mdCsv").onclick = () => {
       const c = v => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
       const lines = tab === 2 ? [["MAC", "בעלים בטבלת הרשת"].map(c).join(",")].concat(unseen.map(u => [u.mac, u.who].map(c).join(",")))
@@ -1102,7 +1112,7 @@ async function macDeltaDialog() {
           .concat(list.map(r => [r.mac, r.ips.join(" "), r.names.join(" "), r.vendor, r.ai, r.wheres.join(" | "), fmt(r.at), r.random ? "✓" : "", r.who, r.how].map(c).join(",")));
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
-      a.download = `${["MAC לא מזוהים", "MAC מזוהים", "MAC בטבלה ולא נראו"][tab]} ${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+      a.download = `${["MAC לא מזוהים", "MAC מזוהים", "MAC בטבלה ולא נראו"][tab]}${pc ? " - " + pc : ""} ${new Date().toISOString().slice(0, 10)}.csv`; a.click();
     };
     $("mdAcc").onclick = () => macToAccess(tab === 2 ? [] : list, tab);
     if (tab === 2) return;
