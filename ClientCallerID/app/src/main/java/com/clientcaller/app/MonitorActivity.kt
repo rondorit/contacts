@@ -126,6 +126,26 @@ class MonitorActivity : ComponentActivity() {
             if (r < 0) "" else st.firstPhone(r) ?: ""
         } catch (e: Exception) { "" }
 
+        /**
+         * \uD83D\uDCE1 The client card of an owner's name from the network table ("\u05E9\u05D9\u05D5\u05DA"): the same name, or the name + the family-name
+         * column (any order of the words). Only one card may fit; -1 otherwise.
+         */
+        @JvmStatic
+        fun rowOfOwner(c: Context, owner: String?): Int = try {
+            val st = Data.get(c)
+            fun words(x: String) = x.trim().lowercase().split(Regex("[\\s\\-\u2013,.()\"']+")).filter { it.isNotEmpty() }.toSortedSet()
+            val want = words(owner ?: "")
+            val fam = st.headers.indexOfFirst { Regex("\u05DE\u05E9\u05E4\u05D7\u05D4|family|surname|last ?name", RegexOption.IGNORE_CASE).containsMatchIn(it ?: "") }
+            if (want.isEmpty()) -1 else {
+                val hits = (0 until st.rows.size).filter { r ->
+                    val n = st.name(r) ?: ""
+                    val f = if (fam >= 0 && fam < st.rows[r].size) st.rows[r][fam] ?: "" else ""
+                    words(n) == want || (f.isNotBlank() && !n.contains(f) && words("$n $f") == want)
+                }
+                if (hits.size == 1) hits[0] else -1
+            }
+        } catch (e: Exception) { -1 }
+
         private const val FRESH = 15 * 60000L   // a PC that reported within 15 minutes is checking
     }
 
@@ -144,6 +164,7 @@ class MonitorActivity : ComponentActivity() {
     private fun DocumentSnapshot.notify(): String = getString("notify")?.ifEmpty { null } ?: if (getBoolean("tellClient") == true) "both" else "me"
     private var notifying by mutableStateOf(false)
     private var restoring by mutableStateOf(false)
+    private var byNet by mutableStateOf(false)
 
     private val devs = mutableStateListOf<DocumentSnapshot>()
     private val agents = mutableStateListOf<DocumentSnapshot>()
@@ -168,6 +189,12 @@ class MonitorActivity : ComponentActivity() {
     private var siteF by mutableStateOf("")
     private var siteOpen by mutableStateOf(false)
     private var find by mutableStateOf("")
+    private var picked by mutableStateOf(false)
+    /** What the list's search looks in: name, client, MAC, IP, model, and the network table's owner / house. */
+    private fun searchTexts(d: DocumentSnapshot): List<String> {
+        val nr = netRecs[macK(d.s("mac"))]
+        return listOf(d.s("name"), d.s("client"), d.s("mac"), d.s("host"), d.s("model"), nr?.s("owner") ?: "", nr?.s("house") ?: "")
+    }
     /** Opened from an equipment item: its MAC, looked up when the devices first arrive. */
     private var pendingMac: String? = null
     private var pre: Pre? = null
@@ -271,7 +298,7 @@ class MonitorActivity : ComponentActivity() {
                 item { Text(T.t("\u05D4\u05E0\u05D9\u05D8\u05D5\u05E8 \u05E2\u05D5\u05D1\u05D3 \u05D3\u05E8\u05DA \u05D4\u05E2\u05E0\u05DF \u05E9\u05DC \u05D4\u05E6\u05D5\u05D5\u05EA. \u05DE\u05EA\u05D7\u05D1\u05E8\u05D9\u05DD \u05D1: \u05E0\u05D9\u05D4\u05D5\u05DC \u2190 \u2601\uFE0F \u05E2\u05E0\u05DF."), color = text2, fontSize = 15.sp) }
                 return@LazyColumn
             }
-            val shown = devs.filter { it.of(filter) && (siteF.isEmpty() || it.s("site") == siteF) && MonLogic.find(listOf(it.s("name"), it.s("client"), it.s("mac"), it.s("host"), it.s("model")), it.s("host"), find) }
+            val shown = devs.filter { it.of(filter) && (siteF.isEmpty() || it.s("site") == siteF) && MonLogic.find(searchTexts(it), it.s("host"), find) }
             item {
                 val live = shown.filter { !it.off() }
                 val down = live.count { it.s("st") == "down" }
@@ -376,6 +403,7 @@ class MonitorActivity : ComponentActivity() {
         reporting?.let { ReportDialog(it) }
         if (notifying) NotifyDialog()
         if (restoring) RestoreDialog()
+        if (byNet) NetAssignDialog()
         netOpen?.let { NetDialog(it) }
     }
 
@@ -396,9 +424,20 @@ class MonitorActivity : ComponentActivity() {
                     sites.forEach { (x, n) -> DropdownMenuItem(text = { Text(lbl(x) + " ($n)") }, onClick = { set(x) }) }
                 }
             }
-            OutlinedTextField(find, { find = it }, Modifier.fillMaxWidth(), singleLine = true,
+            OutlinedTextField(find, { find = it; picked = false }, Modifier.fillMaxWidth(), singleLine = true,
                 placeholder = { Text("\uD83D\uDD0E " + T.t("\u05D7\u05D9\u05E4\u05D5\u05E9: MAC / IP / \u05E9\u05DD / \u05DC\u05E7\u05D5\u05D7"), color = text2) },
-                trailingIcon = { if (find.isNotEmpty()) TextButton(onClick = { find = "" }) { Text("\u2715", color = text1) } })
+                trailingIcon = { if (find.isNotEmpty()) TextButton(onClick = { find = ""; picked = false }) { Text("\u2715", color = text1) } })
+            // as in the app's other searches: while typing, the matching names of this agent's devices (device / owner / client) - a tap picks one
+            val q = find.trim()
+            if (q.isNotEmpty() && !picked) {
+                val pool = devs.filter { siteF.isEmpty() || it.s("site") == siteF }
+                val names = pool.flatMap { d -> listOf(d.title(), d.s("client"), netRecs[macK(d.s("mac"))]?.s("owner") ?: "") }
+                    .map { it.trim() }.filter { it.isNotEmpty() && MonLogic.find(listOf(it), "", q) }.distinct().sortedBy { !it.startsWith(q, true) }.take(8)
+                names.forEach { n ->
+                    Text("\u25B8 " + n + " (" + pool.count { d -> MonLogic.find(searchTexts(d), d.s("host"), n) } + ")", color = mint, fontSize = 16.sp,
+                        modifier = Modifier.fillMaxWidth().clickable { find = n; picked = true }.padding(vertical = 8.dp, horizontal = 4.dp))
+                }
+            }
         }
     }
 
@@ -495,6 +534,9 @@ class MonitorActivity : ComponentActivity() {
                     if (who.first.isNotEmpty() && who.second.isEmpty()) Text(T.t("\u26A0\uFE0F \u05DC\u05DC\u05E7\u05D5\u05D7 \u05D4\u05D6\u05D4 \u05D0\u05D9\u05DF \u05D8\u05DC\u05E4\u05D5\u05DF \u05D1\u05DB\u05E8\u05D8\u05D9\u05E1 \u2013 \u05D4\u05E9\u05D9\u05D5\u05DA \u05DC\u05E4\u05D9 \u05D4\u05E9\u05DD \u05D1\u05DC\u05D1\u05D3."), color = warning, fontSize = 12.sp)
                     OutlinedButton(onClick = { close(); restoring = true }, Modifier.fillMaxWidth().height(48.dp)) {
                         Text("\u21A9\uFE0F " + T.t("\u05E9\u05D7\u05D6\u05D5\u05E8 \u05E9\u05D9\u05D5\u05DA \u05E7\u05D5\u05D3\u05DD"), color = text1, fontSize = 15.sp)
+                    }
+                    if (netRecs.isNotEmpty()) OutlinedButton(onClick = { close(); byNet = true }, Modifier.fillMaxWidth().height(48.dp)) {
+                        Text("\uD83D\uDCE1 " + T.t("\u05E9\u05D9\u05D5\u05DA \u05DC\u05E4\u05D9 \u05D8\u05D1\u05DC\u05EA \u05D4\u05E8\u05E9\u05EA (\u05E9\u05D9\u05D5\u05DA)"), color = text1, fontSize = 15.sp)
                     }
                     if (who.first.isEmpty()) { Text(T.t("\u05D1\u05D5\u05D7\u05E8\u05D9\u05DD \u05DC\u05E7\u05D5\u05D7, \u05D5\u05D0\u05D6 \u05DE\u05E1\u05DE\u05E0\u05D9\u05DD \u05D0\u05EA \u05D4\u05E6\u05D9\u05D5\u05D3 \u05E9\u05DC\u05D5."), color = text2); return@Column }
                     if (devs.isEmpty()) Text(T.t("\u05E2\u05D5\u05D3 \u05D0\u05D9\u05DF \u05E6\u05D9\u05D5\u05D3 \u05D1\u05E0\u05D9\u05D8\u05D5\u05E8. \uD83D\uDD0D \u05E1\u05E8\u05D9\u05E7\u05EA \u05E8\u05E9\u05EA \u05DE\u05D5\u05E1\u05D9\u05E4\u05D4 \u05E6\u05D9\u05D5\u05D3 \u05D9\u05E9\u05E8 \u05DC\u05DC\u05E7\u05D5\u05D7."), color = text2)
@@ -637,6 +679,65 @@ class MonitorActivity : ComponentActivity() {
                 }
             },
             confirmButton = { TextButton(onClick = close) { Text(T.t("\u05E1\u05D2\u05D5\u05E8")) } }
+        )
+    }
+
+    /**
+     * \uD83D\uDCE1 Each device to its owner's client card by the network table: the MAC's "\u05E9\u05D9\u05D5\u05DA" -> the card with that name. Shown as a list
+     * (ticked; the device's client now beside it); owners with no card (or more than one) are listed apart. Only the agent chosen in \uD83D\uDDA5\uFE0F.
+     */
+    @Composable
+    private fun NetAssignDialog() {
+        val close = { byNet = false }
+        class Go(val d: DocumentSnapshot, val owner: String, val client: String, val phone: String)
+        val pool = devs.filter { siteF.isEmpty() || it.s("site") == siteF }
+        val plan = remember {
+            val ok = mutableListOf<Go>(); val miss = sortedSetOf<String>()
+            val st = try { Data.get(this@MonitorActivity) } catch (e: Exception) { null }
+            pool.forEach { d ->
+                val owner = netRecs[macK(d.s("mac"))]?.s("owner")?.trim() ?: return@forEach
+                if (owner.isEmpty()) return@forEach
+                val r = rowOfOwner(this@MonitorActivity, owner)
+                if (r < 0 || st == null) { miss += owner; return@forEach }
+                val name = (st.name(r) ?: owner).trim(); val ph = st.firstPhone(r) ?: ""
+                if (!MonLogic.ofClient(d.s("client"), d.s("clientPhone"), name, ph)) ok += Go(d, owner, name, ph)
+            }
+            ok to miss
+        }
+        val on = remember { mutableStateMapOf<String, Boolean>().apply { plan.first.forEach { put(it.d.id, true) } } }
+        AlertDialog(
+            onDismissRequest = close,
+            title = { Text("\uD83D\uDCE1 " + T.t("\u05E9\u05D9\u05D5\u05DA \u05DC\u05E4\u05D9 \u05D8\u05D1\u05DC\u05EA \u05D4\u05E8\u05E9\u05EA")) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (plan.first.isEmpty()) Text(T.t("\u05D0\u05D9\u05DF \u05DE\u05D4 \u05DC\u05E9\u05D9\u05D9\u05DA: \u05DB\u05DC \u05D4\u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD \u05E9\u05D9\u05E9 \u05DC\u05D4\u05DD \u05D1\u05E2\u05DC\u05D9\u05DD \u05D1\u05D8\u05D1\u05DC\u05D4 \u05DB\u05D1\u05E8 \u05DE\u05E9\u05D5\u05D9\u05DB\u05D9\u05DD \u05DC\u05DB\u05E8\u05D8\u05D9\u05E1 \u05E9\u05DC\u05D5, \u05D0\u05D5 \u05E9\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0 \u05DB\u05E8\u05D8\u05D9\u05E1 \u05D1\u05E9\u05DD \u05D4\u05D1\u05E2\u05DC\u05D9\u05DD."), color = text2)
+                    else Text(T.t("\u05DB\u05DC \u05DE\u05DB\u05E9\u05D9\u05E8 \u05D9\u05E2\u05D1\u05D5\u05E8 \u05DC\u05DB\u05E8\u05D8\u05D9\u05E1 \u05D4\u05DC\u05E7\u05D5\u05D7 \u05E9\u05DC \u05D4\u05D1\u05E2\u05DC\u05D9\u05DD \u05E9\u05DC\u05D5 (\u05DC\u05E4\u05D9 \u05E2\u05DE\u05D5\u05D3\u05EA \u05E9\u05D9\u05D5\u05DA \u05D1\u05D8\u05D1\u05DC\u05EA \u05D4\u05E8\u05E9\u05EA):"), color = text2, fontSize = 13.sp)
+                    plan.first.forEach { g ->
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { on[g.d.id] = on[g.d.id] != true }) {
+                            Checkbox(on[g.d.id] == true, null)
+                            Column {
+                                Text("\uD83D\uDC64 " + g.client + if (g.phone.isNotEmpty()) "  \uD83D\uDD17" else "", color = mint, fontWeight = FontWeight.Bold)
+                                Text(g.d.title() + " \u00B7 \u200E" + g.d.s("host") + "\u200F \u00B7 " + T.t("\u05E2\u05DB\u05E9\u05D9\u05D5") + ": " + g.d.s("client").ifEmpty { "\u2014" }, color = text2, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                    if (plan.second.isNotEmpty()) {
+                        Text("\u26A0\uFE0F " + T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0 \u05DB\u05E8\u05D8\u05D9\u05E1 \u05DC\u05E7\u05D5\u05D7 (\u05D0\u05D5 \u05E0\u05DE\u05E6\u05D0 \u05D9\u05D5\u05EA\u05E8 \u05DE\u05D0\u05D7\u05D3) \u05D1\u05E9\u05DD:"), color = warning, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text(plan.second.joinToString(" \u00B7 "), color = text2, fontSize = 12.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    var n = 0
+                    plan.first.filter { on[it.d.id] == true }.forEach { g ->
+                        g.d.reference.update(mapOf<String, Any>("client" to g.client, "clientPhone" to g.phone, "prevClient" to g.d.s("client"), "prevClientPhone" to g.d.s("clientPhone"))); n++
+                    }
+                    if (n > 0) toast("\uD83D\uDCE1 " + n + " " + T.t("\u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD \u05E9\u05D5\u05D9\u05DB\u05D5 \u05DC\u05D1\u05E2\u05DC\u05D9\u05DD \u05E9\u05DC\u05D4\u05DD"))
+                    close()
+                }, enabled = plan.first.any { on[it.d.id] == true }) { Text("\uD83D\uDCBE " + T.t("\u05E9\u05D9\u05D9\u05DA")) }
+            },
+            dismissButton = { TextButton(onClick = close) { Text(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC")) } }
         )
     }
 
