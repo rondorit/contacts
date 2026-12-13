@@ -2766,7 +2766,9 @@ Do not invent models: only when the data shows them. Return only JSON in <json><
           const v = d.data(), h = sw.find((x) => x.ip === v.host);
           if (!h) continue;
           const swName = c(h.switcher.name, 60), model = c(h.switcher.model || "Switcher", 60), cur = String(v.name || "").trim();
-          const auto = !h.owner && (!cur || cur === v.host || /^ESP[_-]?[0-9A-F]{4,}$/i.test(cur) || (v.swName && cur === v.swName));
+          // automatic name = empty / the IP / ESP_xxxx / the old Switcher name / the AI's suggestion (e.g. "IoT device based on ESP") / the DNS name
+          const ai = h.ai && h.ai.label ? String(h.ai.label).trim() : "", dns = String(h.name || "").split(".")[0].trim();
+          const auto = !h.owner && (!cur || cur === v.host || /^ESP[_-]?[0-9A-F]{4,}$/i.test(cur) || (v.swName && cur === v.swName) || (ai && cur === ai) || (dns && cur === dns) || (v.autoName && cur === v.autoName));
           const up = {};
           if (swName && auto && cur !== swName) up.name = swName;
           if (swName && v.swName !== swName) up.swName = swName;

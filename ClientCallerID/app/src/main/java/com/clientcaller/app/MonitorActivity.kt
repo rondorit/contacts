@@ -889,7 +889,8 @@ class MonitorActivity : ComponentActivity() {
         val ownerDev = (h["owner"] as? Map<*, *>)?.get("dev") as? String ?: owner
         // checked on port 80 by default (another open port if 80 is closed), not ping; ping only when no port is open, or ticked as an extra
         val dp = MonLogic.defaultPort((h["ports"] as? List<*>)?.mapNotNull { (it as? Number)?.toInt() } ?: emptyList())
-        return Pick((if (ownerDev.isNotEmpty()) ownerDev else (h["name"] as? String ?: "").substringBefore('.')).ifEmpty { aiLabel }, ai?.get("kind") as? String ?: h["kind"] as? String ?: "other",
+        val sw = (h["switcher"] as? Map<*, *>)?.get("name") as? String ?: ""   // \u26A1 a Switcher: its name in the Switcher app
+        return Pick((if (ownerDev.isNotEmpty()) ownerDev else sw.trim().ifEmpty { (h["name"] as? String ?: "").substringBefore('.') }).ifEmpty { aiLabel }, ai?.get("kind") as? String ?: h["kind"] as? String ?: "other",
             dp == null, if (dp == null) emptySet() else setOf(dp), h["mac"] as? String ?: "", h["vendor"] as? String ?: "", listOfNotNull(ai?.get("brand") as? String, ai?.get("model") as? String).filter { it.isNotEmpty() }.joinToString(" "))
     }
 
