@@ -23,7 +23,9 @@ contextBridge.exposeInMainWorld("onitDesktop", {
   // 💾 write a table into an Access file (built when missing)
   access: {
     choose: () => ipcRenderer.invoke("access-choose"),
-    write: spec => ipcRenderer.invoke("access-write", spec)
+    write: spec => ipcRenderer.invoke("access-write", spec),
+    open: file => ipcRenderer.invoke("access-open", String(file || "")),
+    agentFile: () => ipcRenderer.invoke("access-agent-file")
   },
   // 🛰️ the monitoring agent on this PC
   mon: {

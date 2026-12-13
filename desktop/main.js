@@ -201,13 +201,22 @@ ipcMain.handle("access-choose", async () => {
   const r = await dialog.showOpenDialog(win, { title: "בחירת קובץ Access", properties: ["openFile"], filters: [{ name: "Access", extensions: ["accdb", "mdb"] }] });
   return r.canceled || !r.filePaths[0] ? null : r.filePaths[0];
 });
+ipcMain.handle("access-open", async (e, file) => {
+  const f = file === "agent" ? agent.file : String(file || "");
+  if (!/\.(accdb|mdb)$/i.test(f) || !fs.existsSync(f)) return "nofile";
+  return shell.openPath(f);   // "" = opened
+});
+ipcMain.handle("access-agent-file", () => agent.file || "");
 ipcMain.handle("access-write", async (e, spec) => {
   try {
     const s = spec || {};
     const file = s.file === "agent" ? agent.file : String(s.file || "");
     if (!/\.(accdb|mdb)$/i.test(file) || !fs.existsSync(file)) return { error: "nofile" };
     const r = await require("./access-write").writeAccessTable({ ...s, file });
-    return { ...r, file };
+    // read the file again (as it is on the disk): is the table really there, and which tables it has
+    let tables = [];
+    try { tables = await accessTables(file); } catch (err) { }
+    return { ...r, file, tables, verified: tables.includes(String(s.table || "")) };
   } catch (err) { return { error: String(err.message || err) }; }
 });
 ipcMain.on("agent-state", (e, s) => setAgentState(s));

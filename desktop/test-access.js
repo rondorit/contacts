@@ -22,6 +22,11 @@ const fail = m => { console.error("::error::access-write: " + m); process.exit(1
     ["AA:BB:CC:00:00:02", "", "", "", "", true, true]]));
   console.log("first:", JSON.stringify(r));
   if (!r.ok || !r.created || r.inserted !== 2) fail("first write " + JSON.stringify(r));
+  // the same check the app makes after writing: the table is seen when the file is read again (mdb-reader)
+  const { default: MDBReader } = await import("mdb-reader");
+  const names = new MDBReader(fs.readFileSync(file)).getTableNames();
+  console.log("tables:", names.join(", "));
+  if (!names.includes("MAC_לא_מזוהים")) fail("table not seen by mdb-reader: " + names.join(", "));
   r = await writeAccessTable(spec([["AA:BB:CC:00:00:02", "10.0.0.9", "pc", "", "", true, true], ["AA:BB:CC:00:00:03", "", "", "", "", false, true]]));
   console.log("second:", JSON.stringify(r));
   if (!r.ok || r.created || r.inserted !== 1 || r.updated !== 1) fail("second write " + JSON.stringify(r));
