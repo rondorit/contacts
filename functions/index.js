@@ -2476,6 +2476,12 @@ exports.monWatch = onDocumentWritten("orgs/{org}/monDevices/{id}", async (ev) =>
   const after = ev.data.after.exists ? ev.data.after.data() : null;
   if (!after || !before || before.st === after.st) return;
   const org = ev.params.org, now = Date.now(), name = monName(after);
+  // 📊 the device's history (the disconnections report): every change of state, with what it was before and since when
+  await db.collection(`orgs/${org}/monEvents`).add({
+    dev: ev.params.id, name: after.name || after.host || "", kind: after.kind || "", host: after.host || "", mac: String(after.mac || "").toUpperCase(),
+    client: after.client || "", clientPhone: after.clientPhone || "", site: after.site || "", check: after.check || "",
+    from: before.st || "", to: after.st || "", at: after.since || now, prevSince: before.since || 0, err: after.err || "", ms: after.ms || 0, base: after.base || 0,
+  }).catch((e) => console.error("monEvents", e.message));
   if (after.st === "down") {
     if (after.ticket) {
       const t = await db.doc(`orgs/${org}/tickets/${after.ticket}`).get();

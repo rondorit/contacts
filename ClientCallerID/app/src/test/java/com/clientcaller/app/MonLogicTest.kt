@@ -61,4 +61,25 @@ class MonLogicTest {
         assertTrue(MonLogic.slow(120, 2, 100))     // own limit
         assertFalse(MonLogic.slow(90, 2, 100))
     }
+
+    @Test fun defaultPortPrefers80() {
+        assertEquals(80, MonLogic.defaultPort(listOf(22, 443, 80)))
+        assertEquals(443, MonLogic.defaultPort(listOf(22, 443)))
+        assertEquals(1234, MonLogic.defaultPort(listOf(1234)))
+        assertEquals(null, MonLogic.defaultPort(emptyList()))
+    }
+
+    @Test fun disconnectionsReport() {
+        val h = 3600000L; val d = 24 * h; val f = 100 * d; val to = f + 10 * d
+        fun e(dev: String, from: String, st: String, at: Long, prev: Long) = MonLogic.Ev(dev, if (dev == "a") "router" else "cam", if (dev == "a") "Einat" else "Dani", if (dev == "a") "00:1A:2B:00:00:01" else "AA", "10.0.0.1", from, st, at, prev)
+        val evs = listOf(e("a", "up", "down", f - 2 * h, 0), e("a", "down", "up", f + h, f - 2 * h), e("a", "up", "down", f + 5 * d, f + h),
+            e("a", "down", "up", f + 5 * d + 600000, f + 5 * d), e("b", "up", "down", f + 9 * d, 0))
+        val r = MonLogic.report(evs, setOf("b"), f, to, "", null, f + 9 * d + 2 * h)
+        assertEquals(listOf("b", "a"), r.map { it.dev })
+        assertEquals(1, r[1].downs); assertEquals(70 * 60000L, r[1].downMs); assertEquals(180 * 60000L, r[1].longest)
+        assertTrue(r[0].open); assertEquals(120 * 60000L, r[0].downMs)
+        assertEquals(listOf("a"), MonLogic.report(evs, emptySet(), f, to, "001a2b", null, to).map { it.dev })
+        assertEquals(listOf("b"), MonLogic.report(evs, emptySet(), f, to, "dani", null, to).map { it.dev })
+        assertEquals(listOf("a"), MonLogic.report(evs, emptySet(), f, to, "zzz", "a", to).map { it.dev })
+    }
 }

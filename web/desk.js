@@ -2,7 +2,7 @@
 // a toolbar and a status bar, menu / shortcut commands, desktop notifications on new tickets,
 // and the client agent: the Excel / Access file on this PC uploaded to the team cloud (orgs/{org}/clients),
 // in the same format and with the same ids as the Android app.
-import { doc, getDoc, getDocs, collection, updateDoc, writeBatch, serverTimestamp, onSnapshot, query, where, setDoc, addDoc, deleteDoc }
+import { doc, getDoc, getDocs, collection, updateDoc, writeBatch, serverTimestamp, onSnapshot, query, where, setDoc, addDoc, deleteDoc, orderBy, limit }
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const D = window.onitDesktop;
@@ -424,13 +424,13 @@ function monDialog(refresh) {
       <td style="direction:ltr;text-align:right">${d.check === "fdb" ? `${H.esc(d.mac || "")}<div class="sub">🔌 ${H.esc(d.host)}${d.swPort ? " · " + H.esc(d.swPort) : ""}</div>` : `${H.esc(d.host)}<div class="sub">${H.esc(checksOf(d))}</div><div class="sub" title="כתובת MAC (מטבלת ה-ARP של מחשב הסוכן)">${d.mac ? "🏷️ " + H.esc(d.mac) : "🏷️ MAC: עוד לא ידוע"}${d.macPrev && d.macAt && Date.now() - d.macAt < 7 * 864e5 ? `<br><b style="color:#fb3">⚠️ MAC התחלף ${ago(d.macAt)} (היה ${H.esc(d.macPrev)})</b>` : ""}</div>`}</td>
       <td class="sub">${d.st === "down" ? "<b style='color:#f55'>לא מגיב " + ago(d.since).replace("לפני ", "") + (d.err ? " (" + H.esc(d.err) + ")" : "") + "</b>" : d.st === "slow" ? "<b style='color:#fb3'>איטי · " + d.ms + "ms" + (d.base ? " (רגיל " + d.base + "ms)" : "") + "</b>" : d.st === "up" ? (d.ms ? d.ms + "ms · " : "") + "נבדק " + ago(d.at) : "עוד לא נבדק"}</td>
       <td class="sub">${where}</td>
-      <td style="white-space:nowrap"><button class="btn small ghost" data-now="${H.esc(d.id)}">🔄</button>${d.ticket ? `<button class="btn small ghost" data-tk="${H.esc(d.ticket)}">🎫</button>` : ""}${admin ? `<button class="btn small ghost" data-ed="${H.esc(d.id)}">✏️</button>` : ""}</td></tr>`;
+      <td style="white-space:nowrap"><button class="btn small ghost" data-now="${H.esc(d.id)}">🔄</button><button class="btn small ghost" data-rep="${H.esc(d.id)}" title="דוח ניתוקים">📊</button>${d.ticket ? `<button class="btn small ghost" data-tk="${H.esc(d.ticket)}">🎫</button>` : ""}${admin ? `<button class="btn small ghost" data-ed="${H.esc(d.id)}">✏️</button>` : ""}</td></tr>`;
   };
   const html = `
     <div class="field"><b>מה זה</b>המחשב הזה בודק כל דקה את הציוד ברשת (ping, או פורט מסוים) ומעדכן את הצוות. ציוד שלא מגיב 3 בדיקות ברצף ⇠ נפתחת קריאה דחופה אוטומטית
       והמנהלים מקבלים התראה; כשהוא חוזר ⇠ הערה בקריאה והתראה "חזר לפעול". כתובות ציבוריות אפשר לבדוק גם מהענן.
       <div class="sub" style="margin-top:6px">המחשב: <b>${H.esc(monPc)}</b> · בודק ${monDevs.filter(mineDev).length} מכשירים · מסכים ${DESK_VER} · On IT צריך לרוץ (גם ברקע, ליד השעון).</div></div>
-    <div class="row"><button class="btn" id="monAll">🔄 בדוק הכול עכשיו</button>${admin ? `<button class="btn ghost" id="monScan">🔍 סרוק את הרשת</button><button class="btn ghost" id="monFdb">🔌 MAC בסוויץ'</button><button class="btn ghost" id="monAdd">➕ הוסף ציוד</button><button class="btn" id="monRm" style="background:#c33;display:none"></button><button class="btn ghost" id="monRmX" style="display:none">בטל סימון</button>` : ""}</div>
+    <div class="row"><button class="btn" id="monAll">🔄 בדוק הכול עכשיו</button><button class="btn ghost" id="monRep">📊 דוח ניתוקים</button>${admin ? `<button class="btn ghost" id="monScan">🔍 סרוק את הרשת</button><button class="btn ghost" id="monFdb">🔌 MAC בסוויץ'</button><button class="btn ghost" id="monAdd">➕ הוסף ציוד</button><button class="btn" id="monRm" style="background:#c33;display:none"></button><button class="btn ghost" id="monRmX" style="display:none">בטל סימון</button>` : ""}</div>
     <div id="monForm"></div>
     <div class="row"><label>👤 לקוח</label><select id="monFil"><option value="">כל הלקוחות (${monDevs.length})</option>${[...new Set(monDevs.map(d => String(d.client || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "he"))
       .map(n => `<option value="${H.esc(n)}" ${n === monFilter ? "selected" : ""}>${H.esc(n)} (${monDevs.filter(d => String(d.client || "").trim() === n).length})</option>`).join("")}<option value="-" ${monFilter === "-" ? "selected" : ""}>ציוד בלי לקוח</option></select>${admin ? `<button class="btn ghost" id="monAssign">👤 שיוך ללקוח</button>` : ""}</div>
@@ -440,6 +440,8 @@ function monDialog(refresh) {
   const $ = id => document.getElementById(id);
   const ask = dev => addDoc(monCol("monReq"), { by: H.me().uid, at: Date.now(), dev: dev || "all" }).then(() => H.toast("🔄 בודק…")).catch(e => H.toast("נכשל: " + e.code));
   $("monAll").onclick = () => ask("all");
+  $("monRep").onclick = () => repDialog();
+  document.querySelectorAll("[data-rep]").forEach(b => b.onclick = () => { const d = monDevs.find(x => x.id === b.dataset.rep); repDialog(d ? { dev: d.id, q: d.mac || d.name || d.host } : null); });
   document.querySelectorAll("[data-now]").forEach(b => b.onclick = () => ask(b.dataset.now));
   document.querySelectorAll("[data-tk]").forEach(b => b.onclick = () => { H.goTab("tickets"); H.openTicket(b.dataset.tk); });
   document.querySelectorAll("[data-ed]").forEach(b => b.onclick = () => form(monDevs.find(d => d.id === b.dataset.ed)));
@@ -698,6 +700,109 @@ async function scanDialog() {
     H.toast(v.identAi ? "🤖 המכשירים זוהו" : "🏷️ היצרנים זוהו (בלי AI – נגמרה המכסה היומית)");
   }, () => { });
   setTimeout(un, 120000);
+}
+
+// ---- 📊 disconnections report: how many times a device (found by client name / MAC / name / IP) went down between two dates,
+// for how long, and when. The history is orgs/{org}/monEvents (written by the server on every change of state).
+const dur = ms => { const m = Math.round(ms / 60000); if (m < 60) return m + " דק'"; const h = Math.floor(m / 60); return h < 24 ? h + " ש' " + (m % 60) + " דק'" : Math.floor(h / 24) + " ימים " + (h % 24) + " ש'"; };
+const dayStr = t => { const d = new Date(t); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+const ST_HE = { up: "🟢 תקין", down: "🔴 לא מגיב", slow: "🟠 איטי", unknown: "⚪ לא ידוע", "": "⚪" };
+/** Pure: the report rows from the events (sorted by time) between [from, to), the devices now (for one that is still down) and a search text. */
+export function monReport(evs, devsNow, from, to, q, dev, now) {
+  now = now || Date.now();
+  const key = s => String(s || "").toLowerCase().replace(/[^0-9a-z֐-׿]/g, "");
+  const qk = key(q);
+  const hit = e => dev ? e.dev === dev : !qk || [e.name, e.client, e.mac, e.host].some(x => key(x).includes(qk));
+  const by = {};
+  for (const e of evs) {
+    if (!hit(e)) continue;
+    const r = by[e.dev] || (by[e.dev] = { dev: e.dev, name: e.name, client: e.client, mac: e.mac, host: e.host, downs: 0, slows: 0, downMs: 0, longest: 0, last: 0, evs: [] });
+    Object.assign(r, { name: e.name || r.name, client: e.client || r.client, mac: e.mac || r.mac, host: e.host || r.host });
+    r.evs.push(e);
+    if (e.at >= from && e.at < to) {
+      if (e.to === "down") { r.downs++; r.last = Math.max(r.last, e.at); }
+      if (e.to === "slow") r.slows++;
+    }
+    if (e.from === "down" && e.prevSince && e.at >= from) {   // back up: the time it was down, inside the range
+      const ms = Math.max(0, Math.min(e.at, to) - Math.max(e.prevSince, from));
+      r.downMs += ms; r.longest = Math.max(r.longest, e.at - e.prevSince);
+    }
+  }
+  for (const r of Object.values(by)) {   // went down and not back (yet, or not before the end of the range)
+    const lastE = r.evs[r.evs.length - 1];
+    if (lastE && lastE.to === "down" && lastE.at < to) {
+      const d = devsNow.find(x => x.id === r.dev);
+      const end = Math.min(to, d && d.st === "down" ? now : to, now);
+      const ms = Math.max(0, end - Math.max(lastE.at, from));
+      r.downMs += ms; r.longest = Math.max(r.longest, ms); r.open = !!(d && d.st === "down");
+    }
+  }
+  return Object.values(by).filter(r => r.downs || r.slows || r.downMs).sort((a, b) => b.downs - a.downs || b.downMs - a.downMs);
+}
+
+async function repDialog(pre) {
+  pre = pre || {};
+  const t0 = new Date(); t0.setHours(0, 0, 0, 0);
+  const st = { q: pre.q || "", dev: pre.dev || "", from: pre.from || dayStr(t0.getTime() - 29 * 864e5), to: pre.to || dayStr(t0.getTime()) };
+  const opts = monDevs.map(d => `<option value="${H.esc(d.mac || d.host || d.name)}">${H.esc([d.name || d.host, d.client, d.mac].filter(Boolean).join(" · "))}</option>`).join("");
+  const cl = [...new Set(monDevs.map(d => String(d.client || "").trim()).filter(Boolean))].map(n => `<option value="${H.esc(n)}">👤 לקוח</option>`).join("");
+  H.sheet("📊 דוח ניתוקים", `
+    <div class="field">מחפשים לפי <b>שם לקוח, כתובת MAC, שם מכשיר או IP</b>, בוחרים תאריכים, ומקבלים לכל מכשיר: כמה פעמים התנתק, כמה זמן בסך הכול היה מנותק, הניתוק הארוך ביותר ומתי היה האחרון. לחיצה על מכשיר – כל הניתוקים שלו לפי סדר.
+      <div class="sub">ההיסטוריה נשמרת מגרסה 10.354 (13/12/2026) – ניתוקים מלפני כן לא מופיעים כאן (הם בקריאות השירות של הניטור).</div></div>
+    <div class="row"><label>🔎 לקוח / MAC / מכשיר</label><input id="rpQ" list="rpL" autocomplete="off" value="${H.esc(st.q)}" placeholder="למשל: עינת כהן או 00:1A:2B" style="min-width:240px"><datalist id="rpL">${cl}${opts}</datalist></div>
+    <div class="row"><label>מתאריך</label><input type="date" id="rpF" value="${st.from}"><label>עד תאריך</label><input type="date" id="rpT" value="${st.to}">
+      <button class="btn ghost small" data-rg="1">היום</button><button class="btn ghost small" data-rg="7">7 ימים</button><button class="btn ghost small" data-rg="30">30 ימים</button><button class="btn ghost small" data-rg="90">90 ימים</button></div>
+    <div class="row"><button class="btn" id="rpGo">📊 הצג דוח</button><button class="btn ghost" id="rpCsv">⬇️ Excel (CSV)</button><button class="btn ghost" id="rpBack">← חזרה לניטור</button></div>
+    <div id="rpOut" class="sub"></div>`);
+  const $ = id => document.getElementById(id);
+  let rows = [], range = [0, 0];
+  document.querySelectorAll("[data-rg]").forEach(b => b.onclick = () => { const n = +b.dataset.rg; $("rpF").value = dayStr(t0.getTime() - (n - 1) * 864e5); $("rpT").value = dayStr(t0.getTime()); go(); });
+  $("rpBack").onclick = () => monDialog();
+  $("rpQ").onchange = () => { st.dev = ""; };
+  const go = async () => {
+    const from = new Date($("rpF").value + "T00:00").getTime(), to = new Date($("rpT").value + "T00:00").getTime() + 864e5;
+    if (!(from < to)) { H.toast("טווח תאריכים לא תקין"); return; }
+    $("rpOut").innerHTML = "⏳ טוען…";
+    let evs = [];
+    try {
+      // from a month earlier: a disconnection that began before the range and ended inside it is counted by its time inside the range
+      const sn = await getDocs(query(monCol("monEvents"), where("at", ">=", from - 31 * 864e5), where("at", "<", to), orderBy("at"), limit(20000)));
+      evs = sn.docs.map(x => ({ id: x.id, ...x.data() }));
+    } catch (e) { $("rpOut").innerHTML = "נכשל: " + H.esc(e.code || e.message); return; }
+    range = [from, to];
+    rows = monReport(evs, monDevs, from, to, $("rpQ").value, st.dev);
+    const tot = rows.reduce((a, r) => a + r.downs, 0);
+    $("rpOut").innerHTML = !rows.length ? `<div class="field">✅ אין ניתוקים${$("rpQ").value ? " למכשיר / ללקוח הזה" : ""} בין ${new Date(from).toLocaleDateString("he-IL")} ל-${new Date(to - 1).toLocaleDateString("he-IL")}.</div>` :
+      `<div style="margin:8px 0"><b>${tot}</b> ניתוקים ב-<b>${rows.length}</b> מכשירים · ${new Date(from).toLocaleDateString("he-IL")} – ${new Date(to - 1).toLocaleDateString("he-IL")}</div>
+      <table style="width:100%;border-collapse:collapse"><tr class="sub"><td>מכשיר</td><td>MAC / IP</td><td>🔴 ניתוקים</td><td>⏱️ סה"כ מנותק</td><td>הארוך ביותר</td><td>🟠 איטי</td><td>אחרון</td></tr>
+      ${rows.map((r, i) => `<tr data-ri="${i}" style="border-top:1px solid var(--line);cursor:pointer"><td><b>${H.esc(r.name || r.host)}</b>${r.client ? `<div class="sub">👤 ${H.esc(r.client)}</div>` : ""}</td>
+        <td style="direction:ltr;text-align:right" class="sub">${H.esc(r.mac || "")}<br>${H.esc(r.host || "")}</td>
+        <td><b style="color:${r.downs >= 5 ? "#f55" : r.downs ? "#fb3" : "inherit"};font-size:18px">${r.downs}</b></td><td>${r.downMs ? dur(r.downMs) : "–"}${r.open ? " <b style='color:#f55'>(עדיין)</b>" : ""}</td>
+        <td>${r.longest ? dur(r.longest) : "–"}</td><td>${r.slows || "–"}</td><td class="sub">${r.last ? new Date(r.last).toLocaleString("he-IL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) : ""}</td></tr>
+        <tr data-rd="${i}" style="display:none"><td colspan="7"></td></tr>`).join("")}</table>`;
+    document.querySelectorAll("tr[data-ri]").forEach(tr => tr.onclick = () => {
+      const i = +tr.dataset.ri, r = rows[i], d = document.querySelector(`tr[data-rd="${i}"]`);
+      if (d.style.display !== "none") { d.style.display = "none"; return; }
+      const list = r.evs.filter(e => e.at >= from && e.at < to || (e.from === "down" && e.at >= from && e.prevSince < from)).reverse();
+      d.firstElementChild.innerHTML = `<div class="field" style="margin:4px 0">${list.map(e => `<div>${new Date(e.at).toLocaleString("he-IL", { day: "numeric", month: "numeric", year: "2-digit", hour: "2-digit", minute: "2-digit" })} · ${ST_HE[e.from] || e.from} ⇠ <b>${ST_HE[e.to] || e.to}</b>${e.from === "down" && e.prevSince ? ` · היה מנותק ${dur(e.at - e.prevSince)}` : ""}${e.to === "down" && e.err ? ` <span class="sub">(${H.esc(e.err)})</span>` : ""}${e.to === "slow" && e.ms ? ` <span class="sub">(${e.ms}ms${e.base ? ", רגיל " + e.base + "ms" : ""})</span>` : ""}</div>`).join("") || "אין אירועים"}
+        ${r.downs >= 3 ? `<div style="margin-top:6px"><b>💡 ${r.downs} ניתוקים בתקופה – כדאי לבדוק כבל / ספק כוח / פורט בסוויץ'${r.longest < 10 * 60000 ? " (ניתוקים קצרים חוזרים – לרוב חיבור רופף או ציוד שמתאתחל)" : ""}.</b></div>` : ""}</div>`;
+      d.style.display = "";
+    });
+  };
+  $("rpGo").onclick = go;
+  $("rpQ").onkeydown = e => { if (e.key === "Enter") go(); };
+  $("rpCsv").onclick = () => {
+    if (!rows.length) { H.toast("קודם \"הצג דוח\""); return; }
+    const c = v => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
+    const lines = [["מכשיר", "לקוח", "MAC", "IP", "ניתוקים", "סה\"כ מנותק (דקות)", "הארוך ביותר (דקות)", "איטי", "ניתוק אחרון"].map(c).join(",")]
+      .concat(rows.map(r => [r.name, r.client, r.mac, r.host, r.downs, Math.round(r.downMs / 60000), Math.round(r.longest / 60000), r.slows, r.last ? new Date(r.last).toLocaleString("he-IL") : ""].map(c).join(",")))
+      .concat(["", ["תאריך", "מכשיר", "לקוח", "MAC", "מ-", "ל-", "משך (דקות)", "שגיאה"].map(c).join(",")])
+      .concat(rows.flatMap(r => r.evs.filter(e => e.at >= range[0] && e.at < range[1]).map(e => [new Date(e.at).toLocaleString("he-IL"), r.name, r.client, r.mac, e.from, e.to, e.from === "down" && e.prevSince ? Math.round((e.at - e.prevSince) / 60000) : "", e.err].map(c).join(","))));
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
+    a.download = `ניתוקים ${$("rpF").value} עד ${$("rpT").value}.csv`; a.click();
+  };
+  if (st.q || st.dev) go();
 }
 
 /** The scan result: tick devices, name them, choose ping / ports, and add them to the monitoring. */

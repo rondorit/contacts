@@ -155,6 +155,11 @@ service cloud.firestore {
         allow update: if admin(o) || ((monAll(o) || monSite(o, resource.data.site))
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['st', 'ms', 'at', 'since', 'checker', 'err', 'base', 'mac', 'macPrev', 'macAt']));
       }
+      // each device's changes of state (written by the server - monWatch): the disconnections report
+      match /monEvents/{e} {
+        allow read: if monAll(o) || monSite(o, resource.data.site);
+        allow write: if false;
+      }
       // one-time codes that connect an agent PC without a Google account (the server fills code / exp / usedAt)
       match /agentCodes/{c} {
         allow read, delete: if admin(o);

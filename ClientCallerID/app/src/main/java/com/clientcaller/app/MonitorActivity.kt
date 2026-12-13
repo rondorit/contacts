@@ -147,6 +147,9 @@ class MonitorActivity : ComponentActivity() {
     private var scanning by mutableStateOf(false)
     private var assigning by mutableStateOf(false)
     private var coding by mutableStateOf(false)
+    /** The disconnections report open (with a search / one device to start from). */
+    private var reporting by mutableStateOf<Rep?>(null)
+    private class Rep(val q: String = "", val dev: String = "")
     /** Devices ticked in the list (managers): "remove from the monitoring" takes them all off. */
     private val sel = mutableStateMapOf<String, Boolean>()
     /** The client shown (null = all; an empty name = devices with no client). */
@@ -272,6 +275,9 @@ class MonitorActivity : ComponentActivity() {
                             Text("\uD83D\uDD0D " + T.t("\u05E1\u05E8\u05D9\u05E7\u05EA \u05E8\u05E9\u05EA"), fontSize = 16.sp, fontWeight = FontWeight.Bold)
                         }
                     }
+                    OutlinedButton(onClick = { reporting = Rep(filter?.name ?: "") }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
+                        Text("\uD83D\uDCCA " + T.t("\u05D3\u05D5\u05D7 \u05E0\u05D9\u05EA\u05D5\u05E7\u05D9\u05DD (\u05DC\u05E7\u05D5\u05D7 / MAC)"), color = text1, fontSize = 16.sp)
+                    }
                     if (Sync.admin()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { assigning = true }, Modifier.weight(1f).height(56.dp), shape = RoundedCornerShape(16.dp)) {
                             Text("\uD83D\uDC64 " + T.t("\u05E9\u05D9\u05D5\u05DA \u05DC\u05DC\u05E7\u05D5\u05D7"), fontSize = 16.sp, fontWeight = FontWeight.Bold)
@@ -318,6 +324,7 @@ class MonitorActivity : ComponentActivity() {
         if (scanning) ScanDialog()
         if (assigning) AssignDialog()
         if (coding) AgentCodeDialog()
+        reporting?.let { ReportDialog(it) }
     }
 
     /** The client shown: all / one client / with no client; from the monitoring's clients or from the client list. */
@@ -499,8 +506,104 @@ class MonitorActivity : ComponentActivity() {
                     }, Modifier.fillMaxWidth().height(52.dp)) { Text("\uD83D\uDC64 " + T.t(if (cl.isBlank()) "\u05E9\u05D9\u05D9\u05DA \u05DC\u05DC\u05E7\u05D5\u05D7" else "\u05D4\u05D7\u05DC\u05E3 \u05DC\u05E7\u05D5\u05D7"), color = text1, fontSize = 16.sp) }
                     if (Sync.admin() && cl.isNotBlank()) OutlinedButton(onClick = { close(); d.reference.update(mapOf<String, Any>("client" to "", "clientPhone" to "")) },
                         Modifier.fillMaxWidth().height(52.dp)) { Text("\u2702\uFE0F " + T.t("\u05D1\u05D8\u05DC \u05E9\u05D9\u05D5\u05DA \u05DC\u05DC\u05E7\u05D5\u05D7"), color = text1, fontSize = 16.sp) }
+                    OutlinedButton(onClick = { close(); reporting = Rep(d.title(), d.id) }, Modifier.fillMaxWidth().height(52.dp)) {
+                        Text("\uD83D\uDCCA " + T.t("\u05D3\u05D5\u05D7 \u05E0\u05D9\u05EA\u05D5\u05E7\u05D9\u05DD"), color = text1, fontSize = 16.sp)
+                    }
                     if (Sync.admin()) OutlinedButton(onClick = { close(); editing = Edit(d) }, Modifier.fillMaxWidth().height(52.dp)) {
                         Text("\u270F\uFE0F " + T.t("\u05E2\u05E8\u05D9\u05DB\u05D4"), color = text1, fontSize = 16.sp)
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = close) { Text(T.t("\u05E1\u05D2\u05D5\u05E8")) } }
+        )
+    }
+
+    /**
+     * \uD83D\uDCCA Disconnections report: a device found by client name / MAC / name / IP, between two dates - how many times it went down,
+     * for how long in all, the longest, the last; tap a device for its events. The history is orgs/{org}/monEvents (the server writes it).
+     */
+    @Composable
+    private fun ReportDialog(start: Rep) {
+        val close = { reporting = null }
+        val day = 86400000L
+        val today = remember { java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0) }.timeInMillis }
+        var q by remember { mutableStateOf(start.q) }
+        var dev by remember { mutableStateOf(start.dev) }
+        var from by remember { mutableStateOf(today - 29 * day) }
+        var to by remember { mutableStateOf(today) }   // the last day, included
+        var rows by remember { mutableStateOf<List<MonLogic.Row>?>(null) }
+        var loading by remember { mutableStateOf(false) }
+        var open by remember { mutableStateOf("") }
+        val dfmt = remember { SimpleDateFormat("d/M/yy", Locale.ROOT) }
+        val tfmt = remember { SimpleDateFormat("d/M/yy HH:mm", Locale.ROOT) }
+        fun run() {
+            val f = from; val t = to + day
+            if (f >= t) { toast(T.t("\u05D8\u05D5\u05D5\u05D7 \u05EA\u05D0\u05E8\u05D9\u05DB\u05D9\u05DD \u05DC\u05D0 \u05EA\u05E7\u05D9\u05DF")); return }
+            loading = true
+            // from a month earlier: a disconnection that began before the range and ended inside it counts by its time inside the range
+            Cloud.col("monEvents").whereGreaterThanOrEqualTo("at", f - 31 * day).whereLessThan("at", t).orderBy("at").limit(20000).get()
+                .addOnSuccessListener { s ->
+                    val evs = s.documents.map { MonLogic.Ev(it.s("dev"), it.s("name"), it.s("client"), it.s("mac"), it.s("host"), it.s("from"), it.s("to"), it.n("at"), it.n("prevSince"), it.s("err"), it.n("ms"), it.n("base")) }
+                    rows = MonLogic.report(evs, devs.filter { it.s("st") == "down" }.map { it.id }.toSet(), f, t, q, dev.ifEmpty { null }, System.currentTimeMillis())
+                    loading = false
+                }
+                .addOnFailureListener { loading = false; toast(T.t("\u05E0\u05DB\u05E9\u05DC") + ": " + (it.message ?: "")) }
+        }
+        DisposableEffect(Unit) { if (start.q.isNotEmpty() || start.dev.isNotEmpty()) run(); onDispose { } }
+        fun pick(v: Long, onSet: (Long) -> Unit) {
+            val c = java.util.Calendar.getInstance().apply { timeInMillis = v }
+            android.app.DatePickerDialog(this, { _, y, m, d -> onSet(java.util.Calendar.getInstance().apply { set(y, m, d, 0, 0, 0); set(java.util.Calendar.MILLISECOND, 0) }.timeInMillis) },
+                c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH), c.get(java.util.Calendar.DAY_OF_MONTH)).show()
+        }
+        val st = mapOf("up" to "\uD83D\uDFE2 " + T.t("\u05EA\u05E7\u05D9\u05DF"), "down" to "\uD83D\uDD34 " + T.t("\u05DC\u05D0 \u05DE\u05D2\u05D9\u05D1"), "slow" to "\uD83D\uDFE0 " + T.t("\u05D0\u05D9\u05D8\u05D9"), "unknown" to "\u26AA", "" to "\u26AA")
+        AlertDialog(
+            onDismissRequest = close,
+            title = { Text("\uD83D\uDCCA " + T.t("\u05D3\u05D5\u05D7 \u05E0\u05D9\u05EA\u05D5\u05E7\u05D9\u05DD")) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(q, { q = it; dev = "" }, label = { Text(T.t("\u05DC\u05E7\u05D5\u05D7 / MAC / \u05DE\u05DB\u05E9\u05D9\u05E8 / IP")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    // suggestions from the monitored devices: tap one = that device only
+                    val qk = q.lowercase().filter { it.isLetterOrDigit() }
+                    if (qk.length >= 2 && dev.isEmpty()) devs.filter { d -> listOf(d.s("name"), d.s("client"), d.s("mac"), d.s("host")).any { it.lowercase().filter { c -> c.isLetterOrDigit() }.contains(qk) } }.take(6).forEach { d ->
+                        Text("\u25B8 " + listOf(d.title(), d.s("client"), d.s("mac")).filter { it.isNotBlank() }.joinToString(" \u00B7 "), color = mint, fontSize = 14.sp,
+                            modifier = Modifier.fillMaxWidth().clickable { q = d.title(); dev = d.id; run() }.padding(vertical = 6.dp))
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(onClick = { pick(from) { from = it } }, Modifier.weight(1f)) { Text(T.t("\u05DE-") + " " + dfmt.format(Date(from)), color = text1) }
+                        OutlinedButton(onClick = { pick(to) { to = it } }, Modifier.weight(1f)) { Text(T.t("\u05E2\u05D3") + " " + dfmt.format(Date(to)), color = text1) }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf(1 to T.t("\u05D4\u05D9\u05D5\u05DD"), 7 to T.t("7 \u05D9\u05DE\u05D9\u05DD"), 30 to T.t("30 \u05D9\u05D5\u05DD"), 90 to T.t("90 \u05D9\u05D5\u05DD")).forEach { (n, l) ->
+                            TextButton(onClick = { from = today - (n - 1) * day; to = today; run() }, Modifier.weight(1f)) { Text(l, fontSize = 13.sp, maxLines = 1) }
+                        }
+                    }
+                    Button(onClick = { run() }, Modifier.fillMaxWidth().height(52.dp), enabled = !loading) {
+                        Text(if (loading) "\u23F3 " + T.t("\u05D8\u05D5\u05E2\u05DF\u2026") else "\uD83D\uDCCA " + T.t("\u05D4\u05E6\u05D2 \u05D3\u05D5\u05D7"), fontSize = 16.sp)
+                    }
+                    Text(T.t("\u05D4\u05D4\u05D9\u05E1\u05D8\u05D5\u05E8\u05D9\u05D4 \u05E0\u05E9\u05DE\u05E8\u05EA \u05DE\u05D2\u05E8\u05E1\u05D4 10.354 (13/12/2026); \u05E0\u05D9\u05EA\u05D5\u05E7\u05D9\u05DD \u05E7\u05D5\u05D3\u05DE\u05D9\u05DD \u2013 \u05D1\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA \u05E9\u05DC \u05D4\u05E0\u05D9\u05D8\u05D5\u05E8."), color = text2, fontSize = 12.sp)
+                    val rs = rows
+                    if (rs != null && rs.isEmpty()) Text("\u2705 " + T.t("\u05D0\u05D9\u05DF \u05E0\u05D9\u05EA\u05D5\u05E7\u05D9\u05DD \u05D1\u05EA\u05E7\u05D5\u05E4\u05D4 \u05D4\u05D6\u05D5"), color = mint, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    if (rs != null && rs.isNotEmpty()) Text("${rs.sumOf { it.downs }} " + T.t("\u05E0\u05D9\u05EA\u05D5\u05E7\u05D9\u05DD \u05D1-") + "${rs.size} " + T.t("\u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD"), color = text1, fontWeight = FontWeight.Bold)
+                    rs?.forEach { r ->
+                        Card(Modifier.fillMaxWidth().clickable { open = if (open == r.dev) "" else r.dev }, colors = CardDefaults.cardColors(containerColor = surface)) {
+                            Column(Modifier.padding(10.dp)) {
+                                Text(r.name.ifEmpty { r.host } + if (r.client.isNotEmpty()) " \u00B7 \uD83D\uDC64 " + r.client else "", color = text1, fontWeight = FontWeight.Bold)
+                                if (r.mac.isNotEmpty() || r.host.isNotEmpty()) Text("\u200E" + listOf(r.mac, r.host).filter { it.isNotEmpty() }.joinToString(" \u00B7 ") + "\u200F", color = text2, fontSize = 12.sp)
+                                Text("\uD83D\uDD34 ${r.downs} " + T.t("\u05E0\u05D9\u05EA\u05D5\u05E7\u05D9\u05DD") + " \u00B7 \u23F1\uFE0F " + (if (r.downMs > 0) MonLogic.dur(r.downMs) else "\u2013") + (if (r.open) " (" + T.t("\u05E2\u05D3\u05D9\u05D9\u05DF") + ")" else "") +
+                                    " \u00B7 " + T.t("\u05D4\u05D0\u05E8\u05D5\u05DA") + " " + (if (r.longest > 0) MonLogic.dur(r.longest) else "\u2013") + (if (r.slows > 0) " \u00B7 \uD83D\uDFE0 ${r.slows}" else ""),
+                                    color = if (r.downs >= 5) danger else if (r.downs > 0) warning else text1, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                if (r.last > 0) Text(T.t("\u05D0\u05D7\u05E8\u05D5\u05DF") + ": " + tfmt.format(Date(r.last)), color = text2, fontSize = 12.sp)
+                                if (open == r.dev) {
+                                    val f = from; val t = to + day
+                                    r.evs.filter { it.at in f until t || (it.from == "down" && it.at >= f && it.prevSince < f) }.reversed().forEach { e ->
+                                        Text(tfmt.format(Date(e.at)) + " \u00B7 " + (st[e.from] ?: e.from) + " \u2190 " + (st[e.to] ?: e.to) +
+                                            (if (e.from == "down" && e.prevSince > 0) " \u00B7 " + T.t("\u05D4\u05D9\u05D4 \u05DE\u05E0\u05D5\u05EA\u05E7") + " " + MonLogic.dur(e.at - e.prevSince) else "") +
+                                            (if (e.to == "down" && e.err.isNotEmpty()) " (" + e.err + ")" else ""), color = text1, fontSize = 13.sp)
+                                    }
+                                    if (r.downs >= 3) Text("\uD83D\uDCA1 " + T.t("\u05E0\u05D9\u05EA\u05D5\u05E7\u05D9\u05DD \u05D7\u05D5\u05D6\u05E8\u05D9\u05DD \u2013 \u05DB\u05D3\u05D0\u05D9 \u05DC\u05D1\u05D3\u05D5\u05E7 \u05DB\u05D1\u05DC / \u05E1\u05E4\u05E7 \u05DB\u05D5\u05D7 / \u05E4\u05D5\u05E8\u05D8 \u05D1\u05E1\u05D5\u05D5\u05D9\u05E5'"), color = warning, fontSize = 13.sp)
+                                }
+                            }
+                        }
                     }
                 }
             },

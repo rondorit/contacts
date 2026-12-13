@@ -128,4 +128,49 @@ object MonLogic {
             else -> "other"
         }
     }
+
+    /** \uD83D\uDCCA One change of state of a device (orgs/{org}/monEvents, written by the server). */
+    data class Ev(val dev: String, val name: String, val client: String, val mac: String, val host: String,
+                  val from: String, val to: String, val at: Long, val prevSince: Long, val err: String = "", val ms: Long = 0, val base: Long = 0)
+
+    /** A device's line in the disconnections report. */
+    class Row(val dev: String) {
+        var name = ""; var client = ""; var mac = ""; var host = ""
+        var downs = 0; var slows = 0; var downMs = 0L; var longest = 0L; var last = 0L; var open = false
+        val evs = mutableListOf<Ev>()
+    }
+
+    /** The disconnections report between [from, to): events sorted by time, devices still down now, and a search (client / MAC / name / IP) or one device. */
+    @JvmStatic
+    fun report(evs: List<Ev>, downNow: Set<String>, from: Long, to: Long, q: String, dev: String?, now: Long): List<Row> {
+        fun key(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+        val qk = key(q)
+        val by = LinkedHashMap<String, Row>()
+        for (e in evs) {
+            if (if (!dev.isNullOrEmpty()) e.dev != dev else qk.isNotEmpty() && listOf(e.name, e.client, e.mac, e.host).none { key(it).contains(qk) }) continue
+            val r = by.getOrPut(e.dev) { Row(e.dev) }
+            if (e.name.isNotEmpty()) r.name = e.name
+            if (e.client.isNotEmpty()) r.client = e.client
+            if (e.mac.isNotEmpty()) r.mac = e.mac
+            if (e.host.isNotEmpty()) r.host = e.host
+            r.evs += e
+            if (e.at in from until to) {
+                if (e.to == "down") { r.downs++; r.last = maxOf(r.last, e.at) }
+                if (e.to == "slow") r.slows++
+            }
+            if (e.from == "down" && e.prevSince > 0 && e.at >= from) {   // back up: the time it was down, inside the range
+                r.downMs += maxOf(0L, minOf(e.at, to) - maxOf(e.prevSince, from))
+                r.longest = maxOf(r.longest, e.at - e.prevSince)
+            }
+        }
+        for (r in by.values) {   // went down and not back (yet, or not before the end of the range)
+            val l = r.evs.lastOrNull() ?: continue
+            if (l.to == "down" && l.at < to) {
+                r.open = r.dev in downNow
+                val ms = maxOf(0L, minOf(to, now) - maxOf(l.at, from))
+                r.downMs += ms; r.longest = maxOf(r.longest, ms)
+            }
+        }
+        return by.values.filter { it.downs > 0 || it.slows > 0 || it.downMs > 0 }.sortedWith(compareBy<Row>({ -it.downs }, { -it.downMs }))
+    }
 }
