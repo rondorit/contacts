@@ -562,7 +562,7 @@ function monDialog(refresh) {
     <div class="field"><b>מה זה</b>המחשב הזה בודק כל דקה את הציוד ברשת (ping, או פורט מסוים) ומעדכן את הצוות. ציוד שלא מגיב 3 בדיקות ברצף ⇠ נפתחת קריאה דחופה אוטומטית
       והמנהלים מקבלים התראה; כשהוא חוזר ⇠ הערה בקריאה והתראה "חזר לפעול". כתובות ציבוריות אפשר לבדוק גם מהענן.
       <div class="sub" style="margin-top:6px">המחשב: <b>${H.esc(monPc)}</b> · בודק ${monDevs.filter(mineDev).length} מכשירים · מסכים ${DESK_VER} · On IT צריך לרוץ (גם ברקע, ליד השעון).</div></div>
-    <div class="row"><button class="btn" id="monAll">🔄 בדוק הכול עכשיו</button><button class="btn ghost" id="monRep">📊 דוח ניתוקים</button>${H.isAdmin() ? `<button class="btn ghost" id="monNet">📡 טבלת רשת</button>` : ""}${admin ? `<button class="btn ghost" id="monScan">🔍 סרוק את הרשת</button><button class="btn ghost" id="monFdb">🔌 MAC בסוויץ'</button><button class="btn ghost" id="monAdd">➕ הוסף ציוד</button><button class="btn ghost" id="monSelAll">☑️ בחר הכל</button><button class="btn" id="monRm" style="background:#c33;display:none"></button><button class="btn ghost" id="monP80" style="display:none">🔌 פורט 80 במקום ping</button><select id="monNt" style="display:none"><option value="">📲 הודעות למסומנים…</option>${NOTIFY.map(x => `<option value="${x[0]}">${x[1]}</option>`).join("")}</select><button class="btn ghost" id="monRmX" style="display:none">בטל סימון</button>` : ""}</div>
+    <div class="row"><button class="btn" id="monAll">🔄 בדוק הכול עכשיו</button><button class="btn ghost" id="monRep">📊 דוח ניתוקים</button>${H.isAdmin() ? `<button class="btn ghost" id="monNet">📡 טבלת רשת</button>` : ""}${admin ? `<button class="btn ghost" id="monScan">🔍 סרוק את הרשת</button><button class="btn ghost" id="monFdb">🔌 MAC בסוויץ'</button><button class="btn ghost" id="monDelta">❓ MAC לא מזוהים</button><button class="btn ghost" id="monAdd">➕ הוסף ציוד</button><button class="btn ghost" id="monSelAll">☑️ בחר הכל</button><button class="btn" id="monRm" style="background:#c33;display:none"></button><button class="btn ghost" id="monP80" style="display:none">🔌 פורט 80 במקום ping</button><select id="monNt" style="display:none"><option value="">📲 הודעות למסומנים…</option>${NOTIFY.map(x => `<option value="${x[0]}">${x[1]}</option>`).join("")}</select><button class="btn ghost" id="monRmX" style="display:none">בטל סימון</button>` : ""}</div>
     <div id="monForm"></div>
     <div class="row"><label>👤 לקוח</label><select id="monFil"><option value="">כל הלקוחות (${monDevs.length})</option>${[...new Set(monDevs.map(d => String(d.client || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "he"))
       .map(n => `<option value="${H.esc(n)}" ${n === monFilter ? "selected" : ""}>${H.esc(n)} (${monDevs.filter(d => String(d.client || "").trim() === n).length})</option>`).join("")}<option value="-" ${monFilter === "-" ? "selected" : ""}>ציוד בלי לקוח</option></select>
@@ -709,6 +709,7 @@ function monDialog(refresh) {
   };
   if ($("monScan")) $("monScan").onclick = () => scanDialog();
   if ($("monFdb")) $("monFdb").onclick = () => fdbDialog();
+  if ($("monDelta")) $("monDelta").onclick = () => macDeltaDialog();
   $("monFil").onchange = () => { monFilter = $("monFil").value; monDialog(); };
   $("monSiteF").onchange = () => { monSiteF = $("monSiteF").value; try { localStorage.setItem("monSiteF", monSiteF); } catch (e) { } monSel.clear(); monDialog(); };
   $("monQ").oninput = () => {   // hide the rows that don't match, without redrawing (the typing goes on)
@@ -971,6 +972,126 @@ function fdbPick(pc, swHost, swComm, rows, err) {
     }
     if (n) { H.toast(`✅ ${n} כתובות MAC נוספו לניטור`); monDialog(); } else H.toast("לא סומנה אף כתובת");
   };
+}
+
+// ---- ❓ MAC delta: every MAC the monitoring saw (the agent PCs' scans, the switches' MAC tables) against what identifies it
+// (the network table, a client's card, a monitored device, the scan's own identification). Mirrors MacDelta.kt in the app.
+const isRandomMac = k => k.length === 12 && "26AE".includes(k[1]);
+const prettyMac = k => k.length === 12 ? k.match(/../g).join(":") : k;
+async function macDeltaData() {
+  const seen = [];
+  (await getDocs(collection(H.db, "orgs", H.org(), "monScans"))).forEach(d => {
+    const v = d.data();
+    for (const h of v.hosts || []) {
+      if (!h.mac) continue;
+      const ow = h.owner || {}, ai = h.ai || {};
+      seen.push({ mac: h.mac, ip: h.ip || "", name: h.name || "", vendor: h.vendor || "", ai: [ai.label, ai.model].filter(Boolean).join(" · "),
+        where: "🔍 " + d.id, at: v.at || 0, owner: ow.dev || ow.name || (h.switcher && h.switcher.name) || "" });
+    }
+  });
+  try {
+    (await getDocs(collection(H.db, "orgs", H.org(), "monFdb"))).forEach(d => {
+      const v = d.data();
+      for (const r of v.rows || []) seen.push({ mac: r.mac, ip: r.ip || "", where: `🔌 ${v.swHost || d.id} · פורט ${r.port}${r.vlan && r.vlan !== "0" ? " · VLAN " + r.vlan : ""}`, at: v.at || 0, port: String(r.port || "") });
+    });
+  } catch (e) { }
+  const by = new Map();
+  for (const x of seen) { const k = macK(x.mac); if (k.length !== 12 || k === "000000000000" || k === "FFFFFFFFFFFF") continue; if (!by.has(k)) by.set(k, []); by.get(k).push(x); }
+  const mon = {}; monDevs.forEach(d => { const k = macK(d.mac); if (k.length === 12 && !mon[k]) mon[k] = [d.name || d.host, d.client].filter(Boolean).join(" · "); });
+  const uniq = a => [...new Set(a.filter(Boolean))];
+  const rows = [...by.entries()].map(([k, xs]) => {
+    const nr = netRecs[k], card = macOwner(k), scanOwner = (xs.find(x => x.owner) || {}).owner || "";
+    const [how, who] = nr ? ["טבלת רשת", (nr.owner || "?") + (nr.house ? " · בית " + nr.house : "")] : card ? ["כרטיס לקוח", card.label || card.name]
+      : mon[k] ? ["בניטור", mon[k]] : scanOwner ? ["זיהוי בסריקה", scanOwner] : ["", ""];
+    return { k, mac: prettyMac(k), ips: uniq(xs.map(x => x.ip)), names: uniq(xs.map(x => x.name)), vendor: (xs.find(x => x.vendor) || {}).vendor || "",
+      ai: (xs.find(x => x.ai) || {}).ai || "", wheres: uniq(xs.map(x => x.where)), port: (xs.find(x => x.port) || {}).port || "",
+      at: Math.max(...xs.map(x => x.at || 0)), how, who, random: isRandomMac(k) };
+  }).sort((a, b) => (a.random - b.random) || String(a.port).localeCompare(String(b.port), "en", { numeric: true }) || a.k.localeCompare(b.k));
+  const seenK = new Set(rows.map(r => r.k));
+  const unseen = Object.entries(netRecs).filter(([k]) => k.length === 12 && !seenK.has(k)).map(([k, r]) => ({ k, mac: prettyMac(k), who: (r.owner || "?") + (r.house ? " · בית " + r.house : "") }))
+    .sort((a, b) => a.who.localeCompare(b.who, "he"));
+  return { rows, unseen };
+}
+async function macDeltaDialog() {
+  monOpen = false;
+  netListen();
+  H.sheet("❓ MAC לא מזוהים מול הסריקה", `<div class="field">⏳ אוסף את הסריקות ואת טבלאות ה-MAC מהסוויצ'ים…</div>`);
+  let data;
+  try { data = await macDeltaData(); } catch (e) { H.sheet("❓ MAC לא מזוהים", `<div class="field">נכשל: ${H.esc(e.code || e.message)}</div>`); return; }
+  const { rows, unseen } = data, un = rows.filter(r => !r.how), idd = rows.filter(r => r.how);
+  let tab = 0, sel = new Set(), last = null;
+  const fmt = t => t ? new Date(t).toLocaleString("he-IL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+  const draw = () => {
+    const q = (document.getElementById("mdQ") || {}).value || "", ql = q.trim().toLowerCase(), qk = macK(q), noRnd = (document.getElementById("mdRnd") || {}).checked;
+    const list = (tab === 0 ? un : idd).filter(r => (!noRnd || !r.random) && (!ql || (qk.length >= 4 && r.k.includes(qk)) || [r.vendor, r.ai, r.who, ...r.ips, ...r.names, ...r.wheres].some(x => String(x).toLowerCase().includes(ql))));
+    H.sheet("❓ MAC לא מזוהים מול הסריקה", `
+      <div class="field"><b>נראו ${rows.length} כתובות MAC</b> בסריקות ובסוויצ'ים · ✅ ${idd.length} מזוהות · <b style="color:#f80">❓ ${un.length} לא מזוהות</b>${unseen.length ? ` · 📡 ${unseen.length} בטבלת הרשת ולא נראו` : ""}
+        ${!rows.length ? `<br>אין עדיין סריקה עם כתובות MAC: 🔍 סרוק את הרשת, או 🔌 MAC בסוויץ'.` : ""}</div>
+      <div class="row"><button class="btn ${tab === 0 ? "" : "ghost"}" data-tab="0">❓ לא מזוהים (${un.length})</button><button class="btn ${tab === 1 ? "" : "ghost"}" data-tab="1">✅ מזוהים (${idd.length})</button><button class="btn ${tab === 2 ? "" : "ghost"}" data-tab="2">📡 בטבלה ולא נראו (${unseen.length})</button>
+        <button class="btn ghost" id="mdCsv">📤 ייצוא ל-Excel (CSV)</button><button class="btn ghost" id="mdBack">← חזרה לניטור</button></div>
+      ${tab < 2 ? `<div class="row"><input id="mdQ" value="${H.esc(q)}" placeholder="🔎 MAC / IP / יצרן / פורט / שם" style="min-width:260px" autocomplete="off">
+        <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="mdRnd" ${noRnd ? "checked" : ""}> בלי MAC אקראי (טלפונים) – ${(tab === 0 ? un : idd).filter(r => r.random).length}</label>
+        <span class="sub">לחיצה – בחירה (Ctrl / Shift לכמה), לחיצה ימנית – פעולות</span></div>
+      <div style="max-height:58vh;overflow:auto"><table id="mdT" style="width:100%;border-collapse:collapse;font-size:13px;user-select:none">
+        <tr style="position:sticky;top:0;background:var(--surface2,#262b30)"><th>#</th><th>MAC</th><th>IP</th><th>שם ברשת</th><th>יצרן</th><th>זיהוי AI</th><th>איפה נראה</th><th>נראה</th>${tab === 1 ? "<th>של מי</th><th>מקור</th>" : ""}</tr>
+        ${list.map((r, i) => `<tr data-k="${r.k}" style="border-top:1px solid var(--line);cursor:default${sel.has(r.k) ? ";background:rgba(46,158,116,.25)" : ""}">
+          <td class="sub">${i + 1}</td><td style="direction:ltr;text-align:right;white-space:nowrap"><b>${r.mac}</b>${r.random ? ` <span title="MAC אקראי – טלפון / נייד ב-Wi-Fi, משתנה">🎲</span>` : ""}</td>
+          <td style="direction:ltr;text-align:right">${H.esc(r.ips.join(", "))}</td><td>${H.esc(r.names.join(", "))}</td><td>${H.esc(r.vendor)}</td><td>${H.esc(r.ai)}</td>
+          <td class="sub">${H.esc(r.wheres.join(" | "))}</td><td class="sub" style="white-space:nowrap">${fmt(r.at)}</td>
+          ${tab === 1 ? `<td><b>${H.esc(r.who)}</b></td><td class="sub">${r.how}</td>` : ""}</tr>`).join("")}
+      </table></div>`
+      : `<div style="max-height:62vh;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:13px">${unseen.map(u => `<tr style="border-top:1px solid var(--line)"><td style="direction:ltr;text-align:right"><b>${u.mac}</b></td><td>${H.esc(u.who)}</td></tr>`).join("")}</table></div>
+        <div class="sub">רשומות בטבלת הרשת ולא נראו באף סריקה או סוויץ' – כבויות, מנותקות או ברשת שלא נסרקה.</div>`}`);
+    const $ = id => document.getElementById(id);
+    document.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { tab = +b.dataset.tab; sel.clear(); draw(); });
+    $("mdBack").onclick = () => monDialog();
+    $("mdCsv").onclick = () => {
+      const c = v => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
+      const lines = tab === 2 ? [["MAC", "בעלים בטבלת הרשת"].map(c).join(",")].concat(unseen.map(u => [u.mac, u.who].map(c).join(",")))
+        : [["MAC", "IP", "שם ברשת", "יצרן", "זיהוי AI", "איפה נראה", "נראה לאחרונה", "MAC אקראי", "של מי", "מקור הזיהוי"].map(c).join(",")]
+          .concat(list.map(r => [r.mac, r.ips.join(" "), r.names.join(" "), r.vendor, r.ai, r.wheres.join(" | "), fmt(r.at), r.random ? "✓" : "", r.who, r.how].map(c).join(",")));
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
+      a.download = `${["MAC לא מזוהים", "MAC מזוהים", "MAC בטבלה ולא נראו"][tab]} ${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+    };
+    if (tab === 2) return;
+    $("mdQ").oninput = () => { const pos = $("mdQ").selectionStart; draw(); $("mdQ").focus(); $("mdQ").setSelectionRange(pos, pos); };
+    $("mdRnd").onchange = draw;
+    const trs = [...document.querySelectorAll("#mdT tr[data-k]")];
+    const paint = () => trs.forEach(tr => tr.style.background = sel.has(tr.dataset.k) ? "rgba(46,158,116,.25)" : "");
+    trs.forEach((tr, i) => {
+      tr.onclick = e => {
+        if (e.shiftKey && last != null) { const a = Math.min(last, i), b = Math.max(last, i); for (let j = a; j <= b; j++) sel.add(trs[j].dataset.k); }
+        else if (e.ctrlKey || e.metaKey) { if (sel.has(tr.dataset.k)) sel.delete(tr.dataset.k); else sel.add(tr.dataset.k); }
+        else { const only = sel.size === 1 && sel.has(tr.dataset.k); sel.clear(); if (!only) sel.add(tr.dataset.k); }
+        last = i; paint();
+      };
+      tr.oncontextmenu = e => {
+        e.preventDefault();
+        if (!sel.has(tr.dataset.k)) { sel.clear(); sel.add(tr.dataset.k); last = i; paint(); }
+        const ks = [...sel], one = ks.length === 1 ? ks[0] : null;
+        const old = document.getElementById("mdCtx"); if (old) old.remove();
+        const m = document.createElement("div");
+        m.id = "mdCtx";
+        m.style.cssText = `position:fixed;left:${e.clientX}px;top:${e.clientY}px;z-index:9999;min-width:220px;background:var(--surface2,#262b30);border:1px solid var(--line,#444);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.45);padding:4px 0;direction:rtl;font-size:14px`;
+        const items = [
+          ["📋", ks.length > 1 ? `העתק ${ks.length} כתובות MAC` : "העתק MAC", () => navigator.clipboard.writeText(ks.map(prettyMac).join("\n")).then(() => H.toast("📋 הועתק"))],
+          ["📋", "העתק שורות (לאקסל)", () => { const rs = rows.filter(r => sel.has(r.k)); navigator.clipboard.writeText(rs.map(r => [r.mac, r.ips.join(" "), r.names.join(" "), r.vendor, r.ai, r.wheres.join(" | ")].join("\t")).join("\n")).then(() => H.toast("📋 הועתק")); }],
+          one ? ["📡", "חפש בטבלת הרשת", () => netSearch(prettyMac(one).slice(-8))] : null,
+          ["☑️", "בחר הכל", () => { trs.forEach(t => sel.add(t.dataset.k)); paint(); }],
+          ["⬜", "בטל סימון", () => { sel.clear(); paint(); }],
+        ].filter(Boolean);
+        items.forEach(([ic, t, fn]) => { const r = document.createElement("div"); r.textContent = ic + "  " + t; r.style.cssText = "padding:7px 14px;cursor:pointer";
+          r.onmouseenter = () => r.style.background = "rgba(255,255,255,.08)"; r.onmouseleave = () => r.style.background = ""; r.onclick = () => { m.remove(); fn(); }; m.appendChild(r); });
+        document.body.appendChild(m);
+        const rect = m.getBoundingClientRect();
+        if (rect.right > innerWidth) m.style.left = (innerWidth - rect.width - 8) + "px";
+        if (rect.bottom > innerHeight) m.style.top = (innerHeight - rect.height - 8) + "px";
+        setTimeout(() => document.addEventListener("click", function off() { m.remove(); document.removeEventListener("click", off); }), 0);
+      };
+    });
+  };
+  draw();
 }
 
 async function scanDialog() {
