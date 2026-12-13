@@ -20,6 +20,11 @@ contextBridge.exposeInMainWorld("onitDesktop", {
     onState: cb => ipcRenderer.on("onit-agent-state", (e, s) => cb(s)),
     state: s => ipcRenderer.send("agent-state", s)
   },
+  // 💾 write a table into an Access file (built when missing)
+  access: {
+    choose: () => ipcRenderer.invoke("access-choose"),
+    write: spec => ipcRenderer.invoke("access-write", spec)
+  },
   // 🛰️ the monitoring agent on this PC
   mon: {
     set: list => ipcRenderer.invoke("mon-set", list),

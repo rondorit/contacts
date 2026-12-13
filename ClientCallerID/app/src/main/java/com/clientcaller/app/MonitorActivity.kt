@@ -274,8 +274,91 @@ class MonitorActivity : ComponentActivity() {
                     if (rs.isEmpty()) toast(T.t("\u05D0\u05D9\u05DF \u05E0\u05EA\u05D5\u05E0\u05D9\u05DD"))
                 }) { Text("\uD83D\uDCE4 CSV") }
             },
-            dismissButton = { TextButton(onClick = close) { Text(T.t("\u05E1\u05D2\u05D5\u05E8")) } }
+            dismissButton = {
+                Row {
+                    if (tab < 2) TextButton(onClick = { if (list.isEmpty()) toast(T.t("\u05D0\u05D9\u05DF \u05E9\u05D5\u05E8\u05D5\u05EA")) else toAccess(list) }) { Text("\uD83D\uDCBE Access") }
+                    TextButton(onClick = close) { Text(T.t("\u05E1\u05D2\u05D5\u05E8")) }
+                }
+            }
         )
+    }
+
+    // ------------------------------------------------------------------ \uD83D\uDCBE the report into a table in an Access file (built the first time)
+    private val ACC_COLS = listOf(AccessTable.Col("MAC", "TEXT", 17), AccessTable.Col("IP", "TEXT", 100), AccessTable.Col("\u05E9\u05DD_\u05D1\u05E8\u05E9\u05EA", "TEXT", 255),
+        AccessTable.Col("\u05D9\u05E6\u05E8\u05DF", "TEXT", 255), AccessTable.Col("\u05D6\u05D9\u05D4\u05D5\u05D9_AI", "TEXT", 255), AccessTable.Col("\u05D0\u05D9\u05E4\u05D4_\u05E0\u05E8\u05D0\u05D4", "MEMO", 0), AccessTable.Col("\u05E0\u05E8\u05D0\u05D4_\u05DC\u05D0\u05D7\u05E8\u05D5\u05E0\u05D4", "DATE", 0),
+        AccessTable.Col("MAC_\u05D0\u05E7\u05E8\u05D0\u05D9", "BOOL", 0), AccessTable.Col("\u05DE\u05D6\u05D5\u05D4\u05D4", "BOOL", 0), AccessTable.Col("\u05E9\u05DC_\u05DE\u05D9", "TEXT", 255), AccessTable.Col("\u05DE\u05E7\u05D5\u05E8_\u05D6\u05D9\u05D4\u05D5\u05D9", "TEXT", 50),
+        AccessTable.Col("\u05D1\u05D3\u05D5\u05D7_\u05D4\u05D0\u05D7\u05E8\u05D5\u05DF", "BOOL", 0), AccessTable.Col("\u05E2\u05D5\u05D3\u05DB\u05DF", "DATE", 0))
+    private class AccJob(val rows: List<Array<Any?>>, val table: String, val replace: Boolean)
+    private var accJob: AccJob? = null
+    private val REQ_ACC = 7301
+
+    private fun toAccess(list: List<MacDelta.Row>) {
+        val sp = getSharedPreferences("mon", MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        val rows = list.map { r -> arrayOf<Any?>(r.mac, r.ips.joinToString(", "), r.names.joinToString(", "), r.vendor, r.ai, r.wheres.joinToString(" | "), r.at,
+            r.random, r.identified, r.who, MacDelta.howHe(r.how), true, now) }
+        val box = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.VERTICAL; setPadding(Ui.dp(this@MonitorActivity, 20f), Ui.dp(this@MonitorActivity, 8f), Ui.dp(this@MonitorActivity, 20f), 0) }
+        val name = android.widget.EditText(this).apply { setText(sp.getString("acc_table", "MAC_\u05DC\u05D0_\u05DE\u05D6\u05D5\u05D4\u05D9\u05DD")); setSingleLine(true) }
+        box.addView(android.widget.TextView(this).apply { text = T.t("\u05E9\u05DD \u05D4\u05D8\u05D1\u05DC\u05D4") })
+        box.addView(name)
+        val replace = android.widget.CheckBox(this).apply { text = T.t("\u05D4\u05D7\u05DC\u05E4\u05D4 \u2013 \u05DC\u05DE\u05D7\u05D5\u05E7 \u05D0\u05EA \u05DB\u05DC \u05D4\u05E9\u05D5\u05E8\u05D5\u05EA \u05D1\u05D8\u05D1\u05DC\u05D4 \u05D5\u05DC\u05DB\u05EA\u05D5\u05D1 \u05DE\u05D7\u05D3\u05E9 (\u05D1\u05DC\u05D9 \u05E1\u05D9\u05DE\u05D5\u05DF: \u05E2\u05D3\u05DB\u05D5\u05DF \u05DC\u05E4\u05D9 MAC, \u05E9\u05D5\u05DE\u05E8 \u05E2\u05DE\u05D5\u05D3\u05D5\u05EA \u05D5\u05E9\u05D5\u05E8\u05D5\u05EA \u05E9\u05D4\u05D5\u05E1\u05E4\u05EA)") }
+        box.addView(replace)
+        box.addView(android.widget.TextView(this).apply { text = T.t("\u05D1\u05E4\u05E2\u05DD \u05D4\u05E8\u05D0\u05E9\u05D5\u05E0\u05D4 \u05D4\u05D8\u05D1\u05DC\u05D4 \u05E0\u05D1\u05E0\u05D9\u05EA \u05DC\u05D1\u05D3 (MAC \u05DE\u05E4\u05EA\u05D7 \u05E8\u05D0\u05E9\u05D9). \u05D4\u05E7\u05D5\u05D1\u05E5: .accdb / .mdb \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF \u05D0\u05D5 \u05D1\u05E2\u05E0\u05DF (Drive / OneDrive). \u05D0\u05DD Access \u05E4\u05EA\u05D5\u05D7 \u05E2\u05DC\u05D9\u05D5 \u05D1\u05DE\u05D7\u05E9\u05D1 \u2013 \u05DC\u05E1\u05D2\u05D5\u05E8 \u05E7\u05D5\u05D3\u05DD."); textSize = 12f })
+        val last = sp.getString("acc_uri", "") ?: ""
+        val b = android.app.AlertDialog.Builder(this).setTitle("\uD83D\uDCBE ${rows.size} " + T.t("\u05E9\u05D5\u05E8\u05D5\u05EA \u05DC\u05D8\u05D1\u05DC\u05D4 \u05D1-Access")).setView(box)
+        fun go(pickNew: Boolean) {
+            val t = name.text.toString().trim().replace(Regex("[\\[\\]!.`]"), "_")
+            if (t.isEmpty()) { toast(T.t("\u05E9\u05DD \u05D8\u05D1\u05DC\u05D4")); return }
+            sp.edit().putString("acc_table", t).apply()
+            accJob = AccJob(rows, t, replace.isChecked)
+            if (!pickNew && last.isNotEmpty()) { accWrite(android.net.Uri.parse(last)); return }
+            try {
+                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                    .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/msaccess", "application/x-msaccess", "application/vnd.ms-access", "application/octet-stream", "*/*"))
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION), REQ_ACC)
+            } catch (e: Exception) { toast(e.message ?: "") }
+        }
+        if (last.isNotEmpty()) b.setPositiveButton(T.t("\uD83D\uDCBE \u05DC\u05D0\u05D5\u05EA\u05D5 \u05E7\u05D5\u05D1\u05E5")) { _, _ -> go(false) }.setNeutralButton(T.t("\uD83D\uDCC2 \u05E7\u05D5\u05D1\u05E5 \u05D0\u05D7\u05E8")) { _, _ -> go(true) }
+        else b.setPositiveButton(T.t("\uD83D\uDCC2 \u05D1\u05D7\u05E8 \u05E7\u05D5\u05D1\u05E5 Access")) { _, _ -> go(true) }
+        b.setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show()
+    }
+
+    @Deprecated("startActivityForResult")
+    override fun onActivityResult(req: Int, res: Int, data: Intent?) {
+        super.onActivityResult(req, res, data)
+        if (req != REQ_ACC || res != RESULT_OK) return
+        val u = data?.data ?: return
+        try { contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (e: Exception) { }
+        getSharedPreferences("mon", MODE_PRIVATE).edit().putString("acc_uri", u.toString()).apply()
+        accWrite(u)
+    }
+
+    /** Copies the file here, writes the table (Jackcess), and copies it back over the original. */
+    private fun accWrite(u: android.net.Uri) {
+        val job = accJob ?: return
+        accJob = null
+        val pd = android.app.ProgressDialog.show(this, null, T.t("\u05DB\u05D5\u05EA\u05D1 \u05DC-Access\u2026"), true, false)
+        Thread {
+            var msg: String
+            try {
+                val tmp = java.io.File(cacheDir, "acc-" + System.currentTimeMillis() + ".accdb")
+                contentResolver.openInputStream(u).use { i -> tmp.outputStream().use { o -> i!!.copyTo(o) } }
+                val r = AccessTable.write(tmp, job.table, ACC_COLS, "MAC", "\u05D1\u05D3\u05D5\u05D7_\u05D4\u05D0\u05D7\u05E8\u05D5\u05DF", job.rows, job.replace)
+                contentResolver.openOutputStream(u, "wt").use { o -> tmp.inputStream().use { i -> i.copyTo(o!!) } }
+                tmp.delete()
+                msg = "\u2705 " + (if (r.created) T.t("\u05D4\u05D8\u05D1\u05DC\u05D4 \u05E0\u05D1\u05E0\u05EA\u05D4 \u05D5") else "") + T.t("\u05E0\u05DB\u05EA\u05D1\u05D5") + " ${r.inserted} " + T.t("\u05E9\u05D5\u05E8\u05D5\u05EA \u05D7\u05D3\u05E9\u05D5\u05EA") +
+                    (if (r.updated > 0) " " + T.t("\u05D5\u05E2\u05D5\u05D3\u05DB\u05E0\u05D5") + " ${r.updated}" else "") + "\n" + job.table
+            } catch (e: SecurityException) {
+                getSharedPreferences("mon", MODE_PRIVATE).edit().remove("acc_uri").apply()
+                msg = T.t("\u05D0\u05D9\u05DF \u05D4\u05E8\u05E9\u05D0\u05D4 \u05DC\u05E7\u05D5\u05D1\u05E5 \u2013 \u05D1\u05D7\u05E8 \u05D0\u05D5\u05EA\u05D5 \u05E9\u05D5\u05D1 (\uD83D\uDCC2 \u05E7\u05D5\u05D1\u05E5 \u05D0\u05D7\u05E8)")
+            } catch (e: Exception) {
+                msg = T.t("\u05D4\u05DB\u05EA\u05D9\u05D1\u05D4 \u05E0\u05DB\u05E9\u05DC\u05D4: ") + (e.message ?: e.javaClass.simpleName)
+            }
+            runOnUiThread {
+                pd.dismiss()
+                android.app.AlertDialog.Builder(this).setTitle("\uD83D\uDCBE Access").setMessage(msg).setPositiveButton(T.t("\u05E1\u05D2\u05D5\u05E8"), null).show()
+            }
+        }.start()
     }
 
     /** \uD83D\uDCF2 Who is told when a device disconnects / comes back: the managers (push), the client (WhatsApp, by the bot), or both. */

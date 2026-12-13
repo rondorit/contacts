@@ -1,0 +1,103 @@
+// 💾 Writes a table into an Access file (.accdb / .mdb) on this PC: builds the table when it is missing, adds missing
+// columns, and updates rows by the key column (or clears them first - "replace"). Columns the user added himself in
+// Access (notes, owner...) are left alone. Uses the Access engine installed with Office / Access (ACE OLEDB) through
+// PowerShell - 64-bit first, then 32-bit (Office 32-bit installs only the 32-bit engine).
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const { execFile } = require("child_process");
+
+const PS = String.raw`
+param([string]$DataFile)
+$ErrorActionPreference = "Stop"
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$d = Get-Content -Raw -Encoding UTF8 -LiteralPath $DataFile | ConvertFrom-Json
+$c = $null; $last = ""
+foreach ($p in @("Microsoft.ACE.OLEDB.16.0", "Microsoft.ACE.OLEDB.12.0")) {
+  try { $x = New-Object System.Data.OleDb.OleDbConnection("Provider=$p;Data Source=$($d.file)"); $x.Open(); $c = $x; break } catch { $last = $_.Exception.Message }
+}
+if ($c -eq $null) { if ($last -match "not registered|לא רשום") { Write-Output "ERR:NOPROV" } else { Write-Output ("ERR:OPEN:" + $last) }; exit 2 }
+function Q([string]$n) { return "[" + $n.Replace("]", "") + "]" }
+try {
+  $t = [string]$d.table
+  $exists = $false
+  foreach ($r in $c.GetSchema("Tables").Rows) { if ($r.TABLE_NAME -eq $t -and $r.TABLE_TYPE -eq "TABLE") { $exists = $true } }
+  $cmd = $c.CreateCommand()
+  $created = 0
+  if (-not $exists) {
+    $defs = ($d.cols | ForEach-Object { (Q $_.n) + " " + $_.t }) -join ", "
+    $pk = "pk_" + [Guid]::NewGuid().ToString("N").Substring(0, 8)
+    $cmd.CommandText = "CREATE TABLE " + (Q $t) + " (" + $defs + ", CONSTRAINT " + $pk + " PRIMARY KEY (" + (Q $d.key) + "))"
+    [void]$cmd.ExecuteNonQuery(); $created = 1
+  } else {
+    $have = @{}
+    foreach ($r in $c.GetSchema("Columns", [string[]]@($null, $null, $t, $null)).Rows) { $have[[string]$r.COLUMN_NAME] = 1 }
+    foreach ($col in $d.cols) { if (-not $have.ContainsKey([string]$col.n)) { $cmd.CommandText = "ALTER TABLE " + (Q $t) + " ADD COLUMN " + (Q $col.n) + " " + $col.t; [void]$cmd.ExecuteNonQuery() } }
+  }
+  $tx = $c.BeginTransaction(); $cmd.Transaction = $tx
+  if ($d.mode -eq "replace") { $cmd.CommandText = "DELETE FROM " + (Q $t); [void]$cmd.ExecuteNonQuery() }
+  elseif ($d.flag) { $cmd.CommandText = "UPDATE " + (Q $t) + " SET " + (Q $d.flag) + " = False"; [void]$cmd.ExecuteNonQuery() }
+  $names = @($d.cols | ForEach-Object { [string]$_.n })
+  $types = @($d.cols | ForEach-Object { [string]$_.t })
+  $ki = [Array]::IndexOf($names, [string]$d.key)
+  function P($cm, [string]$ty, $v) {
+    if ($ty -like "DATETIME*") { $p = $cm.Parameters.Add("?", [System.Data.OleDb.OleDbType]::Date); if ($v) { $p.Value = [DateTime]::Parse([string]$v) } else { $p.Value = [DBNull]::Value } }
+    elseif ($ty -like "YESNO*") { $p = $cm.Parameters.Add("?", [System.Data.OleDb.OleDbType]::Boolean); $p.Value = [bool]$v }
+    elseif ($ty -like "LONGTEXT*") { $p = $cm.Parameters.Add("?", [System.Data.OleDb.OleDbType]::LongVarWChar); if ($v -ne $null -and "$v" -ne "") { $p.Value = [string]$v } else { $p.Value = [DBNull]::Value } }
+    else { $p = $cm.Parameters.Add("?", [System.Data.OleDb.OleDbType]::VarWChar); if ($v -ne $null -and "$v" -ne "") { $s = [string]$v; if ($s.Length -gt 255) { $s = $s.Substring(0, 255) }; $p.Value = $s } else { $p.Value = [DBNull]::Value } }
+  }
+  $set = (($names | Where-Object { $_ -ne $d.key }) | ForEach-Object { (Q $_) + " = ?" }) -join ", "
+  $ins = 0; $upd = 0
+  foreach ($row in $d.rows) {
+    $u = $c.CreateCommand(); $u.Transaction = $tx
+    $u.CommandText = "UPDATE " + (Q $t) + " SET " + $set + " WHERE " + (Q $d.key) + " = ?"
+    for ($i = 0; $i -lt $names.Count; $i++) { if ($i -ne $ki) { P $u $types[$i] $row[$i] } }
+    P $u $types[$ki] $row[$ki]
+    $n = 0; if ($d.mode -ne "replace") { $n = $u.ExecuteNonQuery() }
+    if ($n -gt 0) { $upd++ } else {
+      $a = $c.CreateCommand(); $a.Transaction = $tx
+      $a.CommandText = "INSERT INTO " + (Q $t) + " (" + (($names | ForEach-Object { Q $_ }) -join ", ") + ") VALUES (" + ((1..$names.Count | ForEach-Object { "?" }) -join ", ") + ")"
+      for ($i = 0; $i -lt $names.Count; $i++) { P $a $types[$i] $row[$i] }
+      [void]$a.ExecuteNonQuery(); $ins++
+    }
+  }
+  $tx.Commit()
+  Write-Output ("OK:" + $created + ":" + $ins + ":" + $upd)
+} catch {
+  Write-Output ("ERR:SQL:" + $_.Exception.Message); exit 3
+} finally { $c.Close() }
+`;
+
+function runPs(exe, script, data) {
+  return new Promise(res => execFile(exe, ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script, "-DataFile", data],
+    { timeout: 180000, windowsHide: true, maxBuffer: 4 * 1024 * 1024 }, (e, out, err) => res({ out: String(out || "").trim(), err: String(err || e && e.message || "").trim() })));
+}
+
+/**
+ * spec: { file, table, key, flag (a yes/no column set False on rows not in this report), mode: "update" | "replace",
+ *         cols: [{ n: name, t: "TEXT(255)" | "LONGTEXT" | "DATETIME" | "YESNO" }], rows: [[values in cols order]] }
+ * -> { ok, created, inserted, updated } or { error: "noprov" | "locked" | text }
+ */
+async function writeAccessTable(spec) {
+  if (process.platform !== "win32") return { error: "windows only" };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "onit-acc-"));
+  const script = path.join(dir, "w.ps1"), data = path.join(dir, "d.json");
+  fs.writeFileSync(script, "\uFEFF" + PS, "utf8");
+  fs.writeFileSync(data, JSON.stringify(spec), "utf8");
+  const win = process.env.WINDIR || "C:\\Windows";
+  const ps64 = path.join(win, process.arch === "ia32" ? "Sysnative" : "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+  const ps32 = path.join(win, "SysWOW64", "WindowsPowerShell", "v1.0", "powershell.exe");
+  try {
+    let r = await runPs(ps64, script, data);
+    if (/ERR:NOPROV/.test(r.out) && fs.existsSync(ps32)) r = await runPs(ps32, script, data);
+    const m = /OK:(\d+):(\d+):(\d+)/.exec(r.out);
+    if (m) return { ok: true, created: m[1] === "1", inserted: +m[2], updated: +m[3] };
+    if (/ERR:NOPROV/.test(r.out)) return { error: "noprov" };
+    if (/could not use|already in use|exclusively locked|נעול|בשימוש/i.test(r.out + r.err)) return { error: "locked" };
+    return { error: (r.out.replace(/^ERR:\w+:?/m, "") || r.err || "?").slice(0, 400) };
+  } finally {
+    try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { }
+  }
+}
+
+module.exports = { writeAccessTable };

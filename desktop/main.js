@@ -196,6 +196,20 @@ ipcMain.handle("agent-set", (e, cfg) => {
   return true;
 });
 ipcMain.handle("agent-now", () => agentRead("manual").then(d => !!d));
+// 💾 a table into an Access file on this PC (built when missing; rows updated by the key). file "" = choose; "agent" = the client file.
+ipcMain.handle("access-choose", async () => {
+  const r = await dialog.showOpenDialog(win, { title: "בחירת קובץ Access", properties: ["openFile"], filters: [{ name: "Access", extensions: ["accdb", "mdb"] }] });
+  return r.canceled || !r.filePaths[0] ? null : r.filePaths[0];
+});
+ipcMain.handle("access-write", async (e, spec) => {
+  try {
+    const s = spec || {};
+    const file = s.file === "agent" ? agent.file : String(s.file || "");
+    if (!/\.(accdb|mdb)$/i.test(file) || !fs.existsSync(file)) return { error: "nofile" };
+    const r = await require("./access-write").writeAccessTable({ ...s, file });
+    return { ...r, file };
+  } catch (err) { return { error: String(err.message || err) }; }
+});
 ipcMain.on("agent-state", (e, s) => setAgentState(s));
 ipcMain.on("open-command", () => openCommand());
 ipcMain.on("open-platform", (e, page) => openPlatform(/^(a\.html(\?tab=[a-z]+)?|s\.html|plan\.html)$/.test(String(page)) ? String(page) : "a.html"));

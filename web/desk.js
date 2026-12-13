@@ -6,7 +6,7 @@ import { doc, getDoc, getDocs, collection, updateDoc, writeBatch, serverTimestam
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const D = window.onitDesktop;
-const DESK_VER = "13.12-18";   // shown in the monitoring screen: which version of the screens is loaded
+const DESK_VER = "13.12-21";   // shown in the monitoring screen: which version of the screens is loaded
 let H = null, agentState = { status: "off", text: "כבוי" }, ver = "";
 
 export function init(hooks) {
@@ -1012,6 +1012,48 @@ async function macDeltaData() {
     .sort((a, b) => a.who.localeCompare(b.who, "he"));
   return { rows, unseen };
 }
+// 💾 the report as a table in an Access file: built on the first time, then rows updated by MAC (columns you added in Access stay)
+const MAC_COLS = [["MAC", "TEXT(17)"], ["IP", "TEXT(100)"], ["שם_ברשת", "TEXT(255)"], ["יצרן", "TEXT(255)"], ["זיהוי_AI", "TEXT(255)"], ["איפה_נראה", "LONGTEXT"],
+  ["נראה_לאחרונה", "DATETIME"], ["MAC_אקראי", "YESNO"], ["מזוהה", "YESNO"], ["של_מי", "TEXT(255)"], ["מקור_זיהוי", "TEXT(50)"], ["בדוח_האחרון", "YESNO"], ["עודכן", "DATETIME"]];
+const isoLocal = t => { if (!t) return ""; const d = new Date(t - new Date(t).getTimezoneOffset() * 60000); return d.toISOString().slice(0, 19); };
+function macToAccess(list, tab) {
+  if (!D.access) { H.sheet("💾 לטבלה ב-Access", `<div class="field">צריך לעדכן את On IT ל-Windows לגרסה 1.7.5 ומעלה (הכתיבה ל-Access נעשית במחשב).</div><div class="row"><button class="btn ghost" id="maBack">← חזרה</button></div>`); document.getElementById("maBack").onclick = () => macDeltaDialog(); return; }
+  if (!list.length) { H.toast(tab === 2 ? "בלשונית הזאת אין שורות MAC לכתוב – בחר ❓ או ✅" : "אין שורות לכתוב"); return; }
+  let last = {}; try { last = JSON.parse(localStorage.getItem("macAcc") || "{}"); } catch (e) { }
+  const box = document.createElement("div");
+  box.style.cssText = "position:fixed;inset:0;z-index:9998;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center";
+  box.innerHTML = `<div style="background:var(--surface2,#262b30);border:1px solid var(--line,#444);border-radius:12px;padding:16px 18px;min-width:420px;max-width:600px;direction:rtl">
+    <b style="font-size:17px">💾 ${list.length} שורות לטבלה ב-Access</b>
+    <div class="row" style="margin-top:10px"><label>קובץ</label><select id="maF"><option value="agent">קובץ הלקוחות של הסוכן</option>${last.file && last.file !== "agent" ? `<option value="${H.esc(last.file)}" selected>${H.esc(last.file)}</option>` : ""}<option value="?">📂 בחר קובץ אחר…</option></select></div>
+    <div class="row"><label>שם הטבלה</label><input id="maT" value="${H.esc(last.table || "MAC_לא_מזוהים")}" style="min-width:220px"></div>
+    <div class="row"><label style="display:flex;gap:6px;align-items:center"><input type="radio" name="maM" value="update" ${last.mode !== "replace" ? "checked" : ""}> עדכון לפי MAC – שומר עמודות ושורות שהוספת ב-Access (שורה שלא בדוח הנוכחי מסומנת "בדוח_האחרון = לא")</label></div>
+    <div class="row"><label style="display:flex;gap:6px;align-items:center"><input type="radio" name="maM" value="replace" ${last.mode === "replace" ? "checked" : ""}> החלפה – מוחק את כל השורות בטבלה וכותב את הדוח מחדש</label></div>
+    <div class="sub">בפעם הראשונה הטבלה נבנית לבד: MAC (מפתח ראשי), IP, שם ברשת, יצרן, זיהוי AI, איפה נראה, נראה לאחרונה, MAC אקראי, מזוהה, של מי, מקור זיהוי, בדוח האחרון, עודכן. עמודה שחסרה בטבלה קיימת – נוספת.</div>
+    <div class="row" style="margin-top:10px"><button class="btn" id="maGo">💾 כתוב</button><button class="btn ghost" id="maX">ביטול</button></div><div id="maOut"></div></div>`;
+  document.body.appendChild(box);
+  const $ = id => document.getElementById(id), close = () => box.remove();
+  $("maX").onclick = close;
+  $("maF").onchange = async () => { if ($("maF").value !== "?") return; const f = await D.access.choose(); if (!f) { $("maF").value = "agent"; return; }
+    const o = document.createElement("option"); o.value = f; o.textContent = f; $("maF").insertBefore(o, $("maF").lastElementChild); $("maF").value = f; };
+  $("maGo").onclick = async () => {
+    const file = $("maF").value, table = $("maT").value.trim().replace(/[\[\]!.`]/g, "_"), mode = (document.querySelector("[name=maM]:checked") || {}).value || "update";
+    if (!table || file === "?") { H.toast("בחר קובץ ושם טבלה"); return; }
+    if (mode === "replace" && !confirm(`למחוק את כל השורות בטבלה "${table}" ולכתוב את הדוח מחדש?`)) return;
+    $("maGo").disabled = true; $("maOut").innerHTML = `<div class="field">⏳ כותב ל-Access…</div>`;
+    const now = isoLocal(Date.now());
+    const rows = list.map(r => [r.mac, r.ips.join(", "), r.names.join(", "), r.vendor, r.ai, r.wheres.join(" | "), isoLocal(r.at), !!r.random, !!r.how, r.who, r.how, true, now]);
+    const res = await D.access.write({ file, table, key: "MAC", flag: "בדוח_האחרון", mode, cols: MAC_COLS.map(([n, t]) => ({ n, t })), rows });
+    $("maGo").disabled = false;
+    if (res && res.ok) {
+      try { localStorage.setItem("macAcc", JSON.stringify({ file, table, mode })); } catch (e) { }
+      $("maOut").innerHTML = `<div class="field">✅ ${res.created ? "הטבלה נבנתה ו" : ""}נכתבו ${res.inserted} שורות חדשות${res.updated ? ` ועודכנו ${res.updated}` : ""}.<br><span class="sub">${H.esc(res.file)} ← ${H.esc(table)}</span></div>`;
+    } else {
+      const e = res && res.error;
+      $("maOut").innerHTML = `<div class="field"><b style="color:#f55">הכתיבה נכשלה</b><br>${e === "noprov" ? "לא נמצא מנוע Access במחשב (ACE). מתקינים את \"Microsoft Access Database Engine 2016 Redistributable\" מאתר Microsoft – באותה סיביות (32 / 64) של ה-Office."
+        : e === "nofile" ? "הקובץ לא נמצא – בחר קובץ .accdb / .mdb." : e === "locked" ? "הקובץ נעול – סגור את הטבלה ב-Access (או את Access) ונסה שוב." : H.esc(e || "?")}</div>`;
+    }
+  };
+}
 async function macDeltaDialog() {
   monOpen = false;
   netListen();
@@ -1028,7 +1070,7 @@ async function macDeltaDialog() {
       <div class="field"><b>נראו ${rows.length} כתובות MAC</b> בסריקות ובסוויצ'ים · ✅ ${idd.length} מזוהות · <b style="color:#f80">❓ ${un.length} לא מזוהות</b>${unseen.length ? ` · 📡 ${unseen.length} בטבלת הרשת ולא נראו` : ""}
         ${!rows.length ? `<br>אין עדיין סריקה עם כתובות MAC: 🔍 סרוק את הרשת, או 🔌 MAC בסוויץ'.` : ""}</div>
       <div class="row"><button class="btn ${tab === 0 ? "" : "ghost"}" data-tab="0">❓ לא מזוהים (${un.length})</button><button class="btn ${tab === 1 ? "" : "ghost"}" data-tab="1">✅ מזוהים (${idd.length})</button><button class="btn ${tab === 2 ? "" : "ghost"}" data-tab="2">📡 בטבלה ולא נראו (${unseen.length})</button>
-        <button class="btn ghost" id="mdCsv">📤 ייצוא ל-Excel (CSV)</button><button class="btn ghost" id="mdBack">← חזרה לניטור</button></div>
+        <button class="btn ghost" id="mdCsv">📤 ייצוא ל-Excel (CSV)</button><button class="btn ghost" id="mdAcc">💾 לטבלה ב-Access</button><button class="btn ghost" id="mdBack">← חזרה לניטור</button></div>
       ${tab < 2 ? `<div class="row"><input id="mdQ" value="${H.esc(q)}" placeholder="🔎 MAC / IP / יצרן / פורט / שם" style="min-width:260px" autocomplete="off">
         <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="mdRnd" ${noRnd ? "checked" : ""}> בלי MAC אקראי (טלפונים) – ${(tab === 0 ? un : idd).filter(r => r.random).length}</label>
         <span class="sub">לחיצה – בחירה (Ctrl / Shift לכמה), לחיצה ימנית – פעולות</span></div>
@@ -1054,6 +1096,7 @@ async function macDeltaDialog() {
       a.href = URL.createObjectURL(new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
       a.download = `${["MAC לא מזוהים", "MAC מזוהים", "MAC בטבלה ולא נראו"][tab]} ${new Date().toISOString().slice(0, 10)}.csv`; a.click();
     };
+    $("mdAcc").onclick = () => macToAccess(tab === 2 ? [] : list, tab);
     if (tab === 2) return;
     $("mdQ").oninput = () => { const pos = $("mdQ").selectionStart; draw(); $("mdQ").focus(); $("mdQ").setSelectionRange(pos, pos); };
     $("mdRnd").onchange = draw;
