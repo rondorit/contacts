@@ -31,7 +31,10 @@ try {
     [void]$cmd.ExecuteNonQuery(); $created = 1
   } else {
     $have = @{}
-    foreach ($r in $c.GetSchema("Columns", [string[]]@($null, $null, $t, $null)).Rows) { $have[[string]$r.COLUMN_NAME] = 1 }
+    $cmd.CommandText = "SELECT * FROM " + (Q $t) + " WHERE 1=0"
+    $rd = $cmd.ExecuteReader()
+    for ($i = 0; $i -lt $rd.FieldCount; $i++) { $have[[string]$rd.GetName($i)] = 1 }
+    $rd.Close()
     foreach ($col in $d.cols) { if (-not $have.ContainsKey([string]$col.n)) { $cmd.CommandText = "ALTER TABLE " + (Q $t) + " ADD COLUMN " + (Q $col.n) + " " + $col.t; [void]$cmd.ExecuteNonQuery() } }
   }
   $tx = $c.BeginTransaction(); $cmd.Transaction = $tx
