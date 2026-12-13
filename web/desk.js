@@ -450,6 +450,79 @@ function monDialog(refresh) {
   document.querySelectorAll("[data-rep]").forEach(b => b.onclick = () => { const d = monDevs.find(x => x.id === b.dataset.rep); repDialog(d ? { dev: d.id, q: d.mac || d.name || d.host } : null); });
   document.querySelectorAll("[data-now]").forEach(b => b.onclick = () => ask(b.dataset.now));
   document.querySelectorAll("[data-tk]").forEach(b => b.onclick = () => { H.goTab("tickets"); H.openTicket(b.dataset.tk); });
+  // 🖱️ the mouse: click a row = select it (Ctrl = add / remove, Shift = a range); right click = a menu with all the actions
+  // for the selected devices (a row right-clicked outside the selection becomes the selection).
+  let lastRow = null;
+  const rowsShown = () => [...document.querySelectorAll("#monList tr[data-id]")].filter(tr => tr.style.display !== "none");
+  const paintSel = () => { document.querySelectorAll("#monList tr[data-id]").forEach(tr => { const on = monSel.has(tr.dataset.id); tr.style.background = on ? "rgba(61,220,151,.14)" : ""; const t = tr.querySelector(".monTick"); if (t) t.checked = on; }); rmBtn(); };
+  document.querySelectorAll("#monList tr[data-id]").forEach(tr => {
+    tr.style.cursor = "default";
+    tr.addEventListener("click", e => {
+      if (e.target.closest("button, input, select, a")) return;
+      const id = tr.dataset.id;
+      if (e.shiftKey && lastRow) { const r = rowsShown().map(x => x.dataset.id), a = r.indexOf(lastRow), b = r.indexOf(id); if (a >= 0 && b >= 0) r.slice(Math.min(a, b), Math.max(a, b) + 1).forEach(x => monSel.add(x)); }
+      else if (e.ctrlKey || e.metaKey) { if (monSel.has(id)) monSel.delete(id); else monSel.add(id); }
+      else { const only = monSel.size === 1 && monSel.has(id); monSel.clear(); if (!only) monSel.add(id); }
+      lastRow = id; paintSel();
+    });
+    tr.addEventListener("dblclick", e => { if (e.target.closest("button, input, select, a")) return; const d = monDevs.find(x => x.id === tr.dataset.id); if (!d) return; if (admin) form(d); else { const b = tr.querySelector("[data-nm]"); if (b) b.click(); } });
+    tr.addEventListener("contextmenu", e => {
+      e.preventDefault();
+      if (!monSel.has(tr.dataset.id)) { monSel.clear(); monSel.add(tr.dataset.id); lastRow = tr.dataset.id; paintSel(); }
+      monMenu(e.clientX, e.clientY);
+    });
+  });
+  function monMenu(x, y) {
+    const old = document.getElementById("monCtx"); if (old) old.remove();
+    const ids = [...monSel], ds = ids.map(id => monDevs.find(d => d.id === id)).filter(Boolean), one = ds.length === 1 ? ds[0] : null, n = ds.length;
+    if (!n) return;
+    const it = (ic, t, fn, show = true, danger = false) => show ? { ic, t, fn, danger } : null;
+    const upAll = async (up, msg) => { let k = 0; for (const d of ds) { try { await updateDoc(doc(H.db, "orgs", H.org(), "monDevices", d.id), typeof up === "function" ? up(d) : up); k++; } catch (e) { H.toast("נכשל: " + (e.code || e.message)); break; } } H.toast(`✅ ${k} ${msg}`); monDialog(); };
+    const items = [
+      { head: one ? (one.name || one.host) : `${n} מכשירים מסומנים` },
+      it("✏️", "עריכה", () => { if (admin) form(one); else { const b = document.querySelector(`[data-nm="${one.id}"]`); if (b) b.click(); } }, !!one && (admin || one.site === "pc:" + monPc)),
+      it("🔄", n > 1 ? `בדוק עכשיו (${n})` : "בדוק עכשיו", () => ds.forEach(d => ask(d.id))),
+      it("📊", "דוח ניתוקים", () => repDialog({ dev: one.id, q: one.mac || one.name || one.host }), !!one),
+      it("🎫", "פתח את הקריאה", () => { H.goTab("tickets"); H.openTicket(one.ticket); }, !!(one && one.ticket)),
+      it("📋", "העתק IP / MAC", () => { const t = ds.map(d => [d.name || "", d.host || "", d.mac || ""].filter(Boolean).join("\t")).join("\n"); navigator.clipboard.writeText(t).then(() => H.toast("📋 הועתק")); }),
+      { sep: true },
+      it("👤", "שיוך ללקוח…", () => { const b = $("monAssign"); if (b) b.click(); }, admin),
+      it("🔔", "הודעות: רק אליי", () => upAll({ notify: "me", tellClient: false }, "מכשירים: רק אליי"), admin),
+      it("📲", "הודעות: רק ללקוח", () => upAll({ notify: "client", tellClient: true }, "מכשירים: רק ללקוח"), admin),
+      it("🔔📲", "הודעות: לשנינו", () => upAll({ notify: "both", tellClient: true }, "מכשירים: לשנינו"), admin),
+      it("🔌", "פורט 80 במקום ping", () => { const b = $("monP80"); if (b) b.click(); }, admin),
+      it("⏸️", "השהה בדיקות", () => upAll({ on: false }, "מכשירים הושהו"), admin && ds.some(d => d.on !== false)),
+      it("▶️", "הפעל בדיקות", () => upAll({ on: true }, "מכשירים הופעלו"), admin && ds.some(d => d.on === false)),
+      { sep: true },
+      it("☑️", "בחר הכל", () => { rowsShown().forEach(tr => monSel.add(tr.dataset.id)); paintSel(); }),
+      it("⬜", "בטל סימון", () => { monSel.clear(); paintSel(); }),
+      it("🗑️", n > 1 ? `הסר מהניטור (${n})` : "הסר מהניטור", () => { const b = $("monRm"); if (b) b.click(); }, admin, true),
+    ].filter(Boolean);
+    const m = document.createElement("div");
+    m.id = "monCtx";
+    m.style.cssText = "position:fixed;z-index:9999;min-width:230px;background:var(--surface2,#262b30);border:1px solid var(--line,#444);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.45);padding:4px 0;direction:rtl;font-size:14px;user-select:none";
+    items.forEach(i => {
+      const r = document.createElement("div");
+      if (i.sep) { r.style.cssText = "height:1px;background:var(--line,#444);margin:4px 0"; }
+      else if (i.head) { r.textContent = i.head; r.style.cssText = "padding:6px 14px;color:var(--muted,#999);font-size:12px;font-weight:bold;max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"; }
+      else {
+        r.innerHTML = `<span style="display:inline-block;width:26px">${i.ic}</span>${H.esc(i.t)}`;
+        r.style.cssText = "padding:7px 14px;cursor:pointer;white-space:nowrap" + (i.danger ? ";color:#f66" : "");
+        r.onmouseenter = () => { r.style.background = "rgba(255,255,255,.08)"; }; r.onmouseleave = () => { r.style.background = ""; };
+        r.onclick = () => { m.remove(); i.fn(); };
+      }
+      m.appendChild(r);
+    });
+    document.body.appendChild(m);
+    const w = m.offsetWidth, h = m.offsetHeight;
+    m.style.left = Math.max(4, Math.min(x, innerWidth - w - 4)) + "px"; m.style.top = Math.max(4, Math.min(y, innerHeight - h - 4)) + "px";
+    const close = ev => { if (ev.type === "keydown" && ev.key !== "Escape") return; if (ev.type === "mousedown" && m.contains(ev.target)) return; m.remove(); ["mousedown", "keydown", "wheel"].forEach(t => document.removeEventListener(t, close, true)); };
+    setTimeout(() => ["mousedown", "keydown", "wheel"].forEach(t => document.addEventListener(t, close, true)), 0);
+  }
+  // Delete key = remove the selected devices (managers)
+  if (admin && !window.__monDelKey) { window.__monDelKey = true; document.addEventListener("keydown", e => {
+    if (e.key !== "Delete" || !monOpen || !document.getElementById("monList") || !monSel.size || e.target.closest("input, textarea, select")) return;
+    const b = document.getElementById("monRm"); if (b && b.style.display !== "none") b.click(); }); }
   document.querySelectorAll("[data-ed]").forEach(b => b.onclick = () => form(monDevs.find(d => d.id === b.dataset.ed)));
   // ✏️ an agent PC (connected with a code, not a manager): the name, kind and model of its own devices
   document.querySelectorAll("[data-nm]").forEach(b => b.onclick = () => {
@@ -476,7 +549,7 @@ function monDialog(refresh) {
     const all = shownDevs(); $("monSelAll").textContent = all.length && all.every(id => monSel.has(id)) ? "⬜ בטל בחירת הכל" : `☑️ בחר הכל (${all.length})`; $("monSelAll").style.display = all.length ? "" : "none"; };
   // ☑️ select all the devices shown (the client filter applies) - then remove them, or set who is told, in one go
   if ($("monSelAll")) $("monSelAll").onclick = () => { const all = shownDevs(), on = !all.every(id => monSel.has(id)); all.forEach(id => on ? monSel.add(id) : monSel.delete(id));
-    document.querySelectorAll(".monTick").forEach(x => { x.checked = monSel.has(x.value); }); rmBtn(); };
+    paintSel(); };
   // 🔌 the ticked devices are checked on port 80 instead of ping (many devices don't answer ping); name, client and history are kept
   if ($("monP80")) $("monP80").onclick = async () => {
     const ids = [...monSel].filter(id => { const d = monDevs.find(x => x.id === id); return d && d.check !== "fdb"; });
@@ -491,8 +564,8 @@ function monDialog(refresh) {
     for (const id of [...monSel]) { try { await updateDoc(doc(H.db, "orgs", H.org(), "monDevices", id), { notify: v, tellClient: v !== "me" }); n++; } catch (e) { H.toast("נכשל: " + (e.code || e.message)); break; } }
     H.toast(`✅ ${n} מכשירים: ${NOTIFY.find(x => x[0] === v)[1]}`); monSel.clear(); monDialog();
   };
-  document.querySelectorAll(".monTick").forEach(x => x.onchange = () => { if (x.checked) monSel.add(x.value); else monSel.delete(x.value); rmBtn(); });
-  rmBtn();
+  document.querySelectorAll(".monTick").forEach(x => x.onchange = () => { if (x.checked) monSel.add(x.value); else monSel.delete(x.value); paintSel(); });
+  paintSel();
   if ($("monRmX")) $("monRmX").onclick = () => { monSel.clear(); monDialog(); };
   if ($("monRm")) $("monRm").onclick = async () => {
     if (monSel.size > 5 && !confirm(`להסיר ${monSel.size} מכשירים מהניטור? (אפשר להוסיף אותם מחדש בסריקת רשת)`)) return;
