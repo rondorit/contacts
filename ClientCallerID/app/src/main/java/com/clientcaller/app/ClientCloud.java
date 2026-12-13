@@ -134,6 +134,27 @@ final class ClientCloud {
         return cfg(c).optBoolean("on");
     }
 
+    private static final java.util.regex.Pattern MAC_RE = java.util.regex.Pattern.compile("^(?:[0-9A-Fa-f]{2}[:\\-. ]?){5}[0-9A-Fa-f]{2}$");
+
+    /** The columns that hold MAC addresses: named MAC / \u05DE\u05E7, or at least a third of the filled cells look like a MAC. */
+    static List<Integer> macColumns(List<String> headers, List<List<String>> rows) {
+        List<Integer> out = new ArrayList<>();
+        for (int i = 0; i < headers.size(); i++) {
+            String h = headers.get(i) == null ? "" : headers.get(i).trim();
+            if (h.matches("(?i).*\\bmac\\b.*") || h.equals("\u05DE\u05E7") || h.contains("\u05DE\u05E7 \u05D0\u05D3\u05E8\u05E1") || h.contains("\u05DB\u05EA\u05D5\u05D1\u05EA \u05DE\u05E7")) { out.add(i); continue; }
+            int filled = 0, macs = 0;
+            for (int r = 0; r < rows.size() && r < 500; r++) {
+                List<String> row = rows.get(r);
+                String v = i < row.size() && row.get(i) != null ? row.get(i).trim() : "";
+                if (v.isEmpty()) continue;
+                filled++;
+                for (String x : v.split("[\\s,;/]+")) if (MAC_RE.matcher(x).matches()) { macs++; break; }
+            }
+            if (filled >= 3 && macs * 3 >= filled) out.add(i);
+        }
+        return out;
+    }
+
     private static List<String> cols(Context c) {
         List<String> l = new ArrayList<>();
         JSONArray a = cfg(c).optJSONArray("cols");
@@ -222,7 +243,9 @@ final class ClientCloud {
             ClientStore st = Data.get(c);
             List<String> want = cols(c);
             List<Integer> idx = new ArrayList<>();
-            for (int i = 0; i < st.headers.size(); i++) if (want.contains(st.headers.get(i)) || i == st.nameCol) idx.add(i);
+            // a column of MAC addresses always goes up (the monitoring names devices by it), whatever its name - also after a rename
+            List<Integer> macs = macColumns(st.headers, st.rows);
+            for (int i = 0; i < st.headers.size(); i++) if (want.contains(st.headers.get(i)) || i == st.nameCol || macs.contains(i)) idx.add(i);
             boolean phones = false;
             for (int pc : st.phoneCols) if (idx.contains(pc)) phones = true;
             int addrCol = -1;
