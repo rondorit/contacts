@@ -43,4 +43,14 @@ class MacDeltaTest {
     @Test fun macsInCardText() {
         assertEquals(listOf("AABBCC000001", "001122AABBCC"), MacDelta.macsIn("router aa:bb:cc:00:00:01, PC 0011.22aa.bbcc phone 0521234567"))
     }
+
+    @Test fun proxyArpIsNotADevice() {
+        val seen = (1..20).map { MacDelta.Seen("00:FF:ED:5B:E0:ED", ip = "10.81.0.$it") } + MacDelta.Seen("aabbcc000009", ip = "10.81.0.200")
+        val rows = MacDelta.build(seen, emptyMap(), emptyMap(), emptyMap())
+        val gw = rows.first { it.key == "00FFED5BE0ED" }
+        assertEquals(MacDelta.PROXY, gw.how)
+        assertTrue(gw.identified)
+        assertEquals(20, gw.ips.size)
+        assertFalse(rows.first { it.key == "AABBCC000009" }.identified)
+    }
 }

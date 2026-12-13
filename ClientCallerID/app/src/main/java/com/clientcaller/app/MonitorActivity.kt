@@ -255,7 +255,7 @@ class MonitorActivity : ComponentActivity() {
                                 (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("MAC", r.mac)); toast("\uD83D\uDCCB " + r.mac)
                             }, colors = CardDefaults.cardColors(containerColor = surface)) {
                                 Column(Modifier.padding(10.dp)) {
-                                    Text("\u200E" + r.mac + "\u200F" + (if (r.ips.isNotEmpty()) "  \u00B7  \u200E" + r.ips.joinToString(", ") + "\u200F" else ""), color = text1, fontWeight = FontWeight.Bold)
+                                    Text("\u200E" + r.mac + "\u200F" + (if (r.ips.isNotEmpty()) "  \u00B7  \u200E" + r.ips.take(3).joinToString(", ") + (if (r.ips.size > 3) " \u2026 +" + (r.ips.size - 3) else "") + "\u200F" else ""), color = text1, fontWeight = FontWeight.Bold)
                                     if (r.identified) Text("\uD83D\uDC64 " + r.who + "  \u00B7  " + MacDelta.howHe(r.how), color = mint, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                     val info = listOf(r.names.joinToString(", "), r.vendor.let { if (it.isEmpty()) "" else "\uD83C\uDFF7\uFE0F $it" }, r.ai.let { if (it.isEmpty()) "" else "\uD83E\uDD16 $it" }).filter { it.isNotEmpty() }
                                     if (info.isNotEmpty()) Text(info.joinToString("  \u00B7  "), color = text2, fontSize = 12.sp)

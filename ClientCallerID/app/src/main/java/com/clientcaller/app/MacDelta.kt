@@ -21,7 +21,9 @@ object MacDelta {
     /** A randomized ("private") MAC: phones and laptops on Wi-Fi - it changes, so it will never be in a table. */
     fun random(k: String): Boolean = k.length == 12 && k[1] in "26AE"
 
-    const val NET = "net"; const val CARD = "card"; const val MON = "mon"; const val SCAN = "scan"
+    const val NET = "net"; const val CARD = "card"; const val MON = "mon"; const val SCAN = "scan"; const val PROXY = "proxy"
+    /** A MAC with this many IP addresses or more is a router doing proxy-ARP. */
+    const val PROXY_IPS = 4
 
     /**
      * net / cards / monitored: MAC key -> the name it is known by. A MAC is identified by the first that knows it
@@ -32,14 +34,17 @@ object MacDelta {
         for (s in seen) { val k = key(s.mac); if (k.length == 12 && k != "000000000000" && k != "FFFFFFFFFFFF") by.getOrPut(k) { mutableListOf() }.add(s) }
         return by.map { (k, ss) ->
             val scanOwner = ss.firstOrNull { it.owner.isNotBlank() }?.owner ?: ""
+            val ips = ss.map { it.ip }.filter { it.isNotBlank() }.distinct()
             val (how, who) = when {
+                // one MAC answering for many IP addresses: a router / firewall doing proxy-ARP, not a device
+                ips.size >= PROXY_IPS -> PROXY to "\u05E0\u05EA\u05D1 / \u05D7\u05D5\u05DE\u05EA \u05D0\u05E9 (${ips.size} IP)"
                 !net[k].isNullOrBlank() -> NET to net[k]!!
                 !cards[k].isNullOrBlank() -> CARD to cards[k]!!
                 !monitored[k].isNullOrBlank() -> MON to monitored[k]!!
                 scanOwner.isNotBlank() -> SCAN to scanOwner
                 else -> "" to ""
             }
-            Row(k, pretty(k), ss.map { it.ip }.filter { it.isNotBlank() }.distinct(), ss.map { it.name }.filter { it.isNotBlank() }.distinct(),
+            Row(k, pretty(k), ips, ss.map { it.name }.filter { it.isNotBlank() }.distinct(),
                 ss.firstOrNull { it.vendor.isNotBlank() }?.vendor ?: "", ss.firstOrNull { it.ai.isNotBlank() }?.ai ?: "",
                 ss.map { it.where }.filter { it.isNotBlank() }.distinct(), ss.maxOf { it.at }, how, who, random(k))
         }.sortedWith(compareBy<Row>({ it.identified }, { it.random }, { it.wheres.firstOrNull() ?: "" }, { it.key }))
@@ -60,6 +65,7 @@ object MacDelta {
 
     fun howHe(h: String): String = when (h) {
         NET -> T.t("\u05D8\u05D1\u05DC\u05EA \u05E8\u05E9\u05EA"); CARD -> T.t("\u05DB\u05E8\u05D8\u05D9\u05E1 \u05DC\u05E7\u05D5\u05D7")
+        PROXY -> T.t("\u05E9\u05E2\u05E8 / Proxy-ARP")
         MON -> T.t("\u05D1\u05E0\u05D9\u05D8\u05D5\u05E8"); SCAN -> T.t("\u05D6\u05D9\u05D4\u05D5\u05D9 \u05D1\u05E1\u05E8\u05D9\u05E7\u05D4"); else -> ""
     }
 

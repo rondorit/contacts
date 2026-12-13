@@ -6,7 +6,7 @@ import { doc, getDoc, getDocs, collection, updateDoc, writeBatch, serverTimestam
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const D = window.onitDesktop;
-const DESK_VER = "13.12-24";   // shown in the monitoring screen: which version of the screens is loaded
+const DESK_VER = "13.12-25";   // shown in the monitoring screen: which version of the screens is loaded
 let H = null, agentState = { status: "off", text: "כבוי" }, ver = "";
 
 export function init(hooks) {
@@ -1012,9 +1012,12 @@ async function macDeltaData(pc) {   // pc: one agent PC (its scan and its switch
   const uniq = a => [...new Set(a.filter(Boolean))];
   const rows = [...by.entries()].map(([k, xs]) => {
     const nr = netRecs[k], card = macOwner(k), scanOwner = (xs.find(x => x.owner) || {}).owner || "";
-    const [how, who] = nr ? ["טבלת רשת", (nr.owner || "?") + (nr.house ? " · בית " + nr.house : "")] : card ? ["כרטיס לקוח", card.label || card.name]
+    const ips = uniq(xs.map(x => x.ip));
+    // 🔀 one MAC answering for many IP addresses = a router / firewall doing proxy-ARP (the devices are behind it), not a device
+    const proxy = ips.length >= 4;
+    const [how, who] = proxy ? ["שער / Proxy-ARP", "נתב / חומת אש – עונה בשם " + ips.length + " כתובות IP"] : nr ? ["טבלת רשת", (nr.owner || "?") + (nr.house ? " · בית " + nr.house : "")] : card ? ["כרטיס לקוח", card.label || card.name]
       : mon[k] ? ["בניטור", mon[k]] : scanOwner ? ["זיהוי בסריקה", scanOwner] : ["", ""];
-    return { k, mac: prettyMac(k), ips: uniq(xs.map(x => x.ip)), names: uniq(xs.map(x => x.name)), vendor: (xs.find(x => x.vendor) || {}).vendor || "",
+    return { k, proxy, mac: prettyMac(k), ips, names: uniq(xs.map(x => x.name)), vendor: (xs.find(x => x.vendor) || {}).vendor || "",
       ai: (xs.find(x => x.ai) || {}).ai || "", wheres: uniq(xs.map(x => x.where)), port: (xs.find(x => x.port) || {}).port || "",
       at: Math.max(...xs.map(x => x.at || 0)), how, who, random: isRandomMac(k) };
   }).sort((a, b) => (a.random - b.random) || String(a.port).localeCompare(String(b.port), "en", { numeric: true }) || a.k.localeCompare(b.k));
@@ -1103,6 +1106,7 @@ async function macDeltaDialog(pcPick) {
       <div class="row"><label>🖥️ סוכן</label><select id="mdPc"><option value="">כל הסוכנים</option>${[...new Set([monPc, ...monAgents.map(a => a.id)].filter(Boolean))].map(id => `<option value="${H.esc(id)}" ${id === pc ? "selected" : ""}>${H.esc(id)}${id === monPc ? " (המחשב הזה)" : ""}</option>`).join("")}</select>
         <span class="sub">הסריקה וטבלאות הסוויץ' של הסוכן הזה בלבד</span></div>
       <div class="field">${infoHtml || `<span class="sub">אין עדיין נתונים מאף סוכן.</span>`}<div class="sub">הדוח נבנה מהסריקה האחרונה ומהקריאה האחרונה של הסוויץ' של כל סוכן, ומהמכשירים שבניטור. ברשת מרוחקת עם סוויץ' מנוהל – טבלת ה-MAC מהסוויץ' היא העיקר (ה-ARP רואה רק את הרשת המקומית של הסוכן).</div></div>
+      ${rows.some(r => r.proxy) ? `<div class="field" style="border-right:4px solid #f80">🔀 <b>${rows.filter(r => r.proxy).map(r => r.mac).join(", ")}</b> עונה בשם ${Math.max(...rows.filter(r => r.proxy).map(r => r.ips.length))} כתובות IP – זה נתב / חומת אש (Proxy ARP), לא מכשיר. מאחוריו הסריקה (ARP) לא רואה את ה-MAC של המכשירים; כדי לראות אותם צריך את טבלת ה-MAC מהסוויץ' (🔌 קרא את הסוויץ') – או סוכן שמחובר ישירות לאותה רשת (באותו VLAN).</div>` : ""}
       <div class="field"><b>נראו ${rows.length} כתובות MAC</b> ${pc ? "אצל " + H.esc(pc) : "בכל הסוכנים"} (סריקות וסוויצ'ים) · ✅ ${idd.length} מזוהות · <b style="color:#f80">❓ ${un.length} לא מזוהות</b>${unseen.length ? ` · 📡 ${unseen.length} בטבלת הרשת ולא נראו` : ""}
         ${!rows.length ? `<br>אין עדיין סריקה עם כתובות MAC: 🔍 סרוק את הרשת, או 🔌 MAC בסוויץ'.` : ""}</div>
       <div class="row"><button class="btn ${tab === 0 ? "" : "ghost"}" data-tab="0">❓ לא מזוהים (${un.length})</button><button class="btn ${tab === 1 ? "" : "ghost"}" data-tab="1">✅ מזוהים (${idd.length})</button><button class="btn ${tab === 2 ? "" : "ghost"}" data-tab="2">📡 בטבלה ולא נראו (${unseen.length})</button>
@@ -1114,7 +1118,7 @@ async function macDeltaDialog(pcPick) {
         <tr style="position:sticky;top:0;background:var(--surface2,#262b30)"><th>#</th><th>MAC</th><th>IP</th><th>שם ברשת</th><th>יצרן</th><th>זיהוי AI</th><th>איפה נראה</th><th>נראה</th>${tab === 1 ? "<th>של מי</th><th>מקור</th>" : ""}</tr>
         ${list.map((r, i) => `<tr data-k="${r.k}" style="border-top:1px solid var(--line);cursor:default${sel.has(r.k) ? ";background:rgba(46,158,116,.25)" : ""}">
           <td class="sub">${i + 1}</td><td style="direction:ltr;text-align:right;white-space:nowrap"><b>${r.mac}</b>${r.random ? ` <span title="MAC אקראי – טלפון / נייד ב-Wi-Fi, משתנה">🎲</span>` : ""}</td>
-          <td style="direction:ltr;text-align:right">${H.esc(r.ips.join(", "))}</td><td>${H.esc(r.names.join(", "))}</td><td>${H.esc(r.vendor)}</td><td>${H.esc(r.ai)}</td>
+          <td style="direction:ltr;text-align:right">${H.esc(r.ips.slice(0, 3).join(", "))}${r.ips.length > 3 ? ` <span class="sub">… +${r.ips.length - 3}</span>` : ""}${r.proxy ? `<div class="sub" style="direction:rtl">🔀 שער / חומת אש – לא מכשיר</div>` : ""}</td><td>${H.esc(r.names.join(", "))}</td><td>${H.esc(r.vendor)}</td><td>${H.esc(r.ai)}</td>
           <td class="sub">${H.esc(r.wheres.join(" | "))}</td><td class="sub" style="white-space:nowrap">${fmt(r.at)}</td>
           ${tab === 1 ? `<td><b>${H.esc(r.who)}</b></td><td class="sub">${r.how}</td>` : ""}</tr>`).join("")}
       </table></div>`
