@@ -2477,6 +2477,23 @@ async function monTellClient(org, dev, ticket, title, msg) {
 exports.monWatch = onDocumentWritten("orgs/{org}/monDevices/{id}", async (ev) => {
   const before = ev.data.before.exists ? ev.data.before.data() : null;
   const after = ev.data.after.exists ? ev.data.after.data() : null;
+  // 🏷️ a MAC learned later (the agent PC fills it from its ARP table): whose device it is - the client card with that MAC
+  // gives an automatic name ("<client> - <role>"); the maker (by the MAC) goes in the model. Once per MAC.
+  if (after && after.mac && after.check !== "fdb" && after.macNamed !== after.mac) {
+    try {
+      const up = { macNamed: after.mac }, cur = String(after.name || "").trim();
+      const auto = !cur || cur === after.host || cur === after.autoName || /^ESP[_-]?[0-9A-F]{4,}$/i.test(cur) || (after.swName && cur === after.swName);
+      if (auto) {
+        const o = (await macOwners(ev.params.org).catch(() => ({})))[macKeyOf(after.mac)];
+        if (o) { const dev = (o.label || o.name) + " - " + (MON_KIND_HE[after.kind] || MON_KIND_HE.other); up.name = dev; up.autoName = dev; }
+      }
+      if (!after.model && !/^.[26AE]/i.test(after.mac)) {
+        const v = (await ouiMap()).get(String(after.mac).toUpperCase().replace(/[^0-9A-F]/g, "").slice(0, 6));
+        if (v) up.model = String(v).slice(0, 60);
+      }
+      await ev.data.after.ref.update(up);
+    } catch (e) { console.error("monWatch mac name", e.message); }
+  }
   if (!after || !before || before.st === after.st) return;
   const org = ev.params.org, now = Date.now(), name = monName(after);
   // 📊 the device's history (the disconnections report): every change of state, with what it was before and since when

@@ -502,7 +502,7 @@ function monDialog(refresh) {
       $("monForm").innerHTML = `<div class="field"><b>👤 שיוך ציוד ללקוח</b>
         <label>לקוח</label><input id="asName" list="monCl" autocomplete="off" value="${H.esc(name)}">${clientOpts()}
         <div class="sub">${!name ? "בוחרים לקוח, ואז מסמנים את הציוד שלו." : ph ? "🔗 מקושר לכרטיס הלקוח · " + H.esc(ph) : "⚠️ לא בכרטיסי הלקוחות – השיוך לפי השם בלבד"}</div>
-        ${name ? monDevs.map(d => `<label class="check"><input type="checkbox" data-as="${H.esc(d.id)}" ${ofClient(d, name, ph) ? "checked" : ""}> ${H.esc(d.name || d.host)} <span class="sub">${H.esc(d.host)}${d.client && !ofClient(d, name, ph) ? " · 👤 " + H.esc(d.client) : ""}</span></label>`).join("") : ""}
+        ${name ? monDevs.filter(d => !monSiteF || (d.site || "") === monSiteF).map(d => `<label class="check"><input type="checkbox" data-as="${H.esc(d.id)}" ${ofClient(d, name, ph) ? "checked" : ""}> ${H.esc(d.name || d.host)} <span class="sub">${H.esc(d.host)}${d.client && !ofClient(d, name, ph) ? " · 👤 " + H.esc(d.client) : ""}</span></label>`).join("") : ""}
         <div class="row"><button class="btn" id="asSave" ${name ? "" : "disabled"}>💾 שמור</button>${name ? `<button class="btn ghost" id="asAll">☑️ סמן הכל</button>` : ""}<button class="btn ghost" id="asX">ביטול</button></div></div>`;
       $("asName").onchange = () => { const p = clientPick($("asName").value); draw(p.n, p.ph); };
       $("asX").onclick = () => { $("monForm").innerHTML = ""; };
@@ -517,6 +517,7 @@ function monDialog(refresh) {
           const was = ofClient(d, name, ph);
           const upd = b.checked && (!was || (d.clientPhone || "") !== ph) ? { client: name.trim(), clientPhone: ph } : !b.checked && was ? { client: "", clientPhone: "" } : null;
           if (!upd) continue;
+          Object.assign(upd, { prevClient: d.client || "", prevClientPhone: d.clientPhone || "" });   // "↩️ שחזור שיוך קודם" (in the phone app) brings it back
           try { await updateDoc(doc(H.db, "orgs", H.org(), "monDevices", d.id), upd); Object.assign(d, upd); n++; } catch (e) { H.toast("נכשל: " + (e.code || e.message)); return; }
         }
         H.toast("✅ עודכנו " + n + " מכשירים"); monFilter = name.trim(); $("monForm").innerHTML = ""; monDialog();

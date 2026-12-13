@@ -143,6 +143,7 @@ class MonitorActivity : ComponentActivity() {
     private val NOTIFY get() = listOf("me" to "\uD83D\uDD14 " + T.t("\u05E8\u05E7 \u05D0\u05DC\u05D9\u05D9 (\u05D4\u05DE\u05E0\u05D4\u05DC\u05D9\u05DD)"), "client" to "\uD83D\uDCF2 " + T.t("\u05E8\u05E7 \u05DC\u05DC\u05E7\u05D5\u05D7 (\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4)"), "both" to "\uD83D\uDD14\uD83D\uDCF2 " + T.t("\u05DC\u05E9\u05E0\u05D9\u05E0\u05D5"))
     private fun DocumentSnapshot.notify(): String = getString("notify")?.ifEmpty { null } ?: if (getBoolean("tellClient") == true) "both" else "me"
     private var notifying by mutableStateOf(false)
+    private var restoring by mutableStateOf(false)
 
     private val devs = mutableStateListOf<DocumentSnapshot>()
     private val agents = mutableStateListOf<DocumentSnapshot>()
@@ -366,6 +367,7 @@ class MonitorActivity : ComponentActivity() {
         if (coding) AgentCodeDialog()
         reporting?.let { ReportDialog(it) }
         if (notifying) NotifyDialog()
+        if (restoring) RestoreDialog()
     }
 
     /** \uD83D\uDDA5\uFE0F Which agent's devices (one group: mine / a client's site), and \uD83D\uDD0E a search by MAC / IP / name / client. */
@@ -466,6 +468,8 @@ class MonitorActivity : ComponentActivity() {
     private fun AssignDialog() {
         val close = { assigning = false }
         var who by remember { mutableStateOf(startClient()) }
+        // only the devices of the agent chosen above (\uD83D\uDDA5\uFE0F), so one group isn't merged into another's card by "select all"
+        val devs = this@MonitorActivity.devs.filter { siteF.isEmpty() || it.s("site") == siteF }
         val picks = remember(who) {
             mutableStateMapOf<String, Boolean>().apply { if (who.first.isNotEmpty()) devs.forEach { put(it.id, MonLogic.ofClient(it.s("client"), it.s("clientPhone"), who.first, who.second)) } }
         }
@@ -480,6 +484,9 @@ class MonitorActivity : ComponentActivity() {
                         Text(if (who.first.isEmpty()) "\uD83D\uDCCB " + T.t("\u05D1\u05D7\u05E8 \u05DC\u05E7\u05D5\u05D7") else "\uD83D\uDC64 " + who.first + "  \u25BE", fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                     if (who.first.isNotEmpty() && who.second.isEmpty()) Text(T.t("\u26A0\uFE0F \u05DC\u05DC\u05E7\u05D5\u05D7 \u05D4\u05D6\u05D4 \u05D0\u05D9\u05DF \u05D8\u05DC\u05E4\u05D5\u05DF \u05D1\u05DB\u05E8\u05D8\u05D9\u05E1 \u2013 \u05D4\u05E9\u05D9\u05D5\u05DA \u05DC\u05E4\u05D9 \u05D4\u05E9\u05DD \u05D1\u05DC\u05D1\u05D3."), color = warning, fontSize = 12.sp)
+                    OutlinedButton(onClick = { close(); restoring = true }, Modifier.fillMaxWidth().height(48.dp)) {
+                        Text("\u21A9\uFE0F " + T.t("\u05E9\u05D7\u05D6\u05D5\u05E8 \u05E9\u05D9\u05D5\u05DA \u05E7\u05D5\u05D3\u05DD"), color = text1, fontSize = 15.sp)
+                    }
                     if (who.first.isEmpty()) { Text(T.t("\u05D1\u05D5\u05D7\u05E8\u05D9\u05DD \u05DC\u05E7\u05D5\u05D7, \u05D5\u05D0\u05D6 \u05DE\u05E1\u05DE\u05E0\u05D9\u05DD \u05D0\u05EA \u05D4\u05E6\u05D9\u05D5\u05D3 \u05E9\u05DC\u05D5."), color = text2); return@Column }
                     if (devs.isEmpty()) Text(T.t("\u05E2\u05D5\u05D3 \u05D0\u05D9\u05DF \u05E6\u05D9\u05D5\u05D3 \u05D1\u05E0\u05D9\u05D8\u05D5\u05E8. \uD83D\uDD0D \u05E1\u05E8\u05D9\u05E7\u05EA \u05E8\u05E9\u05EA \u05DE\u05D5\u05E1\u05D9\u05E4\u05D4 \u05E6\u05D9\u05D5\u05D3 \u05D9\u05E9\u05E8 \u05DC\u05DC\u05E7\u05D5\u05D7."), color = text2)
                     // \u2611\uFE0F all the devices to this card (e.g. the kibbutz's), also those assigned to someone else; a second press clears them
@@ -508,13 +515,86 @@ class MonitorActivity : ComponentActivity() {
                     devs.forEach { d ->
                         val was = MonLogic.ofClient(d.s("client"), d.s("clientPhone"), who.first, who.second)
                         val want = picks[d.id] == true
-                        if (want && (!was || d.s("clientPhone") != who.second)) { d.reference.update(clientData(who.first, who.second)); n++ }
-                        else if (!want && was) { d.reference.update(mapOf<String, Any>("client" to "", "clientPhone" to "")); n++ }
+                        // the previous client is kept (prevClient) so "\u21A9\uFE0F \u05E9\u05D7\u05D6\u05D5\u05E8 \u05E9\u05D9\u05D5\u05DA \u05E7\u05D5\u05D3\u05DD" can bring it back
+                        val prev = mapOf<String, Any>("prevClient" to d.s("client"), "prevClientPhone" to d.s("clientPhone"))
+                        if (want && (!was || d.s("clientPhone") != who.second)) { d.reference.update(clientData(who.first, who.second) + prev); n++ }
+                        else if (!want && was) { d.reference.update(mapOf<String, Any>("client" to "", "clientPhone" to "") + prev); n++ }
                     }
                     if (n > 0) toast("\u2705 " + T.t("\u05E2\u05D5\u05D3\u05DB\u05E0\u05D5") + " $n " + T.t("\u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD"))
                     filter = MonLogic.Who(who.first, who.second, 0)
                     close()
                 }, enabled = who.first.isNotEmpty()) { Text("\uD83D\uDCBE " + T.t("\u05E9\u05DE\u05D5\u05E8")) }
+            },
+            dismissButton = { TextButton(onClick = close) { Text(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC")) } }
+        )
+    }
+
+    /**
+     * \u21A9\uFE0F Bring back the client each device had before a reassignment: the one kept on the device (prevClient), else the last
+     * different client in its history (monEvents). Shown as a list to tick; nothing changes until "\u05E9\u05D7\u05D6\u05E8".
+     */
+    @Composable
+    private fun RestoreDialog() {
+        val close = { restoring = false }
+        class Back(val d: DocumentSnapshot, val client: String, val phone: String)
+        var list by remember { mutableStateOf<List<Back>?>(null) }
+        val on = remember { mutableStateMapOf<String, Boolean>() }
+        DisposableEffect(Unit) {
+            Cloud.col("monEvents").whereGreaterThanOrEqualTo("at", System.currentTimeMillis() - 14 * 86400000L).orderBy("at", com.google.firebase.firestore.Query.Direction.DESCENDING).limit(1000).get()
+                .addOnSuccessListener { s ->
+                    val last = HashMap<String, Pair<String, String>>()   // device -> the newest client in its history that differs from now
+                    for (e in s.documents) {
+                        val id = e.s("dev"); if (id.isEmpty() || last.containsKey(id)) continue
+                        val d = devs.firstOrNull { it.id == id } ?: continue
+                        val c = e.s("client").trim()
+                        if (c.isNotEmpty() && c != d.s("client").trim()) last[id] = c to e.s("clientPhone")
+                    }
+                    list = devs.mapNotNull { d ->
+                        val pc = d.s("prevClient").trim()
+                        when {
+                            pc.isNotEmpty() && pc != d.s("client").trim() -> Back(d, pc, d.s("prevClientPhone"))
+                            last[d.id] != null -> Back(d, last[d.id]!!.first, last[d.id]!!.second)
+                            else -> null
+                        }
+                    }.also { l -> l.forEach { on[it.d.id] = true } }
+                }
+                .addOnFailureListener { list = emptyList(); toast(T.t("\u05E0\u05DB\u05E9\u05DC") + ": " + (it.message ?: "")) }
+            onDispose { }
+        }
+        AlertDialog(
+            onDismissRequest = close,
+            title = { Text("\u21A9\uFE0F " + T.t("\u05E9\u05D7\u05D6\u05D5\u05E8 \u05E9\u05D9\u05D5\u05DA \u05E7\u05D5\u05D3\u05DD")) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val l = list
+                    when {
+                        l == null -> Text("\u23F3 " + T.t("\u05D8\u05D5\u05E2\u05DF\u2026"), color = text2)
+                        l.isEmpty() -> Text(T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0 \u05E9\u05D9\u05D5\u05DA \u05E7\u05D5\u05D3\u05DD \u05DC\u05E9\u05D7\u05D6\u05E8 (\u05E0\u05D1\u05D3\u05E7\u05D5 14 \u05D4\u05D9\u05DE\u05D9\u05DD \u05D4\u05D0\u05D7\u05E8\u05D5\u05E0\u05D9\u05DD)."), color = text2)
+                        else -> {
+                            Text(T.t("\u05D4\u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD \u05D9\u05D7\u05D6\u05E8\u05D5 \u05DC\u05DC\u05E7\u05D5\u05D7 \u05E9\u05D4\u05D9\u05D4 \u05DC\u05D4\u05DD \u05DC\u05E4\u05E0\u05D9 \u05D4\u05E9\u05D9\u05D5\u05DA. \u05DE\u05D1\u05D8\u05DC\u05D9\u05DD \u05E1\u05D9\u05DE\u05D5\u05DF \u05DC\u05DE\u05D4 \u05E9\u05DC\u05D0 \u05E6\u05E8\u05D9\u05DA \u05DC\u05D7\u05D6\u05D5\u05E8:"), color = text2, fontSize = 13.sp)
+                            l.groupBy { it.client }.forEach { (c, g) ->
+                                Text("\uD83D\uDC64 $c (${g.size})", color = mint, fontWeight = FontWeight.Bold)
+                                g.forEach { b ->
+                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { on[b.d.id] = on[b.d.id] != true }) {
+                                        Checkbox(on[b.d.id] == true, null)
+                                        Text(b.d.title() + " \u00B7 \u200E" + b.d.s("host") + "\u200F \u00B7 " + T.t("\u05E2\u05DB\u05E9\u05D9\u05D5") + ": " + b.d.s("client").ifEmpty { "\u2014" }, color = text1, fontSize = 13.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val l = list ?: emptyList(); var n = 0
+                    l.filter { on[it.d.id] == true }.forEach { b ->
+                        b.d.reference.update(mapOf<String, Any>("client" to b.client, "clientPhone" to b.phone.ifEmpty { phoneOfName(this@MonitorActivity, b.client) },
+                            "prevClient" to b.d.s("client"), "prevClientPhone" to b.d.s("clientPhone"))); n++
+                    }
+                    if (n > 0) toast("\u21A9\uFE0F " + n + " " + T.t("\u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD \u05D7\u05D6\u05E8\u05D5 \u05DC\u05DC\u05E7\u05D5\u05D7 \u05D4\u05E7\u05D5\u05D3\u05DD"))
+                    filter = null; close()
+                }, enabled = list?.any { on[it.d.id] == true } == true) { Text("\u21A9\uFE0F " + T.t("\u05E9\u05D7\u05D6\u05E8")) }
             },
             dismissButton = { TextButton(onClick = close) { Text(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC")) } }
         )
