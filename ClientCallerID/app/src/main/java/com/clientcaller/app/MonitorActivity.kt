@@ -163,6 +163,9 @@ class MonitorActivity : ComponentActivity() {
     private fun loadDelta(pc: String, done: (List<MacDelta.Row>?, List<Pair<String, String>>) -> Unit) {
         val seen = mutableListOf<MacDelta.Seen>()
         fun finish() {
+            // the devices in the monitoring of this agent are seen too (their last check)
+            devs.forEach { d -> if (d.s("mac").isNotEmpty() && (pc.isEmpty() || d.s("site") == "pc:" + pc))
+                seen += MacDelta.Seen(d.s("mac"), if (d.s("check") == "fdb") "" else d.s("host"), d.title(), where = "\uD83D\uDEF0\uFE0F " + d.s("site").removePrefix("pc:"), at = d.n("at")) }
             // what identifies a MAC: the network table (owner, house), a client's card, a monitored device
             val net = HashMap<String, String>()
             netRecs.forEach { (k, d) -> net[k] = (d.s("owner").ifEmpty { "?" }) + (if (d.s("house").isNotEmpty()) " \u00B7 " + T.t("\u05D1\u05D9\u05EA") + " " + d.s("house") else "") }
@@ -281,7 +284,10 @@ class MonitorActivity : ComponentActivity() {
             },
             dismissButton = {
                 Row {
-                    if (tab < 2) TextButton(onClick = { if (list.isEmpty()) toast(T.t("\u05D0\u05D9\u05DF \u05E9\u05D5\u05E8\u05D5\u05EA")) else toAccess(list) }) { Text("\uD83D\uDCBE Access") }
+                    TextButton(onClick = {
+                        val l = if (tab < 2) list else unseen.map { (m, o) -> MacDelta.Row(MacDelta.key(m), m, emptyList(), emptyList(), "", "", emptyList(), 0L, MacDelta.NET, o, MacDelta.random(MacDelta.key(m))) }
+                        if (l.isEmpty()) toast(T.t("\u05D0\u05D9\u05DF \u05E9\u05D5\u05E8\u05D5\u05EA")) else toAccess(l, tab)
+                    }) { Text("\uD83D\uDCBE Access") }
                     TextButton(onClick = close) { Text(T.t("\u05E1\u05D2\u05D5\u05E8")) }
                 }
             }
@@ -297,13 +303,13 @@ class MonitorActivity : ComponentActivity() {
     private var accJob: AccJob? = null
     private val REQ_ACC = 7301
 
-    private fun toAccess(list: List<MacDelta.Row>) {
+    private fun toAccess(list: List<MacDelta.Row>, tab: Int) {
         val sp = getSharedPreferences("mon", MODE_PRIVATE)
         val now = System.currentTimeMillis()
-        val rows = list.map { r -> arrayOf<Any?>(r.mac, r.ips.joinToString(", "), r.names.joinToString(", "), r.vendor, r.ai, r.wheres.joinToString(" | "), r.at,
-            r.random, r.identified, r.who, MacDelta.howHe(r.how), true, now) }
+        val rows = list.map { r -> arrayOf<Any?>(r.mac, r.ips.joinToString(", "), r.names.joinToString(", "), r.vendor, r.ai,
+            if (tab == 2) T.t("\u05DC\u05D0 \u05E0\u05E8\u05D0\u05D4 \u05D1\u05E1\u05E8\u05D9\u05E7\u05D4 / \u05D1\u05E1\u05D5\u05D5\u05D9\u05E5'") else r.wheres.joinToString(" | "), r.at, r.random, r.identified, r.who, MacDelta.howHe(r.how), tab != 2, now) }
         val box = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.VERTICAL; setPadding(Ui.dp(this@MonitorActivity, 20f), Ui.dp(this@MonitorActivity, 8f), Ui.dp(this@MonitorActivity, 20f), 0) }
-        val name = android.widget.EditText(this).apply { setText(sp.getString("acc_table", "MAC_\u05DC\u05D0_\u05DE\u05D6\u05D5\u05D4\u05D9\u05DD")); setSingleLine(true) }
+        val name = android.widget.EditText(this).apply { setText(sp.getString("acc_table_$tab", arrayOf("MAC_\u05DC\u05D0_\u05DE\u05D6\u05D5\u05D4\u05D9\u05DD", "MAC_\u05DE\u05D6\u05D5\u05D4\u05D9\u05DD", "MAC_\u05D1\u05D8\u05D1\u05DC\u05D4_\u05D5\u05DC\u05D0_\u05E0\u05E8\u05D0\u05D5")[tab.coerceIn(0, 2)]))); setSingleLine(true) }
         box.addView(android.widget.TextView(this).apply { text = T.t("\u05E9\u05DD \u05D4\u05D8\u05D1\u05DC\u05D4") })
         box.addView(name)
         val replace = android.widget.CheckBox(this).apply { text = T.t("\u05D4\u05D7\u05DC\u05E4\u05D4 \u2013 \u05DC\u05DE\u05D7\u05D5\u05E7 \u05D0\u05EA \u05DB\u05DC \u05D4\u05E9\u05D5\u05E8\u05D5\u05EA \u05D1\u05D8\u05D1\u05DC\u05D4 \u05D5\u05DC\u05DB\u05EA\u05D5\u05D1 \u05DE\u05D7\u05D3\u05E9 (\u05D1\u05DC\u05D9 \u05E1\u05D9\u05DE\u05D5\u05DF: \u05E2\u05D3\u05DB\u05D5\u05DF \u05DC\u05E4\u05D9 MAC, \u05E9\u05D5\u05DE\u05E8 \u05E2\u05DE\u05D5\u05D3\u05D5\u05EA \u05D5\u05E9\u05D5\u05E8\u05D5\u05EA \u05E9\u05D4\u05D5\u05E1\u05E4\u05EA)") }
@@ -314,7 +320,7 @@ class MonitorActivity : ComponentActivity() {
         fun go(pickNew: Boolean) {
             val t = name.text.toString().trim().replace(Regex("[\\[\\]!.`]"), "_")
             if (t.isEmpty()) { toast(T.t("\u05E9\u05DD \u05D8\u05D1\u05DC\u05D4")); return }
-            sp.edit().putString("acc_table", t).apply()
+            sp.edit().putString("acc_table_$tab", t).apply()
             accJob = AccJob(rows, t, replace.isChecked)
             if (!pickNew && last.isNotEmpty()) { accWrite(android.net.Uri.parse(last)); return }
             try {
