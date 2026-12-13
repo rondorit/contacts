@@ -92,7 +92,7 @@ final class SmartFind {
     }
 
     private static final String[] PREFIX = {"\u05D5\u05DB\u05E9", "\u05D5\u05E9\u05D4", "\u05D5\u05DB\u05E9\u05D4", "\u05DB\u05E9\u05D4", "\u05E9\u05D1\u05D4", "\u05E9\u05DC\u05D4", "\u05D5\u05DE\u05D4", "\u05D5\u05D1\u05D4", "\u05D5\u05DC\u05D4", "\u05D5\u05D4", "\u05D5\u05D1", "\u05D5\u05DC", "\u05D5\u05DE", "\u05D5\u05E9", "\u05E9\u05D4", "\u05DB\u05E9", "\u05DC\u05D4", "\u05DE\u05D4", "\u05D1\u05D4", "\u05E9\u05D1", "\u05E9\u05DC", "\u05D4", "\u05D1", "\u05DC", "\u05DE", "\u05E9", "\u05D5", "\u05DB"};
-    private static final String[] SUFFIX = {"\u05D9\u05D5\u05EA", "\u05D9\u05DD", "\u05D5\u05EA", "\u05D9\u05EA", "\u05D4", "\u05EA"};
+    private static final String[] SUFFIX = {"\u05D9\u05D5\u05EA", "\u05D9\u05DE", "\u05D5\u05EA", "\u05D9\u05EA", "\u05D4", "\u05EA"};
 
     /** One word -> its stem (synonym family first; else without prefixes and plural / feminine endings). */
     static String stem(String w) {
@@ -105,7 +105,7 @@ final class SmartFind {
             }
         }
         String r = w;
-        for (String p : PREFIX) if (r.startsWith(p) && r.length() - p.length() >= 3 && isHeb(r)) { r = r.substring(p.length()); break; }
+        for (int k = 0; k < 2; k++) for (String p : PREFIX) if (r.startsWith(p) && r.length() - p.length() >= 3 && isHeb(r) && !CANON.containsKey(r)) { r = r.substring(p.length()); break; }
         for (String s : SUFFIX) if (r.endsWith(s) && r.length() - s.length() >= 3 && isHeb(r)) { r = r.substring(0, r.length() - s.length()); break; }
         return CANON.containsKey(r) ? CANON.get(r) : r;
     }

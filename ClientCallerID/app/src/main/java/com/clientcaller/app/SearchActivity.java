@@ -158,6 +158,11 @@ public class SearchActivity extends Activity {
         for (final String[] it : SmartFind.find(this, raw, 6)) st.add(it[0], it[2], () -> openTile(it[0]));
         gs.add(st);
 
+        // the user guide: the paragraphs that answer it (opens the guide at the best one)
+        Group gd = new Group("\uD83D\uDCD6 " + T.t("\u05DE\u05D3\u05E8\u05D9\u05DA \u05DC\u05DE\u05E9\u05EA\u05DE\u05E9"));
+        for (final String[] it : guideHits(raw, 4)) gd.add(it[0], it[1], () -> startActivity(new Intent(this, GuideActivity.class).putExtra("q", raw)));
+        gs.add(gd);
+
         // clients
         Group g = new Group("\uD83D\uDC65 " + T.t("\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA"));
         try {
@@ -294,6 +299,58 @@ public class SearchActivity extends Activity {
             ai.setOnClickListener(v -> askAi(raw));
             out.addView(ai, 0);
         }
+    }
+
+    /** The guide's paragraphs [section, text], read once from the bundled user-guide.html. */
+    private static List<String[]> guide;
+
+    private List<String[]> guide() {
+        if (guide != null) return guide;
+        List<String[]> out = new ArrayList<>();
+        try (java.io.InputStream in = getAssets().open("user-guide.html")) {
+            String h = new String(readAll(in), "UTF-8");
+            int b = h.indexOf("<section"), e = h.lastIndexOf("<footer");
+            if (b > 0 && e > b) h = h.substring(b, e);
+            h = h.replaceAll("(?s)<script.*?</script>|<style.*?</style>", "");
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?s)<(h2|li|p|tr)[^>]*>(.*?)(?=<(?:h2|li|p|tr|/ul|/ol|/table|/section)[\\s>])").matcher(h);
+            String sec = "";
+            while (m.find()) {
+                String txt = android.text.Html.fromHtml(m.group(2), android.text.Html.FROM_HTML_MODE_LEGACY).toString().replaceAll("\\s+", " ").trim();
+                if ("h2".equals(m.group(1))) { sec = txt; continue; }
+                if (txt.length() > 6 && !sec.contains("\u05DE\u05D4 \u05D7\u05D3\u05E9")) out.add(new String[]{sec, txt});
+            }
+        } catch (Exception ignored) { }
+        guide = out;
+        return out;
+    }
+
+    private static byte[] readAll(java.io.InputStream in) throws java.io.IOException {
+        java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+        byte[] buf = new byte[65536];
+        int n;
+        while ((n = in.read(buf)) > 0) o.write(buf, 0, n);
+        return o.toByteArray();
+    }
+
+    private List<String[]> guideHits(String q, int max) {
+        final List<String> terms = SmartFind.terms(q);
+        final java.util.Map<String[], Integer> sc = new java.util.HashMap<>();
+        List<String[]> hits = new ArrayList<>();
+        if (terms.isEmpty()) return hits;
+        for (String[] it : guide()) {
+            int s = SmartFind.score(terms, "", it[0], it[1]);
+            if (s <= 0) continue;
+            s -= Math.min(60, it[1].length() / 40);   // a short exact paragraph beats a long one
+            sc.put(it, s);
+            hits.add(it);
+        }
+        java.util.Collections.sort(hits, (a, b) -> sc.get(b) - sc.get(a));
+        List<String[]> out = new ArrayList<>();
+        for (int i = 0; i < Math.min(max, hits.size()); i++) {
+            String t = hits.get(i)[1];
+            out.add(new String[]{hits.get(i)[0], t.length() > 140 ? t.substring(0, 140) + "\u2026" : t});
+        }
+        return out;
     }
 
     private void openTile(String title) {
