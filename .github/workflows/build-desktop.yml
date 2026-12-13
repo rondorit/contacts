@@ -22,7 +22,9 @@ jobs:
       - name: Access engine for the test
         continue-on-error: true
         shell: pwsh
-        run: choco install -y --no-progress msaccess2010-redist-x64
+        run: |
+          Invoke-WebRequest -Uri "https://download.microsoft.com/download/3/5/C/35C84C36-661A-44E6-9324-8786B8DBE231/accessdatabaseengine_X64.exe" -OutFile "$env:TEMP\ace.exe"
+          Start-Process -FilePath "$env:TEMP\ace.exe" -ArgumentList "/quiet" -Wait
       - name: Test Access writing
         run: node test-access.js
       - name: Build installer
