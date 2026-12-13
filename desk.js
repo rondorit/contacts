@@ -424,7 +424,7 @@ function monDialog(refresh) {
     const dot = d.on === false ? "⏸️" : d.st === "up" ? "🟢" : d.st === "slow" ? "🟠" : d.st === "down" ? "🔴" : "⚪";
     const where = d.site === "cloud" ? "☁️ ענן" : "🖥️ " + String(d.site || "").replace(/^pc:/, "");
     return `<tr data-id="${H.esc(d.id)}" ${monFindOk(d, monFind) ? "" : 'style="display:none"'}>${admin ? `<td><input type="checkbox" class="monTick" value="${H.esc(d.id)}" ${monSel.has(d.id) ? "checked" : ""} title="סימון להסרה מהניטור"></td>` : ""}<td style="font-size:18px">${dot}</td>
-      <td><b>${H.esc(d.name || d.host)}</b><div class="sub">${kindLabel(d.kind)}${d.model ? " · " + H.esc(d.model) : ""}${d.client ? " · 👤 " + H.esc(d.client) + (d.clientPhone ? " 🔗" : "") : ""} · ${notifyLbl(d)}</div></td>
+      <td><b>${H.esc(d.name || d.host)}</b><div class="sub">${kindLabel(d.kind)}${d.model ? " · " + H.esc(d.model) : ""}${d.client ? " · 👤 " + H.esc(d.client) + (d.clientPhone ? " 🔗" : "") : ""} · ${notifyLbl(d)}</div>${d.macNote && (!d.name || d.name === d.host) ? `<div class="sub">🏷️ ${H.esc(d.macNote)}</div>` : ""}</td>
       <td style="direction:ltr;text-align:right">${d.check === "fdb" ? `${H.esc(d.mac || "")}<div class="sub">🔌 ${H.esc(d.host)}${d.swPort ? " · " + H.esc(d.swPort) : ""}</div>` : `${H.esc(d.host)}<div class="sub">${H.esc(checksOf(d))}</div><div class="sub" title="כתובת MAC (מטבלת ה-ARP של מחשב הסוכן)">${d.mac ? "🏷️ " + H.esc(d.mac) : "🏷️ MAC: עוד לא ידוע"}${d.macPrev && d.macAt && Date.now() - d.macAt < 7 * 864e5 ? `<br><b style="color:#fb3">⚠️ MAC התחלף ${ago(d.macAt)} (היה ${H.esc(d.macPrev)})</b>` : ""}</div>`}</td>
       <td class="sub">${d.st === "down" ? "<b style='color:#f55'>לא מגיב " + ago(d.since).replace("לפני ", "") + (d.err ? " (" + H.esc(d.err) + ")" : "") + "</b>" : d.st === "slow" ? "<b style='color:#fb3'>איטי · " + d.ms + "ms" + (d.base ? " (רגיל " + d.base + "ms)" : "") + "</b>" : d.st === "up" ? (d.ms ? d.ms + "ms · " : "") + "נבדק " + ago(d.at) : "עוד לא נבדק"}</td>
       <td class="sub">${where}</td>
@@ -490,7 +490,7 @@ function monDialog(refresh) {
       it("🔔", "הודעות: רק אליי", () => upAll({ notify: "me", tellClient: false }, "מכשירים: רק אליי"), admin),
       it("📲", "הודעות: רק ללקוח", () => upAll({ notify: "client", tellClient: true }, "מכשירים: רק ללקוח"), admin),
       it("🔔📲", "הודעות: לשנינו", () => upAll({ notify: "both", tellClient: true }, "מכשירים: לשנינו"), admin),
-      it("🏷️", "שם לפי MAC (מכרטיס הלקוח)", () => upAll({ macNamed: "" }, "מכשירים – מחפש שם לפי MAC…"), admin && ds.some(d => d.mac)),
+      it("🏷️", "שם לפי MAC (מכרטיס הלקוח)", () => upAll({ macNamed: "" }, "מכשירים – מחפש שם לפי MAC… (התשובה מופיעה מתחת לכל מכשיר)"), admin && ds.some(d => d.mac)),
       it("🔌", "פורט 80 במקום ping", () => { const b = $("monP80"); if (b) b.click(); }, admin),
       it("⏸️", "השהה בדיקות", () => upAll({ on: false }, "מכשירים הושהו"), admin && ds.some(d => d.on !== false)),
       it("▶️", "הפעל בדיקות", () => upAll({ on: true }, "מכשירים הופעלו"), admin && ds.some(d => d.on === false)),
