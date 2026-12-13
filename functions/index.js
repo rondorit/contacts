@@ -2502,7 +2502,7 @@ async function monMacName(ref, v, owners) {
   up.macNote = o ? "👤 " + o.name + (near ? " (לפי MAC קרוב " + macFmt(near) + ")" : "")
     : nMacs ? "לא נמצא כרטיס לקוח עם ה-MAC הזה (" + nMacs + " כתובות MAC בכרטיסים)" : "אין כתובות MAC בכרטיסי הלקוחות שבענן";
   if (auto && o) { const dev = (o.label || o.name) + " - " + (MON_KIND_HE[v.kind] || MON_KIND_HE.other); if (cur !== dev) { up.name = dev; up.autoName = dev; } }
-  if (o && !String(v.client || "").trim()) { up.client = o.name; up.clientPhone = o.phone; }
+  if (o && !o.net && !String(v.client || "").trim()) { up.client = o.name; up.clientPhone = o.phone; }
   if (!v.model && !/^.[26AE]/i.test(v.mac)) {
     const m = (await ouiMap()).get(macKeyOf(v.mac).slice(0, 6));
     if (m) up.model = String(m).slice(0, 60);
@@ -2699,6 +2699,14 @@ async function macOwners(org) {
       if (k.length === 12 && !map[k]) map[k] = { name: name.slice(0, 100), phone: String(v.ph || "").slice(0, 30), label: clientFullName(v) };
     }
   });
+  // 📡 the network table (netRecs/{MAC}: owner, house) - for a MAC that no client card has
+  try {
+    (await db.collection(`orgs/${org}/netRecs`).select("owner", "house").get()).forEach((d) => {
+      const v = d.data() || {}, owner = String(v.owner || "").trim();
+      if (!owner || map[d.id]) return;
+      map[d.id] = { name: owner.slice(0, 100), phone: "", label: (owner + (v.house ? " · בית " + v.house : "")).slice(0, 100), net: true };
+    });
+  } catch (e) { console.error("macOwners netRecs", e.message); }
   return map;
 }
 

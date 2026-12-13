@@ -173,6 +173,20 @@ ipcMain.handle("agent-preview", async (e, file, table) => {
   try { const d = await readClients(file, table); return { headers: d.headers, rows: d.rows.slice(0, 5), count: d.rows.length }; }
   catch (err) { return { error: String(err.message || err) }; }
 });
+// 📡 another table of the same file, whole (the network table: MAC -> owner, house, extension, Wi-Fi...)
+ipcMain.handle("agent-table", async (e, table) => {
+  if (!agent.file || !table) return { error: "no file / table" };
+  try { const d = await readClients(agent.file, table); return { headers: d.headers, rows: d.rows, table: d.table }; }
+  catch (err) { return { error: String(err.message || err) }; }
+});
+ipcMain.handle("agent-tables", async () => {
+  if (!agent.file) return [];
+  const ext = path.extname(agent.file).toLowerCase();
+  try {
+    if (ext === ".accdb" || ext === ".mdb") return await accessTables(agent.file);
+    const XLSX = require("xlsx"); return XLSX.read(fs.readFileSync(agent.file), { type: "buffer", bookSheets: true }).SheetNames;
+  } catch (err) { return []; }
+});
 ipcMain.handle("agent-set", (e, cfg) => {
   agent = { file: String(cfg.file || ""), table: String(cfg.table || ""), on: !!cfg.on };
   writeJson("agent.json", agent);

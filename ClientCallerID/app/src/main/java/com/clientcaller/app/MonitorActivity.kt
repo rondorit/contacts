@@ -149,6 +149,9 @@ class MonitorActivity : ComponentActivity() {
     private val agents = mutableStateListOf<DocumentSnapshot>()
     private val regs = mutableListOf<ListenerRegistration>()
     private var menuFor by mutableStateOf<DocumentSnapshot?>(null)
+    private val netRecs = mutableStateMapOf<String, DocumentSnapshot>()
+    private var netOpen by mutableStateOf<DocumentSnapshot?>(null)
+    private fun macK(m: String) = m.uppercase().filter { it in "0123456789ABCDEF" }
     private var editing by mutableStateOf<Edit?>(null)
     private var scanning by mutableStateOf(false)
     private var assigning by mutableStateOf(false)
@@ -227,6 +230,11 @@ class MonitorActivity : ComponentActivity() {
                 if (s == null) return@addSnapshotListener
                 agents.clear()
                 agents.addAll(s.documents)
+            }
+            // \uD83D\uDCE1 the network table (managers only): the owner by the MAC, and the record from the device
+            if (Sync.admin()) regs += Cloud.col("netRecs").addSnapshotListener { s, _ ->
+                if (s == null) return@addSnapshotListener
+                netRecs.clear(); s.documents.forEach { netRecs[it.id] = it }
             }
         }
         setContent {
@@ -368,6 +376,7 @@ class MonitorActivity : ComponentActivity() {
         reporting?.let { ReportDialog(it) }
         if (notifying) NotifyDialog()
         if (restoring) RestoreDialog()
+        netOpen?.let { NetDialog(it) }
     }
 
     /** \uD83D\uDDA5\uFE0F Which agent's devices (one group: mine / a client's site), and \uD83D\uDD0E a search by MAC / IP / name / client. */
@@ -600,6 +609,37 @@ class MonitorActivity : ComponentActivity() {
         )
     }
 
+    /** \uD83D\uDCE1 A record of the network table: all its fields; passwords hidden until tapped; long press copies. */
+    @Composable
+    private fun NetDialog(r: DocumentSnapshot) {
+        val close = { netOpen = null }
+        val shown = remember { mutableStateMapOf<Int, Boolean>() }
+        val f = (r.get("f") as? List<*>)?.mapNotNull { it as? Map<*, *> } ?: emptyList()
+        fun secret(h: String) = Regex("(?i)\u05E1\u05D9\u05E1\u05DE|password|pass\\b|pwd|\u05E7\u05D5\u05D3").containsMatchIn(h)
+        AlertDialog(
+            onDismissRequest = close,
+            title = { Text("\uD83D\uDCE1 " + r.s("owner").ifEmpty { r.s("mac") } + if (r.s("house").isNotEmpty()) " \u00B7 " + T.t("\u05D1\u05D9\u05EA") + " " + r.s("house") else "") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("\u200E" + r.s("mac") + "\u200F", color = text2, fontSize = 13.sp)
+                    f.forEachIndexed { i, x ->
+                        val h = x["h"]?.toString() ?: ""; val v = x["v"]?.toString() ?: ""
+                        val hide = secret(h) && shown[i] != true
+                        Row(Modifier.fillMaxWidth().clickable { if (secret(h)) shown[i] = shown[i] != true }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(h, color = text2, fontSize = 13.sp, modifier = Modifier.weight(0.38f))
+                            Text(if (hide) "\u2022\u2022\u2022\u2022\u2022\u2022 \uD83D\uDC41\uFE0F" else "\u200E" + v + "\u200F", color = text1, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(0.5f))
+                            TextButton(onClick = {
+                                (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText(h, v)); toast("\uD83D\uDCCB " + T.t("\u05D4\u05D5\u05E2\u05EA\u05E7"))
+                            }) { Text("\uD83D\uDCCB") }
+                        }
+                    }
+                    Text(T.t("\u05E0\u05D2\u05D9\u05E2\u05D4 \u05D1\u05E1\u05D9\u05E1\u05DE\u05D4 \u05DE\u05E6\u05D9\u05D2\u05D4 \u05D0\u05D5\u05EA\u05D4 \u00B7 \uD83D\uDCCB \u05DE\u05E2\u05EA\u05D9\u05E7"), color = text2, fontSize = 12.sp)
+                }
+            },
+            confirmButton = { TextButton(onClick = close) { Text(T.t("\u05E1\u05D2\u05D5\u05E8")) } }
+        )
+    }
+
     @Composable
     private fun DeviceCard(d: DocumentSnapshot, now: Long) {
         val st = d.s("st")
@@ -617,7 +657,10 @@ class MonitorActivity : ComponentActivity() {
                 Text("\u200E" + d.s("host") + "  (" + MonLogic.checks(d.ping(), d.ports()) + ")\u200F \u00B7 " + where, color = text2, fontSize = 13.sp)
                 // \uD83C\uDFF7\uFE0F the MAC (from the agent PC's ARP table, the scan, or the client's card); a MAC that changed lately is flagged
                 Text("\uD83C\uDFF7\uFE0F " + (if (d.s("mac").isNotEmpty()) "\u200E" + d.s("mac") + "\u200F" else T.t("MAC: \u05E2\u05D5\u05D3 \u05DC\u05D0 \u05D9\u05D3\u05D5\u05E2")), color = if (d.s("mac").isNotEmpty()) text1 else text2, fontSize = 13.sp)
-                if (d.s("macNote").isNotEmpty() && (d.s("name").isEmpty() || d.s("name") == d.s("host")))
+                val nr = netRecs[macK(d.s("mac"))]
+                if (nr != null) Text("\uD83D\uDCE1 " + nr.s("owner") + (if (nr.s("house").isNotEmpty()) " \u00B7 " + T.t("\u05D1\u05D9\u05EA") + " " + nr.s("house") else ""), color = mint, fontSize = 13.sp,
+                    modifier = Modifier.clickable { netOpen = nr })
+                else if (d.s("macNote").isNotEmpty() && (d.s("name").isEmpty() || d.s("name") == d.s("host")))
                     Text("\uD83C\uDFF7\uFE0F " + d.s("macNote"), color = text2, fontSize = 12.sp)
                 if (d.s("macPrev").isNotEmpty() && d.n("macAt") > 0 && now - d.n("macAt") < 7 * 86400000L)
                     Text("\u26A0\uFE0F " + T.t("MAC \u05D4\u05EA\u05D7\u05DC\u05E3") + " " + hm(d.n("macAt")) + " (" + T.t("\u05D4\u05D9\u05D4") + " \u200E" + d.s("macPrev") + "\u200F)", color = warning, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -663,6 +706,9 @@ class MonitorActivity : ComponentActivity() {
                     }, Modifier.fillMaxWidth().height(52.dp)) { Text("\uD83D\uDC64 " + T.t(if (cl.isBlank()) "\u05E9\u05D9\u05D9\u05DA \u05DC\u05DC\u05E7\u05D5\u05D7" else "\u05D4\u05D7\u05DC\u05E3 \u05DC\u05E7\u05D5\u05D7"), color = text1, fontSize = 16.sp) }
                     if (Sync.admin() && cl.isNotBlank()) OutlinedButton(onClick = { close(); d.reference.update(mapOf<String, Any>("client" to "", "clientPhone" to "")) },
                         Modifier.fillMaxWidth().height(52.dp)) { Text("\u2702\uFE0F " + T.t("\u05D1\u05D8\u05DC \u05E9\u05D9\u05D5\u05DA \u05DC\u05DC\u05E7\u05D5\u05D7"), color = text1, fontSize = 16.sp) }
+                    netRecs[macK(d.s("mac"))]?.let { nr -> OutlinedButton(onClick = { close(); netOpen = nr }, Modifier.fillMaxWidth().height(52.dp)) {
+                        Text("\uD83D\uDCE1 " + T.t("\u05E4\u05E8\u05D8\u05D9 \u05E8\u05E9\u05EA") + " \u2013 " + nr.s("owner"), color = text1, fontSize = 16.sp)
+                    } }
                     if (Sync.admin() && d.s("mac").isNotEmpty()) OutlinedButton(onClick = { close(); d.reference.update("macNamed", ""); toast("\uD83C\uDFF7\uFE0F " + T.t("\u05DE\u05D7\u05E4\u05E9 \u05E9\u05DD \u05DC\u05E4\u05D9 MAC\u2026")) }, Modifier.fillMaxWidth().height(52.dp)) {
                         Text("\uD83C\uDFF7\uFE0F " + T.t("\u05E9\u05DD \u05DC\u05E4\u05D9 MAC (\u05DE\u05DB\u05E8\u05D8\u05D9\u05E1 \u05D4\u05DC\u05E7\u05D5\u05D7)"), color = text1, fontSize = 16.sp)
                     }

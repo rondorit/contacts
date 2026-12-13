@@ -14,6 +14,8 @@ contextBridge.exposeInMainWorld("onitDesktop", {
     preview: (file, table) => ipcRenderer.invoke("agent-preview", String(file || ""), String(table || "")),
     set: cfg => ipcRenderer.invoke("agent-set", { file: String(cfg.file || ""), table: String(cfg.table || ""), on: !!cfg.on }),
     now: () => ipcRenderer.invoke("agent-now"),
+    table: t => ipcRenderer.invoke("agent-table", String(t || "")),
+    tables: () => ipcRenderer.invoke("agent-tables"),
     onRows: cb => ipcRenderer.on("onit-agent-rows", (e, d) => cb(d)),
     onState: cb => ipcRenderer.on("onit-agent-state", (e, s) => cb(s)),
     state: s => ipcRenderer.send("agent-state", s)

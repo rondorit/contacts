@@ -158,6 +158,10 @@ service cloud.firestore {
           || (monSite(o, resource.data.site) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'kind', 'model'])
               && request.resource.data.name is string && request.resource.data.name.size() <= 100);
       }
+      // 📡 the network table (MAC -> owner, house, extension, Wi-Fi, passwords): managers only
+      match /netRecs/{m} {
+        allow read, write: if admin(o);
+      }
       // each device's changes of state (written by the server - monWatch): the disconnections report
       match /monEvents/{e} {
         allow read: if monAll(o) || monSite(o, resource.data.site);
