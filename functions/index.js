@@ -2474,26 +2474,47 @@ async function monTellClient(org, dev, ticket, title, msg) {
 }
 
 // A device went down: a ticket opens by itself (the managers get the "new ticket" push); back up: a note on that ticket + a push.
+/**
+ * 🏷️ A device whose MAC is known: whose it is - the client card with that MAC gives an automatic name ("<client> - <role>"),
+ * and the maker (by the MAC) goes in the model. Once per MAC (macNamed). A name typed by hand is left alone.
+ */
+async function monMacName(ref, v, owners) {
+  const up = { macNamed: v.mac }, cur = String(v.name || "").trim();
+  const auto = !cur || cur === v.host || cur === v.autoName || /^ESP[_-]?[0-9A-F]{4,}$/i.test(cur) || (v.swName && cur === v.swName);
+  const o = owners[macKeyOf(v.mac)];
+  if (auto && o) { const dev = (o.label || o.name) + " - " + (MON_KIND_HE[v.kind] || MON_KIND_HE.other); if (cur !== dev) { up.name = dev; up.autoName = dev; } }
+  if (o && !String(v.client || "").trim()) { up.client = o.name; up.clientPhone = o.phone; }
+  if (!v.model && !/^.[26AE]/i.test(v.mac)) {
+    const m = (await ouiMap()).get(macKeyOf(v.mac).slice(0, 6));
+    if (m) up.model = String(m).slice(0, 60);
+  }
+  await ref.update(up);
+  return !!up.name;
+}
+
+// Every 30 minutes: devices whose MAC was learned but not yet named (an agent writes only on a change, so the trigger may not see it).
+exports.monMacNames = onSchedule({ schedule: "every 30 minutes", timeZone: "Asia/Jerusalem", timeoutSeconds: 300 }, async () => {
+  const orgs = {};
+  (await db.collectionGroup("monDevices").get()).forEach((d) => {
+    const v = d.data();
+    if (!v.mac || v.check === "fdb" || v.macNamed === v.mac) return;
+    const org = d.ref.parent.parent.id;
+    (orgs[org] = orgs[org] || []).push(d);
+  });
+  for (const [org, ds] of Object.entries(orgs)) {
+    const owners = await macOwners(org).catch(() => ({}));
+    let named = 0;
+    for (const d of ds.slice(0, 400)) { try { if (await monMacName(d.ref, d.data(), owners)) named++; } catch (e) { console.error("monMacNames", e.message); } }
+    console.log("monMacNames", org, ds.length, "checked,", named, "named,", Object.keys(owners).length, "MACs in cards");
+  }
+});
+
 exports.monWatch = onDocumentWritten("orgs/{org}/monDevices/{id}", async (ev) => {
   const before = ev.data.before.exists ? ev.data.before.data() : null;
   const after = ev.data.after.exists ? ev.data.after.data() : null;
-  // 🏷️ a MAC learned later (the agent PC fills it from its ARP table): whose device it is - the client card with that MAC
-  // gives an automatic name ("<client> - <role>"); the maker (by the MAC) goes in the model. Once per MAC.
-  if (after && after.mac && after.check !== "fdb" && after.macNamed !== after.mac) {
-    try {
-      const up = { macNamed: after.mac }, cur = String(after.name || "").trim();
-      const auto = !cur || cur === after.host || cur === after.autoName || /^ESP[_-]?[0-9A-F]{4,}$/i.test(cur) || (after.swName && cur === after.swName);
-      if (auto) {
-        const o = (await macOwners(ev.params.org).catch(() => ({})))[macKeyOf(after.mac)];
-        if (o) { const dev = (o.label || o.name) + " - " + (MON_KIND_HE[after.kind] || MON_KIND_HE.other); up.name = dev; up.autoName = dev; }
-      }
-      if (!after.model && !/^.[26AE]/i.test(after.mac)) {
-        const v = (await ouiMap()).get(String(after.mac).toUpperCase().replace(/[^0-9A-F]/g, "").slice(0, 6));
-        if (v) up.model = String(v).slice(0, 60);
-      }
-      await ev.data.after.ref.update(up);
-    } catch (e) { console.error("monWatch mac name", e.message); }
-  }
+  // 🏷️ a MAC learned later (the agent PC fills it from its ARP table): name it by the client card with that MAC
+  if (after && after.mac && after.check !== "fdb" && after.macNamed !== after.mac)
+    await monMacName(ev.data.after.ref, after, await macOwners(ev.params.org).catch(() => ({}))).catch((e) => console.error("monWatch mac name", e.message));
   if (!after || !before || before.st === after.st) return;
   const org = ev.params.org, now = Date.now(), name = monName(after);
   // 📊 the device's history (the disconnections report): every change of state, with what it was before and since when
