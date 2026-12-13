@@ -2478,10 +2478,29 @@ async function monTellClient(org, dev, ticket, title, msg) {
  * 🏷️ A device whose MAC is known: whose it is - the client card with that MAC gives an automatic name ("<client> - <role>"),
  * and the maker (by the MAC) goes in the model. Once per MAC (macNamed). A name typed by hand is left alone.
  */
+const MAC_V = "#2";   // the naming rule's version: a device named by an older rule is looked at again
+const macFmt = (k) => k.match(/.{2}/g).join(":");
+/** The card of a MAC: exactly, else a neighbouring MAC of the same device (a router's ports differ by 1-4 in the last byte - the label vs the WAN port). */
+function macOwnerOf(owners, mac) {
+  const k = macKeyOf(mac);
+  if (owners[k]) return { o: owners[k], near: "" };
+  if (k.length !== 12) return { o: null, near: "" };
+  const base = k.slice(0, 10), last = parseInt(k.slice(10), 16), hits = [];
+  for (let d = -4; d <= 4; d++) {
+    const x = last + d; if (!d || x < 0 || x > 255) continue;
+    const kk = base + x.toString(16).toUpperCase().padStart(2, "0");
+    if (owners[kk] && !hits.some((h) => h.o.name === owners[kk].name)) hits.push({ o: owners[kk], near: kk });
+  }
+  return hits.length === 1 ? hits[0] : { o: null, near: "" };
+}
 async function monMacName(ref, v, owners) {
-  const up = { macNamed: v.mac }, cur = String(v.name || "").trim();
+  const up = { macNamed: v.mac + MAC_V }, cur = String(v.name || "").trim();
   const auto = !cur || cur === v.host || cur === v.autoName || /^ESP[_-]?[0-9A-F]{4,}$/i.test(cur) || (v.swName && cur === v.swName);
-  const o = owners[macKeyOf(v.mac)];
+  const { o, near } = macOwnerOf(owners, v.mac);
+  const nMacs = Object.keys(owners).length;
+  // why the device got (or didn't get) a name - shown under it in the list
+  up.macNote = o ? "👤 " + o.name + (near ? " (לפי MAC קרוב " + macFmt(near) + ")" : "")
+    : nMacs ? "לא נמצא כרטיס לקוח עם ה-MAC הזה (" + nMacs + " כתובות MAC בכרטיסים)" : "אין כתובות MAC בכרטיסי הלקוחות שבענן";
   if (auto && o) { const dev = (o.label || o.name) + " - " + (MON_KIND_HE[v.kind] || MON_KIND_HE.other); if (cur !== dev) { up.name = dev; up.autoName = dev; } }
   if (o && !String(v.client || "").trim()) { up.client = o.name; up.clientPhone = o.phone; }
   if (!v.model && !/^.[26AE]/i.test(v.mac)) {
@@ -2492,12 +2511,12 @@ async function monMacName(ref, v, owners) {
   return !!up.name;
 }
 
-// Every 30 minutes: devices whose MAC was learned but not yet named (an agent writes only on a change, so the trigger may not see it).
-exports.monMacNames = onSchedule({ schedule: "every 30 minutes", timeZone: "Asia/Jerusalem", timeoutSeconds: 300 }, async () => {
+// Every 15 minutes: devices whose MAC was learned but not yet named (an agent writes only on a change, so the trigger may not see it).
+exports.monMacNames = onSchedule({ schedule: "every 15 minutes", timeZone: "Asia/Jerusalem", timeoutSeconds: 300 }, async () => {
   const orgs = {};
   (await db.collectionGroup("monDevices").get()).forEach((d) => {
     const v = d.data();
-    if (!v.mac || v.check === "fdb" || v.macNamed === v.mac) return;
+    if (!v.mac || v.check === "fdb" || v.macNamed === v.mac + MAC_V) return;
     const org = d.ref.parent.parent.id;
     (orgs[org] = orgs[org] || []).push(d);
   });
@@ -2513,7 +2532,7 @@ exports.monWatch = onDocumentWritten("orgs/{org}/monDevices/{id}", async (ev) =>
   const before = ev.data.before.exists ? ev.data.before.data() : null;
   const after = ev.data.after.exists ? ev.data.after.data() : null;
   // 🏷️ a MAC learned later (the agent PC fills it from its ARP table): name it by the client card with that MAC
-  if (after && after.mac && after.check !== "fdb" && after.macNamed !== after.mac)
+  if (after && after.mac && after.check !== "fdb" && after.macNamed !== after.mac + MAC_V)
     await monMacName(ev.data.after.ref, after, await macOwners(ev.params.org).catch(() => ({}))).catch((e) => console.error("monWatch mac name", e.message));
   if (!after || !before || before.st === after.st) return;
   const org = ev.params.org, now = Date.now(), name = monName(after);
@@ -2637,8 +2656,10 @@ exports.monTick = onSchedule({ schedule: "every 5 minutes", timeZone: "Asia/Jeru
 // The PC agent writes orgs/{org}/monScans/{pc} with each device's fingerprint (MAC, name, open ports, web page title /
 // Server, SSH banner). Here: the maker from the MAC (the IEEE list), then the AI names what each device probably is.
 let OUI = null;
+let OUI_FAIL = 0;
 async function ouiMap() {
   if (OUI) return OUI;
+  if (Date.now() - OUI_FAIL < 3600000) return new Map();
   try {
     const r = await fetch("https://standards-oui.ieee.org/oui/oui.csv", { headers: { "User-Agent": "Mozilla/5.0 (OnIT)" } });
     const t = await r.text();
@@ -2647,9 +2668,9 @@ async function ouiMap() {
       const x = line.match(/^MA-L,([0-9A-F]{6}),(?:"([^"]*)"|([^,]*))/);
       if (x) m.set(x[1], (x[2] || x[3] || "").trim());
     }
-    if (m.size > 1000) OUI = m;
+    if (m.size > 1000) OUI = m; else { OUI_FAIL = Date.now(); console.error("oui: got " + m.size + " rows, status " + r.status); }
     return m;
-  } catch (e) { console.error("oui", e.message); return new Map(); }
+  } catch (e) { OUI_FAIL = Date.now(); console.error("oui", e.message); return new Map(); }
 }
 const MON_KINDS = ["router", "switch", "ap", "ups", "camera", "nvr", "server", "pc", "printer", "other"];
 

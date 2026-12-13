@@ -617,6 +617,8 @@ class MonitorActivity : ComponentActivity() {
                 Text("\u200E" + d.s("host") + "  (" + MonLogic.checks(d.ping(), d.ports()) + ")\u200F \u00B7 " + where, color = text2, fontSize = 13.sp)
                 // \uD83C\uDFF7\uFE0F the MAC (from the agent PC's ARP table, the scan, or the client's card); a MAC that changed lately is flagged
                 Text("\uD83C\uDFF7\uFE0F " + (if (d.s("mac").isNotEmpty()) "\u200E" + d.s("mac") + "\u200F" else T.t("MAC: \u05E2\u05D5\u05D3 \u05DC\u05D0 \u05D9\u05D3\u05D5\u05E2")), color = if (d.s("mac").isNotEmpty()) text1 else text2, fontSize = 13.sp)
+                if (d.s("macNote").isNotEmpty() && (d.s("name").isEmpty() || d.s("name") == d.s("host")))
+                    Text("\uD83C\uDFF7\uFE0F " + d.s("macNote"), color = text2, fontSize = 12.sp)
                 if (d.s("macPrev").isNotEmpty() && d.n("macAt") > 0 && now - d.n("macAt") < 7 * 86400000L)
                     Text("\u26A0\uFE0F " + T.t("MAC \u05D4\u05EA\u05D7\u05DC\u05E3") + " " + hm(d.n("macAt")) + " (" + T.t("\u05D4\u05D9\u05D4") + " \u200E" + d.s("macPrev") + "\u200F)", color = warning, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Text(
@@ -661,6 +663,9 @@ class MonitorActivity : ComponentActivity() {
                     }, Modifier.fillMaxWidth().height(52.dp)) { Text("\uD83D\uDC64 " + T.t(if (cl.isBlank()) "\u05E9\u05D9\u05D9\u05DA \u05DC\u05DC\u05E7\u05D5\u05D7" else "\u05D4\u05D7\u05DC\u05E3 \u05DC\u05E7\u05D5\u05D7"), color = text1, fontSize = 16.sp) }
                     if (Sync.admin() && cl.isNotBlank()) OutlinedButton(onClick = { close(); d.reference.update(mapOf<String, Any>("client" to "", "clientPhone" to "")) },
                         Modifier.fillMaxWidth().height(52.dp)) { Text("\u2702\uFE0F " + T.t("\u05D1\u05D8\u05DC \u05E9\u05D9\u05D5\u05DA \u05DC\u05DC\u05E7\u05D5\u05D7"), color = text1, fontSize = 16.sp) }
+                    if (Sync.admin() && d.s("mac").isNotEmpty()) OutlinedButton(onClick = { close(); d.reference.update("macNamed", ""); toast("\uD83C\uDFF7\uFE0F " + T.t("\u05DE\u05D7\u05E4\u05E9 \u05E9\u05DD \u05DC\u05E4\u05D9 MAC\u2026")) }, Modifier.fillMaxWidth().height(52.dp)) {
+                        Text("\uD83C\uDFF7\uFE0F " + T.t("\u05E9\u05DD \u05DC\u05E4\u05D9 MAC (\u05DE\u05DB\u05E8\u05D8\u05D9\u05E1 \u05D4\u05DC\u05E7\u05D5\u05D7)"), color = text1, fontSize = 16.sp)
+                    }
                     OutlinedButton(onClick = { close(); reporting = Rep(d.title(), d.id) }, Modifier.fillMaxWidth().height(52.dp)) {
                         Text("\uD83D\uDCCA " + T.t("\u05D3\u05D5\u05D7 \u05E0\u05D9\u05EA\u05D5\u05E7\u05D9\u05DD"), color = text1, fontSize = 16.sp)
                     }
