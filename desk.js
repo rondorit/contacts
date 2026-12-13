@@ -6,7 +6,7 @@ import { doc, getDoc, getDocs, collection, updateDoc, writeBatch, serverTimestam
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const D = window.onitDesktop;
-const DESK_VER = "13.12-11";   // shown in the monitoring screen: which version of the screens is loaded
+const DESK_VER = "13.12-18";   // shown in the monitoring screen: which version of the screens is loaded
 let H = null, agentState = { status: "off", text: "כבוי" }, ver = "";
 
 export function init(hooks) {
@@ -18,7 +18,7 @@ export function init(hooks) {
   statusBar();
   D.onCommand(onCommand);
   D.agent.onState(s => { agentState = s; status(); });
-  D.agent.onRows(rows => upload(rows).catch(e => state("error", "ההעלאה נכשלה: " + (e.code || e.message))));
+  D.agent.onRows(rows => upload(rows).then(() => netUpload()).catch(e => state("error", "ההעלאה נכשלה: " + (e.code || e.message))));
   D.agent.get().then(a => { if (a.state) agentState = a.state; status(); if (a.on) D.agent.now(); }).catch(() => {});
   watchNew();
   monInit();
@@ -252,6 +252,92 @@ async function upload(d) {
   } finally { busy = false; }
 }
 
+// ---------------------------------------------------------------- 📡 the network table (e.g. "horizen" in the Access file):
+// one row per MAC - owner, house, switch / port, extension, Wi-Fi, passwords. Goes to orgs/{org}/netRecs/{MAC} - managers only
+// (rules). The monitoring shows the owner by the MAC, and the record opens from the device.
+const NET_OWNER = /שיוך|בעלים|דייר|שם|owner|name/i;
+const netSecret = h => /סיסמ|password|pass\b|pwd|קוד/i.test(String(h || ""));
+const macK = m => String(m || "").toUpperCase().replace(/[^0-9A-F]/g, "");
+const macF = k => (k.match(/.{2}/g) || []).join(":");
+let netBusy = false;
+async function netUpload(force) {
+  if (!H || netBusy || !D.agent.table || !H.isRealOwner()) return;
+  const o = await getDoc(doc(H.db, "orgs", H.org()));
+  const net = ((o.data() || {}).clients || {}).net || {};
+  if (!net.on || !net.table) return;
+  netBusy = true;
+  try {
+    const d = await D.agent.table(net.table);
+    if (!d || d.error) { state("error", "טבלת הרשת: " + (d ? d.error : "לא נקראה")); return; }
+    const mc = macColumns(d.headers, d.rows)[0];
+    if (mc == null) { state("error", "טבלת הרשת: לא נמצאה עמודת MAC"); return; }
+    let oc = d.headers.indexOf(net.owner); if (oc < 0) oc = d.headers.findIndex(h => NET_OWNER.test(h) && !netSecret(h));
+    const hc = d.headers.findIndex(h => /^בית$|מס.? ?בית|house/i.test(String(h).trim()));
+    const docs = {};
+    for (const r of d.rows) {
+      for (const one of String(r[mc] || "").split(/[\s,;/]+/)) {
+        const k = macK(one); if (k.length !== 12) continue;
+        const f = d.headers.map((h, i) => ({ h, v: String(r[i] || "").trim() })).filter(x => x.v && x.h);
+        const owner = oc >= 0 ? String(r[oc] || "").trim() : "", house = hc >= 0 ? String(r[hc] || "").trim() : "";
+        docs[k] = { mac: macF(k), owner, house, f, k: [owner, house, macF(k), k].concat(f.filter(x => !netSecret(x.h)).map(x => x.v)).join(" ").toLowerCase() };
+      }
+    }
+    const hk = "onit-net-h-" + H.org();
+    let old = null; try { old = force ? null : JSON.parse(localStorage.getItem(hk) || "null"); } catch (e) { old = null; }
+    if (!old) { old = {}; (await getDocs(collection(H.db, "orgs", H.org(), "netRecs"))).forEach(x => { old[x.id] = "?"; }); }
+    const now = {}, put = [], gone = [];
+    for (const [id, v] of Object.entries(docs)) { const h = hash(JSON.stringify(v)); now[id] = h; if (old[id] !== h) put.push([id, v]); }
+    Object.keys(old).forEach(id => { if (!(id in now)) gone.push(id); });
+    const ops = put.map(([id, v]) => b => b.set(doc(H.db, "orgs", H.org(), "netRecs", id), { ...v, upd: serverTimestamp() }))
+      .concat(gone.map(id => b => b.delete(doc(H.db, "orgs", H.org(), "netRecs", id))));
+    for (let i = 0; i < ops.length; i += 400) { const b = writeBatch(H.db); ops.slice(i, i + 400).forEach(f => f(b)); await b.commit(); }
+    try { localStorage.setItem(hk, JSON.stringify(now)); } catch (e) { }
+    if (put.length || gone.length) H.toast(`📡 טבלת הרשת: ${Object.keys(now).length} כתובות MAC · ${put.length} עודכנו, ${gone.length} נמחקו`);
+  } finally { netBusy = false; }
+}
+
+/** 📡 A network record: all its fields; passwords hidden until "👁️", each value copies with a click. */
+let netRecs = {}, netWatch = null;
+function netListen() {
+  if (netWatch || !H || !H.isAdmin()) return;
+  netWatch = onSnapshot(collection(H.db, "orgs", H.org(), "netRecs"), s => { netRecs = {}; s.forEach(x => { netRecs[x.id] = x.data(); }); monRefreshDialog(); }, () => { netWatch = null; });
+}
+function netShow(r) {
+  if (!r) { H.toast("אין רשומה לכתובת הזו בטבלת הרשת"); return; }
+  const box = document.createElement("div");
+  box.style.cssText = "position:fixed;inset:0;z-index:9998;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center";
+  box.innerHTML = `<div style="background:var(--surface2,#262b30);border:1px solid var(--line,#444);border-radius:12px;padding:16px 18px;min-width:360px;max-width:560px;max-height:80vh;overflow:auto;direction:rtl">
+    <div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">📡 ${H.esc(r.owner || r.mac)}${r.house ? " · בית " + H.esc(r.house) : ""}</b><button class="btn small ghost" data-x>✕</button></div>
+    <div class="sub" style="direction:ltr;text-align:right;margin-bottom:8px">${H.esc(r.mac)}</div>
+    <table style="width:100%;border-collapse:collapse">${(r.f || []).map((x, i) => `<tr style="border-top:1px solid var(--line,#444)"><td class="sub" style="padding:5px 0;white-space:nowrap">${H.esc(x.h)}</td>
+      <td style="padding:5px 8px;direction:ltr;text-align:right;cursor:copy" data-cp="${i}" title="לחיצה מעתיקה">${netSecret(x.h) ? "••••••" : H.esc(x.v)}</td>
+      <td>${netSecret(x.h) ? `<button class="btn small ghost" data-eye="${i}" title="הצג">👁️</button>` : ""}</td></tr>`).join("")}</table></div>`;
+  document.body.appendChild(box);
+  const close = () => box.remove();
+  box.addEventListener("click", e => { if (e.target === box || e.target.closest("[data-x]")) close(); });
+  box.querySelectorAll("[data-eye]").forEach(b => b.onclick = () => { const td = box.querySelector(`[data-cp="${b.dataset.eye}"]`); const x = r.f[+b.dataset.eye]; td.textContent = td.textContent === "••••••" ? x.v : "••••••"; });
+  box.querySelectorAll("[data-cp]").forEach(td => td.onclick = () => navigator.clipboard.writeText(r.f[+td.dataset.cp].v).then(() => H.toast("📋 הועתק")));
+  document.addEventListener("keydown", function esc(e) { if (e.key === "Escape") { close(); document.removeEventListener("keydown", esc); } });
+}
+/** 📡 Search the network table: MAC (also part of it), owner, house, extension... */
+function netSearch(q) {
+  H.sheet("📡 טבלת הרשת", `<div class="row"><input id="ntQ" value="${H.esc(q || "")}" placeholder="🔎 MAC / שם / בית / שלוחה…" style="min-width:280px" autocomplete="off"><button class="btn ghost" id="ntBack">← חזרה לניטור</button></div><div id="ntOut"></div>`);
+  const $ = id => document.getElementById(id);
+  const draw = () => {
+    const t = $("ntQ").value.trim().toLowerCase(), k = macK(t);
+    const all = Object.entries(netRecs);
+    const hits = !t ? [] : all.filter(([id, r]) => (k.length >= 4 && id.includes(k)) || String(r.k || "").includes(t)).slice(0, 100);
+    $("ntOut").innerHTML = !all.length ? `<div class="field">טבלת הרשת עוד לא עלתה לענן. במחשב עם קובץ ה-Access: 🗂️ סוכן לקוחות ← 📡 טבלת רשת.</div>`
+      : !t ? `<div class="sub">${all.length} כתובות MAC בטבלה. מקלידים MAC, שם או בית.</div>`
+      : !hits.length ? `<div class="sub">לא נמצא.</div>`
+      : `<table style="width:100%;border-collapse:collapse">${hits.map(([id, r]) => { const dev = monDevs.find(d => macK(d.mac) === id);
+          return `<tr data-nr="${id}" style="border-top:1px solid var(--line);cursor:pointer"><td><b>${H.esc(r.owner || "—")}</b>${r.house ? `<div class="sub">בית ${H.esc(r.house)}</div>` : ""}</td>
+          <td style="direction:ltr;text-align:right">${H.esc(r.mac)}</td><td class="sub">${dev ? (dev.st === "up" ? "🟢" : dev.st === "down" ? "🔴" : "⚪") + " בניטור · " + H.esc(dev.host) : "לא בניטור"}</td></tr>`; }).join("")}</table>`;
+    document.querySelectorAll("[data-nr]").forEach(tr => tr.onclick = () => netShow(netRecs[tr.dataset.nr]));
+  };
+  $("ntQ").oninput = draw; $("ntBack").onclick = () => monDialog(); draw(); $("ntQ").focus();
+}
+
 // ---------------------------------------------------------------- agent settings
 async function agentDialog() {
   if (!H) return;
@@ -281,6 +367,11 @@ async function agentDialog() {
       ${heads.length ? `<div class="field"><b>☁️ אילו עמודות עולות לענן</b>${heads.map((h, i) => `<label class="check" style="margin:0"><input type="checkbox" data-col="${H.esc(h)}"
         ${i === det.nameCol || macIdx.includes(i) ? "checked disabled" : want.includes(h) ? "checked" : ""}> ${sensitive(h) ? "🔒 " : ""}${H.esc(h)}${macIdx.includes(i) ? ' <span class="sub">🏷️ MAC – עולה תמיד (לזיהוי בניטור)</span>' : ""}</label>`).join("")}
         <label>מי רואה את הלקוחות</label><select id="agWho"><option value="all" ${cfg.who !== "admin" ? "selected" : ""}>כל הצוות</option><option value="admin" ${cfg.who === "admin" ? "selected" : ""}>מנהלים בלבד</option></select></div>` : ""}
+      <div class="field"><b>📡 טבלת רשת (MAC)</b><div class="sub">טבלה נוספת באותו קובץ, שורה לכל כתובת MAC (למשל horizen): בעלים, בית, שלוחה, אלחוטי, סיסמאות… עולה לענן <b>למנהלים בלבד</b>. בניטור – השם לפי ה-MAC, והרשומה המלאה נפתחת מהמכשיר.</div>
+        ${!D.agent.table ? `<div class="sub late">צריך לעדכן את On IT ל-Windows לגרסה 1.7.4: https://github.com/rondorit/contacts/releases/download/desktop/OnIT-Setup.exe</div>` :
+        `<label>טבלה</label><select id="agNet"><option value="">— בלי —</option>${netTables.map(t => `<option ${t === (cfg.net && cfg.net.table) ? "selected" : ""}>${H.esc(t)}</option>`).join("")}</select>
+         <label>עמודת הבעלים (השם שיופיע בניטור)</label><select id="agNetOwner">${netHeads.map(h => `<option ${h === (cfg.net && cfg.net.owner) ? "selected" : ""}>${H.esc(h)}</option>`).join("")}</select>
+         <div class="row"><button class="btn small" id="agNetSave">💾 שמור ועלה עכשיו</button></div>`}</div>
       <div class="row">
         <button class="btn" id="agOn" ${heads.length ? "" : "disabled"}>✅ ${a.on ? "שמור" : "הפעל"} – המחשב הוא המקור</button>
         ${a.on ? `<button class="btn ghost" id="agNow">🔄 סנכרן עכשיו</button><button class="btn ghost" id="agOff">⏸️ כבה – הטלפון חוזר להיות המקור</button>` : ""}
@@ -315,6 +406,28 @@ async function agentDialog() {
     };
   };
   if (file) { prev = await D.agent.preview(file, table); if (table) tables = [table]; }
+  let netTables = [], netHeads = [];
+  if (D.agent.tables && a.file) { netTables = await D.agent.tables().catch(() => []); }
+  const netHeadsOf = async t => { if (!t || !D.agent.table) return []; const d = await D.agent.preview(file, t); return d && d.headers ? d.headers : []; };
+  netHeads = await netHeadsOf(cfg.net && cfg.net.table);
+  // the 📡 controls are redrawn with the dialog: handled by delegation (once per dialog)
+  const onChange = async e => {
+    if (!e.target || e.target.id !== "agNet") return;
+    cfg.net = { ...(cfg.net || {}), table: e.target.value }; netHeads = await netHeadsOf(e.target.value);
+    if (!netHeads.includes(cfg.net.owner)) cfg.net.owner = netHeads.find(h => NET_OWNER.test(h) && !netSecret(h)) || netHeads[0] || "";
+    render();
+  };
+  const onClick = async e => {
+    if (!e.target || e.target.id !== "agNetSave") return;
+    const t = document.getElementById("agNet"), ow = document.getElementById("agNetOwner");
+    const net = { on: !!t.value, table: t.value, owner: ow ? ow.value : "" };
+    try { await updateDoc(doc(H.db, "orgs", H.org()), { "clients.net": net }); cfg.net = net; H.toast(net.on ? "📡 טבלת הרשת עולה…" : "📡 טבלת הרשת כבויה"); if (net.on) await netUpload(true); }
+    catch (err) { H.toast("נכשל: " + (err.code || err.message)); }
+  };
+  if (window.__agNetCh) document.removeEventListener("change", window.__agNetCh);
+  if (window.__agNetCl) document.removeEventListener("click", window.__agNetCl);
+  window.__agNetCh = onChange; window.__agNetCl = onClick;
+  document.addEventListener("change", onChange); document.addEventListener("click", onClick);
   render();
 }
 
@@ -429,6 +542,7 @@ export function openMon() { monDialog(); }
 
 function monDialog(refresh) {
   if (!H) return;
+  netListen();
   if (!D.mon) { H.sheet("🛰️ ניטור", `<div class="field">צריך לעדכן את On IT ל-Windows לגרסה 1.4 ומעלה כדי שהמחשב יבדוק את הציוד.</div>`); return; }
   monOpen = true;
   const admin = H.isAdmin();
@@ -438,7 +552,7 @@ function monDialog(refresh) {
     const dot = d.on === false ? "⏸️" : d.st === "up" ? "🟢" : d.st === "slow" ? "🟠" : d.st === "down" ? "🔴" : "⚪";
     const where = d.site === "cloud" ? "☁️ ענן" : "🖥️ " + String(d.site || "").replace(/^pc:/, "");
     return `<tr data-id="${H.esc(d.id)}" ${monFindOk(d, monFind) ? "" : 'style="display:none"'}>${admin ? `<td><input type="checkbox" class="monTick" value="${H.esc(d.id)}" ${monSel.has(d.id) ? "checked" : ""} title="סימון להסרה מהניטור"></td>` : ""}<td style="font-size:18px">${dot}</td>
-      <td><b>${H.esc(d.name || d.host)}</b><div class="sub">${kindLabel(d.kind)}${d.model ? " · " + H.esc(d.model) : ""}${d.client ? " · 👤 " + H.esc(d.client) + (d.clientPhone ? " 🔗" : "") : ""} · ${notifyLbl(d)}</div>${d.macNote && (!d.name || d.name === d.host) ? `<div class="sub">🏷️ ${H.esc(d.macNote)}</div>` : ""}</td>
+      <td><b>${H.esc(d.name || d.host)}</b><div class="sub">${kindLabel(d.kind)}${d.model ? " · " + H.esc(d.model) : ""}${d.client ? " · 👤 " + H.esc(d.client) + (d.clientPhone ? " 🔗" : "") : ""} · ${notifyLbl(d)}</div>${netRecs[macK(d.mac)] ? `<div class="sub" style="cursor:pointer" data-net="${H.esc(macK(d.mac))}">📡 <b>${H.esc(netRecs[macK(d.mac)].owner || "")}</b>${netRecs[macK(d.mac)].house ? " · בית " + H.esc(netRecs[macK(d.mac)].house) : ""} <span class="sub">(פרטים)</span></div>` : d.macNote && (!d.name || d.name === d.host) ? `<div class="sub">🏷️ ${H.esc(d.macNote)}</div>` : ""}</td>
       <td style="direction:ltr;text-align:right">${d.check === "fdb" ? `${H.esc(d.mac || "")}<div class="sub">🔌 ${H.esc(d.host)}${d.swPort ? " · " + H.esc(d.swPort) : ""}</div>` : `${H.esc(d.host)}<div class="sub">${H.esc(checksOf(d))}</div><div class="sub" title="כתובת MAC (מטבלת ה-ARP של מחשב הסוכן)">${d.mac ? "🏷️ " + H.esc(d.mac) : "🏷️ MAC: עוד לא ידוע"}${d.macPrev && d.macAt && Date.now() - d.macAt < 7 * 864e5 ? `<br><b style="color:#fb3">⚠️ MAC התחלף ${ago(d.macAt)} (היה ${H.esc(d.macPrev)})</b>` : ""}</div>`}</td>
       <td class="sub">${d.st === "down" ? "<b style='color:#f55'>לא מגיב " + ago(d.since).replace("לפני ", "") + (d.err ? " (" + H.esc(d.err) + ")" : "") + "</b>" : d.st === "slow" ? "<b style='color:#fb3'>איטי · " + d.ms + "ms" + (d.base ? " (רגיל " + d.base + "ms)" : "") + "</b>" : d.st === "up" ? (d.ms ? d.ms + "ms · " : "") + "נבדק " + ago(d.at) : "עוד לא נבדק"}</td>
       <td class="sub">${where}</td>
@@ -448,7 +562,7 @@ function monDialog(refresh) {
     <div class="field"><b>מה זה</b>המחשב הזה בודק כל דקה את הציוד ברשת (ping, או פורט מסוים) ומעדכן את הצוות. ציוד שלא מגיב 3 בדיקות ברצף ⇠ נפתחת קריאה דחופה אוטומטית
       והמנהלים מקבלים התראה; כשהוא חוזר ⇠ הערה בקריאה והתראה "חזר לפעול". כתובות ציבוריות אפשר לבדוק גם מהענן.
       <div class="sub" style="margin-top:6px">המחשב: <b>${H.esc(monPc)}</b> · בודק ${monDevs.filter(mineDev).length} מכשירים · מסכים ${DESK_VER} · On IT צריך לרוץ (גם ברקע, ליד השעון).</div></div>
-    <div class="row"><button class="btn" id="monAll">🔄 בדוק הכול עכשיו</button><button class="btn ghost" id="monRep">📊 דוח ניתוקים</button>${admin ? `<button class="btn ghost" id="monScan">🔍 סרוק את הרשת</button><button class="btn ghost" id="monFdb">🔌 MAC בסוויץ'</button><button class="btn ghost" id="monAdd">➕ הוסף ציוד</button><button class="btn ghost" id="monSelAll">☑️ בחר הכל</button><button class="btn" id="monRm" style="background:#c33;display:none"></button><button class="btn ghost" id="monP80" style="display:none">🔌 פורט 80 במקום ping</button><select id="monNt" style="display:none"><option value="">📲 הודעות למסומנים…</option>${NOTIFY.map(x => `<option value="${x[0]}">${x[1]}</option>`).join("")}</select><button class="btn ghost" id="monRmX" style="display:none">בטל סימון</button>` : ""}</div>
+    <div class="row"><button class="btn" id="monAll">🔄 בדוק הכול עכשיו</button><button class="btn ghost" id="monRep">📊 דוח ניתוקים</button>${H.isAdmin() ? `<button class="btn ghost" id="monNet">📡 טבלת רשת</button>` : ""}${admin ? `<button class="btn ghost" id="monScan">🔍 סרוק את הרשת</button><button class="btn ghost" id="monFdb">🔌 MAC בסוויץ'</button><button class="btn ghost" id="monAdd">➕ הוסף ציוד</button><button class="btn ghost" id="monSelAll">☑️ בחר הכל</button><button class="btn" id="monRm" style="background:#c33;display:none"></button><button class="btn ghost" id="monP80" style="display:none">🔌 פורט 80 במקום ping</button><select id="monNt" style="display:none"><option value="">📲 הודעות למסומנים…</option>${NOTIFY.map(x => `<option value="${x[0]}">${x[1]}</option>`).join("")}</select><button class="btn ghost" id="monRmX" style="display:none">בטל סימון</button>` : ""}</div>
     <div id="monForm"></div>
     <div class="row"><label>👤 לקוח</label><select id="monFil"><option value="">כל הלקוחות (${monDevs.length})</option>${[...new Set(monDevs.map(d => String(d.client || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "he"))
       .map(n => `<option value="${H.esc(n)}" ${n === monFilter ? "selected" : ""}>${H.esc(n)} (${monDevs.filter(d => String(d.client || "").trim() === n).length})</option>`).join("")}<option value="-" ${monFilter === "-" ? "selected" : ""}>ציוד בלי לקוח</option></select>
@@ -461,9 +575,11 @@ function monDialog(refresh) {
   const ask = dev => addDoc(monCol("monReq"), { by: H.me().uid, at: Date.now(), dev: dev || "all" }).then(() => H.toast("🔄 בודק…")).catch(e => H.toast("נכשל: " + e.code));
   $("monAll").onclick = () => ask("all");
   $("monRep").onclick = () => repDialog();
+  if ($("monNet")) $("monNet").onclick = () => netSearch("");
   document.querySelectorAll("[data-rep]").forEach(b => b.onclick = () => { const d = monDevs.find(x => x.id === b.dataset.rep); repDialog(d ? { dev: d.id, q: d.mac || d.name || d.host } : null); });
   document.querySelectorAll("[data-now]").forEach(b => b.onclick = () => ask(b.dataset.now));
   document.querySelectorAll("[data-tk]").forEach(b => b.onclick = () => { H.goTab("tickets"); H.openTicket(b.dataset.tk); });
+  document.querySelectorAll("[data-net]").forEach(b => b.onclick = e => { e.stopPropagation(); netShow(netRecs[b.dataset.net]); });
   // 🖱️ the mouse: click a row = select it (Ctrl = add / remove, Shift = a range); right click = a menu with all the actions
   // for the selected devices (a row right-clicked outside the selection becomes the selection).
   let lastRow = null;
@@ -498,6 +614,7 @@ function monDialog(refresh) {
       it("🔄", n > 1 ? `בדוק עכשיו (${n})` : "בדוק עכשיו", () => ds.forEach(d => ask(d.id))),
       it("📊", "דוח ניתוקים", () => repDialog({ dev: one.id, q: one.mac || one.name || one.host }), !!one),
       it("🎫", "פתח את הקריאה", () => { H.goTab("tickets"); H.openTicket(one.ticket); }, !!(one && one.ticket)),
+      it("📡", "פרטי רשת (טבלת הרשת)", () => netShow(netRecs[macK(one.mac)]), !!(one && one.mac && netRecs[macK(one.mac)])),
       it("📋", "העתק IP / MAC", () => { const t = ds.map(d => [d.name || "", d.host || "", d.mac || ""].filter(Boolean).join("\t")).join("\n"); navigator.clipboard.writeText(t).then(() => H.toast("📋 הועתק")); }),
       { sep: true },
       it("👤", "שיוך ללקוח…", () => { const b = $("monAssign"); if (b) b.click(); }, admin),
