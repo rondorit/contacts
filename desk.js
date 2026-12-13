@@ -567,7 +567,8 @@ function monDialog(refresh) {
     <div class="row"><label>👤 לקוח</label><select id="monFil"><option value="">כל הלקוחות (${monDevs.length})</option>${[...new Set(monDevs.map(d => String(d.client || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "he"))
       .map(n => `<option value="${H.esc(n)}" ${n === monFilter ? "selected" : ""}>${H.esc(n)} (${monDevs.filter(d => String(d.client || "").trim() === n).length})</option>`).join("")}<option value="-" ${monFilter === "-" ? "selected" : ""}>ציוד בלי לקוח</option></select>
       <label>🖥️ סוכן</label><select id="monSiteF"><option value="">כל הסוכנים (${monDevs.length})</option>${[...new Set(monDevs.map(d => d.site || ""))].sort().map(x => `<option value="${H.esc(x)}" ${x === monSiteF ? "selected" : ""}>${x === "cloud" ? "☁️ ענן" : "🖥️ " + H.esc(x.replace(/^pc:/, "") || "❔")}${x === "pc:" + monPc ? " (המחשב הזה)" : ""} (${monDevs.filter(d => (d.site || "") === x).length})</option>`).join("")}</select>
-      <input id="monQ" value="${H.esc(monFind)}" placeholder="🔎 חיפוש: MAC / IP / שם / לקוח" style="min-width:220px" autocomplete="off">${admin ? `<button class="btn ghost" id="monAssign">👤 שיוך ללקוח</button>` : ""}</div>
+      <input id="monQ" list="monQL" value="${H.esc(monFind)}" placeholder="🔎 חיפוש: MAC / IP / שם / לקוח" style="min-width:220px" autocomplete="off">
+      <datalist id="monQL">${[...new Set(monDevs.filter(d => !monSiteF || (d.site || "") === monSiteF).flatMap(d => [d.name || "", d.client || "", (netRecs[macK(d.mac)] || {}).owner || ""]).map(x => String(x).trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "he")).map(n => `<option value="${H.esc(n)}">`).join("")}</datalist>${admin ? `<button class="btn ghost" id="monAssign">👤 שיוך ללקוח</button>` : ""}</div>
     <table id="monList" style="width:100%;border-collapse:collapse;margin-top:8px">${monDevs.filter(d => (!monSiteF || (d.site || "") === monSiteF) && (!monFilter ? true : monFilter === "-" ? !String(d.client || "").trim() : String(d.client || "").trim() === monFilter)).map(row).join("") || `<tr><td class="sub">עוד אין ציוד בניטור${admin ? " – \"➕ הוסף ציוד\"" : ""}.</td></tr>`}</table>`;
   if (refresh && document.getElementById("monList")) { const f = document.getElementById("monForm"); if (f && f.innerHTML) return; if (document.activeElement && document.activeElement.id === "monQ") return; }   // keep a form being filled
   H.sheet("🛰️ ניטור", html);
@@ -725,9 +726,10 @@ function monDialog(refresh) {
         <label>לקוח</label><input id="asName" list="monCl" autocomplete="off" value="${H.esc(name)}">${clientOpts()}
         <div class="sub">${!name ? "בוחרים לקוח, ואז מסמנים את הציוד שלו." : ph ? "🔗 מקושר לכרטיס הלקוח · " + H.esc(ph) : "⚠️ לא בכרטיסי הלקוחות – השיוך לפי השם בלבד"}</div>
         ${name ? monDevs.filter(d => !monSiteF || (d.site || "") === monSiteF).map(d => `<label class="check"><input type="checkbox" data-as="${H.esc(d.id)}" ${ofClient(d, name, ph) ? "checked" : ""}> ${H.esc(d.name || d.host)} <span class="sub">${H.esc(d.host)}${d.client && !ofClient(d, name, ph) ? " · 👤 " + H.esc(d.client) : ""}</span></label>`).join("") : ""}
-        <div class="row"><button class="btn" id="asSave" ${name ? "" : "disabled"}>💾 שמור</button>${name ? `<button class="btn ghost" id="asAll">☑️ סמן הכל</button>` : ""}<button class="btn ghost" id="asX">ביטול</button></div></div>`;
+        <div class="row"><button class="btn" id="asSave" ${name ? "" : "disabled"}>💾 שמור</button>${name ? `<button class="btn ghost" id="asAll">☑️ סמן הכל</button>` : ""}<button class="btn ghost" id="asX">ביטול</button>${Object.keys(netRecs).length ? `<button class="btn ghost" id="asNet">📡 שיוך לפי טבלת הרשת</button>` : ""}</div></div>`;
       $("asName").onchange = () => { const p = clientPick($("asName").value); draw(p.n, p.ph); };
       $("asX").onclick = () => { $("monForm").innerHTML = ""; };
+      if ($("asNet")) $("asNet").onclick = () => netAssign();
       // ☑️ all the devices to this card (e.g. the kibbutz's card), also those assigned to someone else; a second press clears them
       const asLbl = () => { const b = [...document.querySelectorAll("[data-as]")]; if ($("asAll")) $("asAll").textContent = b.length && b.every(x => x.checked) ? "⬜ בטל הכל" : `☑️ סמן הכל (${b.length})`; };
       if ($("asAll")) { $("asAll").onclick = () => { const b = [...document.querySelectorAll("[data-as]")], on = !b.every(x => x.checked); b.forEach(x => { x.checked = on; }); asLbl(); };
@@ -746,6 +748,33 @@ function monDialog(refresh) {
       };
     };
     draw(start);
+  }
+  // 📡 each device to its owner's client card by the network table ("שיוך" -> the card with that name; only one card may fit)
+  function netAssign() {
+    const words = x => String(x || "").trim().toLowerCase().split(/[\s\-–,.()"']+/).filter(Boolean).sort().join(" ");
+    const cardOf = owner => { const w = words(owner); if (!w) return null; const hits = clientList().filter(c => words(c.n) === w || words(clientFull(c)) === w); return hits.length === 1 ? hits[0] : null; };
+    const plan = [], miss = new Set();
+    for (const d of monDevs.filter(d => !monSiteF || (d.site || "") === monSiteF)) {
+      const r = netRecs[macK(d.mac)]; if (!r || !String(r.owner || "").trim()) continue;
+      const c = cardOf(r.owner); if (!c) { miss.add(r.owner.trim()); continue; }
+      const name = String(c.n || "").trim(), ph = String(c.ph || "");
+      if (!ofClient(d, name, ph)) plan.push({ d, name, ph });
+    }
+    $("monForm").innerHTML = `<div class="field"><b>📡 שיוך לפי טבלת הרשת</b>
+      ${plan.length ? `<div class="sub">כל מכשיר יעבור לכרטיס הלקוח של הבעלים שלו (עמודת שיוך):</div>${plan.map((p, i) => `<label class="check"><input type="checkbox" data-np="${i}" checked> 👤 <b>${H.esc(p.name)}</b>${p.ph ? " 🔗" : ""} <span class="sub">${H.esc(p.d.name || p.d.host)} · ${H.esc(p.d.host)} · עכשיו: ${H.esc(p.d.client || "—")}</span></label>`).join("")}`
+        : `<div class="sub">אין מה לשייך: כל המכשירים שיש להם בעלים בטבלה כבר משויכים לכרטיס שלו, או שלא נמצא כרטיס בשם הבעלים.</div>`}
+      ${miss.size ? `<div class="sub late">⚠️ לא נמצא כרטיס לקוח (או יותר מאחד) בשם: ${[...miss].map(H.esc).join(" · ")}</div>` : ""}
+      <div class="row"><button class="btn" id="npGo" ${plan.length ? "" : "disabled"}>💾 שייך</button><button class="btn ghost" id="npX">ביטול</button></div></div>`;
+    $("npX").onclick = () => { $("monForm").innerHTML = ""; };
+    $("npGo").onclick = async () => {
+      let n = 0;
+      for (const b of document.querySelectorAll("[data-np]")) {
+        if (!b.checked) continue; const p = plan[+b.dataset.np];
+        try { await updateDoc(doc(H.db, "orgs", H.org(), "monDevices", p.d.id), { client: p.name, clientPhone: p.ph, prevClient: p.d.client || "", prevClientPhone: p.d.clientPhone || "" }); n++; }
+        catch (e) { H.toast("נכשל: " + (e.code || e.message)); break; }
+      }
+      H.toast(`📡 ${n} מכשירים שויכו לבעלים שלהם`); $("monForm").innerHTML = ""; monDialog();
+    };
   }
   function form(d) {
     const v = d || { name: "", kind: "router", host: "", port: 0, client: "", site: "pc:" + monPc, on: true };
@@ -846,7 +875,8 @@ export function monFindOk(d, q) {
   const t = String(q || "").trim(); if (!t) return true;
   if (/^\d{1,3}(\.\d{1,3}){3}$/.test(t)) return String(d.host || "").trim() === t;
   const key = x => String(x || "").toLowerCase().replace(/[^0-9a-z\u0590-\u05ff]/g, ""), k = key(t);
-  return !!k && [d.name, d.client, d.mac, d.host, d.model].some(x => key(x).includes(k));
+  const nr = typeof netRecs !== "undefined" ? netRecs[String(d.mac || "").toUpperCase().replace(/[^0-9A-F]/g, "")] : null;
+  return !!k && [d.name, d.client, d.mac, d.host, d.model, nr && nr.owner, nr && nr.house].some(x => key(x).includes(k));
 }
 
 const parsePorts = t => [...new Set(String(t || "").split(/[^0-9]+/).map(Number).filter(p => p > 0 && p < 65536))].slice(0, 12);
