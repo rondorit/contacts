@@ -434,7 +434,7 @@ function monDialog(refresh) {
     <div class="field"><b>מה זה</b>המחשב הזה בודק כל דקה את הציוד ברשת (ping, או פורט מסוים) ומעדכן את הצוות. ציוד שלא מגיב 3 בדיקות ברצף ⇠ נפתחת קריאה דחופה אוטומטית
       והמנהלים מקבלים התראה; כשהוא חוזר ⇠ הערה בקריאה והתראה "חזר לפעול". כתובות ציבוריות אפשר לבדוק גם מהענן.
       <div class="sub" style="margin-top:6px">המחשב: <b>${H.esc(monPc)}</b> · בודק ${monDevs.filter(mineDev).length} מכשירים · מסכים ${DESK_VER} · On IT צריך לרוץ (גם ברקע, ליד השעון).</div></div>
-    <div class="row"><button class="btn" id="monAll">🔄 בדוק הכול עכשיו</button><button class="btn ghost" id="monRep">📊 דוח ניתוקים</button>${admin ? `<button class="btn ghost" id="monScan">🔍 סרוק את הרשת</button><button class="btn ghost" id="monFdb">🔌 MAC בסוויץ'</button><button class="btn ghost" id="monAdd">➕ הוסף ציוד</button><button class="btn ghost" id="monSelAll">☑️ בחר הכל</button><button class="btn" id="monRm" style="background:#c33;display:none"></button><select id="monNt" style="display:none"><option value="">📲 הודעות למסומנים…</option>${NOTIFY.map(x => `<option value="${x[0]}">${x[1]}</option>`).join("")}</select><button class="btn ghost" id="monRmX" style="display:none">בטל סימון</button>` : ""}</div>
+    <div class="row"><button class="btn" id="monAll">🔄 בדוק הכול עכשיו</button><button class="btn ghost" id="monRep">📊 דוח ניתוקים</button>${admin ? `<button class="btn ghost" id="monScan">🔍 סרוק את הרשת</button><button class="btn ghost" id="monFdb">🔌 MAC בסוויץ'</button><button class="btn ghost" id="monAdd">➕ הוסף ציוד</button><button class="btn ghost" id="monSelAll">☑️ בחר הכל</button><button class="btn" id="monRm" style="background:#c33;display:none"></button><button class="btn ghost" id="monP80" style="display:none">🔌 פורט 80 במקום ping</button><select id="monNt" style="display:none"><option value="">📲 הודעות למסומנים…</option>${NOTIFY.map(x => `<option value="${x[0]}">${x[1]}</option>`).join("")}</select><button class="btn ghost" id="monRmX" style="display:none">בטל סימון</button>` : ""}</div>
     <div id="monForm"></div>
     <div class="row"><label>👤 לקוח</label><select id="monFil"><option value="">כל הלקוחות (${monDevs.length})</option>${[...new Set(monDevs.map(d => String(d.client || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "he"))
       .map(n => `<option value="${H.esc(n)}" ${n === monFilter ? "selected" : ""}>${H.esc(n)} (${monDevs.filter(d => String(d.client || "").trim() === n).length})</option>`).join("")}<option value="-" ${monFilter === "-" ? "selected" : ""}>ציוד בלי לקוח</option></select>${admin ? `<button class="btn ghost" id="monAssign">👤 שיוך ללקוח</button>` : ""}</div>
@@ -453,11 +453,19 @@ function monDialog(refresh) {
   // ✔ tick devices in the list -> "remove from the monitoring" (several at once)
   for (const id of [...monSel]) if (!monDevs.some(d => d.id === id)) monSel.delete(id);
   const shownDevs = () => [...document.querySelectorAll(".monTick")].map(x => x.value);
-  const rmBtn = () => { if (!$("monRm")) return; const n = monSel.size; $("monRm").style.display = $("monRmX").style.display = $("monNt").style.display = n ? "" : "none"; $("monRm").textContent = `🗑️ הסר מהניטור (${n})`;
+  const rmBtn = () => { if (!$("monRm")) return; const n = monSel.size; $("monRm").style.display = $("monRmX").style.display = $("monNt").style.display = $("monP80").style.display = n ? "" : "none"; $("monRm").textContent = `🗑️ הסר מהניטור (${n})`;
     const all = shownDevs(); $("monSelAll").textContent = all.length && all.every(id => monSel.has(id)) ? "⬜ בטל בחירת הכל" : `☑️ בחר הכל (${all.length})`; $("monSelAll").style.display = all.length ? "" : "none"; };
   // ☑️ select all the devices shown (the client filter applies) - then remove them, or set who is told, in one go
   if ($("monSelAll")) $("monSelAll").onclick = () => { const all = shownDevs(), on = !all.every(id => monSel.has(id)); all.forEach(id => on ? monSel.add(id) : monSel.delete(id));
     document.querySelectorAll(".monTick").forEach(x => { x.checked = monSel.has(x.value); }); rmBtn(); };
+  // 🔌 the ticked devices are checked on port 80 instead of ping (many devices don't answer ping); name, client and history are kept
+  if ($("monP80")) $("monP80").onclick = async () => {
+    const ids = [...monSel].filter(id => { const d = monDevs.find(x => x.id === id); return d && d.check !== "fdb"; });
+    if (!ids.length) { H.toast("אין מכשירים מתאימים (מכשיר 'MAC בסוויץ'' לא נבדק בפורט)"); return; }
+    let n = 0;
+    for (const id of ids) { try { await updateDoc(doc(H.db, "orgs", H.org(), "monDevices", id), { ports: [80], port: 80, ping: false }); n++; } catch (e) { H.toast("נכשל: " + (e.code || e.message)); break; } }
+    H.toast(`🔌 ${n} מכשירים נבדקים עכשיו בפורט 80`); monSel.clear(); setTimeout(() => D.mon.now(), 1500); monDialog();
+  };
   if ($("monNt")) $("monNt").onchange = async () => {
     const v = $("monNt").value; if (!v) return;
     let n = 0;

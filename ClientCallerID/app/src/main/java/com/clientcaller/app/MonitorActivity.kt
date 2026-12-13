@@ -311,6 +311,18 @@ class MonitorActivity : ComponentActivity() {
                     OutlinedButton(onClick = { sel.clear() }, Modifier.height(56.dp), shape = RoundedCornerShape(16.dp)) { Text(T.t("\u05D1\u05D8\u05DC \u05E1\u05D9\u05DE\u05D5\u05DF"), color = text1, fontSize = 15.sp) }
                 }
             }
+            // \uD83D\uDD0C the ticked devices are checked on port 80 instead of ping (many devices don't answer ping); name, client and history are kept
+            if (sel.isNotEmpty()) item {
+                OutlinedButton(onClick = {
+                    val ds = devs.filter { sel[it.id] == true && it.s("check") != "fdb" }
+                    ds.forEach { it.reference.update(mapOf<String, Any>("ports" to listOf(80), "port" to 80, "ping" to false)) }
+                    sel.clear()
+                    if (ds.isNotEmpty()) { toast("\uD83D\uDD0C ${ds.size} " + T.t("\u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD \u05E0\u05D1\u05D3\u05E7\u05D9\u05DD \u05E2\u05DB\u05E9\u05D9\u05D5 \u05D1\u05E4\u05D5\u05E8\u05D8 80")); ask("all") }
+                    else toast(T.t("\u05D0\u05D9\u05DF \u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD \u05DE\u05EA\u05D0\u05D9\u05DE\u05D9\u05DD (\u05DE\u05DB\u05E9\u05D9\u05E8 'MAC \u05D1\u05E1\u05D5\u05D5\u05D9\u05E5'' \u05DC\u05D0 \u05E0\u05D1\u05D3\u05E7 \u05D1\u05E4\u05D5\u05E8\u05D8)"))
+                }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
+                    Text("\uD83D\uDD0C " + T.t("\u05E4\u05D5\u05E8\u05D8 80 \u05D1\u05DE\u05E7\u05D5\u05DD ping") + " (${sel.size})", color = text1, fontSize = 15.sp)
+                }
+            }
             if (sel.isNotEmpty()) item {
                 OutlinedButton(onClick = { notifying = true }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
                     Text("\uD83D\uDCF2 " + T.t("\u05D4\u05D5\u05D3\u05E2\u05D4 \u05D1\u05E0\u05D9\u05EA\u05D5\u05E7 / \u05D1\u05D7\u05D6\u05E8\u05D4 \u05DC\u05DE\u05E1\u05D5\u05DE\u05E0\u05D9\u05DD") + " (${sel.size})", color = text1, fontSize = 15.sp)
