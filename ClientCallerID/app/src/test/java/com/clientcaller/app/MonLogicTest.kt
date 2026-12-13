@@ -84,4 +84,15 @@ class MonLogicTest {
         assertEquals(2, MonLogic.report(evs, emptySet(), f, to, "10.0.0.1", null, to).size)
         assertEquals(0, MonLogic.report(evs, emptySet(), f, to, "10.0.0.15", null, to).size)
     }
+
+    @Test fun listSearch() {
+        val t = listOf("router", "Einat Cohen", "00:1A:2B:3C:4D:5E", "175.16.3.1", "")
+        assertTrue(MonLogic.find(t, "175.16.3.1", ""))
+        assertTrue(MonLogic.find(t, "175.16.3.1", "175.16.3.1"))
+        assertFalse(MonLogic.find(t, "175.16.3.15", "175.16.3.1"))
+        assertTrue(MonLogic.find(t, "175.16.3.1", "001a2b"))
+        assertTrue(MonLogic.find(t, "175.16.3.1", "3c-4d"))
+        assertTrue(MonLogic.find(t, "175.16.3.1", "einat"))
+        assertFalse(MonLogic.find(t, "175.16.3.1", "dani"))
+    }
 }

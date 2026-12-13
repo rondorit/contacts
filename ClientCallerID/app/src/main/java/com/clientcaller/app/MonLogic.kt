@@ -174,4 +174,15 @@ object MonLogic {
         }
         return by.values.filter { it.downs > 0 || it.slows > 0 || it.downMs > 0 }.sortedWith(compareBy<Row>({ -it.downs }, { -it.downMs }))
     }
+
+    /** The monitoring list's search: a full IP = that address only; otherwise any of the texts contains it (MAC / IP without separators, any case). */
+    @JvmStatic
+    fun find(texts: List<String>, host: String, q: String): Boolean {
+        val t = q.trim()
+        if (t.isEmpty()) return true
+        if (Regex("^\\d{1,3}(\\.\\d{1,3}){3}$").matches(t)) return host.trim() == t
+        fun key(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+        val k = key(t)
+        return k.isNotEmpty() && texts.any { key(it).contains(k) }
+    }
 }

@@ -160,6 +160,10 @@ class MonitorActivity : ComponentActivity() {
     /** The client shown (null = all; an empty name = devices with no client). */
     private var filter by mutableStateOf<MonLogic.Who?>(null)
     private var filterOpen by mutableStateOf(false)
+    /** The checking group shown: "" = all, "pc:<name>" = one agent PC, "cloud"; kept between openings. And a search: MAC / IP / name / client. */
+    private var siteF by mutableStateOf("")
+    private var siteOpen by mutableStateOf(false)
+    private var find by mutableStateOf("")
     /** Opened from an equipment item: its MAC, looked up when the devices first arrive. */
     private var pendingMac: String? = null
     private var pre: Pre? = null
@@ -190,6 +194,7 @@ class MonitorActivity : ComponentActivity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         Theme.applyWindow(this)
+        siteF = getSharedPreferences("mon", MODE_PRIVATE).getString("site", "") ?: ""
         intent.getStringExtra(EXTRA_CLIENT)?.takeIf { it.isNotBlank() }?.let { filter = MonLogic.Who(it, intent.getStringExtra(EXTRA_PHONE) ?: "", 0) }
         val action = intent.getStringExtra(EXTRA_ACTION) ?: ""
         if (b == null && cloudOk) when (action) {
@@ -257,7 +262,7 @@ class MonitorActivity : ComponentActivity() {
                 item { Text(T.t("\u05D4\u05E0\u05D9\u05D8\u05D5\u05E8 \u05E2\u05D5\u05D1\u05D3 \u05D3\u05E8\u05DA \u05D4\u05E2\u05E0\u05DF \u05E9\u05DC \u05D4\u05E6\u05D5\u05D5\u05EA. \u05DE\u05EA\u05D7\u05D1\u05E8\u05D9\u05DD \u05D1: \u05E0\u05D9\u05D4\u05D5\u05DC \u2190 \u2601\uFE0F \u05E2\u05E0\u05DF."), color = text2, fontSize = 15.sp) }
                 return@LazyColumn
             }
-            val shown = devs.filter { it.of(filter) }
+            val shown = devs.filter { it.of(filter) && (siteF.isEmpty() || it.s("site") == siteF) && MonLogic.find(listOf(it.s("name"), it.s("client"), it.s("mac"), it.s("host"), it.s("model")), it.s("host"), find) }
             item {
                 val live = shown.filter { !it.off() }
                 val down = live.count { it.s("st") == "down" }
@@ -329,6 +334,7 @@ class MonitorActivity : ComponentActivity() {
                 }
             }
             item { FilterRow() }
+            item { SiteSearchRow() }
             // \u2611\uFE0F select all the devices shown (the client filter applies): then remove them, or set who is told, in one go
             if (Sync.admin() && shown.isNotEmpty()) item {
                 val all = shown.all { sel[it.id] == true }
@@ -360,6 +366,29 @@ class MonitorActivity : ComponentActivity() {
         if (coding) AgentCodeDialog()
         reporting?.let { ReportDialog(it) }
         if (notifying) NotifyDialog()
+    }
+
+    /** \uD83D\uDDA5\uFE0F Which agent's devices (one group: mine / a client's site), and \uD83D\uDD0E a search by MAC / IP / name / client. */
+    @Composable
+    private fun SiteSearchRow() {
+        val sites = devs.groupingBy { it.s("site") }.eachCount().toList().sortedBy { it.first }
+        fun lbl(x: String) = when { x == "cloud" -> "\u2601\uFE0F " + T.t("\u05E2\u05E0\u05DF"); x.startsWith("pc:") -> "\uD83D\uDDA5\uFE0F " + x.removePrefix("pc:"); x.isEmpty() -> "\u2754"; else -> x }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (sites.size > 1 || siteF.isNotEmpty()) Box(Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = { siteOpen = true }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = text1)) {
+                    Text((if (siteF.isEmpty()) "\uD83D\uDDA5\uFE0F " + T.t("\u05DB\u05DC \u05D4\u05E1\u05D5\u05DB\u05E0\u05D9\u05DD") + " (${devs.size})" else lbl(siteF) + " (${devs.count { it.s("site") == siteF }})") + "  \u25BE", fontSize = 16.sp, maxLines = 1)
+                }
+                DropdownMenu(siteOpen, { siteOpen = false }) {
+                    fun set(v: String) { siteF = v; siteOpen = false; sel.clear(); getSharedPreferences("mon", MODE_PRIVATE).edit().putString("site", v).apply() }
+                    DropdownMenuItem(text = { Text("\uD83D\uDDA5\uFE0F " + T.t("\u05DB\u05DC \u05D4\u05E1\u05D5\u05DB\u05E0\u05D9\u05DD") + " (${devs.size})") }, onClick = { set("") })
+                    sites.forEach { (x, n) -> DropdownMenuItem(text = { Text(lbl(x) + " ($n)") }, onClick = { set(x) }) }
+                }
+            }
+            OutlinedTextField(find, { find = it }, Modifier.fillMaxWidth(), singleLine = true,
+                placeholder = { Text("\uD83D\uDD0E " + T.t("\u05D7\u05D9\u05E4\u05D5\u05E9: MAC / IP / \u05E9\u05DD / \u05DC\u05E7\u05D5\u05D7"), color = text2) },
+                trailingIcon = { if (find.isNotEmpty()) TextButton(onClick = { find = "" }) { Text("\u2715", color = text1) } })
+        }
     }
 
     /** The client shown: all / one client / with no client; from the monitoring's clients or from the client list. */
