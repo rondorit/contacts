@@ -718,6 +718,7 @@ function scanPick(r, keep) {
     <div class="field">נמצאו <b>${list.length}</b> מכשירים ב-${H.esc(r.nets.join(", "))} (${new Date(r.at).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" })}).
       מסמנים מכשירים, נותנים שם, ובוחרים מה לבדוק: ping ו/או פורטים פתוחים. מכשיר שכבר בניטור מסומן ✔ – <b>מבטלים את הסימון והוא יורד מהניטור</b>. ${r.hosts.some(h => h.switcher) ? `<b>⚡ זוהו ${r.hosts.filter(h => h.switcher).length} רכיבי Switcher</b> – מכשיר Switcher שכבר בניטור מקבל את השם שלו מהאפליקציה אוטומטית. ` : ""}${r.hosts.some(h => h.ai) ? "🤖 הזיהוי (יצרן לפי MAC + AI) הוא הצעה – אפשר לשנות." : "⏳ הזיהוי של המכשירים (יצרן + AI) מגיע תוך כמה שניות…"}</div>
     <div class="row"><label>לקוח / מקום לכולם</label><input id="scClient" list="monCl" autocomplete="off" value="${H.esc(monFilter && monFilter !== "-" ? monFilter : "")}" placeholder="משרדי הקיבוץ">${clientOpts()}</div>
+    ${list.filter(h => !h.known).length > 1 ? `<div class="row"><button class="btn ghost" id="scAll">☑️ בחר הכל (${list.filter(h => !h.known).length})</button></div>` : ""}
     <table style="width:100%;border-collapse:collapse">${rows}</table>
     <div class="row" style="margin-top:10px"><button class="btn" id="scAdd">💾 עדכן את הניטור</button><span class="sub" id="scSum"></span><button class="btn ghost" id="scAgain">🔄 סרוק שוב</button></div>`);
   document.querySelectorAll("tr[data-i] .scPort, tr[data-i] .scPing, tr[data-i] .scName").forEach(x => x.addEventListener("change", () => {
@@ -731,6 +732,15 @@ function scanPick(r, keep) {
     const st = x.closest("tr").querySelector(".scSt"), dv = mineOf(x.closest("tr").dataset.ip)[0];
     if (st) st.innerHTML = x.checked ? "✅ בניטור" + (dv ? " · " + H.esc(dv.name || "") : "") : "<b style='color:#f55'>🗑️ יוסר מהניטור</b>";
   }));
+  // ☑️ select all: tick every device that is not monitored yet in one go (a second press clears them)
+  const allBtn = document.getElementById("scAll");
+  const allLbl = () => { if (!allBtn) return; const b = [...document.querySelectorAll("tr[data-i] .scOn")];
+    allBtn.textContent = b.length && b.every(x => x.checked) ? "⬜ בטל בחירת הכל" : `☑️ בחר הכל (${b.length})`; };
+  if (allBtn) {
+    allBtn.onclick = () => { const b = [...document.querySelectorAll("tr[data-i] .scOn")], on = !b.every(x => x.checked);
+      b.forEach(x => { x.checked = on; }); sum(); allLbl(); };
+    document.querySelectorAll("tr[data-i] input").forEach(x => x.addEventListener("change", () => setTimeout(allLbl, 0)));
+  }
   sum();
   document.getElementById("scAgain").onclick = () => scanDialog();
   document.getElementById("scAdd").onclick = async () => {

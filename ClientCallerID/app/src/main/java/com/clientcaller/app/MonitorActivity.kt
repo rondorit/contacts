@@ -588,6 +588,16 @@ class MonitorActivity : ComponentActivity() {
      * \uD83D\uDD0D A network scan by a PC with On IT for Windows (1.5+): every address of its network, who answers, the open common ports.
      * Here: ask a PC to scan (or see its last scan), tick devices, name them, choose ping / ports -> added to the monitoring.
      */
+    /** A scanned device ticked for adding: its suggested name (client card / DNS / AI), kind, ping, MAC and model. */
+    private fun newPick(h: Map<*, *>): Pick {
+        val ai = h["ai"] as? Map<*, *>
+        val aiLabel = ai?.get("label") as? String ?: ""
+        val owner = (h["owner"] as? Map<*, *>)?.get("name") as? String ?: ""
+        val ownerDev = (h["owner"] as? Map<*, *>)?.get("dev") as? String ?: owner
+        return Pick((if (ownerDev.isNotEmpty()) ownerDev else (h["name"] as? String ?: "").substringBefore('.')).ifEmpty { aiLabel }, ai?.get("kind") as? String ?: h["kind"] as? String ?: "other",
+            h["ping"] != false, emptySet(), h["mac"] as? String ?: "", h["vendor"] as? String ?: "", listOfNotNull(ai?.get("brand") as? String, ai?.get("model") as? String).filter { it.isNotEmpty() }.joinToString(" "))
+    }
+
     @Composable
     private fun ScanDialog() {
         val close = { scanning = false }
@@ -653,6 +663,17 @@ class MonitorActivity : ComponentActivity() {
                         if (agents.isEmpty()) Text(T.t("\u05DB\u05D3\u05D9 \u05DC\u05D4\u05D5\u05E1\u05D9\u05E3 \u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD \u05DC\u05E0\u05D9\u05D8\u05D5\u05E8 \u05E6\u05E8\u05D9\u05DA \u05DE\u05D7\u05E9\u05D1 \u05E1\u05D5\u05DB\u05DF \u05E9\u05D9\u05D1\u05D3\u05D5\u05E7 \u05D0\u05D5\u05EA\u05DD (\u05D0\u05E4\u05E9\u05E8 \u05DC\u05D7\u05D1\u05E8 \u05DE\u05D7\u05E9\u05D1 \u05D1\u05D0\u05EA\u05E8 \u05D1\u05E7\u05D5\u05D3). \u05D1\u05D9\u05E0\u05EA\u05D9\u05D9\u05DD \u05D4\u05E1\u05E8\u05D9\u05E7\u05D4 \u05DE\u05E8\u05D0\u05D4 \u05DE\u05D4 \u05D9\u05E9 \u05D1\u05E8\u05E9\u05EA."), color = warning, fontSize = 13.sp)
                         else Picker(T.t("\u05DE\u05D9 \u05D9\u05D1\u05D3\u05D5\u05E7 \u05D0\u05EA \u05D4\u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD \u05E9\u05D9\u05EA\u05D5\u05D5\u05E1\u05E4\u05D5"), agents.map { it.id to "\uD83D\uDDA5\uFE0F " + it.id }, target) { target = it; drops.clear() }
                     }
+                    // \u2611 select all: tick every device that is not monitored yet in one go (a second press clears them)
+                    val fresh = hosts.filter { val ip = it["ip"] as? String; ip != null && !(site != "pc:" && devs.any { d -> d.s("host") == ip && d.s("site") == site }) }
+                    if (fresh.size > 1) {
+                        val all = fresh.all { picks.containsKey(it["ip"] as String) }
+                        OutlinedButton(onClick = {
+                            if (all) fresh.forEach { picks.remove(it["ip"] as String) }
+                            else fresh.forEach { h -> val ip = h["ip"] as String; if (!picks.containsKey(ip)) picks[ip] = newPick(h) }
+                        }, Modifier.fillMaxWidth().height(48.dp)) {
+                            Text(if (all) "\u2B1C " + T.t("\u05D1\u05D8\u05DC \u05D1\u05D7\u05D9\u05E8\u05EA \u05D4\u05DB\u05DC") else "\u2611\uFE0F " + T.t("\u05D1\u05D7\u05E8 \u05D4\u05DB\u05DC") + " (${fresh.size})", fontSize = 15.sp)
+                        }
+                    }
                     hosts.forEach { h ->
                         val ip = h["ip"] as? String ?: return@forEach
                         // "already monitored" is per checking PC: two sites may use the same addresses (192.168.1.x)
@@ -671,8 +692,7 @@ class MonitorActivity : ComponentActivity() {
                             Column(Modifier.padding(10.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable(enabled = !known || mine) {
                                     if (known) { if (drop) drops.remove(ip) else drops[ip] = true }
-                                    else if (pk == null) picks[ip] = Pick((if (ownerDev.isNotEmpty()) ownerDev else (h["name"] as? String ?: "").substringBefore('.')).ifEmpty { aiLabel }, ai?.get("kind") as? String ?: h["kind"] as? String ?: "other",
-                                        h["ping"] != false, emptySet(), h["mac"] as? String ?: "", vendor, listOfNotNull(ai?.get("brand") as? String, ai?.get("model") as? String).filter { it.isNotEmpty() }.joinToString(" "))
+                                    else if (pk == null) picks[ip] = newPick(h)
                                     else picks.remove(ip)
                                 }) {
                                     if (!known) Checkbox(pk != null, null) else if (mine) Checkbox(!drop, null)
