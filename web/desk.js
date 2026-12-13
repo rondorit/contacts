@@ -6,7 +6,7 @@ import { doc, getDoc, getDocs, collection, updateDoc, writeBatch, serverTimestam
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const D = window.onitDesktop;
-const DESK_VER = "13.12-10";   // shown in the monitoring screen: which version of the screens is loaded
+const DESK_VER = "13.12-11";   // shown in the monitoring screen: which version of the screens is loaded
 let H = null, agentState = { status: "off", text: "כבוי" }, ver = "";
 
 export function init(hooks) {
@@ -552,13 +552,24 @@ function macOwner(mac) {
     }
   }
   const c = macIdx[k];
-  return c ? { name: String(c.n || "").trim(), phone: String(c.ph || ""), opt: clientOptVal(c) } : null;
+  return c ? { name: String(c.n || "").trim(), phone: String(c.ph || ""), opt: clientOptVal(c), label: clientFull(c) } : null;
 }
+// the client's full name: the name column + the card's family-name field when the name column holds the first name only
+function clientFull(c) {
+  const n = String(c.n || "").trim();
+  const fam = (Array.isArray(c.f) ? c.f : []).find(x => x && /משפחה|family|surname|last ?name/i.test(String(x.h || "")) && String(x.v || "").trim());
+  const f = fam ? String(fam.v).trim() : "";
+  return f && !n.includes(f) ? n + " " + f : n;
+}
+// the role in a device's name: "<client> - נתב"
+const kindHe = k => k === "other" || !k ? "רכיב" : kindLabel(k).replace(/^\S+\s/, "");
+/** The name a device of a known client gets: "<client> - <its role>" (a Switcher device: its name in the Switcher app). */
+const ownerDev = h => { const o = ownerOf(h); return !o ? "" : o.dev || (o.label || o.name) + " - " + (h.switcher && h.switcher.name ? h.switcher.name : kindHe((h.ai && h.ai.kind) || h.kind)); };
 /** What was typed / chosen in a client box -> { n: the client's name, ph: its phone when it was chosen from the list }. */
 function clientPick(v) {
   const s = String(v || "").trim();
   const c = s && clientList().find(x => clientOptVal(x) === s);
-  return c ? { n: String(c.n || "").trim(), ph: String(c.ph || "") } : { n: s, ph: "" };
+  return c ? { n: String(c.n || "").trim(), ph: String(c.ph || ""), label: clientFull(c) } : { n: s, ph: "", label: s };
 }
 function clientPhoneOf(name, keep) {
   const n = String(name || "").trim(); if (!n) return "";
@@ -638,7 +649,7 @@ function fdbPick(pc, swHost, swComm, rows, err) {
       <td style="direction:ltr;text-align:right"><b>${H.esc(r.mac)}</b>${r.ip ? `<div class="sub">${H.esc(r.ip)}</div>` : ""}</td>
       <td style="direction:ltr;text-align:right">${H.esc(r.port)}${r.vlan ? `<div class="sub">VLAN ${r.vlan}</div>` : ""}</td>
       ${d ? `<td colspan="2" class="sub">בניטור · ${H.esc(d.name || "")}${d.client ? " · 👤 " + H.esc(d.client) : ""}</td>`
-        : `<td><input class="fdClient" list="monCl" autocomplete="off" placeholder="חבר / לקוח" style="min-width:120px" value="${H.esc(macOwner(r.mac) ? macOwner(r.mac).opt : "")}">${macOwner(r.mac) ? `<div class="sub">🔗 ה-MAC רשום בכרטיס</div>` : ""}</td><td><input class="fdName" placeholder="ראוטר" style="min-width:90px"></td>`}</tr>`; }).join("")}
+        : `<td><input class="fdClient" list="monCl" autocomplete="off" placeholder="חבר / לקוח" style="min-width:120px" value="${H.esc(macOwner(r.mac) ? macOwner(r.mac).opt : "")}">${macOwner(r.mac) ? `<div class="sub">🔗 ה-MAC רשום בכרטיס</div>` : ""}</td><td><input class="fdName" placeholder="לקוח - נתב" style="min-width:90px"></td>`}</tr>`; }).join("")}
     </table></div>
     <div class="row"><button class="btn" id="fdAdd">➕ הוסף את המסומנים לניטור</button></div>`;
   document.getElementById("fdFind").oninput = e => { const q = e.target.value.trim().toLowerCase(); out.querySelectorAll("tr[data-f]").forEach(tr => tr.style.display = !q || tr.dataset.q.includes(q) ? "" : "none"); };
@@ -651,7 +662,7 @@ function fdbPick(pc, swHost, swComm, rows, err) {
       const on = tr.querySelector(".fdOn"); if (!on || !on.checked) continue;
       const r = rows[+tr.dataset.f], cp = clientPick(tr.querySelector(".fdClient").value), client = cp.n, t = Date.now();
       try {
-        await addDoc(monCol("monDevices"), { name: tr.querySelector(".fdName").value.trim() || (client ? "ראוטר " + client : r.mac), kind: "router", host: swHost, check: "fdb", mac: r.mac,
+        await addDoc(monCol("monDevices"), { name: tr.querySelector(".fdName").value.trim() || (client ? cp.label + " - נתב" : r.mac), kind: "router", host: swHost, check: "fdb", mac: r.mac,
           swHost, swComm, swPort: r.port, port: 0, ports: [], ping: false, vendor: "", model: "", client, clientPhone: cp.ph || clientPhoneOf(client), tellClient: tell, site, on: true,
           st: "unknown", since: t, at: 0, ms: 0, ticket: "", by: H.me().uid, created: t });
         n++;
@@ -698,7 +709,7 @@ function scanPick(r, keep) {
     <td>${h.known ? `<input type="checkbox" class="scHas" ${mineOf(h.ip).length ? "" : "disabled"} ${keep[h.ip] && keep[h.ip].has === false ? "" : "checked"}>` : `<input type="checkbox" class="scOn" ${keep[h.ip] && keep[h.ip].on ? "checked" : ""}>`}</td>
     <td style="direction:ltr;text-align:right"><b>${h.ip}</b><div class="sub">${H.esc(h.mac || "")}${h.ms ? " · " + h.ms + "ms" : ""}</div>
       ${h.switcher ? `<div style="direction:rtl;text-align:right">⚡ <b>${H.esc(h.switcher.name || "Switcher")}</b> <span class="sub">(${H.esc(h.switcher.model || "Switcher")})</span></div>` : h.vendor ? `<div class="sub">🏷️ ${H.esc(h.vendor)}</div>` : ""}${h.ai && h.ai.label ? `<div style="direction:rtl;text-align:right">🤖 <b>${H.esc(h.ai.label)}</b>${h.ai.model ? " · " + H.esc(h.ai.model) : ""}${h.ai.sure && h.ai.sure < 0.5 ? " <span class='sub'>(לא בטוח)</span>" : ""}</div>` : ""}</td>
-    <td>${h.known ? `<span class="sub scSt">${keep[h.ip] && keep[h.ip].has === false ? "<b style='color:#f55'>🗑️ יוסר מהניטור</b>" : "✅ בניטור" + (mineOf(h.ip)[0] ? " · " + H.esc(mineOf(h.ip)[0].name || "") : "")}</span>` : `<input class="scName" value="${H.esc(keep[h.ip] && keep[h.ip].name ? keep[h.ip].name : (h.switcher && h.switcher.name) || (ownerOf(h) && ownerOf(h).name) || (h.name || "").split(".")[0] || (h.ai && h.ai.label) || "")}" placeholder="שם" style="width:160px">${ownerOf(h) ? `<div class="sub">👤 ${H.esc(ownerOf(h).name)} <span title="ה-MAC רשום בכרטיס הלקוח">🔗</span></div>` : ""}
+    <td>${h.known ? `<span class="sub scSt">${keep[h.ip] && keep[h.ip].has === false ? "<b style='color:#f55'>🗑️ יוסר מהניטור</b>" : "✅ בניטור" + (mineOf(h.ip)[0] ? " · " + H.esc(mineOf(h.ip)[0].name || "") : "")}</span>` : `<input class="scName" value="${H.esc(keep[h.ip] && keep[h.ip].name ? keep[h.ip].name : ownerDev(h) || (h.switcher && h.switcher.name) || (h.name || "").split(".")[0] || (h.ai && h.ai.label) || "")}" placeholder="שם" style="width:160px">${ownerOf(h) ? `<div class="sub">👤 ${H.esc(ownerOf(h).name)} <span title="ה-MAC רשום בכרטיס הלקוח">🔗</span></div>` : ""}
       <select class="scKind">${KINDS.map(k => `<option value="${k[0]}" ${k[0] === (keep[h.ip] && keep[h.ip].on ? keep[h.ip].kind : h.ai && h.ai.kind ? h.ai.kind : h.kind) ? "selected" : ""}>${k[1]}</option>`).join("")}</select>`}</td>
     <td>${h.known ? "" : `<label class="check" style="margin:0"><input type="checkbox" class="scPing" ${(keep[h.ip] ? keep[h.ip].ping : h.ping) ? "checked" : ""}> ping</label>` +
       h.ports.map(p => `<label class="check" style="margin:0;display:inline-flex"><input type="checkbox" class="scPort" value="${p}" ${keep[h.ip] && keep[h.ip].ports.includes(String(p)) ? "checked" : ""}> ${p}${PORT_NAMES[p] ? " " + PORT_NAMES[p] : ""}</label>`).join(" ")}</td></tr>`).join("");

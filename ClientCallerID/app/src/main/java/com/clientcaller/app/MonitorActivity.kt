@@ -666,11 +666,12 @@ class MonitorActivity : ComponentActivity() {
                         val vendor = h["vendor"] as? String ?: ""
                         // its MAC is written in a client's card (found by the server): the device is that client's
                         val owner = (h["owner"] as? Map<*, *>)?.get("name") as? String ?: ""
+                        val ownerDev = (h["owner"] as? Map<*, *>)?.get("dev") as? String ?: owner   // "<client> - <its role>"
                         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = if (pk != null) Color(Theme.MINT_CONTAINER) else surface)) {
                             Column(Modifier.padding(10.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable(enabled = !known || mine) {
                                     if (known) { if (drop) drops.remove(ip) else drops[ip] = true }
-                                    else if (pk == null) picks[ip] = Pick((if (owner.isNotEmpty() && h["switcher"] == null) owner else (h["name"] as? String ?: "").substringBefore('.')).ifEmpty { aiLabel }, ai?.get("kind") as? String ?: h["kind"] as? String ?: "other",
+                                    else if (pk == null) picks[ip] = Pick((if (ownerDev.isNotEmpty()) ownerDev else (h["name"] as? String ?: "").substringBefore('.')).ifEmpty { aiLabel }, ai?.get("kind") as? String ?: h["kind"] as? String ?: "other",
                                         h["ping"] != false, emptySet(), h["mac"] as? String ?: "", vendor, listOfNotNull(ai?.get("brand") as? String, ai?.get("model") as? String).filter { it.isNotEmpty() }.joinToString(" "))
                                     else picks.remove(ip)
                                 }) {

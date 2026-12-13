@@ -2610,6 +2610,15 @@ const MON_KINDS = ["router", "switch", "ap", "ups", "camera", "nvr", "server", "
 // Accepted: AA:BB:CC:DD:EE:FF, AA-BB-..., AABB.CCDD.EEFF, and 12 hex digits in a row that include a letter.
 const MAC_IN_TEXT = /(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}|(?:[0-9A-Fa-f]{4}\.){2}[0-9A-Fa-f]{4}|(?<![0-9A-Za-z])(?=[0-9]*[A-Fa-f])[0-9A-Fa-f]{12}(?![0-9A-Za-z])/g;
 const macKeyOf = (m) => String(m || "").toUpperCase().replace(/[^0-9A-F]/g, "");
+// the device's role in its name: "<client> - נתב"
+const MON_KIND_HE = { router: "נתב", switch: "מתג", ap: "נקודת גישה", ups: "UPS", camera: "מצלמה", nvr: "מקליט", server: "שרת", pc: "מחשב", printer: "מדפסת", other: "רכיב" };
+// the client's full name: the name column, and the family-name field of the card when the name column holds the first name only
+function clientFullName(v) {
+  const n = String(v.n || "").trim();
+  const fam = (Array.isArray(v.f) ? v.f : []).find((x) => x && /משפחה|family|surname|last ?name/i.test(String(x.h || "")) && String(x.v || "").trim());
+  const f = fam ? String(fam.v).trim() : "";
+  return (f && !n.includes(f) ? n + " " + f : n).slice(0, 100);
+}
 async function macOwners(org) {
   const map = {};
   const qs = await db.collection(`orgs/${org}/clients`).get();
@@ -2619,7 +2628,7 @@ async function macOwners(org) {
     const texts = [v.n, v.ad, v.k, ...(Array.isArray(v.f) ? v.f.map((x) => x && x.v) : v.f && typeof v.f === "object" ? Object.values(v.f) : [])];
     for (const t of texts) for (const m of String(t == null ? "" : t).match(MAC_IN_TEXT) || []) {
       const k = macKeyOf(m);
-      if (k.length === 12 && !map[k]) map[k] = { name: name.slice(0, 100), phone: String(v.ph || "").slice(0, 30) };
+      if (k.length === 12 && !map[k]) map[k] = { name: name.slice(0, 100), phone: String(v.ph || "").slice(0, 30), label: clientFullName(v) };
     }
   });
   return map;
@@ -2687,7 +2696,13 @@ Do not invent models: only when the data shows them. Return only JSON in <json><
     });
     // 👤 whose device it is: its MAC is written in a client's card
     const owners = await macOwners(org).catch((e) => { console.error("monIdentify owners", e.message); return {}; });
-    for (let i = 0; i < out.length; i++) { const o = out[i].mac && owners[macKeyOf(out[i].mac)]; if (o) out[i] = { ...out[i], owner: o }; }
+    for (let i = 0; i < out.length; i++) {
+      const h = out[i], o = h.mac && owners[macKeyOf(h.mac)];
+      if (!o) continue;
+      // dev = the name the device gets: "<client> - <its role>" (a Switcher device: its name in the Switcher app)
+      const role = h.switcher && h.switcher.name ? c(h.switcher.name, 40) : MON_KIND_HE[(h.ai && h.ai.kind) || h.kind] || MON_KIND_HE.other;
+      out[i] = { ...h, owner: { ...o, dev: (o.label || o.name) + " - " + role } };
+    }
     await ev.data.after.ref.set({ hosts: out, identAt: Date.now(), identAi: !!ok }, { merge: true });
     // devices already monitored from this PC with no client yet: the client of the card (and its name, when the device has only an automatic name)
     try {
@@ -2698,9 +2713,15 @@ Do not invent models: only when the data shows them. Return only JSON in <json><
         let n = 0;
         for (const d of snap.docs) {
           const v = d.data(), h = own.find((x) => x.ip === v.host && (!v.mac || macKeyOf(v.mac) === macKeyOf(x.mac)));
-          if (!h || v.check === "fdb" || String(v.client || "").trim()) continue;
-          const cur = String(v.name || "").trim(), up = { client: h.owner.name, clientPhone: h.owner.phone };
-          if (!h.switcher && (!cur || cur === v.host || /^ESP[_-]?[0-9A-F]{4,}$/i.test(cur))) up.name = h.owner.name;
+          const cl = String(v.client || "").trim();
+          if (!h || v.check === "fdb" || (cl && cl !== h.owner.name)) continue;   // assigned by hand to someone else: left alone
+          const cur = String(v.name || "").trim(), up = {};
+          if (!cl) { up.client = h.owner.name; up.clientPhone = h.owner.phone; }
+          // only a name nobody chose is replaced: empty, the address, ESP_XXXX, the Switcher-app name, or the name given here before
+          const auto = !cur || cur === v.host || /^ESP[_-]?[0-9A-F]{4,}$/i.test(cur) || cur === v.autoName || cur === h.owner.name || (v.swName && cur === v.swName);
+          if (auto && cur !== h.owner.dev) up.name = h.owner.dev;
+          if (auto && v.autoName !== h.owner.dev) up.autoName = h.owner.dev;
+          if (!Object.keys(up).length) continue;
           batch.update(d.ref, up); n++;
         }
         if (n) await batch.commit();
@@ -2719,7 +2740,7 @@ Do not invent models: only when the data shows them. Return only JSON in <json><
           const v = d.data(), h = sw.find((x) => x.ip === v.host);
           if (!h) continue;
           const swName = c(h.switcher.name, 60), model = c(h.switcher.model || "Switcher", 60), cur = String(v.name || "").trim();
-          const auto = !cur || cur === v.host || /^ESP[_-]?[0-9A-F]{4,}$/i.test(cur) || (v.swName && cur === v.swName);
+          const auto = !h.owner && (!cur || cur === v.host || /^ESP[_-]?[0-9A-F]{4,}$/i.test(cur) || (v.swName && cur === v.swName));
           const up = {};
           if (swName && auto && cur !== swName) up.name = swName;
           if (swName && v.swName !== swName) up.swName = swName;
