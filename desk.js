@@ -174,10 +174,23 @@ async function sha1id(s) {
 }
 function hash(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return (h >>> 0).toString(16); }
 
-/** The rows as cloud documents: { id: doc } (only the columns chosen in orgs/{org}.clients.cols). */
+/** The columns that hold MAC addresses: named MAC / מק, or at least a third of the filled cells look like a MAC. */
+const MAC_RE = /^(?:[0-9A-Fa-f]{2}[:\-. ]?){5}[0-9A-Fa-f]{2}$/;
+export function macColumns(headers, rows) {
+  return headers.map((h, i) => i).filter(i => {
+    if (/\bmac\b|^מק$|מק אדרס|כתובת מק|mac address/i.test(String(headers[i]).trim())) return true;
+    let filled = 0, macs = 0;
+    for (const r of rows.slice(0, 500)) { const v = String(r[i] || "").trim(); if (!v) continue; filled++; if (v.split(/[\s,;/]+/).some(x => MAC_RE.test(x))) macs++; }
+    return filled >= 3 && macs * 3 >= filled;
+  });
+}
+
+/** The rows as cloud documents: { id: doc } (only the columns chosen in orgs/{org}.clients.cols, and the MAC columns). */
 async function build(headers, rows, want) {
   const { phoneCols, nameCol } = detect(headers, rows);
-  const idx = headers.map((h, i) => i).filter(i => want.includes(headers[i]) || i === nameCol);
+  // 🏷️ a column of MAC addresses always goes up (the monitoring names devices by it), whatever its name - also after a rename
+  const macCols = macColumns(headers, rows);
+  const idx = headers.map((h, i) => i).filter(i => want.includes(headers[i]) || i === nameCol || macCols.includes(i));
   const phones = phoneCols.some(c => idx.includes(c));
   let addrCol = idx.find(i => { const h = headers[i].toLowerCase(); return h.includes("כתובת") || h.includes("address") || h.includes("רחוב"); });
   if (addrCol == null) addrCol = idx.find(i => /ישוב|יישוב|עיר/.test(headers[i]));
@@ -254,6 +267,7 @@ async function agentDialog() {
   const render = () => {
     const heads = prev && prev.headers ? prev.headers : [];
     const det = heads.length ? detect(heads, prev.rows || []) : null;
+    const macIdx = heads.length ? macColumns(heads, prev.rows || []) : [];
     const want = cfg.cols && cfg.cols.length ? cfg.cols : heads.filter(h => !sensitive(h) && (USEFUL.some(u => h.toLowerCase().includes(u)) || (det && det.phoneCols.includes(heads.indexOf(h)))));
     H.sheet("🗂️ סוכן לקוחות", `
       <div class="field"><b>מה זה</b>הסוכן קורא את קובץ הלקוחות (Excel / Access) במחשב הזה, ובכל שמירה של הקובץ מעלה לענן רק את השורות שהשתנו –
@@ -265,7 +279,7 @@ async function agentDialog() {
         ${prev && prev.error ? `<div class="sub late">${H.esc(prev.error)}</div>` : ""}
         ${prev && !prev.error ? `<div class="sub">${prev.count} שורות · עמודת השם: <strong>${H.esc(heads[det.nameCol] || "")}</strong> · טלפון: <strong>${H.esc(det.phoneCols.map(c => heads[c]).join(", ") || "—")}</strong></div>` : ""}</div>
       ${heads.length ? `<div class="field"><b>☁️ אילו עמודות עולות לענן</b>${heads.map((h, i) => `<label class="check" style="margin:0"><input type="checkbox" data-col="${H.esc(h)}"
-        ${i === det.nameCol ? "checked disabled" : want.includes(h) ? "checked" : ""}> ${sensitive(h) ? "🔒 " : ""}${H.esc(h)}</label>`).join("")}
+        ${i === det.nameCol || macIdx.includes(i) ? "checked disabled" : want.includes(h) ? "checked" : ""}> ${sensitive(h) ? "🔒 " : ""}${H.esc(h)}${macIdx.includes(i) ? ' <span class="sub">🏷️ MAC – עולה תמיד (לזיהוי בניטור)</span>' : ""}</label>`).join("")}
         <label>מי רואה את הלקוחות</label><select id="agWho"><option value="all" ${cfg.who !== "admin" ? "selected" : ""}>כל הצוות</option><option value="admin" ${cfg.who === "admin" ? "selected" : ""}>מנהלים בלבד</option></select></div>` : ""}
       <div class="row">
         <button class="btn" id="agOn" ${heads.length ? "" : "disabled"}>✅ ${a.on ? "שמור" : "הפעל"} – המחשב הוא המקור</button>
