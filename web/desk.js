@@ -2,7 +2,7 @@
 // a toolbar and a status bar, menu / shortcut commands, desktop notifications on new tickets,
 // and the client agent: the Excel / Access file on this PC uploaded to the team cloud (orgs/{org}/clients),
 // in the same format and with the same ids as the Android app.
-import { doc, getDoc, getDocs, collection, updateDoc, writeBatch, serverTimestamp, onSnapshot, query, where, setDoc, addDoc, deleteDoc, orderBy, limit }
+import { doc, getDoc, getDocs, collection, updateDoc, writeBatch, serverTimestamp, onSnapshot, query, where, setDoc, addDoc, deleteDoc, orderBy, limit, startAfter }
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const D = window.onitDesktop;
@@ -741,7 +741,8 @@ export function monReport(evs, devsNow, from, to, q, dev, now) {
   now = now || Date.now();
   const key = s => String(s || "").toLowerCase().replace(/[^0-9a-z֐-׿]/g, "");
   const qk = key(q);
-  const hit = e => dev ? e.dev === dev : !qk || [e.name, e.client, e.mac, e.host].some(x => key(x).includes(qk));
+  const ip = /^\d{1,3}(\.\d{1,3}){3}$/.test(String(q || "").trim()) ? String(q).trim() : "";   // a full IP: that address only (not .15, .150…)
+  const hit = e => dev ? e.dev === dev : ip ? String(e.host || "").trim() === ip : !qk || [e.name, e.client, e.mac, e.host].some(x => key(x).includes(qk));
   const by = {};
   for (const e of evs) {
     if (!hit(e)) continue;
@@ -795,8 +796,14 @@ async function repDialog(pre) {
     let evs = [];
     try {
       // from a month earlier: a disconnection that began before the range and ended inside it is counted by its time inside the range
-      const sn = await getDocs(query(monCol("monEvents"), where("at", ">=", from - 31 * 864e5), where("at", "<", to), orderBy("at"), limit(20000)));
-      evs = sn.docs.map(x => ({ id: x.id, ...x.data() }));
+      // in pages of 1000 (Firestore refuses one very large limit: "invalid argument")
+      let last = null;
+      for (let pg = 0; pg < 30; pg++) {
+        const sn = await getDocs(query(monCol("monEvents"), where("at", ">=", from - 31 * 864e5), where("at", "<", to), orderBy("at"), ...(last ? [startAfter(last)] : []), limit(1000)));
+        evs.push(...sn.docs.map(x => ({ id: x.id, ...x.data() })));
+        if (sn.docs.length < 1000) break;
+        last = sn.docs[sn.docs.length - 1];
+      }
     } catch (e) { $("rpOut").innerHTML = "נכשל: " + H.esc(e.code || e.message); return; }
     range = [from, to];
     rows = monReport(evs, monDevs, from, to, $("rpQ").value, st.dev);

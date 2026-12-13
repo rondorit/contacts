@@ -145,9 +145,10 @@ object MonLogic {
     fun report(evs: List<Ev>, downNow: Set<String>, from: Long, to: Long, q: String, dev: String?, now: Long): List<Row> {
         fun key(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
         val qk = key(q)
+        val ip = q.trim().takeIf { Regex("^\\d{1,3}(\\.\\d{1,3}){3}$").matches(it) } ?: ""   // a full IP: that address only (not .15, .150...)
         val by = LinkedHashMap<String, Row>()
         for (e in evs) {
-            if (if (!dev.isNullOrEmpty()) e.dev != dev else qk.isNotEmpty() && listOf(e.name, e.client, e.mac, e.host).none { key(it).contains(qk) }) continue
+            if (if (!dev.isNullOrEmpty()) e.dev != dev else if (ip.isNotEmpty()) e.host.trim() != ip else qk.isNotEmpty() && listOf(e.name, e.client, e.mac, e.host).none { key(it).contains(qk) }) continue
             val r = by.getOrPut(e.dev) { Row(e.dev) }
             if (e.name.isNotEmpty()) r.name = e.name
             if (e.client.isNotEmpty()) r.client = e.client

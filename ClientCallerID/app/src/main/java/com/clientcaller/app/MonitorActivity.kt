@@ -583,13 +583,21 @@ class MonitorActivity : ComponentActivity() {
             if (f >= t) { toast(T.t("\u05D8\u05D5\u05D5\u05D7 \u05EA\u05D0\u05E8\u05D9\u05DB\u05D9\u05DD \u05DC\u05D0 \u05EA\u05E7\u05D9\u05DF")); return }
             loading = true
             // from a month earlier: a disconnection that began before the range and ended inside it counts by its time inside the range
-            Cloud.col("monEvents").whereGreaterThanOrEqualTo("at", f - 31 * day).whereLessThan("at", t).orderBy("at").limit(20000).get()
-                .addOnSuccessListener { s ->
-                    val evs = s.documents.map { MonLogic.Ev(it.s("dev"), it.s("name"), it.s("client"), it.s("mac"), it.s("host"), it.s("from"), it.s("to"), it.n("at"), it.n("prevSince"), it.s("err"), it.n("ms"), it.n("base")) }
-                    rows = MonLogic.report(evs, devs.filter { it.s("st") == "down" }.map { it.id }.toSet(), f, t, q, dev.ifEmpty { null }, System.currentTimeMillis())
-                    loading = false
-                }
-                .addOnFailureListener { loading = false; toast(T.t("\u05E0\u05DB\u05E9\u05DC") + ": " + (it.message ?: "")) }
+            // in pages of 1000 (Firestore refuses one very large limit: "invalid argument")
+            val evs = mutableListOf<MonLogic.Ev>()
+            fun page(after: DocumentSnapshot?, n: Int) {
+                var qy = Cloud.col("monEvents").whereGreaterThanOrEqualTo("at", f - 31 * day).whereLessThan("at", t).orderBy("at")
+                if (after != null) qy = qy.startAfter(after)
+                qy.limit(1000).get()
+                    .addOnSuccessListener { s ->
+                        s.documents.mapTo(evs) { MonLogic.Ev(it.s("dev"), it.s("name"), it.s("client"), it.s("mac"), it.s("host"), it.s("from"), it.s("to"), it.n("at"), it.n("prevSince"), it.s("err"), it.n("ms"), it.n("base")) }
+                        if (s.size() >= 1000 && n < 30) { page(s.documents.last(), n + 1); return@addOnSuccessListener }
+                        rows = MonLogic.report(evs, devs.filter { it.s("st") == "down" }.map { it.id }.toSet(), f, t, q, dev.ifEmpty { null }, System.currentTimeMillis())
+                        loading = false
+                    }
+                    .addOnFailureListener { loading = false; toast(T.t("\u05E0\u05DB\u05E9\u05DC") + ": " + (it.message ?: "")) }
+            }
+            page(null, 0)
         }
         DisposableEffect(Unit) { if (start.q.isNotEmpty() || start.dev.isNotEmpty()) run(); onDispose { } }
         fun pick(v: Long, onSet: (Long) -> Unit) {

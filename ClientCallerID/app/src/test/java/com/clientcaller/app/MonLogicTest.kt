@@ -81,5 +81,7 @@ class MonLogicTest {
         assertEquals(listOf("a"), MonLogic.report(evs, emptySet(), f, to, "001a2b", null, to).map { it.dev })
         assertEquals(listOf("b"), MonLogic.report(evs, emptySet(), f, to, "dani", null, to).map { it.dev })
         assertEquals(listOf("a"), MonLogic.report(evs, emptySet(), f, to, "zzz", "a", to).map { it.dev })
+        assertEquals(2, MonLogic.report(evs, emptySet(), f, to, "10.0.0.1", null, to).size)
+        assertEquals(0, MonLogic.report(evs, emptySet(), f, to, "10.0.0.15", null, to).size)
     }
 }
