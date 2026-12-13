@@ -38,7 +38,7 @@ public class SearchActivity extends Activity {
         root.setLayoutDirection(T.dir());
         root.addView(Theme.header(this, "\uD83D\uDD0E " + T.t("\u05D7\u05D9\u05E4\u05D5\u05E9 \u05DB\u05DC\u05DC\u05D9")));
         box = new EditText(this);
-        box.setHint(T.t("\u05E9\u05DD, \u05D8\u05DC\u05E4\u05D5\u05DF, \u05E0\u05D5\u05E9\u05D0, MAC, \u05DE\u05D9\u05DC\u05D4 \u05DE\u05D4\u05E2\u05E8\u05D4\u2026"));
+        box.setHint(T.t("\u05E9\u05DD, \u05D8\u05DC\u05E4\u05D5\u05DF, MAC, \u05D0\u05D5 \u05DE\u05D4 \u05E8\u05D5\u05E6\u05D9\u05DD \u05DC\u05E2\u05E9\u05D5\u05EA \u2013 \"\u05DC\u05D0 \u05DC\u05E9\u05DC\u05D5\u05D7 \u05E1\u05D9\u05DB\u05D5\u05DD \u05D1\u05E1\u05D2\u05D9\u05E8\u05D4\"\u2026"));
         box.setSingleLine(true);
         box.setBackground(Theme.fieldBg(this));
         box.setPadding(Ui.dp(this, 16), Ui.dp(this, 12), Ui.dp(this, 16), Ui.dp(this, 12));
@@ -49,9 +49,26 @@ public class SearchActivity extends Activity {
             @Override public void onTextChanged(CharSequence s, int a, int c, int d) { }
             @Override public void afterTextChanged(Editable e) { h.removeCallbacks(run); h.postDelayed(run, 250); }
         });
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        row.addView(box, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView mic = Ui.text(this, "\uD83C\uDFA4", 22, Theme.ON_MINT, true);
+        mic.setGravity(android.view.Gravity.CENTER);
+        mic.setBackground(Theme.shape(Theme.MINT, 14, this));
+        mic.setContentDescription(T.t("\u05D7\u05D9\u05E4\u05D5\u05E9 \u05D1\u05E7\u05D5\u05DC"));
+        mic.setOnClickListener(v -> {
+            try {
+                startActivityForResult(new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                        .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                        .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "he-IL"), REQ_VOICE);
+            } catch (Exception e) { android.widget.Toast.makeText(this, T.t("\u05D6\u05D9\u05D4\u05D5\u05D9 \u05D4\u05D3\u05D9\u05D1\u05D5\u05E8 \u05DC\u05D0 \u05D6\u05DE\u05D9\u05DF"), android.widget.Toast.LENGTH_SHORT).show(); }
+        });
+        LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(Ui.dp(this, 50), Ui.dp(this, 50));
+        ml.setMarginStart(Ui.dp(this, 8));
+        row.addView(mic, ml);
         LinearLayout.LayoutParams bl = Ui.cardParams(this);
         bl.leftMargin = bl.rightMargin = Ui.dp(this, 12);
-        root.addView(box, bl);
+        root.addView(row, bl);
         ScrollView sv = new ScrollView(this);
         out = new LinearLayout(this);
         out.setOrientation(LinearLayout.VERTICAL);
@@ -67,6 +84,16 @@ public class SearchActivity extends Activity {
             if (im != null) im.showSoftInput(box, InputMethodManager.SHOW_IMPLICIT);
         }, 250);
         search();
+    }
+
+    private static final int REQ_VOICE = 41;
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != REQ_VOICE || res != RESULT_OK || data == null) return;
+        java.util.ArrayList<String> r = data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
+        if (r != null && !r.isEmpty()) { box.setText(r.get(0)); box.setSelection(box.getText().length()); }
     }
 
     @Override
@@ -125,6 +152,11 @@ public class SearchActivity extends Activity {
             return;
         }
         List<Group> gs = new ArrayList<>();
+
+        // settings and actions (the \u2699\uFE0F manage tiles), by meaning: a whole sentence works
+        Group st = new Group("\u2699\uFE0F " + T.t("\u05D4\u05D2\u05D3\u05E8\u05D5\u05EA \u05D5\u05E4\u05E2\u05D5\u05DC\u05D5\u05EA"));
+        for (final String[] it : SmartFind.find(this, raw, 6)) st.add(it[0], it[2], () -> openTile(it[0]));
+        gs.add(st);
 
         // clients
         Group g = new Group("\uD83D\uDC65 " + T.t("\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA"));
@@ -253,8 +285,66 @@ public class SearchActivity extends Activity {
 
         int total = 0;
         for (Group x : gs) total += x.rows.size();
-        if (total == 0) { out.addView(Ui.text(this, T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0 \u05D3\u05D1\u05E8 \u05E2\u05D1\u05D5\u05E8 \"") + raw + "\"", 15, Theme.TEXT_SECONDARY, false)); return; }
+        if (total == 0) out.addView(Ui.text(this, T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0 \u05D3\u05D1\u05E8 \u05E2\u05D1\u05D5\u05E8 \"") + raw + "\"", 15, Theme.TEXT_SECONDARY, false));
         for (final Group x : gs) if (!x.rows.isEmpty()) draw(x, MAX);
+        // a question in words that found no setting: the AI looks for the place in the app
+        if (st.rows.isEmpty() && SmartFind.terms(raw).size() >= 2 && Sync.on() && Modules.on(this, Modules.AI) && Cloud.user() != null) {
+            TextView ai = Ui.text(this, "\uD83E\uDD16 " + T.t("\u05DC\u05D0 \u05DE\u05E6\u05D0\u05EA\u05D9 \u05D4\u05D2\u05D3\u05E8\u05D4 \u2013 \u05DC\u05E9\u05D0\u05D5\u05DC \u05D0\u05EA \u05D4-AI \u05D0\u05D9\u05E4\u05D4 \u05D6\u05D4 \u05D1\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4?"), 15, Theme.MINT, true);
+            ai.setPadding(Ui.dp(this, 4), Ui.dp(this, 16), Ui.dp(this, 4), Ui.dp(this, 8));
+            ai.setOnClickListener(v -> askAi(raw));
+            out.addView(ai, 0);
+        }
+    }
+
+    private void openTile(String title) {
+        startActivity(new Intent(this, MainActivity.class).putExtra(MainActivity.EXTRA_TILE, title)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+    }
+
+    /** The AI gets the list of settings and the question, and picks where it is (or says it does not exist). */
+    private void askAi(final String q) {
+        final java.util.List<String[]> idx = SmartFind.index(this);
+        if (idx.isEmpty()) { open(T.t("\u05E4\u05EA\u05D7 \u05E4\u05E2\u05DD \u05D0\u05D7\u05EA \u05D0\u05EA \u2699\uFE0F \u05E0\u05D9\u05D4\u05D5\u05DC \u05D5\u05E0\u05E1\u05D4 \u05E9\u05D5\u05D1")); return; }
+        out.removeAllViews();
+        out.addView(Ui.text(this, "\uD83E\uDD16 " + T.t("\u05D4-AI \u05DE\u05D7\u05E4\u05E9\u2026"), 15, Theme.TEXT_SECONDARY, false));
+        java.util.Map<String, Object> m = new java.util.HashMap<>();
+        m.put("kind", "findsetting");
+        m.put("text", q.length() > 900 ? q.substring(0, 900) : q);
+        m.put("items", SmartFind.forAi(this));
+        m.put("lang", T.lang());
+        m.put("by", Cloud.user().getUid());
+        m.put("at", System.currentTimeMillis());
+        Cloud.col("aiReq").add(m).addOnSuccessListener(ref -> {
+            final com.google.firebase.firestore.ListenerRegistration[] reg = new com.google.firebase.firestore.ListenerRegistration[1];
+            reg[0] = ref.addSnapshotListener((d, e) -> {
+                if (d == null || !d.exists() || d.getString("status") == null) return;
+                reg[0].remove();
+                ref.delete();
+                if (isFinishing()) return;
+                out.removeAllViews();
+                if (!"done".equals(d.getString("status"))) { open(T.t("\u05D4-AI \u05DC\u05D0 \u05E2\u05E0\u05D4: ") + d.getString("error")); return; }
+                try {
+                    JSONObject j = new JSONObject(String.valueOf(d.getString("sumJson")));
+                    String ans = j.optString("answer");
+                    if (!ans.isEmpty()) out.addView(Ui.text(this, "\uD83E\uDD16 " + ans, 15, Theme.TEXT_PRIMARY, false));
+                    Group g = new Group("\u2699\uFE0F " + T.t("\u05DB\u05D0\u05DF \u05D6\u05D4 \u05E0\u05DE\u05E6\u05D0"));
+                    JSONArray ps = j.optJSONArray("picks");
+                    for (int i = 0; ps != null && i < ps.length(); i++) {
+                        JSONObject x = ps.optJSONObject(i);
+                        int n = x == null ? -1 : x.optInt("i", -1);
+                        if (n < 0 || n >= idx.size()) continue;
+                        final String title = idx.get(n)[0];
+                        g.add(title, x.optString("why"), () -> openTile(title));
+                    }
+                    if (!g.rows.isEmpty()) draw(g, MAX);
+                } catch (Exception x) { open(String.valueOf(x.getMessage())); }
+            });
+        }).addOnFailureListener(e -> open(String.valueOf(e.getMessage())));
+    }
+
+    private void open(String msg) {
+        out.removeAllViews();
+        out.addView(Ui.text(this, msg, 15, Theme.TEXT_SECONDARY, false));
     }
 
     private void draw(final Group x, int max) {

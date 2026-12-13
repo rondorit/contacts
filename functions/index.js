@@ -672,6 +672,27 @@ Return only JSON in <json></json>: {"cmd":""}`;
 }
 
 // A service ticket's description -> a short subject, the category (from the list or a new one) and the urgency.
+/** The general search found no setting for a question in words: pick the app's tiles that answer it (or say it is not there). */
+async function aiFindSetting(ref, d, key) {
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: AI_MODEL, max_tokens: 600, messages: [{ role: "user", content:
+      `A user of "On IT" (an Android app for IT field technicians: service tickets, clients, quotes, WhatsApp bot, calendar...) searched the app's settings for:
+"${String(d.text || "").slice(0, 900)}"
+These are the app's settings / actions screens, one per line: "number|title|keywords":
+${String(d.items || "").slice(0, 9000)}
+Pick up to 3 lines that let the user do what he asked (best first), each with a short reason telling what to choose there.
+If none fits, say briefly that the app has no such setting and what is closest. Write in ${LANGS[d.lang] || LANGS.he}.
+Return only JSON in <json></json>: {"answer":"one short sentence","picks":[{"i":0,"why":""}]}` }] })
+  });
+  const j = await r.json();
+  if (!r.ok) return ref.update({ status: "error", error: "api_" + r.status, doneAt: Date.now() });
+  const o = readJson((j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("")) || {};
+  const picks = (Array.isArray(o.picks) ? o.picks : []).slice(0, 3).map((x) => ({ i: Number(x.i), why: String(x.why || "").slice(0, 200) })).filter((x) => x.i >= 0);
+  return ref.update({ status: "done", sumJson: JSON.stringify({ answer: String(o.answer || "").slice(0, 300), picks }), cost: costOf(j), doneAt: Date.now() });
+}
+
 async function aiTicket(ref, d, key) {
   const prompt = `You help an IT services technician in Israel file a service ticket.
 Problem description (may be dictated, informal): "${String(d.text || "").slice(0, 900)}"
@@ -1695,6 +1716,9 @@ async function aiRequest(e) {
   }
   if (d.kind === "ticket") {
     try { return await aiTicket(ref, d, key); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
+  }
+  if (d.kind === "findsetting") {
+    try { return await aiFindSetting(ref, d, key); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
   }
   try {
     const r = await fetch("https://api.anthropic.com/v1/messages", {

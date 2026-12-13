@@ -199,6 +199,7 @@ public class MainActivity extends Activity {
     protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
         setIntent(i);   // e.g. the "new version" notification while the app is open
+        openPendingTile();
     }
 
     /** Left with the Home button: coming back from the launcher opens the chosen start screen (not this one). */
@@ -474,7 +475,7 @@ public class MainActivity extends Activity {
     private static final String[][] CATS = {
             {"\uD83D\uDD04 \u05D2\u05E8\u05E1\u05D4, \u05E2\u05D6\u05E8\u05D4 \u05D5\u05D1\u05D3\u05D9\u05E7\u05D5\u05EA", "\u05D1\u05D3\u05D5\u05E7 \u05E2\u05D3\u05DB\u05D5\u05E0\u05D9\u05DD", "\u05DE\u05D3\u05E8\u05D9\u05DA \u05DC\u05DE\u05E9\u05EA\u05DE\u05E9", "\u05DE\u05D3\u05E8\u05D9\u05DA \u05E4\u05E7\u05D5\u05D3\u05D5\u05EA \u05E7\u05D5\u05DC\u05D9\u05D5\u05EA", "\u05D1\u05D3\u05D9\u05E7\u05EA \u05D4\u05EA\u05E8\u05D0\u05D5\u05EA", "\u05D1\u05D3\u05D9\u05E7\u05EA \u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA \u05DE\u05D9\u05E7\u05D5\u05DD", "\u05D1\u05D3\u05D9\u05E7\u05EA \u05D7\u05DC\u05D5\u05E0\u05D9\u05EA", "\u05DE\u05E6\u05D1 \u05D4\u05D3\u05DE\u05D9\u05D4", "\u05E9\u05E4\u05D4 / Language"},
             {"\uD83D\uDC51 \u05DE\u05E0\u05D4\u05DC-\u05E2\u05DC", "\u05E9\u05D5\u05EA\u05E4\u05D9 On IT", "\u05E6\u05D9\u05DC\u05D5\u05DD \u05DB\u05DC \u05D4\u05DE\u05E1\u05DB\u05D9\u05DD", "\u05DE\u05D5\u05E0\u05D9\u05DD", "\u05E1\u05E4\u05E7\u05D9\u05DD \u05D5\u05D0\u05E0\u05E9\u05D9 \u05DE\u05E7\u05E6\u05D5\u05E2", "\u05E7\u05D9\u05E9\u05D5\u05E8\u05D9\u05DD \u05D7\u05E9\u05D5\u05D1\u05D9\u05DD", "\u05E2\u05E0\u05DF \u2013 \u05E6\u05D5\u05D5\u05EA"},
-            {"\uD83C\uDFAB \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05D5\u05E9\u05D9\u05E8\u05D5\u05EA", "\u05D3\u05D5\u05D7 \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA", "\u05DC\u05D5\u05D7 \u05E0\u05EA\u05D5\u05E0\u05D9\u05DD", "\u05E9\u05D3\u05D5\u05EA \u05D7\u05D5\u05D1\u05D4 \u05D1\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4", "\u05E7\u05D8\u05D2\u05D5\u05E8\u05D9\u05D5\u05EA", "\u05D0\u05E0\u05E9\u05D9 \u05E6\u05D5\u05D5\u05EA", "\u05E0\u05D5\u05EA\u05E0\u05D9 \u05E9\u05D9\u05E8\u05D5\u05EA", "\u05EA\u05D1\u05E0\u05D9\u05D5\u05EA \u05D4\u05D5\u05D3\u05E2\u05D4", "\u05E1\u05E7\u05E8 \u05E9\u05D1\u05D9\u05E2\u05D5\u05EA \u05E8\u05E6\u05D5\u05DF", "\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA", "\u05E6\u05D9\u05D5\u05D3 \u05D1\u05D4\u05E9\u05D0\u05DC\u05D4", "\u05EA\u05D7\u05D6\u05D5\u05E7\u05D4 \u05DE\u05D7\u05D6\u05D5\u05E8\u05D9\u05EA"},
+            {"\uD83C\uDFAB \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05D5\u05E9\u05D9\u05E8\u05D5\u05EA", "\u05D3\u05D5\u05D7 \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA", "\u05DC\u05D5\u05D7 \u05E0\u05EA\u05D5\u05E0\u05D9\u05DD", "\u05E9\u05D3\u05D5\u05EA \u05D7\u05D5\u05D1\u05D4 \u05D1\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4", "\u05E7\u05D8\u05D2\u05D5\u05E8\u05D9\u05D5\u05EA", "\u05D0\u05E0\u05E9\u05D9 \u05E6\u05D5\u05D5\u05EA", "\u05E0\u05D5\u05EA\u05E0\u05D9 \u05E9\u05D9\u05E8\u05D5\u05EA", "\u05E1\u05D9\u05DB\u05D5\u05DD \u05DC\u05DC\u05E7\u05D5\u05D7 \u05D1\u05E1\u05D2\u05D9\u05E8\u05EA \u05E7\u05E8\u05D9\u05D0\u05D4", "\u05EA\u05D1\u05E0\u05D9\u05D5\u05EA \u05D4\u05D5\u05D3\u05E2\u05D4", "\u05E1\u05E7\u05E8 \u05E9\u05D1\u05D9\u05E2\u05D5\u05EA \u05E8\u05E6\u05D5\u05DF", "\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA", "\u05E6\u05D9\u05D5\u05D3 \u05D1\u05D4\u05E9\u05D0\u05DC\u05D4", "\u05EA\u05D7\u05D6\u05D5\u05E7\u05D4 \u05DE\u05D7\u05D6\u05D5\u05E8\u05D9\u05EA"},
             {"\uD83D\uDCB0 \u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8 \u05D5\u05EA\u05D5\u05DB\u05E0\u05D9\u05D5\u05EA", "\u05EA\u05D5\u05DB\u05E0\u05D9\u05EA \u05EA\u05E7\u05E9\u05D5\u05E8\u05EA \u05DE\u05E1\u05E7\u05D9\u05E6\u05D4", "\u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8", "\u05DE\u05D7\u05D9\u05E8\u05D5\u05DF"},
             {"\uD83D\uDC65 \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA", "\u05DC\u05E7\u05D5\u05D7 \u05D7\u05D3\u05E9", "\u05D9\u05D9\u05D1\u05D5\u05D0", "\u05D9\u05D9\u05E6\u05D5\u05D0 \u05DC\u05D0\u05E7\u05E1\u05DC", "\u05E2\u05D3\u05DB\u05D5\u05DF \u05E7\u05D5\u05D1\u05E5 Access", "\u05E2\u05DE\u05D5\u05D3\u05EA \u05E9\u05DD", "\u05E2\u05DE\u05D5\u05D3\u05D5\u05EA \u05D8\u05DC\u05E4\u05D5\u05DF", "\u05DB\u05EA\u05D5\u05D1\u05EA \u05DC\u05E0\u05D9\u05D5\u05D5\u05D8", "\u05E9\u05D3\u05D5\u05EA \u05DE\u05D5\u05E1\u05EA\u05E8\u05D9\u05DD"},
             {"\uD83D\uDCDE \u05E9\u05D9\u05D7\u05D5\u05EA", "\u05D6\u05D9\u05D4\u05D5\u05D9 \u05DE\u05EA\u05E7\u05E9\u05E8", "\u05E9\u05DE\u05D9\u05E8\u05EA \u05E9\u05D9\u05D7\u05D4", "\u05DE\u05E1\u05E4\u05E8\u05D9\u05DD \u05DC\u05D0 \u05DE\u05D5\u05DB\u05E8\u05D9\u05DD", "\u05D6\u05D9\u05D4\u05D5\u05D9 \u05DE\u05D0\u05E0\u05E9\u05D9 \u05E7\u05E9\u05E8", "\u05E9\u05D9\u05D7\u05D4 \u05E9\u05DC\u05D0 \u05E0\u05E2\u05E0\u05EA\u05D4 \u2190 \u05DE\u05E9\u05D9\u05DE\u05D4", "\u05EA\u05DE\u05DC\u05D5\u05DC \u05E9\u05D9\u05D7\u05D5\u05EA", "\u05D4\u05E7\u05DC\u05D8\u05D5\u05EA \u05E9\u05D9\u05D7\u05D5\u05EA"},
@@ -487,6 +488,7 @@ public class MainActivity extends Activity {
     /** Extra words a tile is found by in the search (other spellings, what it is for). */
     private static final String[][] KEYS = {
             {"\u05D1\u05D3\u05D5\u05E7 \u05E2\u05D3\u05DB\u05D5\u05E0\u05D9\u05DD", "\u05D2\u05E8\u05E1\u05D4 \u05D2\u05D9\u05E8\u05E1\u05D4 \u05D2\u05E8\u05E1\u05D0 \u05E2\u05D3\u05DB\u05D5\u05DF \u05E2\u05D3\u05DB\u05D5\u05E0\u05D9\u05DD \u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05D4\u05EA\u05E7\u05E0\u05D4 \u05D4\u05D5\u05E8\u05D3\u05D4 apk version update"},
+            {"\u05E1\u05D9\u05DB\u05D5\u05DD \u05DC\u05DC\u05E7\u05D5\u05D7 \u05D1\u05E1\u05D2\u05D9\u05E8\u05EA \u05E7\u05E8\u05D9\u05D0\u05D4", "\u05E1\u05D9\u05DB\u05D5\u05DD \u05E1\u05D2\u05D9\u05E8\u05D4 \u05E1\u05D2\u05D9\u05E8\u05EA \u05E1\u05D9\u05D5\u05DD \u05D8\u05D9\u05E4\u05D5\u05DC \u05E9\u05DC\u05D9\u05D7\u05D4 \u05D4\u05D5\u05D3\u05E2\u05D4 \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05D1\u05D5\u05D8 \u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9 \u05DC\u05D0 \u05DC\u05E9\u05DC\u05D5\u05D7 \u05DC\u05E9\u05D0\u05D5\u05DC summary close"},
             {"\u05DE\u05D3\u05E8\u05D9\u05DA \u05DC\u05DE\u05E9\u05EA\u05DE\u05E9", "\u05E2\u05D6\u05E8\u05D4 \u05D4\u05E1\u05D1\u05E8 \u05DE\u05D3\u05E8\u05D9\u05DA guide help pdf"},
             {"\u05D1\u05D3\u05D9\u05E7\u05EA \u05D4\u05EA\u05E8\u05D0\u05D5\u05EA", "\u05D4\u05EA\u05E8\u05D0\u05D5\u05EA \u05E0\u05D5\u05D8\u05D9\u05E4\u05D9\u05E7\u05E6\u05D9\u05D4 notification \u05D7\u05DC\u05D5\u05DF \u05E7\u05D5\u05E4\u05E5 \u05E6\u05DC\u05D9\u05DC \u05E8\u05D8\u05D8 \u05DC\u05D0 \u05DE\u05E7\u05D1\u05DC"},
             {"\u05E9\u05E4\u05D4 / Language", "\u05E9\u05E4\u05D4 \u05D0\u05E0\u05D2\u05DC\u05D9\u05EA \u05E2\u05E8\u05D1\u05D9\u05EA \u05E4\u05D5\u05E8\u05D8\u05D5\u05D2\u05D6\u05D9\u05EA english language"},
@@ -510,6 +512,21 @@ public class MainActivity extends Activity {
             {"\u05EA\u05D5\u05DB\u05E0\u05D9\u05EA \u05EA\u05E7\u05E9\u05D5\u05E8\u05EA \u05DE\u05E1\u05E7\u05D9\u05E6\u05D4", "\u05E1\u05E7\u05D9\u05E6\u05D4 \u05E9\u05E8\u05D8\u05D5\u05D8 \u05EA\u05D5\u05DB\u05E0\u05D9\u05EA \u05E1\u05E8\u05D9\u05E7\u05D4 \u05E6\u05D9\u05DC\u05D5\u05DD \u05DB\u05EA\u05D1 \u05D9\u05D3 \u05DE\u05EA\u05D0\u05E8 \u05EA\u05E7\u05E9\u05D5\u05E8\u05EA \u05E0\u05E7\u05D5\u05D3\u05D5\u05EA \u05E8\u05E9\u05EA dxf pdf plan"}};
 
     private final java.util.Map<View, String> manageKeys = new java.util.HashMap<>();
+    private List<View> managePool;
+    static final String EXTRA_TILE = "open_tile";
+
+    /** From the general search: \u2699\uFE0F manage opens and the tile asked for is "tapped". */
+    private void openPendingTile() {
+        final String want = getIntent() == null ? null : getIntent().getStringExtra(EXTRA_TILE);
+        if (want == null || managePool == null) return;
+        getIntent().removeExtra(EXTRA_TILE);
+        for (final View t : managePool) {
+            if (!want.equals(tileTitle(t))) continue;
+            showTab(3);
+            t.post(t::performClick);
+            return;
+        }
+    }
 
     private static String tileTitle(View t) {
         // the tile: icon, title, status \u2013 the title is the second text
@@ -590,18 +607,14 @@ public class MainActivity extends Activity {
             p.addView(Ui.sectionTitle(this, "\u2B50 " + T.t("\u05E0\u05E4\u05D5\u05E6\u05D9\u05DD \u2013 \u05D0\u05D5 \u05D7\u05E4\u05E9 \u05DC\u05DE\u05E2\u05DC\u05D4")));
         } else {
             final java.util.Map<View, Integer> score = new java.util.HashMap<>();
-            String[] words = norm(manageQuery).split(" ");
+            java.util.List<String> terms = SmartFind.terms(manageQuery);
+            String nq = norm(manageQuery);
             for (View t : pool) {
-                String title = norm(tileTitle(t)), all = norm(textOf(t)), keys = norm(manageKeys.get(t));
-                int sc = 0;
-                boolean every = true;
-                for (String w : words) {
-                    if (w.isEmpty()) continue;
-                    int s = title.startsWith(w) ? 6 : title.contains(w) ? 4 : keys.contains(w) ? 3 : all.contains(w) ? 1 : 0;
-                    if (s == 0) { every = false; break; }
-                    sc += s;
-                }
-                if (every && sc > 0) { score.put(t, sc); shown.add(t); }
+                String title = tileTitle(t), keys = manageKeys.get(t), all = textOf(t);
+                int sc = SmartFind.score(terms, title, keys == null ? "" : keys, all);
+                if (norm(title).startsWith(nq)) sc += 1000;   // typed the start of the name
+                else if (norm(title).contains(nq)) sc += 500;
+                if (sc > 0) { score.put(t, sc); shown.add(t); }
             }
             java.util.Collections.sort(shown, (a, b) -> score.get(b) - score.get(a));
             if (!shown.isEmpty()) p.addView(Ui.sectionTitle(this, "\uD83D\uDD0D " + shown.size() + T.t(" \u05EA\u05D5\u05E6\u05D0\u05D5\u05EA")));
@@ -656,6 +669,22 @@ public class MainActivity extends Activity {
 
     private static String norm(String x) {
         return x == null ? "" : x.toLowerCase(java.util.Locale.ROOT).replaceAll("[\"'\u05F3\u05F4\\-\u2013\u2014.,:()/]", " ").replaceAll("\\s+", " ").trim();
+    }
+
+    /** Closing a ticket: send the client a summary automatically by the bot (else ask) / always ask / never. */
+    private void closeSummaryDialog() {
+        final String[] keys = {"auto", "ask", "off"};
+        String[] names = {T.t("\uD83E\uDD16 \u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9 \u2013 \u05D3\u05E8\u05DA \u05D1\u05D5\u05D8 \u05D4\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DB\u05E9\u05D0\u05E4\u05E9\u05E8, \u05D0\u05D7\u05E8\u05EA \u05DC\u05E9\u05D0\u05D5\u05DC"), T.t("\u2753 \u05DC\u05E9\u05D0\u05D5\u05DC \u05D0\u05D5\u05EA\u05D9 \u05D1\u05DB\u05DC \u05E1\u05D2\u05D9\u05E8\u05D4"), T.t("\uD83D\uDEAB \u05DC\u05D0 \u05DC\u05E9\u05DC\u05D5\u05D7 \u05E1\u05D9\u05DB\u05D5\u05DD")};
+        String cur = CallLogger.prefs(this).getString("close_summary", "auto");
+        int sel = 0;
+        for (int i = 0; i < keys.length; i++) if (keys[i].equals(cur)) sel = i;
+        new android.app.AlertDialog.Builder(this).setTitle("\uD83D\uDCAC " + T.t("\u05E1\u05D9\u05DB\u05D5\u05DD \u05DC\u05DC\u05E7\u05D5\u05D7 \u05D1\u05E1\u05D2\u05D9\u05E8\u05EA \u05E7\u05E8\u05D9\u05D0\u05D4"))
+                .setSingleChoiceItems(names, sel, (d, w) -> {
+                    CallLogger.prefs(this).edit().putString("close_summary", keys[w]).apply();
+                    d.dismiss();
+                    refresh();
+                })
+                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
     }
 
     /** Call transcripts: off / ask after calls with clients / ask after every call (the dialer records; On IT transcribes). */
@@ -817,6 +846,9 @@ public class MainActivity extends Activity {
         svc.add(Ui.tile(this, "\u1F4CF", T.t("\u05E1\u05E7\u05D9\u05E6\u05D5\u05EA \u05D0\u05DC\u05D5\u05DE\u05D9\u05E0\u05D9\u05D5\u05DD"), T.t("\u05D7\u05DC\u05D5\u05E0\u05D5\u05EA, \u05D4\u05D6\u05D6\u05D4, \u05D5\u05D9\u05D8\u05E8\u05D9\u05E0\u05D5\u05EA, \u05EA\u05E8\u05D9\u05E1\u05D9\u05DD, \u05DE\u05DE\"\u05D3 \u2013 \u05E2\u05DD \u05DE\u05D9\u05D3\u05D5\u05EA"), 0,
                 v -> startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://rondorit.github.io/contacts/alu.html")))));
         if (Modules.on(this, Modules.QUOTES)) svc.add(Ui.tile(this, "\uD83C\uDFF7\uFE0F", T.t("\u05DE\u05D7\u05D9\u05E8\u05D5\u05DF"), "", 0, v -> startActivity(new Intent(this, CatalogActivity.class))));
+        final String closeSum = sp.getString("close_summary", "auto");
+        svc.add(Ui.tile(this, "\uD83D\uDCAC", T.t("\u05E1\u05D9\u05DB\u05D5\u05DD \u05DC\u05DC\u05E7\u05D5\u05D7 \u05D1\u05E1\u05D2\u05D9\u05E8\u05EA \u05E7\u05E8\u05D9\u05D0\u05D4"), "off".equals(closeSum) ? T.t("\u05DC\u05D0 \u05DC\u05E9\u05DC\u05D5\u05D7") : "ask".equals(closeSum) ? T.t("\u05DC\u05E9\u05D0\u05D5\u05DC \u05DB\u05DC \u05E4\u05E2\u05DD") : T.t("\u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9 (\u05D1\u05D5\u05D8) / \u05DC\u05E9\u05D0\u05D5\u05DC"),
+                "off".equals(closeSum) ? info : ok, v -> closeSummaryDialog()));
         svc.add(Ui.tile(this, "\u2709\uFE0F", T.t("\u05EA\u05D1\u05E0\u05D9\u05D5\u05EA \u05D4\u05D5\u05D3\u05E2\u05D4"), "", 0, v -> startActivity(new Intent(this, TemplatesActivity.class))));
         svc.add(Ui.tile(this, "\uD83C\uDFE2", T.t("\u05E0\u05D5\u05EA\u05E0\u05D9 \u05E9\u05D9\u05E8\u05D5\u05EA"), "", 0, v -> startActivity(new Intent(this, ProvidersActivity.class))));
         if (Modules.on(this, Modules.TASKS)) svc.add(Ui.tile(this, "\u2705", T.t("\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA"), "", 0, v -> startActivity(new Intent(this, TasksActivity.class))));
@@ -967,11 +999,27 @@ public class MainActivity extends Activity {
         pool.addAll(perms);
 
         layoutManage(p, pool);
+        java.util.List<String[]> idx = new ArrayList<>();
+        for (View t : pool) {
+            String title = tileTitle(t), keys = "";
+            for (String[] k : KEYS) if (T.t(k[0]).equals(title)) keys = k[1] + " " + T.t(k[1]);
+            for (String[] c : CATS) for (int k = 1; k < c.length; k++) if (T.t(c[k]).equals(title)) keys += " " + T.t(c[0]);
+            String all = textOf(t);
+            idx.add(new String[]{title, keys.trim(), all.replace(title, "").trim()});
+        }
+        SmartFind.saveIndex(this, idx);
+        managePool = pool;
+        openPendingTile();
 
         if (!manageQuery.isEmpty() && manageHits == 0) {
             TextView none = Ui.text(this, T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0 \u05D1\u05E0\u05D9\u05D4\u05D5\u05DC: ") + manageQuery, 14, Ui.MUTED, false);
-            none.setPadding(dp(16), dp(24), dp(16), dp(24));
+            none.setPadding(dp(16), dp(24), dp(16), dp(8));
             p.addView(none);
+            final String q0 = manageQuery;
+            TextView more = Ui.text(this, "\uD83D\uDD0E " + T.t("\u05D7\u05E4\u05E9 \u05D1\u05DB\u05DC \u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4") + (Sync.on() && Modules.on(this, Modules.AI) ? T.t(" / \u05E9\u05D0\u05DC \u05D0\u05EA \u05D4-AI \u05D0\u05D9\u05E4\u05D4 \u05D6\u05D4") : ""), 15, Theme.MINT, true);
+            more.setPadding(dp(16), dp(8), dp(16), dp(24));
+            more.setOnClickListener(v -> startActivity(new Intent(this, SearchActivity.class).putExtra("q", q0)));
+            p.addView(more);
         }
     }
 

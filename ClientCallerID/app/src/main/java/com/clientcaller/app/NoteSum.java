@@ -155,6 +155,16 @@ final class NoteSum {
             sp.setTextColor(0xFFFFFFFF);
             sp.setOnClickListener(v -> { if (Speak.speaking()) Speak.stop(); else Speak.say(a, all.toString()); });
             hr.addView(sp);
+            // \uD83D\uDCC4 the summary as a clean PDF (to view / send to the client)
+            final String[] lines = s.lines;
+            TextView ex = Ui.text(a, "\uD83D\uDCC4 " + T.t("\u05D9\u05D9\u05E6\u05D5\u05D0"), 14, Theme.TEXT_PRIMARY, true);
+            ex.setPadding(Ui.dp(a, 12), Ui.dp(a, 6), Ui.dp(a, 12), Ui.dp(a, 6));
+            ex.setBackground(Theme.shape(Theme.MINT, 14, a));
+            ex.setTextColor(Theme.ON_MINT);
+            ex.setOnClickListener(v -> SummaryPdf.menu(a, key, about, lines));
+            LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(-2, -2);
+            elp.setMarginStart(Ui.dp(a, 6));
+            hr.addView(ex, elp);
         }
         c.addView(hr);
         if (s != null) for (String l : s.lines) {

@@ -2358,7 +2358,9 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
             return;
         }
         toast(T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 #") + t.id + T.t(" \u05E0\u05E9\u05DE\u05E8\u05D4"));
-        if (closing && botSummary()) { finish(); return; }
+        String closeSum = CallLogger.prefs(this).getString("close_summary", "auto");   // \u2699\uFE0F \u05E0\u05D9\u05D4\u05D5\u05DC \u2190 \u05E1\u05D9\u05DB\u05D5\u05DD \u05DC\u05DC\u05E7\u05D5\u05D7 \u05D1\u05E1\u05D2\u05D9\u05E8\u05EA \u05E7\u05E8\u05D9\u05D0\u05D4
+        if ("off".equals(closeSum)) closing = false;
+        if (closing && "auto".equals(closeSum) && botSummary()) { finish(); return; }
         if (closing && !t.clientPhone.trim().isEmpty()) {
             new AlertDialog.Builder(this)
                     .setTitle(T.t("\u05D4\u05E7\u05E8\u05D9\u05D0\u05D4 \u05E0\u05E1\u05D2\u05E8\u05D4"))
