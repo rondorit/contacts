@@ -506,6 +506,10 @@ class MonitorActivity : ComponentActivity() {
                 Text(kindLabel(d.s("kind")) + (if (d.s("model").isEmpty()) "" else " \u00B7 " + d.s("model")), color = text2, fontSize = 13.sp)
                 if (d.s("client").isNotBlank()) Text("\uD83D\uDC64 " + d.s("client") + if (d.s("clientPhone").isNotEmpty()) "  \uD83D\uDD17" else "", color = mint, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 Text("\u200E" + d.s("host") + "  (" + MonLogic.checks(d.ping(), d.ports()) + ")\u200F \u00B7 " + where, color = text2, fontSize = 13.sp)
+                // \uD83C\uDFF7\uFE0F the MAC (from the agent PC's ARP table, the scan, or the client's card); a MAC that changed lately is flagged
+                Text("\uD83C\uDFF7\uFE0F " + (if (d.s("mac").isNotEmpty()) "\u200E" + d.s("mac") + "\u200F" else T.t("MAC: \u05E2\u05D5\u05D3 \u05DC\u05D0 \u05D9\u05D3\u05D5\u05E2")), color = if (d.s("mac").isNotEmpty()) text1 else text2, fontSize = 13.sp)
+                if (d.s("macPrev").isNotEmpty() && d.n("macAt") > 0 && now - d.n("macAt") < 7 * 86400000L)
+                    Text("\u26A0\uFE0F " + T.t("MAC \u05D4\u05EA\u05D7\u05DC\u05E3") + " " + hm(d.n("macAt")) + " (" + T.t("\u05D4\u05D9\u05D4") + " \u200E" + d.s("macPrev") + "\u200F)", color = warning, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Text(
                     when {
                         d.off() -> T.t("\u05DE\u05D5\u05E9\u05D4\u05D4")
