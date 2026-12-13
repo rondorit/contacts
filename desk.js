@@ -6,7 +6,7 @@ import { doc, getDoc, getDocs, collection, updateDoc, writeBatch, serverTimestam
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const D = window.onitDesktop;
-const DESK_VER = "12.12-22";   // shown in the monitoring screen: which version of the screens is loaded
+const DESK_VER = "13.12-10";   // shown in the monitoring screen: which version of the screens is loaded
 let H = null, agentState = { status: "off", text: "כבוי" }, ver = "";
 
 export function init(hooks) {
@@ -537,6 +537,23 @@ const ofClient = (d, name, phone) => {
 const clientOptVal = c => String(c.n || "").trim() + (c.ph ? " · " + c.ph : "");
 const clientOptMore = c => [c.ad, ...(Array.isArray(c.f) ? c.f.slice(0, 3).map(x => x && x.v) : [])].filter(x => x && String(x).trim() !== String(c.n || "").trim() && x !== c.ph).join(" · ").slice(0, 80);
 const clientOpts = () => `<datalist id="monCl">${clientList().slice(0, 4000).map(c => `<option value="${H.esc(clientOptVal(c))}">${H.esc(clientOptMore(c))}</option>`).join("")}</datalist>`;
+// 👤 MAC addresses written in the clients' cards (any field): whose device a scanned MAC is
+const MAC_IN_TEXT = /(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}|(?:[0-9A-Fa-f]{4}\.){2}[0-9A-Fa-f]{4}|(?<![0-9A-Za-z])(?=[0-9]*[A-Fa-f])[0-9A-Fa-f]{12}(?![0-9A-Za-z])/g;
+let macIdx = null, macIdxOf = null;
+function macOwner(mac) {
+  const list = clientList(), k = String(mac || "").toUpperCase().replace(/[^0-9A-F]/g, "");
+  if (k.length !== 12) return null;
+  if (macIdxOf !== list) {
+    macIdx = {}; macIdxOf = list;
+    for (const c of list) {
+      if (!String(c.n || "").trim()) continue;
+      for (const t of [c.n, c.ad, c.k, ...(Array.isArray(c.f) ? c.f.map(x => x && x.v) : c.f && typeof c.f === "object" ? Object.values(c.f) : [])])
+        for (const m of String(t == null ? "" : t).match(MAC_IN_TEXT) || []) { const mk = m.toUpperCase().replace(/[^0-9A-F]/g, ""); if (!macIdx[mk]) macIdx[mk] = c; }
+    }
+  }
+  const c = macIdx[k];
+  return c ? { name: String(c.n || "").trim(), phone: String(c.ph || ""), opt: clientOptVal(c) } : null;
+}
 /** What was typed / chosen in a client box -> { n: the client's name, ph: its phone when it was chosen from the list }. */
 function clientPick(v) {
   const s = String(v || "").trim();
@@ -612,6 +629,7 @@ function fdbPick(pc, swHost, swComm, rows, err) {
   rows = [...rows].sort((a, b) => String(a.port).localeCompare(String(b.port), "en", { numeric: true }) || a.mac.localeCompare(b.mac));
   out.innerHTML = `<div class="field"><b>${rows.length} כתובות MAC</b> בסוויץ' ${H.esc(swHost)}. מסמנים, ולכל אחת כותבים את הלקוח שלה.
       <div class="row" style="margin-top:6px"><input id="fdFind" placeholder="🔎 סינון: MAC / פורט / IP"></div>
+      ${rows.some(r => !has(r.mac) && macOwner(r.mac)) ? `<div class="row"><button class="btn small ghost" id="fdOwn">👤 סמן את כל הכתובות שרשומות בכרטיסי הלקוחות (${rows.filter(r => !has(r.mac) && macOwner(r.mac)).length})</button></div>` : ""}
       <label class="check"><input type="checkbox" id="fdTell"> 📲 לשלוח ללקוח הודעת וואטסאפ (דרך הבוט) כשנפתחת קריאה על ניתוק</label></div>
     <div style="max-height:46vh;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:13px">
     <tr><th></th><th>MAC</th><th>פורט</th><th>לקוח</th><th>שם בניטור</th></tr>
@@ -620,11 +638,12 @@ function fdbPick(pc, swHost, swComm, rows, err) {
       <td style="direction:ltr;text-align:right"><b>${H.esc(r.mac)}</b>${r.ip ? `<div class="sub">${H.esc(r.ip)}</div>` : ""}</td>
       <td style="direction:ltr;text-align:right">${H.esc(r.port)}${r.vlan ? `<div class="sub">VLAN ${r.vlan}</div>` : ""}</td>
       ${d ? `<td colspan="2" class="sub">בניטור · ${H.esc(d.name || "")}${d.client ? " · 👤 " + H.esc(d.client) : ""}</td>`
-        : `<td><input class="fdClient" list="monCl" autocomplete="off" placeholder="חבר / לקוח" style="min-width:120px"></td><td><input class="fdName" placeholder="ראוטר" style="min-width:90px"></td>`}</tr>`; }).join("")}
+        : `<td><input class="fdClient" list="monCl" autocomplete="off" placeholder="חבר / לקוח" style="min-width:120px" value="${H.esc(macOwner(r.mac) ? macOwner(r.mac).opt : "")}">${macOwner(r.mac) ? `<div class="sub">🔗 ה-MAC רשום בכרטיס</div>` : ""}</td><td><input class="fdName" placeholder="ראוטר" style="min-width:90px"></td>`}</tr>`; }).join("")}
     </table></div>
     <div class="row"><button class="btn" id="fdAdd">➕ הוסף את המסומנים לניטור</button></div>`;
   document.getElementById("fdFind").oninput = e => { const q = e.target.value.trim().toLowerCase(); out.querySelectorAll("tr[data-f]").forEach(tr => tr.style.display = !q || tr.dataset.q.includes(q) ? "" : "none"); };
   out.querySelectorAll(".fdClient, .fdName").forEach(x => x.addEventListener("input", () => { const on = x.closest("tr").querySelector(".fdOn"); if (on && x.value.trim()) on.checked = true; }));
+  if (document.getElementById("fdOwn")) document.getElementById("fdOwn").onclick = () => out.querySelectorAll("tr[data-f]").forEach(tr => { const on = tr.querySelector(".fdOn"), c = tr.querySelector(".fdClient"); if (on && c && c.value.trim()) on.checked = true; });
   document.getElementById("fdAdd").onclick = async () => {
     const tell = document.getElementById("fdTell").checked;
     let n = 0;
@@ -671,6 +690,7 @@ async function scanDialog() {
 }
 
 /** The scan result: tick devices, name them, choose ping / ports, and add them to the monitoring. */
+const ownerOf = h => h.owner || macOwner(h.mac);
 function scanPick(r, keep) {
   keep = keep || {};
   const mineOf = ip => monDevs.filter(d => d.host === ip && d.site === "pc:" + monPc);   // monitored from this PC: unticking removes it
@@ -678,7 +698,7 @@ function scanPick(r, keep) {
     <td>${h.known ? `<input type="checkbox" class="scHas" ${mineOf(h.ip).length ? "" : "disabled"} ${keep[h.ip] && keep[h.ip].has === false ? "" : "checked"}>` : `<input type="checkbox" class="scOn" ${keep[h.ip] && keep[h.ip].on ? "checked" : ""}>`}</td>
     <td style="direction:ltr;text-align:right"><b>${h.ip}</b><div class="sub">${H.esc(h.mac || "")}${h.ms ? " · " + h.ms + "ms" : ""}</div>
       ${h.switcher ? `<div style="direction:rtl;text-align:right">⚡ <b>${H.esc(h.switcher.name || "Switcher")}</b> <span class="sub">(${H.esc(h.switcher.model || "Switcher")})</span></div>` : h.vendor ? `<div class="sub">🏷️ ${H.esc(h.vendor)}</div>` : ""}${h.ai && h.ai.label ? `<div style="direction:rtl;text-align:right">🤖 <b>${H.esc(h.ai.label)}</b>${h.ai.model ? " · " + H.esc(h.ai.model) : ""}${h.ai.sure && h.ai.sure < 0.5 ? " <span class='sub'>(לא בטוח)</span>" : ""}</div>` : ""}</td>
-    <td>${h.known ? `<span class="sub scSt">${keep[h.ip] && keep[h.ip].has === false ? "<b style='color:#f55'>🗑️ יוסר מהניטור</b>" : "✅ בניטור" + (mineOf(h.ip)[0] ? " · " + H.esc(mineOf(h.ip)[0].name || "") : "")}</span>` : `<input class="scName" value="${H.esc(keep[h.ip] && keep[h.ip].name ? keep[h.ip].name : (h.name || "").split(".")[0] || (h.ai && h.ai.label) || "")}" placeholder="שם" style="width:160px">
+    <td>${h.known ? `<span class="sub scSt">${keep[h.ip] && keep[h.ip].has === false ? "<b style='color:#f55'>🗑️ יוסר מהניטור</b>" : "✅ בניטור" + (mineOf(h.ip)[0] ? " · " + H.esc(mineOf(h.ip)[0].name || "") : "")}</span>` : `<input class="scName" value="${H.esc(keep[h.ip] && keep[h.ip].name ? keep[h.ip].name : (h.switcher && h.switcher.name) || (ownerOf(h) && ownerOf(h).name) || (h.name || "").split(".")[0] || (h.ai && h.ai.label) || "")}" placeholder="שם" style="width:160px">${ownerOf(h) ? `<div class="sub">👤 ${H.esc(ownerOf(h).name)} <span title="ה-MAC רשום בכרטיס הלקוח">🔗</span></div>` : ""}
       <select class="scKind">${KINDS.map(k => `<option value="${k[0]}" ${k[0] === (keep[h.ip] && keep[h.ip].on ? keep[h.ip].kind : h.ai && h.ai.kind ? h.ai.kind : h.kind) ? "selected" : ""}>${k[1]}</option>`).join("")}</select>`}</td>
     <td>${h.known ? "" : `<label class="check" style="margin:0"><input type="checkbox" class="scPing" ${(keep[h.ip] ? keep[h.ip].ping : h.ping) ? "checked" : ""}> ping</label>` +
       h.ports.map(p => `<label class="check" style="margin:0;display:inline-flex"><input type="checkbox" class="scPort" value="${p}" ${keep[h.ip] && keep[h.ip].ports.includes(String(p)) ? "checked" : ""}> ${p}${PORT_NAMES[p] ? " " + PORT_NAMES[p] : ""}</label>`).join(" ")}</td></tr>`).join("");
@@ -712,8 +732,9 @@ function scanPick(r, keep) {
       const ping = tr.querySelector(".scPing").checked || !ports.length;
       const t = Date.now();
       try {
+        const ow = ownerOf(h);   // its MAC is written in a client's card: that client, not the one chosen for all
         await addDoc(monCol("monDevices"), { name: tr.querySelector(".scName").value.trim() || h.name || h.ip, kind: tr.querySelector(".scKind").value, host: h.ip,
-          port: ports[0] || 0, ports, ping, mac: h.mac || "", vendor: h.vendor || "", model: h.ai ? [h.ai.brand, h.ai.model].filter(Boolean).join(" ") : "", client, clientPhone: cp.ph || clientPhoneOf(client), site: "pc:" + monPc, on: true, st: "unknown", since: t, at: 0, ms: 0, ticket: "", by: H.me().uid, created: t });
+          port: ports[0] || 0, ports, ping, mac: h.mac || "", vendor: h.vendor || "", model: h.ai ? [h.ai.brand, h.ai.model].filter(Boolean).join(" ") : "", client: ow ? ow.name : client, clientPhone: ow ? ow.phone : cp.ph || clientPhoneOf(client), site: "pc:" + monPc, on: true, st: "unknown", since: t, at: 0, ms: 0, ticket: "", by: H.me().uid, created: t });
         n++;
       } catch (e) { H.toast("נכשל: " + (e.code || e.message)); break; }
     }
