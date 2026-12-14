@@ -12,15 +12,16 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * "\uD83D\uDCDE \u05D4\u05EA\u05E7\u05E9\u05E8" by voice, for the driving screen: say a name, the phone finds it in the client list (Excel) and the
- * phone's contacts, asks "\u05DC\u05D4\u05EA\u05E7\u05E9\u05E8 \u05DC... ?" and dials only after a "\u05DB\u05DF". Several matches: it reads them with numbers
- * ("\u05D0\u05D7\u05D3, \u05DE\u05E9\u05D4 \u05DB\u05D4\u05DF, \u05DC\u05E7\u05D5\u05D7") and you say the number or the name, or touch it on the screen. "\u05D1\u05D9\u05D8\u05D5\u05DC" stops at any step.
+ * By voice, for the driving screen: "\uD83D\uDCDE \u05D4\u05EA\u05E7\u05E9\u05E8" and "\uD83D\uDCAC \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4". Say a name, the phone finds it in the client list (Excel)
+ * and the phone's contacts and asks "\u05DC\u05D4\u05EA\u05E7\u05E9\u05E8 \u05DC... ?" / "\u05DC\u05E9\u05DC\u05D5\u05D7 \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC... ?"; several matches are read with numbers and
+ * shown in big rows (say the number or the name, or touch). WhatsApp: then "\u05DE\u05D4 \u05DC\u05DB\u05EA\u05D5\u05D1?", the message is read back and is
+ * sent only after a "\u05DB\u05DF" (pressed in WhatsApp by the accessibility service when it is on). "\u05D1\u05D9\u05D8\u05D5\u05DC" stops at any step.
  */
 final class VoiceDial {
     /** What the screen does for the dialog. */
     interface Screen {
-        /** Listen for one answer now. */
-        void listen();
+        /** Listen for one answer now (dictation = a whole message: waits for a longer pause). */
+        void listen(boolean dictation);
         void state(String s);
         /** Shows the people to choose from (empty = hide the list). */
         void choices(List<VoiceContact.Hit> hits);
@@ -28,12 +29,14 @@ final class VoiceDial {
         void over();
     }
 
-    private static final int NONE = 0, NAME = 1, CONFIRM = 2, CHOOSE = 3;
+    private static final int NONE = 0, NAME = 1, CONFIRM = 2, CHOOSE = 3, TEXT = 4, SEND = 5;
     private final Activity a;
     private final Screen ui;
     private int stage = NONE, misses;
+    private boolean wa;
     private List<VoiceContact.Hit> hits = new ArrayList<>();
     private VoiceContact.Hit pick;
+    private String msg = "";
 
     VoiceDial(Activity a, Screen ui) {
         this.a = a;
@@ -42,11 +45,27 @@ final class VoiceDial {
 
     boolean active() { return stage != NONE; }
 
+    /** Waiting for a dictated message (the screen listens longer). */
+    boolean dictating() { return stage == TEXT; }
+
+    /** WhatsApp (true) or a call. */
+    boolean whatsapp() { return wa; }
+
+    private void listen() { ui.listen(stage == TEXT); }
+
     /** "\u05EA\u05EA\u05E7\u05E9\u05E8 \u05DC\u05DE\u05E9\u05D4 \u05DB\u05D4\u05DF", "\u05D7\u05D9\u05D9\u05D2 \u05DC\u05D3\u05E0\u05D9", "\u05D4\u05EA\u05E7\u05E9\u05E8" -> the name (empty when none was said), or null if not a call command. */
     static String callName(String said) {
+        return after(said, "^(?:\u05D1\u05D1\u05E7\u05E9\u05D4\\s+|\u05EA\u05E2\u05E9\u05D4 \u05DC\u05D9\\s+)?(?:\u05EA\u05EA\u05E7\u05E9\u05E8|\u05D4\u05EA\u05E7\u05E9\u05E8|\u05EA\u05EA\u05E7\u05E9\u05E8\u05D9|\u05DC\u05D4\u05EA\u05E7\u05E9\u05E8|\u05EA\u05D7\u05D9\u05D9\u05D2|\u05D7\u05D9\u05D9\u05D2|\u05EA\u05D7\u05D9\u05D9\u05D2\u05D9|\u05DC\u05D7\u05D9\u05D9\u05D2|\u05EA\u05E6\u05DC\u05E6\u05DC|\u05E6\u05DC\u05E6\u05DC|call)(?:\\s+(?:\u05D1\u05D1\u05E7\u05E9\u05D4|\u05E0\u05D0))?(?:\\s+(.*))?$");
+    }
+
+    /** "\u05E9\u05DC\u05D7 \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC\u05D3\u05E0\u05D9", "\u05EA\u05DB\u05EA\u05D5\u05D1 \u05DC\u05DE\u05E9\u05D4", "\u05D4\u05D5\u05D3\u05E2\u05D4 \u05DC\u05D0\u05D1\u05D9", "\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4" -> the name (empty when none), or null. */
+    static String waName(String said) {
+        return after(said, "^(?:\u05D1\u05D1\u05E7\u05E9\u05D4\\s+)?(?:(?:\u05EA\u05E9\u05DC\u05D7|\u05E9\u05DC\u05D7|\u05EA\u05E9\u05DC\u05D7\u05D9|\u05E9\u05DC\u05D7\u05D9|\u05DC\u05E9\u05DC\u05D5\u05D7)\\s+(?:\u05D4\u05D5\u05D3\u05E2\u05D4|\u05D4\u05D5\u05D3\u05E2\u05EA \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4|\u05D4\u05D5\u05D3\u05E2\u05EA \u05D5\u05D5\u05D8\u05E1\u05D0\u05E4|\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4|\u05D5\u05D5\u05D8\u05E1\u05D0\u05E4|\u05D5\u05D5\u05E6\u05D0\u05E4|\u05D5\u05D5\u05D0\u05E6\u05D0\u05E4|whatsapp)|(?:\u05EA\u05DB\u05EA\u05D5\u05D1|\u05DB\u05EA\u05D5\u05D1|\u05EA\u05DB\u05EA\u05D1\u05D9|\u05DC\u05DB\u05EA\u05D5\u05D1)(?:\\s+(?:\u05D4\u05D5\u05D3\u05E2\u05D4|\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4|\u05D5\u05D5\u05D8\u05E1\u05D0\u05E4))?|\u05D4\u05D5\u05D3\u05E2\u05D4(?=\\s+\u05DC)|\u05D4\u05D5\u05D3\u05E2\u05EA \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4|\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4|\u05D5\u05D5\u05D8\u05E1\u05D0\u05E4|\u05D5\u05D5\u05E6\u05D0\u05E4|\u05D5\u05D5\u05D0\u05E6\u05D0\u05E4|whatsapp)(?:\\s+(?:\u05D1\u05D1\u05E7\u05E9\u05D4|\u05E0\u05D0))?(?:\\s+(.*))?$");
+    }
+
+    private static String after(String said, String re) {
         String s = VoiceContact.norm(said);
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile(
-                "^(?:\u05D1\u05D1\u05E7\u05E9\u05D4\\s+|\u05EA\u05E2\u05E9\u05D4 \u05DC\u05D9\\s+)?(?:\u05EA\u05EA\u05E7\u05E9\u05E8|\u05D4\u05EA\u05E7\u05E9\u05E8|\u05EA\u05EA\u05E7\u05E9\u05E8\u05D9|\u05DC\u05D4\u05EA\u05E7\u05E9\u05E8|\u05EA\u05D7\u05D9\u05D9\u05D2|\u05D7\u05D9\u05D9\u05D2|\u05EA\u05D7\u05D9\u05D9\u05D2\u05D9|\u05DC\u05D7\u05D9\u05D9\u05D2|\u05EA\u05E6\u05DC\u05E6\u05DC|\u05E6\u05DC\u05E6\u05DC|call)(?:\\s+(?:\u05D1\u05D1\u05E7\u05E9\u05D4|\u05E0\u05D0))?(?:\\s+(.*))?$").matcher(s);
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile(re).matcher(s);
         if (!m.find()) return null;
         String w = m.group(1) == null ? "" : m.group(1).trim();
         w = w.replaceAll("^(?:\u05D0\u05DC|\u05E2\u05DD|\u05DC|\u05DC-|to)\\s+", "").trim();
@@ -54,27 +73,35 @@ final class VoiceDial {
         return w;
     }
 
-    /** Starts the dialog: with a name -> looks it up; without -> asks for one. */
-    void start(String name) {
+    /** A call: with a name -> looks it up; without -> asks for one. */
+    void start(String name) { begin(false, name); }
+
+    /** A WhatsApp message: with a name -> looks it up; without -> asks for one. */
+    void startWa(String name) { begin(true, name); }
+
+    private void begin(boolean whatsapp, String name) {
+        wa = whatsapp;
         misses = 0;
         hits = new ArrayList<>();
         pick = null;
+        msg = "";
         if (!perms()) return;
-        if (name == null || name.trim().isEmpty()) { askName("\u05DC\u05DE\u05D9 \u05DC\u05D4\u05EA\u05E7\u05E9\u05E8? \u05D0\u05DE\u05D5\u05E8 \u05D0\u05EA \u05D4\u05E9\u05DD"); return; }
+        if (name == null || name.trim().isEmpty()) { askName(wa ? "\u05DC\u05DE\u05D9 \u05DC\u05E9\u05DC\u05D5\u05D7 \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4? \u05D0\u05DE\u05D5\u05E8 \u05D0\u05EA \u05D4\u05E9\u05DD" : "\u05DC\u05DE\u05D9 \u05DC\u05D4\u05EA\u05E7\u05E9\u05E8? \u05D0\u05DE\u05D5\u05E8 \u05D0\u05EA \u05D4\u05E9\u05DD"); return; }
         lookup(name);
     }
 
-    /** Both permissions are needed: contacts (to find the name) and calls (to dial without a touch). */
+    /** Contacts (to find the name) and, for calls, calls (to dial without a touch). */
     private boolean perms() {
         List<String> need = new ArrayList<>();
         if (a.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.READ_CONTACTS);
-        if (a.checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.CALL_PHONE);
+        if (!wa && a.checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.CALL_PHONE);
         if (need.isEmpty()) return true;
         // Without contacts only the client list is searched; without calls the dialer opens with the number.
-        if (!a.getSharedPreferences("voice_dial", 0).getBoolean("asked", false)) {
-            a.getSharedPreferences("voice_dial", 0).edit().putBoolean("asked", true).apply();
+        String key = "asked_" + String.join(",", need);
+        if (!a.getSharedPreferences("voice_dial", 0).getBoolean(key, false)) {
+            a.getSharedPreferences("voice_dial", 0).edit().putBoolean(key, true).apply();
             a.requestPermissions(need.toArray(new String[0]), 74);
-            Speak.say(a, "\u05D0\u05E9\u05E8 \u05D4\u05E8\u05E9\u05D0\u05D4 \u05DC\u05D0\u05E0\u05E9\u05D9 \u05E7\u05E9\u05E8 \u05D5\u05DC\u05E9\u05D9\u05D7\u05D5\u05EA, \u05D5\u05D0\u05D6 \u05DC\u05D7\u05E5 \u05E9\u05D5\u05D1 \u05E2\u05DC \u05D4\u05EA\u05E7\u05E9\u05E8", null);
+            Speak.say(a, "\u05D0\u05E9\u05E8 \u05D0\u05EA \u05D4\u05D4\u05E8\u05E9\u05D0\u05D4, \u05D5\u05D0\u05D6 \u05DC\u05D7\u05E5 \u05E9\u05D5\u05D1", null);
             stage = NONE;
             ui.over();
             return false;
@@ -85,24 +112,39 @@ final class VoiceDial {
     private void askName(String q) {
         stage = NAME;
         ui.choices(new ArrayList<>());
-        ui.state("\uD83D\uDCDE " + q);
-        Speak.say(a, q, ui::listen);
+        ui.state((wa ? "\uD83D\uDCAC " : "\uD83D\uDCDE ") + q);
+        Speak.say(a, q, this::listen);
     }
 
     /** An answer that was heard. */
     void heard(String said) {
         String n = " " + VoiceContact.norm(said) + " ";
-        if (n.matches(".*\\s(\u05D1\u05D9\u05D8\u05D5\u05DC|\u05D1\u05D8\u05DC|\u05EA\u05D1\u05D8\u05DC|\u05E2\u05D6\u05D5\u05D1|\u05DC\u05D0 \u05DE\u05E9\u05E0\u05D4|\u05EA\u05E4\u05E1\u05D9\u05E7|\u05E2\u05E6\u05D5\u05E8|cancel)\\s.*")) { end("\u05D1\u05D5\u05D8\u05DC"); return; }
+        boolean shortAnswer = n.trim().split(" ").length <= 3;
+        // inside a dictated message "\u05E2\u05E6\u05D5\u05E8" may be part of the text: only a short answer cancels there
+        if ((stage != TEXT || shortAnswer) && n.matches(".*\\s(\u05D1\u05D9\u05D8\u05D5\u05DC|\u05D1\u05D8\u05DC|\u05EA\u05D1\u05D8\u05DC|\u05E2\u05D6\u05D5\u05D1|\u05DC\u05D0 \u05DE\u05E9\u05E0\u05D4|\u05EA\u05E4\u05E1\u05D9\u05E7|\u05E2\u05E6\u05D5\u05E8|cancel)\\s.*")) { end("\u05D1\u05D5\u05D8\u05DC"); return; }
+        if (stage == TEXT) {
+            msg = said == null ? "" : said.trim();
+            if (msg.isEmpty()) { silence(); return; }
+            stage = SEND;
+            ui.state("\uD83D\uDCAC " + pick.name + ": " + msg);
+            Speak.say(a, "\u05DC\u05E9\u05DC\u05D5\u05D7 \u05DC" + pick.name + ": " + msg + ". \u05DC\u05E9\u05DC\u05D5\u05D7? \u05DB\u05DF \u05D0\u05D5 \u05DC\u05D0", this::listen);
+            return;
+        }
+        if (stage == SEND) {
+            if (yes(n)) { sendWa(); return; }
+            if (no(n)) { askText("\u05DE\u05D4 \u05DC\u05DB\u05EA\u05D5\u05D1 \u05D1\u05DE\u05E7\u05D5\u05DD?"); return; }
+            Speak.say(a, "\u05DC\u05E9\u05DC\u05D5\u05D7 \u05D0\u05EA \u05D4\u05D4\u05D5\u05D3\u05E2\u05D4? \u05D0\u05DE\u05D5\u05E8 \u05DB\u05DF \u05D0\u05D5 \u05DC\u05D0, \u05D0\u05D5 \u05D1\u05D9\u05D8\u05D5\u05DC", this::listen);
+            return;
+        }
         if (stage == CONFIRM) {
-            if (n.matches("^\\s(\u05DB\u05DF|\u05E0\u05DB\u05D5\u05DF|\u05D1\u05D3\u05D9\u05D5\u05E7|\u05D9\u05D0\u05DC\u05DC\u05D4|\u05EA\u05EA\u05E7\u05E9\u05E8|\u05D4\u05EA\u05E7\u05E9\u05E8|\u05D7\u05D9\u05D9\u05D2|\u05EA\u05D7\u05D9\u05D9\u05D2|\u05D0\u05D9\u05E9\u05D5\u05E8|\u05DE\u05D0\u05E9\u05E8|\u05D1\u05D8\u05D7|\u05E0\u05DB\u05D5\u05DF \u05DE\u05D0\u05D5\u05D3|\u05D0\u05D5\u05E7\u05D9\u05D9|\u05D0\u05D5\u05E7\u05D9|\u05DB\u05DF \u05DB\u05DF|yes|ok|okay)(\\s.*)?$")) { dial(pick); return; }
-            if (n.matches("^\\s(\u05DC\u05D0|\u05D8\u05E2\u05D5\u05EA|\u05DC\u05D0 \u05E0\u05DB\u05D5\u05DF|\u05DC\u05D0 \u05D6\u05D4|\u05DC\u05D0 \u05D4\u05D5\u05D0|\u05DC\u05D0 \u05D4\u05D9\u05D0|no)(\\s.*)?$")) {
+            if (yes(n)) { chosen(pick); return; }
+            if (no(n)) {
                 hits.remove(pick);
                 if (!hits.isEmpty()) { choose(); return; }
                 askName("\u05D0\u05DE\u05D5\u05E8 \u05E9\u05D5\u05D1 \u05D0\u05EA \u05D4\u05E9\u05DD");
                 return;
             }
-            String nm = callName(said);   // a different name said instead of yes / no
-            lookup(nm != null && !nm.isEmpty() ? nm : said);
+            lookup(nameIn(said));   // a different name said instead of yes / no
             return;
         }
         if (stage == CHOOSE) {
@@ -112,23 +154,38 @@ final class VoiceDial {
             if (in.size() == 1) { confirm(in.get(0)); return; }
             if (in.size() > 1) { hits = in; choose(); return; }
         }
-        String nm = callName(said);
-        lookup(nm != null && !nm.isEmpty() ? nm : said);
+        lookup(nameIn(said));
+    }
+
+    private String nameIn(String said) {
+        String nm = wa ? waName(said) : callName(said);
+        if (nm == null) nm = wa ? callName(said) : waName(said);
+        return nm != null && !nm.isEmpty() ? nm : said;
+    }
+
+    private static boolean yes(String n) {
+        return n.matches("^\\s(\u05DB\u05DF|\u05E0\u05DB\u05D5\u05DF|\u05D1\u05D3\u05D9\u05D5\u05E7|\u05D9\u05D0\u05DC\u05DC\u05D4|\u05EA\u05EA\u05E7\u05E9\u05E8|\u05D4\u05EA\u05E7\u05E9\u05E8|\u05D7\u05D9\u05D9\u05D2|\u05EA\u05D7\u05D9\u05D9\u05D2|\u05E9\u05DC\u05D7|\u05EA\u05E9\u05DC\u05D7|\u05D0\u05D9\u05E9\u05D5\u05E8|\u05DE\u05D0\u05E9\u05E8|\u05D1\u05D8\u05D7|\u05E0\u05DB\u05D5\u05DF \u05DE\u05D0\u05D5\u05D3|\u05D0\u05D5\u05E7\u05D9\u05D9|\u05D0\u05D5\u05E7\u05D9|\u05DB\u05DF \u05DB\u05DF|yes|ok|okay)(\\s.*)?$");
+    }
+
+    private static boolean no(String n) {
+        return n.matches("^\\s(\u05DC\u05D0|\u05D8\u05E2\u05D5\u05EA|\u05DC\u05D0 \u05E0\u05DB\u05D5\u05DF|\u05DC\u05D0 \u05D6\u05D4|\u05DC\u05D0 \u05D4\u05D5\u05D0|\u05DC\u05D0 \u05D4\u05D9\u05D0|no)(\\s.*)?$");
     }
 
     /** Nothing was heard: asks once more, then gives up. */
     void silence() {
         if (!active()) return;
-        if (++misses > 2) { end("\u05DC\u05D0 \u05E9\u05DE\u05E2\u05EA\u05D9. \u05D1\u05D9\u05D8\u05DC\u05EA\u05D9 \u05D0\u05EA \u05D4\u05E9\u05D9\u05D7\u05D4"); return; }
-        if (stage == CONFIRM) Speak.say(a, "\u05DC\u05D4\u05EA\u05E7\u05E9\u05E8 \u05DC" + pick.name + "? \u05D0\u05DE\u05D5\u05E8 \u05DB\u05DF \u05D0\u05D5 \u05DC\u05D0", ui::listen);
-        else if (stage == CHOOSE) Speak.say(a, "\u05D0\u05DE\u05D5\u05E8 \u05D0\u05EA \u05D4\u05DE\u05E1\u05E4\u05E8 \u05D0\u05D5 \u05D0\u05EA \u05D4\u05E9\u05DD, \u05D0\u05D5 \u05D1\u05D9\u05D8\u05D5\u05DC", ui::listen);
-        else Speak.say(a, "\u05DC\u05DE\u05D9 \u05DC\u05D4\u05EA\u05E7\u05E9\u05E8?", ui::listen);
+        if (++misses > 2) { end(wa ? "\u05DC\u05D0 \u05E9\u05DE\u05E2\u05EA\u05D9. \u05D4\u05D4\u05D5\u05D3\u05E2\u05D4 \u05DC\u05D0 \u05E0\u05E9\u05DC\u05D7\u05D4" : "\u05DC\u05D0 \u05E9\u05DE\u05E2\u05EA\u05D9. \u05D1\u05D9\u05D8\u05DC\u05EA\u05D9 \u05D0\u05EA \u05D4\u05E9\u05D9\u05D7\u05D4"); return; }
+        if (stage == CONFIRM) Speak.say(a, (wa ? "\u05DC\u05E9\u05DC\u05D5\u05D7 \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC" : "\u05DC\u05D4\u05EA\u05E7\u05E9\u05E8 \u05DC") + pick.name + "? \u05D0\u05DE\u05D5\u05E8 \u05DB\u05DF \u05D0\u05D5 \u05DC\u05D0", this::listen);
+        else if (stage == CHOOSE) Speak.say(a, "\u05D0\u05DE\u05D5\u05E8 \u05D0\u05EA \u05D4\u05DE\u05E1\u05E4\u05E8 \u05D0\u05D5 \u05D0\u05EA \u05D4\u05E9\u05DD, \u05D0\u05D5 \u05D1\u05D9\u05D8\u05D5\u05DC", this::listen);
+        else if (stage == TEXT) Speak.say(a, "\u05DE\u05D4 \u05DC\u05DB\u05EA\u05D5\u05D1 \u05DC" + pick.name + "?", this::listen);
+        else if (stage == SEND) Speak.say(a, "\u05DC\u05E9\u05DC\u05D5\u05D7 \u05D0\u05EA \u05D4\u05D4\u05D5\u05D3\u05E2\u05D4? \u05DB\u05DF \u05D0\u05D5 \u05DC\u05D0", this::listen);
+        else Speak.say(a, wa ? "\u05DC\u05DE\u05D9 \u05DC\u05E9\u05DC\u05D5\u05D7?" : "\u05DC\u05DE\u05D9 \u05DC\u05D4\u05EA\u05E7\u05E9\u05E8?", this::listen);
     }
 
-    /** A person touched on the screen: dials (a touch is a sure choice). */
+    /** A person touched on the screen (a sure choice): calls / goes on to the message. */
     void touched(VoiceContact.Hit h) {
         Speak.stop();
-        dial(h);
+        chosen(h);
     }
 
     /** Stops without a word (the screen went away). */
@@ -141,6 +198,23 @@ final class VoiceDial {
     }
 
     void cancel() { if (active()) end("\u05D1\u05D5\u05D8\u05DC"); }
+
+    private void chosen(VoiceContact.Hit h) {
+        if (!wa) { dial(h); return; }
+        pick = h;
+        if (h.phone == null || h.phone.replaceAll("[^0-9]", "").length() < 8) { end("\u05D0\u05D9\u05DF \u05DE\u05E1\u05E4\u05E8 \u05D8\u05DC\u05E4\u05D5\u05DF \u05DC" + h.name); return; }
+        misses = 0;
+        askText("\u05DE\u05D4 \u05DC\u05DB\u05EA\u05D5\u05D1 \u05DC" + h.name + "?");
+    }
+
+    private void askText(String q) {
+        stage = TEXT;
+        List<VoiceContact.Hit> one = new ArrayList<>();
+        one.add(pick);
+        ui.choices(one);
+        ui.state("\uD83C\uDFA4 " + q);
+        Speak.say(a, q, this::listen);
+    }
 
     private void lookup(String name) {
         ui.state("\uD83D\uDD0E " + name);
@@ -161,8 +235,9 @@ final class VoiceDial {
         List<VoiceContact.Hit> one = new ArrayList<>();
         one.add(h);
         ui.choices(one);
-        ui.state("\u2753 \u05DC\u05D4\u05EA\u05E7\u05E9\u05E8 \u05DC" + h.name + "?");
-        Speak.say(a, "\u05DC\u05D4\u05EA\u05E7\u05E9\u05E8 \u05DC" + h.name + ", " + kind(h) + "? \u05DB\u05DF \u05D0\u05D5 \u05DC\u05D0", ui::listen);
+        String q = (wa ? "\u05DC\u05E9\u05DC\u05D5\u05D7 \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC" : "\u05DC\u05D4\u05EA\u05E7\u05E9\u05E8 \u05DC") + h.name;
+        ui.state("\u2753 " + q + "?");
+        Speak.say(a, q + ", " + kind(h) + "? \u05DB\u05DF \u05D0\u05D5 \u05DC\u05D0", this::listen);
     }
 
     private void choose() {
@@ -172,7 +247,7 @@ final class VoiceDial {
         for (int i = 0; i < hits.size(); i++) b.append(NUM[i]).append(", ").append(hits.get(i).name).append(", ").append(kind(hits.get(i))).append(". ");
         b.append("\u05D0\u05DE\u05D5\u05E8 \u05D0\u05EA \u05D4\u05DE\u05E1\u05E4\u05E8, \u05D0\u05D5 \u05D1\u05D9\u05D8\u05D5\u05DC");
         ui.state("\uD83D\uDC46 \u05DE\u05D9 \u05DE\u05D4\u05DD? \u05D0\u05DE\u05D5\u05E8 \u05DE\u05E1\u05E4\u05E8 \u05D0\u05D5 \u05D2\u05E2 \u05D1\u05E9\u05DD");
-        Speak.say(a, b.toString(), ui::listen);
+        Speak.say(a, b.toString(), this::listen);
     }
 
     private static String kind(VoiceContact.Hit h) { return h.client ? "\u05DC\u05E7\u05D5\u05D7" : "\u05DE\u05D0\u05E0\u05E9\u05D9 \u05D4\u05E7\u05E9\u05E8"; }
@@ -196,10 +271,31 @@ final class VoiceDial {
         });
     }
 
+    /** Opens the chat with the message; with automatic sending on, WhatsApp's "send" is pressed and the driving screen returns. */
+    private void sendWa() {
+        final VoiceContact.Hit h = pick;
+        final String text = msg;
+        final boolean auto = WaSendService.enabled(a);
+        stage = NONE;
+        ui.choices(new ArrayList<>());
+        ui.state("\uD83D\uDCAC \u05E9\u05D5\u05DC\u05D7 \u05DC" + h.name);
+        Speak.say(a, auto ? "\u05E9\u05D5\u05DC\u05D7 \u05DC" + h.name : "\u05D4\u05D4\u05D5\u05D3\u05E2\u05D4 \u05DC" + h.name + " \u05DE\u05D5\u05DB\u05E0\u05D4 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4. \u05DC\u05D7\u05E5 \u05E9\u05DC\u05D7", () -> {
+            try {
+                if (auto) WaSendService.arm(text, a.getClass());
+                a.startActivity(WaApp.view(Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(h.phone) + "?text=" + Uri.encode(text)))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            } catch (Throwable e) {
+                Speak.say(a, "\u05DC\u05D0 \u05D4\u05E6\u05DC\u05D7\u05EA\u05D9 \u05DC\u05E4\u05EA\u05D5\u05D7 \u05D0\u05EA \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4", null);
+            }
+            ui.over();
+        });
+    }
+
     private void end(String say) {
         stage = NONE;
         hits = new ArrayList<>();
         pick = null;
+        msg = "";
         ui.choices(hits);
         if (say == null) { ui.over(); return; }
         ui.state(say);

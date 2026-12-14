@@ -17,12 +17,21 @@ public class WaSendService extends AccessibilityService {
     private static String armedText;
     private static long armedUntil;
     private static boolean backToWork;
+    /** A screen to come back to right after sending (the driving screen); null = none. */
+    private static Class<?> backTo;
 
     /** The next WhatsApp chat that opens with this text: press send. */
     static void arm(String text, boolean thenBackToWork) {
         armedText = text;
         armedUntil = System.currentTimeMillis() + 20_000;
         backToWork = thenBackToWork;
+        backTo = null;
+    }
+
+    /** Same, then back to this screen (after sending). */
+    static void arm(String text, Class<?> thenBackTo) {
+        arm(text, false);
+        backTo = thenBackTo;
     }
 
     static boolean enabled(Context c) {
@@ -112,6 +121,14 @@ public class WaSendService extends AccessibilityService {
         while (n != null && !n.isClickable()) n = n.getParent();
         if (n == null || !n.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return;
         armedText = null;
+        if (backTo != null) {
+            final Class<?> to = backTo;
+            backTo = null;
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                try { startActivity(new Intent(this, to).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)); } catch (Exception ignored) { }
+            }, 900);
+            return;
+        }
         if (backToWork && CallLogger.prefs(this).getBoolean(WorkModeActivity.ON, false)) {
             new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
                 try { startActivity(new Intent(this, WorkModeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)); } catch (Exception ignored) { }

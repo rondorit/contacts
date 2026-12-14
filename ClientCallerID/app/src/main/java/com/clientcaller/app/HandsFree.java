@@ -63,6 +63,8 @@ final class HandsFree {
     /** What was heard so far in this command (partial results) and when it last changed. */
     private String partial = "";
     private long partialAt, startedAt;
+    /** How long the words must stay the same to be the end: a command, or a dictated message (longer). */
+    private long pauseMs = 1500;
 
     /**
      * In the car (Bluetooth, road noise) the recognizer often never hears the "silence" that ends a command and keeps
@@ -73,7 +75,7 @@ final class HandsFree {
         @Override public void run() {
             if (!on || !command || !listening) return;
             long now = System.currentTimeMillis();
-            if (!partial.isEmpty() && now - partialAt >= 1500) { take(partial); return; }
+            if (!partial.isEmpty() && now - partialAt >= pauseMs) { take(partial); return; }
             if (partial.isEmpty() && now - startedAt >= 7000) {
                 stopRec();
                 command = false;
@@ -83,7 +85,7 @@ final class HandsFree {
                 listenGoogle();
                 return;
             }
-            if (now - startedAt >= 15000) { take(partial); return; }
+            if (now - startedAt >= (pauseMs > 1500 ? 45000 : 15000)) { take(partial); return; }
             h.postDelayed(this, 300);
         }
     };
@@ -125,7 +127,11 @@ final class HandsFree {
     }
 
     /** Listen for one command now (a touch, the headset button). */
-    void command() {
+    void command() { command(false); }
+
+    /** dictation = a message is being dictated: waits for a longer pause before taking it. */
+    void command(boolean dictation) {
+        pauseMs = dictation ? 2600 : 1500;
         // Speak.stop() runs what was waiting for the end of the reading (often idle()), which used to reset the
         // command to "wait for Hey On IT" - so a touch / the car button while the phone spoke was not heard.
         Speak.stop();
@@ -167,7 +173,7 @@ final class HandsFree {
                     .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "he-IL")
                     .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                     .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
-            if (command) i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2000L);
+            if (command) i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, pauseMs > 1500 ? 3000L : 2000L);
             else {   // waiting for the wake words: long sessions (fewer restarts), silent
                 i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 15000L);
                 i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 3000L);

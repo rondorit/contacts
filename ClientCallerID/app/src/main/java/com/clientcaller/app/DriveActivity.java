@@ -49,7 +49,7 @@ public class DriveActivity extends Activity implements HandsFree.Host {
         hf = new HandsFree(this, this);
         dial = new VoiceDial(this, new VoiceDial.Screen() {
             // the end of a reading may come from the voice engine's thread: everything on the screen's thread
-            @Override public void listen() { runOnUiThread(() -> { if (!isFinishing()) hf.command(); }); }
+            @Override public void listen(boolean dictation) { runOnUiThread(() -> { if (!isFinishing()) hf.command(dictation); }); }
             @Override public void state(String s) { runOnUiThread(() -> { if (!isFinishing()) onState(s, false); }); }
             @Override public void choices(java.util.List<VoiceContact.Hit> hits) { runOnUiThread(() -> { if (!isFinishing()) showPicks(hits); }); }
             @Override public void over() { runOnUiThread(() -> { if (!isFinishing()) { showPicks(new java.util.ArrayList<>()); hf.idle(); } }); }
@@ -84,10 +84,12 @@ public class DriveActivity extends Activity implements HandsFree.Host {
         hint.setGravity(Gravity.CENTER);
         hint.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 14));
         root.addView(hint, new LinearLayout.LayoutParams(-1, -2));
-        TextView call = big("\uD83D\uDCDE \u05D4\u05EA\u05E7\u05E9\u05E8", 0xFF1E9E52, 0xFFFFFFFF, v -> dial.start(null));
+        LinearLayout talk = new LinearLayout(this);   // \uD83D\uDCDE call \u00B7 \uD83D\uDCAC WhatsApp, by voice
+        talk.addView(big("\uD83D\uDCDE \u05D4\u05EA\u05E7\u05E9\u05E8", 0xFF1E9E52, 0xFFFFFFFF, v -> dial.start(null)), weight(true));
+        talk.addView(big("\uD83D\uDCAC \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4", 0xFF128C7E, 0xFFFFFFFF, v -> dial.startWa(null)), weight(false));
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, Ui.dp(this, 88));
         clp.bottomMargin = Ui.dp(this, 10);
-        root.addView(call, clp);
+        root.addView(talk, clp);
         LinearLayout row = new LinearLayout(this);
         row.addView(big("\uD83E\uDDED \u05E0\u05D5\u05D5\u05D8 \u05DC\u05D9\u05E2\u05D3 \u05D4\u05D1\u05D0", Theme.MINT, Theme.ON_MINT, v -> { Speak.stop(); VoiceCmd.navigateNext(this, () -> hf.idle()); }), weight(true));
         row.addView(big("\uD83D\uDD0A \u05D4\u05D5\u05D3\u05E2\u05D4 \u05D0\u05D7\u05E8\u05D5\u05E0\u05D4", 0xFF1F6FEB, 0xFFFFFFFF, v -> {
@@ -119,7 +121,7 @@ public class DriveActivity extends Activity implements HandsFree.Host {
     }
 
     private void tap() {
-        if (dial.active()) { hf.command(); return; }   // in the middle of "who to call": answer now
+        if (dial.active()) { hf.command(dial.dictating()); return; }   // in the middle of "who to call / what to write": answer now
         if (Speak.speaking()) { Speak.stop(); hf.idle(); return; }
         hf.command();
     }
@@ -135,7 +137,7 @@ public class DriveActivity extends Activity implements HandsFree.Host {
         for (int i = 0; i < hits.size(); i++) {
             final VoiceContact.Hit x = hits.get(i);
             String kind = x.client ? "\u05DC\u05E7\u05D5\u05D7" : "\u05D0\u05D9\u05E9 \u05E7\u05E9\u05E8";
-            TextView t = big((hits.size() > 1 ? (i + 1) + "   " : "\uD83D\uDCDE  ") + x.name + "  \u00B7  " + kind, Theme.SURFACE_RAISED, Theme.TEXT_PRIMARY, v -> dial.touched(x));
+            TextView t = big((hits.size() > 1 ? (i + 1) + "   " : dial.whatsapp() ? "\uD83D\uDCAC  " : "\uD83D\uDCDE  ") + x.name + "  \u00B7  " + kind, Theme.SURFACE_RAISED, Theme.TEXT_PRIMARY, v -> dial.touched(x));
             t.setTextSize(size);
             t.setSingleLine(true);
             t.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -226,7 +228,9 @@ public class DriveActivity extends Activity implements HandsFree.Host {
         state.setText("\u23F3 " + said);
         if (dial.active()) { dial.heard(said); return; }
         String who = VoiceDial.callName(said);
-        if (who != null) { dial.start(who); return; }   // "\u05EA\u05EA\u05E7\u05E9\u05E8 \u05DC\u05DE\u05E9\u05D4": asks "\u05DC\u05DE\u05E9\u05D4 \u05DB\u05D4\u05DF?" before dialing
+        if (who != null) { dial.start(who); return; }
+        String to = VoiceDial.waName(said);
+        if (to != null) { dial.startWa(to); return; }   // "\u05E9\u05DC\u05D7 \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC\u05D3\u05E0\u05D9": who, what to write, read back, send   // "\u05EA\u05EA\u05E7\u05E9\u05E8 \u05DC\u05DE\u05E9\u05D4": asks "\u05DC\u05DE\u05E9\u05D4 \u05DB\u05D4\u05DF?" before dialing
         VoiceCmd.handle(this, said, (s, n) -> {
             if (n.matches(".*\\s(\u05E1\u05D9\u05D9\u05DD \u05E0\u05D4\u05D9\u05D2\u05D4|\u05E1\u05D9\u05D9\u05DE\u05EA\u05D9 \u05DC\u05E0\u05E1\u05D5\u05E2|\u05D9\u05E6\u05D9\u05D0\u05D4|\u05E6\u05D0 \u05DE\u05D4\u05DE\u05E1\u05DA|\u05D4\u05D2\u05E2\u05EA\u05D9)\\s.*")) {
                 Speak.say(this, "\u05D9\u05D5\u05E6\u05D0 \u05DE\u05DE\u05E6\u05D1 \u05E0\u05D4\u05D9\u05D2\u05D4", this::exit);
