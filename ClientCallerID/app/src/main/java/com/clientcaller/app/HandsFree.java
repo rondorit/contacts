@@ -27,6 +27,8 @@ final class HandsFree {
         void onCommand(String said);
         /** What the screen shows about the listening. */
         void onState(String s, boolean listening);
+        /** A command was asked for but nothing was heard (the screen may ask again). */
+        default void onSilence() { }
     }
 
     /** Off unless switched on: continuous listening restarts the recognizer, and many phones beep each time. */
@@ -87,9 +89,13 @@ final class HandsFree {
 
     /** Listen for one command now (a touch, the headset button). */
     void command() {
-        command = true;
-        mute(false);
+        // Speak.stop() runs what was waiting for the end of the reading (often idle()), which used to reset the
+        // command to "wait for Hey On IT" - so a touch / the car button while the phone spoke was not heard.
         Speak.stop();
+        h.removeCallbacksAndMessages(null);
+        command = true;
+        errors = 0;
+        mute(false);
         stopRec();
         host.onState("\uD83C\uDF99\uFE0F \u05DE\u05E7\u05E9\u05D9\u05D1 \u2013 \u05D0\u05DE\u05D5\u05E8 \u05E4\u05E7\u05D5\u05D3\u05D4", true);
         try { ((android.os.Vibrator) a.getSystemService(Context.VIBRATOR_SERVICE)).vibrate(android.os.VibrationEffect.createOneShot(60, 120)); } catch (Exception ignored) { }
@@ -112,6 +118,7 @@ final class HandsFree {
             if (command) listenGoogle();
             return;
         }
+        if (!command && !wakeOn(a)) return;   // no "Hey On IT": listen only for a command
         if (Speak.speaking() && !command) { h.postDelayed(this::startRec, 600); return; }
         try {
             if (sr == null) {
@@ -164,7 +171,7 @@ final class HandsFree {
         if (req != 7301) return;
         ArrayList<String> x = data == null ? null : data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
         if (x != null && !x.isEmpty()) host.onCommand(x.get(0));
-        else idle();
+        else { idle(); host.onSilence(); }
     }
 
     private void heard(ArrayList<String> x) {
@@ -189,7 +196,12 @@ final class HandsFree {
     }
 
     private void again() {
-        if (command) { command = false; host.onState("\uD83E\uDD37 \u05DC\u05D0 \u05E0\u05E9\u05DE\u05E2 \u2013 \u05E0\u05E1\u05D4 \u05E9\u05D5\u05D1", false); h.postDelayed(this::idle, 1200); return; }
+        if (command) {
+            command = false;
+            host.onState("\uD83E\uDD37 \u05DC\u05D0 \u05E0\u05E9\u05DE\u05E2 \u2013 \u05E0\u05E1\u05D4 \u05E9\u05D5\u05D1", false);
+            h.postDelayed(() -> { idle(); host.onSilence(); }, 1200);
+            return;
+        }
         h.postDelayed(this::startRec, 250);
     }
 
@@ -208,6 +220,17 @@ final class HandsFree {
             if (e == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) { host.onState("\uD83C\uDFA4 \u05D0\u05D9\u05DF \u05D4\u05E8\u05E9\u05D0\u05EA \u05DE\u05D9\u05E7\u05E8\u05D5\u05E4\u05D5\u05DF", false); return; }
             if (command && (e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)) { again(); return; }
             errors++;
+            // A command that the phone's recognizer cannot take (no Hebrew, no network, busy again and again):
+            // Google's listening window instead of trying silently forever.
+            if (command && (e == 12 || e == 13 || errors >= 3)) {
+                errors = 0;
+                command = false;
+                try { if (sr != null) sr.destroy(); } catch (Exception ignored) { }
+                sr = null;
+                host.onState("\uD83C\uDF99\uFE0F \u05DE\u05E7\u05E9\u05D9\u05D1 \u05D3\u05E8\u05DA Google", true);
+                listenGoogle();
+                return;
+            }
             long wait = e == SpeechRecognizer.ERROR_RECOGNIZER_BUSY || e == SpeechRecognizer.ERROR_CLIENT ? 1200 : errors > 5 ? 4000 : 300;
             if (e == SpeechRecognizer.ERROR_RECOGNIZER_BUSY || e == SpeechRecognizer.ERROR_CLIENT) {
                 try { if (sr != null) sr.destroy(); } catch (Exception ignored) { }

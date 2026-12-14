@@ -29,6 +29,8 @@ final class VoiceContact {
     static final class Hit {
         String name = "", phone = "", email = "";
         boolean exact;
+        /** From the client list (Excel); false = the phone's contacts. */
+        boolean client;
     }
 
     /** The words after a "call / talk to / send to" verb, or null if the text has no such verb. */
@@ -78,14 +80,17 @@ final class VoiceContact {
             Hit h = new Hit();
             h.name = n.trim();
             h.phone = st.firstPhone(r);
+            if (h.phone == null) h.phone = "";
             h.email = TasksActivity.emailOf(st, r);
+            if (h.email == null) h.email = "";
+            h.client = true;
             people.put(h.name, h);
         }
         for (String[] cp : Loans.phoneContacts(c)) {
             if (people.containsKey(cp[0])) continue;
             Hit h = new Hit();
             h.name = cp[0];
-            h.phone = cp[1];
+            h.phone = cp[1] == null ? "" : cp[1];
             people.put(h.name, h);
         }
         // Try the longest phrase first (first + last name), then shorter; also without a Hebrew "\u05DC" glued to the name.
@@ -277,6 +282,7 @@ final class VoiceContact {
             if (h.phone == null) h.phone = "";
             h.email = TasksActivity.emailOf(st, r);
             if (h.email == null) h.email = "";
+            h.client = true;
             people.put(h.name, h);
         }
         for (String[] cp : Loans.phoneContacts(c)) {

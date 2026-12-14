@@ -26,7 +26,9 @@ public class DriveActivity extends Activity implements HandsFree.Host {
     private static java.lang.ref.WeakReference<DriveActivity> current;
     private final Handler h = new Handler(Looper.getMainLooper());
     private HandsFree hf;
-    private TextView clock, next, state;
+    private VoiceDial dial;
+    private TextView clock, next, state, mic;
+    private LinearLayout picks;
     private boolean greeted;
 
     static void closeAll() {
@@ -45,6 +47,13 @@ public class DriveActivity extends Activity implements HandsFree.Host {
             Modes.set(this, Modes.DRIVE);
         }
         hf = new HandsFree(this, this);
+        dial = new VoiceDial(this, new VoiceDial.Screen() {
+            // the end of a reading may come from the voice engine's thread: everything on the screen's thread
+            @Override public void listen() { runOnUiThread(() -> { if (!isFinishing()) hf.command(); }); }
+            @Override public void state(String s) { runOnUiThread(() -> { if (!isFinishing()) onState(s, false); }); }
+            @Override public void choices(java.util.List<VoiceContact.Hit> hits) { runOnUiThread(() -> { if (!isFinishing()) showPicks(hits); }); }
+            @Override public void over() { runOnUiThread(() -> { if (!isFinishing()) { showPicks(new java.util.ArrayList<>()); hf.idle(); } }); }
+        });
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(0xFF000000);
@@ -60,9 +69,14 @@ public class DriveActivity extends Activity implements HandsFree.Host {
         next.setGravity(Gravity.CENTER);
         next.setMaxLines(4);
         root.addView(next, new LinearLayout.LayoutParams(-1, -2));
-        TextView mic = Ui.text(this, "\uD83C\uDF99\uFE0F", 110, Theme.MINT, false);
+        mic = Ui.text(this, "\uD83C\uDF99\uFE0F", 110, Theme.MINT, false);
         mic.setGravity(Gravity.CENTER);
         root.addView(mic, new LinearLayout.LayoutParams(-1, 0, 1f));
+        picks = new LinearLayout(this);   // the people to choose from when calling by voice
+        picks.setOrientation(LinearLayout.VERTICAL);
+        picks.setGravity(Gravity.CENTER);
+        picks.setVisibility(View.GONE);
+        root.addView(picks, new LinearLayout.LayoutParams(-1, 0, 1f));
         state = Ui.text(this, "", 24, Theme.MINT, true);
         state.setGravity(Gravity.CENTER);
         root.addView(state, new LinearLayout.LayoutParams(-1, -2));
@@ -70,6 +84,10 @@ public class DriveActivity extends Activity implements HandsFree.Host {
         hint.setGravity(Gravity.CENTER);
         hint.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 14));
         root.addView(hint, new LinearLayout.LayoutParams(-1, -2));
+        TextView call = big("\uD83D\uDCDE \u05D4\u05EA\u05E7\u05E9\u05E8", 0xFF1E9E52, 0xFFFFFFFF, v -> dial.start(null));
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, Ui.dp(this, 88));
+        clp.bottomMargin = Ui.dp(this, 10);
+        root.addView(call, clp);
         LinearLayout row = new LinearLayout(this);
         row.addView(big("\uD83E\uDDED \u05E0\u05D5\u05D5\u05D8 \u05DC\u05D9\u05E2\u05D3 \u05D4\u05D1\u05D0", Theme.MINT, Theme.ON_MINT, v -> { Speak.stop(); VoiceCmd.navigateNext(this, () -> hf.idle()); }), weight(true));
         row.addView(big("\uD83D\uDD0A \u05D4\u05D5\u05D3\u05E2\u05D4 \u05D0\u05D7\u05E8\u05D5\u05E0\u05D4", 0xFF1F6FEB, 0xFFFFFFFF, v -> {
@@ -101,8 +119,33 @@ public class DriveActivity extends Activity implements HandsFree.Host {
     }
 
     private void tap() {
+        if (dial.active()) { hf.command(); return; }   // in the middle of "who to call": answer now
         if (Speak.speaking()) { Speak.stop(); hf.idle(); return; }
         hf.command();
+    }
+
+    /** Big rows to touch: "1  \u05DE\u05E9\u05D4 \u05DB\u05D4\u05DF \u00B7 \u05DC\u05E7\u05D5\u05D7"; a touch dials. Empty = back to the microphone. */
+    private void showPicks(java.util.List<VoiceContact.Hit> hits) {
+        picks.removeAllViews();
+        boolean on = hits != null && !hits.isEmpty();
+        picks.setVisibility(on ? View.VISIBLE : View.GONE);
+        mic.setVisibility(on ? View.GONE : View.VISIBLE);
+        if (!on) return;
+        int size = hits.size() > 3 ? 19 : 23;
+        for (int i = 0; i < hits.size(); i++) {
+            final VoiceContact.Hit x = hits.get(i);
+            String kind = x.client ? "\u05DC\u05E7\u05D5\u05D7" : "\u05D0\u05D9\u05E9 \u05E7\u05E9\u05E8";
+            TextView t = big((hits.size() > 1 ? (i + 1) + "   " : "\uD83D\uDCDE  ") + x.name + "  \u00B7  " + kind, Theme.SURFACE_RAISED, Theme.TEXT_PRIMARY, v -> dial.touched(x));
+            t.setTextSize(size);
+            t.setSingleLine(true);
+            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, 0, 1f);
+            lp.bottomMargin = Ui.dp(this, 6);
+            picks.addView(t, lp);
+        }
+        TextView no = big("\u2716 \u05D1\u05D9\u05D8\u05D5\u05DC", 0xFF3A1E1E, Theme.DANGER, v -> { Speak.stop(); dial.cancel(); });
+        no.setTextSize(18);
+        picks.addView(no, new LinearLayout.LayoutParams(-1, Ui.dp(this, 56)));
     }
 
     private final Runnable tick = new Runnable() {
@@ -139,6 +182,7 @@ public class DriveActivity extends Activity implements HandsFree.Host {
     protected void onPause() {
         super.onPause();
         h.removeCallbacks(tick);
+        dial.drop();   // the dialer / another screen came up: the question is over, quietly
         hf.pause();
     }
 
@@ -175,8 +219,14 @@ public class DriveActivity extends Activity implements HandsFree.Host {
     }
 
     @Override
+    public void onSilence() { dial.silence(); }
+
+    @Override
     public void onCommand(String said) {
         state.setText("\u23F3 " + said);
+        if (dial.active()) { dial.heard(said); return; }
+        String who = VoiceDial.callName(said);
+        if (who != null) { dial.start(who); return; }   // "\u05EA\u05EA\u05E7\u05E9\u05E8 \u05DC\u05DE\u05E9\u05D4": asks "\u05DC\u05DE\u05E9\u05D4 \u05DB\u05D4\u05DF?" before dialing
         VoiceCmd.handle(this, said, (s, n) -> {
             if (n.matches(".*\\s(\u05E1\u05D9\u05D9\u05DD \u05E0\u05D4\u05D9\u05D2\u05D4|\u05E1\u05D9\u05D9\u05DE\u05EA\u05D9 \u05DC\u05E0\u05E1\u05D5\u05E2|\u05D9\u05E6\u05D9\u05D0\u05D4|\u05E6\u05D0 \u05DE\u05D4\u05DE\u05E1\u05DA|\u05D4\u05D2\u05E2\u05EA\u05D9)\\s.*")) {
                 Speak.say(this, "\u05D9\u05D5\u05E6\u05D0 \u05DE\u05DE\u05E6\u05D1 \u05E0\u05D4\u05D9\u05D2\u05D4", this::exit);
