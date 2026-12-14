@@ -6,7 +6,7 @@ import { doc, getDoc, getDocs, collection, updateDoc, writeBatch, serverTimestam
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const D = window.onitDesktop;
-const DESK_VER = "14.12-21";   // shown in the monitoring screen: which version of the screens is loaded
+const DESK_VER = "14.12-22";   // shown in the monitoring screen: which version of the screens is loaded
 let H = null, agentState = { status: "off", text: "כבוי" }, ver = "";
 
 export function init(hooks) {
@@ -268,12 +268,13 @@ function aptRange(nums) {
   for (let i = 0; i < n.length; i++) { let j = i; while (j + 1 < n.length && n[j + 1] === n[j] + 1) j++; out.push(i === j ? String(n[i]) : `${n[i]}\u2013${n[j]}`); i = j; }
   return out.join(", ");
 }
-/** 🗺️ The router map (Windows app 1.7.7+): MAC -> area + apartments + residents. {} when off / missing. */
+/** 🗺️ The router maps (Windows app 1.7.7+; several files from 1.7.8): MAC -> area + apartments + residents. {} when off / missing. */
 async function mapDocs() {
   if (!D.map) return {};
   const m = await D.map.read().catch(() => null);
   if (!m || m.off) return {};
   if (m.error) { state("error", "מפת הנתבים: " + m.error); return {}; }
+  if (m.errors && m.errors.length) state("error", "מפת הנתבים: " + m.errors.slice(0, 3).map(e => e.file + " – " + e.error).join(" · "));
   const out = {};
   for (const b of m.blocks || []) {
     const k = macK(b.mac); if (k.length !== 12) continue;
@@ -281,7 +282,7 @@ async function mapDocs() {
     const names = [...new Set(units.map(u => u.name).filter(Boolean))];
     const share = [b.area, aptRange(units.map(u => u.apt))].filter(Boolean).join(" ");
     out[k] = { names, share, area: b.area || "", units, cell: b.cell || "",
-      f: [{ h: "🗺️ מפת נתבים", v: share + " (" + (b.cell || "") + ")" }].concat(units.map(u => ({ h: "דירה " + u.apt, v: u.name || "— פנויה / לא משויכת —" }))) };
+      f: [{ h: "🗺️ מפת נתבים", v: share + " (" + (b.file ? b.file + " · " : "") + (b.cell || "") + ")" }].concat(units.map(u => ({ h: "דירה " + u.apt, v: u.name || "— פנויה / לא משויכת —" }))) };
   }
   return out;
 }
@@ -408,14 +409,15 @@ async function agentDialog() {
         `<label>טבלה</label><select id="agNet"><option value="">— בלי —</option>${netTables.map(t => `<option ${t === (cfg.net && cfg.net.table) ? "selected" : ""}>${H.esc(t)}</option>`).join("")}</select>
          <label>עמודת הבעלים (השם שיופיע בניטור)</label><select id="agNetOwner">${netHeads.map(h => `<option ${h === (cfg.net && cfg.net.owner) ? "selected" : ""}>${H.esc(h)}</option>`).join("")}</select>
          <div class="row"><button class="btn small" id="agNetSave">💾 שמור ועלה עכשיו</button></div>`}</div>
-      <div class="field"><b>🗺️ מפת נתבים (מי חולק איזה נתב)</b><div class="sub">קובץ Excel מצויר (גם בתיקיית Google Drive): כל תא עם כתובת MAC פותח מסגרת – מתחתיו האזור, ואחריו שורות של שם | מספר דירה, עד שורה ריקה.
-        בכל שמירה של הקובץ – הדיירים עולים לענן כבעלי הנתב (למנהלים בלבד), ובניטור רואים מי מאחורי כל נתב.</div>
-        ${!D.map ? `<div class="sub late">צריך לעדכן את On IT ל-Windows לגרסה 1.7.7: https://github.com/rondorit/contacts/releases/download/desktop/OnIT-Setup.exe</div>` :
-        `<div style="direction:ltr;text-align:right;word-break:break-all">${H.esc(mapCfg.file || "לא נבחר")}</div>
-         ${mapPrev && mapPrev.error ? `<div class="sub late">${H.esc(mapPrev.error)}</div>` : ""}
-         ${mapPrev && mapPrev.blocks ? `<div class="sub">${mapPrev.blocks.length} נתבים · ${mapPrev.blocks.reduce((n, b) => n + b.units.filter(u => u.name).length, 0)} דירות משויכות · ${mapPrev.blocks.reduce((n, b) => n + b.units.filter(u => !u.name).length, 0)} ריקות</div>
-           <div class="sub" style="max-height:140px;overflow:auto">${mapPrev.blocks.map(b => `<div><span style="direction:ltr;display:inline-block">${H.esc(b.mac)}</span> · ${H.esc(b.area)} ${H.esc(aptRange(b.units.map(u => u.apt)))} · ${H.esc(b.units.filter(u => u.name).map(u => u.name).join(", ") || "—")}</div>`).join("")}</div>` : ""}
-         <div class="row"><button class="btn small ghost" id="agMapFile">📂 בחר קובץ</button>${mapCfg.file ? `<button class="btn small" id="agMapOn">✅ ${mapCfg.on ? "שמור ועלה עכשיו" : "הפעל"}</button>` : ""}${mapCfg.on ? `<button class="btn small ghost" id="agMapOff">⏸️ כבה</button>` : ""}</div>`}</div>
+      <div class="field"><b>🗺️ מפות נתבים (מי חולק איזה נתב)</b><div class="sub">קובצי Excel מצוירים (גם בתיקיית Google Drive) – אפשר כמה, למשל קובץ לכל שכונה: כל תא עם כתובת MAC פותח מסגרת – מתחתיו האזור, ואחריו שורות של שם | מספר דירה, עד שורה ריקה.
+        בכל שמירה של אחד הקבצים – הדיירים עולים לענן כבעלי הנתב (למנהלים בלבד), ובניטור רואים מי מאחורי כל נתב.</div>
+        ${!D.map || !D.map.multi ? `<div class="sub late">צריך לעדכן את On IT ל-Windows לגרסה 1.7.8: https://github.com/rondorit/contacts/releases/download/desktop/OnIT-Setup.exe</div>` :
+        `${mapFiles.length ? mapFiles.map((f, i) => { const pf = ((mapPrev && mapPrev.perFile) || []).find(x => x.file === f); return `<div class="row" style="align-items:center;gap:6px"><span style="direction:ltr;text-align:right;word-break:break-all;flex:1">${H.esc(f)}</span><span class="sub">${pf ? (pf.error ? "❌ לא נקרא" : pf.count + " נתבים") : ""}</span><button class="btn small ghost" data-mapdel="${i}" title="הסר">✕</button></div>`; }).join("") : `<div class="sub">לא נבחר קובץ</div>`}
+         ${mapPrev && mapPrev.errors && mapPrev.errors.length ? `<div class="sub late">${mapPrev.errors.map(e => H.esc(e.file + " – " + e.error)).join("<br>")}</div>` : ""}
+         ${mapPrev && mapPrev.blocks && mapPrev.blocks.length ? `<div class="sub">סה"כ ${mapPrev.blocks.length} נתבים · ${mapPrev.blocks.reduce((n, b) => n + b.units.filter(u => u.name).length, 0)} דירות משויכות · ${mapPrev.blocks.reduce((n, b) => n + b.units.filter(u => !u.name).length, 0)} ריקות</div>
+           <div class="sub" style="max-height:160px;overflow:auto">${mapPrev.blocks.map(b => `<div><span style="direction:ltr;display:inline-block">${H.esc(b.mac)}</span> · ${H.esc(b.area)} ${H.esc(aptRange(b.units.map(u => u.apt)))} · ${H.esc(b.units.filter(u => u.name).map(u => u.name).join(", ") || "—")}${mapFiles.length > 1 ? ` <span class="sub">(${H.esc(b.file || "")})</span>` : ""}</div>`).join("")}</div>` : ""}
+         <div class="row"><button class="btn small ghost" id="agMapFile">➕ הוסף קבצים</button>${mapFiles.length ? `<button class="btn small" id="agMapOn">✅ ${mapOn ? "שמור ועלה עכשיו" : "הפעל"}</button>` : ""}${mapOn ? `<button class="btn small ghost" id="agMapOff">⏸️ כבה</button>` : ""}</div>
+         ${mapOn && mapDirty ? `<div class="sub late">שינית את רשימת הקבצים – לחץ "שמור ועלה עכשיו"</div>` : ""}`}</div>
       <div class="row">
         <button class="btn" id="agOn" ${heads.length ? "" : "disabled"}>✅ ${a.on ? "שמור" : "הפעל"} – המחשב הוא המקור</button>
         ${a.on ? `<button class="btn ghost" id="agNow">🔄 סנכרן עכשיו</button><button class="btn ghost" id="agOff">⏸️ כבה – הטלפון חוזר להיות המקור</button>` : ""}
@@ -429,13 +431,14 @@ async function agentDialog() {
       prev = r.error ? { error: r.error } : await D.agent.preview(file, table);
       render();
     };
-    if ($("agMapFile")) $("agMapFile").onclick = async () => { const f = await D.map.choose(); if (!f) return; mapCfg = { file: f, on: mapCfg.on }; mapPrev = await D.map.preview(f); render(); };
+    const mapRefresh = async () => { mapPrev = mapFiles.length ? await D.map.preview(mapFiles) : null; render(); };
+    if ($("agMapFile")) $("agMapFile").onclick = async () => { const fs = await D.map.choose(); if (!fs) return; mapFiles = [...new Set(mapFiles.concat(fs))]; mapDirty = true; await mapRefresh(); };
+    document.querySelectorAll("[data-mapdel]").forEach(b => b.onclick = async () => { mapFiles.splice(+b.dataset.mapdel, 1); mapDirty = true; await mapRefresh(); });
     if ($("agMapOn")) $("agMapOn").onclick = async () => {
-      if (mapPrev && mapPrev.error) { H.toast("הקובץ לא נקרא"); return; }
-      await D.map.set({ file: mapCfg.file, on: true }); mapCfg.on = true;
-      H.toast("🗺️ מפת הנתבים עולה…"); await netUpload(true).catch(e => H.toast("נכשל: " + (e.code || e.message))); render();
+      await D.map.set({ files: mapFiles, on: true }); mapOn = true; mapDirty = false;
+      H.toast("🗺️ מפות הנתבים עולות…"); await netUpload(true).catch(e => H.toast("נכשל: " + (e.code || e.message))); render();
     };
-    if ($("agMapOff")) $("agMapOff").onclick = async () => { await D.map.set({ file: mapCfg.file, on: false }); mapCfg.on = false; await netUpload(true).catch(() => {}); H.toast("🗺️ מפת הנתבים כבויה"); render(); };
+    if ($("agMapOff")) $("agMapOff").onclick = async () => { await D.map.set({ files: mapFiles, on: false }); mapOn = false; mapDirty = false; await netUpload(true).catch(() => {}); H.toast("🗺️ מפות הנתבים כבויות"); render(); };
     if ($("agTable")) $("agTable").onchange = async e => { table = e.target.value; prev = await D.agent.preview(file, table); render(); };
     if ($("agNow")) $("agNow").onclick = () => { D.agent.now(); H.toast("הסנכרון התחיל"); };
     if ($("agOff")) $("agOff").onclick = async () => {
@@ -457,8 +460,9 @@ async function agentDialog() {
     };
   };
   if (file) { prev = await D.agent.preview(file, table); if (table) tables = [table]; }
-  let mapCfg = D.map ? await D.map.get().catch(() => ({ file: "", on: false })) : { file: "", on: false }, mapPrev = null;
-  if (D.map && mapCfg.file) mapPrev = await D.map.preview(mapCfg.file);
+  const mapCfg = D.map && D.map.multi ? await D.map.get().catch(() => ({ files: [], on: false })) : { files: [], on: false };
+  let mapFiles = [...(mapCfg.files || [])], mapOn = !!mapCfg.on, mapDirty = false, mapPrev = null;
+  if (mapFiles.length) mapPrev = await D.map.preview(mapFiles);
   let netTables = [], netHeads = [];
   if (D.agent.tables && a.file) { netTables = await D.agent.tables().catch(() => []); }
   const netHeadsOf = async t => { if (!t || !D.agent.table) return []; const d = await D.agent.preview(file, t); return d && d.headers ? d.headers : []; };
