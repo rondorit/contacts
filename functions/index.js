@@ -2725,10 +2725,10 @@ async function macOwners(org) {
   });
   // 📡 the network table (netRecs/{MAC}: owner, house) - for a MAC that no client card has
   try {
-    (await db.collection(`orgs/${org}/netRecs`).select("owner", "house").get()).forEach((d) => {
+    (await db.collection(`orgs/${org}/netRecs`).select("owner", "house", "share").get()).forEach((d) => {
       const v = d.data() || {}, owner = String(v.owner || "").trim();
       if (!owner || map[d.id]) return;
-      map[d.id] = { name: owner.slice(0, 100), phone: "", label: (owner + (v.house ? " · בית " + v.house : "")).slice(0, 100), net: true };
+      map[d.id] = { name: owner.slice(0, 100), phone: "", label: (owner + (v.house ? " · בית " + v.house : "") + (v.share ? " · 🗺️ " + v.share : "")).slice(0, 100), net: true };
     });
   } catch (e) { console.error("macOwners netRecs", e.message); }
   return map;

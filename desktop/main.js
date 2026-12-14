@@ -196,6 +196,44 @@ ipcMain.handle("agent-set", (e, cfg) => {
   return true;
 });
 ipcMain.handle("agent-now", () => agentRead("manual").then(d => !!d));
+// 🗺️ the router map (also inside a Google Drive folder): MAC -> the apartments / residents behind that router.
+// Polled like the client file; on every save the page re-uploads the network records (netRecs).
+const { readRouterMap } = require("./router-map");
+let rmap = readJson("routermap.json", { file: "", on: false });
+let rmapMtime = 0, rmapTimer = null, rmapDebounce = null;
+function rmapRead() {
+  if (!rmap.file) return { error: "nofile" };
+  try { const blocks = readRouterMap(rmap.file); rmapMtime = fs.statSync(rmap.file).mtimeMs; return { file: rmap.file, blocks }; }
+  catch (e) { return { error: String(e.message || e).slice(0, 200) }; }
+}
+function rmapWatch() {
+  if (rmapTimer) clearInterval(rmapTimer);
+  rmapTimer = null;
+  if (!rmap.on || !rmap.file) return;
+  rmapTimer = setInterval(() => {
+    let m = 0;
+    try { m = fs.statSync(rmap.file).mtimeMs; } catch (e) { return; }   // Drive not synced yet / file moved: try again later
+    if (m === rmapMtime) return;
+    rmapMtime = m;
+    clearTimeout(rmapDebounce);
+    rmapDebounce = setTimeout(() => { if (win && !win.isDestroyed()) win.webContents.send("onit-map-changed", { at: Date.now() }); }, 8000);
+  }, 5000);
+}
+ipcMain.handle("map-get", () => ({ ...rmap }));
+ipcMain.handle("map-choose", async () => {
+  const r = await dialog.showOpenDialog(win, { title: "בחירת מפת הנתבים (Excel)", properties: ["openFile"], filters: [{ name: "Excel", extensions: ["xlsx", "xlsm", "xls"] }] });
+  return r.canceled || !r.filePaths[0] ? null : r.filePaths[0];
+});
+ipcMain.handle("map-preview", (e, file) => {
+  try { return { file, blocks: readRouterMap(String(file || "")) }; } catch (err) { return { error: String(err.message || err).slice(0, 200) }; }
+});
+ipcMain.handle("map-set", (e, cfg) => {
+  rmap = { file: String((cfg && cfg.file) || ""), on: !!(cfg && cfg.on) };
+  writeJson("routermap.json", rmap);
+  rmapMtime = 0; rmapWatch();
+  return true;
+});
+ipcMain.handle("map-read", () => (rmap.on ? rmapRead() : { off: true }));
 // 💾 a table into an Access file on this PC (built when missing; rows updated by the key). file "" = choose; "agent" = the client file.
 ipcMain.handle("access-choose", async () => {
   const r = await dialog.showOpenDialog(win, { title: "בחירת קובץ Access", properties: ["openFile"], filters: [{ name: "Access", extensions: ["accdb", "mdb"] }] });
@@ -615,6 +653,7 @@ app.whenReady().then(() => {
   } catch (e) { tray = null; }
   globalShortcut.register("CommandOrControl+Alt+O", showMain);
   agentWatch();
+  rmapWatch();
 });
 app.on("will-quit", () => globalShortcut.unregisterAll());
 app.on("window-all-closed", () => { if (quitting || !tray) app.quit(); });

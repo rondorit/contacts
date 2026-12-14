@@ -20,6 +20,15 @@ contextBridge.exposeInMainWorld("onitDesktop", {
     onState: cb => ipcRenderer.on("onit-agent-state", (e, s) => cb(s)),
     state: s => ipcRenderer.send("agent-state", s)
   },
+  // 🗺️ the router map: MAC -> apartments / residents sharing that router
+  map: {
+    get: () => ipcRenderer.invoke("map-get"),
+    choose: () => ipcRenderer.invoke("map-choose"),
+    preview: file => ipcRenderer.invoke("map-preview", String(file || "")),
+    set: cfg => ipcRenderer.invoke("map-set", { file: String((cfg && cfg.file) || ""), on: !!(cfg && cfg.on) }),
+    read: () => ipcRenderer.invoke("map-read"),
+    onChange: cb => ipcRenderer.on("onit-map-changed", (e, d) => cb(d))
+  },
   // 💾 write a table into an Access file (built when missing)
   access: {
     choose: () => ipcRenderer.invoke("access-choose"),

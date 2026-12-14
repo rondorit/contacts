@@ -6,7 +6,7 @@ import { doc, getDoc, getDocs, collection, updateDoc, writeBatch, serverTimestam
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const D = window.onitDesktop;
-const DESK_VER = "13.12-25";   // shown in the monitoring screen: which version of the screens is loaded
+const DESK_VER = "14.12-21";   // shown in the monitoring screen: which version of the screens is loaded
 let H = null, agentState = { status: "off", text: "כבוי" }, ver = "";
 
 export function init(hooks) {
@@ -19,6 +19,7 @@ export function init(hooks) {
   D.onCommand(onCommand);
   D.agent.onState(s => { agentState = s; status(); });
   D.agent.onRows(rows => upload(rows).then(() => netUpload()).catch(e => state("error", "ההעלאה נכשלה: " + (e.code || e.message))));
+  if (D.map) D.map.onChange(() => netUpload().catch(() => {}));
   D.agent.get().then(a => { if (a.state) agentState = a.state; status(); if (a.on) D.agent.now(); }).catch(() => {});
   watchNew();
   monInit();
@@ -259,28 +260,63 @@ const NET_OWNER = /שיוך|בעלים|דייר|שם|owner|name/i;
 const netSecret = h => /סיסמ|password|pass\b|pwd|קוד/i.test(String(h || ""));
 const macK = m => String(m || "").toUpperCase().replace(/[^0-9A-F]/g, "");
 const macF = k => (k.match(/.{2}/g) || []).join(":");
+/** "owner · בית 12 · 🗺️ area 5–8" - who is behind this MAC, for lists and reports. */
+const netWho = r => !r ? "" : (r.owner || "?") + (r.house ? " · בית " + r.house : "") + (r.share ? " · 🗺️ " + r.share : "");
+/** [5,6,7,8] -> "5–8" */
+function aptRange(nums) {
+  const n = [...new Set(nums.map(Number).filter(x => Number.isFinite(x) && String(x) !== ""))].sort((a, b) => a - b), out = [];
+  for (let i = 0; i < n.length; i++) { let j = i; while (j + 1 < n.length && n[j + 1] === n[j] + 1) j++; out.push(i === j ? String(n[i]) : `${n[i]}\u2013${n[j]}`); i = j; }
+  return out.join(", ");
+}
+/** 🗺️ The router map (Windows app 1.7.7+): MAC -> area + apartments + residents. {} when off / missing. */
+async function mapDocs() {
+  if (!D.map) return {};
+  const m = await D.map.read().catch(() => null);
+  if (!m || m.off) return {};
+  if (m.error) { state("error", "מפת הנתבים: " + m.error); return {}; }
+  const out = {};
+  for (const b of m.blocks || []) {
+    const k = macK(b.mac); if (k.length !== 12) continue;
+    const units = (b.units || []).map(u => ({ apt: String(u.apt || ""), name: String(u.name || "").trim() }));
+    const names = [...new Set(units.map(u => u.name).filter(Boolean))];
+    const share = [b.area, aptRange(units.map(u => u.apt))].filter(Boolean).join(" ");
+    out[k] = { names, share, area: b.area || "", units, cell: b.cell || "",
+      f: [{ h: "🗺️ מפת נתבים", v: share + " (" + (b.cell || "") + ")" }].concat(units.map(u => ({ h: "דירה " + u.apt, v: u.name || "— פנויה / לא משויכת —" }))) };
+  }
+  return out;
+}
 let netBusy = false;
 async function netUpload(force) {
-  if (!H || netBusy || !D.agent.table || !H.isRealOwner()) return;
+  if (!H || netBusy || !H.isRealOwner()) return;
   const o = await getDoc(doc(H.db, "orgs", H.org()));
   const net = ((o.data() || {}).clients || {}).net || {};
-  if (!net.on || !net.table) return;
+  const useNet = !!(net.on && net.table && D.agent.table);
   netBusy = true;
   try {
-    const d = await D.agent.table(net.table);
+    const map = await mapDocs();
+    if (!useNet && !Object.keys(map).length) return;
+    const docs = {};
+    const d = useNet ? await D.agent.table(net.table) : { headers: [], rows: [] };
     if (!d || d.error) { state("error", "טבלת הרשת: " + (d ? d.error : "לא נקראה")); return; }
-    const mc = macColumns(d.headers, d.rows)[0];
+    const mc = useNet ? macColumns(d.headers, d.rows)[0] : -1;
     if (mc == null) { state("error", "טבלת הרשת: לא נמצאה עמודת MAC"); return; }
     let oc = d.headers.indexOf(net.owner); if (oc < 0) oc = d.headers.findIndex(h => NET_OWNER.test(h) && !netSecret(h));
     const hc = d.headers.findIndex(h => /^בית$|מס.? ?בית|house/i.test(String(h).trim()));
-    const docs = {};
-    for (const r of d.rows) {
+    for (const r of (mc >= 0 ? d.rows : [])) {
       for (const one of String(r[mc] || "").split(/[\s,;/]+/)) {
         const k = macK(one); if (k.length !== 12) continue;
         const f = d.headers.map((h, i) => ({ h, v: String(r[i] || "").trim() })).filter(x => x.v && x.h);
         const owner = oc >= 0 ? String(r[oc] || "").trim() : "", house = hc >= 0 ? String(r[hc] || "").trim() : "";
         docs[k] = { mac: macF(k), owner, house, f, k: [owner, house, macF(k), k].concat(f.filter(x => !netSecret(x.h)).map(x => x.v)).join(" ").toLowerCase() };
       }
+    }
+    // 🗺️ the router map: the residents sharing the router become its owner; the network-table fields stay under them
+    for (const [k, m] of Object.entries(map)) {
+      const t = docs[k] || { mac: macF(k), owner: "", house: "", f: [] };
+      const owner = m.names.length ? m.names.join(", ") : (t.owner || "דירות " + m.share);
+      const f = m.f.concat(t.f || []);
+      docs[k] = { ...t, owner, share: m.share, area: m.area, units: m.units, names: m.names, mapCell: m.cell, f,
+        k: [owner, t.house, m.share, macF(k), k].concat(f.filter(x => !netSecret(x.h)).map(x => x.v)).join(" ").toLowerCase() };
     }
     const hk = "onit-net-h-" + H.org();
     let old = null; try { old = force ? null : JSON.parse(localStorage.getItem(hk) || "null"); } catch (e) { old = null; }
@@ -292,7 +328,7 @@ async function netUpload(force) {
       .concat(gone.map(id => b => b.delete(doc(H.db, "orgs", H.org(), "netRecs", id))));
     for (let i = 0; i < ops.length; i += 400) { const b = writeBatch(H.db); ops.slice(i, i + 400).forEach(f => f(b)); await b.commit(); }
     try { localStorage.setItem(hk, JSON.stringify(now)); } catch (e) { }
-    if (put.length || gone.length) H.toast(`📡 טבלת הרשת: ${Object.keys(now).length} כתובות MAC · ${put.length} עודכנו, ${gone.length} נמחקו`);
+    if (put.length || gone.length) H.toast(`📡 טבלת הרשת${Object.keys(map).length ? " + 🗺️ מפת נתבים (" + Object.keys(map).length + ")" : ""}: ${Object.keys(now).length} כתובות MAC · ${put.length} עודכנו, ${gone.length} נמחקו`);
   } finally { netBusy = false; }
 }
 
@@ -307,7 +343,7 @@ function netShow(r) {
   const box = document.createElement("div");
   box.style.cssText = "position:fixed;inset:0;z-index:9998;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center";
   box.innerHTML = `<div style="background:var(--surface2,#262b30);border:1px solid var(--line,#444);border-radius:12px;padding:16px 18px;min-width:360px;max-width:560px;max-height:80vh;overflow:auto;direction:rtl">
-    <div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">📡 ${H.esc(r.owner || r.mac)}${r.house ? " · בית " + H.esc(r.house) : ""}</b><button class="btn small ghost" data-x>✕</button></div>
+    <div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">📡 ${H.esc(r.owner || r.mac)}${r.house ? " · בית " + H.esc(r.house) : ""}${r.share ? " · 🗺️ " + H.esc(r.share) : ""}</b><button class="btn small ghost" data-x>✕</button></div>
     <div class="sub" style="direction:ltr;text-align:right;margin-bottom:8px">${H.esc(r.mac)}</div>
     <table style="width:100%;border-collapse:collapse">${(r.f || []).map((x, i) => `<tr style="border-top:1px solid var(--line,#444)"><td class="sub" style="padding:5px 0;white-space:nowrap">${H.esc(x.h)}</td>
       <td style="padding:5px 8px;direction:ltr;text-align:right;cursor:copy" data-cp="${i}" title="לחיצה מעתיקה">${netSecret(x.h) ? "••••••" : H.esc(x.v)}</td>
@@ -372,6 +408,14 @@ async function agentDialog() {
         `<label>טבלה</label><select id="agNet"><option value="">— בלי —</option>${netTables.map(t => `<option ${t === (cfg.net && cfg.net.table) ? "selected" : ""}>${H.esc(t)}</option>`).join("")}</select>
          <label>עמודת הבעלים (השם שיופיע בניטור)</label><select id="agNetOwner">${netHeads.map(h => `<option ${h === (cfg.net && cfg.net.owner) ? "selected" : ""}>${H.esc(h)}</option>`).join("")}</select>
          <div class="row"><button class="btn small" id="agNetSave">💾 שמור ועלה עכשיו</button></div>`}</div>
+      <div class="field"><b>🗺️ מפת נתבים (מי חולק איזה נתב)</b><div class="sub">קובץ Excel מצויר (גם בתיקיית Google Drive): כל תא עם כתובת MAC פותח מסגרת – מתחתיו האזור, ואחריו שורות של שם | מספר דירה, עד שורה ריקה.
+        בכל שמירה של הקובץ – הדיירים עולים לענן כבעלי הנתב (למנהלים בלבד), ובניטור רואים מי מאחורי כל נתב.</div>
+        ${!D.map ? `<div class="sub late">צריך לעדכן את On IT ל-Windows לגרסה 1.7.7: https://github.com/rondorit/contacts/releases/download/desktop/OnIT-Setup.exe</div>` :
+        `<div style="direction:ltr;text-align:right;word-break:break-all">${H.esc(mapCfg.file || "לא נבחר")}</div>
+         ${mapPrev && mapPrev.error ? `<div class="sub late">${H.esc(mapPrev.error)}</div>` : ""}
+         ${mapPrev && mapPrev.blocks ? `<div class="sub">${mapPrev.blocks.length} נתבים · ${mapPrev.blocks.reduce((n, b) => n + b.units.filter(u => u.name).length, 0)} דירות משויכות · ${mapPrev.blocks.reduce((n, b) => n + b.units.filter(u => !u.name).length, 0)} ריקות</div>
+           <div class="sub" style="max-height:140px;overflow:auto">${mapPrev.blocks.map(b => `<div><span style="direction:ltr;display:inline-block">${H.esc(b.mac)}</span> · ${H.esc(b.area)} ${H.esc(aptRange(b.units.map(u => u.apt)))} · ${H.esc(b.units.filter(u => u.name).map(u => u.name).join(", ") || "—")}</div>`).join("")}</div>` : ""}
+         <div class="row"><button class="btn small ghost" id="agMapFile">📂 בחר קובץ</button>${mapCfg.file ? `<button class="btn small" id="agMapOn">✅ ${mapCfg.on ? "שמור ועלה עכשיו" : "הפעל"}</button>` : ""}${mapCfg.on ? `<button class="btn small ghost" id="agMapOff">⏸️ כבה</button>` : ""}</div>`}</div>
       <div class="row">
         <button class="btn" id="agOn" ${heads.length ? "" : "disabled"}>✅ ${a.on ? "שמור" : "הפעל"} – המחשב הוא המקור</button>
         ${a.on ? `<button class="btn ghost" id="agNow">🔄 סנכרן עכשיו</button><button class="btn ghost" id="agOff">⏸️ כבה – הטלפון חוזר להיות המקור</button>` : ""}
@@ -385,6 +429,13 @@ async function agentDialog() {
       prev = r.error ? { error: r.error } : await D.agent.preview(file, table);
       render();
     };
+    if ($("agMapFile")) $("agMapFile").onclick = async () => { const f = await D.map.choose(); if (!f) return; mapCfg = { file: f, on: mapCfg.on }; mapPrev = await D.map.preview(f); render(); };
+    if ($("agMapOn")) $("agMapOn").onclick = async () => {
+      if (mapPrev && mapPrev.error) { H.toast("הקובץ לא נקרא"); return; }
+      await D.map.set({ file: mapCfg.file, on: true }); mapCfg.on = true;
+      H.toast("🗺️ מפת הנתבים עולה…"); await netUpload(true).catch(e => H.toast("נכשל: " + (e.code || e.message))); render();
+    };
+    if ($("agMapOff")) $("agMapOff").onclick = async () => { await D.map.set({ file: mapCfg.file, on: false }); mapCfg.on = false; await netUpload(true).catch(() => {}); H.toast("🗺️ מפת הנתבים כבויה"); render(); };
     if ($("agTable")) $("agTable").onchange = async e => { table = e.target.value; prev = await D.agent.preview(file, table); render(); };
     if ($("agNow")) $("agNow").onclick = () => { D.agent.now(); H.toast("הסנכרון התחיל"); };
     if ($("agOff")) $("agOff").onclick = async () => {
@@ -406,6 +457,8 @@ async function agentDialog() {
     };
   };
   if (file) { prev = await D.agent.preview(file, table); if (table) tables = [table]; }
+  let mapCfg = D.map ? await D.map.get().catch(() => ({ file: "", on: false })) : { file: "", on: false }, mapPrev = null;
+  if (D.map && mapCfg.file) mapPrev = await D.map.preview(mapCfg.file);
   let netTables = [], netHeads = [];
   if (D.agent.tables && a.file) { netTables = await D.agent.tables().catch(() => []); }
   const netHeadsOf = async t => { if (!t || !D.agent.table) return []; const d = await D.agent.preview(file, t); return d && d.headers ? d.headers : []; };
@@ -552,7 +605,7 @@ function monDialog(refresh) {
     const dot = d.on === false ? "⏸️" : d.st === "up" ? "🟢" : d.st === "slow" ? "🟠" : d.st === "down" ? "🔴" : "⚪";
     const where = d.site === "cloud" ? "☁️ ענן" : "🖥️ " + String(d.site || "").replace(/^pc:/, "");
     return `<tr data-id="${H.esc(d.id)}" ${monFindOk(d, monFind) ? "" : 'style="display:none"'}>${admin ? `<td><input type="checkbox" class="monTick" value="${H.esc(d.id)}" ${monSel.has(d.id) ? "checked" : ""} title="סימון להסרה מהניטור"></td>` : ""}<td style="font-size:18px">${dot}</td>
-      <td><b>${H.esc(d.name || d.host)}</b><div class="sub">${kindLabel(d.kind)}${d.model ? " · " + H.esc(d.model) : ""}${d.client ? " · 👤 " + H.esc(d.client) + (d.clientPhone ? " 🔗" : "") : ""} · ${notifyLbl(d)}</div>${netRecs[macK(d.mac)] ? `<div class="sub" style="cursor:pointer" data-net="${H.esc(macK(d.mac))}">📡 <b>${H.esc(netRecs[macK(d.mac)].owner || "")}</b>${netRecs[macK(d.mac)].house ? " · בית " + H.esc(netRecs[macK(d.mac)].house) : ""} <span class="sub">(פרטים)</span></div>` : d.macNote && (!d.name || d.name === d.host) ? `<div class="sub">🏷️ ${H.esc(d.macNote)}</div>` : ""}</td>
+      <td><b>${H.esc(d.name || d.host)}</b><div class="sub">${kindLabel(d.kind)}${d.model ? " · " + H.esc(d.model) : ""}${d.client ? " · 👤 " + H.esc(d.client) + (d.clientPhone ? " 🔗" : "") : ""} · ${notifyLbl(d)}</div>${netRecs[macK(d.mac)] ? `<div class="sub" style="cursor:pointer" data-net="${H.esc(macK(d.mac))}">📡 <b>${H.esc(netRecs[macK(d.mac)].owner || "")}</b>${netRecs[macK(d.mac)].house ? " · בית " + H.esc(netRecs[macK(d.mac)].house) : ""}${netRecs[macK(d.mac)].share ? " · 🗺️ " + H.esc(netRecs[macK(d.mac)].share) : ""} <span class="sub">(פרטים)</span></div>` : d.macNote && (!d.name || d.name === d.host) ? `<div class="sub">🏷️ ${H.esc(d.macNote)}</div>` : ""}</td>
       <td style="direction:ltr;text-align:right">${d.check === "fdb" ? `${H.esc(d.mac || "")}<div class="sub">🔌 ${H.esc(d.host)}${d.swPort ? " · " + H.esc(d.swPort) : ""}</div>` : `${H.esc(d.host)}<div class="sub">${H.esc(checksOf(d))}</div><div class="sub" title="כתובת MAC (מטבלת ה-ARP של מחשב הסוכן)">${d.mac ? "🏷️ " + H.esc(d.mac) : "🏷️ MAC: עוד לא ידוע"}${d.macPrev && d.macAt && Date.now() - d.macAt < 7 * 864e5 ? `<br><b style="color:#fb3">⚠️ MAC התחלף ${ago(d.macAt)} (היה ${H.esc(d.macPrev)})</b>` : ""}</div>`}</td>
       <td class="sub">${d.st === "down" ? "<b style='color:#f55'>לא מגיב " + ago(d.since).replace("לפני ", "") + (d.err ? " (" + H.esc(d.err) + ")" : "") + "</b>" : d.st === "slow" ? "<b style='color:#fb3'>איטי · " + d.ms + "ms" + (d.base ? " (רגיל " + d.base + "ms)" : "") + "</b>" : d.st === "up" ? (d.ms ? d.ms + "ms · " : "") + "נבדק " + ago(d.at) : "עוד לא נבדק"}</td>
       <td class="sub">${where}</td>
@@ -1015,14 +1068,14 @@ async function macDeltaData(pc) {   // pc: one agent PC (its scan and its switch
     const ips = uniq(xs.map(x => x.ip));
     // 🔀 one MAC answering for many IP addresses = a router / firewall doing proxy-ARP (the devices are behind it), not a device
     const proxy = ips.length >= 4;
-    const [how, who] = proxy ? ["שער / Proxy-ARP", "נתב / חומת אש – עונה בשם " + ips.length + " כתובות IP"] : nr ? ["טבלת רשת", (nr.owner || "?") + (nr.house ? " · בית " + nr.house : "")] : card ? ["כרטיס לקוח", card.label || card.name]
+    const [how, who] = proxy ? ["שער / Proxy-ARP", "נתב / חומת אש – עונה בשם " + ips.length + " כתובות IP"] : nr ? [nr.share ? "מפת נתבים" : "טבלת רשת", netWho(nr)] : card ? ["כרטיס לקוח", card.label || card.name]
       : mon[k] ? ["בניטור", mon[k]] : scanOwner ? ["זיהוי בסריקה", scanOwner] : ["", ""];
     return { k, proxy, mac: prettyMac(k), ips, names: uniq(xs.map(x => x.name)), vendor: (xs.find(x => x.vendor) || {}).vendor || "",
       ai: (xs.find(x => x.ai) || {}).ai || "", wheres: uniq(xs.map(x => x.where)), port: (xs.find(x => x.port) || {}).port || "",
       at: Math.max(...xs.map(x => x.at || 0)), how, who, random: isRandomMac(k) };
   }).sort((a, b) => (a.random - b.random) || String(a.port).localeCompare(String(b.port), "en", { numeric: true }) || a.k.localeCompare(b.k));
   const seenK = new Set(rows.map(r => r.k));
-  const unseen = Object.entries(netRecs).filter(([k]) => k.length === 12 && !seenK.has(k)).map(([k, r]) => ({ k, mac: prettyMac(k), who: (r.owner || "?") + (r.house ? " · בית " + r.house : "") }))
+  const unseen = Object.entries(netRecs).filter(([k]) => k.length === 12 && !seenK.has(k)).map(([k, r]) => ({ k, mac: prettyMac(k), who: netWho(r) }))
     .sort((a, b) => a.who.localeCompare(b.who, "he"));
   return { rows, unseen, info };
 }
