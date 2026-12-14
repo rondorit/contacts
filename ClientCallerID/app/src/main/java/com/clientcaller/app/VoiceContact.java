@@ -79,7 +79,7 @@ final class VoiceContact {
             if (n == null || n.trim().isEmpty() || people.containsKey(n.trim())) continue;
             Hit h = new Hit();
             h.name = n.trim();
-            h.phone = st.firstPhone(r);
+            h.phone = st.mobilePhone(r);
             if (h.phone == null) h.phone = "";
             h.email = TasksActivity.emailOf(st, r);
             if (h.email == null) h.email = "";
@@ -132,6 +132,11 @@ final class VoiceContact {
         /** One clear match (a single one, or the only exact full name). */
         Hit sure() {
             if (hits.size() == 1) return hits.get(0);
+            // a client card wins over the phone's contacts: the only client among the matches
+            Hit card = null;
+            int cards = 0;
+            for (Hit h : hits) if (h.client) { cards++; card = h; }
+            if (cards == 1) return card;
             if (hits.size() > 1 && hits.get(0).exact && !hits.get(1).exact) return hits.get(0);
             return null;
         }
@@ -278,7 +283,7 @@ final class VoiceContact {
             if (n == null || n.trim().isEmpty() || people.containsKey(n.trim())) continue;
             Hit h = new Hit();
             h.name = n.trim();
-            h.phone = st.firstPhone(r);
+            h.phone = st.mobilePhone(r);
             if (h.phone == null) h.phone = "";
             h.email = TasksActivity.emailOf(st, r);
             if (h.email == null) h.email = "";
@@ -304,7 +309,7 @@ final class VoiceContact {
             int r = CallPopup.findClientRow(c, h.name);
             if (r >= 0 && r < st.rows.size()) {
                 h.name = st.name(r).trim();
-                String ph = st.firstPhone(r);
+                String ph = st.mobilePhone(r);
                 h.phone = ph == null ? "" : ph;
                 String em = TasksActivity.emailOf(st, r);
                 h.email = em == null ? "" : em;

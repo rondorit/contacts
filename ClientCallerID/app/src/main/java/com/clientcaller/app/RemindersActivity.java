@@ -309,18 +309,18 @@ public class RemindersActivity extends Activity {
             try {
                 VoiceContact.Lead lead = VoiceContact.leading(RemindersActivity.this, text);
                 VoiceContact.Hit one = lead.sure();
-                if (one != null) return o.put("name", one.name).put("phone", one.phone).put("rest", lead.rest).toString();
+                if (one != null) return o.put("name", one.name).put("phone", one.phone).put("src", src(one)).put("rest", lead.rest).toString();
                 if (!lead.hits.isEmpty()) {
                     JSONArray a = new JSONArray();
-                    for (VoiceContact.Hit h : lead.hits) a.put(new JSONObject().put("name", h.name).put("phone", h.phone));
+                    for (VoiceContact.Hit h : lead.hits) a.put(new JSONObject().put("name", h.name).put("phone", h.phone).put("src", src(h)));
                     return o.put("opts", a).put("rest", lead.rest).toString();
                 }
                 VoiceContact.Lead mid = VoiceContact.anywhere(RemindersActivity.this, text);
                 VoiceContact.Hit m = mid.sure();
-                if (m != null) return o.put("name", m.name).put("phone", m.phone).put("rest", text).toString();
+                if (m != null) return o.put("name", m.name).put("phone", m.phone).put("src", src(m)).put("rest", text).toString();
                 if (!mid.hits.isEmpty()) {
                     JSONArray a = new JSONArray();
-                    for (VoiceContact.Hit h : mid.hits) a.put(new JSONObject().put("name", h.name).put("phone", h.phone));
+                    for (VoiceContact.Hit h : mid.hits) a.put(new JSONObject().put("name", h.name).put("phone", h.phone).put("src", src(h)));
                     return o.put("opts", a).put("rest", text).toString();
                 }
                 return dflt();
@@ -329,11 +329,14 @@ public class RemindersActivity extends Activity {
             }
         }
 
+        /** Where the number came from: "card" = the client list (Excel), "contacts" = the phone's contacts. */
+        private String src(VoiceContact.Hit h) { return h.client ? "card" : "contacts"; }
+
         /** The default client ("\u05E8\u05D5\u05DF \u05E1\u05D5\u05DC\u05D5\u05DE\u05D5\u05DF" unless changed in Manage). */
         @JavascriptInterface public String dflt() {
             try {
                 VoiceContact.Hit h = VoiceContact.defaultHit(RemindersActivity.this);
-                return new JSONObject().put("name", h.name).put("phone", h.phone).put("dflt", true).toString();
+                return new JSONObject().put("name", h.name).put("phone", h.phone).put("src", "card").put("dflt", true).toString();
             } catch (Exception e) {
                 return "{}";
             }

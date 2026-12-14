@@ -398,6 +398,31 @@ public class ClientStore {
         return "";
     }
 
+    /** Headers of the mobile-number column ("\u05E1\u05DC\u05D5\u05DC\u05D0\u05E8" in the client Excel). */
+    private static final String[] MOBILE_WORDS = {"\u05E1\u05DC\u05D5\u05DC\u05D0\u05E8", "\u05E1\u05DC\u05D5\u05DC\u05E8", "\u05E0\u05D9\u05D9\u05D3", "\u05E4\u05DC\u05D0\u05E4\u05D5\u05DF", "\u05E4\u05DC\u05E4\u05D5\u05DF", "mobile", "cell"};
+
+    /**
+     * The client's number for calling / WhatsApp: the "\u05E1\u05DC\u05D5\u05DC\u05D0\u05E8" column first, then any Israeli mobile number
+     * in the row's phone columns, then the first phone (firstPhone takes the left-most column, often a landline).
+     */
+    public String mobilePhone(int r) {
+        if (r < 0 || r >= rows.size()) return "";
+        List<String> row = rows.get(r);
+        for (int c = 0; c < headers.size(); c++) {
+            String h = headers.get(c).toLowerCase(Locale.ROOT).trim();
+            boolean mob = false;
+            for (String w : MOBILE_WORDS) if (h.contains(w)) { mob = true; break; }
+            if (!mob || c >= row.size()) continue;
+            List<String> parts = phoneParts(row.get(c));
+            if (!parts.isEmpty()) return parts.get(0);
+        }
+        for (int c : phoneCols) {
+            if (c >= row.size()) continue;
+            for (String p : phoneParts(row.get(c))) if (mobile(p)) return p;
+        }
+        return firstPhone(r);
+    }
+
     /** All non-empty fields except the name, one "Header: value" per line. */
     public String details(int r) {
         StringBuilder sb = new StringBuilder();
