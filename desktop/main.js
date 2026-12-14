@@ -199,41 +199,57 @@ ipcMain.handle("agent-now", () => agentRead("manual").then(d => !!d));
 // 🗺️ the router map (also inside a Google Drive folder): MAC -> the apartments / residents behind that router.
 // Polled like the client file; on every save the page re-uploads the network records (netRecs).
 const { readRouterMap } = require("./router-map");
-let rmap = readJson("routermap.json", { file: "", on: false });
-let rmapMtime = 0, rmapTimer = null, rmapDebounce = null;
-function rmapRead() {
-  if (!rmap.file) return { error: "nofile" };
-  try { const blocks = readRouterMap(rmap.file); rmapMtime = fs.statSync(rmap.file).mtimeMs; return { file: rmap.file, blocks }; }
-  catch (e) { return { error: String(e.message || e).slice(0, 200) }; }
+let rmap = readJson("routermap.json", { files: [], on: false });
+if (!Array.isArray(rmap.files)) rmap = { files: rmap.file ? [rmap.file] : [], on: !!rmap.on };   // 1.7.7 kept one file
+let rmapMtimes = {}, rmapTimer = null, rmapDebounce = null;
+const cleanFiles = a => [...new Set((Array.isArray(a) ? a : []).map(f => String(f || "").trim()).filter(Boolean))];
+/** Every map file, in order: the blocks (each with its file), per-file counts and errors; a MAC twice - the first file wins. */
+function rmapReadAll(files) {
+  const blocks = [], perFile = [], errors = [], seen = new Map();
+  for (const f of cleanFiles(files)) {
+    const name = path.basename(f);
+    try {
+      const bs = readRouterMap(f); let n = 0;
+      for (const b of bs) {
+        if (seen.has(b.key)) { errors.push({ file: name, error: `${b.mac} כבר מופיע ב-${seen.get(b.key)} – נלקח משם` }); continue; }
+        seen.set(b.key, name); blocks.push({ ...b, file: name }); n++;
+      }
+      perFile.push({ file: f, name, count: n });
+      try { rmapMtimes[f] = fs.statSync(f).mtimeMs; } catch (e) { }
+    } catch (e) { perFile.push({ file: f, name, count: 0, error: true }); errors.push({ file: name, error: String(e.message || e).slice(0, 200) }); }
+  }
+  return { files: cleanFiles(files), blocks, perFile, errors };
 }
 function rmapWatch() {
   if (rmapTimer) clearInterval(rmapTimer);
   rmapTimer = null;
-  if (!rmap.on || !rmap.file) return;
+  if (!rmap.on || !rmap.files.length) return;
   rmapTimer = setInterval(() => {
-    let m = 0;
-    try { m = fs.statSync(rmap.file).mtimeMs; } catch (e) { return; }   // Drive not synced yet / file moved: try again later
-    if (m === rmapMtime) return;
-    rmapMtime = m;
+    let changed = false;
+    for (const f of rmap.files) {
+      let m = 0;
+      try { m = fs.statSync(f).mtimeMs; } catch (e) { continue; }   // Drive not synced yet / file moved: try again later
+      if (m !== rmapMtimes[f]) { rmapMtimes[f] = m; changed = true; }
+    }
+    if (!changed) return;
     clearTimeout(rmapDebounce);
     rmapDebounce = setTimeout(() => { if (win && !win.isDestroyed()) win.webContents.send("onit-map-changed", { at: Date.now() }); }, 8000);
   }, 5000);
 }
-ipcMain.handle("map-get", () => ({ ...rmap }));
+ipcMain.handle("map-get", () => ({ files: [...rmap.files], on: rmap.on, file: rmap.files[0] || "" }));
 ipcMain.handle("map-choose", async () => {
-  const r = await dialog.showOpenDialog(win, { title: "בחירת מפת הנתבים (Excel)", properties: ["openFile"], filters: [{ name: "Excel", extensions: ["xlsx", "xlsm", "xls"] }] });
-  return r.canceled || !r.filePaths[0] ? null : r.filePaths[0];
+  const r = await dialog.showOpenDialog(win, { title: "בחירת מפות נתבים (Excel) – אפשר כמה", properties: ["openFile", "multiSelections"], filters: [{ name: "Excel", extensions: ["xlsx", "xlsm", "xls"] }] });
+  return r.canceled || !r.filePaths.length ? null : r.filePaths;
 });
-ipcMain.handle("map-preview", (e, file) => {
-  try { return { file, blocks: readRouterMap(String(file || "")) }; } catch (err) { return { error: String(err.message || err).slice(0, 200) }; }
-});
+ipcMain.handle("map-preview", (e, files) => rmapReadAll(Array.isArray(files) ? files : [files]));
 ipcMain.handle("map-set", (e, cfg) => {
-  rmap = { file: String((cfg && cfg.file) || ""), on: !!(cfg && cfg.on) };
+  const c = cfg || {};
+  rmap = { files: cleanFiles(Array.isArray(c.files) ? c.files : [c.file]), on: !!c.on };
   writeJson("routermap.json", rmap);
-  rmapMtime = 0; rmapWatch();
+  rmapMtimes = {}; rmapWatch();
   return true;
 });
-ipcMain.handle("map-read", () => (rmap.on ? rmapRead() : { off: true }));
+ipcMain.handle("map-read", () => (rmap.on ? rmapReadAll(rmap.files) : { off: true }));
 // 💾 a table into an Access file on this PC (built when missing; rows updated by the key). file "" = choose; "agent" = the client file.
 ipcMain.handle("access-choose", async () => {
   const r = await dialog.showOpenDialog(win, { title: "בחירת קובץ Access", properties: ["openFile"], filters: [{ name: "Access", extensions: ["accdb", "mdb"] }] });

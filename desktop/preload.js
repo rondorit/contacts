@@ -22,10 +22,11 @@ contextBridge.exposeInMainWorld("onitDesktop", {
   },
   // 🗺️ the router map: MAC -> apartments / residents sharing that router
   map: {
+    multi: true,   // 1.7.8: several map files
     get: () => ipcRenderer.invoke("map-get"),
     choose: () => ipcRenderer.invoke("map-choose"),
-    preview: file => ipcRenderer.invoke("map-preview", String(file || "")),
-    set: cfg => ipcRenderer.invoke("map-set", { file: String((cfg && cfg.file) || ""), on: !!(cfg && cfg.on) }),
+    preview: files => ipcRenderer.invoke("map-preview", (Array.isArray(files) ? files : [files]).map(f => String(f || ""))),
+    set: cfg => ipcRenderer.invoke("map-set", { files: (cfg && Array.isArray(cfg.files) ? cfg.files : [cfg && cfg.file]).map(f => String(f || "")), on: !!(cfg && cfg.on) }),
     read: () => ipcRenderer.invoke("map-read"),
     onChange: cb => ipcRenderer.on("onit-map-changed", (e, d) => cb(d))
   },
