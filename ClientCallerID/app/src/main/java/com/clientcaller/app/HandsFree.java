@@ -60,6 +60,43 @@ final class HandsFree {
     private MediaSession ms;
     private boolean on, listening, command;
     private int errors;
+    /** What was heard so far in this command (partial results) and when it last changed. */
+    private String partial = "";
+    private long partialAt, startedAt;
+
+    /**
+     * In the car (Bluetooth, road noise) the recognizer often never hears the "silence" that ends a command and keeps
+     * listening forever. So: when the words heard stop changing for a moment they are the command; and a command that
+     * brought nothing after a few seconds goes to Google's listening window.
+     */
+    private final Runnable watch = new Runnable() {
+        @Override public void run() {
+            if (!on || !command || !listening) return;
+            long now = System.currentTimeMillis();
+            if (!partial.isEmpty() && now - partialAt >= 1500) { take(partial); return; }
+            if (partial.isEmpty() && now - startedAt >= 7000) {
+                stopRec();
+                command = false;
+                try { if (sr != null) sr.destroy(); } catch (Exception ignored) { }
+                sr = null;
+                host.onState("\uD83C\uDF99\uFE0F \u05DE\u05E7\u05E9\u05D9\u05D1 \u05D3\u05E8\u05DA Google", true);
+                listenGoogle();
+                return;
+            }
+            if (now - startedAt >= 15000) { take(partial); return; }
+            h.postDelayed(this, 300);
+        }
+    };
+
+    /** The command is what was heard so far. */
+    private void take(String said) {
+        h.removeCallbacks(watch);
+        stopRec();
+        listening = false;
+        command = false;
+        partial = "";
+        host.onCommand(said);
+    }
 
     HandsFree(Activity a, Host host) {
         this.a = a;
@@ -137,7 +174,10 @@ final class HandsFree {
                 mute(true);
             }
             listening = true;
+            partial = "";
+            startedAt = partialAt = System.currentTimeMillis();
             sr.startListening(i);
+            if (command) { h.removeCallbacks(watch); h.postDelayed(watch, 600); }
         } catch (Exception e) {
             listening = false;
             h.postDelayed(this::idle, 1500);
@@ -175,6 +215,9 @@ final class HandsFree {
     }
 
     private void heard(ArrayList<String> x) {
+        h.removeCallbacks(watch);
+        if (command && (x == null || x.isEmpty() || x.get(0).trim().isEmpty()) && !partial.isEmpty()) { take(partial); return; }
+        partial = "";
         listening = false;
         mute(false);
         if (x == null || x.isEmpty()) { again(); return; }
@@ -206,15 +249,25 @@ final class HandsFree {
     }
 
     private final RecognitionListener listener = new RecognitionListener() {
-        @Override public void onReadyForSpeech(Bundle p) { errors = 0; }
+        @Override public void onReadyForSpeech(Bundle p) { if (!command) errors = 0; }
         @Override public void onBeginningOfSpeech() { }
         @Override public void onRmsChanged(float v) { }
         @Override public void onBufferReceived(byte[] b) { }
         @Override public void onEndOfSpeech() { }
-        @Override public void onPartialResults(Bundle r) { }
+        @Override public void onPartialResults(Bundle r) {
+            if (!command) return;
+            ArrayList<String> x = r == null ? null : r.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+            String t = x == null || x.isEmpty() || x.get(0) == null ? "" : x.get(0).trim();
+            if (t.isEmpty() || t.equals(partial)) return;
+            partial = t;
+            partialAt = System.currentTimeMillis();
+            host.onState("\uD83C\uDF99\uFE0F " + t, true);   // what is being heard, live
+        }
         @Override public void onEvent(int t, Bundle b) { }
         @Override public void onResults(Bundle r) { heard(r.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)); }
         @Override public void onError(int e) {
+            h.removeCallbacks(watch);
+            if (command && !partial.isEmpty()) { take(partial); return; }
             listening = false;
             if (!on) return;
             if (e == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) { host.onState("\uD83C\uDFA4 \u05D0\u05D9\u05DF \u05D4\u05E8\u05E9\u05D0\u05EA \u05DE\u05D9\u05E7\u05E8\u05D5\u05E4\u05D5\u05DF", false); return; }
