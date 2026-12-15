@@ -42,7 +42,7 @@ public class MainActivity extends Activity {
     private static final int REQ_ACCESS_SOURCE = 8;
 
     private static final String[] TAB_ICONS = {"\uD83C\uDFE0", "\uD83D\uDC65", "\uD83C\uDFAB", "\u2699\uFE0F"};
-    private static final String[] TAB_NAMES = {T.t("\u05E8\u05D0\u05E9\u05D9"), T.t("\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA"), T.t("\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA"), T.t("\u05E0\u05D9\u05D4\u05D5\u05DC")};
+    private static final String[] TAB_NAMES = {T.t("\u05E8\u05D0\u05E9\u05D9"), T.t("\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA"), T.t("\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA"), T.t("\u05D4\u05D2\u05D3\u05E8\u05D5\u05EA")};
 
     private int tab = 0;
     private final LinearLayout[] pages = new LinearLayout[4];
@@ -420,7 +420,7 @@ public class MainActivity extends Activity {
         manageStore = s;
         if (manageSearch == null) {
             manageSearch = new EditText(this);
-            manageSearch.setHint(T.t("\uD83D\uDD0D  \u05D7\u05D9\u05E4\u05D5\u05E9 \u05D1\u05E0\u05D9\u05D4\u05D5\u05DC: \u05D2\u05E8\u05E1\u05D4, \u05D2\u05D9\u05D1\u05D5\u05D9, \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4, \u05D4\u05EA\u05E8\u05D0\u05D5\u05EA\u2026"));
+            manageSearch.setHint(T.t("\uD83D\uDD0D  \u05D7\u05D9\u05E4\u05D5\u05E9 \u05D1\u05D4\u05D2\u05D3\u05E8\u05D5\u05EA: \u05D2\u05E8\u05E1\u05D4, \u05D2\u05D9\u05D1\u05D5\u05D9, \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4, \u05D4\u05EA\u05E8\u05D0\u05D5\u05EA\u2026"));
             manageSearch.setSingleLine(true);
             manageSearch.setBackground(Theme.fieldBg(this));
             manageSearch.setPadding(dp(16), dp(12), dp(16), dp(12));
@@ -466,7 +466,7 @@ public class MainActivity extends Activity {
         full.setOnClickListener(v -> { manageFull = !manageFull; buildManage(manageStore); });
         LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(-2, dp(54));
         fl.setMarginStart(dp(8));
-        row.addView(full, fl);
+        // the settings tree is always shown (typing searches): no switch between "search" and "full"
         LinearLayout.LayoutParams slp = Ui.cardParams(this);
         slp.topMargin = dp(12);
         outer.addView(row, slp);
@@ -549,60 +549,128 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** All the tiles, by category: quick-jump chips on top (when not searching), then each category with its title. */
+    /**
+     * \u2699\uFE0F The settings tree: {level, group, tile titles\u2026} - one place, by who uses it. Levels: "me" everyone, "admin" managers
+     * (and a phone without a team), "owner" the super user, "plat" the platform's manager. Each group folds; a tile in no
+     * group goes to "\u2699\uFE0F \u05E2\u05D5\u05D3 \u05D4\u05D2\u05D3\u05E8\u05D5\u05EA" (under "me"). The same tree will drive the web app and Windows.
+     */
+    private static final String[][] TREE = {
+            {"me", "\uD83D\uDCF1 \u05D4\u05D8\u05DC\u05E4\u05D5\u05DF \u05D5\u05D4\u05DE\u05E1\u05DB\u05D9\u05DD", "\u05DE\u05E1\u05DA \u05D4\u05E4\u05EA\u05D9\u05D7\u05D4", "\u05D4\u05DC\u05D5\u05D7 \u05E9\u05DC\u05D9 \u2013 \u05E2\u05E8\u05D9\u05DB\u05D4", "\u05D4\u05E8\u05E9\u05D0\u05D5\u05EA", "\u05D4\u05E6\u05D2\u05D4 \u05DE\u05E2\u05DC \u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D5\u05EA", "\u05E0\u05E2\u05D9\u05DC\u05EA \u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4", "\u05D0\u05D9\u05E9\u05D5\u05E8 \u05DE\u05D7\u05D9\u05E7\u05D4", "Android Auto", "\u05E9\u05E4\u05D4 / Language", "\u05E4\u05EA\u05D9\u05D7\u05D4 \u05D1\u05E7\u05D5\u05DC \u2013 \u05DC\u05E7\u05D5\u05D7 \u05D1\u05E8\u05D9\u05E8\u05EA \u05DE\u05D7\u05D3\u05DC", "\u05D4\u05E9\u05D4\u05D9\u05D9\u05EA \u05DE\u05D9\u05E7\u05E8\u05D5\u05E4\u05D5\u05DF", "\u05DE\u05E6\u05D1 \u05D4\u05D3\u05DE\u05D9\u05D4"},
+            {"me", "\uD83D\uDCDE \u05E9\u05D9\u05D7\u05D5\u05EA", "\u05D6\u05D9\u05D4\u05D5\u05D9 \u05DE\u05EA\u05E7\u05E9\u05E8", "\u05E9\u05DE\u05D9\u05E8\u05EA \u05E9\u05D9\u05D7\u05D4", "\u05DE\u05E1\u05E4\u05E8\u05D9\u05DD \u05DC\u05D0 \u05DE\u05D5\u05DB\u05E8\u05D9\u05DD", "\u05D6\u05D9\u05D4\u05D5\u05D9 \u05DE\u05D0\u05E0\u05E9\u05D9 \u05E7\u05E9\u05E8", "\u05D0\u05E0\u05E9\u05D9 \u05D4\u05E7\u05E9\u05E8 \u05DB\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA", "\u05E9\u05D9\u05D7\u05D4 \u05E9\u05DC\u05D0 \u05E0\u05E2\u05E0\u05EA\u05D4 \u2190 \u05DE\u05E9\u05D9\u05DE\u05D4", "\u05EA\u05DE\u05DC\u05D5\u05DC \u05E9\u05D9\u05D7\u05D5\u05EA", "\u05D4\u05E7\u05DC\u05D8\u05D5\u05EA \u05E9\u05D9\u05D7\u05D5\u05EA", "\u05D1\u05D3\u05D9\u05E7\u05EA \u05D7\u05DC\u05D5\u05E0\u05D9\u05EA"},
+            {"me", "\uD83D\uDCC5 \u05D9\u05D5\u05DE\u05DF", "\u05D9\u05D5\u05DE\u05DF \u05DC\u05E9\u05D9\u05D7\u05D5\u05EA", "\u05D9\u05D5\u05DE\u05E0\u05D9\u05DD \u05DE\u05D7\u05D5\u05D1\u05E8\u05D9\u05DD", "\u05E1\u05D5\u05D2 \u05E8\u05D9\u05E9\u05D5\u05DD \u05D1\u05D9\u05D5\u05DE\u05DF", "\u05D6\u05D9\u05DE\u05D5\u05E0\u05D9\u05DD \u05DE\u05D4\u05D9\u05D5\u05DE\u05DF", "\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA \u05D5\u05E4\u05D2\u05D9\u05E9\u05D5\u05EA \u05DE\u05D4\u05E6'\u05D0\u05D8"},
+            {"me", "\uD83D\uDCAC \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05D5\u05DE\u05D9\u05D9\u05DC", "\u05D6\u05D9\u05D4\u05D5\u05D9 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4", "\u05E7\u05E8\u05D9\u05D0\u05D4 \u05DE\u05D4\u05D5\u05D3\u05E2\u05D5\u05EA \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4", "\u05DE\u05E9\u05D9\u05DE\u05D4 \u05DE\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4", "\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 / \u05D8\u05DC\u05D2\u05E8\u05DD \u05DC\u05E9\u05DC\u05D9\u05D7\u05D4", "\u05E9\u05DC\u05D9\u05D7\u05D4 \u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9\u05EA \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4", "\u05EA\u05DE\u05D5\u05E0\u05D5\u05EA \u05D5\u05D4\u05E7\u05DC\u05D8\u05D5\u05EA \u05DE\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4", "\u05D4\u05E7\u05E8\u05D0\u05EA \u05EA\u05D2\u05D5\u05D1\u05D5\u05EA \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA", "\u05D7\u05D9\u05D1\u05D5\u05E8 Outlook"},
+            {"me", "\uD83D\uDCCD \u05DE\u05D9\u05E7\u05D5\u05DD \u05D5\u05E0\u05D5\u05DB\u05D7\u05D5\u05EA", "\u05DE\u05E7\u05D5\u05DE\u05D5\u05EA \u05E7\u05D1\u05D5\u05E2\u05D9\u05DD", "\u05E9\u05E2\u05D5\u05DF \u05E0\u05D5\u05DB\u05D7\u05D5\u05EA", "\u05D1\u05D3\u05D9\u05E7\u05EA \u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA \u05DE\u05D9\u05E7\u05D5\u05DD"},
+            {"me", "\uD83D\uDD14 \u05D4\u05EA\u05E8\u05D0\u05D5\u05EA \u05D5\u05E1\u05D9\u05DB\u05D5\u05DD \u05D1\u05D5\u05E7\u05E8", "\u05D1\u05D3\u05D9\u05E7\u05EA \u05D4\u05EA\u05E8\u05D0\u05D5\u05EA", "\u05E1\u05D9\u05DB\u05D5\u05DD \u05D1\u05D5\u05E7\u05E8"},
+            {"me", "\uD83D\uDCBE \u05D2\u05D9\u05D1\u05D5\u05D9", "\u05D2\u05D9\u05D1\u05D5\u05D9 \u05E0\u05EA\u05D5\u05E0\u05D9\u05DD", "\u05D2\u05D9\u05D1\u05D5\u05D9 \u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9", "\u05E9\u05D7\u05D6\u05D5\u05E8 \u05DE\u05D2\u05D9\u05D1\u05D5\u05D9"},
+            {"me", "\uD83D\uDC64 \u05D4\u05D7\u05E9\u05D1\u05D5\u05DF \u05D5\u05D4\u05E2\u05D6\u05E8\u05D4", "\u05D4\u05D7\u05E9\u05D1\u05D5\u05DF \u05D5\u05D4\u05D0\u05E8\u05D2\u05D5\u05DF", "\u05D9\u05E9 \u05DC\u05D9 \u05E7\u05D5\u05D3 \u05D4\u05EA\u05E7\u05E0\u05D4", "\u05D1\u05D3\u05D5\u05E7 \u05E2\u05D3\u05DB\u05D5\u05E0\u05D9\u05DD", "\u05DE\u05D3\u05E8\u05D9\u05DA \u05DC\u05DE\u05E9\u05EA\u05DE\u05E9", "\u05DE\u05D3\u05E8\u05D9\u05DA \u05E4\u05E7\u05D5\u05D3\u05D5\u05EA \u05E7\u05D5\u05DC\u05D9\u05D5\u05EA", "\u05E9\u05D5\u05EA\u05E4\u05D9 On IT"},
+            {"admin", "\uD83D\uDC65 \u05E6\u05D5\u05D5\u05EA", "\u05E6\u05D5\u05D5\u05EA \u05D5\u05D4\u05D6\u05DE\u05E0\u05D5\u05EA", "\u05D0\u05E0\u05E9\u05D9 \u05E6\u05D5\u05D5\u05EA", "\u05D7\u05D1\u05D9\u05DC\u05D5\u05EA \u05D4\u05EA\u05E7\u05E0\u05D4", "\u05E0\u05D5\u05EA\u05E0\u05D9 \u05E9\u05D9\u05E8\u05D5\u05EA"},
+            {"admin", "\uD83E\uDDE9 \u05DE\u05D5\u05D3\u05D5\u05DC\u05D9\u05DD \u05D5\u05D4\u05E8\u05E9\u05D0\u05D5\u05EA", "\u05DE\u05D5\u05D3\u05D5\u05DC\u05D9\u05DD \u05D5\u05D4\u05E8\u05E9\u05D0\u05D5\u05EA", "\u05D0\u05DB\u05D9\u05E4\u05EA \u05E9\u05E2\u05D5\u05DF \u05E0\u05D5\u05DB\u05D7\u05D5\u05EA"},
+            {"admin", "\uD83D\uDDC2\uFE0F \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA", "\u05DC\u05E7\u05D5\u05D7 \u05D7\u05D3\u05E9", "\u05D9\u05D9\u05D1\u05D5\u05D0", "\u05D9\u05D9\u05E6\u05D5\u05D0 \u05DC\u05D0\u05E7\u05E1\u05DC", "\u05E2\u05D3\u05DB\u05D5\u05DF \u05E7\u05D5\u05D1\u05E5 Access", "\u05E2\u05DE\u05D5\u05D3\u05EA \u05E9\u05DD", "\u05E2\u05DE\u05D5\u05D3\u05D5\u05EA \u05D8\u05DC\u05E4\u05D5\u05DF", "\u05DB\u05EA\u05D5\u05D1\u05EA \u05DC\u05E0\u05D9\u05D5\u05D5\u05D8", "\u05E9\u05D3\u05D5\u05EA \u05DE\u05D5\u05E1\u05EA\u05E8\u05D9\u05DD", "\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u05D1\u05E2\u05E0\u05DF"},
+            {"admin", "\uD83C\uDFAB \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05D5\u05E9\u05D9\u05E8\u05D5\u05EA", "\u05E7\u05D8\u05D2\u05D5\u05E8\u05D9\u05D5\u05EA", "\u05E9\u05D3\u05D5\u05EA \u05D7\u05D5\u05D1\u05D4 \u05D1\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4", "\u05E1\u05D9\u05DB\u05D5\u05DD \u05DC\u05DC\u05E7\u05D5\u05D7 \u05D1\u05E1\u05D2\u05D9\u05E8\u05EA \u05E7\u05E8\u05D9\u05D0\u05D4", "\u05EA\u05D1\u05E0\u05D9\u05D5\u05EA \u05D4\u05D5\u05D3\u05E2\u05D4", "\u05E1\u05E7\u05E8 \u05E9\u05D1\u05D9\u05E2\u05D5\u05EA \u05E8\u05E6\u05D5\u05DF", "\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA", "\u05E6\u05D9\u05D5\u05D3 \u05D1\u05D4\u05E9\u05D0\u05DC\u05D4", "\u05EA\u05D7\u05D6\u05D5\u05E7\u05D4 \u05DE\u05D7\u05D6\u05D5\u05E8\u05D9\u05EA"},
+            {"admin", "\uD83D\uDCB0 \u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8 \u05D5\u05D7\u05E9\u05D1\u05D5\u05E0\u05D9\u05D5\u05EA", "\u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8", "\u05DE\u05D7\u05D9\u05E8\u05D5\u05DF", "\u05D7\u05E9\u05D1\u05D5\u05E0\u05D9\u05D5\u05EA \u05D5\u05D4\u05E0\u05D4\u05DC\u05EA \u05D7\u05E9\u05D1\u05D5\u05E0\u05D5\u05EA", "\u05EA\u05D5\u05DB\u05E0\u05D9\u05EA \u05EA\u05E7\u05E9\u05D5\u05E8\u05EA \u05DE\u05E1\u05E7\u05D9\u05E6\u05D4", "\u05E1\u05E7\u05D9\u05E6\u05D5\u05EA \u05D0\u05DC\u05D5\u05DE\u05D9\u05E0\u05D9\u05D5\u05DD"},
+            {"admin", "\uD83D\uDEF0\uFE0F \u05E0\u05D9\u05D8\u05D5\u05E8", "\u05D8\u05D1\u05DC\u05EA \u05E8\u05E9\u05EA (MAC)", "\u05DE\u05E4\u05D5\u05EA \u05E0\u05EA\u05D1\u05D9\u05DD", "\u05E1\u05D5\u05DB\u05E0\u05D9 \u05E0\u05D9\u05D8\u05D5\u05E8 \u05D1\u05E7\u05D5\u05D3", "\u05E1\u05E8\u05D9\u05E7\u05EA \u05E8\u05E9\u05EA"},
+            {"admin", "\uD83E\uDD16 \u05D1\u05D5\u05D8 \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4", "\u05D1\u05D5\u05D8 \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4", "\u05DC\u05D5\u05D7 \u05D1\u05E7\u05E8\u05D4 \u2013 \u05D1\u05D5\u05D8\u05D9\u05DD", "\u05E9\u05D9\u05D7\u05D4 \u05E9\u05DC\u05D0 \u05E0\u05E2\u05E0\u05EA\u05D4 \u2190 \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DE\u05D4\u05D1\u05D5\u05D8"},
+            {"admin", "\uD83D\uDCCA \u05D3\u05D5\u05D7\u05D5\u05EA", "\u05D3\u05D5\u05D7 \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA", "\u05DC\u05D5\u05D7 \u05E0\u05EA\u05D5\u05E0\u05D9\u05DD"},
+            {"admin", "\uD83E\uDDED \u05D4\u05E7\u05DE\u05D4 \u05D5\u05D1\u05D3\u05D9\u05E7\u05D5\u05EA", "\u05DE\u05D3\u05E8\u05D9\u05DA \u05D4\u05E7\u05DE\u05D4 \u05D5\u05E6'\u05E7\u05DC\u05D9\u05E1\u05D8\u05D9\u05DD", "\u05D1\u05D3\u05D9\u05E7\u05D5\u05EA \u05DC\u05E4\u05E0\u05D9 \u05E4\u05D9\u05D9\u05DC\u05D5\u05D8"},
+            {"owner", "\uD83D\uDC51 \u05D4\u05D0\u05E8\u05D2\u05D5\u05DF", "\u05DE\u05E0\u05D4\u05DC\u05D9\u05DD, \u05D1\u05E2\u05DC\u05D5\u05EA \u05D5\u05EA\u05DE\u05D9\u05DB\u05D4", "\u05E2\u05E0\u05DF \u2013 \u05E6\u05D5\u05D5\u05EA"},
+            {"plat", "\uD83C\uDF10 \u05E4\u05DC\u05D8\u05E4\u05D5\u05E8\u05DE\u05D4", "\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA On IT", "\u05D7\u05D9\u05D1\u05D5\u05E8 \u05D4\u05D1\u05D5\u05D8 \u05DC-Meta", "\u05E2\u05DC\u05D5\u05D9\u05D5\u05EA \u05D5\u05EA\u05DE\u05D7\u05D5\u05E8", "\u05DE\u05D5\u05E0\u05D9\u05DD", "\u05E1\u05E4\u05E7\u05D9\u05DD \u05D5\u05D0\u05E0\u05E9\u05D9 \u05DE\u05E7\u05E6\u05D5\u05E2", "\u05E7\u05D9\u05E9\u05D5\u05E8\u05D9\u05DD \u05D7\u05E9\u05D5\u05D1\u05D9\u05DD", "\u05E6\u05D9\u05DC\u05D5\u05DD \u05DB\u05DC \u05D4\u05DE\u05E1\u05DB\u05D9\u05DD"}};
+    private static final String[][] LEVELS = {{"me", "\uD83D\uDC64 \u05E9\u05DC\u05D9"}, {"admin", "\uD83D\uDEE1\uFE0F \u05E0\u05D9\u05D4\u05D5\u05DC \u05D4\u05D0\u05E8\u05D2\u05D5\u05DF"}, {"owner", "\uD83D\uDC51 \u05DE\u05E0\u05D4\u05DC-\u05E2\u05DC"}, {"plat", "\uD83C\uDF10 \u05E4\u05DC\u05D8\u05E4\u05D5\u05E8\u05DE\u05D4"}};
+
+    private boolean levelOn(String lv) {
+        boolean owner = Cloud.isOwner();
+        switch (lv) {
+            case "admin": return !Sync.on() || Sync.admin() || owner;
+            case "owner": return owner;
+            case "plat": return owner && "beki".equals(Cloud.org());
+            default: return true;
+        }
+    }
+
+    /** The settings tree: levels, folding groups (closed; the summary says how many and \u26A0\uFE0F when one needs attention). */
     private void layoutManage(LinearLayout p, List<View> pool) {
         manageKeys.clear();
-        if (!manageFull) { searchManage(p, pool); return; }
-        java.util.Map<String, List<View>> byCat = new java.util.LinkedHashMap<>();
-        for (String[] c : CATS) byCat.put(T.t(c[0]), new ArrayList<>());
-        String other = "\u2699\uFE0F " + T.t("\u05E2\u05D5\u05D3 \u05D4\u05D2\u05D3\u05E8\u05D5\u05EA");
-        byCat.put(other, new ArrayList<>());
-        for (View t : pool) {
-            String title = tileTitle(t), cat = other;
-            for (String[] c : CATS) for (int k = 1; k < c.length; k++) if (T.t(c[k]).equals(title)) { cat = T.t(c[0]); break; }
-            for (String[] k : KEYS) if (T.t(k[0]).equals(title)) manageKeys.put(t, k[1] + " " + T.t(k[1]));
-            manageKeys.put(t, (manageKeys.containsKey(t) ? manageKeys.get(t) : "") + " " + cat);
-            byCat.get(cat).add(t);
+        if (!manageQuery.isEmpty()) { searchManage(p, pool); return; }
+        java.util.Map<String, View> byTitle = new java.util.LinkedHashMap<>();
+        for (View t : pool) if (!byTitle.containsKey(tileTitle(t))) byTitle.put(tileTitle(t), t);
+        java.util.Set<String> known = new java.util.HashSet<>();
+        for (String[] g : TREE) for (int k = 2; k < g.length; k++) known.add(T.t(g[k]));
+        // \u2B50 the common ones (open)
+        List<View> common = new ArrayList<>();
+        for (String[] k : KEYS) { View t = byTitle.get(T.t(k[0])); if (t != null && !common.contains(t) && common.size() < 6) common.add(t); }
+        java.util.Set<View> placed = new java.util.HashSet<>();
+        for (String[] lv : LEVELS) {
+            if (!levelOn(lv[0])) continue;
+            boolean head = false;
+            for (String[] g : TREE) {
+                if (!g[0].equals(lv[0])) continue;
+                List<View> tiles = new ArrayList<>();
+                for (int k = 2; k < g.length; k++) { View t = byTitle.get(T.t(g[k])); if (t != null && !tiles.contains(t)) tiles.add(t); }
+                if (tiles.isEmpty()) continue;
+                if (!head) { p.addView(Ui.sectionTitle(this, T.t(lv[1]))); head = true; }
+                if ("me".equals(lv[0]) && !common.isEmpty() && !placed.contains(common.get(0))) { foldGroup(p, "\u2B50 " + T.t("\u05E0\u05E4\u05D5\u05E6\u05D9\u05DD"), copyless(common), true); placed.add(common.get(0)); }
+                foldGroup(p, T.t(g[1]), tiles, false);
+            }
+            if ("me".equals(lv[0])) {   // tiles in no group
+                List<View> rest = new ArrayList<>();
+                for (java.util.Map.Entry<String, View> e : byTitle.entrySet()) if (!known.contains(e.getKey())) rest.add(e.getValue());
+                if (!rest.isEmpty()) foldGroup(p, "\u2699\uFE0F " + T.t("\u05E2\u05D5\u05D3 \u05D4\u05D2\u05D3\u05E8\u05D5\u05EA"), rest, false);
+            }
         }
-        final java.util.Map<String, View> heads = new java.util.LinkedHashMap<>();
-        android.widget.HorizontalScrollView chipsSv = null;
-        LinearLayout chips = null;
-        if (manageQuery.isEmpty()) {
-            chipsSv = new android.widget.HorizontalScrollView(this);
-            chipsSv.setHorizontalScrollBarEnabled(false);
-            chips = new LinearLayout(this);
-            chips.setPadding(dp(8), dp(4), dp(8), dp(4));
-            chipsSv.addView(chips);
-            p.addView(chipsSv, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    /** The common row shows the same tiles as their groups: a tile view has one parent, so the row gets twins that tap the original. */
+    private List<View> copyless(List<View> tiles) {
+        List<View> out = new ArrayList<>();
+        for (final View t : tiles) {
+            java.util.List<String> tx = new java.util.ArrayList<>();
+            collectTexts(t, tx);
+            String icon = tx.size() >= 1 ? tx.get(0) : "", title = tx.size() >= 2 ? tx.get(1) : "", sub = tx.size() >= 3 ? tx.get(2) : "";
+            out.add(Ui.tile(this, icon, title, sub, Ui.MUTED, v -> t.performClick()));
         }
-        for (java.util.Map.Entry<String, List<View>> e : byCat.entrySet()) {
-            if (e.getValue().isEmpty()) continue;
-            TextView h = Ui.sectionTitle(this, e.getKey());
-            p.addView(h);
-            int before = p.getChildCount();
-            mgrid(p, e.getValue());
-            if (p.getChildCount() >= before) heads.put(e.getKey(), h);   // still there (not dropped by the search)
+        return out;
+    }
+
+    /** One folding group: a header (\u25B8 name \u00B7 count \u00B7 \u26A0\uFE0F) and its tiles; open / closed is kept per group. */
+    private void foldGroup(LinearLayout p, String title, List<View> tiles, boolean openByDefault) {
+        final SharedPreferences sp = CallLogger.prefs(this);
+        final String key = "mg_open_" + title;
+        boolean warn = false;
+        for (View t : tiles) if (hasRed(t)) { warn = true; break; }
+        final LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        Ui.grid(this, body, tiles, 3);
+        final boolean open = sp.getBoolean(key, openByDefault);
+        body.setVisibility(open ? View.VISIBLE : View.GONE);
+        final TextView h = Ui.text(this, (open ? "\u25BE " : "\u25C2 ") + title + "  \u00B7  " + tiles.size() + (warn ? "  \u26A0\uFE0F" : ""), 16, Theme.TEXT_PRIMARY, true);
+        h.setPadding(dp(16), dp(14), dp(16), dp(14));
+        h.setBackground(Theme.fieldBg(this));
+        final boolean w = warn;
+        h.setOnClickListener(v -> {
+            boolean now = body.getVisibility() != View.VISIBLE;
+            body.setVisibility(now ? View.VISIBLE : View.GONE);
+            h.setText((now ? "\u25BE " : "\u25C2 ") + title + "  \u00B7  " + tiles.size() + (w ? "  \u26A0\uFE0F" : ""));
+            sp.edit().putBoolean(key, now).apply();
+        });
+        LinearLayout.LayoutParams lp = Ui.cardParams(this);
+        lp.topMargin = dp(6);
+        p.addView(h, lp);
+        p.addView(body, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private static boolean hasRed(View v) {
+        if (v instanceof TextView) return ((TextView) v).getCurrentTextColor() == Ui.RED;
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup g = (android.view.ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) if (hasRed(g.getChildAt(i))) return true;
         }
-        if (chips != null) for (final java.util.Map.Entry<String, View> e : heads.entrySet()) {
-            TextView c = Ui.text(this, e.getKey(), 14, Theme.TEXT_PRIMARY, true);
-            c.setPadding(dp(14), dp(8), dp(14), dp(8));
-            android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
-            g.setColor(Theme.SURFACE_RAISED);
-            g.setCornerRadius(dp(18));
-            g.setStroke(dp(1), Theme.HAIRLINE);
-            c.setBackground(g);
-            c.setOnClickListener(v -> jumpTo(e.getValue()));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-            lp.setMarginEnd(dp(6));
-            chips.addView(c, lp);
-        }
+        return false;
     }
 
     /** Search mode: the tiles that fit what is typed / said, the best fits first; empty \u2013 the common ones. */
     private void searchManage(LinearLayout p, List<View> pool) {
         for (View t : pool) {
             String title = tileTitle(t), cat = "";
-            for (String[] c : CATS) for (int k = 1; k < c.length; k++) if (T.t(c[k]).equals(title)) cat = T.t(c[0]);
+            for (String[] c : TREE) for (int k = 2; k < c.length; k++) if (T.t(c[k]).equals(title)) cat = T.t(c[1]);
             String keys = "";
             for (String[] k : KEYS) if (T.t(k[0]).equals(title)) keys = k[1] + " " + T.t(k[1]);
             manageKeys.put(t, keys + " " + cat);
@@ -1015,12 +1083,31 @@ public class MainActivity extends Activity {
         }
         pool.addAll(perms);
 
+        // \u2699\uFE0F settings that live in other screens, so that all of them are here (the settings tree)
+        pool.add(Ui.tile(this, "\u2601\uFE0F", T.t("\u05D4\u05D7\u05E9\u05D1\u05D5\u05DF \u05D5\u05D4\u05D0\u05E8\u05D2\u05D5\u05DF"), Cloud.user() == null ? T.t("\u05DB\u05E0\u05D9\u05E1\u05D4 \u05E2\u05DD Google") : Cloud.email(), info, v -> startActivity(new Intent(this, CloudActivity.class))));
+        if (Cloud.org().isEmpty()) pool.add(Ui.tile(this, "\uD83D\uDCE6", T.t("\u05D9\u05E9 \u05DC\u05D9 \u05E7\u05D5\u05D3 \u05D4\u05EA\u05E7\u05E0\u05D4"), T.t("\u05D4\u05EA\u05E7\u05E0\u05D4 \u05DE\u05D7\u05D1\u05D9\u05DC\u05D4"), info, v -> startActivity(new Intent(this, PkgSetupActivity.class))));
+        if (Sync.on() && (Sync.admin() || Cloud.isOwner())) {
+            pool.add(Ui.tile(this, "\uD83D\uDC65", T.t("\u05E6\u05D5\u05D5\u05EA \u05D5\u05D4\u05D6\u05DE\u05E0\u05D5\u05EA"), T.t("\u05D4\u05D6\u05DE\u05E0\u05D4, \u05EA\u05E4\u05E7\u05D9\u05D3\u05D9\u05DD, \u05D4\u05E1\u05E8\u05D4"), info, v -> startActivity(new Intent(this, CloudActivity.class))));
+            pool.add(Ui.tile(this, "\uD83D\uDCE6", T.t("\u05D7\u05D1\u05D9\u05DC\u05D5\u05EA \u05D4\u05EA\u05E7\u05E0\u05D4"), T.t("\u05E7\u05D9\u05E9\u05D5\u05E8 \u05D0\u05D7\u05D3 \u05E9\u05DE\u05EA\u05E7\u05D9\u05DF \u05D4\u05DB\u05DC"), info, v -> WebLinks.open(this, "https://rondorit.github.io/contacts/index.html")));
+            pool.add(Ui.tile(this, "\uD83D\uDDC2\uFE0F", T.t("\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u05D1\u05E2\u05E0\u05DF"), T.t("\u05DE\u05D4 \u05E2\u05D5\u05DC\u05D4 \u05DC\u05E6\u05D5\u05D5\u05EA \u05D5\u05DC\u05DE\u05D9"), info, v -> startActivity(new Intent(this, CloudActivity.class))));
+            pool.add(Ui.tile(this, "\uD83D\uDCE1", T.t("\u05D8\u05D1\u05DC\u05EA \u05E8\u05E9\u05EA (MAC)"), T.t("\u05DE\u05E7\u05D5\u05E8: \u05DE\u05D7\u05E9\u05D1 / \u05D8\u05DC\u05E4\u05D5\u05DF / \u05E2\u05E0\u05DF"), info, v -> startActivity(new Intent(this, MonitorActivity.class).putExtra("open", "net"))));
+            pool.add(Ui.tile(this, "\uD83D\uDDFA\uFE0F", T.t("\u05DE\u05E4\u05D5\u05EA \u05E0\u05EA\u05D1\u05D9\u05DD"), T.t("\u05DE\u05D9 \u05D7\u05D5\u05DC\u05E7 \u05D0\u05D9\u05D6\u05D4 \u05E0\u05EA\u05D1"), info, v -> startActivity(new Intent(this, MonitorActivity.class).putExtra("open", "map"))));
+            pool.add(Ui.tile(this, "\uD83D\uDEF0\uFE0F", T.t("\u05E1\u05D5\u05DB\u05E0\u05D9 \u05E0\u05D9\u05D8\u05D5\u05E8 \u05D1\u05E7\u05D5\u05D3"), T.t("\u05D7\u05D9\u05D1\u05D5\u05E8 \u05DE\u05D7\u05E9\u05D1 \u05E1\u05D5\u05DB\u05DF"), info, v -> startActivity(new Intent(this, MonitorActivity.class).putExtra("open", "code"))));
+            pool.add(Ui.tile(this, "\uD83D\uDD0D", T.t("\u05E1\u05E8\u05D9\u05E7\u05EA \u05E8\u05E9\u05EA"), T.t("\u05DE\u05D7\u05E9\u05D1 \u05E1\u05D5\u05DB\u05DF / \u05D4\u05D8\u05DC\u05E4\u05D5\u05DF"), info, v -> startActivity(new Intent(this, MonitorActivity.class).putExtra("open", "scan"))));
+            pool.add(Ui.tile(this, "\uD83E\uDDEA", T.t("\u05D1\u05D3\u05D9\u05E7\u05D5\u05EA \u05DC\u05E4\u05E0\u05D9 \u05E4\u05D9\u05D9\u05DC\u05D5\u05D8"), T.t("\u05E8\u05E9\u05D9\u05DE\u05EA \u05D4\u05D1\u05D3\u05D9\u05E7\u05D5\u05EA"), info, v -> startActivity(new Intent(this, QaActivity.class))));
+        }
+        if (Cloud.isOwner()) pool.add(Ui.tile(this, "\u2B50", T.t("\u05DE\u05E0\u05D4\u05DC\u05D9\u05DD, \u05D1\u05E2\u05DC\u05D5\u05EA \u05D5\u05EA\u05DE\u05D9\u05DB\u05D4"), T.t("\u05DE\u05E0\u05D4\u05DC\u05D9\u05DD, \u05D2\u05D9\u05E9\u05EA \u05EA\u05DE\u05D9\u05DB\u05D4, \u05EA\u05E7\u05E8\u05EA AI"), info, v -> startActivity(new Intent(this, CloudActivity.class))));
+        if (Cloud.isOwner() && "beki".equals(Cloud.org())) {
+            pool.add(Ui.tile(this, "\uD83C\uDFE2", T.t("\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA On IT"), T.t("\u05E4\u05E2\u05D9\u05DC \u00B7 \u05E4\u05D9\u05D9\u05DC\u05D5\u05D8 \u00B7 \u05D1\u05D5\u05D8"), info, v -> WebLinks.open(this, "https://rondorit.github.io/contacts/a.html?tab=orgs")));
+            pool.add(Ui.tile(this, "\uD83E\uDD16", T.t("\u05D7\u05D9\u05D1\u05D5\u05E8 \u05D4\u05D1\u05D5\u05D8 \u05DC-Meta"), T.t("\u05DE\u05E1\u05E4\u05E8, \u05D8\u05D5\u05E7\u05DF, \u05EA\u05E4\u05E8\u05D9\u05D8"), info, v -> WebLinks.open(this, "https://rondorit.github.io/contacts/a.html?tab=wa")));
+            pool.add(Ui.tile(this, "\uD83D\uDCB0", T.t("\u05E2\u05DC\u05D5\u05D9\u05D5\u05EA \u05D5\u05EA\u05DE\u05D7\u05D5\u05E8"), T.t("\u05E2\u05DC\u05D5\u05EA \u05DC\u05DC\u05E7\u05D5\u05D7, \u05DE\u05D7\u05D9\u05E8 \u05DE\u05D5\u05DE\u05DC\u05E5"), info, v -> WebLinks.open(this, "https://rondorit.github.io/contacts/a.html?tab=costs")));
+        }
         layoutManage(p, pool);
         java.util.List<String[]> idx = new ArrayList<>();
         for (View t : pool) {
             String title = tileTitle(t), keys = "";
             for (String[] k : KEYS) if (T.t(k[0]).equals(title)) keys = k[1] + " " + T.t(k[1]);
-            for (String[] c : CATS) for (int k = 1; k < c.length; k++) if (T.t(c[k]).equals(title)) keys += " " + T.t(c[0]);
+            for (String[] c : TREE) for (int k = 2; k < c.length; k++) if (T.t(c[k]).equals(title)) keys += " " + T.t(c[1]);
             String all = textOf(t);
             idx.add(new String[]{title, keys.trim(), all.replace(title, "").trim()});
         }
