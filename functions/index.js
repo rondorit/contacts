@@ -3571,6 +3571,10 @@ async function rmapCloudSync(org, force) {
 }
 /** The record of one router (the same shape the Windows agent and the phone write). */
 function rmapDoc(b, file) {
+  if (b.table) {   // 📋 a table sheet (e.g. הורייזן): the row's own columns
+    const owner = String(b.owner || "").trim();
+    return { mac: b.mac, owner, names: owner ? [owner] : [], share: "", area: "", house: b.house || "", units: [], f: b.f || [], file: file || "", cell: b.cell || "" };
+  }
   const units = (b.units || []).map((u) => ({ apt: String(u.apt || ""), name: String(u.name || "").trim() }));
   const names = [...new Set(units.map((u) => u.name).filter(Boolean))];
   const nums = [...new Set(units.map((u) => Number(u.apt)).filter((x) => Number.isFinite(x) && x > 0))].sort((a, b2) => a - b2), rg = [];

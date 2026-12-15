@@ -12,12 +12,15 @@ import java.util.zip.ZipInputStream
 /**
  * Router maps read by the phone (source "phone"): drawn Excel files where every cell holding a MAC address opens a frame -
  * the cell under it holds the area, and the rows under that hold name | apartment number, until an empty row.
+ * A sheet that is a plain table (a header row, then a row per device with a MAC column - e.g. horizen) is read as a table:
+ * one record per row with all its columns (owner, house, switch / port...).
  * Every sheet of every chosen file is read; the records go to orgs/{org}/routerMap (the same shape the Windows agent and
  * the server write), only what changed. The files are kept as persistable URIs (Google Drive too).
  */
 object RouterMapPhone {
     private val MAC_RE = Regex("^\\s*([0-9a-fA-F]{2}[:\\-.]){5}[0-9a-fA-F]{2}\\s*$")
-    class Block(val mac: String, val key: String, val area: String, val cell: String, val units: List<Pair<String, String>>, val file: String)
+    class Block(val mac: String, val key: String, val area: String, val cell: String, val units: List<Pair<String, String>>, val file: String,
+                val table: Boolean = false, val owner: String = "", val house: String = "", val f: List<Pair<String, String>> = emptyList())
     class Read(val blocks: List<Block>, val perFile: List<Triple<String, Int, String?>>, val errors: List<String>)
 
     private fun sp(c: Context) = c.getSharedPreferences("rmap", Context.MODE_PRIVATE)
@@ -79,12 +82,52 @@ object RouterMapPhone {
     }
     private fun colName(c: Long): String { var n = c + 1; val sb = StringBuilder(); while (n > 0) { val r = ((n - 1) % 26).toInt(); sb.insert(0, ('A' + r)); n = (n - 1) / 26 }; return sb.toString() }
 
+    private val MAC_ANY = Regex("^(?:[0-9A-Fa-f]{2}[:\\-. ]?){5}[0-9A-Fa-f]{2}$")
+    private val MACNAME_RE = Regex("\\bmac\\b|^\u05DE\u05E7$|\u05DE\u05E7 \u05D0\u05D3\u05E8\u05E1|\u05DB\u05EA\u05D5\u05D1\u05EA \u05DE\u05E7|mac address", RegexOption.IGNORE_CASE)
+    private val OWNER_RE = Regex("\u05E9\u05D9\u05D5\u05DA|\u05D1\u05E2\u05DC\u05D9\u05DD|\u05D3\u05D9\u05D9\u05E8|\u05E9\u05DD|owner|name", RegexOption.IGNORE_CASE)
+    private val SECRET_RE = Regex("\u05E1\u05D9\u05E1\u05DE|password|pass\\b|pwd|\u05E7\u05D5\u05D3", RegexOption.IGNORE_CASE)
+    private val HOUSE_RE = Regex("^\u05D1\u05D9\u05EA$|\u05DE\u05E1.? ?\u05D1\u05D9\u05EA|house", RegexOption.IGNORE_CASE)
+    private fun macsIn(v: String) = v.trim().split(Regex("[\\s,;/]+")).filter { MAC_ANY.matches(it) }
+
+    /** A plain table in the sheet: (header row, headers, MAC column), or null - a drawn map gives null. */
+    private fun tableOf(cells: Map<Long, String>): Triple<Long, List<String>, Int>? {
+        val rows = cells.keys.map { it / 100000L }.distinct().sorted()
+        for (hr in rows.take(10)) {
+            val maxC = cells.keys.filter { it / 100000L == hr }.maxOf { it % 100000L }
+            val headers = (0..maxC).map { c -> clean(cells[hr * 100000L + c] ?: "") }
+            if (headers.count { it.isNotEmpty() } < 2 || headers.any { macsIn(it).isNotEmpty() }) continue
+            val below = rows.filter { it > hr }.take(500)
+            for (c in headers.indices) {
+                var filled = 0; var macs = 0
+                for (r in below) { val v = (cells[r * 100000L + c] ?: "").trim(); if (v.isEmpty()) continue; filled++; if (macsIn(v).isNotEmpty()) macs++ }
+                if (macs > 0 && (MACNAME_RE.containsMatchIn(headers[c]) || (filled >= 3 && macs * 3 >= filled * 2))) return Triple(hr, headers, c)
+            }
+        }
+        return null
+    }
+
     /** The blocks of one file. */
     fun parse(bytes: ByteArray, file: String): List<Block> {
         val out = ArrayList<Block>()
         for ((sn, cells) in sheets(bytes)) {
             fun at(r: Long, c: Long) = clean(cells[r * 100000L + c] ?: "")
             val maxR = (cells.keys.maxOrNull() ?: 0L) / 100000L
+            val t = tableOf(cells)
+            if (t != null) {   // a table sheet: a record per row, with all its columns
+                val (hr, headers, mc) = t
+                val oc = headers.indexOfFirst { OWNER_RE.containsMatchIn(it) && !SECRET_RE.containsMatchIn(it) }
+                val hc = headers.indexOfFirst { HOUSE_RE.containsMatchIn(it.trim()) }
+                val seen = HashSet<String>()
+                for (r in cells.keys.map { it / 100000L }.distinct().sorted().filter { it > hr }) {
+                    for (one in macsIn(at(r, mc.toLong()))) {
+                        val kk = key(one); if (kk.length != 12 || !seen.add(kk)) continue
+                        val f = headers.indices.mapNotNull { c -> val v = at(r, c.toLong()); if (v.isEmpty() || headers[c].isEmpty()) null else headers[c] to v }
+                        out += Block(fmt(kk), kk, "", "$sn!${colName(mc.toLong())}${r + 1}", emptyList(), file, true,
+                            if (oc >= 0) at(r, oc.toLong()) else "", if (hc >= 0) at(r, hc.toLong()) else "", f)
+                    }
+                }
+                continue
+            }
             for ((k, v) in cells.entries.sortedBy { it.key }) {
                 if (!MAC_RE.matches(v)) continue
                 val r = k / 100000L; val c = k % 100000L
@@ -125,6 +168,8 @@ object RouterMapPhone {
     }
     /** One router's record (the same shape as the Windows agent / the server). */
     fun doc(b: Block): HashMap<String, Any> {
+        if (b.table) return hashMapOf("mac" to b.mac, "owner" to b.owner, "names" to (if (b.owner.isNotEmpty()) listOf(b.owner) else emptyList()), "share" to "", "area" to "",
+            "house" to b.house, "units" to emptyList<Any>(), "f" to b.f.map { hashMapOf("h" to it.first, "v" to it.second) }, "file" to b.file, "cell" to b.cell)
         val names = b.units.map { it.second.trim() }.filter { it.isNotEmpty() }.distinct()
         val share = listOf(b.area, range(b.units.map { it.first })).filter { it.isNotEmpty() }.joinToString(" ")
         return hashMapOf("mac" to b.mac, "owner" to (if (names.isNotEmpty()) names.joinToString(", ") else "\u05D3\u05D9\u05E8\u05D5\u05EA $share"), "names" to names, "share" to share, "area" to b.area,
@@ -142,7 +187,7 @@ object RouterMapPhone {
             Thread {
                 try {
                     val rd = readAll(c)
-                    val sig = files(c).joinToString("|") + "#" + rd.blocks.joinToString("|") { it.key + it.area + it.units.joinToString { u -> u.first + u.second } }
+                    val sig = files(c).joinToString("|") + "#" + rd.blocks.joinToString("|") { it.key + it.area + it.owner + it.units.joinToString { u -> u.first + u.second } + it.f.joinToString { x -> x.first + x.second } }
                     if (!force && sig == sp(c).getString("sig", "")) { busy = false; done(""); return@Thread }
                     val docs = rd.blocks.associate { it.key to doc(it) }
                     Cloud.col("routerMap").get().addOnSuccessListener { s ->
@@ -150,7 +195,7 @@ object RouterMapPhone {
                         val old = s.documents.associateBy { it.id }
                         for ((k, v) in docs) {
                             val o2 = old[k]
-                            val same = o2 != null && listOf("owner", "share", "area", "file", "cell").all { f -> (o2.get(f) ?: "") == (v[f] ?: "") } && o2.get("units") == v["units"]
+                            val same = o2 != null && listOf("owner", "share", "area", "house", "file", "cell").all { f -> (o2.get(f) ?: "") == (v[f] ?: "") } && o2.get("units") == v["units"] && (o2.get("f") ?: emptyList<Any>()) == (v["f"] ?: emptyList<Any>())
                             if (!same) { put++; ops += { b -> b.set(Cloud.col("routerMap").document(k), v + mapOf("src" to "phone", "upd" to System.currentTimeMillis())) } }
                         }
                         for (k in old.keys) if (!docs.containsKey(k)) { gone++; ops += { b -> b.delete(Cloud.col("routerMap").document(k)) } }

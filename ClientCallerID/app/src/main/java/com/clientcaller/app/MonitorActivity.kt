@@ -1154,6 +1154,8 @@ class MonitorActivity : ComponentActivity() {
                             }
                         }
                         netRecs[r.id]?.let { t -> TextButton(onClick = { netOpen = t }) { Text("\uD83D\uDCE1 " + T.t("\u05D4\u05E8\u05E9\u05D5\u05DE\u05D4 \u05D1\u05D8\u05D1\u05DC\u05EA \u05D4\u05E8\u05E9\u05EA") + ": " + t.s("owner"), color = mint) } }
+                    } else if (r.s("cell").isNotEmpty()) {   // a table sheet of a router-map file (e.g. horizen): where the row came from
+                        Text("\uD83D\uDDFA\uFE0F " + listOf(r.s("file"), r.s("cell")).filter { it.isNotEmpty() }.joinToString(" \u00B7 "), color = text2, fontSize = 12.sp)
                     }
                     f.forEachIndexed { i, x ->
                         val h = x["h"]?.toString() ?: ""; val v = x["v"]?.toString() ?: ""

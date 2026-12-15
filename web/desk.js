@@ -308,13 +308,17 @@ function aptRange(nums) {
 }
 /** 🗺️ One router's record in orgs/{org}/routerMap (the same shape the phone and the server write). */
 function rmapDoc(b, file) {
+  if (b.table) {   // 📋 a table sheet (e.g. הורייזן): the row's own columns
+    const owner = String(b.owner || "").trim();
+    return { mac: macF(macK(b.mac)), owner, names: owner ? [owner] : [], share: "", area: "", house: b.house || "", units: [], f: b.f || [], file: file || "", cell: b.cell || "" };
+  }
   const units = (b.units || []).map(u => ({ apt: String(u.apt == null ? "" : u.apt), name: String(u.name || "").trim() }));
   const names = [...new Set(units.map(u => u.name).filter(Boolean))];
   const share = [b.area || "", aptRange(units.map(u => u.apt).filter(x => Number(x) > 0))].filter(Boolean).join(" ");
   return { mac: macF(macK(b.mac)), owner: names.length ? names.join(", ") : "דירות " + share, names, share, area: b.area || "", units, file: file || "", cell: b.cell || "" };
 }
 /** The map's own fields, shown first in the network record. */
-const rmapFields = m => [{ h: "🗺️ מפת נתבים", v: (m.share || "") + " (" + (m.file ? m.file + " · " : "") + (m.cell || "") + ")" }]
+const rmapFields = m => [{ h: "🗺️ מפת נתבים", v: ((m.share || "") + " (" + (m.file ? m.file + " · " : "") + (m.cell || "") + ")").trim() }]
   .concat((m.units || []).map(u => ({ h: "דירה " + u.apt, v: u.name || "— פנויה / לא משויכת —" })));
 /** Where the maps come from: "pc" (this Windows agent), "phone" or "cloud" (the server, from Google Drive). Default: pc. */
 const mapCloudErr = e => /not_shared/.test(e) ? "הקובץ לא שותף עם כתובת השרת (או שהקישור שגוי) – לשתף בהרשאת צפייה" : /drive_api_enabling/.test(e) ? "השרת מפעיל עכשיו את הגישה ל-Drive – לנסות שוב בעוד 2–3 דקות" : e;
@@ -403,8 +407,8 @@ function netMerge() {
   const out = { ...netRaw };
   for (const [k, m] of Object.entries(mapRecs)) {
     const t = netRaw[k] || { mac: m.mac || macF(k), owner: "", house: "", f: [] };
-    const f = rmapFields(m).concat(t.f || []);
-    out[k] = { ...t, owner: m.owner || t.owner, share: m.share, area: m.area, units: m.units, names: m.names, f,
+    const f = rmapFields(m).concat(m.f && m.f.length ? m.f : (t.f || []));
+    out[k] = { ...t, owner: m.owner || t.owner, house: m.house || t.house || "", share: m.share, area: m.area, units: m.units, names: m.names, f,
       k: [m.owner, t.house, m.share, macF(k), k].concat(f.filter(x => !netSecret(x.h)).map(x => x.v)).join(" ").toLowerCase() };
   }
   netRecs = out;
@@ -504,14 +508,14 @@ async function agentDialog() {
          <label>${/\.(accdb|mdb)$/i.test(netFile || file) ? "טבלה" : "גיליון"}</label><select id="agNet"><option value="">— בלי —</option>${netTables.map(t => `<option ${t === (cfg.net && cfg.net.table) ? "selected" : ""}>${H.esc(t)}</option>`).join("")}</select>
          <label>עמודת הבעלים (השם שיופיע בניטור)</label><select id="agNetOwner">${netHeads.map(h => `<option ${h === (cfg.net && cfg.net.owner) ? "selected" : ""}>${H.esc(h)}</option>`).join("")}</select>
          <div class="row"><button class="btn small" id="agNetSave">💾 שמור ועלה עכשיו</button></div>`}</div>
-      <div class="field"><b>🗺️ מפות נתבים (מי חולק איזה נתב)</b><div class="sub">קובצי Excel מצוירים – אפשר כמה, למשל קובץ לכל שכונה: כל תא עם כתובת MAC פותח מסגרת – מתחתיו האזור, ואחריו שורות של שם | מספר דירה, עד שורה ריקה. הדיירים עולים לענן כבעלי הנתב (למנהלים בלבד), ובניטור רואים מי מאחורי כל נתב.</div>
+      <div class="field"><b>🗺️ מפות נתבים (מי חולק איזה נתב)</b><div class="sub">קובצי Excel מצוירים – אפשר כמה, למשל קובץ לכל שכונה: כל תא עם כתובת MAC פותח מסגרת – מתחתיו האזור, ואחריו שורות של שם | מספר דירה, עד שורה ריקה. גיליון שהוא טבלה רגילה (שורת כותרות ועמודת MAC, למשל הורייזן) נקרא כטבלה – כל שורה עם כל העמודות שלה. הדיירים עולים לענן כבעלי הנתב (למנהלים בלבד), ובניטור רואים מי מאחורי כל נתב.</div>
         <div class="sub"><b>מאיפה נטענים הקבצים</b> (מקור אחד בכל פעם):</div>
         <div class="row">${[["pc", "🖥️ המחשב הזה"], ["phone", "📱 הטלפון"], ["cloud", "☁️ ענן (Google Drive)"]].map(([k, t]) => `<button class="btn small ${mapSrc === k ? "" : "ghost"}" data-mapsrc="${k}">${mapSrc === k ? "✓ " : ""}${t}</button>`).join("")}</div>
         ${mapSrc === "pc" ? `${!D.map || !D.map.multi ? `<div class="sub late">צריך לעדכן את On IT ל-Windows לגרסה 1.7.8: https://github.com/rondorit/contacts/releases/download/desktop/OnIT-Setup.exe</div>` :
         `${mapFiles.length ? mapFiles.map((f, i) => { const pf = ((mapPrev && mapPrev.perFile) || []).find(x => x.file === f); return `<div class="row" style="align-items:center;gap:6px"><span style="direction:ltr;text-align:right;word-break:break-all;flex:1">${H.esc(f)}</span><span class="sub">${pf ? (pf.error ? "❌ לא נקרא" : pf.count + " נתבים") : ""}</span><button class="btn small ghost" data-mapdel="${i}" title="הסר">✕</button></div>`; }).join("") : `<div class="sub">לא נבחר קובץ</div>`}
          ${mapPrev && mapPrev.errors && mapPrev.errors.length ? `<div class="sub late">${mapPrev.errors.map(e => H.esc(e.file + " – " + e.error)).join("<br>")}</div>` : ""}
          ${mapPrev && mapPrev.blocks && mapPrev.blocks.length ? `<div class="sub">סה"כ ${mapPrev.blocks.length} נתבים · ${mapPrev.blocks.reduce((n, b) => n + b.units.filter(u => u.name).length, 0)} דירות משויכות · ${mapPrev.blocks.reduce((n, b) => n + b.units.filter(u => !u.name).length, 0)} ריקות</div>
-           <div class="sub" style="max-height:160px;overflow:auto">${mapPrev.blocks.map(b => `<div><span style="direction:ltr;display:inline-block">${H.esc(b.mac)}</span> · ${H.esc(b.area)} ${H.esc(aptRange(b.units.map(u => u.apt)))} · ${H.esc(b.units.filter(u => u.name).map(u => u.name).join(", ") || "—")}${mapFiles.length > 1 ? ` <span class="sub">(${H.esc(b.file || "")})</span>` : ""}</div>`).join("")}</div>` : ""}
+           <div class="sub" style="max-height:160px;overflow:auto">${mapPrev.blocks.map(b => `<div><span style="direction:ltr;display:inline-block">${H.esc(b.mac)}</span> · ${H.esc(b.area)} ${H.esc(aptRange(b.units.map(u => u.apt)))} · ${H.esc(b.table ? (b.owner || "—") + (b.house ? " · בית " + b.house : "") : (b.units.filter(u => u.name).map(u => u.name).join(", ") || "—"))}${mapFiles.length > 1 ? ` <span class="sub">(${H.esc(b.file || "")})</span>` : ""}</div>`).join("")}</div>` : ""}
          <div class="row"><button class="btn small ghost" id="agMapFile">➕ הוסף קבצים</button>${mapFiles.length ? `<button class="btn small" id="agMapOn">✅ ${mapOn ? "שמור ועלה עכשיו" : "הפעל"}</button>` : ""}${mapOn ? `<button class="btn small ghost" id="agMapOff">⏸️ כבה</button>` : ""}</div>
          ${mapOn && mapDirty ? `<div class="sub late">שינית את רשימת הקבצים – לחץ "שמור ועלה עכשיו"</div>` : ""}`}` : ""}
         ${mapSrc === "phone" ? `<div class="sub">בוחרים את הקבצים באפליקציה בטלפון: 📡 ניטור ← 🗺️ מפות נתבים ← ➕ הוסף קבצים (גם מ-Google Drive). הטלפון קורא אותם בכל פתיחה של מסך הניטור וב"רענן".</div>
