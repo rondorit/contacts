@@ -4,9 +4,14 @@
 // in the same format and with the same ids as the Android app.
 import { doc, getDoc, getDocs, collection, updateDoc, writeBatch, serverTimestamp, onSnapshot, query, where, setDoc, addDoc, deleteDoc, orderBy, limit, startAfter }
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { getApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-functions.js";
+const callFn = (name, data) => httpsCallable(getFunctions(getApp(), "europe-west1"), name, { timeout: 300000 })(data).then(r => r.data);
+/** A Google Drive link (file / folder / sheet) or a bare id -> the id. */
+const driveId = s => { const t = String(s || "").trim(); const m = t.match(/\/(?:d|folders)\/([\w-]{20,})/) || t.match(/[?&]id=([\w-]{20,})/) || t.match(/^([\w-]{20,})$/); return m ? m[1] : ""; };
 
 const D = window.onitDesktop;
-const DESK_VER = "14.12-22";   // shown in the monitoring screen: which version of the screens is loaded
+const DESK_VER = "14.12-23";   // shown in the monitoring screen: which version of the screens is loaded
 let H = null, agentState = { status: "off", text: "כבוי" }, ver = "";
 
 export function init(hooks) {
@@ -18,8 +23,8 @@ export function init(hooks) {
   statusBar();
   D.onCommand(onCommand);
   D.agent.onState(s => { agentState = s; status(); });
-  D.agent.onRows(rows => upload(rows).then(() => netUpload()).catch(e => state("error", "ההעלאה נכשלה: " + (e.code || e.message))));
-  if (D.map) D.map.onChange(() => netUpload().catch(() => {}));
+  D.agent.onRows(rows => upload(rows).then(() => netUpload()).then(() => mapUpload()).catch(e => state("error", "ההעלאה נכשלה: " + (e.code || e.message))));
+  if (D.map) D.map.onChange(() => mapUpload().catch(() => {}));
   D.agent.get().then(a => { if (a.state) agentState = a.state; status(); if (a.on) D.agent.now(); }).catch(() => {});
   watchNew();
   monInit();
@@ -268,56 +273,78 @@ function aptRange(nums) {
   for (let i = 0; i < n.length; i++) { let j = i; while (j + 1 < n.length && n[j + 1] === n[j] + 1) j++; out.push(i === j ? String(n[i]) : `${n[i]}\u2013${n[j]}`); i = j; }
   return out.join(", ");
 }
-/** 🗺️ The router maps (Windows app 1.7.7+; several files from 1.7.8): MAC -> area + apartments + residents. {} when off / missing. */
-async function mapDocs() {
-  if (!D.map) return {};
+/** 🗺️ One router's record in orgs/{org}/routerMap (the same shape the phone and the server write). */
+function rmapDoc(b, file) {
+  const units = (b.units || []).map(u => ({ apt: String(u.apt == null ? "" : u.apt), name: String(u.name || "").trim() }));
+  const names = [...new Set(units.map(u => u.name).filter(Boolean))];
+  const share = [b.area || "", aptRange(units.map(u => u.apt).filter(x => Number(x) > 0))].filter(Boolean).join(" ");
+  return { mac: macF(macK(b.mac)), owner: names.length ? names.join(", ") : "דירות " + share, names, share, area: b.area || "", units, file: file || "", cell: b.cell || "" };
+}
+/** The map's own fields, shown first in the network record. */
+const rmapFields = m => [{ h: "🗺️ מפת נתבים", v: (m.share || "") + " (" + (m.file ? m.file + " · " : "") + (m.cell || "") + ")" }]
+  .concat((m.units || []).map(u => ({ h: "דירה " + u.apt, v: u.name || "— פנויה / לא משויכת —" })));
+/** Where the maps come from: "pc" (this Windows agent), "phone" or "cloud" (the server, from Google Drive). Default: pc. */
+const mapCloudErr = e => /not_shared/.test(e) ? "הקובץ לא שותף עם כתובת השרת (או שהקישור שגוי) – לשתף בהרשאת צפייה" : /drive_api_enabling/.test(e) ? "השרת מפעיל עכשיו את הגישה ל-Drive – לנסות שוב בעוד 2–3 דקות" : e;
+const mapSrcOf = c => ((c || {}).mapSrc || "pc");
+let mapBusy = false;
+/** 🖥️ This PC is the source: the map files -> orgs/{org}/routerMap (only what changed). */
+async function mapUpload(force) {
+  if (!H || mapBusy || !H.isRealOwner() || !D.map) return;
+  const o = await getDoc(doc(H.db, "orgs", H.org()));
+  const c = (o.data() || {}).clients || {};
+  if (mapSrcOf(c) !== "pc") return;
   const m = await D.map.read().catch(() => null);
-  if (!m || m.off) return {};
-  if (m.error) { state("error", "מפת הנתבים: " + m.error); return {}; }
+  if (!m || m.off) return;
+  if (m.error) { state("error", "מפת הנתבים: " + m.error); return; }
   if (m.errors && m.errors.length) state("error", "מפת הנתבים: " + m.errors.slice(0, 3).map(e => e.file + " – " + e.error).join(" · "));
-  const out = {};
-  for (const b of m.blocks || []) {
-    const k = macK(b.mac); if (k.length !== 12) continue;
-    const units = (b.units || []).map(u => ({ apt: String(u.apt || ""), name: String(u.name || "").trim() }));
-    const names = [...new Set(units.map(u => u.name).filter(Boolean))];
-    const share = [b.area, aptRange(units.map(u => u.apt))].filter(Boolean).join(" ");
-    out[k] = { names, share, area: b.area || "", units, cell: b.cell || "",
-      f: [{ h: "🗺️ מפת נתבים", v: share + " (" + (b.file ? b.file + " · " : "") + (b.cell || "") + ")" }].concat(units.map(u => ({ h: "דירה " + u.apt, v: u.name || "— פנויה / לא משויכת —" }))) };
-  }
-  return out;
+  mapBusy = true;
+  try {
+    const docs = {};
+    for (const b of m.blocks || []) { const k = macK(b.mac); if (k.length === 12 && !docs[k]) docs[k] = rmapDoc(b, b.file); }
+    const w = await rmapWrite(docs, "pc", force);
+    if (w.put || w.gone) H.toast(`🗺️ מפות נתבים: ${Object.keys(docs).length} נתבים · ${w.put} עודכנו, ${w.gone} נמחקו`);
+  } finally { mapBusy = false; }
+}
+async function rmapWrite(docs, src, force) {
+  const hk = "onit-rmap-h-" + H.org();
+  let old = null; try { old = force ? null : JSON.parse(localStorage.getItem(hk) || "null"); } catch (e) { old = null; }
+  if (!old) { old = {}; (await getDocs(collection(H.db, "orgs", H.org(), "routerMap"))).forEach(x => { old[x.id] = "?"; }); }
+  const now = {}, put = [], gone = [];
+  for (const [id, v] of Object.entries(docs)) { const h = hash(JSON.stringify(v)); now[id] = h; if (old[id] !== h) put.push([id, v]); }
+  Object.keys(old).forEach(id => { if (!(id in now)) gone.push(id); });
+  const ops = put.map(([id, v]) => b => b.set(doc(H.db, "orgs", H.org(), "routerMap", id), { ...v, src, upd: Date.now() }))
+    .concat(gone.map(id => b => b.delete(doc(H.db, "orgs", H.org(), "routerMap", id))));
+  for (let i = 0; i < ops.length; i += 400) { const b = writeBatch(H.db); ops.slice(i, i + 400).forEach(f => f(b)); await b.commit(); }
+  try { localStorage.setItem(hk, JSON.stringify(now)); } catch (e) { }
+  return { put: put.length, gone: gone.length };
 }
 let netBusy = false;
 async function netUpload(force) {
   if (!H || netBusy || !H.isRealOwner()) return;
   const o = await getDoc(doc(H.db, "orgs", H.org()));
   const net = ((o.data() || {}).clients || {}).net || {};
-  const useNet = !!(net.on && net.table && D.agent.table);
   netBusy = true;
   try {
-    const map = await mapDocs();
-    if (!useNet && !Object.keys(map).length) return;
-    const docs = {};
-    const d = useNet ? await D.agent.table(net.table) : { headers: [], rows: [] };
+    if (!net.on || !net.table || !D.agent.table) {
+      // 1.7.7 put the map into netRecs: those records move to routerMap, so they are cleared here
+      const bad = []; (await getDocs(collection(H.db, "orgs", H.org(), "netRecs"))).forEach(x => { if (x.get("mapCell") !== undefined) bad.push(x.id); });
+      for (let i = 0; i < bad.length; i += 400) { const b = writeBatch(H.db); bad.slice(i, i + 400).forEach(id => b.delete(doc(H.db, "orgs", H.org(), "netRecs", id))); await b.commit(); }
+      return;
+    }
+    const d = await D.agent.table(net.table);
     if (!d || d.error) { state("error", "טבלת הרשת: " + (d ? d.error : "לא נקראה")); return; }
-    const mc = useNet ? macColumns(d.headers, d.rows)[0] : -1;
+    const mc = macColumns(d.headers, d.rows)[0];
     if (mc == null) { state("error", "טבלת הרשת: לא נמצאה עמודת MAC"); return; }
     let oc = d.headers.indexOf(net.owner); if (oc < 0) oc = d.headers.findIndex(h => NET_OWNER.test(h) && !netSecret(h));
     const hc = d.headers.findIndex(h => /^בית$|מס.? ?בית|house/i.test(String(h).trim()));
-    for (const r of (mc >= 0 ? d.rows : [])) {
+    const docs = {};
+    for (const r of d.rows) {
       for (const one of String(r[mc] || "").split(/[\s,;/]+/)) {
         const k = macK(one); if (k.length !== 12) continue;
         const f = d.headers.map((h, i) => ({ h, v: String(r[i] || "").trim() })).filter(x => x.v && x.h);
         const owner = oc >= 0 ? String(r[oc] || "").trim() : "", house = hc >= 0 ? String(r[hc] || "").trim() : "";
         docs[k] = { mac: macF(k), owner, house, f, k: [owner, house, macF(k), k].concat(f.filter(x => !netSecret(x.h)).map(x => x.v)).join(" ").toLowerCase() };
       }
-    }
-    // 🗺️ the router map: the residents sharing the router become its owner; the network-table fields stay under them
-    for (const [k, m] of Object.entries(map)) {
-      const t = docs[k] || { mac: macF(k), owner: "", house: "", f: [] };
-      const owner = m.names.length ? m.names.join(", ") : (t.owner || "דירות " + m.share);
-      const f = m.f.concat(t.f || []);
-      docs[k] = { ...t, owner, share: m.share, area: m.area, units: m.units, names: m.names, mapCell: m.cell, f,
-        k: [owner, t.house, m.share, macF(k), k].concat(f.filter(x => !netSecret(x.h)).map(x => x.v)).join(" ").toLowerCase() };
     }
     const hk = "onit-net-h-" + H.org();
     let old = null; try { old = force ? null : JSON.parse(localStorage.getItem(hk) || "null"); } catch (e) { old = null; }
@@ -329,15 +356,28 @@ async function netUpload(force) {
       .concat(gone.map(id => b => b.delete(doc(H.db, "orgs", H.org(), "netRecs", id))));
     for (let i = 0; i < ops.length; i += 400) { const b = writeBatch(H.db); ops.slice(i, i + 400).forEach(f => f(b)); await b.commit(); }
     try { localStorage.setItem(hk, JSON.stringify(now)); } catch (e) { }
-    if (put.length || gone.length) H.toast(`📡 טבלת הרשת${Object.keys(map).length ? " + 🗺️ מפת נתבים (" + Object.keys(map).length + ")" : ""}: ${Object.keys(now).length} כתובות MAC · ${put.length} עודכנו, ${gone.length} נמחקו`);
+    if (put.length || gone.length) H.toast(`📡 טבלת הרשת: ${Object.keys(now).length} כתובות MAC · ${put.length} עודכנו, ${gone.length} נמחקו`);
   } finally { netBusy = false; }
 }
 
-/** 📡 A network record: all its fields; passwords hidden until "👁️", each value copies with a click. */
-let netRecs = {}, netWatch = null;
+/** 📡 netRecs here = the network table merged with the router maps: the residents sharing a router are its owner,
+ *  the map's fields first and the network table's under them. */
+let netRecs = {}, netRaw = {}, mapRecs = {}, netWatch = null, mapWatch = null;
+function netMerge() {
+  const out = { ...netRaw };
+  for (const [k, m] of Object.entries(mapRecs)) {
+    const t = netRaw[k] || { mac: m.mac || macF(k), owner: "", house: "", f: [] };
+    const f = rmapFields(m).concat(t.f || []);
+    out[k] = { ...t, owner: m.owner || t.owner, share: m.share, area: m.area, units: m.units, names: m.names, f,
+      k: [m.owner, t.house, m.share, macF(k), k].concat(f.filter(x => !netSecret(x.h)).map(x => x.v)).join(" ").toLowerCase() };
+  }
+  netRecs = out;
+  monRefreshDialog();
+}
 function netListen() {
-  if (netWatch || !H || !H.isAdmin()) return;
-  netWatch = onSnapshot(collection(H.db, "orgs", H.org(), "netRecs"), s => { netRecs = {}; s.forEach(x => { netRecs[x.id] = x.data(); }); monRefreshDialog(); }, () => { netWatch = null; });
+  if (!H || !H.isAdmin()) return;
+  if (!netWatch) netWatch = onSnapshot(collection(H.db, "orgs", H.org(), "netRecs"), s => { netRaw = {}; s.forEach(x => { if (x.get("mapCell") === undefined) netRaw[x.id] = x.data(); }); netMerge(); }, () => { netWatch = null; });
+  if (!mapWatch) mapWatch = onSnapshot(collection(H.db, "orgs", H.org(), "routerMap"), s => { mapRecs = {}; s.forEach(x => { mapRecs[x.id] = x.data(); }); netMerge(); }, () => { mapWatch = null; });
 }
 function netShow(r) {
   if (!r) { H.toast("אין רשומה לכתובת הזו בטבלת הרשת"); return; }
@@ -409,15 +449,26 @@ async function agentDialog() {
         `<label>טבלה</label><select id="agNet"><option value="">— בלי —</option>${netTables.map(t => `<option ${t === (cfg.net && cfg.net.table) ? "selected" : ""}>${H.esc(t)}</option>`).join("")}</select>
          <label>עמודת הבעלים (השם שיופיע בניטור)</label><select id="agNetOwner">${netHeads.map(h => `<option ${h === (cfg.net && cfg.net.owner) ? "selected" : ""}>${H.esc(h)}</option>`).join("")}</select>
          <div class="row"><button class="btn small" id="agNetSave">💾 שמור ועלה עכשיו</button></div>`}</div>
-      <div class="field"><b>🗺️ מפות נתבים (מי חולק איזה נתב)</b><div class="sub">קובצי Excel מצוירים (גם בתיקיית Google Drive) – אפשר כמה, למשל קובץ לכל שכונה: כל תא עם כתובת MAC פותח מסגרת – מתחתיו האזור, ואחריו שורות של שם | מספר דירה, עד שורה ריקה.
-        בכל שמירה של אחד הקבצים – הדיירים עולים לענן כבעלי הנתב (למנהלים בלבד), ובניטור רואים מי מאחורי כל נתב.</div>
-        ${!D.map || !D.map.multi ? `<div class="sub late">צריך לעדכן את On IT ל-Windows לגרסה 1.7.8: https://github.com/rondorit/contacts/releases/download/desktop/OnIT-Setup.exe</div>` :
+      <div class="field"><b>🗺️ מפות נתבים (מי חולק איזה נתב)</b><div class="sub">קובצי Excel מצוירים – אפשר כמה, למשל קובץ לכל שכונה: כל תא עם כתובת MAC פותח מסגרת – מתחתיו האזור, ואחריו שורות של שם | מספר דירה, עד שורה ריקה. הדיירים עולים לענן כבעלי הנתב (למנהלים בלבד), ובניטור רואים מי מאחורי כל נתב.</div>
+        <div class="sub"><b>מאיפה נטענים הקבצים</b> (מקור אחד בכל פעם):</div>
+        <div class="row">${[["pc", "🖥️ המחשב הזה"], ["phone", "📱 הטלפון"], ["cloud", "☁️ ענן (Google Drive)"]].map(([k, t]) => `<button class="btn small ${mapSrc === k ? "" : "ghost"}" data-mapsrc="${k}">${mapSrc === k ? "✓ " : ""}${t}</button>`).join("")}</div>
+        ${mapSrc === "pc" ? `${!D.map || !D.map.multi ? `<div class="sub late">צריך לעדכן את On IT ל-Windows לגרסה 1.7.8: https://github.com/rondorit/contacts/releases/download/desktop/OnIT-Setup.exe</div>` :
         `${mapFiles.length ? mapFiles.map((f, i) => { const pf = ((mapPrev && mapPrev.perFile) || []).find(x => x.file === f); return `<div class="row" style="align-items:center;gap:6px"><span style="direction:ltr;text-align:right;word-break:break-all;flex:1">${H.esc(f)}</span><span class="sub">${pf ? (pf.error ? "❌ לא נקרא" : pf.count + " נתבים") : ""}</span><button class="btn small ghost" data-mapdel="${i}" title="הסר">✕</button></div>`; }).join("") : `<div class="sub">לא נבחר קובץ</div>`}
          ${mapPrev && mapPrev.errors && mapPrev.errors.length ? `<div class="sub late">${mapPrev.errors.map(e => H.esc(e.file + " – " + e.error)).join("<br>")}</div>` : ""}
          ${mapPrev && mapPrev.blocks && mapPrev.blocks.length ? `<div class="sub">סה"כ ${mapPrev.blocks.length} נתבים · ${mapPrev.blocks.reduce((n, b) => n + b.units.filter(u => u.name).length, 0)} דירות משויכות · ${mapPrev.blocks.reduce((n, b) => n + b.units.filter(u => !u.name).length, 0)} ריקות</div>
            <div class="sub" style="max-height:160px;overflow:auto">${mapPrev.blocks.map(b => `<div><span style="direction:ltr;display:inline-block">${H.esc(b.mac)}</span> · ${H.esc(b.area)} ${H.esc(aptRange(b.units.map(u => u.apt)))} · ${H.esc(b.units.filter(u => u.name).map(u => u.name).join(", ") || "—")}${mapFiles.length > 1 ? ` <span class="sub">(${H.esc(b.file || "")})</span>` : ""}</div>`).join("")}</div>` : ""}
          <div class="row"><button class="btn small ghost" id="agMapFile">➕ הוסף קבצים</button>${mapFiles.length ? `<button class="btn small" id="agMapOn">✅ ${mapOn ? "שמור ועלה עכשיו" : "הפעל"}</button>` : ""}${mapOn ? `<button class="btn small ghost" id="agMapOff">⏸️ כבה</button>` : ""}</div>
-         ${mapOn && mapDirty ? `<div class="sub late">שינית את רשימת הקבצים – לחץ "שמור ועלה עכשיו"</div>` : ""}`}</div>
+         ${mapOn && mapDirty ? `<div class="sub late">שינית את רשימת הקבצים – לחץ "שמור ועלה עכשיו"</div>` : ""}`}` : ""}
+        ${mapSrc === "phone" ? `<div class="sub">בוחרים את הקבצים באפליקציה בטלפון: 📡 ניטור ← 🗺️ מפות נתבים ← ➕ הוסף קבצים (גם מ-Google Drive). הטלפון קורא אותם בכל פתיחה של מסך הניטור וב"רענן".</div>
+           ${mapPhone.at ? `<div class="sub">עודכן מהטלפון: ${new Date(mapPhone.at).toLocaleString("he-IL")} · ${mapPhone.count || 0} נתבים · ${H.esc((mapPhone.files || []).join(", "))}</div>` : `<div class="sub late">הטלפון עוד לא העלה מפות</div>`}` : ""}
+        ${mapSrc === "cloud" ? `<div class="sub">1. משתפים את הקבצים (או את התיקייה שלהם) ב-Google Drive עם הכתובת הזו, בהרשאת <b>צפייה</b>:</div>
+           <div class="row" style="align-items:center;gap:6px"><span style="direction:ltr;word-break:break-all;flex:1;font-weight:bold">${H.esc(mapCloud.sa || "…")}</span>${mapCloud.sa ? `<button class="btn small ghost" id="agMapSaCopy">📋 העתק</button>` : ""}</div>
+           <div class="sub">2. מדביקים כאן את הקישור לכל קובץ או לתיקייה (תיקייה = כל קובצי האקסל שבה):</div>
+           ${mapDrive.map((e, i) => `<div class="row" style="align-items:center;gap:6px"><span style="flex:1">${e.kind === "folder" ? "📁" : "📄"} ${H.esc(e.name || e.id)}</span><button class="btn small ghost" data-mapdrv="${i}" title="הסר">✕</button></div>`).join("") || `<div class="sub">עוד לא נוסף קישור</div>`}
+           <div class="row"><input id="agMapLink" placeholder="קישור מ-Google Drive" style="flex:1;direction:ltr"><button class="btn small ghost" id="agMapLinkAdd">➕ הוסף</button></div>
+           <div class="row"><button class="btn small" id="agMapCloudNow">🔄 בדוק עכשיו</button></div>
+           <div class="sub">השרת בודק כל 5 דקות אם קובץ השתנה, ומעדכן רק מה שהשתנה. אפשר להשאיר את הקבצים בפורמט xlsx או Google Sheets.</div>
+           ${mapCloud.at ? `<div class="sub ${mapCloud.ok ? "" : "late"}">בדיקה אחרונה: ${new Date(mapCloud.at).toLocaleString("he-IL")} · ${(mapCloud.files || []).map(f => H.esc(f.name + ": " + (f.err ? "❌ " + f.err : f.count + " נתבים"))).join(" · ") || ""}${mapCloud.err ? "<br>" + H.esc(mapCloudErr(mapCloud.err)) : ""}</div>` : ""}` : ""}</div>
       <div class="row">
         <button class="btn" id="agOn" ${heads.length ? "" : "disabled"}>✅ ${a.on ? "שמור" : "הפעל"} – המחשב הוא המקור</button>
         ${a.on ? `<button class="btn ghost" id="agNow">🔄 סנכרן עכשיו</button><button class="btn ghost" id="agOff">⏸️ כבה – הטלפון חוזר להיות המקור</button>` : ""}
@@ -431,14 +482,42 @@ async function agentDialog() {
       prev = r.error ? { error: r.error } : await D.agent.preview(file, table);
       render();
     };
+    document.querySelectorAll("[data-mapsrc]").forEach(b => b.onclick = async () => {
+      const v = b.dataset.mapsrc; if (v === mapSrc) return;
+      await updateDoc(doc(H.db, "orgs", H.org()), { "clients.mapSrc": v }); mapSrc = v;
+      H.toast(v === "pc" ? "🗺️ המקור: המחשב הזה" : v === "phone" ? "🗺️ המקור: הטלפון" : "🗺️ המקור: הענן (Google Drive)");
+      if (v === "pc") await mapUpload(true).catch(() => {});
+      if (v === "cloud") callFn("routerMapNow", { org: H.org(), saOnly: !mapDrive.length }).then(r => { mapCloud = { ...mapCloud, ...r }; render(); }).catch(e => H.toast("נכשל: " + (e.message || e)));
+      render();
+    });
+    const saveDrive = () => updateDoc(doc(H.db, "orgs", H.org()), { "clients.mapDrive": mapDrive });
+    if ($("agMapLinkAdd")) $("agMapLinkAdd").onclick = async () => {
+      const raw = $("agMapLink").value, id = driveId(raw);
+      if (!id) { H.toast("זה לא נראה כמו קישור מ-Google Drive"); return; }
+      if (mapDrive.some(e => e.id === id)) { H.toast("כבר ברשימה"); return; }
+      mapDrive.push({ id, kind: /\/folders\//.test(raw) ? "folder" : "file", name: "" }); await saveDrive(); render();
+    };
+    document.querySelectorAll("[data-mapdrv]").forEach(b => b.onclick = async () => { mapDrive.splice(+b.dataset.mapdrv, 1); await saveDrive(); render(); });
+    if ($("agMapSaCopy")) $("agMapSaCopy").onclick = () => { navigator.clipboard.writeText(mapCloud.sa).then(() => H.toast("הועתק")); };
+    if ($("agMapCloudNow")) $("agMapCloudNow").onclick = async () => {
+      H.toast("🔄 בודק את הקבצים ב-Drive…");
+      try {
+        const r = await callFn("routerMapNow", { org: H.org() });
+        const c = (((await getDoc(doc(H.db, "orgs", H.org()))).data() || {}).clients || {});
+        mapCloud = c.mapCloud || mapCloud;
+        mapDrive = (c.mapDrive || mapDrive).map(e => { const f = (mapCloud.files || []).find(x => x.id === e.id); return f && !e.name ? { ...e, name: f.name } : e; });
+        H.toast(r.error ? "❌ " + mapCloudErr(r.error) : `🗺️ ${r.count || 0} נתבים · ${r.put || 0} עודכנו, ${r.gone || 0} נמחקו`);
+      } catch (e) { H.toast("נכשל: " + (e.message || e)); }
+      render();
+    };
     const mapRefresh = async () => { mapPrev = mapFiles.length ? await D.map.preview(mapFiles) : null; render(); };
     if ($("agMapFile")) $("agMapFile").onclick = async () => { const fs = await D.map.choose(); if (!fs) return; mapFiles = [...new Set(mapFiles.concat(fs))]; mapDirty = true; await mapRefresh(); };
     document.querySelectorAll("[data-mapdel]").forEach(b => b.onclick = async () => { mapFiles.splice(+b.dataset.mapdel, 1); mapDirty = true; await mapRefresh(); });
     if ($("agMapOn")) $("agMapOn").onclick = async () => {
       await D.map.set({ files: mapFiles, on: true }); mapOn = true; mapDirty = false;
-      H.toast("🗺️ מפות הנתבים עולות…"); await netUpload(true).catch(e => H.toast("נכשל: " + (e.code || e.message))); render();
+      H.toast("🗺️ מפות הנתבים עולות…"); await mapUpload(true).catch(e => H.toast("נכשל: " + (e.code || e.message))); render();
     };
-    if ($("agMapOff")) $("agMapOff").onclick = async () => { await D.map.set({ files: mapFiles, on: false }); mapOn = false; mapDirty = false; await netUpload(true).catch(() => {}); H.toast("🗺️ מפות הנתבים כבויות"); render(); };
+    if ($("agMapOff")) $("agMapOff").onclick = async () => { await D.map.set({ files: mapFiles, on: false }); mapOn = false; mapDirty = false; await rmapWrite({}, "pc", true).catch(() => {}); H.toast("🗺️ מפות הנתבים כבויות"); render(); };
     if ($("agTable")) $("agTable").onchange = async e => { table = e.target.value; prev = await D.agent.preview(file, table); render(); };
     if ($("agNow")) $("agNow").onclick = () => { D.agent.now(); H.toast("הסנכרון התחיל"); };
     if ($("agOff")) $("agOff").onclick = async () => {
@@ -460,6 +539,9 @@ async function agentDialog() {
     };
   };
   if (file) { prev = await D.agent.preview(file, table); if (table) tables = [table]; }
+  const cc0 = ((await getDoc(doc(H.db, "orgs", H.org()))).data() || {}).clients || {};
+  let mapSrc = mapSrcOf(cc0), mapDrive = Array.isArray(cc0.mapDrive) ? [...cc0.mapDrive] : [], mapCloud = cc0.mapCloud || {}, mapPhone = cc0.mapPhone || {};
+  if (mapSrc === "cloud" && !mapCloud.sa) callFn("routerMapNow", { org: H.org(), saOnly: true }).then(r => { mapCloud.sa = r.sa; render(); }).catch(() => {});
   const mapCfg = D.map && D.map.multi ? await D.map.get().catch(() => ({ files: [], on: false })) : { files: [], on: false };
   let mapFiles = [...(mapCfg.files || [])], mapOn = !!mapCfg.on, mapDirty = false, mapPrev = null;
   if (mapFiles.length) mapPrev = await D.map.preview(mapFiles);
@@ -517,7 +599,7 @@ function monInit() {
     onSnapshot(query(monCol("monReq"), where("at", ">", monStarted)), s => s.docChanges().forEach(ch => {
       if (ch.type !== "added") return;
       const r = ch.doc.data();
-      if (r.kind === "scan") { if (r.pc === monPc) runScan(ch.doc.ref); return; }   // a scan asked from the phone
+      if (r.kind === "scan") { if (r.pc === monPc) runScan(ch.doc.ref, r.targets); return; }   // a scan asked from the phone
       const ids = r.dev && r.dev !== "all" ? [r.dev] : null;
       if (ids && !monDevs.some(d => d.id === ids[0] && mineDev(d))) return;
       if (!monDevs.some(mineDev)) return;
@@ -943,10 +1025,13 @@ const PORT_NAMES = { 21: "FTP", 22: "SSH", 23: "Telnet", 53: "DNS", 80: "HTTP", 
 
 // ---- 🔍 network scan: run here (button) or asked from the phone; the result is kept in the cloud (orgs/{org}/monScans/{pc})
 let lastScan = null, scanProg = null;
-async function runScan(reqRef) {
+/** What this PC scans: "" = its networks by their real masks; else ranges ("10.0.0.0/16, 10.0.1.1-10.0.3.254"). Kept on this PC. */
+const SCAN_T = "onit-scan-targets";
+const scanTargets = () => { try { return localStorage.getItem(SCAN_T) || ""; } catch (e) { return ""; } };
+async function runScan(reqRef, targets) {
   if (!D.mon.scan) return null;
   scanProg = { stage: "ping", done: 0, total: 1, found: 0 };
-  const r = await D.mon.scan();
+  const r = await D.mon.scan({ targets: targets == null || targets === "" ? scanTargets() : String(targets) });
   scanProg = null;
   if (!r || r.error) { H.toast("🔍 " + ((r && r.error) || "הסריקה נכשלה")); return null; }
   const known = new Set(monDevs.filter(d => d.site === "pc:" + monPc).map(d => d.host));   // per checking PC: two sites may use the same addresses
@@ -1189,7 +1274,7 @@ async function macDeltaDialog(pcPick) {
     const waitFor = (col, id, since, what) => {
       H.toast(`⏳ ${what} ב-${id}… (עד כמה דקות; המחשב שם צריך להיות דלוק עם On IT)`);
       const un = onSnapshot(doc(H.db, "orgs", H.org(), col, id), sn => { const v = sn.data(); if (v && (v.at || 0) >= since) { un(); clearTimeout(to); H.toast(`✅ ${what} הסתיימה ב-${id}`); macDeltaDialog(); } });
-      const to = setTimeout(() => { un(); H.toast(`⚠️ ${id} לא ענה תוך 6 דקות – On IT ל-Windows צריך לרוץ שם`); }, 360000);
+      const to = setTimeout(() => { un(); H.toast(`⚠️ ${id} לא ענה תוך 20 דקות – On IT ל-Windows צריך לרוץ שם`); }, 1200000);
     };
     document.querySelectorAll("[data-scan]").forEach(b => b.onclick = async () => {
       const id = b.dataset.scan, t = Date.now();
@@ -1256,13 +1341,45 @@ async function macDeltaDialog(pcPick) {
   draw();
 }
 
+/** Before the scan: which networks / ranges. The PC's networks come with their real masks (not only /24); more ranges can be added. */
+async function scanChoose() {
+  if (!D.mon.nets) return "";   // before 1.7.9: the old /24 scan
+  const ns = await D.mon.nets().catch(() => []);
+  const saved = scanTargets(), parts = saved.split(/[\s,;]+/).filter(Boolean);
+  const isNet = t => ns.some(n => n.cidr === t);
+  const extra = parts.filter(t => !isNet(t)).join(", ");
+  const count = t => { const m = String(t).match(/\/(\d+)$/); return m ? Math.max(1, 2 ** (32 - +m[1]) - 2) : 0; };
+  return new Promise(done => {
+    H.sheet("🔍 סריקת רשת – מה לסרוק", `<div class="field"><div class="sub">הרשתות של המחשב הזה (לפי מסכת הרשת האמיתית שלהן):</div>
+      ${ns.map((n, i) => `<label class="row" style="gap:6px;align-items:center"><input type="checkbox" class="scNet" data-i="${i}" ${!parts.length || parts.includes(n.cidr) ? "checked" : ""}>
+        <span style="direction:ltr">${H.esc(n.cidr)}</span><span class="sub">· ${n.count.toLocaleString()} כתובות · ${H.esc(n.ifname)} (${H.esc(n.me)})</span></label>`).join("") || `<div class="sub late">לא נמצאה רשת</div>`}</div>
+      <div class="field"><b>טווחים נוספים</b><div class="sub">כמה שרוצים, מופרדים בפסיק: ‎10.0.0.0/16 · ‎10.0.0.0/22 · ‎192.168.1.1-192.168.3.254 · ‎10.0.5.7. עד 65,536 כתובות (‎/16) בסריקה.</div>
+        <input id="scExtra" style="direction:ltr;width:100%" value="${H.esc(extra)}" placeholder="10.0.0.0/16"></div>
+      <div class="field sub" id="scEst"></div>
+      <div class="row"><button class="btn" id="scGo">🔍 סרוק</button></div>`);
+    const pick = () => [...document.querySelectorAll(".scNet")].filter(x => x.checked).map(x => ns[+x.dataset.i].cidr)
+      .concat(($("scExtra").value || "").split(/[\s,;]+/).filter(Boolean));
+    const est = () => { const n = pick().reduce((a, t) => a + (count(t) || (/-/.test(t) ? 254 : 1)), 0);
+      $("scEst").textContent = `כ-${n.toLocaleString()} כתובות · ${n <= 1024 ? "כדקה–שתיים" : "כ-" + Math.max(2, Math.ceil(n / 128 * 0.6 / 60 + 1)) + " דקות"}`; };
+    document.querySelectorAll(".scNet").forEach(x => x.onchange = est); $("scExtra").oninput = est; est();
+    $("scGo").onclick = () => {
+      const t = pick();
+      if (!t.length) { H.toast("לבחור רשת או טווח"); return; }
+      const v = t.join(", ");
+      try { localStorage.setItem(SCAN_T, ns.length && t.every(isNet) && t.length === ns.length ? "" : v); } catch (e) { }
+      done(v);
+    };
+  });
+}
+
 async function scanDialog() {
   if (!D.mon.scan) { H.sheet("🔍 סריקת רשת", `<div class="field">צריך לעדכן את On IT ל-Windows לגרסה 1.5 ומעלה.</div>`); return; }
   monOpen = false;
-  H.sheet("🔍 סריקת רשת", `<div class="field" id="scProg">סורק את הרשת של המחשב הזה… (כדקה–שתיים)</div>`);
+  const targets = await scanChoose();
+  H.sheet("🔍 סריקת רשת", `<div class="field" id="scProg">סורק: ${H.esc(targets || "הרשת של המחשב הזה")}…</div>${D.mon.nets ? "" : `<div class="sub late">רק ‎/24 – לסריקה של רשת גדולה יותר צריך לעדכן את On IT ל-Windows לגרסה 1.7.9: https://github.com/rondorit/contacts/releases/download/desktop/OnIT-Setup.exe</div>`}`);
   D.mon.onScan(p => { const el = document.getElementById("scProg"); if (el) el.textContent = p.stage === "ping"
     ? `🔍 בודק כתובות: ${p.done}/${p.total} · נמצאו ${p.found} מכשירים` : `🔌 בודק פורטים: ${p.done}/${p.total}`; });
-  const r = await runScan(null);
+  const r = await runScan(null, targets);
   if (!r) return;
   scanPick(r);
   // 🤖 the identification (maker + AI) arrives from the server a few seconds later: show it in place, keeping the ticks
