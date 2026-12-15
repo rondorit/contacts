@@ -2,7 +2,7 @@
 // a toolbar and a status bar, menu / shortcut commands, desktop notifications on new tickets,
 // and the client agent: the Excel / Access file on this PC uploaded to the team cloud (orgs/{org}/clients),
 // in the same format and with the same ids as the Android app.
-import { doc, getDoc, getDocs, collection, updateDoc, writeBatch, serverTimestamp, onSnapshot, query, where, setDoc, addDoc, deleteDoc, orderBy, limit, startAfter }
+import { doc, getDoc, getDocs, collection, updateDoc, writeBatch, serverTimestamp, onSnapshot, query, where, setDoc, addDoc, deleteDoc, orderBy, limit, startAfter, deleteField }
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import { getApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-functions.js";
@@ -732,8 +732,11 @@ function monInit() {
       const v = sn.data();
       if (!v || !v.ask || v.ask <= (v.at || 0) || v.ask <= fdbDone || !v.swHost || !v.swComm) return;
       fdbDone = v.ask;
-      const r = await D.mon.fdb(v.swHost, v.swComm);
-      setDoc(sn.ref, { at: Date.now(), rows: r.rows || [], err: r.err || "" }, { merge: true }).catch(() => { });
+      // 🔐 a Forti over SSH: the password comes once in sshPass and is kept on this PC (encrypted) - then removed from the cloud
+      const ssh = String(v.swComm).startsWith("ssh:");
+      if (ssh && D.mon.fdb.length < 3) { setDoc(sn.ref, { at: Date.now(), rows: [], err: "צריך לעדכן את On IT ל-Windows במחשב הזה לגרסה 1.8.5 ומעלה (קריאת Forti ב-SSH)" }, { merge: true }).catch(() => { }); return; }
+      const r = await D.mon.fdb(v.swHost, v.swComm, v.sshPass || "");
+      setDoc(sn.ref, { at: Date.now(), rows: r.rows || [], err: r.err || "", ...(v.sshPass ? { sshPass: deleteField() } : {}) }, { merge: true }).catch(() => { });
     }, () => { });
     // the agent's version (and its self-update state) goes with the heartbeat: the phone shows it and can ask for an update
     let appVer = "", updSt = {};
@@ -1212,23 +1215,35 @@ function fdbDialog() {
   if (fdbUn) { fdbUn(); fdbUn = null; }
   const last = monDevs.find(d => d.check === "fdb") || {};
   const pcs = [...new Set([monPc, ...monAgents.map(a => a.id)])];
-  H.sheet("🔌 מעקב לפי MAC בסוויץ' (SNMP)", `${clientOpts()}
-    <div class="field">מחשב הסוכן קורא מהסוויץ' המנוהל את טבלת כתובות ה-MAC (SNMP v2c, קריאה בלבד). מסמנים את הכתובות של הלקוחות, וכל אחת נכנסת לניטור:
+  const lastSsh = String(last.swComm || "").startsWith("ssh:");
+  H.sheet("🔌 מעקב לפי MAC בסוויץ'", `${clientOpts()}
+    <div class="field">מחשב הסוכן קורא מהסוויץ' / ה-Forti את כל כתובות ה-MAC שהוא רואה. מסמנים את הכתובות של הלקוחות, וכל אחת נכנסת לניטור:
       <b>מחוברת</b> כל עוד הסוויץ' רואה אותה, ו<b>לא מגיבה</b> כשהיא נעלמת מהטבלה (כמה דקות אחרי ניתוק) – בלי תלות בכתובת ה-IP.</div>
     <div class="row"><label>מחשב סוכן</label><select id="fdPc">${pcs.map(p => `<option ${p === monPc ? "selected" : ""}>${H.esc(p)}</option>`).join("")}</select></div>
-    <div class="row"><label>כתובת הסוויץ'</label><input id="fdHost" style="direction:ltr" placeholder="192.168.1.2" value="${H.esc(last.swHost || "")}"></div>
-    <div class="row"><label>SNMP community</label><input id="fdComm" style="direction:ltr" autocomplete="off" placeholder="קריאה בלבד" value="${H.esc(last.swComm || "")}"></div>
+    <div class="row"><label>איך לקרוא</label><select id="fdHow"><option value="ssh" ${lastSsh || !last.swComm ? "selected" : ""}>🔐 Forti – שם משתמש וסיסמה (SSH, בלי לשנות הגדרות ב-Forti)</option><option value="snmp" ${last.swComm && !lastSsh ? "selected" : ""}>SNMP v2c (community)</option></select></div>
+    <div class="row"><label>כתובת ה-Forti / הסוויץ'</label><input id="fdHost" style="direction:ltr" placeholder="175.16.0.1" value="${H.esc(last.swHost || "")}"></div>
+    <div class="row" id="fdSnmp"><label>SNMP community</label><input id="fdComm" style="direction:ltr" autocomplete="off" placeholder="קריאה בלבד" value="${H.esc(lastSsh ? "" : last.swComm || "")}"></div>
+    <div id="fdSsh"><div class="row"><label>משתמש</label><input id="fdUser" style="direction:ltr" autocomplete="off" placeholder="admin" value="${H.esc(lastSsh ? String(last.swComm).slice(4) : "")}"></div>
+      <div class="row"><label>סיסמה</label><input id="fdPass" type="password" style="direction:ltr" autocomplete="new-password" placeholder="${lastSsh ? "נשמרה במחשב הסוכן – ריק = בלי שינוי" : ""}"></div>
+      <div class="sub">רק פקודות קריאה: get system arp, execute dhcp lease-list וטבלת ה-MAC של FortiSwitch. הסיסמה נשמרת <b>רק במחשב הסוכן</b>, מוצפנת ב-Windows; כשמגדירים מסוכן מרוחק היא עוברת דרך הענן פעם אחת ונמחקת ממנו מיד. כדאי משתמש קריאה בלבד (read-only admin) אם יש.</div></div>
     <div class="row"><button class="btn" id="fdRead">🔌 קרא את טבלת ה-MAC</button></div>
     <div id="fdOut"></div>`);
   const $ = id => document.getElementById(id);
+  const how = () => { const ssh = $("fdHow").value === "ssh"; $("fdSsh").style.display = ssh ? "" : "none"; $("fdSnmp").style.display = ssh ? "none" : ""; };
+  $("fdHow").onchange = how; how();
   $("fdRead").onclick = async () => {
-    const pc = $("fdPc").value, swHost = $("fdHost").value.trim(), swComm = $("fdComm").value.trim();
-    if (!swHost || !swComm) { H.toast("כתובת הסוויץ' ו-community"); return; }
-    $("fdOut").innerHTML = `<div class="field">⏳ קורא מהסוויץ'…</div>`;
+    const pc = $("fdPc").value, swHost = $("fdHost").value.trim(), ssh = $("fdHow").value === "ssh";
+    const user = $("fdUser").value.trim(), pass = $("fdPass").value;
+    const swComm = ssh ? (user ? "ssh:" + user : "") : $("fdComm").value.trim();
+    if (!swHost || !swComm) { H.toast(ssh ? "כתובת ה-Forti ושם משתמש" : "כתובת הסוויץ' ו-community"); return; }
+    $("fdOut").innerHTML = `<div class="field">⏳ קורא מ${ssh ? "ה-Forti" : "הסוויץ'"}…</div>`;
     const show = (rows, err) => fdbPick(pc, swHost, swComm, rows || [], err);
-    if (pc === monPc && D.mon.fdb) { const r = await D.mon.fdb(swHost, swComm); show(r.rows, r.err); return; }
+    if (pc === monPc && D.mon.fdb) {
+      if (ssh && D.mon.fdb.length < 3) { show([], "צריך לעדכן את On IT ל-Windows לגרסה 1.8.5 ומעלה"); return; }
+      const r = await D.mon.fdb(swHost, swComm, ssh ? pass : ""); show(r.rows, r.err); return;
+    }
     const ask = Date.now(), ref = doc(H.db, "orgs", H.org(), "monFdb", pc);
-    try { await setDoc(ref, { swHost, swComm, ask, by: H.me().uid }, { merge: true }); } catch (e) { H.toast("נכשל: " + (e.code || e.message)); return; }
+    try { await setDoc(ref, { swHost, swComm, ask, by: H.me().uid, ...(ssh && pass ? { sshPass: pass } : {}) }, { merge: true }); } catch (e) { H.toast("נכשל: " + (e.code || e.message)); return; }
     if (fdbUn) fdbUn();
     fdbUn = onSnapshot(ref, sn => { const v = sn.data(); if (v && v.at >= ask) { fdbUn(); fdbUn = null; show(v.rows, v.err); } });
     setTimeout(() => { if (fdbUn && $("fdOut") && $("fdOut").textContent.includes("⏳")) $("fdOut").innerHTML = `<div class="field">המחשב ${H.esc(pc)} לא ענה – On IT ל-Windows (1.7 ומעלה) צריך לרוץ עליו.</div>`; }, 45000);
@@ -1237,7 +1252,11 @@ function fdbDialog() {
 function fdbPick(pc, swHost, swComm, rows, err) {
   const out = document.getElementById("fdOut"); if (!out) return;
   if (err || !rows.length) {
-    out.innerHTML = `<div class="field"><b style="color:#f55">הסוויץ' לא החזיר טבלת MAC</b>${err ? " (" + H.esc(err) + ")" : ""}.<br>בודקים: SNMP v2c מופעל בסוויץ', ה-community נכון, ולמחשב ${H.esc(pc)} מותר לתשאל (UDP 161).${!D.mon.fdb && pc === monPc ? "<br>צריך On IT ל-Windows 1.7 ומעלה." : ""}</div>`;
+    out.innerHTML = `<div class="field"><b style="color:#f55">הסוויץ' לא החזיר טבלת MAC</b>${err ? " (" + H.esc(err) + ")" : ""}.<br>${String(swComm).startsWith("ssh:")
+      ? (/ssh-auth/.test(err || "") ? "שם המשתמש או הסיסמה של ה-Forti שגויים." : /no-pass/.test(err || "") ? "אין סיסמה שמורה במחשב הסוכן – מקלידים אותה שוב ולוחצים קרא."
+        : /ECONNREFUSED|ETIMEDOUT|EHOSTUNREACH|Timed out/i.test(err || "") ? `ה-Forti לא מקבל SSH מהמחשב ${H.esc(pc)} – בודקים שהכתובת נכונה ושגישת SSH פתוחה בממשק שהסוכן מחובר אליו.`
+        : /vdom/i.test(err || "") ? "ב-Forti מופעלים VDOM-ים – צריך משתמש של ה-VDOM (למשל root)." : "בודקים את הכתובת, המשתמש והסיסמה.")
+      : `בודקים: SNMP v2c מופעל בסוויץ', ה-community נכון, ולמחשב ${H.esc(pc)} מותר לתשאל (UDP 161).`}${!D.mon.fdb && pc === monPc ? "<br>צריך On IT ל-Windows 1.7 ומעלה." : ""}</div>`;
     return;
   }
   const site = "pc:" + pc;
