@@ -2957,6 +2957,132 @@ exports.agentJoin = onCall({ maxInstances: 2 }, async (req) => {
   return { token, org };
 });
 
+// ---------------------------------------------------------------- 📦 a setup code: one link that installs everything
+// setupMake (a manager / the platform) stores setupCodes/{CODE} = { kind, org, name, ... preset }; the link
+// rondorit.github.io/contacts/setup.html?c=CODE detects the device, downloads On IT and copies the code; the app reads it
+// on its first run and calls setupRedeem, which does the whole setup on the server:
+//  "biz"  - a business that bought On IT: a new organisation, the user its owner, modules + team invitations from the preset
+//  "solo" - one person (no team): a new organisation marked solo
+//  "site" - a monitoring PC at a client's site: an agent account (like agentJoin) + the PC's settings (start with Windows,
+//           background, scan the network and add what answers, for that client)
+//  "tech" - a new team member: joins the organisation with the role and modules of the preset (no e-mail invitation)
+const SETUP_KINDS = ["biz", "solo", "site", "tech"];
+const setupClean = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
+exports.setupMake = onCall({ maxInstances: 5 }, async (req) => {
+  if (!req.auth) throw new HttpsError("unauthenticated", "login");
+  const d = req.data || {}, kind = String(d.kind || "");
+  if (!SETUP_KINDS.includes(kind)) throw new HttpsError("invalid-argument", "kind");
+  const uid = req.auth.uid;
+  let org = "", orgName = "";
+  if (kind === "biz" || kind === "solo") {   // a new customer of On IT: the platform's manager only
+    const beki = await db.doc("orgs/beki").get();
+    if (!beki.exists || beki.get("owner") !== uid) throw new HttpsError("permission-denied", "platform");
+  } else {
+    org = setupClean(d.org, 60);
+    const m = await db.doc(`orgs/${org}/members/${uid}`).get(), o = await db.doc(`orgs/${org}`).get();
+    if (!o.exists || !m.exists || m.get("role") !== "admin") throw new HttpsError("permission-denied", "admin");
+    if (kind === "tech" && d.role === "admin" && o.get("owner") !== uid) throw new HttpsError("permission-denied", "owner");
+    orgName = o.get("name") || "";
+  }
+  const mods = {};
+  for (const [k, v] of Object.entries(d.mods || {})) if (/^[a-z]{2,20}$/.test(k) && typeof v === "boolean") mods[k] = v;
+  const team = (Array.isArray(d.team) ? d.team : []).slice(0, 30).map((t) => ({
+    email: setupClean(t.email, 120).toLowerCase(), name: setupClean(t.name, 60), role: t.role === "admin" ? "admin" : "tech" }))
+    .filter((t) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(t.email));
+  const st = d.settings || {};
+  const settings = {
+    autostart: st.autostart !== false, background: st.background !== false,   // Windows
+    scan: st.scan !== false, addFound: st.addFound !== false, check: ["ping", "80", "both"].includes(st.check) ? st.check : "both",
+    notifyClient: !!st.notifyClient, aiLimit: Number(st.aiLimit) > 0 ? Math.min(5000, Math.round(Number(st.aiLimit))) : 0,
+    contactsAsClients: st.contactsAsClients !== false, lock: !!st.lock,
+  };
+  let code = "";
+  for (let i = 0; i < 5 && !code; i++) { const c = agentRand(8); if (!(await db.doc(`setupCodes/${c}`).get()).exists) code = c; }
+  if (!code) throw new HttpsError("internal", "code");
+  const days = Math.min(30, Math.max(1, Number(d.days) || 14));
+  const rec = {
+    kind, org, orgName, by: uid, byName: setupClean(req.auth.token.name || req.auth.token.email, 80), at: Date.now(), exp: Date.now() + days * 86400000,
+    name: setupClean(d.name, 80), client: setupClean(d.client, 100), clientPhone: setupClean(d.clientPhone, 30), email: setupClean(d.email, 120).toLowerCase(),
+    role: d.role === "admin" ? "admin" : "tech", mods, team, settings, note: setupClean(d.note, 300),
+  };
+  await db.doc(`setupCodes/${code}`).set(rec);
+  return { code, exp: rec.exp, link: `https://rondorit.github.io/contacts/setup.html?c=${code}` };
+});
+
+/** What a code installs (no secrets) - for the setup page before signing in. */
+exports.setupInfo = onCall({ maxInstances: 5 }, async (req) => {
+  const code = String((req.data || {}).code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const s = code.length === 8 ? await db.doc(`setupCodes/${code}`).get() : null;
+  if (!s || !s.exists) throw new HttpsError("not-found", "code");
+  const v = s.data();
+  return { kind: v.kind, name: v.name, orgName: v.orgName, client: v.client, role: v.role, used: !!v.usedAt, expired: !(v.exp > Date.now()), email: v.email ? v.email.replace(/^(.).*@/, "$1…@") : "" };
+});
+
+exports.setupRedeem = onCall({ maxInstances: 5 }, async (req) => {
+  const d = req.data || {};
+  const code = String(d.code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (code.length !== 8) throw new HttpsError("invalid-argument", "code");
+  const ref = db.doc(`setupCodes/${code}`), snap = await ref.get();
+  if (!snap.exists) throw new HttpsError("not-found", "code");
+  const v = snap.data();
+  if (v.usedAt) throw new HttpsError("already-exists", "used");
+  if (!(v.exp > Date.now())) throw new HttpsError("deadline-exceeded", "expired");
+  const claim = async (by) => db.runTransaction(async (t) => {   // one use
+    const cur = await t.get(ref);
+    if (!cur.exists || cur.get("usedAt")) return false;
+    t.update(ref, { usedAt: Date.now(), usedBy: by });
+    return true;
+  });
+  const FV = admin.firestore.FieldValue;
+
+  if (v.kind === "site") {   // 🛰️ the agent PC: an account of its own, no Google
+    const pc = String(d.pc || "").trim().replace(/[\/\s]+/g, "-").slice(0, 63);
+    if (!pc) throw new HttpsError("invalid-argument", "pc");
+    const uid = "agent_" + agentRand(20).toLowerCase();
+    let token;
+    try { token = await admin.auth().createCustomToken(uid); }
+    catch (e) { console.error("setupRedeem token", e.message); throw new HttpsError("failed-precondition", "token-permission"); }
+    if (!(await claim(uid))) throw new HttpsError("already-exists", "used");
+    const name = ("🛰️ " + pc + (v.client ? " · " + v.client : "")).slice(0, 120);
+    await admin.auth().createUser({ uid, displayName: name });
+    await db.doc(`orgs/${v.org}/members/${uid}`).set({ role: "agent", name, email: "", pc, client: v.client || "", clientPhone: v.clientPhone || "",
+      byCode: true, bySetup: code, invitedBy: v.by || "", joined: FV.serverTimestamp() });
+    await db.doc(`users/${uid}`).set({ currentOrg: v.org, orgs: [v.org], email: "" });
+    return { kind: "site", token, org: v.org, orgName: v.orgName, client: v.client, clientPhone: v.clientPhone, settings: v.settings };
+  }
+
+  if (!req.auth || !req.auth.token.email) throw new HttpsError("unauthenticated", "google");
+  const uid = req.auth.uid, email = String(req.auth.token.email).toLowerCase(), myName = setupClean(req.auth.token.name || email, 80);
+  if (v.email && v.email !== email) throw new HttpsError("permission-denied", "email:" + v.email.replace(/^(.).*@/, "$1…@"));
+
+  if (v.kind === "tech") {   // 👷 joins the organisation straight away
+    const mref = db.doc(`orgs/${v.org}/members/${uid}`);
+    if ((await mref.get()).exists) throw new HttpsError("already-exists", "member");
+    if (!(await claim(uid))) throw new HttpsError("already-exists", "used");
+    await mref.set({ email, name: v.name || myName, role: v.role, joined: FV.serverTimestamp(), bySetup: code, invitedBy: v.by || "" });
+    if (Object.keys(v.mods || {}).length) await db.doc(`orgs/${v.org}`).update({ [`modules.u_${uid}`]: v.mods });
+    await db.doc(`users/${uid}`).set({ currentOrg: v.org, orgs: FV.arrayUnion(v.org), email }, { merge: true });
+    await db.doc(`invites/${email}`).delete().catch(() => { });
+    return { kind: "tech", org: v.org, orgName: v.orgName, role: v.role, settings: v.settings };
+  }
+
+  // 🏢 / 👤 a new organisation for this user
+  if (!(await claim(uid))) throw new HttpsError("already-exists", "used");
+  const oref = db.collection("orgs").doc();
+  const o = { name: v.name || myName, owner: uid, created: FV.serverTimestamp(), plan: v.kind, bySetup: code };
+  if (v.kind === "solo") o.solo = true;
+  if (Object.keys(v.mods || {}).length) o.modules = { role_tech: v.mods };
+  if (v.settings && v.settings.aiLimit) o.aiDailyLimit = v.settings.aiLimit;
+  await oref.set(o);
+  await oref.collection("members").doc(uid).set({ email, name: myName, role: "admin", joined: FV.serverTimestamp(), bySetup: code });
+  await db.doc(`users/${uid}`).set({ currentOrg: oref.id, orgs: FV.arrayUnion(oref.id), email }, { merge: true });
+  for (const t of v.team || []) {   // the team from the preset: invitations (they join when they sign in)
+    if (t.email === email) continue;
+    await db.doc(`invites/${t.email}`).set({ orgId: oref.id, orgName: o.name, role: t.role, name: t.name, by: email, at: Date.now() }).catch(() => { });
+  }
+  return { kind: v.kind, org: oref.id, orgName: o.name, role: "admin", settings: v.settings, team: (v.team || []).length };
+});
+
 // the membership of a code agent was removed (the manager disconnected it): its account goes too
 exports.agentGone = onDocumentDeleted("orgs/{org}/members/{uid}", async (ev) => {
   const uid = ev.params.uid;

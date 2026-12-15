@@ -657,6 +657,22 @@ async function siteCheck() {
 setTimeout(siteCheck, 60000);
 setInterval(siteCheck, 10 * 60000);
 
+// 📦 a setup package: the code the setup page put on the clipboard (once), and the PC's settings from the package
+ipcMain.handle("setup-clip", () => {
+  try {
+    const m = /ONIT-SETUP:([A-Z0-9]{8})/.exec(String(require("electron").clipboard.readText() || "").toUpperCase());
+    if (!m) return "";
+    require("electron").clipboard.clear();   // once: the next start does not install again
+    return m[1];
+  } catch (e) { return ""; }
+});
+ipcMain.handle("setup-apply", (e, o) => {
+  o = o || {};
+  if (o.autostart != null) app.setLoginItemSettings({ openAtLogin: !!o.autostart, args: ["--hidden"] });
+  if (o.background != null) { prefs.tray = !!o.background; savePrefs(); }
+  try { if (typeof buildMenu === "function") buildMenu(); } catch (err) { }
+  return { login: app.getLoginItemSettings().openAtLogin, tray: !!prefs.tray };
+});
 ipcMain.handle("app-info", () => ({ version: app.getVersion(), tray: !!prefs.tray, login: app.getLoginItemSettings().openAtLogin, upd: { ...upd, on: upd.on !== false } }));
 
 // ------------------------------------------------------------------ ⬆️ self-update (1.8.0)

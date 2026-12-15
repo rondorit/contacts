@@ -800,6 +800,40 @@ function monRefreshDialog() { if (monOpen && document.getElementById("monList"))
 
 export function openMon() { monDialog(); }
 
+/**
+ * 📦 Installed from a setup package ("site"): once, after the agent signs in - scan this PC's networks and add what answers
+ * to the monitoring, for the package's client (a MAC written in a client's card wins), with the package's check.
+ */
+export async function siteSetup() {
+  let st; try { st = JSON.parse(localStorage.getItem("onit-site-setup") || "null"); } catch (e) { st = null; }
+  if (!st || !D.mon || !D.mon.scan) return;
+  localStorage.removeItem("onit-site-setup");
+  if (st.autostart !== false && D.setup) D.setup.apply({ autostart: true, background: st.background !== false }).catch(() => { });
+  if (st.scan === false) { H.toast("📦 המחשב מחובר כסוכן ניטור"); return; }
+  for (let i = 0; i < 40 && !monPc; i++) await new Promise(r => setTimeout(r, 250));   // monInit: this PC's name
+  await new Promise(r => setTimeout(r, 2500));   // the devices already monitored from this PC (a second install)
+  H.toast("📦 סורק את הרשת – כמה דקות…");
+  const r = await runScan(null, "");
+  if (!r || !r.hosts) return;
+  if (st.addFound === false) { H.toast(`📦 הסריקה הסתיימה: ${r.hosts.length} מכשירים – בוחרים מה לנטר ב-🔍`); return; }
+  let n = 0;
+  for (const h of r.hosts) {
+    if (h.known) continue;
+    const ports = (h.ports || []).map(Number);
+    const p80 = st.check === "80" || (st.check !== "ping" && h.ping === false);
+    const t = Date.now(), ow = ownerOf(h);
+    try {
+      await addDoc(monCol("monDevices"), { name: h.name || (h.ai && [h.ai.brand, h.ai.model].filter(Boolean).join(" ")) || h.vendor || h.ip, kind: h.kind || "other", host: h.ip,
+        port: p80 ? 80 : 0, ports: p80 ? [80] : ports.includes(80) && st.check === "both" ? [80] : [], ping: !p80, mac: h.mac || "", vendor: h.vendor || "", model: "",
+        client: ow ? ow.name : st.client || "", clientPhone: ow ? ow.phone : st.clientPhone || "", site: "pc:" + monPc, on: true, st: "unknown", since: t, at: 0, ms: 0, ticket: "",
+        notify: st.notifyClient ? "both" : "me", tellClient: !!st.notifyClient, by: (H.me() || {}).uid || "", created: t, bySetup: true });
+      n++;
+    } catch (e) { H.toast("נכשל: " + (e.code || e.message)); break; }
+  }
+  H.toast(`📦 ההתקנה הושלמה: ${n} מכשירים נוספו לניטור${st.client ? " · " + st.client : ""}`);
+  setTimeout(() => D.mon.now(), 1500);
+}
+
 function monDialog(refresh) {
   if (!H) return;
   netListen();

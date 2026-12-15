@@ -3,6 +3,8 @@ const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("onitDesktop", {
   info: () => ipcRenderer.invoke("app-info"),
+  // 📦 1.8.3: a setup package - the code from the clipboard (first run) and the PC's settings (start with Windows, background)
+  setup: { clip: () => ipcRenderer.invoke("setup-clip"), apply: o => ipcRenderer.invoke("setup-apply", { autostart: o && o.autostart, background: o && o.background }) },
   // ⬆️ 1.8.0: self-update (check now / on-off) and its state
   update: { now: () => ipcRenderer.invoke("upd-now"), set: on => ipcRenderer.invoke("upd-set", !!on), onState: cb => ipcRenderer.on("onit-update", (e, s) => cb(s)) },
   openCommand: () => ipcRenderer.send("open-command"),

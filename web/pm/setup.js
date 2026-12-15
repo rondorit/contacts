@@ -109,6 +109,7 @@
     var h = '<div class="su"><h2>🧭 ' + tr("מדריך הקמה וצ'קליסטים") + "</h2>" +
       '<input class="q" id="suQ" placeholder="🔎 ' + esc(tr("חיפוש בהוראות: התקנה, קוד, סריקה, הזמנה, MAC…")) + '" value="' + esc(q) + '">';
     if (!S.canSave) h += '<div class="sub" style="margin-top:6px">' + esc(tr("הסימונים נשמרים רק למנהלים בצוות הענן. ההוראות פתוחות לכולם.")) + "</div>";
+    h += '<div class="sub" style="margin-top:6px;padding:8px;border:1px solid #3fb68b;border-radius:10px">📦 ' + esc(tr("קיצור דרך: חבילת התקנה – קישור אחד שמתקין הכל לבד (אתר ניטור, טכנאי, עסק / לקוח פרטי) במקום לעבור על הרשימות. באתר / Windows: 👤 חשבון ← 📦 חבילת התקנה.")) + "</div>";
     if (q.trim().length >= 2) { h += results(); root.innerHTML = h + "</div>"; wire(); return; }
     h += '<div class="tabs">' + KINDS.map(function (k) { return '<button class="tb' + (tab === k ? " on" : "") + '" data-tab="' + k + '">' + LISTS[k].icon + " " + esc(tr(LISTS[k].name)) + "</button>"; }).join("") + "</div>";
     var L1 = LISTS[tab];

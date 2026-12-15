@@ -117,6 +117,12 @@ service cloud.firestore {
       allow delete: if signedIn() && (email == myEmail() || admin(resource.data.orgId));
     }
 
+    // 📦 setup codes: the server makes and redeems them; their maker / the organisation's managers list and cancel them
+    match /setupCodes/{c} {
+      allow read, delete: if signedIn() && (resource.data.by == request.auth.uid
+        || (resource.data.org is string && resource.data.org != '' && admin(resource.data.org)));
+    }
+
     match /orgs/{o} {
       allow read: if monMem(o) || platform();   // the platform manager: names / plans for the costs report; an agent: the org's name
       allow create: if signedIn() && request.resource.data.owner == request.auth.uid

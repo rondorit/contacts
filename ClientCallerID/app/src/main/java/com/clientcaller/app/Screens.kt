@@ -41,6 +41,8 @@ object Screens {
             Triple("mon_code", "\uD83D\uDEF0\uFE0F \u05D7\u05D9\u05D1\u05D5\u05E8 \u05DE\u05D7\u05E9\u05D1 \u05E1\u05D5\u05DB\u05DF \u05E0\u05D9\u05D8\u05D5\u05E8 \u05D1\u05E7\u05D5\u05D3", "\u05E1\u05D5\u05DB\u05DF \u05E0\u05D9\u05D8\u05D5\u05E8 \u05DE\u05D7\u05E9\u05D1 \u05E7\u05D5\u05D3 \u05D7\u05D9\u05D1\u05D5\u05E8"),
             Triple("mon_delta", "\u2753 \u05D3\u05D5\u05D7 MAC \u05DC\u05D0 \u05DE\u05D6\u05D5\u05D4\u05D9\u05DD", "\u05DE\u05E7 mac \u05DC\u05D0 \u05DE\u05D6\u05D5\u05D4\u05D9\u05DD \u05D3\u05D5\u05D7"),
             Triple("agent_pc", "\uD83D\uDDC2\uFE0F \u05E1\u05D5\u05DB\u05DF \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA (\u05D1\u05DE\u05D7\u05E9\u05D1)", "\u05E1\u05D5\u05DB\u05DF \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u05E7\u05D5\u05D1\u05E5 \u05D0\u05E7\u05E1\u05E1 access \u05D0\u05E7\u05E1\u05DC excel \u05DE\u05D7\u05E9\u05D1 \u05D5\u05D5\u05D9\u05E0\u05D3\u05D5\u05E1 windows \u05E1\u05E0\u05DB\u05E8\u05D5\u05DF"),
+            Triple("pkg", "\uD83D\uDCE6 \u05D7\u05D1\u05D9\u05DC\u05EA \u05D4\u05EA\u05E7\u05E0\u05D4", "\u05D7\u05D1\u05D9\u05DC\u05D4 \u05D4\u05EA\u05E7\u05E0\u05D4 \u05E7\u05D5\u05D3 \u05D4\u05EA\u05E7\u05E0\u05D4 \u05E7\u05D9\u05E9\u05D5\u05E8 \u05D4\u05E7\u05DE\u05D4 \u05D8\u05DB\u05E0\u05D0\u05D9 \u05D7\u05D3\u05E9 \u05DC\u05E7\u05D5\u05D7 \u05D7\u05D3\u05E9 \u05E1\u05D5\u05DB\u05DF"),
+            Triple("setup", "\uD83D\uDCE6 \u05D9\u05E9 \u05DC\u05D9 \u05E7\u05D5\u05D3 \u05D4\u05EA\u05E7\u05E0\u05D4", "\u05E7\u05D5\u05D3 \u05D4\u05EA\u05E7\u05E0\u05D4 \u05D4\u05E6\u05D8\u05E8\u05E4\u05D5\u05EA"),
             Triple("new_rem", "\uD83D\uDD14 \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D7\u05D3\u05E9\u05D4", "\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D7\u05D3\u05E9\u05D4 \u05D4\u05D5\u05E1\u05E3"),
             Triple("new_list", "\uD83D\uDCDD \u05E8\u05E9\u05D9\u05DE\u05D4 \u05D7\u05D3\u05E9\u05D4", "\u05E8\u05E9\u05D9\u05DE\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05D4\u05D5\u05E1\u05E3")
         )
@@ -94,6 +96,8 @@ object Screens {
             "team" -> go(CloudActivity::class.java)
             "qa" -> go(QaActivity::class.java)
             "lists" -> go(Intent(c, RemindersActivity::class.java).putExtra("new_list", false))
+            "pkg" -> web("index.html")
+            "setup" -> go(SetupActivity::class.java)
             "new_rem" -> go(Intent(c, RemindersActivity::class.java).putExtra("new_rem", true))
             "new_list" -> go(Intent(c, RemindersActivity::class.java).putExtra("new_list", true))
             "mon_net", "mon_map", "mon_scan", "mon_code", "mon_delta" -> go(Intent(c, MonitorActivity::class.java).putExtra("open", k.removePrefix("mon_")))

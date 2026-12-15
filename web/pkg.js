@@ -1,0 +1,90 @@
+// 📦 Setup packages: one link that installs On IT from start to finish, with every setting (instead of the checklists).
+// A manager makes a package (a monitoring site at a client / a new technician; the platform also: a business / a private
+// person that bought On IT); the server keeps it as setupCodes/{CODE} and the link setup.html?c=CODE does the rest.
+import { getFirestore, collection, query, where, onSnapshot, deleteDoc, doc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-functions.js";
+
+const KINDS = {
+  site: ["🛰️", "אתר ניטור אצל לקוח", "מחשב Windows ברשת של הלקוח: מתחבר כסוכן, נפתח עם Windows, נשאר ברקע, סורק את הרשת ומוסיף לניטור את מה שעונה – משויך ללקוח."],
+  tech: ["👷", "טכנאי / מנהל חדש בצוות", "מצטרף לארגון מיד עם התפקיד והמודולים שבחרת – בלי הזמנה במייל. בטלפון: כל ההרשאות במסך אחד."],
+  biz: ["🏢", "עסק שקונה On IT", "ארגון חדש: מי שמתקין הוא מנהל-העל, עם המודולים שבחרת והזמנות לאנשי הצוות."],
+  solo: ["👤", "אדם פרטי שקונה On IT", "ארגון של משתמש אחד, בלי צוות."]
+};
+const MODS = [["tickets", "🎫 קריאות"], ["tasks", "✅ משימות"], ["projects", "📐 פרויקטים"], ["quotes", "💰 הצעות מחיר"], ["maint", "🔧 תחזוקה וציוד"],
+  ["reports", "📊 דוחות"], ["clients", "👥 לקוחות בענן"], ["ai", "🤖 AI"], ["calendar", "📅 יומן"], ["reminders", "🔔 תזכורות"], ["attend", "⏱️ נוכחות"]];
+const fmt = t => new Date(t).toLocaleString("he-IL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+/** Mounts the packages box in el. h: { app, org, me, isOwner, isPlatform, toast, esc, clients: () => [{name, phone}] } */
+export function mount(el, h) {
+  if (!el) return;
+  const db = getFirestore(h.app), fn = name => httpsCallable(getFunctions(h.app, "europe-west1"), name);
+  const esc = h.esc, kinds = Object.keys(KINDS).filter(k => h.isPlatform() || k === "site" || k === "tech");
+  let kind = "site", list = [], made = null;
+  const draw = () => {
+    const k = KINDS[kind];
+    el.innerHTML = `<b>📦 חבילת התקנה – קישור אחד שמתקין הכל</b>
+      <div class="sub">במקום הצ'קליסטים: בוחרים מה מתקינים, ומקבלים קישור + קוד. מי שפותח את הקישור מקבל את ההתקנה המתאימה למכשיר (Windows / אנדרואיד / אייפון), והאפליקציה מגדירה את עצמה לבד בהפעלה הראשונה.</div>
+      <div class="row" style="margin-top:8px">${kinds.map(x => `<button class="btn small ${x === kind ? "" : "ghost"}" data-pk="${x}">${KINDS[x][0]} ${KINDS[x][1]}</button>`).join("")}</div>
+      <div class="sub">${k[2]}</div>
+      ${kind === "site" ? `<input id="pkClient" list="pkCl" placeholder="לקוח / אתר (שם מכרטיס הלקוח)" style="margin-top:6px">
+         <datalist id="pkCl">${(h.clients() || []).slice(0, 2000).map(c => `<option value="${esc(c.name)}">`).join("")}</datalist>
+         <label class="check"><input type="checkbox" id="pkScan" checked> 🔍 לסרוק את הרשת ולהוסיף לניטור את מה שעונה</label>
+         <label>בדיקה</label><select id="pkCheck"><option value="both">ping, ואם אין – פורט 80</option><option value="ping">ping</option><option value="80">פורט 80</option></select>
+         <label class="check"><input type="checkbox" id="pkNotify"> 📲 להודיע גם ללקוח על ניתוקים</label>
+         <label class="check"><input type="checkbox" id="pkAuto" checked> 🚀 להפעיל עם Windows ולהשאיר ברקע</label>` : ""}
+      ${kind === "tech" ? `<input id="pkName" placeholder="שם איש הצוות" style="margin-top:6px">
+         <input id="pkMail" type="email" placeholder="Gmail שלו (לא חובה – אם ממלאים, רק הוא יכול להשתמש בקוד)" style="margin-top:6px">
+         ${h.isOwner() ? `<label class="check"><input type="checkbox" id="pkAdmin"> ⭐ מנהל</label>` : ""}` : ""}
+      ${kind === "biz" || kind === "solo" ? `<input id="pkName" placeholder="${kind === "biz" ? "שם העסק" : "שם"}" style="margin-top:6px">
+         <input id="pkMail" type="email" placeholder="Gmail של הלקוח (לא חובה)" style="margin-top:6px">
+         ${kind === "biz" ? `<textarea id="pkTeam" rows="3" placeholder="אנשי צוות – שורה לכל אחד: שם, Gmail (לא חובה)" style="margin-top:6px"></textarea>` : ""}` : ""}
+      ${kind !== "site" ? `<details style="margin-top:6px"><summary>🧩 מודולים${kind === "tech" ? " לאיש הצוות הזה" : kind === "biz" ? " לטכנאים" : ""} (ברירת מחדל: הכל)</summary>
+         ${MODS.map(([m, t]) => `<label class="check"><input type="checkbox" class="pkMod" value="${m}" checked> ${t}</label>`).join("")}</details>
+         <label class="check"><input type="checkbox" id="pkContacts" checked> 📇 אנשי הקשר של הטלפון כלקוחות</label>` : ""}
+      <div class="row" style="margin-top:8px"><label style="flex:0 0 auto;align-self:center">תוקף (ימים)</label><input id="pkDays" type="number" min="1" max="30" value="14" style="max-width:90px"><button class="btn small" id="pkMake">📦 צור חבילה</button></div>
+      ${made ? `<div class="card" style="display:block;cursor:default;border-color:var(--mint)"><b>✅ ${esc(made.title)}</b>
+         <div style="font-size:26px;letter-spacing:4px;direction:ltr;text-align:center;margin:8px 0;font-weight:bold">${made.code.slice(0, 4)}-${made.code.slice(4)}</div>
+         <div class="sub" style="direction:ltr;text-align:center;word-break:break-all">${esc(made.link)}</div>
+         <div class="row"><button class="btn small" id="pkCopy">📋 העתק קישור</button><a class="btn small ghost" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent("התקנת On IT – פותחים את הקישור במכשיר שעליו מתקינים, והכל מוגדר לבד:\n" + made.link + "\nקוד: " + made.code)}">💬 וואטסאפ</a></div>
+         <div class="sub">בתוקף עד ${fmt(made.exp)} · לשימוש אחד.</div></div>` : ""}
+      <div id="pkList" class="sub" style="margin-top:8px">${list.length ? "<b>חבילות שנוצרו</b><br>" + list.map(c => `${KINDS[c.kind] ? KINDS[c.kind][0] : "📦"} <span style="direction:ltr;unicode-bidi:embed">${c.id}</span> · ${esc(c.name || c.client || KINDS[c.kind][1])} · ${c.usedAt ? "✅ הותקן " + fmt(c.usedAt) : c.exp < Date.now() ? "⌛ פג תוקף" : "⏳ ממתין עד " + fmt(c.exp)}
+         ${c.usedAt ? "" : `<button class="btn small ghost" data-pkcp="${c.id}" style="padding:2px 8px">📋</button>`}<button class="btn small ghost" data-pkdel="${c.id}" style="padding:2px 8px">🗑️</button>`).join("<br>") : ""}</div>`;
+    el.querySelectorAll("[data-pk]").forEach(b => b.onclick = () => { kind = b.dataset.pk; made = null; draw(); });
+    el.querySelectorAll("[data-pkdel]").forEach(b => b.onclick = () => deleteDoc(doc(db, "setupCodes", b.dataset.pkdel)).catch(e => h.toast("נכשל: " + e.code)));
+    el.querySelectorAll("[data-pkcp]").forEach(b => b.onclick = () => navigator.clipboard.writeText("https://rondorit.github.io/contacts/setup.html?c=" + b.dataset.pkcp).then(() => h.toast("הקישור הועתק")));
+    if (made) el.querySelector("#pkCopy").onclick = () => navigator.clipboard.writeText(made.link).then(() => h.toast("הקישור הועתק"));
+    el.querySelector("#pkMake").onclick = make;
+  };
+  const v = id => { const x = el.querySelector("#" + id); return x ? (x.type === "checkbox" ? x.checked : x.value.trim()) : undefined; };
+  async function make() {
+    const b = el.querySelector("#pkMake");
+    const data = { kind, org: h.org(), days: Number(v("pkDays")) || 14, settings: {} };
+    if (kind === "site") {
+      const cl = v("pkClient") || "", c = (h.clients() || []).find(x => x.name === cl);
+      Object.assign(data, { client: cl, clientPhone: c ? c.phone || "" : "", name: cl });
+      data.settings = { scan: v("pkScan"), addFound: v("pkScan"), check: v("pkCheck"), notifyClient: v("pkNotify"), autostart: v("pkAuto"), background: v("pkAuto") };
+    } else {
+      data.name = v("pkName") || ""; data.email = v("pkMail") || "";
+      if ((kind === "biz" || kind === "solo") && !data.name) { h.toast("שם העסק / הלקוח"); return; }
+      if (kind === "tech") data.role = v("pkAdmin") ? "admin" : "tech";
+      const mods = {}; el.querySelectorAll(".pkMod").forEach(x => { if (!x.checked) mods[x.value] = false; });
+      data.mods = mods;
+      data.settings = { contactsAsClients: v("pkContacts") };
+      if (kind === "biz") data.team = String(v("pkTeam") || "").split("\n").map(l => l.split(/[,;\t]/).map(x => x.trim())).filter(p => p.join("")).map(p => ({ name: p[0] || "", email: p.find(x => x.includes("@")) || "" }));
+    }
+    b.disabled = true; b.textContent = "⏳ יוצר…";
+    try {
+      const r = (await fn("setupMake")(data)).data;
+      made = { ...r, title: KINDS[kind][1] + (data.name ? " – " + data.name : "") };
+      h.toast("📦 החבילה מוכנה");
+    } catch (e) { h.toast("נכשל: " + (String(e.message || "").includes("platform") ? "רק מנהל הפלטפורמה יוצר חבילה לעסק / לקוח פרטי" : e.code || e.message)); }
+    draw();
+  }
+  // the codes this manager made + those of the organisation
+  const seen = {};
+  const put = s => { s.docs.forEach(d => { seen[d.id] = { id: d.id, ...d.data() }; }); s.docChanges().forEach(ch => { if (ch.type === "removed") delete seen[ch.doc.id]; });
+    list = Object.values(seen).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 30); draw(); };
+  onSnapshot(query(collection(db, "setupCodes"), where("by", "==", h.me().uid)), put, () => { });
+  if (h.org()) onSnapshot(query(collection(db, "setupCodes"), where("org", "==", h.org())), put, () => { });
+  draw();
+}
