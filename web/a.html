@@ -264,6 +264,11 @@ async function devData() {
   return data;
 }
 let cntDays = 30;
+// 🧾 The modules a customer's plan can open / close for the whole organisation (its owner too) – the same keys as the apps.
+const PLAN_MODS = [["tickets", "🎫 קריאות שירות"], ["tasks", "✅ משימות"], ["projects", "📐 פרויקטים וגאנט"], ["quotes", "💰 הצעות מחיר ומחירון"],
+  ["maint", "🔧 תחזוקה, ציוד והשאלות"], ["reports", "📊 דוחות ומפת צוות"], ["clients", "👥 לקוחות בענן"], ["ai", "🤖 חיפוש ספקים עם AI"],
+  ["calendar", "📅 יומן פגישות"], ["reminders", "🔔 תזכורות"], ["attend", "⏱️ שעון נוכחות"], ["acct", "🧾 חשבוניות והנהלת חשבונות"]];
+let planOpen = "";
 // ---------------------------------------------------------------- 🏢 the customers of On IT (organisations): active / pilot / bot
 // ✅ active: unticking stops the organisation (did not pay / left the pilot) - its users can do nothing (a "stopped" screen),
 // and the server does nothing for it (bot, monitoring, reminders, AI). Ticking again lets it work, with all its data.
@@ -278,7 +283,10 @@ async function orgsView() {
     let members = [];
     try { members = (await getDocs(collection(db, "orgs", o.id, "members"))).docs.map(m => ({ id: m.id, ...m.data() })); } catch (e) { }
     const ow = members.find(m => m.id === d.owner) || {};
-    list.push({ id: o.id, name: d.name || o.id, d, people: members.filter(m => m.role !== "agent").length, agents: members.filter(m => m.role === "agent").length,
+    const day = new Date().toISOString().slice(0, 10), use = { ai: 0, bot: 0, blocked: 0 };
+    try { const a = await getDoc(doc(db, "orgs", o.id, "meta", "ai_" + day)); use.ai = (a.exists() && a.data().n) || 0; } catch (e) { }
+    try { const b = await getDoc(doc(db, "orgs", o.id, "meta", "bot_" + day)); if (b.exists()) { use.bot = b.data().n || 0; use.blocked = b.data().blocked || 0; } } catch (e) { }
+    list.push({ id: o.id, use, name: d.name || o.id, d, people: members.filter(m => m.role !== "agent").length, agents: members.filter(m => m.role === "agent").length,
       owner: ow.email || ow.name || "", bots: bots.filter(b => b.org === o.id) });
   }
   list.sort((a, b) => (a.id === "beki" ? -1 : b.id === "beki" ? 1 : 0) || (b.d.pilot ? 1 : 0) - (a.d.pilot ? 1 : 0) || a.name.localeCompare(b.name, "he"));
@@ -286,7 +294,7 @@ async function orgsView() {
   box.innerHTML = `<div class="card"><b>🏢 לקוחות On IT</b><div class="sub">כל ארגון שמשתמש ב-On IT. <b>✅ פעיל</b> – להסיר את ה-V עוצר את הארגון (לא שילם / לא ממשיך מהפיילוט): המשתמשים שלו רואים מסך "החשבון מושהה" ולא יכולים להשתמש בכלום, והשרת לא עושה עבורו דבר (בוט, ניטור, תזכורות, AI). הנתונים נשמרים – V שוב מחזיר הכל.
     <b>🧪 פיילוט</b> – כל היכולות פתוחות. <b>🤖 בוט</b> – הבוט בוואטסאפ של הארגון פועל / מושהה.</div></div>
     <div class="card" style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:14px">
-    <tr style="color:var(--muted);text-align:right"><th>ארגון</th><th>✅ פעיל</th><th>🧪 פיילוט</th><th>🤖 בוט</th><th>משתמשים</th><th>תקרת AI</th></tr>
+    <tr style="color:var(--muted);text-align:right"><th>ארגון</th><th>✅ פעיל</th><th>🧪 פיילוט</th><th>🤖 בוט</th><th>משתמשים</th><th>🧾 מסלול (היום)</th></tr>
     ${list.map(o => `<tr style="border-top:1px solid var(--line);${o.d.suspended ? "opacity:.6" : ""}"><td><b>${esc(o.name)}</b>${o.d.suspended ? ' <span class="st" style="background:#5a1a1a;color:#ff9b9b">⛔ מושהה</span>' : ""}
         <div class="sub">${esc(o.owner)}${o.d.created ? " · נפתח " + when(o.d.created) : ""}${o.d.plan ? " · " + esc({ biz: "🏢 עסק", solo: "👤 פרטי" }[o.d.plan] || o.d.plan) : ""}</div>
         ${o.d.suspended && o.d.suspendNote ? `<div class="sub">⛔ ${esc(o.d.suspendNote)} · ${when(o.d.suspendAt)}</div>` : ""}</td>
@@ -294,7 +302,10 @@ async function orgsView() {
       <td style="text-align:center"><input type="checkbox" data-opil="${o.id}" ${o.d.pilot ? "checked" : ""} style="width:22px;height:22px"></td>
       <td style="text-align:center">${o.bots.length ? `<input type="checkbox" data-obot="${o.id}" ${o.bots.some(b => b.on) ? "checked" : ""} style="width:22px;height:22px"><div class="sub">${o.bots.map(b => esc(b.name || b.pid)).join(", ")}</div>` : '<span class="sub">—</span>'}</td>
       <td style="text-align:center">${o.people}${o.agents ? `<div class="sub">+${o.agents} 🛰️</div>` : ""}</td>
-      <td style="text-align:center">${Number(o.d.aiDailyLimit) || 200}/יום</td></tr>`).join("")}
+      <td style="text-align:center;font-size:13px">🤖 ${o.use.bot}/${Number(o.d.botDailyLimit) || 200}${o.use.blocked ? ` <span style="color:var(--red)">+${o.use.blocked} נדחו</span>` : ""}<br>AI ${o.use.ai}/${Number(o.d.aiDailyLimit) || 200}
+        ${Object.keys(o.d.allowed || {}).length ? `<div class="sub">🔒 ${Object.keys(o.d.allowed).length} מודולים סגורים</div>` : ""}
+        ${o.id === "beki" ? "" : `<button class="btn small ghost" data-oplan="${o.id}" style="margin-top:4px">⚙️ מסלול</button>`}</td></tr>
+      ${planOpen === o.id ? `<tr><td colspan="6">${planBox(o)}</td></tr>` : ""}`).join("")}
     </table></div>`;
   const go = async (el, data, ok) => {
     el.disabled = true;
@@ -309,8 +320,31 @@ async function orgsView() {
       go(el, { org: o.id, suspended: true, note }, "⛔ " + o.name + " נעצר");
     } else go(el, { org: o.id, suspended: false }, "✅ " + o.name + " פעיל שוב");
   });
+  box.querySelectorAll("[data-oplan]").forEach(b => b.onclick = () => { planOpen = planOpen === b.dataset.oplan ? "" : b.dataset.oplan; orgsView(); });
+  const ps = box.querySelector("#planSave");
+  if (ps) ps.onclick = () => {
+    const allowed = {}; box.querySelectorAll(".planMod").forEach(x => { if (!x.checked) allowed[x.value] = false; });
+    const num = id => Math.max(0, Math.round(Number(box.querySelector("#" + id).value) || 0));
+    planOpen = "";
+    go(ps, { org: ps.dataset.org, allowed, botDailyLimit: num("planBot"), aiDailyLimit: num("planAi") }, "🧾 המסלול נשמר – מתעדכן אצל כל הצוות של הלקוח");
+  };
   box.querySelectorAll("[data-opil]").forEach(el => el.onchange = () => go(el, { org: el.dataset.opil, pilot: el.checked }, el.checked ? "🧪 סומן כפיילוט" : "הפיילוט בוטל"));
   box.querySelectorAll("[data-obot]").forEach(el => el.onchange = () => go(el, { org: el.dataset.obot, bot: el.checked }, el.checked ? "🤖 הבוט פועל" : "🤖 הבוט מושהה"));
+}
+
+// 🧾 The plan of one customer: daily limits and the modules its whole organisation may use. Closing a module hides it from
+// everyone there (owner too) at once; opening it brings it back with all its data.
+function planBox(o) {
+  const al = o.d.allowed || {};
+  return `<div class="card" style="border-color:var(--mint)"><b>🧾 מסלול – ${esc(o.name)}</b>
+    <div class="sub">מגבלות יומיות ומודולים שהעסק מורשה להם. חל מיד על כל המשתמשים בארגון, כולל המנהל שלו. ריק = ברירת מחדל (200).</div>
+    <div class="row"><div style="flex:1;min-width:140px"><label>🤖 פניות לבוט ביום</label><input id="planBot" type="number" min="0" max="10000" placeholder="200" value="${Number(o.d.botDailyLimit) || ""}">
+      <div class="sub">לקוח שכותב נספר פעם אחת ביום. היום: ${o.use.bot}${o.use.blocked ? ` · ${o.use.blocked} נדחו` : ""}</div></div>
+    <div style="flex:1;min-width:140px"><label>✨ בקשות AI ביום</label><input id="planAi" type="number" min="0" max="5000" placeholder="200" value="${Number(o.d.aiDailyLimit) || ""}">
+      <div class="sub">סיכומים, הצעות מחיר, תמלול וחיפוש. היום: ${o.use.ai}</div></div></div>
+    <label>🧩 מודולים במסלול</label>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:2px 10px">${PLAN_MODS.map(([k, n]) => `<label style="display:flex;gap:8px;align-items:center;color:var(--text);font-weight:500;margin:4px 0"><input type="checkbox" class="planMod" value="${k}" ${al[k] === false ? "" : "checked"} style="width:20px;height:20px">${n}</label>`).join("")}</div>
+    <div class="row"><button class="btn" id="planSave" data-org="${o.id}">💾 שמור מסלול</button><button class="btn ghost" data-oplan="${o.id}">ביטול</button></div></div>`;
 }
 
 async function counters() {

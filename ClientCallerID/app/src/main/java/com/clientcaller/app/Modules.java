@@ -53,8 +53,21 @@ final class Modules {
         return Cloud.user() == null ? "" : Cloud.user().getUid();
     }
 
+    /** The organisation's plan (orgs/{org}.allowed, set by the platform): modules closed for everyone in it, the owner too. */
+    static void cachePlan(Context c, Map<String, Object> allowed) {
+        JSONObject o = allowed == null ? new JSONObject() : (JSONObject) JSONObject.wrap(allowed);
+        CallLogger.prefs(c).edit().putString("org_allowed", o == null ? "{}" : o.toString()).apply();
+        try { VoiceWidget.updateAll(c); } catch (Throwable ignored) { }
+    }
+
+    static boolean inPlan(Context c, String key) {
+        if (!Sync.on()) return true;
+        try { return new JSONObject(CallLogger.prefs(c).getString("org_allowed", "{}")).optBoolean(key, true); } catch (Exception e) { return true; }
+    }
+
     /** Allowed by the team manager (always true without the team cloud). */
     static boolean allowed(Context c, String key) {
+        if (!inPlan(c, key)) return false;   // \uD83E\uDDFE not in the organisation's plan
         if (!Sync.on() || Cloud.isOwner()) return true;   // the super user has everything
         JSONObject o = org(c);
         JSONObject u = o.optJSONObject("u_" + uid());
@@ -73,7 +86,7 @@ final class Modules {
     /** At the top of a module's screen: closes it (with a note) when the module is off. */
     static boolean gate(Activity a, String key) {
         if (on(a, key)) return true;
-        Toast.makeText(a, name(key) + " \u2013 " + (allowed(a, key) ? T.t("\u05DB\u05D1\u05D5\u05D9 \u05D1\u05D4\u05D2\u05D3\u05E8\u05D5\u05EA \u05E9\u05DC\u05DA (\u2699\uFE0F \u05E0\u05D9\u05D4\u05D5\u05DC \u2190 \uD83E\uDDE9 \u05DE\u05D5\u05D3\u05D5\u05DC\u05D9\u05DD)") : T.t("\u05DC\u05D0 \u05E4\u05EA\u05D5\u05D7 \u05E2\u05D1\u05D5\u05E8\u05DA (\u05D4\u05E8\u05E9\u05D0\u05D5\u05EA \u05DE\u05E0\u05D4\u05DC \u05D4\u05E6\u05D5\u05D5\u05EA)")), Toast.LENGTH_LONG).show();
+        Toast.makeText(a, name(key) + " \u2013 " + (!inPlan(a, key) ? T.t("\u05DC\u05D0 \u05DB\u05DC\u05D5\u05DC \u05D1\u05DE\u05E1\u05DC\u05D5\u05DC \u05E9\u05DC \u05D4\u05D0\u05E8\u05D2\u05D5\u05DF (\u05DC\u05D4\u05E8\u05D7\u05D1\u05D4 \u2013 \u05DC\u05E4\u05E0\u05D5\u05EA \u05DC-On IT)") : allowed(a, key) ? T.t("\u05DB\u05D1\u05D5\u05D9 \u05D1\u05D4\u05D2\u05D3\u05E8\u05D5\u05EA \u05E9\u05DC\u05DA (\u2699\uFE0F \u05E0\u05D9\u05D4\u05D5\u05DC \u2190 \uD83E\uDDE9 \u05DE\u05D5\u05D3\u05D5\u05DC\u05D9\u05DD)") : T.t("\u05DC\u05D0 \u05E4\u05EA\u05D5\u05D7 \u05E2\u05D1\u05D5\u05E8\u05DA (\u05D4\u05E8\u05E9\u05D0\u05D5\u05EA \u05DE\u05E0\u05D4\u05DC \u05D4\u05E6\u05D5\u05D5\u05EA)")), Toast.LENGTH_LONG).show();
         a.finish();
         return false;
     }

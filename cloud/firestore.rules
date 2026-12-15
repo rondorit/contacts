@@ -129,17 +129,21 @@ service cloud.firestore {
       allow read: if monMem(o) || platform()   // the platform manager: names / plans for the costs report; an agent: the org's name
         || (signedIn() && exists(memberPath(o)));   // ⛔ a stopped organisation: its members still see that it was stopped
       allow create: if signedIn() && request.resource.data.owner == request.auth.uid
-        && !('aiDailyLimit' in request.resource.data) && !('pilot' in request.resource.data) && !('suspended' in request.resource.data);
+        && !('aiDailyLimit' in request.resource.data) && !('pilot' in request.resource.data) && !('suspended' in request.resource.data)
+        && !('allowed' in request.resource.data) && !('botDailyLimit' in request.resource.data);
       // Managers may change only the technicians' module settings; the owner changes everything.
       // The AI limit and the "pilot" mark are the platform manager's only (the AI is paid by the platform).
       // Only the real owner opens / closes support access and hands over ownership.
+      // The plan (allowed modules, bot limit) is the platform manager's only, like the AI limit.
       allow update: if (owner(o)
           && request.resource.data.get('aiDailyLimit', null) == resource.data.get('aiDailyLimit', null)
+          && request.resource.data.get('botDailyLimit', null) == resource.data.get('botDailyLimit', null)
+          && request.resource.data.get('allowed', null) == resource.data.get('allowed', null)
           && request.resource.data.get('pilot', null) == resource.data.get('pilot', null)
           && request.resource.data.get('suspended', null) == resource.data.get('suspended', null)
           && (realOwner(o) || (request.resource.data.owner == resource.data.owner
             && request.resource.data.get('support', null) == resource.data.get('support', null))))
-        || (platform() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['aiDailyLimit', 'pilot', 'pilotNote', 'suspended', 'suspendNote', 'suspendAt', 'suspendBy'])
+        || (platform() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['aiDailyLimit', 'botDailyLimit', 'allowed', 'pilot', 'pilotNote', 'suspended', 'suspendNote', 'suspendAt', 'suspendBy'])
           && (o != 'beki' || request.resource.data.get('suspended', false) != true))   // the platform's own organisation is never stopped
         || (admin(o) && request.resource.data.owner == resource.data.owner
         && request.resource.data.get('pilot', null) == resource.data.get('pilot', null)
@@ -148,7 +152,9 @@ service cloud.firestore {
         && request.resource.data.get('modules', {}).get('role_admin', null) == resource.data.get('modules', {}).get('role_admin', null)
         && request.resource.data.get('clients', null) == resource.data.get('clients', null)
         && request.resource.data.get('support', null) == resource.data.get('support', null)
-        && request.resource.data.get('aiDailyLimit', null) == resource.data.get('aiDailyLimit', null));
+        && request.resource.data.get('aiDailyLimit', null) == resource.data.get('aiDailyLimit', null)
+        && request.resource.data.get('botDailyLimit', null) == resource.data.get('botDailyLimit', null)
+        && request.resource.data.get('allowed', null) == resource.data.get('allowed', null));
 
       // Support log: every change the platform manager made in support mode. Managers read it; nobody edits it.
       match /supportLog/{id} {
@@ -226,7 +232,7 @@ service cloud.firestore {
 
       // Daily usage counters (written only by the server); managers can see them.
       match /meta/{d} {
-        allow read: if admin(o);
+        allow read: if admin(o) || platform();   // the platform panel shows today's AI / bot use against the plan
       }
       match /members/{m} {
         allow read: if mem(o) || platform() || (signedIn() && m == request.auth.uid);   // everyone reads his own membership

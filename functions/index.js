@@ -392,6 +392,16 @@ exports.clientRequest = onDocumentCreated("requests/{r}", async (ev) => {
 // ANTHROPIC_API_KEY GitHub secret (written to functions/.env at deploy) and never reaches the phones.
 // Default daily AI requests per organisation; override per org with the field aiDailyLimit on orgs/{org}.
 const AI_DAILY_LIMIT = 200;
+// 🤖 WhatsApp bot: new conversations a day per organisation (a client who writes counts once a day); override per org with
+// botDailyLimit on orgs/{org} (the platform panel, "plan").
+const BOT_DAILY_LIMIT = 200;
+// 🧾 The modules a plan can close for a whole organisation (orgs/{org}.allowed = {key: false}); only "false" is kept.
+const PLAN_MODS = ["tickets", "tasks", "projects", "quotes", "maint", "reports", "clients", "ai", "calendar", "reminders", "attend", "acct"];
+function planMods(m) {
+  const out = {};
+  for (const k of PLAN_MODS) if (m && m[k] === false) out[k] = false;
+  return out;
+}
 
 // ⛔ An organisation the platform stopped (orgs/{org}.suspended: did not pay / left the pilot): the rules block its users,
 // and the server does nothing for it (bot, monitoring, reminders, AI, summaries). Cached for a minute per instance.
@@ -1795,6 +1805,15 @@ exports.platformOrg = onCall({ maxInstances: 3 }, async (req) => {
     orgOffCache.delete(org);
   }
   if (typeof d.pilot === "boolean") { upd.pilot = d.pilot; if (d.pilot && !o.get("aiDailyLimit")) upd.aiDailyLimit = 200; log.pilot = d.pilot; }
+  // 🧾 the customer's plan: which modules the whole organisation may use (its owner too) and its daily limits
+  if (d.allowed && typeof d.allowed === "object") {
+    if (org === "beki") throw new HttpsError("failed-precondition", "platform-org");
+    upd.allowed = planMods(d.allowed); log.allowed = upd.allowed;
+  }
+  for (const [k, max] of [["aiDailyLimit", 5000], ["botDailyLimit", 10000]]) if (d[k] !== undefined) {
+    const v = Math.round(Number(d[k]) || 0);
+    upd[k] = v > 0 ? Math.min(max, v) : admin.firestore.FieldValue.delete(); log[k] = v > 0 ? upd[k] : 0;
+  }
   if (Object.keys(upd).length) await ref.update(upd);
   if (typeof d.bot === "boolean") {
     const bots = await db.collection("waBot").where("org", "==", org).get();
@@ -2258,6 +2277,7 @@ exports.waWebhook = onRequest({ timeoutSeconds: 120, maxInstances: 5 }, async (r
       for (const m of v.messages) {
         const seen = db.doc(`waBot/${pid}/seen/${m.id}`);
         try { await seen.create({ at: Date.now() }); } catch (x) { continue; }   // Meta may send a message twice
+        if (!(await botGate(cfg, pid, m.from).catch((x) => { console.error("botGate", x.message); return true; }))) continue;   // 🧾 the plan's daily limit
         await waHandle(cfg, pid, m, names[m.from]).catch((x) => console.error("waHandle", x.message));
         waVoiceTo.delete(pid + ":" + m.from);
       }
@@ -2265,6 +2285,33 @@ exports.waWebhook = onRequest({ timeoutSeconds: 120, maxInstances: 5 }, async (r
   } catch (e) { console.error("waWebhook", e.message); }
   res.sendStatus(200);
 });
+
+// 🧾 The plan's daily limit of bot conversations: a client counts once a day (his first message that day). Over the limit
+// the client gets one polite answer a day and no ticket is opened; the organisation's managers and the platform hear once a day.
+async function botGate(cfg, pid, waId) {
+  const org = cfg.org, day = new Date().toISOString().slice(0, 10);
+  let limit = BOT_DAILY_LIMIT;
+  try { const v = Number((await db.doc(`orgs/${org}`).get()).get("botDailyLimit")); if (v > 0) limit = v; } catch (e) { /* default */ }
+  const chatRef = db.doc(`waBot/${pid}/chats/${waId}`), cnt = db.doc(`orgs/${org}/meta/bot_${day}`);
+  const r = await db.runTransaction(async (t) => {
+    const ch = await t.get(chatRef), c = await t.get(cnt);
+    if (ch.exists && ch.get("botDay") === day) return "ok";
+    const n = (c.exists ? c.get("n") : 0) || 0;
+    if (n < limit) { t.set(cnt, { n: n + 1, day }, { merge: true }); t.set(chatRef, { botDay: day }, { merge: true }); return "ok"; }
+    const told = ch.exists && ch.get("fullDay") === day, first = !(c.exists && c.get("full"));
+    t.set(chatRef, { fullDay: day }, { merge: true });
+    t.set(cnt, { day, full: first ? Date.now() : c.get("full"), blocked: (c.exists ? c.get("blocked") || 0 : 0) + (told ? 0 : 1) }, { merge: true });
+    return told ? "silent" : first ? "first" : "full";
+  });
+  if (r === "ok") return true;
+  if (r !== "silent") await waSend(cfg, pid, waId, { type: "text", text: { body: "קיבלנו את ההודעה שלך 🙏 המערכת עמוסה כרגע – נציג יחזור אליך בהקדם." } }).catch(() => { });
+  if (r === "first") {
+    const own = await platformOwner().catch(() => "");
+    const to = [...new Set([...(await admins(org, "")), own].filter(Boolean))];
+    await send(to, "🤖 הבוט הגיע למגבלת הפניות היומית", `${limit} פניות היום. פניות חדשות מקבלות הודעה שנחזור אליהן, בלי קריאה. משנים את המגבלה בפאנל הפלטפורמה ← מסלול.`, { kind: "bot", org }).catch(() => { });
+  }
+  return false;
+}
 
 // The management page saves the bot settings (platform owner) and can send a test message.
 exports.waSetup = onCall(async (req) => {
@@ -3045,7 +3092,9 @@ exports.setupMake = onCall({ maxInstances: 5 }, async (req) => {
     scan: st.scan !== false, addFound: st.addFound !== false, check: ["ping", "80", "both"].includes(st.check) ? st.check : "both",
     notifyClient: !!st.notifyClient, aiLimit: Number(st.aiLimit) > 0 ? Math.min(5000, Math.round(Number(st.aiLimit))) : 0,
     contactsAsClients: st.contactsAsClients !== false, lock: !!st.lock,
+    botLimit: Number(st.botLimit) > 0 ? Math.min(10000, Math.round(Number(st.botLimit))) : 0,
   };
+  const allowed = (kind === "biz" || kind === "solo") ? planMods(d.allowed) : {};   // 🧾 the plan: modules the organisation may use
   let code = "";
   for (let i = 0; i < 5 && !code; i++) { const c = agentRand(8); if (!(await db.doc(`setupCodes/${c}`).get()).exists) code = c; }
   if (!code) throw new HttpsError("internal", "code");
@@ -3053,7 +3102,7 @@ exports.setupMake = onCall({ maxInstances: 5 }, async (req) => {
   const rec = {
     kind, org, orgName, by: uid, byName: setupClean(req.auth.token.name || req.auth.token.email, 80), at: Date.now(), exp: Date.now() + days * 86400000,
     name: setupClean(d.name, 80), client: setupClean(d.client, 100), clientPhone: setupClean(d.clientPhone, 30), email: setupClean(d.email, 120).toLowerCase(),
-    role: d.role === "admin" ? "admin" : "tech", mods, team, settings, note: setupClean(d.note, 300),
+    role: d.role === "admin" ? "admin" : "tech", mods, allowed, team, settings, note: setupClean(d.note, 300),
   };
   await db.doc(`setupCodes/${code}`).set(rec);
   return { code, exp: rec.exp, link: `https://rondorit.github.io/contacts/setup.html?c=${code}` };
@@ -3123,6 +3172,8 @@ exports.setupRedeem = onCall({ maxInstances: 5 }, async (req) => {
   if (v.kind === "solo") o.solo = true;
   if (Object.keys(v.mods || {}).length) o.modules = { role_tech: v.mods };
   if (v.settings && v.settings.aiLimit) o.aiDailyLimit = v.settings.aiLimit;
+  if (v.settings && v.settings.botLimit) o.botDailyLimit = v.settings.botLimit;
+  if (Object.keys(v.allowed || {}).length) o.allowed = v.allowed;   // 🧾 the plan: modules closed for the whole organisation
   await oref.set(o);
   await oref.collection("members").doc(uid).set({ email, name: myName, role: "admin", joined: FV.serverTimestamp(), bySetup: code });
   await db.doc(`users/${uid}`).set({ currentOrg: oref.id, orgs: FV.arrayUnion(oref.id), email }, { merge: true });
@@ -3185,6 +3236,7 @@ async function morning(org, method, path, body, key) {
 /** Who may issue: the owner (and support access), managers, or a member the manager gave the "acct" module. */
 async function acctRights(org, uid) {
   const o = (await db.doc(`orgs/${org}`).get()).data() || {};
+  if (o.allowed && o.allowed.acct === false) return { issue: false, manage: false };   // 🧾 not in the organisation's plan
   if (o.owner === uid) return { issue: true, manage: true };
   if (o.support && o.support.until > Date.now() && uid === await platformOwner()) return { issue: true, manage: true };
   const m = (await db.doc(`orgs/${org}/members/${uid}`).get()).data();

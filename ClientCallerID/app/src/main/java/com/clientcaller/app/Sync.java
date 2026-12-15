@@ -547,6 +547,9 @@ final class Sync {
             Object m = d.get("modules");
             @SuppressWarnings("unchecked") java.util.Map<String, Object> mm = m instanceof java.util.Map ? (java.util.Map<String, Object>) m : null;
             Modules.cache(app, mm);
+            Object al = d.get("allowed");   // \uD83E\uDDFE the plan
+            @SuppressWarnings("unchecked") java.util.Map<String, Object> am = al instanceof java.util.Map ? (java.util.Map<String, Object>) al : null;
+            Modules.cachePlan(app, am);
             p().edit().putString("org_owner", d.getString("owner") == null ? "" : d.getString("owner")).apply();
             OrgStop.mark(app, Boolean.TRUE.equals(d.getBoolean("suspended")), d.getString("suspendNote"));   // \u26D4
             ClientCloud.cache(app, d.get("clients"));

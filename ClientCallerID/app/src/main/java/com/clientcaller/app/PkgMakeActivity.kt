@@ -109,6 +109,12 @@ class PkgMakeActivity : Activity() {
                 field("mail", t("Gmail \u05E9\u05DC \u05D4\u05DC\u05E7\u05D5\u05D7 (\u05DC\u05D0 \u05D7\u05D5\u05D1\u05D4)"), InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS or InputType.TYPE_CLASS_TEXT)
                 if (kind == "biz") field("team", t("\u05D0\u05E0\u05E9\u05D9 \u05E6\u05D5\u05D5\u05EA \u2013 \u05E9\u05D5\u05E8\u05D4 \u05DC\u05DB\u05DC \u05D0\u05D7\u05D3: \u05E9\u05DD, Gmail"), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE)
                 check("contacts", "\uD83D\uDCC7 " + t("\u05D0\u05E0\u05E9\u05D9 \u05D4\u05E7\u05E9\u05E8 \u05E9\u05DC \u05D4\u05D8\u05DC\u05E4\u05D5\u05DF \u05DB\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA"), true)
+                // \uD83E\uDDFE the plan: modules the whole organisation may use (its owner too) and its daily limits
+                box.addView(text("\uD83E\uDDFE " + t("\u05D4\u05DE\u05E1\u05DC\u05D5\u05DC \u2013 \u05DE\u05D5\u05D3\u05D5\u05DC\u05D9\u05DD \u05DE\u05D5\u05E8\u05E9\u05D9\u05DD \u05D5\u05DE\u05D2\u05D1\u05DC\u05D5\u05EA"), 17f, bold = true), lp(16))
+                box.addView(text(t("\u05DE\u05D4 \u05E4\u05EA\u05D5\u05D7 \u05DC\u05DB\u05DC \u05D4\u05D0\u05E8\u05D2\u05D5\u05DF, \u05DB\u05D5\u05DC\u05DC \u05D4\u05DE\u05E0\u05D4\u05DC \u05E9\u05DC\u05D5. \u05DE\u05E9\u05E0\u05D9\u05DD \u05D1\u05DB\u05DC \u05E8\u05D2\u05E2 \u05D1\u05E4\u05D0\u05E0\u05DC \u05D4\u05E4\u05DC\u05D8\u05E4\u05D5\u05E8\u05DE\u05D4 \u2190 \u05DE\u05E1\u05DC\u05D5\u05DC."), 13f, Ui.MUTED), lp(2))
+                Modules.KEYS.forEach { k -> check("plan_" + k, Modules.name(k), true) }
+                field("bot", "\uD83E\uDD16 " + t("\u05E4\u05E0\u05D9\u05D5\u05EA \u05DC\u05D1\u05D5\u05D8 \u05D1\u05D9\u05D5\u05DD (\u05E8\u05D9\u05E7 = 200)"), InputType.TYPE_CLASS_NUMBER)
+                field("ai", "\u2728 " + t("\u05D1\u05E7\u05E9\u05D5\u05EA AI \u05D1\u05D9\u05D5\u05DD (\u05E8\u05D9\u05E7 = 200)"), InputType.TYPE_CLASS_NUMBER)
             }
         }
         val days = field("days", t("\u05EA\u05D5\u05E7\u05E3 \u05D1\u05D9\u05DE\u05D9\u05DD (\u05D1\u05E8\u05D9\u05E8\u05EA \u05DE\u05D7\u05D3\u05DC 14)"), InputType.TYPE_CLASS_NUMBER)
@@ -181,6 +187,12 @@ class PkgMakeActivity : Activity() {
                 if (kind == "biz") d.put("team", JSONArray(v("team").lines().filter { it.isNotBlank() }.map { l ->
                     val p = l.split(Regex("[,;\\t]")).map { it.trim() }; JSONObject().put("name", p.firstOrNull { !it.contains("@") } ?: "").put("email", p.firstOrNull { it.contains("@") } ?: "") }))
                 st.put("contactsAsClients", on("contacts"))
+                if (kind == "biz" || kind == "solo") {
+                    val al = JSONObject(); Modules.KEYS.forEach { k -> if (!on("plan_" + k)) al.put(k, false) }
+                    d.put("allowed", al)
+                    v("bot").toIntOrNull()?.let { if (it > 0) st.put("botLimit", it) }
+                    v("ai").toIntOrNull()?.let { if (it > 0) st.put("aiLimit", it) }
+                }
             }
         }
         d.put("settings", st)

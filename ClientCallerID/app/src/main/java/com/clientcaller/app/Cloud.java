@@ -90,7 +90,7 @@ final class Cloud {
         final FirebaseUser u = user();
         final Runnable rest = () -> {
             p.edit().remove("cloud_role").remove("cloud_org").remove("cloud_org_name").remove("org_owner")
-                    .remove("org_modules").remove("org_clients").remove("cloud_users").apply();
+                    .remove("org_modules").remove("org_allowed").remove("org_clients").remove("cloud_users").apply();
             FirebaseAuth.getInstance().signOut();
             final FirebaseFirestore old = db();
             old.terminate()
