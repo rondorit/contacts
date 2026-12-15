@@ -615,7 +615,40 @@ async function siteCheck() {
 setTimeout(siteCheck, 60000);
 setInterval(siteCheck, 10 * 60000);
 
-ipcMain.handle("app-info", () => ({ version: app.getVersion(), tray: !!prefs.tray, login: app.getLoginItemSettings().openAtLogin }));
+ipcMain.handle("app-info", () => ({ version: app.getVersion(), tray: !!prefs.tray, login: app.getLoginItemSettings().openAtLogin, upd: { ...upd, on: upd.on !== false } }));
+
+// ------------------------------------------------------------------ ⬆️ self-update (1.8.0)
+// Agent PCs sit at clients' sites with nobody to install updates: shortly after start and every 6 hours the app reads
+// version.json of the "desktop" release; a newer version is downloaded and installed silently (/S), and the installer
+// starts On IT again (--force-run). Not while a scan runs; one try per version every 6 hours; can be turned off.
+const UPD_BASE = "https://github.com/rondorit/contacts/releases/download/desktop/";
+let upd = readJson("update.json", { on: true, tried: "", triedAt: 0, last: "", lastAt: 0, err: "" });
+const verNum = v => String(v || "0").split(/[.\-]/).slice(0, 3).map(x => parseInt(x, 10) || 0).reduce((a, x) => a * 1000 + x, 0);
+function updSay(state) { upd = { ...upd, ...state }; writeJson("update.json", upd); if (win && !win.isDestroyed()) win.webContents.send("onit-update", { ...upd, on: upd.on !== false, version: app.getVersion() }); }
+async function updCheck(force) {
+  if (!app.isPackaged || (!force && upd.on === false) || scanning) return { skip: true };
+  try {
+    const r = await require("electron").net.fetch(UPD_BASE + "version.json?t=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) throw new Error("version.json " + r.status);
+    const latest = String((await r.json()).version || "");
+    updSay({ last: latest, lastAt: Date.now(), err: "" });
+    if (verNum(latest) <= verNum(app.getVersion())) return { latest, current: app.getVersion(), same: true };
+    if (!force && upd.tried === latest && Date.now() - (upd.triedAt || 0) < 6 * 3600000) return { latest, waiting: true };
+    updSay({ tried: latest, triedAt: Date.now(), state: "download" });
+    const ex = await require("electron").net.fetch(UPD_BASE + "OnIT-Setup.exe?t=" + Date.now(), { cache: "no-store" });
+    if (!ex.ok) throw new Error("OnIT-Setup.exe " + ex.status);
+    const buf = Buffer.from(await ex.arrayBuffer());
+    if (buf.length < 20 * 1024 * 1024 || buf[0] !== 0x4d || buf[1] !== 0x5a) throw new Error("bad file " + buf.length);   // an .exe starts with "MZ"
+    const f = path.join(os.tmpdir(), "OnIT-Setup-" + latest + ".exe");
+    fs.writeFileSync(f, buf);
+    updSay({ state: "install" });
+    require("child_process").spawn(f, ["/S", "--force-run"], { detached: true, stdio: "ignore", windowsHide: true }).unref();
+    setTimeout(() => { quitting = true; app.quit(); }, 1500);   // the installer replaces the files once On IT is closed, then starts it again
+    return { latest, installing: true };
+  } catch (e) { updSay({ err: String(e.message || e).slice(0, 160), state: "" }); return { error: String(e.message || e) }; }
+}
+ipcMain.handle("upd-now", () => updCheck(true));
+ipcMain.handle("upd-set", (e, on) => { updSay({ on: !!on }); return true; });
 
 // ------------------------------------------------------------------ tray and menu
 function buildTray() {
@@ -711,6 +744,8 @@ app.whenReady().then(() => {
   globalShortcut.register("CommandOrControl+Alt+O", showMain);
   agentWatch();
   rmapWatch();
+  setTimeout(() => updCheck(false), 3 * 60000);
+  setInterval(() => updCheck(false), 6 * 3600000);
 });
 app.on("will-quit", () => globalShortcut.unregisterAll());
 app.on("window-all-closed", () => { if (quitting || !tray) app.quit(); });

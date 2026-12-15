@@ -42,6 +42,8 @@ jobs:
         run: |
           EXE=$(ls dist/*.exe | head -1)
           cp "$EXE" OnIT-Setup.exe
+          # the agent PCs read this to update themselves (1.8.0+)
+          node -e "console.log(JSON.stringify({version: require('./package.json').version}))" > version.json
           gh release delete desktop --yes --cleanup-tag || true
-          gh release create desktop OnIT-Setup.exe --target "${{ github.sha }}" --title "On IT for Windows" --prerelease \
+          gh release create desktop OnIT-Setup.exe version.json --target "${{ github.sha }}" --title "On IT for Windows" --prerelease \
             --notes "Download OnIT-Setup.exe and run it. Windows may show 'Windows protected your PC' (the installer is not code-signed): More info → Run anyway. Sign in with the same Google account as the team cloud."

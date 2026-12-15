@@ -11,7 +11,7 @@ const callFn = (name, data) => httpsCallable(getFunctions(getApp(), "europe-west
 const driveId = s => { const t = String(s || "").trim(); const m = t.match(/\/(?:d|folders)\/([\w-]{20,})/) || t.match(/[?&]id=([\w-]{20,})/) || t.match(/^([\w-]{20,})$/); return m ? m[1] : ""; };
 
 const D = window.onitDesktop;
-const DESK_VER = "14.12-23";   // shown in the monitoring screen: which version of the screens is loaded
+const DESK_VER = "15.12-11";   // shown in the monitoring screen: which version of the screens is loaded
 let H = null, agentState = { status: "off", text: "כבוי" }, ver = "";
 
 export function init(hooks) {
@@ -599,7 +599,13 @@ function monInit() {
     onSnapshot(query(monCol("monReq"), where("at", ">", monStarted)), s => s.docChanges().forEach(ch => {
       if (ch.type !== "added") return;
       const r = ch.doc.data();
-      if (r.kind === "scan") { if (r.pc === monPc) runScan(ch.doc.ref, r.targets); return; }   // a scan asked from the phone
+      if (r.kind === "scan") { if (r.pc === monPc) runScan(ch.doc.ref, r.targets); return; }
+      if (r.kind === "update") {   // ⬆️ "update this agent" from the phone / the web
+        if (r.pc !== monPc) return;
+        if (!D.update) { updateDoc(ch.doc.ref, { agentAt: Date.now(), agentBy: monPc }).catch(() => { }); return; }
+        D.update.now().then(x => updateDoc(ch.doc.ref, { agentAt: Date.now(), agentBy: monPc }).catch(() => { })).catch(() => { });
+        return;
+      }   // a scan asked from the phone
       const ids = r.dev && r.dev !== "all" ? [r.dev] : null;
       if (ids && !monDevs.some(d => d.id === ids[0] && mineDev(d))) return;
       if (!monDevs.some(mineDev)) return;
@@ -615,7 +621,12 @@ function monInit() {
       const r = await D.mon.fdb(v.swHost, v.swComm);
       setDoc(sn.ref, { at: Date.now(), rows: r.rows || [], err: r.err || "" }, { merge: true }).catch(() => { });
     }, () => { });
-    const beat = () => setDoc(doc(H.db, "orgs", H.org(), "monAgents", monPc), { name: monPc, at: Date.now(), n: monDevs.filter(mineDev).length, by: (H.me() || {}).uid || "" }, { merge: true }).catch(() => { });
+    // the agent's version (and its self-update state) goes with the heartbeat: the phone shows it and can ask for an update
+    let appVer = "", updSt = {};
+    if (D.info) D.info().then(i => { appVer = i.version || ""; updSt = i.upd || {}; }).catch(() => { });
+    if (D.update) D.update.onState(st => { updSt = st || {}; beat(); });
+    const beat = () => setDoc(doc(H.db, "orgs", H.org(), "monAgents", monPc), { name: monPc, at: Date.now(), n: monDevs.filter(mineDev).length, by: (H.me() || {}).uid || "",
+      ver: appVer, scanRanges: !!D.mon.nets, autoUpd: !!D.update && updSt.on !== false, updErr: updSt.err || "", updState: updSt.state || "", latest: updSt.last || "" }, { merge: true }).catch(() => { });
     setTimeout(beat, 5000); setInterval(beat, 120000);
     setTimeout(() => D.mon.now(), 4000);   // a first round right away
   }).catch(() => { });

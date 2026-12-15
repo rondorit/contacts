@@ -1438,6 +1438,20 @@ class MonitorActivity : ComponentActivity() {
                         placeholder = { Text(if (onPhone && ownNet.isNotEmpty()) ownNet else "10.0.0.0/16", color = text2) })
                     Text(T.t("\u05E8\u05D9\u05E7 \u2013 \u05DB\u05DC \u05D4\u05E8\u05E9\u05EA \u05DC\u05E4\u05D9 \u05DE\u05E1\u05DB\u05EA \u05D4\u05E8\u05E9\u05EA \u05D4\u05D0\u05DE\u05D9\u05EA\u05D9\u05EA (\u05DC\u05D0 \u05E8\u05E7 /24). \u05D0\u05E4\u05E9\u05E8 \u05DB\u05DE\u05D4 \u05D8\u05D5\u05D5\u05D7\u05D9\u05DD \u05D1\u05E4\u05E1\u05D9\u05E7: 10.0.0.0/16 \u00B7 10.0.0.0/22 \u00B7 192.168.1.1-192.168.3.254. \u05E2\u05D3 65,536 \u05DB\u05EA\u05D5\u05D1\u05D5\u05EA.") +
                         (if (onPhone && ownNet.isNotEmpty()) " " + T.t("\u05D4\u05E8\u05E9\u05EA \u05E9\u05DC \u05D4\u05D8\u05DC\u05E4\u05D5\u05DF:") + " " + ownNet else ""), color = text2, fontSize = 12.sp)
+                    // \u2B06\uFE0F the chosen agent PC: its version; an old one ignores the ranges - update it from here
+                    if (!onPhone) agents.firstOrNull { it.id == pc }?.let { ag ->
+                        val ver = ag.s("ver")
+                        val old = ag.getBoolean("scanRanges") != true
+                        Text("\uD83D\uDDA5\uFE0F " + pc + " \u00B7 " + T.t("\u05D2\u05E8\u05E1\u05D4") + " " + ver.ifEmpty { T.t("\u05D9\u05E9\u05E0\u05D4 (\u05DC\u05E4\u05E0\u05D9 1.8)") } +
+                            (if (ag.getBoolean("autoUpd") == true) " \u00B7 \u2B06\uFE0F " + T.t("\u05DE\u05EA\u05E2\u05D3\u05DB\u05DF \u05DC\u05D1\u05D3") else "") +
+                            (if (ag.s("updErr").isNotEmpty()) " \u00B7 \u26A0\uFE0F " + ag.s("updErr") else ""), color = if (old) warning else text2, fontSize = 12.sp)
+                        if (old) Text(T.t("\u26A0\uFE0F \u05D4\u05DE\u05D7\u05E9\u05D1 \u05D4\u05D6\u05D4 \u05D1\u05D2\u05E8\u05E1\u05D4 \u05D9\u05E9\u05E0\u05D4: \u05D4\u05D5\u05D0 \u05E1\u05D5\u05E8\u05E7 \u05E8\u05E7 /24 \u05D5\u05DE\u05EA\u05E2\u05DC\u05DD \u05DE\u05D4\u05D8\u05D5\u05D5\u05D7. \u05E6\u05E8\u05D9\u05DA \u05DC\u05D4\u05EA\u05E7\u05D9\u05DF \u05D1\u05D5 \u05E4\u05E2\u05DD \u05D0\u05D7\u05EA \u05D0\u05EA On IT \u05DC-Windows 1.8 \u2013 \u05DE\u05DB\u05D0\u05DF \u05D5\u05D4\u05DC\u05D0\u05D4 \u05D4\u05D5\u05D0 \u05DE\u05EA\u05E2\u05D3\u05DB\u05DF \u05DC\u05D1\u05D3."), color = warning, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        if (ag.getBoolean("autoUpd") == true) OutlinedButton(onClick = {
+                            val u = Cloud.user() ?: return@OutlinedButton
+                            Cloud.col("monReq").add(mapOf("by" to u.uid, "at" to System.currentTimeMillis(), "dev" to "update", "kind" to "update", "pc" to pc))
+                            toast(T.t("\u2B06\uFE0F \u05D4\u05DE\u05D7\u05E9\u05D1 \u05D1\u05D5\u05D3\u05E7 \u05D0\u05DD \u05D9\u05E9 \u05D2\u05E8\u05E1\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05D5\u05DE\u05EA\u05E7\u05D9\u05DF \u05D0\u05D5\u05EA\u05D4 (\u05DB\u05DE\u05D4 \u05D3\u05E7\u05D5\u05EA)"))
+                        }, Modifier.fillMaxWidth().height(44.dp)) { Text("\u2B06\uFE0F " + T.t("\u05E2\u05D3\u05DB\u05DF \u05D0\u05EA \u05D4\u05DE\u05D7\u05E9\u05D1 \u05E2\u05DB\u05E9\u05D9\u05D5"), color = text1) }
+                    }
                     Button(onClick = {
                         val u = Cloud.user() ?: return@Button
                         val tg = targets.trim()
