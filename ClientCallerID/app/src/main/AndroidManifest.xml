@@ -551,6 +551,15 @@
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/wa_send_service" />
         </service>
         <!-- The four modes: driving (no touch), office (managers), system (the owner); the field screen is WorkModeActivity. -->
+        <!-- The steering-wheel / headset voice button (VOICE_COMMAND): On IT is offered in "Complete action using";
+             chosen with "Always", the button opens the driving screen listening for a command. -->
+        <activity android:name=".VoiceButtonActivity" android:exported="true" android:excludeFromRecents="true"
+            android:label="On IT – פקודה קולית" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:taskAffinity=".voicebtn">
+            <intent-filter>
+                <action android:name="android.intent.action.VOICE_COMMAND" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
         <activity android:name=".DriveActivity" android:exported="false" android:launchMode="singleTask" android:excludeFromRecents="false"
             android:theme="@style/AppTheme.NoActionBar" android:screenOrientation="unspecified" />
         <activity android:name=".OfficeActivity" android:exported="false" android:theme="@style/AppTheme.NoActionBar" />

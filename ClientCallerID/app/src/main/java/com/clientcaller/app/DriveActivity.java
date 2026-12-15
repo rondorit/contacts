@@ -175,9 +175,21 @@ public class DriveActivity extends Activity implements HandsFree.Host {
         super.onResume();
         current = new java.lang.ref.WeakReference<>(this);
         h.post(tick);
-        loadNext(!greeted);
+        boolean btn = getIntent() != null && getIntent().getBooleanExtra("listen", false);
+        loadNext(!greeted && !btn);   // opened by the steering-wheel / headset button: straight to the command, no greeting
         greeted = true;
         hf.resume();
+        if (btn) {
+            getIntent().removeExtra("listen");
+            h.postDelayed(() -> { if (!isFinishing()) { Speak.stop(); hf.command(); } }, 700);
+        }
+    }
+
+    /** The voice button pressed again while this screen is open: listen for a command. */
+    @Override
+    protected void onNewIntent(android.content.Intent i) {
+        super.onNewIntent(i);
+        setIntent(i);
     }
 
     @Override
