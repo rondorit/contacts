@@ -50,10 +50,18 @@ object MacDelta {
         }.sortedWith(compareBy<Row>({ it.identified }, { it.random }, { it.wheres.firstOrNull() ?: "" }, { it.key }))
     }
 
-    /** Registered in the network table but never seen by a scan / the switch. */
+    /**
+     * Registered in the network table but never seen by a scan / the switch. A seen MAC that differs only in the last
+     * byte (\u00B11..\u00B13) is noted: a router's label MAC and the MAC it answers with (WAN / LAN / Wi-Fi) are often neighbours.
+     */
     fun notSeen(net: Map<String, String>, rows: List<Row>): List<Pair<String, String>> {
         val seen = rows.map { it.key }.toHashSet()
-        return net.filterKeys { it.length == 12 && it !in seen }.map { pretty(it.key) to it.value }.sortedBy { it.second }
+        val byPrefix = rows.groupBy { it.key.take(10) }
+        return net.filterKeys { it.length == 12 && it !in seen }.map { (k, who) ->
+            val last = k.takeLast(2).toInt(16)
+            val near = byPrefix[k.take(10)].orEmpty().filter { r -> val d = Math.abs(r.key.takeLast(2).toInt(16) - last); d in 1..3 }
+            pretty(k) to (who + near.joinToString("") { r -> " \u00B7 \uD83D\uDD0E \u05E0\u05E8\u05D0\u05EA\u05D4 \u05DB\u05EA\u05D5\u05D1\u05EA \u05E7\u05E8\u05D5\u05D1\u05D4 " + r.mac + (r.ips.firstOrNull()?.let { " ($it)" } ?: "") + " \u2013 \u05DB\u05E0\u05E8\u05D0\u05D4 \u05DE\u05DE\u05E9\u05E7 \u05D0\u05D7\u05E8 \u05E9\u05DC \u05D0\u05D5\u05EA\u05D5 \u05E0\u05EA\u05D1" })
+        }.sortedBy { it.second }
     }
 
     private val MAC_IN_TEXT = Regex("(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}|(?:[0-9A-Fa-f]{4}\\.){2}[0-9A-Fa-f]{4}|(?<![0-9A-Za-z])(?=[0-9]*[A-Fa-f])[0-9A-Fa-f]{12}(?![0-9A-Za-z])")
