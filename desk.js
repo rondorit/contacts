@@ -1300,7 +1300,7 @@ async function macDeltaData(pc) {   // pc: one agent PC (its scan and its switch
       if (pc && d.id !== pc) return;
       const v = d.data();
       const i = inf(d.id); i.fdbAt = v.at || 0; i.fdbN = (v.rows || []).length; i.swHost = v.swHost || ""; i.fdbErr = v.err || ""; i.fdbAsk = v.ask || 0;
-      for (const r of v.rows || []) seen.push({ mac: r.mac, ip: r.ip || "", where: `🔌 ${v.swHost || d.id} · פורט ${r.port}${r.vlan && r.vlan !== "0" ? " · VLAN " + r.vlan : ""}`, at: v.at || 0, port: String(r.port || "") });
+      for (const r of v.rows || []) seen.push({ mac: r.mac, ip: r.ip || "", where: `🔌 ${v.swHost || d.id} · פורט ${r.port}${r.vlan && r.vlan !== "0" ? " · VLAN " + r.vlan : ""}`, at: v.at || 0, port: String(r.port || ""), portKey: r.port ? (v.swHost || d.id) + "|" + r.port : "" });
     });
   } catch (e) { }
   // the devices in the monitoring of this agent are seen too (their last check)
@@ -1313,22 +1313,45 @@ async function macDeltaData(pc) {   // pc: one agent PC (its scan and its switch
   for (const x of seen) { const k = macK(x.mac); if (k.length !== 12 || k === "000000000000" || k === "FFFFFFFFFFFF") continue; if (!by.has(k)) by.set(k, []); by.get(k).push(x); }
   const mon = {}; monDevs.forEach(d => { const k = macK(d.mac); if (k.length === 12 && !mon[k]) mon[k] = [d.name || d.host, d.client].filter(Boolean).join(" · "); });
   const uniq = a => [...new Set(a.filter(Boolean))];
-  const rows = [...by.entries()].map(([k, xs]) => {
+  // 🔎 a MAC of the same router as a known one: a router owns a block of 8 addresses (same first 5 bytes, last byte but its low 3 bits);
+  // the table holds the label's MAC (D-Link: …3 / …B, …2 / …A) and the switch sees another one of the block (WAN / LAN / Wi-Fi). Mirrors MacDelta.kt.
+  const knownWho = kk => { const nr = netRecs[kk]; if (nr) return netWho(nr); const c = macOwner(kk); return c ? c.label || c.name : ""; };
+  const nearOf = k => {
+    const last = parseInt(k.slice(10), 16), hits = new Map();
+    for (let x = last & 0xF8; x <= (last | 7); x++) { if (x === last) continue; const kk = k.slice(0, 10) + x.toString(16).toUpperCase().padStart(2, "0"); const w = knownWho(kk); if (w && !hits.has(w)) hits.set(w, kk); }
+    return hits.size === 1 ? [...hits.entries()][0] : null;   // [who, the table's key]
+  };
+  const first = [...by.entries()].map(([k, xs]) => {
     const nr = netRecs[k], card = macOwner(k), scanOwner = (xs.find(x => x.owner) || {}).owner || "";
     const ips = uniq(xs.map(x => x.ip));
     // 🔀 one MAC answering for many IP addresses = a router / firewall doing proxy-ARP (the devices are behind it), not a device
     const proxy = ips.length >= 4;
+    const near = !proxy && !nr && !card ? nearOf(k) : null;
     const [how, who] = proxy ? ["שער / Proxy-ARP", "נתב / חומת אש – עונה בשם " + ips.length + " כתובות IP"] : nr ? [nr.share ? "מפת נתבים" : "טבלת רשת", netWho(nr)] : card ? ["כרטיס לקוח", card.label || card.name]
-      : mon[k] ? ["בניטור", mon[k]] : scanOwner ? ["זיהוי בסריקה", scanOwner] : ["", ""];
+      : near ? ["MAC שכן", near[0]] : mon[k] ? ["בניטור", mon[k]] : scanOwner ? ["זיהוי בסריקה", scanOwner] : ["", ""];
     return { k, proxy, mac: prettyMac(k), ips, names: uniq(xs.map(x => x.name)), vendor: (xs.find(x => x.vendor) || {}).vendor || "",
       ai: (xs.find(x => x.ai) || {}).ai || "", wheres: uniq(xs.map(x => x.where)), port: (xs.find(x => x.port) || {}).port || "",
+      ports: uniq(xs.map(x => x.portKey)), nearKey: near ? near[1] : "", nearMac: near ? prettyMac(near[1]) : "",
       at: Math.max(...xs.map(x => x.at || 0)), how, who, random: isRandomMac(k) };
-  }).sort((a, b) => (a.random - b.random) || String(a.port).localeCompare(String(b.port), "en", { numeric: true }) || a.k.localeCompare(b.k));
-  const seenK = new Set(rows.map(r => r.k));
+  });
+  // 🔌 by the switch port: the owners (network table / card / same router) seen on each port; 1–4 owners = that member / a shared
+  // switch; more = an uplink, which says nothing. Every informative port of a MAC must say the same.
+  const portOwners = {};
+  for (const r of first) if (["טבלת רשת", "מפת נתבים", "כרטיס לקוח", "MAC שכן"].includes(r.how)) for (const p of r.ports) (portOwners[p] = portOwners[p] || new Set()).add(r.who);
+  for (const r of first) {
+    if (r.how || !r.ports.length) continue;
+    const says = r.ports.map(p => [p, portOwners[p] ? [...portOwners[p]] : []]).filter(([, o]) => o.length >= 1 && o.length <= 4);
+    if (!says.length || new Set(says.map(([, o]) => o.join("\u0001"))).size !== 1) continue;
+    const [p, o] = says[0];
+    r.how = "לפי פורט"; r.who = (o.length === 1 ? o[0] : "אחד מ: " + o.join(" / ")) + ` (פורט ${p.split("|").pop()})`;
+  }
+  const rows = first.sort((a, b) => (a.random - b.random) || String(a.port).localeCompare(String(b.port), "en", { numeric: true }) || a.k.localeCompare(b.k));
+  // seen = seen itself, or another MAC of its router (its block of 8) was seen and matched to it
+  const seenK = new Set([...rows.map(r => r.k), ...rows.map(r => r.nearKey).filter(Boolean)]);
   // a seen MAC that differs only in the last byte (±1..±3): a router's label MAC vs the one it answers with (WAN / LAN / Wi-Fi)
-  const nearOf = k => rows.filter(r => r.k.slice(0, 10) === k.slice(0, 10) && r.k !== k && Math.abs(parseInt(r.k.slice(10), 16) - parseInt(k.slice(10), 16)) <= 3)
+  const nearHint = k => rows.filter(r => r.k.slice(0, 10) === k.slice(0, 10) && r.k !== k && Math.abs(parseInt(r.k.slice(10), 16) - parseInt(k.slice(10), 16)) <= 3)
     .map(r => ` · 🔎 נראתה כתובת קרובה ${r.mac}${r.ips[0] ? " (" + r.ips[0] + ")" : ""} – כנראה ממשק אחר של אותו נתב`).join("");
-  const unseen = Object.entries(netRecs).filter(([k]) => k.length === 12 && !seenK.has(k)).map(([k, r]) => ({ k, mac: prettyMac(k), who: netWho(r) + nearOf(k) }))
+  const unseen = Object.entries(netRecs).filter(([k]) => k.length === 12 && !seenK.has(k)).map(([k, r]) => ({ k, mac: prettyMac(k), who: netWho(r) + nearHint(k) }))
     .sort((a, b) => a.who.localeCompare(b.who, "he"));
   return { rows, unseen, info };
 }
@@ -1406,16 +1429,17 @@ async function macDeltaDialog(pcPick) {
   let tab = 0, sel = new Set(), last = null;
   const fmt = t => t ? new Date(t).toLocaleString("he-IL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
   const draw = () => {
-    const q = (document.getElementById("mdQ") || {}).value || "", ql = q.trim().toLowerCase(), qk = macK(q), noRnd = (document.getElementById("mdRnd") || {}).checked;
+    const q = (document.getElementById("mdQ") || {}).value || "", ql = q.trim().toLowerCase(), qk = macK(q), noRnd = document.getElementById("mdRnd") ? document.getElementById("mdRnd").checked : true;   // 🎲 hidden by default
     const list = (tab === 0 ? un : idd).filter(r => (!noRnd || !r.random) && (!ql || (qk.length >= 4 && r.k.includes(qk)) || [r.vendor, r.ai, r.who, ...r.ips, ...r.names, ...r.wheres].some(x => String(x).toLowerCase().includes(ql))));
     H.sheet("❓ MAC לא מזוהים מול הסריקה", `
       <div class="row"><label>🖥️ סוכן</label><select id="mdPc"><option value="">כל הסוכנים</option>${[...new Set([monPc, ...monAgents.map(a => a.id)].filter(Boolean))].map(id => `<option value="${H.esc(id)}" ${id === pc ? "selected" : ""}>${H.esc(id)}${id === monPc ? " (המחשב הזה)" : ""}</option>`).join("")}</select>
         <span class="sub">הסריקה וטבלאות הסוויץ' של הסוכן הזה בלבד</span></div>
       <div class="field">${infoHtml || `<span class="sub">אין עדיין נתונים מאף סוכן.</span>`}<div class="sub">הדוח נבנה מהסריקה האחרונה ומהקריאה האחרונה של הסוויץ' של כל סוכן, ומהמכשירים שבניטור. ברשת מרוחקת עם סוויץ' מנוהל – טבלת ה-MAC מהסוויץ' היא העיקר (ה-ARP רואה רק את הרשת המקומית של הסוכן).</div></div>
       ${rows.some(r => r.proxy) ? `<div class="field" style="border-right:4px solid #f80">🔀 <b>${rows.filter(r => r.proxy).map(r => r.mac).join(", ")}</b> עונה בשם ${Math.max(...rows.filter(r => r.proxy).map(r => r.ips.length))} כתובות IP – זה נתב / חומת אש (Proxy ARP), לא מכשיר. מאחוריו הסריקה (ARP) לא רואה את ה-MAC של המכשירים; כדי לראות אותם צריך את טבלת ה-MAC מהסוויץ' (🔌 קרא את הסוויץ') – או סוכן שמחובר ישירות לאותה רשת (באותו VLAN).</div>` : ""}
-      <div class="field"><b>נראו ${rows.length} כתובות MAC</b> ${pc ? "אצל " + H.esc(pc) : "בכל הסוכנים"} (סריקות וסוויצ'ים) · ✅ ${idd.length} מזוהות · <b style="color:#f80">❓ ${un.length} לא מזוהות</b>${unseen.length ? ` · 📡 ${unseen.length} בטבלת הרשת ולא נראו` : ""}
+      <div class="field"><b>נראו ${rows.length} כתובות MAC</b> ${pc ? "אצל " + H.esc(pc) : "בכל הסוכנים"} (סריקות וסוויצ'ים) · ✅ ${idd.length} מזוהות · <b style="color:#f80">❓ ${un.filter(r => !r.random).length} לא מזוהות</b>${un.some(r => r.random) ? ` · 🎲 ${un.filter(r => r.random).length} אקראיות (טלפונים / ניידים)` : ""}${unseen.length ? ` · 📡 ${unseen.length} בטבלת הרשת ולא נראו` : ""}
+        ${rows.some(r => r.how === "MAC שכן" || r.how === "לפי פורט") ? `<br>🧩 שויכו אוטומטית: 🔎 ${rows.filter(r => r.how === "MAC שכן").length} לפי MAC של אותו נתב (בלוק של 8 כתובות) · 🔌 ${rows.filter(r => r.how === "לפי פורט").length} לפי הפורט בסוויץ'` : ""}
         ${!rows.length ? `<br>אין עדיין סריקה עם כתובות MAC: 🔍 סרוק את הרשת, או 🔌 MAC בסוויץ'.` : ""}</div>
-      <div class="row"><button class="btn ${tab === 0 ? "" : "ghost"}" data-tab="0">❓ לא מזוהים (${un.length})</button><button class="btn ${tab === 1 ? "" : "ghost"}" data-tab="1">✅ מזוהים (${idd.length})</button><button class="btn ${tab === 2 ? "" : "ghost"}" data-tab="2">📡 בטבלה ולא נראו (${unseen.length})</button>
+      <div class="row"><button class="btn ${tab === 0 ? "" : "ghost"}" data-tab="0">❓ לא מזוהים (${noRnd ? un.filter(r => !r.random).length : un.length})</button><button class="btn ${tab === 1 ? "" : "ghost"}" data-tab="1">✅ מזוהים (${idd.length})</button><button class="btn ${tab === 2 ? "" : "ghost"}" data-tab="2">📡 בטבלה ולא נראו (${unseen.length})</button>
         <button class="btn ghost" id="mdCsv">📤 ייצוא ל-Excel (CSV)</button><button class="btn ghost" id="mdAcc">💾 לטבלה ב-Access</button><button class="btn ghost" id="mdBack">← חזרה לניטור</button></div>
       ${tab < 2 ? `<div class="row"><input id="mdQ" value="${H.esc(q)}" placeholder="🔎 MAC / IP / יצרן / פורט / שם" style="min-width:260px" autocomplete="off">
         <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="mdRnd" ${noRnd ? "checked" : ""}> בלי MAC אקראי (טלפונים) – ${(tab === 0 ? un : idd).filter(r => r.random).length}</label>
@@ -1426,7 +1450,7 @@ async function macDeltaDialog(pcPick) {
           <td class="sub">${i + 1}</td><td style="direction:ltr;text-align:right;white-space:nowrap"><b>${r.mac}</b>${r.random ? ` <span title="MAC אקראי – טלפון / נייד ב-Wi-Fi, משתנה">🎲</span>` : ""}</td>
           <td style="direction:ltr;text-align:right">${H.esc(r.ips.slice(0, 3).join(", "))}${r.ips.length > 3 ? ` <span class="sub">… +${r.ips.length - 3}</span>` : ""}${r.proxy ? `<div class="sub" style="direction:rtl">🔀 שער / חומת אש – לא מכשיר</div>` : ""}</td><td>${H.esc(r.names.join(", "))}</td><td>${H.esc(r.vendor)}</td><td>${H.esc(r.ai)}</td>
           <td class="sub">${H.esc(r.wheres.join(" | "))}</td><td class="sub" style="white-space:nowrap">${fmt(r.at)}</td>
-          ${tab === 1 ? `<td><b>${H.esc(r.who)}</b></td><td class="sub">${r.how}</td>` : ""}</tr>`).join("")}
+          ${tab === 1 ? `<td><b>${H.esc(r.who)}</b></td><td class="sub">${r.how}${r.nearMac ? ` · <span style="direction:ltr;unicode-bidi:embed">${r.nearMac}</span>` : ""}</td>` : ""}</tr>`).join("")}
       </table></div>`
       : `<div style="max-height:62vh;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:13px">${unseen.map(u => `<tr style="border-top:1px solid var(--line)"><td style="direction:ltr;text-align:right"><b>${u.mac}</b></td><td>${H.esc(u.who)}</td></tr>`).join("")}</table></div>
         <div class="sub">רשומות בטבלת הרשת ולא נראו באף סריקה או סוויץ' – כבויות, מנותקות או ברשת שלא נסרקה.${pc ? ` <b style="color:#fb3">⚠️ נבדק רק מול הסריקות של ${H.esc(pc)} – לבדיקה מול כל הסוכנים בוחרים "כל הסוכנים".</b>` : ""}</div>`}`);
