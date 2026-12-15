@@ -141,6 +141,7 @@
         <activity
             android:name=".AdminWebActivity"
             android:configChanges="orientation|screenSize|keyboardHidden" />
+        <activity android:name=".PkgMakeActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden" />
         <activity android:name=".OrgStopActivity" android:exported="false" android:excludeFromRecents="false" />
         <!-- setup package: setup.html opens onit://setup?c=CODE -->
         <activity

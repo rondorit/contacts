@@ -96,7 +96,7 @@ object Screens {
             "team" -> go(CloudActivity::class.java)
             "qa" -> go(QaActivity::class.java)
             "lists" -> go(Intent(c, RemindersActivity::class.java).putExtra("new_list", false))
-            "pkg" -> web("index.html")
+            "pkg" -> go(PkgMakeActivity::class.java)
             "setup" -> go(PkgSetupActivity::class.java)
             "new_rem" -> go(Intent(c, RemindersActivity::class.java).putExtra("new_rem", true))
             "new_list" -> go(Intent(c, RemindersActivity::class.java).putExtra("new_list", true))
