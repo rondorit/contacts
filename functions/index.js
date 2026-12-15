@@ -2723,6 +2723,14 @@ async function macOwners(org) {
       if (k.length === 12 && !map[k]) map[k] = { name: name.slice(0, 100), phone: String(v.ph || "").slice(0, 30), label: clientFullName(v) };
     }
   });
+  // 🗺️ the router maps (routerMap/{MAC}: the residents sharing the router) - before the network table
+  try {
+    (await db.collection(`orgs/${org}/routerMap`).select("owner", "share").get()).forEach((d) => {
+      const v = d.data() || {}, owner = String(v.owner || "").trim();
+      if (!owner || map[d.id]) return;
+      map[d.id] = { name: owner.slice(0, 100), phone: "", label: (owner + (v.share ? " · 🗺️ " + v.share : "")).slice(0, 100), net: true };
+    });
+  } catch (e) { console.error("macOwners routerMap", e.message); }
   // 📡 the network table (netRecs/{MAC}: owner, house) - for a MAC that no client card has
   try {
     (await db.collection(`orgs/${org}/netRecs`).select("owner", "house", "share").get()).forEach((d) => {
@@ -3178,4 +3186,122 @@ exports.invReq = onDocumentCreated({ document: "orgs/{org}/invReq/{id}", timeout
 exports.invSync = onSchedule({ schedule: "every 2 hours", timeZone: "Asia/Jerusalem", timeoutSeconds: 300 }, async () => {
   const qs = await db.collection("acctKeys").get();
   for (const k of qs.docs) await invRefresh(k.id, 60).catch((e) => console.error("invSync", k.id, e.message));
+});
+
+// ---------------------------------------------------------------- 🗺️ router maps from Google Drive (source "cloud")
+// The owner shares the Excel files (or a folder of them) with this server's service account (Viewer). Every 5 minutes the
+// files' modified time is checked; a changed file is downloaded, read (MAC cell -> area -> name | apartment) and
+// orgs/{org}/routerMap is rewritten (only the MACs that changed). Config: orgs/{org}.clients.mapSrc == "cloud",
+// clients.mapDrive = [{ id, name }]. Status: clients.mapCloud = { at, ok, err, sa, files: [{ id, name, count, mod }] }.
+const { readRouterMap: rmapParse } = require("./router-map");
+const RMAP_XLSX = /\.(xlsx|xlsm|xls)$/i;
+async function driveToken() {
+  const { GoogleAuth } = require("google-auth-library");
+  const auth = new GoogleAuth({ scopes: ["https://www.googleapis.com/auth/drive.readonly"] });
+  const client = await auth.getClient();
+  const t = await client.getAccessToken();
+  let sa = "";
+  try { sa = (await auth.getCredentials()).client_email || ""; } catch (e) { sa = ""; }
+  return { token: t.token || t, sa };
+}
+async function driveGet(token, url) {
+  const r = await fetch(url, { headers: { authorization: "Bearer " + token } });
+  if (r.ok) return r;
+  const t = await r.text().catch(() => "");
+  if (/SERVICE_DISABLED|has not been used|accessNotConfigured/i.test(t)) {   // the Drive API is off in this project: turn it on once
+    const { token: gt, project } = await gcpToken();
+    await fetch(`https://serviceusage.googleapis.com/v1/projects/${project}/services/drive.googleapis.com:enable`,
+      { method: "POST", headers: { authorization: "Bearer " + gt, "content-type": "application/json" }, body: "{}" }).catch(() => {});
+    throw new Error("drive_api_enabling");
+  }
+  throw new Error(r.status === 404 ? "not_shared" : "drive_" + r.status);
+}
+const DRIVE = "https://www.googleapis.com/drive/v3/files";
+const DQ = "supportsAllDrives=true&includeItemsFromAllDrives=true";
+/** The files behind the configured entries (a file, or a folder -> its Excel files). */
+async function rmapFiles(token, entries) {
+  const out = [];
+  for (const e of entries) {
+    const m = await (await driveGet(token, `${DRIVE}/${encodeURIComponent(e.id)}?fields=id,name,mimeType,modifiedTime&${DQ}`)).json();
+    if (!e.name) e.name = m.name;
+    if (m.mimeType === "application/vnd.google-apps.folder") {
+      const q = encodeURIComponent(`'${m.id}' in parents and trashed = false`);
+      const l = await (await driveGet(token, `${DRIVE}?q=${q}&fields=files(id,name,mimeType,modifiedTime)&pageSize=200&${DQ}`)).json();
+      for (const f of l.files || []) if (RMAP_XLSX.test(f.name) || f.mimeType === "application/vnd.google-apps.spreadsheet") out.push({ ...f, folder: m.name });
+    } else out.push(m);
+  }
+  return out;
+}
+async function rmapCloudSync(org, force) {
+  const ref = db.doc(`orgs/${org}`), o = (await ref.get()).data() || {}, c = o.clients || {};
+  if (c.mapSrc !== "cloud") return { off: true };
+  const entries = (Array.isArray(c.mapDrive) ? c.mapDrive : []).filter((x) => x && x.id).slice(0, 30).map((x) => ({ ...x }));
+  const before = JSON.stringify(entries.map((e) => ({ id: e.id, kind: e.kind || "", name: e.name || "" })));
+  const prev = c.mapCloud || {};
+  const { token, sa } = await driveToken();
+  let files;
+  try { files = await rmapFiles(token, entries); }
+  catch (e) { await ref.update({ "clients.mapCloud": { ...prev, at: Date.now(), ok: false, err: e.message, sa } }); return { error: e.message, sa }; }
+  const sig = files.map((f) => f.id + "@" + f.modifiedTime).join("|");
+  if ((Number(c.mapCloudReq) || 0) > (Number(prev.at) || 0)) force = true;   // "check now" from the phone
+  if (!force && prev.sig === sig && prev.ok) { if (prev.sa !== sa) await ref.update({ "clients.mapCloud.sa": sa }); return { same: true, sa }; }
+  const docs = {}, info = [], errs = [];
+  for (const f of files) {
+    try {
+      const url = f.mimeType === "application/vnd.google-apps.spreadsheet"
+        ? `${DRIVE}/${f.id}/export?mimeType=${encodeURIComponent("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")}`
+        : `${DRIVE}/${f.id}?alt=media&${DQ}`;
+      const buf = Buffer.from(await (await driveGet(token, url)).arrayBuffer());
+      const tmp = require("os").tmpdir() + "/rmap-" + f.id + ".xlsx";
+      require("fs").writeFileSync(tmp, buf);
+      let n = 0;
+      for (const b of rmapParse(tmp)) {
+        if (docs[b.key]) { errs.push(`${b.mac} כבר ב-${docs[b.key].file}`); continue; }
+        docs[b.key] = rmapDoc(b, f.name); n++;
+      }
+      require("fs").unlinkSync(tmp);
+      info.push({ id: f.id, name: f.name, count: n, mod: f.modifiedTime || "" });
+    } catch (e) { info.push({ id: f.id, name: f.name, count: 0, err: e.message }); errs.push(f.name + ": " + e.message); }
+  }
+  const w = await rmapWrite(org, docs, "cloud");
+  // the names of the linked files / folders, for the lists in the apps
+  const named = entries.map((e) => ({ id: e.id, kind: e.kind || "", name: e.name || "" }));
+  const upd = { "clients.mapCloud": { at: Date.now(), ok: !errs.length, err: errs.slice(0, 5).join(" · "), sa, sig, files: info, put: w.put, gone: w.gone } };
+  if (JSON.stringify(named) !== before) upd["clients.mapDrive"] = named;
+  await ref.update(upd);
+  return { ok: true, count: Object.keys(docs).length, ...w, files: info, errs, sa };
+}
+/** The record of one router (the same shape the Windows agent and the phone write). */
+function rmapDoc(b, file) {
+  const units = (b.units || []).map((u) => ({ apt: String(u.apt || ""), name: String(u.name || "").trim() }));
+  const names = [...new Set(units.map((u) => u.name).filter(Boolean))];
+  const nums = [...new Set(units.map((u) => Number(u.apt)).filter((x) => Number.isFinite(x) && x > 0))].sort((a, b2) => a - b2), rg = [];
+  for (let i = 0; i < nums.length; i++) { let j = i; while (j + 1 < nums.length && nums[j + 1] === nums[j] + 1) j++; rg.push(i === j ? String(nums[i]) : nums[i] + "\u2013" + nums[j]); i = j; }
+  const share = [b.area || "", rg.join(", ")].filter(Boolean).join(" ");
+  return { mac: b.mac, owner: names.length ? names.join(", ") : "דירות " + share, names, share, area: b.area || "", units, file: file || "", cell: b.cell || "" };
+}
+/** Rewrites orgs/{org}/routerMap: changed records set, missing ones deleted. */
+async function rmapWrite(org, docs, src) {
+  const col = db.collection(`orgs/${org}/routerMap`), old = {};
+  (await col.get()).forEach((d) => { old[d.id] = JSON.stringify({ ...d.data(), upd: null, src: null }); });
+  const put = [], gone = [];
+  for (const [k, v] of Object.entries(docs)) if (old[k] !== JSON.stringify({ ...v, upd: null, src: null })) put.push([k, v]);
+  for (const k of Object.keys(old)) if (!docs[k]) gone.push(k);
+  const ops = put.map(([k, v]) => (b) => b.set(col.doc(k), { ...v, src, upd: Date.now() })).concat(gone.map((k) => (b) => b.delete(col.doc(k))));
+  for (let i = 0; i < ops.length; i += 400) { const b = db.batch(); ops.slice(i, i + 400).forEach((f) => f(b)); await b.commit(); }
+  return { put: put.length, gone: gone.length };
+}
+exports.routerMapSync = onSchedule({ schedule: "every 5 minutes", timeZone: "Asia/Jerusalem", timeoutSeconds: 300, memory: "512MiB" }, async () => {
+  const qs = await db.collection("orgs").where("clients.mapSrc", "==", "cloud").get();
+  for (const o of qs.docs) await rmapCloudSync(o.id, false).catch((e) => console.error("routerMapSync", o.id, e.message));
+});
+/** "Check now" / the service account's address to share with. Managers only. */
+exports.routerMapNow = onCall({ timeoutSeconds: 300, memory: "512MiB" }, async (req) => {
+  const org = String((req.data || {}).org || "");
+  if (!req.auth || !org) throw new HttpsError("unauthenticated", "auth");
+  const m = await db.doc(`orgs/${org}/members/${req.auth.uid}`).get();
+  const o = (await db.doc(`orgs/${org}`).get()).data() || {};
+  if (m.get("role") !== "admin" && o.owner !== req.auth.uid) throw new HttpsError("permission-denied", "admin");
+  if ((req.data || {}).saOnly) return { sa: (await driveToken()).sa };
+  return rmapCloudSync(org, true);
 });

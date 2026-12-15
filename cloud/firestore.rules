@@ -162,6 +162,11 @@ service cloud.firestore {
       match /netRecs/{m} {
         allow read, write: if admin(o);
       }
+      // 🗺️ the router maps (MAC -> the apartments / residents sharing that router): written by the chosen source
+      // (the Windows agent, the phone, or the server from Google Drive); managers only
+      match /routerMap/{m} {
+        allow read, write: if admin(o);
+      }
       // each device's changes of state (written by the server - monWatch): the disconnections report
       match /monEvents/{e} {
         allow read: if monAll(o) || monSite(o, resource.data.site);

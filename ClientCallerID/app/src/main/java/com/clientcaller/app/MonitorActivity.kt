@@ -168,7 +168,8 @@ class MonitorActivity : ComponentActivity() {
                 seen += MacDelta.Seen(d.s("mac"), if (d.s("check") == "fdb") "" else d.s("host"), d.title(), where = "\uD83D\uDEF0\uFE0F " + d.s("site").removePrefix("pc:"), at = d.n("at")) }
             // what identifies a MAC: the network table (owner, house), a client's card, a monitored device
             val net = HashMap<String, String>()
-            netRecs.forEach { (k, d) -> net[k] = (d.s("owner").ifEmpty { "?" }) + (if (d.s("house").isNotEmpty()) " \u00B7 " + T.t("\u05D1\u05D9\u05EA") + " " + d.s("house") else "") }
+            netRecs.forEach { (k, d) -> net[k] = whoOf(d) }
+            mapRecs.forEach { (k, d) -> net[k] = whoOf(d) }
             val cards = HashMap<String, String>()
             try {
                 val cs = Data.get(this)
@@ -337,6 +338,14 @@ class MonitorActivity : ComponentActivity() {
     @Deprecated("startActivityForResult")
     override fun onActivityResult(req: Int, res: Int, data: Intent?) {
         super.onActivityResult(req, res, data)
+        if (req == REQ_RMAP && res == RESULT_OK && data != null) {
+            val us = ArrayList<android.net.Uri>()
+            data.clipData?.let { cd -> for (i in 0 until cd.itemCount) us += cd.getItemAt(i).uri } ?: data.data?.let { us += it }
+            us.forEach { try { contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (e: Exception) { } }
+            RouterMapPhone.setFiles(this, RouterMapPhone.files(this) + us.map { it.toString() })
+            rmapFilesChanged?.invoke() ?: RouterMapPhone.sync(this, true) { m -> runOnUiThread { if (m.isNotEmpty()) toast(m) } }
+            return
+        }
         if (req != REQ_ACC || res != RESULT_OK) return
         val u = data?.data ?: return
         try { contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (e: Exception) { }
@@ -384,6 +393,14 @@ class MonitorActivity : ComponentActivity() {
     private val regs = mutableListOf<ListenerRegistration>()
     private var menuFor by mutableStateOf<DocumentSnapshot?>(null)
     private val netRecs = mutableStateMapOf<String, DocumentSnapshot>()
+    /** \uD83D\uDDFA\uFE0F the router maps (orgs/{org}/routerMap): the residents sharing a router - before the network table's owner. */
+    private val mapRecs = mutableStateMapOf<String, DocumentSnapshot>()
+    private fun nrOf(k: String): DocumentSnapshot? = mapRecs[k] ?: netRecs[k]
+    /** "owner \u00B7 \u05D1\u05D9\u05EA 12 \u00B7 \uD83D\uDDFA\uFE0F \u05E0\u05E2\u05D5\u05E8\u05D9\u05DD 5\u20138" */
+    private fun whoOf(d: DocumentSnapshot) = d.s("owner").ifEmpty { "?" } + (if (d.s("house").isNotEmpty()) " \u00B7 " + T.t("\u05D1\u05D9\u05EA") + " " + d.s("house") else "") +
+        (if (d.s("share").isNotEmpty()) " \u00B7 \uD83D\uDDFA\uFE0F " + d.s("share") else "")
+    private var mapping by mutableStateOf(false)
+    private val REQ_RMAP = 7302
     private var netOpen by mutableStateOf<DocumentSnapshot?>(null)
     private fun macK(m: String) = m.uppercase().filter { it in "0123456789ABCDEF" }
     private var editing by mutableStateOf<Edit?>(null)
@@ -407,8 +424,8 @@ class MonitorActivity : ComponentActivity() {
     private var picked by mutableStateOf(false)
     /** What the list's search looks in: name, client, MAC, IP, model, and the network table's owner / house. */
     private fun searchTexts(d: DocumentSnapshot): List<String> {
-        val nr = netRecs[macK(d.s("mac"))]
-        return listOf(d.s("name"), d.s("client"), d.s("mac"), d.s("host"), d.s("model"), nr?.s("owner") ?: "", nr?.s("house") ?: "")
+        val nr = nrOf(macK(d.s("mac")))
+        return listOf(d.s("name"), d.s("client"), d.s("mac"), d.s("host"), d.s("model"), nr?.s("owner") ?: "", nr?.s("house") ?: "", nr?.s("share") ?: "")
     }
     /** Opened from an equipment item: its MAC, looked up when the devices first arrive. */
     private var pendingMac: String? = null
@@ -476,8 +493,14 @@ class MonitorActivity : ComponentActivity() {
             // \uD83D\uDCE1 the network table (managers only): the owner by the MAC, and the record from the device
             if (Sync.admin()) regs += Cloud.col("netRecs").addSnapshotListener { s, _ ->
                 if (s == null) return@addSnapshotListener
-                netRecs.clear(); s.documents.forEach { netRecs[it.id] = it }
+                netRecs.clear(); s.documents.forEach { if (it.get("mapCell") == null) netRecs[it.id] = it }
             }
+            if (Sync.admin()) regs += Cloud.col("routerMap").addSnapshotListener { s, _ ->
+                if (s == null) return@addSnapshotListener
+                mapRecs.clear(); s.documents.forEach { mapRecs[it.id] = it }
+            }
+            // \uD83D\uDDFA\uFE0F the phone is the maps' source: read the files again (only what changed is written)
+            if (Sync.admin() && RouterMapPhone.files(this).isNotEmpty()) RouterMapPhone.sync(this, false) { m -> if (m.isNotEmpty() && m != "\u2026") runOnUiThread { toast(m) } }
         }
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = mint, onPrimary = onMint, background = canvas, surface = surface,
@@ -538,6 +561,9 @@ class MonitorActivity : ComponentActivity() {
                     }
                     OutlinedButton(onClick = { reporting = Rep(filter?.name ?: "") }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
                         Text("\uD83D\uDCCA " + T.t("\u05D3\u05D5\u05D7 \u05E0\u05D9\u05EA\u05D5\u05E7\u05D9\u05DD (\u05DC\u05E7\u05D5\u05D7 / MAC)"), color = text1, fontSize = 16.sp)
+                    }
+                    if (Sync.admin()) OutlinedButton(onClick = { mapping = true }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
+                        Text("\uD83D\uDDFA\uFE0F " + T.t("\u05DE\u05E4\u05D5\u05EA \u05E0\u05EA\u05D1\u05D9\u05DD (\u05DE\u05D9 \u05D7\u05D5\u05DC\u05E7 \u05D0\u05D9\u05D6\u05D4 \u05E0\u05EA\u05D1)") + (if (mapRecs.isNotEmpty()) " \u00B7 ${mapRecs.size}" else ""), color = text1, fontSize = 16.sp)
                     }
                     if (Sync.admin()) OutlinedButton(onClick = { delta = true }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
                         Text("\u2753 " + T.t("\u05D3\u05D5\u05D7 MAC \u05DC\u05D0 \u05DE\u05D6\u05D5\u05D4\u05D9\u05DD (\u05DE\u05D5\u05DC \u05D4\u05E1\u05E8\u05D9\u05E7\u05D4)"), color = text1, fontSize = 16.sp)
@@ -624,7 +650,102 @@ class MonitorActivity : ComponentActivity() {
         if (byNet) NetAssignDialog()
         netOpen?.let { NetDialog(it) }
         if (delta) MacDeltaDialog()
+        if (mapping) MapDialog()
     }
+
+    /** \uD83D\uDDFA\uFE0F Where the router maps come from (the Windows agent / this phone / the server from Google Drive), and this phone's files. */
+    @Composable
+    private fun MapDialog() {
+        val close = { mapping = false }
+        var org by remember { mutableStateOf<Map<*, *>?>(null) }
+        var files by remember { mutableStateOf(RouterMapPhone.files(this@MonitorActivity)) }
+        var msg by remember { mutableStateOf("") }
+        var link by remember { mutableStateOf("") }
+        DisposableEffect(Unit) {
+            val r = Cloud.db().collection("orgs").document(Cloud.org()).addSnapshotListener { s, _ -> org = s?.get("clients") as? Map<*, *> ?: emptyMap<String, Any>() }
+            rmapFilesChanged = { files = RouterMapPhone.files(this@MonitorActivity); msg = "\u23F3"; RouterMapPhone.sync(this@MonitorActivity, true) { m -> runOnUiThread { msg = m } } }
+            onDispose { r.remove(); rmapFilesChanged = null }
+        }
+        val src = (org?.get("mapSrc") as? String) ?: "pc"
+        val owner = Cloud.isOwner()
+        fun setSrc(v: String) { Cloud.db().collection("orgs").document(Cloud.org()).update("clients.mapSrc", v).addOnSuccessListener {
+            if (v == "phone") { msg = "\u23F3"; RouterMapPhone.sync(this@MonitorActivity, true) { m -> runOnUiThread { msg = m } } } }.addOnFailureListener { toast(T.t("\u05E0\u05DB\u05E9\u05DC") + ": " + (it.message ?: "")) } }
+        AlertDialog(
+            onDismissRequest = close,
+            title = { Text("\uD83D\uDDFA\uFE0F " + T.t("\u05DE\u05E4\u05D5\u05EA \u05E0\u05EA\u05D1\u05D9\u05DD")) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(T.t("\u05E7\u05D5\u05D1\u05E6\u05D9 Excel \u05DE\u05E6\u05D5\u05D9\u05E8\u05D9\u05DD: \u05EA\u05D0 \u05E2\u05DD \u05DB\u05EA\u05D5\u05D1\u05EA MAC \u05E4\u05D5\u05EA\u05D7 \u05DE\u05E1\u05D2\u05E8\u05EA \u2013 \u05DE\u05EA\u05D7\u05EA\u05D9\u05D5 \u05D4\u05D0\u05D6\u05D5\u05E8, \u05D5\u05D0\u05D7\u05E8\u05D9\u05D5 \u05E9\u05D5\u05E8\u05D5\u05EA \u05E9\u05DC \u05E9\u05DD | \u05DE\u05E1\u05E4\u05E8 \u05D3\u05D9\u05E8\u05D4 \u05E2\u05D3 \u05E9\u05D5\u05E8\u05D4 \u05E8\u05D9\u05E7\u05D4. \u05D4\u05D3\u05D9\u05D9\u05E8\u05D9\u05DD \u05DE\u05D5\u05E6\u05D2\u05D9\u05DD \u05D1\u05E0\u05D9\u05D8\u05D5\u05E8 \u05DE\u05EA\u05D7\u05EA \u05DC\u05E0\u05EA\u05D1 \u05E9\u05DC\u05D4\u05DD."), color = text2, fontSize = 12.sp)
+                    Text(T.t("\u05DE\u05D0\u05D9\u05E4\u05D4 \u05E0\u05D8\u05E2\u05E0\u05D9\u05DD \u05D4\u05E7\u05D1\u05E6\u05D9\u05DD (\u05DE\u05E7\u05D5\u05E8 \u05D0\u05D7\u05D3 \u05D1\u05DB\u05DC \u05E4\u05E2\u05DD):"), color = text1, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    listOf("pc" to "\uD83D\uDDA5\uFE0F " + T.t("\u05D4\u05DE\u05D7\u05E9\u05D1 (On IT \u05DC-Windows)"), "phone" to "\uD83D\uDCF1 " + T.t("\u05D4\u05D8\u05DC\u05E4\u05D5\u05DF \u05D4\u05D6\u05D4"), "cloud" to "\u2601\uFE0F " + T.t("\u05E2\u05E0\u05DF (Google Drive)")).forEach { (k, t) ->
+                        if (src == k) Button(onClick = {}, Modifier.fillMaxWidth().height(48.dp)) { Text("\u2713 $t") }
+                        else OutlinedButton(onClick = { if (owner) setSrc(k) else toast(T.t("\u05E8\u05E7 \u05D4\u05D1\u05E2\u05DC\u05D9\u05DD \u05DE\u05E9\u05E0\u05D4 \u05D0\u05EA \u05D4\u05DE\u05E7\u05D5\u05E8")) }, Modifier.fillMaxWidth().height(48.dp)) { Text(t, color = text1) }
+                    }
+                    when (src) {
+                        "pc" -> Text(T.t("\u05D1\u05D5\u05D7\u05E8\u05D9\u05DD \u05D0\u05EA \u05D4\u05E7\u05D1\u05E6\u05D9\u05DD \u05D1-On IT \u05DC-Windows: \uD83D\uDDC2\uFE0F \u05E1\u05D5\u05DB\u05DF \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u2190 \uD83D\uDDFA\uFE0F \u05DE\u05E4\u05D5\u05EA \u05E0\u05EA\u05D1\u05D9\u05DD."), color = text2, fontSize = 13.sp)
+                        "phone" -> {
+                            files.forEachIndexed { i, u ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("\uD83D\uDCC4 " + RouterMapPhone.name(this@MonitorActivity, u), color = text1, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                                    TextButton(onClick = { RouterMapPhone.setFiles(this@MonitorActivity, files.filterIndexed { j, _ -> j != i }); rmapFilesChanged?.invoke() }) { Text("\u2715", color = danger) }
+                                }
+                            }
+                            if (files.isEmpty()) Text(T.t("\u05E2\u05D5\u05D3 \u05DC\u05D0 \u05E0\u05D1\u05D7\u05E8 \u05E7\u05D5\u05D1\u05E5"), color = text2, fontSize = 13.sp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(onClick = {
+                                    try {
+                                        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                                            .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel", "application/octet-stream"))
+                                            .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION), REQ_RMAP)
+                                    } catch (e: Exception) { toast(e.message ?: "") }
+                                }, Modifier.weight(1f).height(48.dp)) { Text("\u2795 " + T.t("\u05D4\u05D5\u05E1\u05E3 \u05E7\u05D1\u05E6\u05D9\u05DD")) }
+                                if (files.isNotEmpty()) OutlinedButton(onClick = { msg = "\u23F3"; RouterMapPhone.sync(this@MonitorActivity, true) { m -> runOnUiThread { msg = m } } }, Modifier.weight(1f).height(48.dp)) { Text("\uD83D\uDD04 " + T.t("\u05E8\u05E2\u05E0\u05DF"), color = text1) }
+                            }
+                            Text(T.t("\u05D0\u05E4\u05E9\u05E8 \u05DC\u05D1\u05D7\u05D5\u05E8 \u05DB\u05DE\u05D4 \u05E7\u05D1\u05E6\u05D9\u05DD, \u05D2\u05DD \u05DE-Google Drive. \u05D4\u05D8\u05DC\u05E4\u05D5\u05DF \u05E7\u05D5\u05E8\u05D0 \u05D0\u05D5\u05EA\u05DD \u05D1\u05DB\u05DC \u05E4\u05EA\u05D9\u05D7\u05D4 \u05E9\u05DC \u05DE\u05E1\u05DA \u05D4\u05E0\u05D9\u05D8\u05D5\u05E8 \u05D5\u05D1\"\u05E8\u05E2\u05E0\u05DF\"."), color = text2, fontSize = 12.sp)
+                        }
+                        "cloud" -> {
+                            val mc = org?.get("mapCloud") as? Map<*, *> ?: emptyMap<String, Any>()
+                            val drive = (org?.get("mapDrive") as? List<*>)?.mapNotNull { it as? Map<*, *> } ?: emptyList()
+                            val sa = mc["sa"] as? String ?: ""
+                            Text(T.t("1. \u05DC\u05E9\u05EA\u05E3 \u05D0\u05EA \u05D4\u05E7\u05D1\u05E6\u05D9\u05DD (\u05D0\u05D5 \u05D0\u05EA \u05D4\u05EA\u05D9\u05E7\u05D9\u05D9\u05D4) \u05D1-Google Drive \u05D1\u05D4\u05E8\u05E9\u05D0\u05EA \u05E6\u05E4\u05D9\u05D9\u05D4 \u05E2\u05DD:"), color = text2, fontSize = 13.sp)
+                            if (sa.isNotEmpty()) Text("\u200E$sa\u200F", color = mint, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable {
+                                (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("sa", sa)); toast("\uD83D\uDCCB " + T.t("\u05D4\u05D5\u05E2\u05EA\u05E7")) })
+                            else Text(T.t("\u05D4\u05DB\u05EA\u05D5\u05D1\u05EA \u05EA\u05D5\u05E4\u05D9\u05E2 \u05D0\u05D7\u05E8\u05D9 \u05D4\u05D1\u05D3\u05D9\u05E7\u05D4 \u05D4\u05E8\u05D0\u05E9\u05D5\u05E0\u05D4 (\u05E2\u05D3 5 \u05D3\u05E7\u05D5\u05EA)"), color = text2, fontSize = 13.sp)
+                            Text(T.t("2. \u05DC\u05D4\u05D3\u05D1\u05D9\u05E7 \u05E7\u05D9\u05E9\u05D5\u05E8 \u05DC\u05DB\u05DC \u05E7\u05D5\u05D1\u05E5 \u05D0\u05D5 \u05DC\u05EA\u05D9\u05E7\u05D9\u05D9\u05D4:"), color = text2, fontSize = 13.sp)
+                            drive.forEachIndexed { i, e ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text((if (e["kind"] == "folder") "\uD83D\uDCC1 " else "\uD83D\uDCC4 ") + ((e["name"] as? String)?.ifEmpty { null } ?: e["id"]), color = text1, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                                    if (owner) TextButton(onClick = { Cloud.db().collection("orgs").document(Cloud.org()).update("clients.mapDrive", drive.filterIndexed { j, _ -> j != i }) }) { Text("\u2715", color = danger) }
+                                }
+                            }
+                            if (owner) Row(verticalAlignment = Alignment.CenterVertically) {
+                                OutlinedTextField(link, { link = it }, singleLine = true, modifier = Modifier.weight(1f), label = { Text(T.t("\u05E7\u05D9\u05E9\u05D5\u05E8 \u05DE-Google Drive")) })
+                                TextButton(onClick = {
+                                    val m = Regex("/(?:d|folders)/([\\w-]{20,})").find(link) ?: Regex("[?&]id=([\\w-]{20,})").find(link) ?: Regex("^([\\w-]{20,})$").find(link.trim())
+                                    if (m == null) { toast(T.t("\u05D6\u05D4 \u05DC\u05D0 \u05E0\u05E8\u05D0\u05D4 \u05DB\u05DE\u05D5 \u05E7\u05D9\u05E9\u05D5\u05E8 \u05DE-Google Drive")); return@TextButton }
+                                    val id = m.groupValues[1]
+                                    if (drive.any { it["id"] == id }) { toast(T.t("\u05DB\u05D1\u05E8 \u05D1\u05E8\u05E9\u05D9\u05DE\u05D4")); return@TextButton }
+                                    Cloud.db().collection("orgs").document(Cloud.org()).update(mapOf("clients.mapDrive" to drive + mapOf("id" to id, "kind" to (if (link.contains("/folders/")) "folder" else "file"), "name" to ""),
+                                        "clients.mapCloudReq" to System.currentTimeMillis()))
+                                    link = ""
+                                }) { Text("\u2795") }
+                            }
+                            OutlinedButton(onClick = { Cloud.db().collection("orgs").document(Cloud.org()).update("clients.mapCloudReq", System.currentTimeMillis()); toast(T.t("\uD83D\uDD04 \u05D4\u05E9\u05E8\u05EA \u05D9\u05D1\u05D3\u05D5\u05E7 \u05EA\u05D5\u05DA 5 \u05D3\u05E7\u05D5\u05EA")) }, Modifier.fillMaxWidth().height(48.dp)) {
+                                Text("\uD83D\uDD04 " + T.t("\u05D1\u05D3\u05D5\u05E7 \u05E2\u05DB\u05E9\u05D9\u05D5"), color = text1) }
+                            val at = (mc["at"] as? Number)?.toLong() ?: 0L
+                            if (at > 0) Text(T.t("\u05D1\u05D3\u05D9\u05E7\u05D4 \u05D0\u05D7\u05E8\u05D5\u05E0\u05D4:") + " " + hm(at) + " \u00B7 " + ((mc["files"] as? List<*>)?.mapNotNull { it as? Map<*, *> }?.joinToString(" \u00B7 ") { f -> "${f["name"]}: " + (if (f["err"] != null) "\u274C ${f["err"]}" else "${f["count"]}") } ?: "") +
+                                (if ((mc["err"] as? String).isNullOrEmpty()) "" else "\n\u26A0\uFE0F " + mc["err"]), color = if (mc["ok"] == true) text2 else warning, fontSize = 12.sp)
+                        }
+                    }
+                    if (msg.isNotEmpty()) Text(msg, color = mint, fontSize = 14.sp)
+                    if (mapRecs.isNotEmpty()) Text(T.t("\u05D1\u05E2\u05E0\u05DF \u05E2\u05DB\u05E9\u05D9\u05D5:") + " ${mapRecs.size} " + T.t("\u05E0\u05EA\u05D1\u05D9\u05DD"), color = text2, fontSize = 13.sp)
+                }
+            },
+            confirmButton = { TextButton(onClick = close) { Text(T.t("\u05E1\u05D2\u05D5\u05E8")) } }
+        )
+    }
+    private var rmapFilesChanged: (() -> Unit)? = null
 
     /** \uD83D\uDDA5\uFE0F Which agent's devices (one group: mine / a client's site), and \uD83D\uDD0E a search by MAC / IP / name / client. */
     @Composable
@@ -650,7 +771,7 @@ class MonitorActivity : ComponentActivity() {
             val q = find.trim()
             if (q.isNotEmpty() && !picked) {
                 val pool = devs.filter { siteF.isEmpty() || it.s("site") == siteF }
-                val names = pool.flatMap { d -> listOf(d.title(), d.s("client"), netRecs[macK(d.s("mac"))]?.s("owner") ?: "") }
+                val names = pool.flatMap { d -> listOf(d.title(), d.s("client"), nrOf(macK(d.s("mac")))?.s("owner") ?: "") }
                     .map { it.trim() }.filter { it.isNotEmpty() && MonLogic.find(listOf(it), "", q) }.distinct().sortedBy { !it.startsWith(q, true) }.take(8)
                 names.forEach { n ->
                     Text("\u25B8 " + n + " (" + pool.count { d -> MonLogic.find(searchTexts(d), d.s("host"), n) } + ")", color = mint, fontSize = 16.sp,
@@ -883,6 +1004,16 @@ class MonitorActivity : ComponentActivity() {
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("\u200E" + r.s("mac") + "\u200F", color = text2, fontSize = 13.sp)
+                    if (r.s("share").isNotEmpty()) {
+                        Text("\uD83D\uDDFA\uFE0F " + r.s("share") + "  (" + listOf(r.s("file"), r.s("cell")).filter { it.isNotEmpty() }.joinToString(" \u00B7 ") + ")", color = mint, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        (r.get("units") as? List<*>)?.mapNotNull { it as? Map<*, *> }?.forEach { u ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                                Text(T.t("\u05D3\u05D9\u05E8\u05D4") + " " + (u["apt"] ?: ""), color = text2, fontSize = 13.sp, modifier = Modifier.weight(0.38f))
+                                Text((u["name"] as? String)?.ifEmpty { null } ?: T.t("\u2014 \u05E4\u05E0\u05D5\u05D9\u05D4 / \u05DC\u05D0 \u05DE\u05E9\u05D5\u05D9\u05DB\u05EA \u2014"), color = text1, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(0.6f))
+                            }
+                        }
+                        netRecs[r.id]?.let { t -> TextButton(onClick = { netOpen = t }) { Text("\uD83D\uDCE1 " + T.t("\u05D4\u05E8\u05E9\u05D5\u05DE\u05D4 \u05D1\u05D8\u05D1\u05DC\u05EA \u05D4\u05E8\u05E9\u05EA") + ": " + t.s("owner"), color = mint) } }
+                    }
                     f.forEachIndexed { i, x ->
                         val h = x["h"]?.toString() ?: ""; val v = x["v"]?.toString() ?: ""
                         val hide = secret(h) && shown[i] != true
@@ -977,8 +1108,8 @@ class MonitorActivity : ComponentActivity() {
                 Text("\u200E" + d.s("host") + "  (" + MonLogic.checks(d.ping(), d.ports()) + ")\u200F \u00B7 " + where, color = text2, fontSize = 13.sp)
                 // \uD83C\uDFF7\uFE0F the MAC (from the agent PC's ARP table, the scan, or the client's card); a MAC that changed lately is flagged
                 Text("\uD83C\uDFF7\uFE0F " + (if (d.s("mac").isNotEmpty()) "\u200E" + d.s("mac") + "\u200F" else T.t("MAC: \u05E2\u05D5\u05D3 \u05DC\u05D0 \u05D9\u05D3\u05D5\u05E2")), color = if (d.s("mac").isNotEmpty()) text1 else text2, fontSize = 13.sp)
-                val nr = netRecs[macK(d.s("mac"))]
-                if (nr != null) Text("\uD83D\uDCE1 " + nr.s("owner") + (if (nr.s("house").isNotEmpty()) " \u00B7 " + T.t("\u05D1\u05D9\u05EA") + " " + nr.s("house") else ""), color = mint, fontSize = 13.sp,
+                val nr = nrOf(macK(d.s("mac")))
+                if (nr != null) Text("\uD83D\uDCE1 " + whoOf(nr), color = mint, fontSize = 13.sp,
                     modifier = Modifier.clickable { netOpen = nr })
                 else if (d.s("macNote").isNotEmpty() && (d.s("name").isEmpty() || d.s("name") == d.s("host")))
                     Text("\uD83C\uDFF7\uFE0F " + d.s("macNote"), color = text2, fontSize = 12.sp)
@@ -1026,7 +1157,7 @@ class MonitorActivity : ComponentActivity() {
                     }, Modifier.fillMaxWidth().height(52.dp)) { Text("\uD83D\uDC64 " + T.t(if (cl.isBlank()) "\u05E9\u05D9\u05D9\u05DA \u05DC\u05DC\u05E7\u05D5\u05D7" else "\u05D4\u05D7\u05DC\u05E3 \u05DC\u05E7\u05D5\u05D7"), color = text1, fontSize = 16.sp) }
                     if (Sync.admin() && cl.isNotBlank()) OutlinedButton(onClick = { close(); d.reference.update(mapOf<String, Any>("client" to "", "clientPhone" to "")) },
                         Modifier.fillMaxWidth().height(52.dp)) { Text("\u2702\uFE0F " + T.t("\u05D1\u05D8\u05DC \u05E9\u05D9\u05D5\u05DA \u05DC\u05DC\u05E7\u05D5\u05D7"), color = text1, fontSize = 16.sp) }
-                    netRecs[macK(d.s("mac"))]?.let { nr -> OutlinedButton(onClick = { close(); netOpen = nr }, Modifier.fillMaxWidth().height(52.dp)) {
+                    nrOf(macK(d.s("mac")))?.let { nr -> OutlinedButton(onClick = { close(); netOpen = nr }, Modifier.fillMaxWidth().height(52.dp)) {
                         Text("\uD83D\uDCE1 " + T.t("\u05E4\u05E8\u05D8\u05D9 \u05E8\u05E9\u05EA") + " \u2013 " + nr.s("owner"), color = text1, fontSize = 16.sp)
                     } }
                     if (Sync.admin() && d.s("mac").isNotEmpty()) OutlinedButton(onClick = { close(); d.reference.update("macNamed", ""); toast("\uD83C\uDFF7\uFE0F " + T.t("\u05DE\u05D7\u05E4\u05E9 \u05E9\u05DD \u05DC\u05E4\u05D9 MAC\u2026")) }, Modifier.fillMaxWidth().height(52.dp)) {
@@ -1280,6 +1411,10 @@ class MonitorActivity : ComponentActivity() {
         val site = "pc:" + if (onPhone) target else pc
         var res by remember { mutableStateOf<DocumentSnapshot?>(null) }
         var asked by remember { mutableStateOf(0L) }
+        // what to scan: empty = the whole network by its real mask; else ranges (10.0.0.0/16, 10.0.1.1-10.0.3.254), kept per scanner
+        val scanSp = getSharedPreferences("mon", MODE_PRIVATE)
+        var targets by remember(pc) { mutableStateOf(scanSp.getString("scanT_$pc", "") ?: "") }
+        val ownNet = remember { PhoneScan.ownNet()?.second ?: "" }
         val picks = remember { mutableStateMapOf<String, Pick>() }
         val drops = remember { mutableStateMapOf<String, Boolean>() }   // monitored devices whose tick was removed -> out of the monitoring
         var client by remember { mutableStateOf(startClient().first) }
@@ -1298,27 +1433,35 @@ class MonitorActivity : ComponentActivity() {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Picker(T.t("\u05E1\u05D5\u05E8\u05E7 \u05DE\u05D4\u05DE\u05D7\u05E9\u05D1"), listOf(phoneId to "\uD83D\uDCF1 " + T.t("\u05D4\u05D8\u05DC\u05E4\u05D5\u05DF \u05D4\u05D6\u05D4 (\u05D4-Wi-Fi \u05E9\u05D4\u05D5\u05D0 \u05DE\u05D7\u05D5\u05D1\u05E8 \u05D0\u05DC\u05D9\u05D5)")) + agents.map { it.id to "\uD83D\uDDA5\uFE0F " + it.id }, pc) { pc = it; res = null; drops.clear(); picks.clear(); asked = 0L }
                     if (onPhone) Text(T.t("\u05D4\u05D8\u05DC\u05E4\u05D5\u05DF \u05E1\u05D5\u05E8\u05E7 \u05D1\u05E2\u05E6\u05DE\u05D5 \u05D0\u05EA \u05E8\u05E9\u05EA \u05D4-Wi-Fi \u05E9\u05D4\u05D5\u05D0 \u05DE\u05D7\u05D5\u05D1\u05E8 \u05D0\u05DC\u05D9\u05D4 \u05E2\u05DB\u05E9\u05D9\u05D5 \u2013 \u05D1\u05DC\u05D9 \u05DE\u05D7\u05E9\u05D1 \u05E1\u05D5\u05DB\u05DF \u05D1\u05D0\u05EA\u05E8. \u05D1\u05DC\u05D9 \u05DB\u05EA\u05D5\u05D1\u05D5\u05EA MAC (\u05D0\u05E0\u05D3\u05E8\u05D5\u05D0\u05D9\u05D3 \u05DC\u05D0 \u05E0\u05D5\u05EA\u05DF \u05D0\u05D5\u05EA\u05DF)."), color = text2, fontSize = 12.sp)
+                    OutlinedTextField(targets, { targets = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                        label = { Text(T.t("\u05D8\u05D5\u05D5\u05D7 \u05DC\u05E1\u05E8\u05D9\u05E7\u05D4 (\u05E8\u05D9\u05E7 = \u05DB\u05DC \u05D4\u05E8\u05E9\u05EA)")) },
+                        placeholder = { Text(if (onPhone && ownNet.isNotEmpty()) ownNet else "10.0.0.0/16", color = text2) })
+                    Text(T.t("\u05E8\u05D9\u05E7 \u2013 \u05DB\u05DC \u05D4\u05E8\u05E9\u05EA \u05DC\u05E4\u05D9 \u05DE\u05E1\u05DB\u05EA \u05D4\u05E8\u05E9\u05EA \u05D4\u05D0\u05DE\u05D9\u05EA\u05D9\u05EA (\u05DC\u05D0 \u05E8\u05E7 /24). \u05D0\u05E4\u05E9\u05E8 \u05DB\u05DE\u05D4 \u05D8\u05D5\u05D5\u05D7\u05D9\u05DD \u05D1\u05E4\u05E1\u05D9\u05E7: 10.0.0.0/16 \u00B7 10.0.0.0/22 \u00B7 192.168.1.1-192.168.3.254. \u05E2\u05D3 65,536 \u05DB\u05EA\u05D5\u05D1\u05D5\u05EA.") +
+                        (if (onPhone && ownNet.isNotEmpty()) " " + T.t("\u05D4\u05E8\u05E9\u05EA \u05E9\u05DC \u05D4\u05D8\u05DC\u05E4\u05D5\u05DF:") + " " + ownNet else ""), color = text2, fontSize = 12.sp)
                     Button(onClick = {
                         val u = Cloud.user() ?: return@Button
+                        val tg = targets.trim()
+                        if (tg.isNotEmpty()) { val e = PhoneScan.Ranges.parse(tg).second; if (e != null) { toast(e); return@Button } }
+                        scanSp.edit().putString("scanT_$pc", tg).apply()
                         if (onPhone) {
                             // the phone scans by itself; the result is kept like a PC's scan, so the server identifies the devices
                             if (PhoneScan.wifi() == null) { toast(T.t("\u05D4\u05D8\u05DC\u05E4\u05D5\u05DF \u05DC\u05D0 \u05DE\u05D7\u05D5\u05D1\u05E8 \u05DC-Wi-Fi")); return@Button }
                             asked = System.currentTimeMillis()
                             prog = ""
                             Thread {
-                                val r = PhoneScan.run(this@MonitorActivity, phoneId) { stage, d, t, f ->
+                                val r = PhoneScan.run(this@MonitorActivity, phoneId, tg) { stage, d, t, f ->
                                     runOnUiThread { prog = if (stage == "ping") "\uD83D\uDD0D $d/$t \u00B7 " + T.t("\u05E0\u05DE\u05E6\u05D0\u05D5") + " $f" else "\uD83D\uDD0C $d/$t" }
                                 }
                                 runOnUiThread {
                                     val data = r.data
-                                    if (data == null) { asked = 0L; toast("\uD83D\uDD0D " + T.t("\u05D4\u05E1\u05E8\u05D9\u05E7\u05D4 \u05E0\u05DB\u05E9\u05DC\u05D4") + (if (r.error == "wifi") " \u2013 " + T.t("\u05D4\u05D8\u05DC\u05E4\u05D5\u05DF \u05DC\u05D0 \u05DE\u05D7\u05D5\u05D1\u05E8 \u05DC-Wi-Fi") else "")) }
+                                    if (data == null) { asked = 0L; toast("\uD83D\uDD0D " + T.t("\u05D4\u05E1\u05E8\u05D9\u05E7\u05D4 \u05E0\u05DB\u05E9\u05DC\u05D4") + (if (r.error == "wifi") " \u2013 " + T.t("\u05D4\u05D8\u05DC\u05E4\u05D5\u05DF \u05DC\u05D0 \u05DE\u05D7\u05D5\u05D1\u05E8 \u05DC-Wi-Fi") else if (r.error != null && r.error != "busy") " \u2013 " + r.error else "")) }
                                     else Cloud.col("monScans").document(phoneId).set(data + mapOf("by" to u.uid)).addOnFailureListener { asked = 0L; toast(T.t("\u05E0\u05DB\u05E9\u05DC") + ": " + (it.message ?: "")) }
                                 }
                             }.start()
                             return@Button
                         }
                         asked = System.currentTimeMillis()
-                        Cloud.col("monReq").add(mapOf("by" to u.uid, "at" to asked, "dev" to "scan", "kind" to "scan", "pc" to pc))
+                        Cloud.col("monReq").add(mapOf("by" to u.uid, "at" to asked, "dev" to "scan", "kind" to "scan", "pc" to pc, "targets" to tg))
                     }, Modifier.fillMaxWidth().height(52.dp), enabled = pc.isNotEmpty() && !busy) {
                         Text(if (busy && onPhone) "\u23F3 " + T.t("\u05E1\u05D5\u05E8\u05E7\u2026") + " " + prog else if (busy) T.t("\u23F3 \u05E1\u05D5\u05E8\u05E7\u2026 (\u05DB\u05D3\u05E7\u05D4\u2013\u05E9\u05EA\u05D9\u05D9\u05DD)") else if (at > 0) T.t("\uD83D\uDD04 \u05E1\u05E8\u05D5\u05E7 \u05E9\u05D5\u05D1") else T.t("\uD83D\uDD0D \u05E1\u05E8\u05D5\u05E7 \u05E2\u05DB\u05E9\u05D9\u05D5"), fontSize = 16.sp)
                     }

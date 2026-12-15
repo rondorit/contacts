@@ -18,7 +18,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * A network scan run by the phone itself, on the Wi-Fi it is connected to (at a client's site, with no agent PC there):
- * every address of the phone's /24, who answers (ping, or any TCP answer), the open common ports, the device's name and
+ * every address of the phone's network (by its real subnet mask) or of ranges the user chose, who answers (ping, or any TCP answer), the open common ports, the device's name and
  * web page title, and the Switcher devices' own broadcasts. The result has the same shape as the Windows agent's scan
  * (orgs/{org}/monScans/{pc}), so the server identifies the devices the same way. Android gives no MAC addresses.
  */
@@ -30,6 +30,58 @@ object PhoneScan {
         "0317" to "Switcher V4", "0e01" to "Switcher Breeze", "0c01" to "Switcher Runner", "0c02" to "Switcher Runner Mini", "0f01" to "Switcher Runner S11",
         "0f02" to "Switcher Runner S12", "0f04" to "Switcher Light SL01", "0f07" to "Switcher Light SL01 Mini", "0f05" to "Switcher Light SL02",
         "0f08" to "Switcher Light SL02 Mini", "0f06" to "Switcher Light SL03", "031f" to "Switcher Heater")
+
+    /** Address ranges: "10.0.0.0/16", "10.0.1.1-10.0.3.254", "10.0.1.1-254", "10.0.5.7"; several separated by , ; or spaces. */
+    object Ranges {
+        const val MAX = 65536L
+        fun ip2n(s: String): Long {
+            val p = s.trim().split(".")
+            if (p.size != 4) return -1
+            var n = 0L
+            for (x in p) { val v = x.toIntOrNull() ?: return -1; if (v !in 0..255) return -1; n = n * 256 + v }
+            return n
+        }
+        fun n2ip(n: Long) = "${(n shr 24) and 255}.${(n shr 16) and 255}.${(n shr 8) and 255}.${n and 255}"
+        /** a.b.c.d/bits -> the usable hosts (no network / broadcast address) */
+        fun cidr(c: String): LongRange? {
+            val ip = c.substringBefore('/'); val bits = c.substringAfter('/', "").toIntOrNull() ?: return null
+            val n = ip2n(ip); if (n < 0 || bits !in 8..32) return null
+            val size = 1L shl (32 - bits); val net = n / size * size
+            return if (bits >= 31) net..(net + size - 1) else (net + 1)..(net + size - 2)
+        }
+        fun label(r: LongRange, bits: Int) = n2ip(r.first - 1) + "/" + bits
+        /** The text -> ranges with their labels, or an error (Hebrew). */
+        fun parse(text: String): Pair<List<Pair<LongRange, String>>, String?> {
+            val out = mutableListOf<Pair<LongRange, String>>()
+            for (t in text.split(Regex("[\\s,;]+")).filter { it.isNotBlank() }) {
+                val r: LongRange? = when {
+                    t.contains("/") -> cidr(t)
+                    t.contains("-") -> {
+                        val a = ip2n(t.substringBefore('-')); val bs = t.substringAfter('-').trim()
+                        val b = if (bs.matches(Regex("\\d{1,3}"))) (if (a >= 0) a / 256 * 256 + bs.toLong() else -1) else ip2n(bs)
+                        if (a >= 0 && b >= a) a..b else null
+                    }
+                    else -> { val a = ip2n(t); if (a >= 0) a..a else null }
+                }
+                if (r == null) return emptyList<Pair<LongRange, String>>() to "\u05D8\u05D5\u05D5\u05D7 \u05DC\u05D0 \u05EA\u05E7\u05D9\u05DF: $t"
+                out += r to t
+            }
+            val total = out.sumOf { it.first.last - it.first.first + 1 }
+            if (total > MAX) return emptyList<Pair<LongRange, String>>() to "\u05D4\u05D8\u05D5\u05D5\u05D7 \u05D2\u05D3\u05D5\u05DC \u05DE\u05D3\u05D9 ($total \u05DB\u05EA\u05D5\u05D1\u05D5\u05EA) \u2013 \u05E2\u05D3 65,536 (/16) \u05D1\u05E1\u05E8\u05D9\u05E7\u05D4 \u05D0\u05D7\u05EA"
+            return out to null
+        }
+    }
+
+    /** The phone's network by its real mask ("10.0.0.0/22"); a huge one: its /16. */
+    fun ownNet(): Pair<LongRange, String>? {
+        val w = wifi() ?: return null
+        var bits = 24
+        try { for (ia in w.second.interfaceAddresses) if (ia.address is Inet4Address && ia.address.hostAddress == w.first) bits = ia.networkPrefixLength.toInt() } catch (e: Exception) { }
+        if (bits !in 8..30) bits = 24
+        if (bits < 16) bits = 16
+        val r = Ranges.cidr(w.first + "/" + bits) ?: return null
+        return r to Ranges.label(r, bits)
+    }
 
     @Volatile
     var running = false
@@ -162,37 +214,43 @@ object PhoneScan {
         }
 
     /** Runs the scan (call it off the main thread). [progress]: stage ("ping" / "ports"), done, total, found. */
-    fun run(ctx: Context, pc: String, progress: (String, Int, Int, Int) -> Unit): Result {
+    fun run(ctx: Context, pc: String, targets: String, progress: (String, Int, Int, Int) -> Unit): Result {
         if (running) return Result(null, "busy")
         val w = wifi() ?: return Result(null, "wifi")
+        val (parsed, err) = Ranges.parse(targets)
+        if (err != null) return Result(null, err)
+        val ranges = if (parsed.isNotEmpty()) parsed else listOfNotNull(ownNet())
+        if (ranges.isEmpty()) return Result(null, "wifi")
+        fun inRange(ip: String): Boolean { val x = Ranges.ip2n(ip); return ranges.any { x in it.first } }
         running = true
         val me = w.first
-        val base = me.substringBeforeLast('.')
         val done = java.util.concurrent.atomic.AtomicBoolean(false)
         val sw = ConcurrentHashMap<String, Map<String, Any>>()
         val lock = try {
             (ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager).createMulticastLock("onit-scan").also { it.setReferenceCounted(false); it.acquire() }
         } catch (e: Exception) { null }
         switcher(w.second, sw) { done.get() }
-        val pool = Executors.newFixedThreadPool(48)
+        val all = LinkedHashSet<Long>().also { set -> ranges.forEach { r -> for (x in r.first) set.add(x) } }.map { Ranges.n2ip(it) }
+        val big = all.size > 1024
+        val pool = Executors.newFixedThreadPool(if (big) 96 else 48)
         try {
             // 1. who is there: ping, or any TCP answer (open / refused) for devices that do not answer ping
             val alive = ConcurrentHashMap<String, Long>()
             val noPing = ConcurrentHashMap.newKeySet<String>()
             val cnt = AtomicInteger(0)
-            val ips = (1..254).map { "$base.$it" }
+            val ips = all
             ips.map { ip ->
                 pool.submit(Runnable {
                     val ms = ping(ip)
                     if (ms >= 0) alive[ip] = ms
                     else if (listOf(80, 443, 22, 445).any { tcp(ip, it, 350) >= 0 }) { alive[ip] = 0L; noPing.add(ip) }
                     val n = cnt.incrementAndGet()
-                    if (n % 16 == 0) progress("ping", n, ips.size, alive.size)
+                    if (n % (if (big) 128 else 16) == 0) progress("ping", n, ips.size, alive.size)
                 })
-            }.forEach { try { it.get(30, TimeUnit.SECONDS) } catch (e: Exception) { } }
-            for (ip in sw.keys) if (ip.startsWith("$base.") && !alive.containsKey(ip)) { alive[ip] = 0L; noPing.add(ip) }
+            }.forEach { try { it.get(if (big) 600L else 30L, TimeUnit.SECONDS) } catch (e: Exception) { } }
+            for (ip in sw.keys) if (inRange(ip) && !alive.containsKey(ip)) { alive[ip] = 0L; noPing.add(ip) }
             // 2. each one's open ports, name and web page
-            val list = alive.keys.sortedBy { it.substringAfterLast('.').toIntOrNull() ?: 0 }
+            val list = alive.keys.sortedBy { Ranges.ip2n(it) }
             val hosts = ConcurrentHashMap<String, Map<String, Any>>()
             val k = AtomicInteger(0)
             val names = Executors.newCachedThreadPool()
@@ -213,7 +271,7 @@ object PhoneScan {
                 })
             }.forEach { try { it.get(60, TimeUnit.SECONDS) } catch (e: Exception) { } }
             names.shutdownNow()
-            return Result(hashMapOf("at" to System.currentTimeMillis(), "pc" to pc, "phone" to true, "nets" to listOf("$base.0/24"),
+            return Result(hashMapOf("at" to System.currentTimeMillis(), "pc" to pc, "phone" to true, "nets" to ranges.map { it.second },
                 "hosts" to list.mapNotNull { hosts[it] }, "ports" to PORTS), null)
         } catch (e: Exception) {
             return Result(null, e.message ?: "error")

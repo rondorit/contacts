@@ -44,7 +44,8 @@ contextBridge.exposeInMainWorld("onitDesktop", {
     host: () => ipcRenderer.invoke("mon-host"),
     fdb: (host, community) => ipcRenderer.invoke("mon-fdb", String(host || ""), String(community || "")),
     onResults: cb => ipcRenderer.on("onit-mon-results", (e, r) => cb(r)),
-    scan: () => ipcRenderer.invoke("mon-scan"),
+    scan: opts => ipcRenderer.invoke("mon-scan", { targets: String((opts && opts.targets) || "") }),
+    nets: () => ipcRenderer.invoke("mon-nets"),   // 1.7.9: this PC's networks with their real masks
     onScan: cb => ipcRenderer.on("onit-mon-scan", (e, p) => cb(p))
   }
 });

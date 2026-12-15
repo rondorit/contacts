@@ -380,7 +380,8 @@ async function monRun(ids) {
   return out;
 }
 
-// ---- 🔍 network scan: every address of this PC's networks (/24), who answers, its name / MAC, and which common ports are open
+// ---- 🔍 network scan: every address of this PC's networks (by their real subnet mask, or ranges chosen by the user),
+// who answers, its name / MAC, and which common ports are open
 const SCAN_PORTS = [21, 22, 23, 53, 80, 443, 445, 554, 3389, 5000, 5001, 8000, 8080, 8291, 8443, 9100, 37777];
 let scanning = false;
 function nets() {
@@ -389,10 +390,44 @@ function nets() {
     if (a.family !== "IPv4" && a.family !== 4) continue;
     if (a.internal || a.address.startsWith("169.254.")) continue;
     const p = a.address.split(".");
-    out.push({ ifname: nm, me: a.address, base: p.slice(0, 3).join("."), cidr: p.slice(0, 3).join(".") + ".0/24" });
+    let bits = Number(String(a.cidr || "").split("/")[1]);
+    if (!(bits >= 8 && bits <= 30)) bits = maskBits(a.netmask) || 24;
+    const r = cidrRange(a.address + "/" + bits);
+    out.push({ ifname: nm, me: a.address, base: p.slice(0, 3).join("."), bits, cidr: n2ip(r.from - 1) + "/" + bits, from: r.from, to: r.to });
   }
-  return out.filter((n, i) => out.findIndex(x => x.base === n.base) === i);
+  return out.filter((n, i) => out.findIndex(x => x.cidr === n.cidr) === i);
 }
+// ---- address ranges: "10.0.0.0/16", "10.0.1.1-10.0.3.254", "10.0.1.1-254", "10.0.5.7"; several separated by , ; or spaces
+const ip2n = ip => { const p = String(ip).trim().split(".").map(Number); return p.length === 4 && p.every(x => Number.isInteger(x) && x >= 0 && x <= 255) ? ((p[0] * 256 + p[1]) * 256 + p[2]) * 256 + p[3] : NaN; };
+const n2ip = n => [n >>> 24 & 255, n >>> 16 & 255, n >>> 8 & 255, n & 255].join(".");
+const maskBits = m => { const n = ip2n(m); if (!Number.isFinite(n)) return 0; let b = 0; for (let i = 31; i >= 0; i--) if (Math.floor(n / 2 ** i) % 2) b++; else break; return b; };
+/** a.b.c.d/bits -> the usable hosts (no network / broadcast address) */
+function cidrRange(c) {
+  const [ip, b] = String(c).split("/"); const bits = Number(b), n = ip2n(ip);
+  if (!Number.isFinite(n) || !(bits >= 8 && bits <= 32)) return null;
+  const size = 2 ** (32 - bits), net0 = Math.floor(n / size) * size;
+  return bits >= 31 ? { from: net0, to: net0 + size - 1 } : { from: net0 + 1, to: net0 + size - 2 };
+}
+const SCAN_MAX = 65536;
+/** The user's text -> [{ from, to, label }] or { error } */
+function parseTargets(text) {
+  const out = [];
+  for (const t of String(text || "").split(/[\s,;]+/).filter(Boolean)) {
+    let r = null;
+    if (t.includes("/")) r = cidrRange(t);
+    else if (t.includes("-")) {
+      const [a, b] = t.split("-"); const x = ip2n(a);
+      const y = /^\d{1,3}$/.test(b.trim()) ? (Number.isFinite(x) ? Math.floor(x / 256) * 256 + Number(b) : NaN) : ip2n(b);
+      if (Number.isFinite(x) && Number.isFinite(y) && y >= x) r = { from: x, to: y };
+    } else { const x = ip2n(t); if (Number.isFinite(x)) r = { from: x, to: x }; }
+    if (!r) return { error: "טווח לא תקין: " + t };
+    out.push({ ...r, label: t });
+  }
+  const total = out.reduce((n, r) => n + r.to - r.from + 1, 0);
+  if (total > SCAN_MAX) return { error: `הטווח גדול מדי (${total.toLocaleString()} כתובות) – עד ${SCAN_MAX.toLocaleString()} (‎/16) בסריקה אחת` };
+  return out;
+}
+ipcMain.handle("mon-nets", () => nets().map(n => ({ ifname: n.ifname, me: n.me, cidr: n.cidr, bits: n.bits, count: n.to - n.from + 1 })));
 function arpTable() {
   return new Promise(res => execFile("arp", ["-a"], { timeout: 8000, windowsHide: true }, (e, out) => {
     const m = {};
@@ -499,28 +534,34 @@ async function pool(items, n, fn) {
   let i = 0;
   await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) { const k = i++; await fn(items[k], k); } }));
 }
-async function scan(progress) {
+async function scan(progress, opts) {
   if (scanning) return { error: "סריקה כבר רצה" };
+  const ns = nets();
+  if (!ns.length) return { error: "המחשב לא מחובר לרשת" };
+  // what to scan: the ranges the user chose, else every network of this PC by its real mask (a huge one: its /16 around this PC)
+  let ranges = parseTargets(opts && opts.targets);
+  if (ranges.error) return { error: ranges.error };
+  if (!ranges.length) ranges = ns.map(n => n.to - n.from + 1 > SCAN_MAX ? { ...cidrRange(n.me + "/16"), label: n2ip(cidrRange(n.me + "/16").from - 1) + "/16" } : { from: n.from, to: n.to, label: n.cidr });
+  const inRange = ip => { const x = ip2n(ip); return ranges.some(r => x >= r.from && x <= r.to); };
   scanning = true;
   const sw = switcherListen();
   try {
-    const ns = nets();
-    if (!ns.length) return { error: "המחשב לא מחובר לרשת" };
     const alive = {};
     let done = 0;
-    const all = [];
-    for (const n of ns) for (let h = 1; h < 255; h++) all.push(n.base + "." + h);
-    await pool(all, 48, async ip => {
-      const r = await new Promise(res => execFile("ping", process.platform === "win32" ? ["-n", "1", "-w", "700", ip] : ["-c", "1", "-W", "1", ip],
+    const seen = new Set(), all = [];
+    for (const r of ranges) for (let x = r.from; x <= r.to; x++) if (!seen.has(x)) { seen.add(x); all.push(n2ip(x)); }
+    const big = all.length > 1024;
+    await pool(all, big ? 128 : 48, async ip => {
+      const r = await new Promise(res => execFile("ping", process.platform === "win32" ? ["-n", "1", "-w", big ? "500" : "700", ip] : ["-c", "1", "-W", "1", ip],
         { timeout: 3000, windowsHide: true }, (e, out) => { const s = String(out || ""); const m = s.match(/[=<]\s*(\d+)\s*ms/i); res(/ttl[=:]/i.test(s) ? (m ? +m[1] : 1) : -1); }));
       if (r >= 0) alive[ip] = { ms: r };
-      if (++done % 16 === 0) progress({ stage: "ping", done, total: all.length, found: Object.keys(alive).length });
+      if (++done % (big ? 128 : 16) === 0) progress({ stage: "ping", done, total: all.length, found: Object.keys(alive).length });
     });
     // devices that do not answer ping (a firewall) but talked to this PC are in the ARP table
     const arp = await arpTable();
-    for (const ip of Object.keys(arp)) if (ns.some(n => ip.startsWith(n.base + ".")) && !alive[ip]) alive[ip] = { ms: 0, noPing: true };
-    for (const ip of Object.keys(sw.found)) if (ns.some(n => ip.startsWith(n.base + ".")) && !alive[ip]) alive[ip] = { ms: 0, noPing: true };
-    const ips = Object.keys(alive).sort((a, b) => +a.split(".")[3] - +b.split(".")[3]);
+    for (const ip of Object.keys(arp)) if (inRange(ip) && !alive[ip]) alive[ip] = { ms: 0, noPing: true };
+    for (const ip of Object.keys(sw.found)) if (inRange(ip) && !alive[ip]) alive[ip] = { ms: 0, noPing: true };
+    const ips = Object.keys(alive).sort((a, b) => ip2n(a) - ip2n(b));
     let k = 0;
     const hosts = [];
     await pool(ips, 12, async ip => {
@@ -536,11 +577,11 @@ async function scan(progress) {
         me: ns.some(n => n.me === ip), fp: await fingerprint(ip, open), ...(swd ? { switcher: swd } : {}) });
       progress({ stage: "ports", done: ++k, total: ips.length, found: ips.length });
     });
-    hosts.sort((a, b) => +a.ip.split(".")[3] - +b.ip.split(".")[3]);
-    return { at: Date.now(), pc: os.hostname(), nets: ns.map(n => n.cidr), hosts, ports: SCAN_PORTS };
+    hosts.sort((a, b) => ip2n(a.ip) - ip2n(b.ip));
+    return { at: Date.now(), pc: os.hostname(), nets: ranges.map(r => r.label), hosts, ports: SCAN_PORTS };
   } finally { scanning = false; sw.stop(); }
 }
-ipcMain.handle("mon-scan", async () => scan(p => { if (win && !win.isDestroyed()) win.webContents.send("onit-mon-scan", p); }));
+ipcMain.handle("mon-scan", async (e, opts) => scan(p => { if (win && !win.isDestroyed()) win.webContents.send("onit-mon-scan", p); }, { targets: String((opts && opts.targets) || "").slice(0, 400) }));
 
 ipcMain.handle("mon-set", (e, list) => {
   monList = (Array.isArray(list) ? list : []).map(d => {
