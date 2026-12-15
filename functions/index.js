@@ -2597,16 +2597,20 @@ async function monTellClient(org, dev, ticket, title, msg) {
  * 🏷️ A device whose MAC is known: whose it is - the client card with that MAC gives an automatic name ("<client> - <role>"),
  * and the maker (by the MAC) goes in the model. Once per MAC (macNamed). A name typed by hand is left alone.
  */
-const MAC_V = "#2";   // the naming rule's version: a device named by an older rule is looked at again
+const MAC_V = "#3";   // the naming rule's version: a device named by an older rule is looked at again
 const macFmt = (k) => k.match(/.{2}/g).join(":");
-/** The card of a MAC: exactly, else a neighbouring MAC of the same device (a router's ports differ by 1-4 in the last byte - the label vs the WAN port). */
+/**
+ * The card of a MAC: exactly, else another MAC of the same router - a router owns a block of 8 addresses (same first 5 bytes,
+ * last byte but its low 3 bits): the table holds the label's MAC (D-Link: ...3 / ...B, ...2 / ...A), the network sees the WAN / LAN one.
+ * Only when one owner has a MAC in that block. (Before #3: ±4 around it, which could reach the next router's block.)
+ */
 function macOwnerOf(owners, mac) {
   const k = macKeyOf(mac);
   if (owners[k]) return { o: owners[k], near: "" };
   if (k.length !== 12) return { o: null, near: "" };
   const base = k.slice(0, 10), last = parseInt(k.slice(10), 16), hits = [];
-  for (let d = -4; d <= 4; d++) {
-    const x = last + d; if (!d || x < 0 || x > 255) continue;
+  for (let x = last & 0xF8; x <= (last | 7); x++) {
+    if (x === last) continue;
     const kk = base + x.toString(16).toUpperCase().padStart(2, "0");
     if (owners[kk] && !hits.some((h) => h.o.name === owners[kk].name)) hits.push({ o: owners[kk], near: kk });
   }
@@ -2618,7 +2622,7 @@ async function monMacName(ref, v, owners) {
   const { o, near } = macOwnerOf(owners, v.mac);
   const nMacs = Object.keys(owners).length;
   // why the device got (or didn't get) a name - shown under it in the list
-  up.macNote = o ? "👤 " + o.name + (near ? " (לפי MAC קרוב " + macFmt(near) + ")" : "")
+  up.macNote = o ? "👤 " + o.name + (near ? " (לפי MAC של אותו נתב " + macFmt(near) + ")" : "")
     : nMacs ? "לא נמצא כרטיס לקוח עם ה-MAC הזה (" + nMacs + " כתובות MAC בכרטיסים)" : "אין כתובות MAC בכרטיסי הלקוחות שבענן";
   if (auto && o) { const dev = (o.label || o.name) + " - " + (MON_KIND_HE[v.kind] || MON_KIND_HE.other); if (cur !== dev) { up.name = dev; up.autoName = dev; } }
   if (o && !o.net && !String(v.client || "").trim()) { up.client = o.name; up.clientPhone = o.phone; }

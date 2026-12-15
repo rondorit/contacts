@@ -201,7 +201,8 @@ class MonitorActivity : ComponentActivity() {
                     (d.get("rows") as? List<*>)?.mapNotNull { it as? Map<*, *> }?.forEach { r ->
                         val vlan = r["vlan"]?.toString() ?: ""
                         seen += MacDelta.Seen(r["mac"] as? String ?: "", r["ip"] as? String ?: "", where = "\uD83D\uDD0C $sw \u00B7 " + T.t("\u05E4\u05D5\u05E8\u05D8") + " " + (r["port"] ?: "") +
-                            (if (vlan.isNotEmpty() && vlan != "0") " \u00B7 VLAN $vlan" else ""), at = at)
+                            (if (vlan.isNotEmpty() && vlan != "0") " \u00B7 VLAN $vlan" else ""), at = at,
+                            port = (r["port"]?.toString() ?: "").let { if (it.isBlank()) "" else "$sw|$it" })
                     }
                 }
                 finish()
@@ -217,12 +218,14 @@ class MonitorActivity : ComponentActivity() {
         var unseen by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
         var tab by remember { mutableStateOf(0) }
         var q by remember { mutableStateOf("") }
-        var noRandom by remember { mutableStateOf(false) }
+        // randomized MACs (phones / laptops on Wi-Fi) never match a table: hidden by default, counted apart
+        var noRandom by remember { mutableStateOf(true) }
         // which agent: the monitoring's chosen group ("pc:<name>"), changeable here; "" = all the agents
         var pc by remember { mutableStateOf(if (siteF.startsWith("pc:")) siteF.removePrefix("pc:") else "") }
         DisposableEffect(pc) { rows = null; loadDelta(pc) { r, u -> rows = r ?: emptyList(); unseen = u }; onDispose { } }
         val all = rows
         val un = all?.filter { !it.identified } ?: emptyList()
+        val unRnd = un.count { it.random }; val byNear = all?.count { it.how == MacDelta.NEAR } ?: 0; val byPort = all?.count { it.how == MacDelta.PORT } ?: 0
         val idd = all?.filter { it.identified } ?: emptyList()
         val ql = q.trim().lowercase(); val qk = macK(q)
         fun ok(r: MacDelta.Row) = (!noRandom || !r.random) && (ql.isEmpty() || (qk.length >= 4 && r.key.contains(qk)) ||
@@ -235,11 +238,15 @@ class MonitorActivity : ComponentActivity() {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Picker("\uD83D\uDDA5\uFE0F " + T.t("\u05E1\u05D5\u05DB\u05DF"), listOf("" to T.t("\u05DB\u05DC \u05D4\u05E1\u05D5\u05DB\u05E0\u05D9\u05DD")) + agents.map { it.id to "\uD83D\uDDA5\uFE0F " + it.id }, pc) { pc = it }
                     if (all == null) { Text("\u23F3 " + T.t("\u05D0\u05D5\u05E1\u05E3 \u05D0\u05EA \u05D4\u05E1\u05E8\u05D9\u05E7\u05D5\u05EA \u05D5\u05D0\u05EA \u05D8\u05D1\u05DC\u05D0\u05D5\u05EA \u05D4-MAC \u05DE\u05D4\u05E1\u05D5\u05D5\u05D9\u05E6'\u05D9\u05DD\u2026"), color = text2); return@Column }
-                    Text(T.t("\u05E0\u05E8\u05D0\u05D5") + " ${all.size} " + T.t("\u05DB\u05EA\u05D5\u05D1\u05D5\u05EA") + " \u00B7 \u2705 ${idd.size} " + T.t("\u05DE\u05D6\u05D5\u05D4\u05D5\u05EA") + " \u00B7 \u2753 ${un.size} " + T.t("\u05DC\u05D0 \u05DE\u05D6\u05D5\u05D4\u05D5\u05EA") +
+                    Text(T.t("\u05E0\u05E8\u05D0\u05D5") + " ${all.size} " + T.t("\u05DB\u05EA\u05D5\u05D1\u05D5\u05EA") + " \u00B7 \u2705 ${idd.size} " + T.t("\u05DE\u05D6\u05D5\u05D4\u05D5\u05EA") + " \u00B7 \u2753 ${un.size - unRnd} " + T.t("\u05DC\u05D0 \u05DE\u05D6\u05D5\u05D4\u05D5\u05EA") +
+                        (if (unRnd > 0) " \u00B7 \uD83C\uDFB2 $unRnd " + T.t("\u05D0\u05E7\u05E8\u05D0\u05D9\u05D5\u05EA") else "") +
                         (if (unseen.isNotEmpty()) " \u00B7 \uD83D\uDCE1 ${unseen.size} " + T.t("\u05D1\u05D8\u05D1\u05DC\u05D4 \u05D5\u05DC\u05D0 \u05E0\u05E8\u05D0\u05D5") else ""), color = text1, fontWeight = FontWeight.Bold)
                     if (all.isEmpty()) Text(T.t("\u05D0\u05D9\u05DF \u05E2\u05D3\u05D9\u05D9\u05DF \u05E1\u05E8\u05D9\u05E7\u05D4 \u05E2\u05DD \u05DB\u05EA\u05D5\u05D1\u05D5\u05EA MAC. \u05DE\u05E8\u05D9\u05E6\u05D9\u05DD \uD83D\uDD0D \u05E1\u05E8\u05D9\u05E7\u05EA \u05E8\u05E9\u05EA \u05DE\u05DE\u05D7\u05E9\u05D1 \u05E1\u05D5\u05DB\u05DF, \u05D0\u05D5 \uD83D\uDD0C \u05E7\u05E8\u05D9\u05D0\u05EA \u05D8\u05D1\u05DC\u05EA MAC \u05DE\u05D4\u05E1\u05D5\u05D5\u05D9\u05E5' (On IT \u05DC-Windows) \u2013 \u05D4\u05D8\u05DC\u05E4\u05D5\u05DF \u05DC\u05D0 \u05E8\u05D5\u05D0\u05D4 MAC."), color = warning, fontSize = 13.sp)
+                    if (byNear + byPort > 0) Text("\uD83E\uDDE9 " + T.t("\u05E9\u05D5\u05D9\u05DB\u05D5 \u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9\u05EA:") +
+                        (if (byNear > 0) " \uD83D\uDD0E $byNear " + T.t("\u05DC\u05E4\u05D9 MAC \u05E9\u05DB\u05DF") else "") + (if (byPort > 0) " \u00B7 \uD83D\uDD0C $byPort " + T.t("\u05DC\u05E4\u05D9 \u05E4\u05D5\u05E8\u05D8 \u05D1\u05E1\u05D5\u05D5\u05D9\u05E5'") else ""),
+                        color = text2, fontSize = 12.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("\u2753 ${un.size}", "\u2705 ${idd.size}", "\uD83D\uDCE1 ${unseen.size}").forEachIndexed { i, l ->
+                        listOf("\u2753 ${if (noRandom) un.size - unRnd else un.size}", "\u2705 ${idd.size}", "\uD83D\uDCE1 ${unseen.size}").forEachIndexed { i, l ->
                             if (tab == i) Button(onClick = { }, Modifier.weight(1f)) { Text(l, fontSize = 14.sp) }
                             else OutlinedButton(onClick = { tab = i }, Modifier.weight(1f)) { Text(l, color = text1, fontSize = 14.sp) }
                         }
