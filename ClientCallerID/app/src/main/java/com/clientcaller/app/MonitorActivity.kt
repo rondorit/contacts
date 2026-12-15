@@ -164,6 +164,7 @@ class MonitorActivity : ComponentActivity() {
         val seen = mutableListOf<MacDelta.Seen>()
         fun finish() {
             // the devices in the monitoring of this agent are seen too (their last check)
+            devs.forEach { d -> if (d.s("mac").isNotEmpty() && d.s("site").startsWith("pc:") && (pc.isEmpty() || d.s("site") == "pc:" + pc)) inf(d.s("site").removePrefix("pc:")).monN++ }
             devs.forEach { d -> if (d.s("mac").isNotEmpty() && (pc.isEmpty() || d.s("site") == "pc:" + pc))
                 seen += MacDelta.Seen(d.s("mac"), if (d.s("check") == "fdb") "" else d.s("host"), d.title(), where = "\uD83D\uDEF0\uFE0F " + d.s("site").removePrefix("pc:"), at = d.n("at")) }
             // what identifies a MAC: the network table (owner, house), a client's card, a monitored device
@@ -179,12 +180,18 @@ class MonitorActivity : ComponentActivity() {
             val mon = HashMap<String, String>()
             devs.forEach { d -> val k = macK(d.s("mac")); if (k.length == 12) mon.putIfAbsent(k, listOf(d.title(), d.s("client")).filter { it.isNotBlank() }.distinct().joinToString(" \u00B7 ")) }
             val rows = MacDelta.build(seen, net, cards, mon)
+            deltaInfo = info.toSortedMap()
             done(rows, MacDelta.notSeen(net, rows))
         }
+        val info = HashMap<String, AgInfo>()
+        fun inf(id: String) = info.getOrPut(id) { AgInfo() }
+        if (pc.isNotEmpty()) inf(pc)
         Cloud.col("monScans").get().addOnSuccessListener { sc ->
             for (d in sc.documents) {
                 if (pc.isNotEmpty() && d.id != pc) continue   // one agent: its own scan only
                 val at = d.n("at")
+                val hs = (d.get("hosts") as? List<*>)?.mapNotNull { it as? Map<*, *> }.orEmpty()
+                inf(d.id).apply { scanAt = at; scanN = hs.size; scanMac = hs.count { (it["mac"] as? String).orEmpty().isNotBlank() } }
                 (d.get("hosts") as? List<*>)?.mapNotNull { it as? Map<*, *> }?.forEach { h ->
                     val mac = h["mac"] as? String ?: return@forEach
                     val ai = h["ai"] as? Map<*, *>
@@ -198,6 +205,7 @@ class MonitorActivity : ComponentActivity() {
                 for (d in fd.documents) {
                     if (pc.isNotEmpty() && d.id != pc) continue
                     val at = d.n("at"); val sw = d.s("swHost")
+                    inf(d.id).apply { fdbAt = at; swHost = sw; fdbErr = d.s("err"); fdbN = (d.get("rows") as? List<*>)?.size ?: 0 }
                     (d.get("rows") as? List<*>)?.mapNotNull { it as? Map<*, *> }?.forEach { r ->
                         val vlan = r["vlan"]?.toString() ?: ""
                         seen += MacDelta.Seen(r["mac"] as? String ?: "", r["ip"] as? String ?: "", where = "\uD83D\uDD0C $sw \u00B7 " + T.t("\u05E4\u05D5\u05E8\u05D8") + " " + (r["port"] ?: "") +
@@ -208,6 +216,32 @@ class MonitorActivity : ComponentActivity() {
                 finish()
             }.addOnFailureListener { finish() }
         }.addOnFailureListener { toast(T.t("\u05E0\u05DB\u05E9\u05DC") + ": " + (it.message ?: "")); done(null, emptyList()) }
+    }
+
+    /** What the MAC delta of each agent PC is built from: its last scan, its last read of the switch, its monitored devices. */
+    class AgInfo { var scanAt = 0L; var scanN = 0; var scanMac = 0; var fdbAt = 0L; var fdbN = 0; var swHost = ""; var fdbErr = ""; var monN = 0 }
+    private var deltaInfo by mutableStateOf<Map<String, AgInfo>>(emptyMap())
+    private var deltaReload by mutableStateOf(0)
+
+    /** Asks an agent PC to scan now / read its switch now (it may be far away); the report reloads when the answer arrives (20 minutes at most). */
+    private fun deltaAsk(id: String, fdb: Boolean) {
+        val u = Cloud.user() ?: return
+        val t = System.currentTimeMillis()
+        val what = if (fdb) T.t("\u05E7\u05E8\u05D9\u05D0\u05EA \u05D4\u05E1\u05D5\u05D5\u05D9\u05E5'") else T.t("\u05D4\u05E1\u05E8\u05D9\u05E7\u05D4")
+        val ref = Cloud.col(if (fdb) "monFdb" else "monScans").document(id)
+        var reg: com.google.firebase.firestore.ListenerRegistration? = null
+        val timeout = Runnable { reg?.remove(); toast("\u26A0\uFE0F $id " + T.t("\u05DC\u05D0 \u05E2\u05E0\u05D4 \u05EA\u05D5\u05DA 20 \u05D3\u05E7\u05D5\u05EA \u2013 On IT \u05DC-Windows \u05E6\u05E8\u05D9\u05DA \u05DC\u05E8\u05D5\u05E5 \u05E9\u05DD")) }
+        val h = android.os.Handler(mainLooper)
+        val listen = {
+            reg = ref.addSnapshotListener { sn, _ ->
+                if (sn != null && sn.n("at") >= t) { reg?.remove(); h.removeCallbacks(timeout); toast("\u2705 $what " + T.t("\u05D4\u05E1\u05EA\u05D9\u05D9\u05DE\u05D4 \u05D1-") + id); deltaReload++ }
+            }
+            h.postDelayed(timeout, 1_200_000L)
+            toast("\u23F3 $what " + T.t("\u05D1-") + id + T.t("\u2026 (\u05E2\u05D3 \u05DB\u05DE\u05D4 \u05D3\u05E7\u05D5\u05EA; \u05D4\u05DE\u05D7\u05E9\u05D1 \u05E9\u05DD \u05E6\u05E8\u05D9\u05DA \u05DC\u05D4\u05D9\u05D5\u05EA \u05D3\u05DC\u05D5\u05E7 \u05E2\u05DD On IT)"))
+        }
+        val fail = { e: Exception -> toast(T.t("\u05E0\u05DB\u05E9\u05DC") + ": " + (e.message ?: "")) }
+        if (fdb) ref.set(mapOf("ask" to t, "by" to u.uid), com.google.firebase.firestore.SetOptions.merge()).addOnSuccessListener { listen() }.addOnFailureListener { fail(it) }
+        else Cloud.col("monReq").add(mapOf("by" to u.uid, "at" to t, "dev" to "scan", "kind" to "scan", "pc" to id)).addOnSuccessListener { listen() }.addOnFailureListener { fail(it) }
     }
 
     /** \u2753 The MAC delta: unidentified (default) / identified / in the network table but never seen; filter, copy, CSV. */
@@ -222,7 +256,7 @@ class MonitorActivity : ComponentActivity() {
         var noRandom by remember { mutableStateOf(true) }
         // which agent: the monitoring's chosen group ("pc:<name>"), changeable here; "" = all the agents
         var pc by remember { mutableStateOf(if (siteF.startsWith("pc:")) siteF.removePrefix("pc:") else "") }
-        DisposableEffect(pc) { rows = null; loadDelta(pc) { r, u -> rows = r ?: emptyList(); unseen = u }; onDispose { } }
+        DisposableEffect(pc, deltaReload) { rows = null; loadDelta(pc) { r, u -> rows = r ?: emptyList(); unseen = u }; onDispose { } }
         val all = rows
         val un = all?.filter { !it.identified } ?: emptyList()
         val unRnd = un.count { it.random }; val byNear = all?.count { it.how == MacDelta.NEAR } ?: 0; val byPort = all?.count { it.how == MacDelta.PORT } ?: 0
@@ -237,6 +271,28 @@ class MonitorActivity : ComponentActivity() {
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Picker("\uD83D\uDDA5\uFE0F " + T.t("\u05E1\u05D5\u05DB\u05DF"), listOf("" to T.t("\u05DB\u05DC \u05D4\u05E1\u05D5\u05DB\u05E0\u05D9\u05DD")) + agents.map { it.id to "\uD83D\uDDA5\uFE0F " + it.id }, pc) { pc = it }
+                    // what the report is built from, per agent, with scan now / read the switch now (also on a far-away agent)
+                    deltaInfo.forEach { (id, i) ->
+                        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = surface)) {
+                            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("\uD83D\uDDA5\uFE0F $id", color = text1, fontWeight = FontWeight.Bold)
+                                Text("\uD83D\uDD0D " + T.t("\u05E1\u05E8\u05D9\u05E7\u05D4:") + " " + (if (i.scanAt > 0) hm(i.scanAt) + " \u00B7 ${i.scanN} " + T.t("\u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD,") + " ${i.scanMac} " + T.t("\u05E2\u05DD MAC") else T.t("\u05D0\u05D9\u05DF \u05E1\u05E8\u05D9\u05E7\u05D4")),
+                                    color = if (i.scanAt > 0) text2 else warning, fontSize = 13.sp)
+                                Text("\uD83D\uDD0C " + T.t("\u05E1\u05D5\u05D5\u05D9\u05E5':") + " " + (if (i.fdbAt > 0) i.swHost + " \u00B7 " + hm(i.fdbAt) + " \u00B7 ${i.fdbN} " + T.t("\u05DB\u05EA\u05D5\u05D1\u05D5\u05EA") + (if (i.fdbErr.isNotEmpty()) " \u00B7 \u26A0\uFE0F " + i.fdbErr else "")
+                                    else if (i.swHost.isNotEmpty()) i.swHost + " \u00B7 " + T.t("\u05E2\u05D5\u05D3 \u05DC\u05D0 \u05E0\u05E7\u05E8\u05D0") else T.t("\u05DC\u05D0 \u05D4\u05D5\u05D2\u05D3\u05E8")),
+                                    color = if (i.fdbAt > 0 && i.fdbErr.isEmpty() && i.fdbN > 0) text2 else warning, fontSize = 13.sp)
+                                Text("\uD83D\uDEF0\uFE0F " + T.t("\u05D1\u05E0\u05D9\u05D8\u05D5\u05E8:") + " ${i.monN} " + T.t("\u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD \u05E2\u05DD MAC"), color = text2, fontSize = 13.sp)
+                                if (i.scanAt == 0L && i.fdbN == 0 && i.monN > 0) Text("\u26A0\uFE0F " + T.t("\u05D4\u05D3\u05D5\u05D7 \u05E9\u05DC \u05D4\u05E1\u05D5\u05DB\u05DF \u05D4\u05D6\u05D4 \u05D1\u05E0\u05D5\u05D9 \u05E8\u05E7 \u05DE\u05D4\u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD \u05E9\u05D1\u05E0\u05D9\u05D8\u05D5\u05E8 \u2013 \u05D0\u05D9\u05DF \u05E1\u05E8\u05D9\u05E7\u05D4 \u05D5\u05D0\u05D9\u05DF \u05D8\u05D1\u05DC\u05EA MAC \u05DE\u05D4\u05E1\u05D5\u05D5\u05D9\u05E5', \u05D5\u05DC\u05DB\u05DF "\u05D1\u05D8\u05D1\u05DC\u05D4 \u05D5\u05DC\u05D0 \u05E0\u05E8\u05D0\u05D5" = \u05DE\u05D4 \u05E9\u05DC\u05D0 \u05D1\u05E0\u05D9\u05D8\u05D5\u05E8. \u05DC\u05D5\u05D7\u05E6\u05D9\u05DD \uD83D\uDD0D \u05D5-\uD83D\uDD0C."), color = warning, fontSize = 12.sp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    OutlinedButton(onClick = { deltaAsk(id, false) }, Modifier.weight(1f)) { Text("\uD83D\uDD0D " + T.t("\u05E1\u05E8\u05D5\u05E7 \u05E2\u05DB\u05E9\u05D9\u05D5"), color = text1, fontSize = 13.sp) }
+                                    OutlinedButton(onClick = {
+                                        if (i.swHost.isEmpty()) toast(T.t("\u05DC\u05E1\u05D5\u05DB\u05DF \u05D4\u05D6\u05D4 \u05DC\u05D0 \u05DE\u05D5\u05D2\u05D3\u05E8 \u05E1\u05D5\u05D5\u05D9\u05E5' \u2013 \u05DE\u05D2\u05D3\u05D9\u05E8\u05D9\u05DD \u05D1-On IT \u05DC-Windows: \u05E0\u05D9\u05D8\u05D5\u05E8 \u2190 \uD83D\uDD0C MAC \u05D1\u05E1\u05D5\u05D5\u05D9\u05E5' (\u05DB\u05EA\u05D5\u05D1\u05EA \u05D4-Forti \u05D5-community \u05E9\u05DC SNMP)"))
+                                        else deltaAsk(id, true)
+                                    }, Modifier.weight(1f)) { Text("\uD83D\uDD0C " + T.t("\u05E7\u05E8\u05D0 \u05D0\u05EA \u05D4\u05E1\u05D5\u05D5\u05D9\u05E5'"), color = text1, fontSize = 13.sp) }
+                                }
+                            }
+                        }
+                    }
                     if (all == null) { Text("\u23F3 " + T.t("\u05D0\u05D5\u05E1\u05E3 \u05D0\u05EA \u05D4\u05E1\u05E8\u05D9\u05E7\u05D5\u05EA \u05D5\u05D0\u05EA \u05D8\u05D1\u05DC\u05D0\u05D5\u05EA \u05D4-MAC \u05DE\u05D4\u05E1\u05D5\u05D5\u05D9\u05E6'\u05D9\u05DD\u2026"), color = text2); return@Column }
                     Text(T.t("\u05E0\u05E8\u05D0\u05D5") + " ${all.size} " + T.t("\u05DB\u05EA\u05D5\u05D1\u05D5\u05EA") + " \u00B7 \u2705 ${idd.size} " + T.t("\u05DE\u05D6\u05D5\u05D4\u05D5\u05EA") + " \u00B7 \u2753 ${un.size - unRnd} " + T.t("\u05DC\u05D0 \u05DE\u05D6\u05D5\u05D4\u05D5\u05EA") +
                         (if (unRnd > 0) " \u00B7 \uD83C\uDFB2 $unRnd " + T.t("\u05D0\u05E7\u05E8\u05D0\u05D9\u05D5\u05EA") else "") +
