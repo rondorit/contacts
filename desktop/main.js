@@ -361,9 +361,30 @@ function snmpWalk(session, oid) {
   });
 }
 /** [{ mac: "AA:BB:CC:DD:EE:FF", port: "port12", vlan: 10, ip }] - every MAC address the switch sees now. */
+// 🔐 a Forti read over SSH: "community" = "ssh:<user>"; the password stays on this PC only, encrypted by Windows (safeStorage)
+function fortiPass(host, user, set) {
+  const { safeStorage } = require("electron");
+  const all = readJson("forti.json", {}), k = String(host) + "|" + String(user);
+  if (set !== undefined) {
+    if (!set) delete all[k];
+    else all[k] = safeStorage.isEncryptionAvailable() ? "e:" + safeStorage.encryptString(String(set)).toString("base64") : "p:" + Buffer.from(String(set)).toString("base64");
+    writeJson("forti.json", all); return "";
+  }
+  const v = all[k] || "";
+  try { return v.startsWith("e:") ? safeStorage.decryptString(Buffer.from(v.slice(2), "base64")) : v.startsWith("p:") ? Buffer.from(v.slice(2), "base64").toString() : ""; } catch (e) { return ""; }
+}
+async function fortiSshRead(host, user) {
+  const pass = fortiPass(host, user);
+  if (!pass) throw new Error("no-pass");
+  const rows = await require("./forti-ssh").fortiRead(String(host), String(user), pass);
+  const arp = await arpTable().catch(() => ({})), ipOf = {};
+  for (const ip of Object.keys(arp)) ipOf[macKey(arp[ip])] = ip;
+  return rows.map(r => ({ mac: r.mac, port: r.port || "forti", vlan: r.vlan || 0, ip: r.ip || ipOf[macKey(r.mac)] || "" })).slice(0, 4000);
+}
 async function fdbRead(host, community) {
-  const snmp = require("net-snmp");
   if (!HOST_OK.test(String(host || "")) || !community) throw new Error("bad-args");
+  if (String(community).startsWith("ssh:")) return fortiSshRead(host, String(community).slice(4));
+  const snmp = require("net-snmp");
   const session = snmp.createSession(String(host), String(community), { version: snmp.Version2c, timeout: 4000, retries: 1 });
   try {
     const tail = (vb, base) => vb.oid.slice(base.length + 1).split(".").map(Number);
@@ -380,7 +401,9 @@ async function fdbRead(host, community) {
     }).slice(0, 4000);
   } finally { try { session.close(); } catch (e) { } }
 }
-ipcMain.handle("mon-fdb", async (e, host, community) => {
+ipcMain.handle("mon-fdb", async (e, host, community, pass) => {
+  // a password typed now (here, or sent once from another screen) is kept on this PC and used for every later read
+  if (pass && String(community).startsWith("ssh:") && HOST_OK.test(String(host || ""))) fortiPass(host, String(community).slice(4), pass);
   try { return { rows: await fdbRead(host, community) }; } catch (err) { return { err: String(err && err.message || err).slice(0, 200) }; }
 });
 /** A device followed by its MAC: on the switch's table = up (and a ping to its address, when this PC knows it, gives the response time). */

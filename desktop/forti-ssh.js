@@ -1,0 +1,104 @@
+// 🔌 Reading a Fortinet (FortiGate / FortiSwitch) over SSH with an admin user and password - no change in the Forti's settings
+// (no SNMP, no API token). Read-only commands only:
+//   get system arp                                  - every IP <-> MAC the Forti knows, on all its networks / VLANs
+//   execute dhcp lease-list                         - the addresses its DHCP gave (also devices that are quiet now)
+//   diagnose switch-controller switch-info mac-table - the MAC table of FortiSwitches managed by the FortiGate (port per MAC)
+// The result has the same shape as the SNMP read: [{ mac: "AA:BB:CC:DD:EE:FF", port, vlan, ip }].
+const MAC_RE = /\b([0-9a-f]{2}(?:[:-][0-9a-f]{2}){5})\b/i;
+const IP_RE = /\b(\d{1,3}(?:\.\d{1,3}){3})\b/;
+const macF = m => m.toUpperCase().replace(/-/g, ":");
+
+/** get system arp: "175.16.0.1  0  bc:0f:9a:dd:5a:54 internal" -> { mac, ip, iface } */
+function parseArp(out) {
+  const rows = [];
+  for (const l of String(out || "").split(/\r?\n/)) {
+    const m = l.match(MAC_RE), ip = l.match(IP_RE);
+    if (!m || !ip || /^0{2}([:-]0{2}){5}$/.test(m[1])) continue;
+    const after = l.slice(l.indexOf(m[1]) + m[1].length).trim().split(/\s+/)[0] || "";
+    rows.push({ mac: macF(m[1]), ip: ip[1], iface: after });
+  }
+  return rows;
+}
+
+/** execute dhcp lease-list: interface header lines, then "IP MAC hostname ..." -> { mac, ip, iface, name } */
+function parseDhcp(out) {
+  const rows = [];
+  let iface = "";
+  for (const l of String(out || "").split(/\r?\n/)) {
+    const t = l.trim();
+    if (!t) continue;
+    const m = t.match(MAC_RE), ip = t.match(IP_RE);
+    if (!m && !ip && /^[\w.\-]+$/.test(t)) { iface = t; continue; }   // a bare word line = the interface the next leases are on
+    if (!m || !ip) continue;
+    const name = t.slice(t.indexOf(m[1]) + m[1].length).trim().split(/\s+/)[0] || "";
+    rows.push({ mac: macF(m[1]), ip: ip[1], iface, name: /^\d|^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)$/.test(name) ? "" : name });
+  }
+  return rows;
+}
+
+/** diagnose switch-controller switch-info mac-table: "<switch serial> :" then "mac  port  vlan" rows -> { mac, port, vlan, sw } */
+function parseMacTable(out) {
+  const rows = [];
+  let sw = "";
+  for (const l of String(out || "").split(/\r?\n/)) {
+    const t = l.trim();
+    const h = t.match(/^([A-Za-z0-9_\-]+)\s*:\s*$/);
+    if (h) { sw = h[1]; continue; }
+    const m = t.match(MAC_RE);
+    if (!m) continue;
+    const toks = t.slice(t.indexOf(m[1]) + m[1].length).trim().split(/\s+/).filter(Boolean);
+    const port = toks.find(x => /^[A-Za-z][\w.\-]*\d$/.test(x) && !IP_RE.test(x)) || toks[0] || "";
+    const vlan = toks.find(x => /^\d{1,4}$/.test(x)) || "";
+    rows.push({ mac: macF(m[1]), port, vlan: vlan ? Number(vlan) : 0, sw });
+  }
+  return rows;
+}
+
+/** One row per MAC: the switch port (FortiSwitch) when known, else the Forti's interface; the IP from ARP / DHCP. */
+function merge(arp, dhcp, table) {
+  const by = new Map();
+  const get = mac => { if (!by.has(mac)) by.set(mac, { mac, port: "", vlan: 0, ip: "", name: "" }); return by.get(mac); };
+  for (const r of table) { const x = get(r.mac); x.port = (r.sw ? r.sw + " " : "") + r.port; x.vlan = r.vlan; }
+  for (const r of dhcp) { const x = get(r.mac); x.ip = x.ip || r.ip; x.name = x.name || r.name; if (!x.port && r.iface) x.port = r.iface; }
+  for (const r of arp) { const x = get(r.mac); x.ip = r.ip || x.ip; if (!x.port && r.iface) x.port = r.iface; }   // ARP = the address now
+  return [...by.values()].filter(r => r.mac.replace(/[^0-9A-F]/g, "").length === 12);
+}
+
+/** Runs one command over an open ssh2 connection (exec channel); "" on a command the Forti does not have. */
+function run(conn, cmd, ms = 25000) {
+  return new Promise(res => {
+    let out = "", done = false;
+    const end = () => { if (!done) { done = true; res(out); } };
+    const to = setTimeout(end, ms);
+    conn.exec(cmd, (err, st) => {
+      if (err) { clearTimeout(to); end(); return; }
+      st.on("data", d => { out += d; if (out.length > 4e6) st.close(); });
+      st.stderr.on("data", d => { out += d; });
+      st.on("close", () => { clearTimeout(to); end(); });
+    });
+  });
+}
+
+/** Logs in, reads, logs out. Throws a short error text (wrong password / no SSH / unreachable). */
+async function fortiRead(host, user, pass) {
+  const { Client } = require("ssh2");
+  const conn = new Client();
+  await new Promise((res, rej) => {
+    conn.on("ready", res).on("error", e => rej(new Error(e.level === "client-authentication" ? "ssh-auth" : (e.code || e.message || "ssh"))));
+    conn.connect({ host, port: 22, username: user, password: pass, readyTimeout: 15000, tryKeyboard: true });
+    conn.on("keyboard-interactive", (n, i, l, prompts, finish) => finish(prompts.map(() => pass)));
+  });
+  try {
+    const arpOut = await run(conn, "get system arp");
+    const dhcpOut = await run(conn, "execute dhcp lease-list");
+    const tblOut = await run(conn, "diagnose switch-controller switch-info mac-table");
+    const rows = merge(parseArp(arpOut), parseDhcp(dhcpOut), parseMacTable(tblOut));
+    if (!rows.length) {
+      const hint = /vdom/i.test(arpOut) ? "vdom" : (arpOut || dhcpOut).trim().split(/\r?\n/)[0] || "empty";
+      throw new Error("no-macs: " + hint.slice(0, 120));
+    }
+    return rows;
+  } finally { try { conn.end(); } catch (e) { } }
+}
+
+module.exports = { fortiRead, parseArp, parseDhcp, parseMacTable, merge };
