@@ -1277,7 +1277,6 @@ class MonitorActivity : ComponentActivity() {
         }
     }
 
-    @Composable
     /** \uD83C\uDF10 The device's web admin in the app's own browser, the login filled from its network-table record. */
     private fun adminOpen(d: DocumentSnapshot) {
         val r = netRecs[macK(d.s("mac"))]
@@ -1288,6 +1287,7 @@ class MonitorActivity : ComponentActivity() {
         startActivity(AdminWebActivity.intent(this, AdminWebActivity.urlOf(d.s("host"), d.ports()), user, pass, d.title()))
     }
 
+    @Composable
     private fun DeviceMenu(d: DocumentSnapshot) {
         val close = { menuFor = null }
         AlertDialog(

@@ -67,7 +67,7 @@ class AdminWebActivity : Activity() {
         val pass = intent.getStringExtra("pass") ?: ""
         val fill = try { assets.open("admin-fill.js").bufferedReader().readText().lines().filter { !it.startsWith("//") }.joinToString("\n").trim() } catch (e: Exception) { "" }
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Theme.CANVAS) }
-        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(Ui.dp(this@AdminWebActivity, 8), Ui.dp(this@AdminWebActivity, 6), Ui.dp(this@AdminWebActivity, 8), Ui.dp(this@AdminWebActivity, 6)) }
+        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(Ui.dp(this@AdminWebActivity, 8f), Ui.dp(this@AdminWebActivity, 6f), Ui.dp(this@AdminWebActivity, 8f), Ui.dp(this@AdminWebActivity, 6f)) }
         val title = TextView(this).apply { text = "\uD83C\uDF10 " + (intent.getStringExtra("title") ?: url); setTextColor(Theme.TEXT_PRIMARY); textSize = 15f; maxLines = 1 }
         bar.addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         fun btn(t: String, f: () -> Unit) = Button(this).apply { text = t; isAllCaps = false; setOnClickListener { f() } }.also { bar.addView(it) }
