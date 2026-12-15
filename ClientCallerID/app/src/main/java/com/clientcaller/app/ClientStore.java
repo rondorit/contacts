@@ -436,17 +436,32 @@ public class ClientStore {
     }
 
     /** Rows matching a name/text or phone-digits search. Empty query returns everything. */
+    /**
+     * A MAC address in the query, as its hex digits in capitals ("aa:bb:cc", "AA-BB-CC", "aabb.cc" -> "AABBCC"), or "" when the
+     * query is not a (partial) MAC. MAC addresses match whatever the case and the separators (: - . space).
+     */
+    static String macQuery(String q) {
+        String t = q == null ? "" : q.trim();
+        String k = t.replaceAll("[:\\-. ]", "").toUpperCase(Locale.ROOT);
+        if (k.length() < 4 || k.length() > 12 || !k.matches("[0-9A-F]+")) return "";
+        // a plain number is a phone / an apartment, not a MAC: needs a hex letter or a MAC separator
+        return k.matches(".*[A-F].*") || t.matches(".*[0-9A-Fa-f]{2}[:\\-.][0-9A-Fa-f]{2}.*") ? k : "";
+    }
+    /** The text without MAC separators, in capitals - for [macQuery]. */
+    static String macText(String v) { return v == null ? "" : v.replaceAll("[:\\-. ]", "").toUpperCase(Locale.ROOT); }
+
     public List<Integer> search(String query) {
         List<Integer> out = new ArrayList<>();
         String q = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
         String qd = digits(q);
         if (qd.startsWith("0")) qd = qd.substring(1);
         boolean byDigits = qd.length() >= 3 && qd.length() * 2 >= q.replace(" ", "").length();
+        final String mq = macQuery(query);   // a MAC: any case, any separators
         for (int r = 0; r < rows.size(); r++) {
             if (q.isEmpty()) { out.add(r); continue; }
             boolean hit = false;
             for (String v : rows.get(r)) {
-                if (v.toLowerCase(Locale.ROOT).contains(q)) { hit = true; break; }
+                if (v.toLowerCase(Locale.ROOT).contains(q) || (!mq.isEmpty() && macText(v).contains(mq))) { hit = true; break; }
             }
             if (!hit && byDigits) {
                 for (int c : phoneCols) {

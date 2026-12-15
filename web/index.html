@@ -983,7 +983,9 @@ function renderClients() {
 function renderClientList() {
   if (!$("clist")) return;
   const q = cq.trim().toLowerCase(), qd = q.replace(/\D/g, "");
-  const hit = clients.filter(c => !q || (c.k || "").includes(q) || (qd.length >= 3 && (c.k || "").includes(qd.replace(/^972/, "0"))));
+  // 🏷️ a MAC: any case, any separators
+  const mk = q.replace(/[:\-. ]/g, "").toUpperCase(), mq = mk.length >= 4 && mk.length <= 12 && /^[0-9A-F]+$/.test(mk) && (/[A-F]/.test(mk) || /[0-9a-f]{2}[:\-.][0-9a-f]{2}/.test(q)) ? mk : "";
+  const hit = clients.filter(c => !q || (c.k || "").includes(q) || (qd.length >= 3 && (c.k || "").includes(qd.replace(/^972/, "0"))) || (mq && (c.k || "").replace(/[:\-. ]/g, "").toUpperCase().includes(mq)));
   $("ccount").textContent = clients.length ? `${hit.length} מתוך ${clients.length} לקוחות` : "רשימת הלקוחות עדיין לא הועלתה מהטלפון";
   $("clist").innerHTML = hit.slice(0, 80).map(c => `<div class="card" data-c="${esc(c.id)}"><h3>👤 ${esc(c.n)}</h3>
     <div class="sub">${c.ph ? "📞 " + esc(c.ph) : ""}${c.ph && c.ad ? " · " : ""}${c.ad ? "📍 " + esc(c.ad) : ""}</div></div>`).join("")
@@ -1159,7 +1161,10 @@ function searchNow() {
   const raw = gq.trim(), q = raw.toLowerCase();
   const dg = x => { let d = String(x || "").replace(/\D/g, ""); if (d.startsWith("972")) d = d.slice(3); return d.replace(/^0/, ""); };
   const qd = dg(raw).length * 2 >= raw.replace(/ /g, "").length ? dg(raw) : "";
-  const hit = (...fs) => fs.some(f => f && (String(f).toLowerCase().includes(q) || (qd.length >= 4 && dg(f).includes(qd))));
+  // 🏷️ a MAC in the query: matches whatever the case and the separators (aa:bb… = AA-BB… = aabb…)
+  const mq = (() => { const k = raw.replace(/[:\-. ]/g, "").toUpperCase(); return k.length >= 4 && k.length <= 12 && /^[0-9A-F]+$/.test(k) && (/[A-F]/.test(k) || /[0-9a-f]{2}[:\-.][0-9a-f]{2}/i.test(raw)) ? k : ""; })();
+  const macT = f => String(f).replace(/[:\-. ]/g, "").toUpperCase();
+  const hit = (...fs) => fs.some(f => f && (String(f).toLowerCase().includes(q) || (qd.length >= 4 && dg(f).includes(qd)) || (mq && macT(f).includes(mq))));
   const around = t => { const o = String(t || "").replace(/\n/g, " "), i = o.toLowerCase().indexOf(q); if (i < 0) return o.slice(0, 90); const a = Math.max(0, i - 35); return (a ? "…" : "") + o.slice(a, i + q.length + 55) + (i + q.length + 55 < o.length ? "…" : ""); };
   firstAct = null;
   if (q.length < 2) { $("gres").innerHTML = '<div class="sub">כותבים לפחות 2 אותיות. החיפוש עובר על קריאות (גם ההערה האחרונה), משימות, פרויקטים, פגישות, תזכורות ולקוחות.</div>'; return; }

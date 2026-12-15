@@ -118,7 +118,7 @@ public class SearchActivity extends Activity {
         return d.startsWith("972") ? d.substring(3) : d.startsWith("0") ? d.substring(1) : d;
     }
 
-    private String q, qd;
+    private String q, qd, qm = "";
     private Runnable firstScreen;
 
     /** Does any of the fields contain the text (or, for a number, the phone digits)? */
@@ -126,6 +126,7 @@ public class SearchActivity extends Activity {
         for (String f : fs) {
             if (f == null || f.isEmpty()) continue;
             if (lc(f).contains(q)) return true;
+            if (!qm.isEmpty() && ClientStore.macText(f).contains(qm)) return true;   // a MAC: any case, any separators
             if (qd.length() >= 4 && digits(f).contains(qd)) return true;
         }
         return false;
@@ -153,6 +154,7 @@ public class SearchActivity extends Activity {
         out.removeAllViews();
         String raw = box.getText().toString().trim();
         q = lc(raw);
+        qm = ClientStore.macQuery(raw);
         String d = digits(raw);
         qd = d.length() * 2 >= raw.replace(" ", "").length() ? d : "";
         if (q.length() < 2) {
