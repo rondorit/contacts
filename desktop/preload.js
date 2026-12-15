@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld("onitDesktop", {
   openTicket: id => ipcRenderer.send("open-ticket", String(id || "")),
   mainCmd: (cmd, arg) => ipcRenderer.send("main-cmd", { cmd: String(cmd || ""), arg }),
   onCommand: cb => ipcRenderer.on("onit-cmd", (e, c) => cb(c)),
+  // 🌐 a device's web admin in its own window, logged in from the network table
+  admin: { open: o => ipcRenderer.invoke("admin-open", { url: String(o.url || ""), user: String(o.user || ""), pass: String(o.pass || ""), title: String(o.title || "") }) },
   agent: {
     get: () => ipcRenderer.invoke("agent-get"),
     choose: () => ipcRenderer.invoke("agent-choose"),

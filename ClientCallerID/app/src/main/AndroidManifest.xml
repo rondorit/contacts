@@ -64,6 +64,7 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:label="On IT"
         android:supportsRtl="true"
+        android:usesCleartextTraffic="true"
         android:theme="@style/AppTheme">
 
         <activity
@@ -137,6 +138,9 @@
             android:windowSoftInputMode="adjustResize" />
 
         <!-- The field technician's home screen (date and holiday, big buttons, the day in two columns). -->
+        <activity
+            android:name=".AdminWebActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
         <activity
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode"
             android:name=".HomeActivity" />

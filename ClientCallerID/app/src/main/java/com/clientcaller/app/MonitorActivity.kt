@@ -1246,9 +1246,13 @@ class MonitorActivity : ComponentActivity() {
                 Text("$dot " + d.title(), color = text1, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 Text(kindLabel(d.s("kind")) + (if (d.s("model").isEmpty()) "" else " \u00B7 " + d.s("model")), color = text2, fontSize = 13.sp)
                 if (d.s("client").isNotBlank()) Text("\uD83D\uDC64 " + d.s("client") + if (d.s("clientPhone").isNotEmpty()) "  \uD83D\uDD17" else "", color = mint, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                Text("\u200E" + d.s("host") + "  (" + MonLogic.checks(d.ping(), d.ports()) + ")\u200F \u00B7 " + where, color = text2, fontSize = 13.sp)
+                // \uD83C\uDF10 a tap on the IP / the MAC: the device's web admin, logged in from the network table
+                Text("\uD83C\uDF10 \u200E" + d.s("host") + "\u200F", color = mint, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                    modifier = if (d.s("check") != "fdb" && d.s("host").isNotEmpty()) Modifier.clickable { adminOpen(d) } else Modifier)
+                Text("\u200E(" + MonLogic.checks(d.ping(), d.ports()) + ")\u200F \u00B7 " + where, color = text2, fontSize = 13.sp)
                 // \uD83C\uDFF7\uFE0F the MAC (from the agent PC's ARP table, the scan, or the client's card); a MAC that changed lately is flagged
-                Text("\uD83C\uDFF7\uFE0F " + (if (d.s("mac").isNotEmpty()) "\u200E" + d.s("mac") + "\u200F" else T.t("MAC: \u05E2\u05D5\u05D3 \u05DC\u05D0 \u05D9\u05D3\u05D5\u05E2")), color = if (d.s("mac").isNotEmpty()) text1 else text2, fontSize = 13.sp)
+                Text("\uD83C\uDFF7\uFE0F " + (if (d.s("mac").isNotEmpty()) "\u200E" + d.s("mac") + "\u200F" else T.t("MAC: \u05E2\u05D5\u05D3 \u05DC\u05D0 \u05D9\u05D3\u05D5\u05E2")), color = if (d.s("mac").isNotEmpty()) text1 else text2, fontSize = 13.sp,
+                    modifier = if (d.s("mac").isNotEmpty() && d.s("check") != "fdb" && d.s("host").isNotEmpty()) Modifier.clickable { adminOpen(d) } else Modifier)
                 val nr = nrOf(macK(d.s("mac")))
                 if (nr != null) Text("\uD83D\uDCE1 " + whoOf(nr), color = mint, fontSize = 13.sp,
                     modifier = Modifier.clickable { netOpen = nr })
@@ -1274,6 +1278,16 @@ class MonitorActivity : ComponentActivity() {
     }
 
     @Composable
+    /** \uD83C\uDF10 The device's web admin in the app's own browser, the login filled from its network-table record. */
+    private fun adminOpen(d: DocumentSnapshot) {
+        val r = netRecs[macK(d.s("mac"))]
+        val f = (r?.get("f") as? List<*>)?.mapNotNull { it as? Map<*, *> } ?: emptyList()
+        val (user, pass, col) = AdminWebActivity.loginOf(f)
+        if (!Sync.admin()) { startActivity(AdminWebActivity.intent(this, AdminWebActivity.urlOf(d.s("host"), d.ports()), "", "", d.title())); return }
+        toast(if (pass.isNotEmpty()) "\uD83C\uDF10 " + T.t("\u05E0\u05DB\u05E0\u05E1 \u05DB-") + user + " \u00B7 " + T.t("\u05E1\u05D9\u05E1\u05DE\u05D4 \u05DE-") + "\"" + col + "\"" else if (r != null) "\uD83C\uDF10 " + T.t("\u05D0\u05D9\u05DF \u05E1\u05D9\u05E1\u05DE\u05EA \u05E0\u05D9\u05D4\u05D5\u05DC \u05D1\u05D8\u05D1\u05DC\u05EA \u05D4\u05E8\u05E9\u05EA \u05DC\u05DB\u05EA\u05D5\u05D1\u05EA \u05D4\u05D6\u05D5") else "\uD83C\uDF10 " + T.t("\u05D4-MAC \u05DC\u05D0 \u05D1\u05D8\u05D1\u05DC\u05EA \u05D4\u05E8\u05E9\u05EA \u2013 \u05D0\u05D9\u05DF \u05E1\u05D9\u05E1\u05DE\u05D4 \u05DC\u05DE\u05D9\u05DC\u05D5\u05D9"))
+        startActivity(AdminWebActivity.intent(this, AdminWebActivity.urlOf(d.s("host"), d.ports()), user, pass, d.title()))
+    }
+
     private fun DeviceMenu(d: DocumentSnapshot) {
         val close = { menuFor = null }
         AlertDialog(
@@ -1298,6 +1312,9 @@ class MonitorActivity : ComponentActivity() {
                     }, Modifier.fillMaxWidth().height(52.dp)) { Text("\uD83D\uDC64 " + T.t(if (cl.isBlank()) "\u05E9\u05D9\u05D9\u05DA \u05DC\u05DC\u05E7\u05D5\u05D7" else "\u05D4\u05D7\u05DC\u05E3 \u05DC\u05E7\u05D5\u05D7"), color = text1, fontSize = 16.sp) }
                     if (Sync.admin() && cl.isNotBlank()) OutlinedButton(onClick = { close(); d.reference.update(mapOf<String, Any>("client" to "", "clientPhone" to "")) },
                         Modifier.fillMaxWidth().height(52.dp)) { Text("\u2702\uFE0F " + T.t("\u05D1\u05D8\u05DC \u05E9\u05D9\u05D5\u05DA \u05DC\u05DC\u05E7\u05D5\u05D7"), color = text1, fontSize = 16.sp) }
+                    if (d.s("check") != "fdb" && d.s("host").isNotEmpty()) OutlinedButton(onClick = { close(); adminOpen(d) }, Modifier.fillMaxWidth().height(52.dp)) {
+                        Text("\uD83C\uDF10 " + T.t("\u05DB\u05E0\u05D9\u05E1\u05D4 \u05DC\u05DE\u05DE\u05E9\u05E7 \u05D4\u05E0\u05D9\u05D4\u05D5\u05DC"), color = text1, fontSize = 16.sp)
+                    }
                     nrOf(macK(d.s("mac")))?.let { nr -> OutlinedButton(onClick = { close(); netOpen = nr }, Modifier.fillMaxWidth().height(52.dp)) {
                         Text("\uD83D\uDCE1 " + T.t("\u05E4\u05E8\u05D8\u05D9 \u05E8\u05E9\u05EA") + " \u2013 " + nr.s("owner"), color = text1, fontSize = 16.sp)
                     } }

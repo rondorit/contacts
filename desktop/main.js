@@ -113,6 +113,37 @@ function openPlatform(page) {
 // A command for the main window's page (new ticket, go to a tab, open a ticket…)
 function toMain(cmd, arg) { showMain(); if (win) win.webContents.send("onit-cmd", { cmd, arg }); }
 
+// ------------------------------------------------------------------ 🌐 a device's web admin, logged in from the network table
+// A window of its own (own session), the login form filled and submitted once; HTTP basic auth answered once;
+// the self-signed certificate of a device on the local network accepted (that window only).
+const FILL = (() => { try { return fs.readFileSync(path.join(__dirname, "admin-fill.js"), "utf8").replace(/^\/\/.*\n/gm, ""); } catch (e) { return ""; } })();
+const adminWins = new Set();
+const privHost = h => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.|169\.254\.)/.test(h) || !h.includes(".");
+ipcMain.handle("admin-open", (e, o) => {
+  const url = String((o && o.url) || ""), user = String((o && o.user) || ""), pass = String((o && o.pass) || "");
+  if (!/^https?:\/\//i.test(url)) return false;
+  const w = new BrowserWindow({ width: 1240, height: 880, title: "🌐 " + String((o && o.title) || url), icon: ICON, autoHideMenuBar: true, backgroundColor: "#ffffff",
+    webPreferences: { partition: "persist:devadmin", contextIsolation: true, sandbox: true, nodeIntegration: false } });
+  const wid = w.webContents.id; adminWins.add(wid);
+  let submitted = false, authTries = 0;
+  const inject = () => {
+    if (!pass || !FILL) return;
+    const js = FILL.trim() + "(" + JSON.stringify(user) + "," + JSON.stringify(pass) + "," + (submitted ? "false" : "true") + ")";
+    for (const f of w.webContents.mainFrame.framesInSubtree) f.executeJavaScript(js).catch(() => { });
+    submitted = true;   // later pages (a wrong password, a timeout) are filled again but not submitted again
+  };
+  w.webContents.on("did-finish-load", () => setTimeout(inject, 600));
+  w.webContents.on("login", (ev, det, auth, cb) => { ev.preventDefault(); if (pass && authTries++ < 1) cb(user, pass); else cb(); });
+  w.webContents.setWindowOpenHandler(({ url: u }) => { w.loadURL(u); return { action: "deny" }; });
+  w.on("closed", () => adminWins.delete(wid));
+  w.loadURL(url).catch(() => { });
+  return true;
+});
+app.on("certificate-error", (ev, wc, url, err, cert, cb) => {
+  let h = ""; try { h = new URL(url).hostname; } catch (x) { }
+  if (adminWins.has(wc.id) && privHost(h)) { ev.preventDefault(); cb(true); } else cb(false);
+});
+
 // ------------------------------------------------------------------ local agent: the client list file on this PC
 let agent = readJson("agent.json", { file: "", table: "", on: false, netFile: "" });
 // 📡 the network table may live in its own file (Excel / CSV / Access); "" = the client file itself
