@@ -114,9 +114,11 @@ function openPlatform(page) {
 function toMain(cmd, arg) { showMain(); if (win) win.webContents.send("onit-cmd", { cmd, arg }); }
 
 // ------------------------------------------------------------------ local agent: the client list file on this PC
-let agent = readJson("agent.json", { file: "", table: "", on: false });
+let agent = readJson("agent.json", { file: "", table: "", on: false, netFile: "" });
+// 📡 the network table may live in its own file (Excel / CSV / Access); "" = the client file itself
+const netFileOf = () => agent.netFile || agent.file;
 let agentState = { status: "off", text: "כבוי", at: 0, count: 0 };
-let lastMtime = 0, watchTimer = null, debounce = null;
+let lastMtime = 0, netMtime = 0, watchTimer = null, debounce = null;
 
 function setAgentState(s) {
   agentState = { ...agentState, ...s };
@@ -147,48 +149,57 @@ function agentWatch() {
   watchTimer = setInterval(() => {
     let m = 0;
     try { m = fs.statSync(agent.file).mtimeMs; } catch (e) { setAgentState({ status: "error", text: "הקובץ לא נמצא: " + agent.file }); return; }
-    if (m === lastMtime) return;
-    lastMtime = m;
+    // 📡 a separate network-table file: its save also re-runs the upload (only changed records go up)
+    let nm = 0;
+    if (agent.netFile) { try { nm = fs.statSync(agent.netFile).mtimeMs; } catch (e) { nm = netMtime; } }
+    if (m === lastMtime && nm === netMtime) return;
+    lastMtime = m; netMtime = nm;
     clearTimeout(debounce);
     debounce = setTimeout(() => agentRead("change"), 8000);   // let the save finish
   }, 5000);
 }
 
 ipcMain.handle("agent-get", () => ({ ...agent, state: agentState }));
-ipcMain.handle("agent-choose", async () => {
+/** The sheets (Excel) / tables (Access) of a file; a CSV has one. */
+async function fileTables(file) {
+  const ext = path.extname(file).toLowerCase();
+  if (ext === ".accdb" || ext === ".mdb") return accessTables(file);
+  const XLSX = require("xlsx"); return XLSX.read(fs.readFileSync(file), { type: "buffer", bookSheets: true }).SheetNames;
+}
+async function chooseFile(title) {
   const r = await dialog.showOpenDialog(win, {
-    title: "בחירת קובץ הלקוחות", properties: ["openFile"],
+    title, properties: ["openFile"],
     filters: [{ name: "Excel / Access / CSV", extensions: ["xlsx", "xlsm", "xls", "csv", "accdb", "mdb"] }]
   });
   if (r.canceled || !r.filePaths[0]) return null;
-  const file = r.filePaths[0], ext = path.extname(file).toLowerCase();
-  let tables = [];
-  try {
-    if (ext === ".accdb" || ext === ".mdb") tables = await accessTables(file);
-    else { const XLSX = require("xlsx"); tables = XLSX.read(fs.readFileSync(file), { type: "buffer", bookSheets: true }).SheetNames; }
-  } catch (e) { return { file, error: String(e.message || e) }; }
-  return { file, tables };
+  const file = r.filePaths[0];
+  try { return { file, tables: await fileTables(file) }; } catch (e) { return { file, error: String(e.message || e) }; }
+}
+ipcMain.handle("agent-choose", () => chooseFile("בחירת קובץ הלקוחות"));
+// 📡 the network table from another file (Excel sheet / Access table / CSV)
+ipcMain.handle("agent-net-choose", () => chooseFile("בחירת הקובץ של טבלת הרשת (MAC)"));
+ipcMain.handle("agent-net-set", (e, file) => {
+  agent = { ...agent, netFile: String(file || "") }; writeJson("agent.json", agent); netMtime = 0;
+  return true;
 });
 ipcMain.handle("agent-preview", async (e, file, table) => {
   try { const d = await readClients(file, table); return { headers: d.headers, rows: d.rows.slice(0, 5), count: d.rows.length }; }
   catch (err) { return { error: String(err.message || err) }; }
 });
-// 📡 another table of the same file, whole (the network table: MAC -> owner, house, extension, Wi-Fi...)
-ipcMain.handle("agent-table", async (e, table) => {
-  if (!agent.file || !table) return { error: "no file / table" };
-  try { const d = await readClients(agent.file, table); return { headers: d.headers, rows: d.rows, table: d.table }; }
+// 📡 the network table, whole (MAC -> owner, house, extension, Wi-Fi...): from its own file, or another table of the client file
+ipcMain.handle("agent-table", async (e, table, file) => {
+  const f = String(file || "") || netFileOf();
+  if (!f || !table) return { error: "no file / table" };
+  try { const d = await readClients(f, table); return { headers: d.headers, rows: d.rows, table: d.table }; }
   catch (err) { return { error: String(err.message || err) }; }
 });
-ipcMain.handle("agent-tables", async () => {
-  if (!agent.file) return [];
-  const ext = path.extname(agent.file).toLowerCase();
-  try {
-    if (ext === ".accdb" || ext === ".mdb") return await accessTables(agent.file);
-    const XLSX = require("xlsx"); return XLSX.read(fs.readFileSync(agent.file), { type: "buffer", bookSheets: true }).SheetNames;
-  } catch (err) { return []; }
+ipcMain.handle("agent-tables", async (e, file) => {
+  const f = String(file || "") || agent.file;
+  if (!f) return [];
+  try { return await fileTables(f); } catch (err) { return []; }
 });
 ipcMain.handle("agent-set", (e, cfg) => {
-  agent = { file: String(cfg.file || ""), table: String(cfg.table || ""), on: !!cfg.on };
+  agent = { ...agent, file: String(cfg.file || ""), table: String(cfg.table || ""), on: !!cfg.on };
   writeJson("agent.json", agent);
   lastMtime = 0;
   agentWatch();

@@ -331,7 +331,8 @@ async function netUpload(force) {
       for (let i = 0; i < bad.length; i += 400) { const b = writeBatch(H.db); bad.slice(i, i + 400).forEach(id => b.delete(doc(H.db, "orgs", H.org(), "netRecs", id))); await b.commit(); }
       return;
     }
-    const d = await D.agent.table(net.table);
+    const nf = D.agent.netChoose ? ((await D.agent.get()) || {}).netFile || "" : "";   // 📡 its own file (1.8.1), or the client file
+    const d = await D.agent.table(net.table, nf);
     if (!d || d.error) { state("error", "טבלת הרשת: " + (d ? d.error : "לא נקראה")); return; }
     const mc = macColumns(d.headers, d.rows)[0];
     if (mc == null) { state("error", "טבלת הרשת: לא נמצאה עמודת MAC"); return; }
@@ -444,9 +445,14 @@ async function agentDialog() {
       ${heads.length ? `<div class="field"><b>☁️ אילו עמודות עולות לענן</b>${heads.map((h, i) => `<label class="check" style="margin:0"><input type="checkbox" data-col="${H.esc(h)}"
         ${i === det.nameCol || macIdx.includes(i) ? "checked disabled" : want.includes(h) ? "checked" : ""}> ${sensitive(h) ? "🔒 " : ""}${H.esc(h)}${macIdx.includes(i) ? ' <span class="sub">🏷️ MAC – עולה תמיד (לזיהוי בניטור)</span>' : ""}</label>`).join("")}
         <label>מי רואה את הלקוחות</label><select id="agWho"><option value="all" ${cfg.who !== "admin" ? "selected" : ""}>כל הצוות</option><option value="admin" ${cfg.who === "admin" ? "selected" : ""}>מנהלים בלבד</option></select></div>` : ""}
-      <div class="field"><b>📡 טבלת רשת (MAC)</b><div class="sub">טבלה נוספת באותו קובץ, שורה לכל כתובת MAC (למשל horizen): בעלים, בית, שלוחה, אלחוטי, סיסמאות… עולה לענן <b>למנהלים בלבד</b>. בניטור – השם לפי ה-MAC, והרשומה המלאה נפתחת מהמכשיר.</div>
+      <div class="field"><b>📡 טבלת רשת (MAC)</b><div class="sub">שורה לכל כתובת MAC (למשל horizen): בעלים, בית, שלוחה, אלחוטי, סיסמאות… – טבלה באותו קובץ של הלקוחות, או בקובץ נפרד (גיליון Excel, טבלת Access או CSV). עולה לענן <b>למנהלים בלבד</b>. בניטור – השם לפי ה-MAC, והרשומה המלאה נפתחת מהמכשיר.</div>
         ${!D.agent.table ? `<div class="sub late">צריך לעדכן את On IT ל-Windows לגרסה 1.7.4: https://github.com/rondorit/contacts/releases/download/desktop/OnIT-Setup.exe</div>` :
-        `<label>טבלה</label><select id="agNet"><option value="">— בלי —</option>${netTables.map(t => `<option ${t === (cfg.net && cfg.net.table) ? "selected" : ""}>${H.esc(t)}</option>`).join("")}</select>
+        `<label>קובץ</label>
+         ${D.agent.netChoose ? `<div style="direction:ltr;text-align:right;word-break:break-all">${netFile ? H.esc(netFile) : `<span class="sub" style="direction:rtl">אותו קובץ כמו הלקוחות${file ? " (" + H.esc(file.split(/[\\/]/).pop()) + ")" : ""}</span>`}</div>
+           ${netErr ? `<div class="sub late">${H.esc(netErr)}</div>` : ""}
+           <div class="row"><button class="btn small ghost" id="agNetFile">📂 ${netFile ? "קובץ אחר" : "בחר קובץ אחר (Excel / Access / CSV)"}</button>${netFile ? `<button class="btn small ghost" id="agNetSame">↩️ אותו קובץ כמו הלקוחות</button>` : ""}</div>` :
+           `<div class="sub late">לבחירת קובץ נפרד (Excel) לטבלת הרשת צריך לעדכן את On IT ל-Windows לגרסה 1.8.1: https://github.com/rondorit/contacts/releases/download/desktop/OnIT-Setup.exe</div>`}
+         <label>${/\.(accdb|mdb)$/i.test(netFile || file) ? "טבלה" : "גיליון"}</label><select id="agNet"><option value="">— בלי —</option>${netTables.map(t => `<option ${t === (cfg.net && cfg.net.table) ? "selected" : ""}>${H.esc(t)}</option>`).join("")}</select>
          <label>עמודת הבעלים (השם שיופיע בניטור)</label><select id="agNetOwner">${netHeads.map(h => `<option ${h === (cfg.net && cfg.net.owner) ? "selected" : ""}>${H.esc(h)}</option>`).join("")}</select>
          <div class="row"><button class="btn small" id="agNetSave">💾 שמור ועלה עכשיו</button></div>`}</div>
       <div class="field"><b>🗺️ מפות נתבים (מי חולק איזה נתב)</b><div class="sub">קובצי Excel מצוירים – אפשר כמה, למשל קובץ לכל שכונה: כל תא עם כתובת MAC פותח מסגרת – מתחתיו האזור, ואחריו שורות של שם | מספר דירה, עד שורה ריקה. הדיירים עולים לענן כבעלי הנתב (למנהלים בלבד), ובניטור רואים מי מאחורי כל נתב.</div>
@@ -530,7 +536,8 @@ async function agentDialog() {
       const sens = cols.filter(sensitive);
       if (sens.length && !confirm("לסמן עמודות רגישות לענן?\n" + sens.join(", "))) return;
       try {
-        await updateDoc(doc(H.db, "orgs", H.org()), { clients: { on: true, cols, who: $("agWho").value, src: "pc", by: (H.me().email || ""), updated: serverTimestamp() } });
+        // dotted paths: the other settings under clients (📡 net, 🗺️ maps) stay as they are
+        await updateDoc(doc(H.db, "orgs", H.org()), { "clients.on": true, "clients.cols": cols, "clients.who": $("agWho").value, "clients.src": "pc", "clients.by": (H.me().email || ""), "clients.updated": serverTimestamp() });
         cfg.on = true; cfg.cols = cols; cfg.who = $("agWho").value; cfg.src = "pc";
         await D.agent.set({ file, table, on: true });
         H.toast("✅ הסוכן פועל – הלקוחות עולים לענן");
@@ -545,22 +552,38 @@ async function agentDialog() {
   const mapCfg = D.map && D.map.multi ? await D.map.get().catch(() => ({ files: [], on: false })) : { files: [], on: false };
   let mapFiles = [...(mapCfg.files || [])], mapOn = !!mapCfg.on, mapDirty = false, mapPrev = null;
   if (mapFiles.length) mapPrev = await D.map.preview(mapFiles);
-  let netTables = [], netHeads = [];
-  if (D.agent.tables && a.file) { netTables = await D.agent.tables().catch(() => []); }
-  const netHeadsOf = async t => { if (!t || !D.agent.table) return []; const d = await D.agent.preview(file, t); return d && d.headers ? d.headers : []; };
+  let netTables = [], netHeads = [], netFile = D.agent.netChoose ? a.netFile || "" : "", netErr = "";
+  const netSrc = () => netFile || file;
+  const netTablesOf = async () => !D.agent.tables || !netSrc() ? [] : D.agent.tables(netSrc()).catch(() => []);
+  netTables = await netTablesOf();
+  const netHeadsOf = async t => { if (!t || !D.agent.table || !netSrc()) return []; const d = await D.agent.preview(netSrc(), t); return d && d.headers ? d.headers : []; };
+  const netPick = async t => {   // a sheet / table chosen: its headers, and the owner column guessed again if needed
+    cfg.net = { ...(cfg.net || {}), table: t }; netHeads = await netHeadsOf(t);
+    if (!netHeads.includes(cfg.net.owner)) cfg.net.owner = netHeads.find(h => NET_OWNER.test(h) && !netSecret(h)) || netHeads[0] || "";
+  };
   netHeads = await netHeadsOf(cfg.net && cfg.net.table);
   // the 📡 controls are redrawn with the dialog: handled by delegation (once per dialog)
   const onChange = async e => {
     if (!e.target || e.target.id !== "agNet") return;
-    cfg.net = { ...(cfg.net || {}), table: e.target.value }; netHeads = await netHeadsOf(e.target.value);
-    if (!netHeads.includes(cfg.net.owner)) cfg.net.owner = netHeads.find(h => NET_OWNER.test(h) && !netSecret(h)) || netHeads[0] || "";
+    await netPick(e.target.value);
     render();
   };
   const onClick = async e => {
-    if (!e.target || e.target.id !== "agNetSave") return;
+    const id = e.target && e.target.id;
+    if (id === "agNetFile") {   // 📡 the network table from its own file
+      const r = await D.agent.netChoose(); if (!r) return;
+      netFile = r.file; netErr = r.error ? "הקובץ לא נקרא: " + r.error : ""; netTables = r.tables || [];
+      await netPick(netTables.includes(cfg.net && cfg.net.table) ? cfg.net.table : netTables[0] || "");
+      if (!netErr) H.toast("📡 בחר גיליון ועמודת בעלים, ואז \"שמור ועלה עכשיו\"");
+      render(); return;
+    }
+    if (id === "agNetSame") { netFile = ""; netErr = ""; netTables = await netTablesOf(); await netPick(netTables.includes(cfg.net && cfg.net.table) ? cfg.net.table : ""); render(); return; }
+    if (id !== "agNetSave") return;
     const t = document.getElementById("agNet"), ow = document.getElementById("agNetOwner");
-    const net = { on: !!t.value, table: t.value, owner: ow ? ow.value : "" };
-    try { await updateDoc(doc(H.db, "orgs", H.org()), { "clients.net": net }); cfg.net = net; H.toast(net.on ? "📡 טבלת הרשת עולה…" : "📡 טבלת הרשת כבויה"); if (net.on) await netUpload(true); }
+    const net = { on: !!t.value, table: t.value, owner: ow ? ow.value : "", file: netFile ? netFile.split(/[\\/]/).pop() : "" };
+    try {
+      if (D.agent.netSet) await D.agent.netSet(netFile);
+      await updateDoc(doc(H.db, "orgs", H.org()), { "clients.net": net }); cfg.net = net; H.toast(net.on ? "📡 טבלת הרשת עולה…" : "📡 טבלת הרשת כבויה"); if (net.on) await netUpload(true); }
     catch (err) { H.toast("נכשל: " + (err.code || err.message)); }
   };
   if (window.__agNetCh) document.removeEventListener("change", window.__agNetCh);
