@@ -39,6 +39,13 @@ public class ClientStore {
     public final List<List<String>> rows = new ArrayList<>();
     public final List<Integer> phoneCols = new ArrayList<>();
     public int nameCol = 0;
+    /**
+     * \uD83D\uDCC7 Rows from this index on are the phone's contacts (not in the client file): shown and searched like clients,
+     * never saved / exported / uploaded. -1 = none. Editing such a row makes it a real client (it moves before this index).
+     */
+    public int own = -1;
+    public int ownRows() { return own < 0 ? rows.size() : Math.min(own, rows.size()); }
+    public boolean isContact(int r) { return own >= 0 && r >= own && r < rows.size(); }
     private final Map<String, Integer> byPhone = new HashMap<>();
     /** Phone numbers found in any other column (e.g. "extra phone", "contact"), used when the phone columns have no match. */
     private final Map<String, Integer> byPhoneAny = new HashMap<>();
@@ -60,6 +67,7 @@ public class ClientStore {
     public void load(List<List<String>> table) {
         headers.clear();
         rows.clear();
+        own = -1;
         int start = 0;
         while (start < table.size() && isBlank(table.get(start))) start++;
         if (start < table.size()) {
@@ -126,6 +134,9 @@ public class ClientStore {
         }
         if (nameCol < 0) nameCol = 0;
     }
+
+    /** Rebuilds the phone lookup after rows were added from outside (the phone's contacts). */
+    public void reindex() { index(); }
 
     private void index() {
         byPhone.clear();
@@ -274,8 +285,10 @@ public class ClientStore {
             row.add(v.replace("\t", " ").replace("\n", " "));
         }
         if (r < 0 || r >= rows.size()) {
-            rows.add(row);
-            r = rows.size() - 1;
+            if (own >= 0) { rows.add(own, row); r = own; own++; }   // a new client goes before the contacts
+            else { rows.add(row); r = rows.size() - 1; }
+        } else if (isContact(r)) {   // an edited contact becomes a client of the file
+            rows.remove(r); rows.add(own, row); r = own; own++;
         } else {
             rows.set(r, row);
         }
@@ -284,7 +297,7 @@ public class ClientStore {
     }
 
     public void removeRow(int r) {
-        if (r >= 0 && r < rows.size()) rows.remove(r);
+        if (r >= 0 && r < rows.size()) { rows.remove(r); if (own >= 0 && r < own) own--; }
         index();
     }
 
@@ -318,7 +331,7 @@ public class ClientStore {
                 .append("<sheetViews><sheetView rightToLeft=\"1\" workbookViewId=\"0\"/></sheetViews><sheetData>");
         List<List<String>> all = new ArrayList<>();
         all.add(headers);
-        all.addAll(rows);
+        all.addAll(rows.subList(0, ownRows()));   // not the phone's contacts
         for (int r = 0; r < all.size(); r++) {
             sb.append("<row r=\"").append(r + 1).append("\">");
             List<String> row = all.get(r);
@@ -492,7 +505,7 @@ public class ClientStore {
     public void saveFile(File f) throws IOException {
         try (Writer w = new OutputStreamWriter(new FileOutputStream(f), StandardCharsets.UTF_8)) {
             writeLine(w, headers);
-            for (List<String> r : rows) writeLine(w, r);
+            for (List<String> r : rows.subList(0, ownRows())) writeLine(w, r);   // not the phone's contacts
         }
     }
 

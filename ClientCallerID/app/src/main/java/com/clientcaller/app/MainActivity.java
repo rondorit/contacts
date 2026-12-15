@@ -902,6 +902,16 @@ public class MainActivity extends Activity {
             sp.edit().putBoolean(PhoneContacts.KEY_ENABLED, !contacts).apply();
             refresh();
         }));
+        // \uD83D\uDCC7 the phone's contacts shown as clients too (not saved to the client file / the cloud)
+        final boolean asClients = sp.getBoolean(Data.KEY_CONTACTS_AS_CLIENTS, true);
+        calls.add(Ui.tile(this, "\uD83D\uDCC7", T.t("\u05D0\u05E0\u05E9\u05D9 \u05D4\u05E7\u05E9\u05E8 \u05DB\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA"), asClients ? T.t("\u05D2\u05DD \u05D0\u05E0\u05E9\u05D9 \u05D4\u05E7\u05E9\u05E8 \u05E9\u05DC \u05D4\u05D8\u05DC\u05E4\u05D5\u05DF") : T.t("\u05E8\u05E7 \u05E7\u05D5\u05D1\u05E5 \u05D4\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA"), asClients ? ok : info, v -> {
+            if (!asClients && checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                requestPermissions(new String[]{android.Manifest.permission.READ_CONTACTS}, 62);
+            sp.edit().putBoolean(Data.KEY_CONTACTS_AS_CLIENTS, !asClients).apply();
+            Data.reset();
+            Toast.makeText(this, !asClients ? T.t("\uD83D\uDCC7 \u05D0\u05E0\u05E9\u05D9 \u05D4\u05E7\u05E9\u05E8 \u05DE\u05D5\u05E6\u05D2\u05D9\u05DD \u05DB\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA (\u05DC\u05D0 \u05E0\u05E9\u05DE\u05E8\u05D9\u05DD \u05D1\u05E7\u05D5\u05D1\u05E5 \u05D5\u05DC\u05D0 \u05E2\u05D5\u05DC\u05D9\u05DD \u05DC\u05E2\u05E0\u05DF)") : T.t("\uD83D\uDCC7 \u05E8\u05E7 \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u05DE\u05D4\u05E7\u05D5\u05D1\u05E5"), Toast.LENGTH_LONG).show();
+            refresh();
+        }));
         calls.add(Ui.tile(this, "\uD83E\uDDEA", T.t("\u05D1\u05D3\u05D9\u05E7\u05EA \u05D7\u05DC\u05D5\u05E0\u05D9\u05EA"), T.t("\u05DC\u05DC\u05E7\u05D5\u05D7 \u05D4\u05E8\u05D0\u05E9\u05D5\u05DF"), info, v -> testPopup()));
         String enabledListeners = Settings.Secure.getString(getContentResolver(), "enabled_notification_listeners");
         final boolean waOn = enabledListeners != null && enabledListeners.contains(getPackageName());
@@ -1291,6 +1301,7 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
+        if (requestCode == 62) { Data.reset(); refresh(); return; }   // \uD83D\uDCC7 contacts as clients: read them now
         if (requestCode != REQ_PERMS) return;
         for (int i = 0; i < permissions.length; i++) {
             if (results[i] != PackageManager.PERMISSION_GRANTED

@@ -23,6 +23,7 @@ final class Data {
                 try { cache.loadFile(f); } catch (Exception ignored) { }
             }
             applyPhoneColumns(ctx, cache);
+            mergeContacts(ctx, cache);
         }
         return cache;
     }
@@ -100,12 +101,79 @@ final class Data {
         CallLogger.prefs(ctx).edit().remove(KEY_ACC_EDITS).remove(KEY_ACC_DELETES).apply();
     }
 
+    // ------------------------------------------------------------------ \uD83D\uDCC7 the phone's contacts as clients
+    static final String KEY_CONTACTS_AS_CLIENTS = "contacts_as_clients";
+
+    static boolean contactsAsClients(Context c) {
+        return CallLogger.prefs(c).getBoolean(KEY_CONTACTS_AS_CLIENTS, true) && PhoneContacts.enabled(c);
+    }
+
+    /**
+     * Adds the phone's contacts that the client file does not have (by any phone number) after its rows: name, phones
+     * (a second phone column gets the second number), e-mail when there is an e-mail column. They are not saved to the file.
+     */
+    static void mergeContacts(Context ctx, ClientStore s) {
+        if (s.own >= 0) { while (s.rows.size() > s.own) s.rows.remove(s.rows.size() - 1); s.own = -1; }
+        if (!contactsAsClients(ctx)) { s.reindex(); return; }
+        java.util.LinkedHashMap<Long, String> names = new java.util.LinkedHashMap<>();
+        java.util.HashMap<Long, java.util.List<String>> phones = new java.util.HashMap<>(), mails = new java.util.HashMap<>();
+        android.content.ContentResolver cr = ctx.getContentResolver();
+        try (android.database.Cursor cur = cr.query(android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                new String[]{android.provider.ContactsContract.CommonDataKinds.Phone.CONTACT_ID, android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                        android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER}, null, null,
+                android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " COLLATE LOCALIZED ASC")) {
+            while (cur != null && cur.moveToNext()) {
+                long id = cur.getLong(0); String n = cur.getString(1), num = cur.getString(2);
+                if (n == null || n.trim().isEmpty() || num == null || num.trim().isEmpty()) continue;
+                names.put(id, n.trim());
+                java.util.List<String> l = phones.get(id); if (l == null) { l = new ArrayList<>(); phones.put(id, l); }
+                String k = ClientStore.key(num); boolean dup = false;
+                for (String x : l) if (ClientStore.key(x).equals(k)) { dup = true; break; }
+                if (!dup) l.add(num.trim());
+            }
+        } catch (Exception e) { s.reindex(); return; }
+        if (names.isEmpty()) { s.reindex(); return; }
+        if (s.headers.isEmpty()) { s.headers.add("\u05E9\u05DD"); s.headers.add("\u05D8\u05DC\u05E4\u05D5\u05DF"); s.nameCol = 0; s.phoneCols.clear(); s.phoneCols.add(1); }
+        int mailCol = -1;
+        for (int c = 0; c < s.headers.size(); c++) { String h = s.headers.get(c).toLowerCase(java.util.Locale.ROOT); if (h.contains("mail") || h.contains("\u05DE\u05D9\u05D9\u05DC") || h.contains("\u05D3\u05D5\u05D0")) { mailCol = c; break; } }
+        if (mailCol >= 0) {
+            try (android.database.Cursor cur = cr.query(android.provider.ContactsContract.CommonDataKinds.Email.CONTENT_URI,
+                    new String[]{android.provider.ContactsContract.CommonDataKinds.Email.CONTACT_ID, android.provider.ContactsContract.CommonDataKinds.Email.ADDRESS}, null, null, null)) {
+                while (cur != null && cur.moveToNext()) {
+                    long id = cur.getLong(0); String m = cur.getString(1);
+                    if (m == null || m.trim().isEmpty() || !names.containsKey(id)) continue;
+                    java.util.List<String> l = mails.get(id); if (l == null) { l = new ArrayList<>(); mails.put(id, l); }
+                    l.add(m.trim());
+                }
+            } catch (Exception ignored) { }
+        }
+        s.reindex();
+        int start = s.rows.size(); java.util.HashSet<String> taken = new java.util.HashSet<>();
+        for (java.util.Map.Entry<Long, String> e : names.entrySet()) {
+            java.util.List<String> nums = phones.get(e.getKey());
+            boolean known = false;
+            for (String n : nums) { String k = ClientStore.key(n); if (s.find(n) >= 0 || !taken.add(k)) { known = true; break; } }
+            if (known) continue;   // already a client of the file (or another contact with the same number)
+            java.util.List<String> row = new ArrayList<>();
+            for (int c = 0; c < s.headers.size(); c++) row.add("");
+            row.set(s.nameCol, e.getValue());
+            for (int i = 0; i < s.phoneCols.size() && i < nums.size(); i++) row.set(s.phoneCols.get(i), nums.get(i));
+            if (s.phoneCols.size() == 1 && nums.size() > 1) row.set(s.phoneCols.get(0), String.join(" / ", nums));
+            java.util.List<String> ms = mails.get(e.getKey());
+            if (mailCol >= 0 && ms != null && !ms.isEmpty() && mailCol != s.nameCol && !s.phoneCols.contains(mailCol)) row.set(mailCol, ms.get(0));
+            s.rows.add(row);
+        }
+        if (s.rows.size() > start) s.own = start;
+        s.reindex();
+    }
+
     static synchronized void reset() {
         cache = null;
     }
 
     static synchronized void set(Context ctx, ClientStore s) {
         applyPhoneColumns(ctx, s);
+        mergeContacts(ctx, s);
         cache = s;
         ClientCloud.soon(ctx);
     }
@@ -138,6 +206,7 @@ final class Data {
             File f = new File(ctx.getApplicationContext().getFilesDir(), FILE);
             try { if (f.exists()) s.loadFile(f); } catch (Exception ignored) { }
             applyPhoneColumns(ctx, s);
+            mergeContacts(ctx, s);
             cache = s;
         }
     }

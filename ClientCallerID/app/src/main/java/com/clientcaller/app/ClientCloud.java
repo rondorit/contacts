@@ -258,7 +258,7 @@ final class ClientCloud {
                 if (h.contains("\u05D9\u05E9\u05D5\u05D1") || h.contains("\u05D9\u05D9\u05E9\u05D5\u05D1") || h.contains("\u05E2\u05D9\u05E8")) { addrCol = i; break; }
             }
             Set<String> used = new HashSet<>();
-            for (int r = 0; r < st.rows.size(); r++) {
+            for (int r = 0; r < st.ownRows(); r++) {   // the phone's contacts stay on the phone
                 String name = st.name(r);
                 if (name == null || name.trim().isEmpty()) continue;
                 String ph = phones ? ClientStore.key(st.firstPhone(r) == null ? "" : st.firstPhone(r)) : "";

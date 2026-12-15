@@ -51,6 +51,8 @@ public class DetailActivity extends Activity {
         String plotVal = pc >= 0 ? row.get(pc).trim() : "";
         String sub = (phone1.isEmpty() ? "" : "\uD83D\uDCDE " + phone1) + (plotVal.isEmpty() ? "" : T.t("    \uD83C\uDFD8\uFE0F \u05D7\u05DC\u05E7\u05D4 ") + plotVal);
         if (!sub.isEmpty()) head.addView(Theme.body(this, sub, Theme.TEXT_SECONDARY));
+        // \uD83D\uDCC7 a contact of the phone, not in the client file: editing it adds it to the file
+        if (s.isContact(r)) head.addView(Theme.body(this, "\uD83D\uDCC7 " + T.t("\u05DE\u05D0\u05E0\u05E9\u05D9 \u05D4\u05E7\u05E9\u05E8 \u05E9\u05DC \u05D4\u05D8\u05DC\u05E4\u05D5\u05DF \u2013 \u05E2\u05E8\u05D9\u05DB\u05D4 \u05EA\u05D5\u05E1\u05D9\u05E3 \u05D0\u05D5\u05EA\u05D5 \u05DC\u05E7\u05D5\u05D1\u05E5 \u05D4\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA"), Theme.MINT));
         box.addView(head, Ui.cardParams(this));
 
         // Action tiles
