@@ -12,6 +12,8 @@ const KINDS = {
 };
 const MODS = [["tickets", "🎫 קריאות"], ["tasks", "✅ משימות"], ["projects", "📐 פרויקטים"], ["quotes", "💰 הצעות מחיר"], ["maint", "🔧 תחזוקה וציוד"],
   ["reports", "📊 דוחות"], ["clients", "👥 לקוחות בענן"], ["ai", "🤖 AI"], ["calendar", "📅 יומן"], ["reminders", "🔔 תזכורות"], ["attend", "⏱️ נוכחות"]];
+// 🧾 the plan of a new business / private customer: the modules its whole organisation may use (the owner too)
+const PLAN = [...MODS, ["acct", "🧾 חשבוניות"]];
 const fmt = t => new Date(t).toLocaleString("he-IL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 /** Mounts the packages box in el. h: { app, org, me, isOwner, isPlatform, toast, esc, clients: () => [{name, phone}] } */
@@ -38,6 +40,11 @@ export function mount(el, h) {
       ${kind === "biz" || kind === "solo" ? `<input id="pkName" placeholder="${kind === "biz" ? "שם העסק" : "שם"}" style="margin-top:6px">
          <input id="pkMail" type="email" placeholder="Gmail של הלקוח (לא חובה)" style="margin-top:6px">
          ${kind === "biz" ? `<textarea id="pkTeam" rows="3" placeholder="אנשי צוות – שורה לכל אחד: שם, Gmail (לא חובה)" style="margin-top:6px"></textarea>` : ""}` : ""}
+      ${kind === "biz" || kind === "solo" ? `<details open style="margin-top:6px"><summary>🧾 המסלול של ${kind === "biz" ? "העסק" : "הלקוח"} – מודולים מורשים ומגבלות</summary>
+         <div class="sub">מה פתוח לכל הארגון, כולל המנהל שלו. משנים בכל רגע בפאנל הפלטפורמה ← לקוחות ← ⚙️ מסלול.</div>
+         ${PLAN.map(([m, t]) => `<label class="check"><input type="checkbox" class="pkPlan" value="${m}" checked> ${t}</label>`).join("")}
+         <div class="row"><label style="flex:0 0 auto;align-self:center">🤖 פניות לבוט ביום</label><input id="pkBot" type="number" min="1" max="10000" placeholder="200" style="max-width:100px">
+           <label style="flex:0 0 auto;align-self:center">✨ AI ביום</label><input id="pkAi" type="number" min="1" max="5000" placeholder="200" style="max-width:100px"></div></details>` : ""}
       ${kind !== "site" ? `<details style="margin-top:6px"><summary>🧩 מודולים${kind === "tech" ? " לאיש הצוות הזה" : kind === "biz" ? " לטכנאים" : ""} (ברירת מחדל: הכל)</summary>
          ${MODS.map(([m, t]) => `<label class="check"><input type="checkbox" class="pkMod" value="${m}" checked> ${t}</label>`).join("")}</details>
          <label class="check"><input type="checkbox" id="pkContacts" checked> 📇 אנשי הקשר של הטלפון כלקוחות</label>` : ""}
@@ -70,6 +77,10 @@ export function mount(el, h) {
       const mods = {}; el.querySelectorAll(".pkMod").forEach(x => { if (!x.checked) mods[x.value] = false; });
       data.mods = mods;
       data.settings = { contactsAsClients: v("pkContacts") };
+      if (kind === "biz" || kind === "solo") {
+        const al = {}; el.querySelectorAll(".pkPlan").forEach(x => { if (!x.checked) al[x.value] = false; });
+        data.allowed = al; data.settings.botLimit = Number(v("pkBot")) || 0; data.settings.aiLimit = Number(v("pkAi")) || 0;
+      }
       if (kind === "biz") data.team = String(v("pkTeam") || "").split("\n").map(l => l.split(/[,;\t]/).map(x => x.trim())).filter(p => p.join("")).map(p => ({ name: p[0] || "", email: p.find(x => x.includes("@")) || "" }));
     }
     b.disabled = true; b.textContent = "⏳ יוצר…";

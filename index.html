@@ -136,7 +136,7 @@ const PRIO = { "Low": "נמוכה", "Normal": "רגילה", "High": "גבוהה"
 const fmt = ms => ms ? new Date(ms).toLocaleString("he-IL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
 
 let myPlacesList = [], meetingsList = [], remFor = [], remBy = [];
-let projects = [], orgMods = {}, orgOwner = "", aiLimit = 0, clients = [], clientsCfg = {}, clientsUnsub = null, cq = "";
+let projects = [], orgMods = {}, orgPlan = {}, orgOwner = "", aiLimit = 0, clients = [], clientsCfg = {}, clientsUnsub = null, cq = "";
 const AI_DEFAULT = 200;   // same as AI_DAILY_LIMIT in functions/index.js
 // The Android app opens support mode with ?support=<org>.
 { const sp = new URLSearchParams(location.search).get("support");
@@ -169,6 +169,7 @@ const MODS = [["tickets", "🎫 קריאות שירות"], ["tasks", "✅ משי
 const TAB_MOD = { tickets: "tickets", tasks: "tasks", projects: "projects", dash: "reports", clients: "clients", calendar: "calendar", reminders: "reminders", attend: "attend" };
 const clientsReadable = () => !!clientsCfg.on && (isAdmin() || (clientsCfg.who || "all") === "all");
 function modOn(k) {
+  if (orgPlan[k] === false) return false;   // 🧾 not in the organisation's plan (the platform decides, the owner too)
   if (isOwner()) return true;
   const u = orgMods["u_" + (me ? me.uid : "")];
   if (u && k in u) return u[k] !== false;
@@ -428,7 +429,7 @@ function listen() {
   unsub.push(onSnapshot(kq, s => { tasks = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, e => toast("שגיאה במשימות: " + e.code)));
   unsub.push(onSnapshot(doc(db, "orgs", ORG), d => {
     if (d.exists() && d.data().suspended === true && !SUPPORT) { location.reload(); return; }   // ⛔ stopped while open
-    orgMods = (d.data() || {}).modules || {}; orgOwner = (d.data() || {}).owner || "";
+    orgMods = (d.data() || {}).modules || {}; orgPlan = (d.data() || {}).allowed || {}; orgOwner = (d.data() || {}).owner || "";
     orgSupport = (d.data() || {}).support || {};
     if (SUPPORT) { supUntil = Number(orgSupport.until) || 0; if ($("supUntil")) $("supUntil").textContent = fmt(supUntil); if (supUntil < Date.now()) { exitSupport(true); return; } }
     aiLimit = Number((d.data() || {}).aiDailyLimit) || 0;
@@ -948,7 +949,8 @@ function modsBox() {
   let h = `<div class="field"><b>🧩 מודולים והרשאות</b><div class="sub">מה פתוח לכל תפקיד. הגדרה לאיש צוות גוברת על התפקיד. חל על האפליקציה ועל אפליקציית הרשת.
     ${own ? "👑 כמנהל-על יש לך הכל, ואתה קובע גם למנהלים." : "את הרשאות המנהלים קובע מנהל-העל."}</div>
     <table style="width:100%;border-collapse:collapse;margin-top:6px;font-size:14px"><tr><th style="text-align:right"></th><th>👔 מנהלים</th><th>🛠️ טכנאים</th></tr>`;
-  MODS.forEach(([k, n]) => { h += `<tr><td style="padding:5px 0">${n}</td><td style="text-align:center"><input type="checkbox" style="width:auto" data-mod="role_admin|${k}" ${chk("role_admin", k)} ${own ? "" : "disabled"}></td>
+  MODS.forEach(([k, n]) => { if (orgPlan[k] === false) { h += `<tr><td style="padding:5px 0;opacity:.6">${n}</td><td colspan="2" class="sub" style="text-align:center">🔒 לא כלול במסלול</td></tr>`; return; }
+    h += `<tr><td style="padding:5px 0">${n}</td><td style="text-align:center"><input type="checkbox" style="width:auto" data-mod="role_admin|${k}" ${chk("role_admin", k)} ${own ? "" : "disabled"}></td>
     <td style="text-align:center"><input type="checkbox" style="width:auto" data-mod="role_tech|${k}" ${chk("role_tech", k)}></td></tr>`; });
   h += `</table>`;
   users.filter(u => u.uid !== orgOwner && u.uid !== me.uid && (own || u.role !== "admin")).forEach(u => {
