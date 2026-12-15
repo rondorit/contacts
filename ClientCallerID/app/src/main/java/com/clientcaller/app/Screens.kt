@@ -1,0 +1,109 @@
+package com.clientcaller.app
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+
+/**
+ * \uD83D\uDD0E The app's screens and main actions for the general search: "\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA" finds the reminders screen first,
+ * "\u05E1\u05D5\u05DB\u05DF \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA" / "\u05D8\u05D1\u05DC\u05EA \u05E8\u05E9\u05EA" / "\u05E1\u05E8\u05D9\u05E7\u05EA \u05E8\u05E9\u05EA" find the action itself. Every entry: key, label, extra words (synonyms).
+ * Opening goes through [open] (the home screen's tiles use it too).
+ */
+object Screens {
+    /** key, label, words that also find it. */
+    val ALL: List<Triple<String, String, String>> by lazy {
+        val words = mapOf(
+            "tickets" to "\u05E7\u05E8\u05D9\u05D0\u05D4 \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05EA\u05E7\u05DC\u05D4 \u05EA\u05E7\u05DC\u05D5\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA \u05D8\u05D9\u05E7\u05D8 \u05DB\u05E8\u05D8\u05D9\u05E1",
+            "tasks" to "\u05DE\u05E9\u05D9\u05DE\u05D4 \u05DE\u05E9\u05D9\u05DE\u05D5\u05EA \u05DC\u05E2\u05E9\u05D5\u05EA \u05DE\u05D8\u05DC\u05D4 \u05DE\u05D8\u05DC\u05D5\u05EA",
+            "meet" to "\u05D9\u05D5\u05DE\u05DF \u05E4\u05D2\u05D9\u05E9\u05D4 \u05E4\u05D2\u05D9\u05E9\u05D5\u05EA \u05DC\u05D5\u05D7 \u05D6\u05DE\u05E0\u05D9\u05DD",
+            "route" to "\u05DE\u05E1\u05DC\u05D5\u05DC \u05E0\u05E1\u05D9\u05E2\u05D4 \u05D8\u05DB\u05E0\u05D0\u05D9 \u05D9\u05D5\u05DD \u05EA\u05D7\u05E0\u05D5\u05EA",
+            "routemap" to "\u05DE\u05E4\u05D4 \u05DE\u05E1\u05DC\u05D5\u05DC",
+            "monitor" to "\u05E0\u05D9\u05D8\u05D5\u05E8 \u05E6\u05D9\u05D5\u05D3 \u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD \u05E0\u05D9\u05EA\u05D5\u05E7 \u05E0\u05D9\u05EA\u05D5\u05E7\u05D9\u05DD \u05E8\u05E9\u05EA",
+            "dash" to "\u05DC\u05D5\u05D7 \u05D0\u05D9\u05E9\u05D9",
+            "hub" to "\u05DE\u05E8\u05DB\u05D6",
+            "quotes" to "\u05D4\u05E6\u05E2\u05D4 \u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8 \u05D4\u05E6\u05E2\u05EA",
+            "rem" to "\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA \u05D4\u05D6\u05DB\u05E8 \u05DC\u05D4\u05D6\u05DB\u05D9\u05E8",
+            "day" to "\u05E1\u05D9\u05DB\u05D5\u05DD \u05D9\u05D5\u05DE\u05D9 \u05DC\u05D5\u05D6",
+            "attend" to "\u05E0\u05D5\u05DB\u05D7\u05D5\u05EA \u05E9\u05E2\u05D5\u05EA \u05DB\u05E0\u05D9\u05E1\u05D4 \u05D9\u05E6\u05D9\u05D0\u05D4",
+            "timer" to "\u05D8\u05D9\u05D9\u05DE\u05E8 \u05E9\u05E2\u05D5\u05DF \u05E2\u05E6\u05E8",
+            "plan" to "\u05EA\u05D5\u05DB\u05E0\u05D9\u05EA \u05EA\u05E7\u05E9\u05D5\u05E8\u05EA \u05E1\u05E7\u05D9\u05E6\u05D4 \u05E9\u05E8\u05D8\u05D5\u05D8",
+            "bots" to "\u05D1\u05D5\u05D8 \u05D1\u05D5\u05D8\u05D9\u05DD \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05D1\u05E7\u05E8\u05D4",
+            "alu" to "\u05D0\u05DC\u05D5\u05DE\u05D9\u05E0\u05D9\u05D5\u05DD \u05D7\u05DC\u05D5\u05DF \u05D7\u05DC\u05D5\u05E0\u05D5\u05EA \u05D3\u05DC\u05EA \u05E1\u05E7\u05D9\u05E6\u05D4",
+            "team" to "\u05E6\u05D5\u05D5\u05EA \u05E2\u05E0\u05DF \u05DE\u05E9\u05EA\u05DE\u05E9\u05D9\u05DD \u05D4\u05E8\u05E9\u05D0\u05D5\u05EA",
+            "qa" to "\u05D1\u05D3\u05D9\u05E7\u05D5\u05EA \u05E4\u05D9\u05D9\u05DC\u05D5\u05D8",
+            "lists" to "\u05E8\u05E9\u05D9\u05DE\u05D4 \u05E8\u05E9\u05D9\u05DE\u05D5\u05EA \u05E7\u05E0\u05D9\u05D5\u05EA"
+        )
+        val skip = setOf("search", "dash2", "dash3", "speak")
+        HomeActivity.PAGES.filter { it.first !in skip }.map { (k, l) -> Triple(k, l, words[k] ?: "") } + listOf(
+            Triple("mon_net", "\uD83D\uDCE1 \u05D8\u05D1\u05DC\u05EA \u05E8\u05E9\u05EA (MAC)", "\u05D8\u05D1\u05DC\u05D4 \u05E8\u05E9\u05EA \u05DE\u05E7 mac \u05D1\u05E2\u05DC\u05D9\u05DD horizen \u05D0\u05E7\u05E1\u05DC excel"),
+            Triple("mon_map", "\uD83D\uDDFA\uFE0F \u05DE\u05E4\u05D5\u05EA \u05E0\u05EA\u05D1\u05D9\u05DD", "\u05DE\u05E4\u05D4 \u05DE\u05E4\u05D5\u05EA \u05E0\u05EA\u05D1 \u05E0\u05EA\u05D1\u05D9\u05DD \u05D3\u05D9\u05D9\u05E8\u05D9\u05DD"),
+            Triple("mon_scan", "\uD83D\uDD0D \u05E1\u05E8\u05D9\u05E7\u05EA \u05E8\u05E9\u05EA", "\u05E1\u05E8\u05D9\u05E7\u05D4 \u05E1\u05E8\u05D5\u05E7 \u05E8\u05E9\u05EA \u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD"),
+            Triple("mon_code", "\uD83D\uDEF0\uFE0F \u05D7\u05D9\u05D1\u05D5\u05E8 \u05DE\u05D7\u05E9\u05D1 \u05E1\u05D5\u05DB\u05DF \u05E0\u05D9\u05D8\u05D5\u05E8 \u05D1\u05E7\u05D5\u05D3", "\u05E1\u05D5\u05DB\u05DF \u05E0\u05D9\u05D8\u05D5\u05E8 \u05DE\u05D7\u05E9\u05D1 \u05E7\u05D5\u05D3 \u05D7\u05D9\u05D1\u05D5\u05E8"),
+            Triple("mon_delta", "\u2753 \u05D3\u05D5\u05D7 MAC \u05DC\u05D0 \u05DE\u05D6\u05D5\u05D4\u05D9\u05DD", "\u05DE\u05E7 mac \u05DC\u05D0 \u05DE\u05D6\u05D5\u05D4\u05D9\u05DD \u05D3\u05D5\u05D7"),
+            Triple("agent_pc", "\uD83D\uDDC2\uFE0F \u05E1\u05D5\u05DB\u05DF \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA (\u05D1\u05DE\u05D7\u05E9\u05D1)", "\u05E1\u05D5\u05DB\u05DF \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u05E7\u05D5\u05D1\u05E5 \u05D0\u05E7\u05E1\u05E1 access \u05D0\u05E7\u05E1\u05DC excel \u05DE\u05D7\u05E9\u05D1 \u05D5\u05D5\u05D9\u05E0\u05D3\u05D5\u05E1 windows \u05E1\u05E0\u05DB\u05E8\u05D5\u05DF"),
+            Triple("new_rem", "\uD83D\uDD14 \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D7\u05D3\u05E9\u05D4", "\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D7\u05D3\u05E9\u05D4 \u05D4\u05D5\u05E1\u05E3"),
+            Triple("new_list", "\uD83D\uDCDD \u05E8\u05E9\u05D9\u05DE\u05D4 \u05D7\u05D3\u05E9\u05D4", "\u05E8\u05E9\u05D9\u05DE\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05D4\u05D5\u05E1\u05E3")
+        )
+    }
+
+    /** The entries that fit the query, best first: [key, label]. An exact name scores highest. */
+    fun find(q: String, max: Int): List<Array<String>> {
+        val terms = SmartFind.terms(q)
+        if (terms.isEmpty()) return emptyList()
+        val norm = { s: String -> s.replace(Regex("[^\\p{L}\\p{N} ]"), " ").trim().replace(Regex("\\s+"), " ").lowercase() }
+        val nq = norm(q)
+        return ALL.mapNotNull { (k, l, w) ->
+            val label = T.t(l)
+            var sc = SmartFind.score(terms, label, w + " " + T.t(w), "")
+            if (sc <= 0) return@mapNotNull null
+            val nl = norm(label)
+            if (nl == nq || norm(l) == nq) sc += 100000          // "\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA" -> \uD83D\uDD14 \u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA
+            else if (nl.startsWith(nq) || nl.contains(nq)) sc += 50000
+            Triple(k, label, sc)
+        }.sortedByDescending { it.third }.take(max).map { arrayOf(it.first, it.second) }
+    }
+
+    /** Opens a screen / action by its key. */
+    fun open(c: Context, k: String) {
+        fun go(i: Intent) = c.startActivity(if (c is android.app.Activity) i else i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        fun go(cl: Class<*>) = go(Intent(c, cl))
+        val web = { page: String -> go(Intent(Intent.ACTION_VIEW, Uri.parse("https://rondorit.github.io/contacts/$page"))) }
+        when (k) {
+            "tickets" -> go(TicketsActivity::class.java)
+            "tasks" -> go(TasksActivity::class.java)
+            "meet" -> go(MeetingsActivity::class.java)
+            "route" -> go(RouteActivity::class.java)
+            "routemap" -> go(Intent(c, RouteActivity::class.java).putExtra("map", true))
+            "monitor" -> go(MonitorActivity::class.java)
+            "dash" -> go(DashActivity::class.java)
+            "dash2", "dash3" -> go(Intent(c, DashActivity::class.java).putExtra("board", k[4] - '0'))
+            "hub" -> go(HubActivity::class.java)
+            "search" -> go(SearchActivity::class.java)
+            "quotes" -> go(QuotesActivity::class.java)
+            "day" -> go(DayActivity::class.java)
+            "timer" -> go(Intent(c, HomeActivity::class.java).putExtra("timer", true))
+            "bots" -> go(BotHealthActivity::class.java)
+            "m_field" -> Modes.open(c, Modes.FIELD)
+            "m_drive" -> Modes.open(c, Modes.DRIVE)
+            "m_office" -> Modes.open(c, Modes.OFFICE)
+            "m_system" -> Modes.open(c, Modes.SYSTEM)
+            "speak" -> go(VoiceReplyActivity.intent(c))
+            "plan" -> web("plan.html")
+            "alu" -> web("alu.html")
+            "attend" -> go(AttendActivity::class.java)
+            "team" -> go(CloudActivity::class.java)
+            "qa" -> go(QaActivity::class.java)
+            "lists" -> go(Intent(c, RemindersActivity::class.java).putExtra("new_list", false))
+            "new_rem" -> go(Intent(c, RemindersActivity::class.java).putExtra("new_rem", true))
+            "new_list" -> go(Intent(c, RemindersActivity::class.java).putExtra("new_list", true))
+            "mon_net", "mon_map", "mon_scan", "mon_code", "mon_delta" -> go(Intent(c, MonitorActivity::class.java).putExtra("open", k.removePrefix("mon_")))
+            "agent_pc" -> if (c is android.app.Activity) android.app.AlertDialog.Builder(c)
+                .setTitle("\uD83D\uDDC2\uFE0F " + T.t("\u05E1\u05D5\u05DB\u05DF \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA"))
+                .setMessage(T.t("\u05E1\u05D5\u05DB\u05DF \u05D4\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u05E2\u05D5\u05D1\u05D3 \u05D1\u05DE\u05D7\u05E9\u05D1, \u05D1-On IT \u05DC-Windows: \u05E7\u05D5\u05D1\u05E5 \u2190 \uD83D\uDDC2\uFE0F \u05E1\u05D5\u05DB\u05DF \u05D4\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA (\u05D0\u05D5 \u05DC\u05D7\u05D9\u05E6\u05D4 \u05D9\u05DE\u05E0\u05D9\u05EA \u05E2\u05DC \u05D4\u05D0\u05D9\u05D9\u05E7\u05D5\u05DF \u05DC\u05D9\u05D3 \u05D4\u05E9\u05E2\u05D5\u05DF \u2190 \u05D4\u05D2\u05D3\u05E8\u05D5\u05EA \u05D4\u05E1\u05D5\u05DB\u05DF). \u05D4\u05D5\u05D0 \u05DE\u05E2\u05DC\u05D4 \u05DC\u05E2\u05E0\u05DF \u05D0\u05EA \u05E7\u05D5\u05D1\u05E5 \u05D4\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA (Excel / Access) \u05D1\u05DB\u05DC \u05E9\u05DE\u05D9\u05E8\u05D4. \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF: \uD83D\uDC65 \u05D4\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u05D1\u05E2\u05E0\u05DF."))
+                .setPositiveButton(T.t("\uD83D\uDC65 \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u05D1\u05E2\u05E0\u05DF")) { _, _ -> go(CloudActivity::class.java) }
+                .setNeutralButton(T.t("\u2B07\uFE0F \u05D4\u05EA\u05E7\u05E0\u05D4 \u05DC-Windows")) { _, _ -> go(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/rondorit/contacts/releases/download/desktop/OnIT-Setup.exe"))) }
+                .setNegativeButton(T.t("\u05E1\u05D2\u05D5\u05E8"), null).show()
+            else -> go(RemindersActivity::class.java)
+        }
+    }
+}

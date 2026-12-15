@@ -3295,6 +3295,57 @@ exports.routerMapSync = onSchedule({ schedule: "every 5 minutes", timeZone: "Asi
   const qs = await db.collection("orgs").where("clients.mapSrc", "==", "cloud").get();
   for (const o of qs.docs) await rmapCloudSync(o.id, false).catch((e) => console.error("routerMapSync", o.id, e.message));
 });
+// ---------------------------------------------------------------- 📡 the network table from Google Drive (source "cloud")
+// One Excel / Google Sheets / CSV file shared with the service account (Viewer): every 5 minutes its modified time is
+// checked; a change -> the sheet is read and orgs/{org}/netRecs rewritten (only the MACs that changed).
+// Config: clients.netSrc == "cloud", clients.netDrive = { id, name }, clients.net = { on, table (sheet), owner }.
+// Status: clients.netCloud = { at, ok, err, sa, sig, name, sheets, sheet, headers, owner, count, put, gone }.
+const { readNetTable, netDocs } = require("./net-table");
+async function netCloudSync(org, force) {
+  const ref = db.doc(`orgs/${org}`), o = (await ref.get()).data() || {}, c = o.clients || {};
+  if (c.netSrc !== "cloud") return { off: true };
+  const prev = c.netCloud || {}, net = c.net || {}, d = c.netDrive || {};
+  const { token, sa } = await driveToken();
+  const fail = async (err) => { await ref.update({ "clients.netCloud": { ...prev, at: Date.now(), ok: false, err, sa } }); return { error: err, sa }; };
+  if (!d.id) return fail("no_file");
+  let m;
+  try { m = await (await driveGet(token, `${DRIVE}/${encodeURIComponent(d.id)}?fields=id,name,mimeType,modifiedTime&${DQ}`)).json(); }
+  catch (e) { return fail(e.message); }
+  const sig = m.id + "@" + m.modifiedTime + "#" + (net.table || "") + "#" + (net.owner || "");
+  if ((Number(c.netCloudReq) || 0) > (Number(prev.at) || 0)) force = true;   // "check now" from the phone / the PC
+  if (!force && prev.sig === sig && prev.ok) { if (prev.sa !== sa) await ref.update({ "clients.netCloud.sa": sa }); return { same: true, sa }; }
+  let t;
+  try {
+    const url = m.mimeType === "application/vnd.google-apps.spreadsheet"
+      ? `${DRIVE}/${m.id}/export?mimeType=${encodeURIComponent("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")}`
+      : `${DRIVE}/${m.id}?alt=media&${DQ}`;
+    t = readNetTable(Buffer.from(await (await driveGet(token, url)).arrayBuffer()), net.table || "");
+  } catch (e) { return fail(e.message); }
+  const r = netDocs(t.headers, t.rows, net.owner || "");
+  const status = { at: Date.now(), sa, sig, name: m.name, sheets: t.sheets.slice(0, 50), sheet: t.sheet, headers: t.headers.slice(0, 80) };
+  if (r.error) { await ref.update({ "clients.netCloud": { ...status, ok: false, err: r.error } }); return { error: r.error, ...status }; }
+  const w = net.on === false ? { put: 0, gone: 0 } : await netWrite(org, r.docs);
+  const upd = { "clients.netCloud": { ...status, ok: true, err: "", owner: r.owner, count: Object.keys(r.docs).length, put: w.put, gone: w.gone } };
+  if (d.name !== m.name) upd["clients.netDrive.name"] = m.name;
+  await ref.update(upd);
+  return { ok: true, count: Object.keys(r.docs).length, ...w, sa };
+}
+/** Rewrites orgs/{org}/netRecs: changed records set, missing ones deleted. */
+async function netWrite(org, docs) {
+  const col = db.collection(`orgs/${org}/netRecs`), old = {};
+  (await col.get()).forEach((x) => { const v = x.data(); old[x.id] = JSON.stringify({ mac: v.mac, owner: v.owner, house: v.house, f: v.f, k: v.k }); });
+  const put = [], gone = [];
+  for (const [k, v] of Object.entries(docs)) if (old[k] !== JSON.stringify(v)) put.push([k, v]);
+  for (const k of Object.keys(old)) if (!docs[k]) gone.push(k);
+  const ops = put.map(([k, v]) => (b) => b.set(col.doc(k), { ...v, src: "cloud", upd: Date.now() })).concat(gone.map((k) => (b) => b.delete(col.doc(k))));
+  for (let i = 0; i < ops.length; i += 400) { const b = db.batch(); ops.slice(i, i + 400).forEach((f) => f(b)); await b.commit(); }
+  return { put: put.length, gone: gone.length };
+}
+exports.netTableSync = onSchedule({ schedule: "every 5 minutes", timeZone: "Asia/Jerusalem", timeoutSeconds: 300, memory: "512MiB" }, async () => {
+  const qs = await db.collection("orgs").where("clients.netSrc", "==", "cloud").get();
+  for (const o of qs.docs) await netCloudSync(o.id, false).catch((e) => console.error("netTableSync", o.id, e.message));
+});
+
 /** "Check now" / the service account's address to share with. Managers only. */
 exports.routerMapNow = onCall({ timeoutSeconds: 300, memory: "512MiB" }, async (req) => {
   const org = String((req.data || {}).org || "");
@@ -3303,5 +3354,6 @@ exports.routerMapNow = onCall({ timeoutSeconds: 300, memory: "512MiB" }, async (
   const o = (await db.doc(`orgs/${org}`).get()).data() || {};
   if (m.get("role") !== "admin" && o.owner !== req.auth.uid) throw new HttpsError("permission-denied", "admin");
   if ((req.data || {}).saOnly) return { sa: (await driveToken()).sa };
+  if ((req.data || {}).net) return netCloudSync(org, true);   // 📡 the network table
   return rmapCloudSync(org, true);
 });

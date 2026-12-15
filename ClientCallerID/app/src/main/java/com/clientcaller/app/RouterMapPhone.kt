@@ -32,7 +32,7 @@ object RouterMapPhone {
     private fun clean(v: String): String { val t = v.trim(); return if (Regex("^-?\\d+\\.0+$").matches(t)) t.substringBefore('.') else t }
 
     /** Every sheet: (row, col) -> text, rows / columns from 0, by the cells' own references (empty rows stay empty). */
-    private fun sheets(bytes: ByteArray): List<Pair<String, Map<Long, String>>> {
+    internal fun sheets(bytes: ByteArray): List<Pair<String, Map<Long, String>>> {
         val files = HashMap<String, ByteArray>()
         ZipInputStream(ByteArrayInputStream(bytes)).use { z ->
             while (true) { val e = z.nextEntry ?: break; val n = e.name.replace('\\', '/').removePrefix("/"); if (n.startsWith("xl/")) files[n] = z.readBytes() }

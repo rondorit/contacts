@@ -338,6 +338,12 @@ class MonitorActivity : ComponentActivity() {
     @Deprecated("startActivityForResult")
     override fun onActivityResult(req: Int, res: Int, data: Intent?) {
         super.onActivityResult(req, res, data)
+        if (req == REQ_NETT && res == RESULT_OK && data?.data != null) {   // \uD83D\uDCE1 the network table's file
+            val u = data.data!!
+            try { contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (e: Exception) { }
+            netFileChosen?.invoke(u.toString()) ?: NetTablePhone.set(this, u.toString(), "", "")
+            return
+        }
         if (req == REQ_RMAP && res == RESULT_OK && data != null) {
             val us = ArrayList<android.net.Uri>()
             data.clipData?.let { cd -> for (i in 0 until cd.itemCount) us += cd.getItemAt(i).uri } ?: data.data?.let { us += it }
@@ -401,6 +407,9 @@ class MonitorActivity : ComponentActivity() {
         (if (d.s("share").isNotEmpty()) " \u00B7 \uD83D\uDDFA\uFE0F " + d.s("share") else "")
     private var mapping by mutableStateOf(false)
     private val REQ_RMAP = 7302
+    private var netSetup by mutableStateOf(false)
+    private val REQ_NETT = 7303
+    private var netFileChosen: ((String) -> Unit)? = null
     private var netOpen by mutableStateOf<DocumentSnapshot?>(null)
     private fun macK(m: String) = m.uppercase().filter { it in "0123456789ABCDEF" }
     private var editing by mutableStateOf<Edit?>(null)
@@ -501,7 +510,11 @@ class MonitorActivity : ComponentActivity() {
             }
             // \uD83D\uDDFA\uFE0F the phone is the maps' source: read the files again (only what changed is written)
             if (Sync.admin() && RouterMapPhone.files(this).isNotEmpty()) RouterMapPhone.sync(this, false) { m -> if (m.isNotEmpty() && m != "\u2026") runOnUiThread { toast(m) } }
+            // \uD83D\uDCE1 the phone is the network table's source: read the file again (only what changed is written)
+            if (Sync.admin() && NetTablePhone.file(this).isNotEmpty()) NetTablePhone.sync(this, false) { m -> if (m.isNotEmpty() && m != "\u2026") runOnUiThread { toast(m) } }
         }
+        // \uD83D\uDD0E opened from the general search: straight to the action
+        if (Sync.admin()) when (intent?.getStringExtra("open")) { "net" -> netSetup = true; "map" -> mapping = true; "scan" -> scanning = true; "delta" -> delta = true; "code" -> coding = true }
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = mint, onPrimary = onMint, background = canvas, surface = surface,
                 onSurface = text1, onBackground = text1, error = danger)) {
@@ -564,6 +577,9 @@ class MonitorActivity : ComponentActivity() {
                     }
                     if (Sync.admin()) OutlinedButton(onClick = { mapping = true }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
                         Text("\uD83D\uDDFA\uFE0F " + T.t("\u05DE\u05E4\u05D5\u05EA \u05E0\u05EA\u05D1\u05D9\u05DD (\u05DE\u05D9 \u05D7\u05D5\u05DC\u05E7 \u05D0\u05D9\u05D6\u05D4 \u05E0\u05EA\u05D1)") + (if (mapRecs.isNotEmpty()) " \u00B7 ${mapRecs.size}" else ""), color = text1, fontSize = 16.sp)
+                    }
+                    if (Sync.admin()) OutlinedButton(onClick = { netSetup = true }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
+                        Text("\uD83D\uDCE1 " + T.t("\u05D8\u05D1\u05DC\u05EA \u05E8\u05E9\u05EA (MAC) \u2013 \u05DE\u05E7\u05D5\u05E8 \u05D5\u05D4\u05D2\u05D3\u05E8\u05D4") + (if (netRecs.isNotEmpty()) " \u00B7 ${netRecs.size}" else ""), color = text1, fontSize = 16.sp)
                     }
                     if (Sync.admin()) OutlinedButton(onClick = { delta = true }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
                         Text("\u2753 " + T.t("\u05D3\u05D5\u05D7 MAC \u05DC\u05D0 \u05DE\u05D6\u05D5\u05D4\u05D9\u05DD (\u05DE\u05D5\u05DC \u05D4\u05E1\u05E8\u05D9\u05E7\u05D4)"), color = text1, fontSize = 16.sp)
@@ -651,6 +667,131 @@ class MonitorActivity : ComponentActivity() {
         netOpen?.let { NetDialog(it) }
         if (delta) MacDeltaDialog()
         if (mapping) MapDialog()
+        if (netSetup) NetSetupDialog()
+    }
+
+    /** \uD83D\uDCE1 Where the network table comes from (the Windows agent / this phone / the server from Google Drive), and this phone's file. */
+    @Composable
+    private fun NetSetupDialog() {
+        val close = { netSetup = false }
+        var org by remember { mutableStateOf<Map<*, *>?>(null) }
+        var file by remember { mutableStateOf(NetTablePhone.file(this@MonitorActivity)) }
+        var sheet by remember { mutableStateOf(NetTablePhone.sheet(this@MonitorActivity)) }
+        var owner by remember { mutableStateOf(NetTablePhone.owner(this@MonitorActivity)) }
+        var tbl by remember { mutableStateOf<NetTablePhone.Table?>(null) }
+        var msg by remember { mutableStateOf("") }
+        var link by remember { mutableStateOf("") }
+        val ctx = this@MonitorActivity
+        fun load() {   // the phone's file: its sheets and headers, off the main thread
+            if (file.isEmpty()) { tbl = null; return }
+            Thread { val t = try { NetTablePhone.read(ctx, file, sheet) } catch (e: Exception) { runOnUiThread { msg = "\u274C " + (e.message ?: "") }; null }
+                runOnUiThread { tbl = t; if (t != null && sheet != t.sheet) sheet = t.sheet; if (t != null && owner.isEmpty()) { val oc = NetTablePhone.ownerCol(t.headers, ""); if (oc >= 0) owner = t.headers[oc] } } }.start()
+        }
+        fun save() {
+            NetTablePhone.set(ctx, file, sheet, owner); msg = "\u23F3"
+            NetTablePhone.sync(ctx, true) { m -> runOnUiThread { msg = m } }
+        }
+        DisposableEffect(Unit) {
+            val r = Cloud.db().collection("orgs").document(Cloud.org()).addSnapshotListener { s, _ -> org = s?.get("clients") as? Map<*, *> ?: emptyMap<String, Any>() }
+            netFileChosen = { u -> file = u; sheet = ""; owner = ""; msg = ""; load() }
+            load()
+            onDispose { r.remove(); netFileChosen = null }
+        }
+        val src = (org?.get("netSrc") as? String) ?: "pc"
+        val isOwner = Cloud.isOwner()
+        val orgDoc = { Cloud.db().collection("orgs").document(Cloud.org()) }
+        fun setSrc(v: String) { orgDoc().update("clients.netSrc", v).addOnSuccessListener { if (v == "phone" && file.isNotEmpty()) save() }
+            .addOnFailureListener { toast(T.t("\u05E0\u05DB\u05E9\u05DC") + ": " + (it.message ?: "")) } }
+        AlertDialog(
+            onDismissRequest = close,
+            title = { Text("\uD83D\uDCE1 " + T.t("\u05D8\u05D1\u05DC\u05EA \u05E8\u05E9\u05EA (MAC)")) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(T.t("\u05D8\u05D1\u05DC\u05D4 \u05E8\u05D2\u05D9\u05DC\u05D4 \u2013 \u05E9\u05D5\u05E8\u05EA \u05DB\u05D5\u05EA\u05E8\u05D5\u05EA \u05D5\u05E9\u05D5\u05E8\u05D4 \u05DC\u05DB\u05DC \u05DB\u05EA\u05D5\u05D1\u05EA MAC: \u05D1\u05E2\u05DC\u05D9\u05DD, \u05D1\u05D9\u05EA, \u05E9\u05DC\u05D5\u05D7\u05D4, \u05D0\u05DC\u05D7\u05D5\u05D8\u05D9, \u05E1\u05D9\u05E1\u05DE\u05D0\u05D5\u05EA. \u05D1\u05E0\u05D9\u05D8\u05D5\u05E8 \u05DE\u05D5\u05E6\u05D2 \u05D4\u05D1\u05E2\u05DC\u05D9\u05DD \u05DC\u05E4\u05D9 \u05D4-MAC. \u05DC\u05DE\u05E0\u05D4\u05DC\u05D9\u05DD \u05D1\u05DC\u05D1\u05D3."), color = text2, fontSize = 12.sp)
+                    Text(T.t("\u05DE\u05D0\u05D9\u05E4\u05D4 \u05E0\u05D8\u05E2\u05E0\u05EA \u05D4\u05D8\u05D1\u05DC\u05D4 (\u05DE\u05E7\u05D5\u05E8 \u05D0\u05D7\u05D3 \u05D1\u05DB\u05DC \u05E4\u05E2\u05DD):"), color = text1, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    listOf("pc" to "\uD83D\uDDA5\uFE0F " + T.t("\u05D4\u05DE\u05D7\u05E9\u05D1 (On IT \u05DC-Windows)"), "phone" to "\uD83D\uDCF1 " + T.t("\u05D4\u05D8\u05DC\u05E4\u05D5\u05DF \u05D4\u05D6\u05D4"), "cloud" to "\u2601\uFE0F " + T.t("\u05E2\u05E0\u05DF (Google Drive)")).forEach { (k, t) ->
+                        if (src == k) Button(onClick = {}, Modifier.fillMaxWidth().height(48.dp)) { Text("\u2713 $t") }
+                        else OutlinedButton(onClick = { if (isOwner) setSrc(k) else toast(T.t("\u05E8\u05E7 \u05D4\u05D1\u05E2\u05DC\u05D9\u05DD \u05DE\u05E9\u05E0\u05D4 \u05D0\u05EA \u05D4\u05DE\u05E7\u05D5\u05E8")) }, Modifier.fillMaxWidth().height(48.dp)) { Text(t, color = text1) }
+                    }
+                    when (src) {
+                        "pc" -> Text(T.t("\u05D1\u05D5\u05D7\u05E8\u05D9\u05DD \u05D0\u05EA \u05D4\u05E7\u05D5\u05D1\u05E5 \u05D1-On IT \u05DC-Windows: \uD83D\uDDC2\uFE0F \u05E1\u05D5\u05DB\u05DF \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u2190 \uD83D\uDCE1 \u05D8\u05D1\u05DC\u05EA \u05E8\u05E9\u05EA (Access, \u05D0\u05D5 \u05D2\u05D9\u05DC\u05D9\u05D5\u05DF Excel \u05D1\u05E7\u05D5\u05D1\u05E5 \u05E0\u05E4\u05E8\u05D3)."), color = text2, fontSize = 13.sp)
+                        "phone" -> {
+                            Text(if (file.isEmpty()) T.t("\u05E2\u05D5\u05D3 \u05DC\u05D0 \u05E0\u05D1\u05D7\u05E8 \u05E7\u05D5\u05D1\u05E5") else "\uD83D\uDCC4 " + RouterMapPhone.name(ctx, file), color = text1, fontSize = 14.sp)
+                            Button(onClick = {
+                                try {
+                                    startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                                        .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "text/csv", "text/comma-separated-values", "application/octet-stream"))
+                                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION), REQ_NETT)
+                                } catch (e: Exception) { toast(e.message ?: "") }
+                            }, Modifier.fillMaxWidth().height(48.dp)) { Text("\uD83D\uDCC2 " + T.t(if (file.isEmpty()) "\u05D1\u05D7\u05E8 \u05E7\u05D5\u05D1\u05E5 (Excel / CSV)" else "\u05E7\u05D5\u05D1\u05E5 \u05D0\u05D7\u05E8")) }
+                            tbl?.let { t ->
+                                if (t.sheets.size > 1) {
+                                    Text(T.t("\u05D2\u05D9\u05DC\u05D9\u05D5\u05DF:"), color = text1, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                    t.sheets.forEach { s -> Text((if (s == sheet) "\u25C9 " else "\u25CB ") + s, color = if (s == sheet) mint else text1, fontSize = 14.sp,
+                                        modifier = Modifier.fillMaxWidth().clickable { sheet = s; owner = ""; load() }.padding(vertical = 6.dp)) }
+                                }
+                                if (NetTablePhone.macColumns(t.headers, t.rows).isEmpty()) Text("\u26A0\uFE0F " + T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4 \u05E2\u05DE\u05D5\u05D3\u05EA MAC \u05D1\u05D2\u05D9\u05DC\u05D9\u05D5\u05DF \u05D4\u05D6\u05D4"), color = warning, fontSize = 13.sp)
+                                else {
+                                    Text(T.t("\u05E2\u05DE\u05D5\u05D3\u05EA \u05D4\u05D1\u05E2\u05DC\u05D9\u05DD (\u05D4\u05E9\u05DD \u05E9\u05D9\u05D5\u05E4\u05D9\u05E2 \u05D1\u05E0\u05D9\u05D8\u05D5\u05E8):"), color = text1, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                    t.headers.filter { it.isNotEmpty() }.forEach { h -> Text((if (h == owner) "\u25C9 " else "\u25CB ") + h, color = if (h == owner) mint else text1, fontSize = 14.sp,
+                                        modifier = Modifier.fillMaxWidth().clickable { owner = h }.padding(vertical = 6.dp)) }
+                                    Text("${t.rows.size} " + T.t("\u05E9\u05D5\u05E8\u05D5\u05EA"), color = text2, fontSize = 12.sp)
+                                }
+                            }
+                            if (file.isNotEmpty()) Button(onClick = { if (isOwner || Sync.admin()) save() }, Modifier.fillMaxWidth().height(48.dp)) { Text("\uD83D\uDCBE " + T.t("\u05E9\u05DE\u05D5\u05E8 \u05D5\u05E2\u05DC\u05D4 \u05E2\u05DB\u05E9\u05D9\u05D5")) }
+                            val np = org?.get("netPhone") as? Map<*, *>
+                            val at = (np?.get("at") as? Number)?.toLong() ?: 0L
+                            if (at > 0) Text(T.t("\u05E2\u05D5\u05D3\u05DB\u05DF \u05DE\u05D4\u05D8\u05DC\u05E4\u05D5\u05DF:") + " " + hm(at) + " \u00B7 ${np?.get("count") ?: 0} MAC \u00B7 ${np?.get("file") ?: ""}", color = text2, fontSize = 12.sp)
+                            Text(T.t("\u05D4\u05D8\u05DC\u05E4\u05D5\u05DF \u05E7\u05D5\u05E8\u05D0 \u05D0\u05EA \u05D4\u05E7\u05D5\u05D1\u05E5 \u05D1\u05DB\u05DC \u05E4\u05EA\u05D9\u05D7\u05D4 \u05E9\u05DC \u05DE\u05E1\u05DA \u05D4\u05E0\u05D9\u05D8\u05D5\u05E8, \u05D5\u05DE\u05E2\u05DC\u05D4 \u05E8\u05E7 \u05DE\u05D4 \u05E9\u05D4\u05E9\u05EA\u05E0\u05D4. \u05D0\u05E4\u05E9\u05E8 \u05DC\u05D1\u05D7\u05D5\u05E8 \u05E7\u05D5\u05D1\u05E5 \u05DE-Google Drive."), color = text2, fontSize = 12.sp)
+                        }
+                        "cloud" -> {
+                            val nc = org?.get("netCloud") as? Map<*, *> ?: emptyMap<String, Any>()
+                            val nd = org?.get("netDrive") as? Map<*, *> ?: emptyMap<String, Any>()
+                            val net = org?.get("net") as? Map<*, *> ?: emptyMap<String, Any>()
+                            val sa = (nc["sa"] as? String)?.ifEmpty { null } ?: ((org?.get("mapCloud") as? Map<*, *>)?.get("sa") as? String) ?: ""
+                            Text(T.t("1. \u05DC\u05E9\u05EA\u05E3 \u05D0\u05EA \u05D4\u05E7\u05D5\u05D1\u05E5 \u05D1-Google Drive \u05D1\u05D4\u05E8\u05E9\u05D0\u05EA \u05E6\u05E4\u05D9\u05D9\u05D4 \u05E2\u05DD:"), color = text2, fontSize = 13.sp)
+                            if (sa.isNotEmpty()) Text("\u200E$sa\u200F", color = mint, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable {
+                                (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("sa", sa)); toast("\uD83D\uDCCB " + T.t("\u05D4\u05D5\u05E2\u05EA\u05E7")) })
+                            else Text(T.t("\u05D4\u05DB\u05EA\u05D5\u05D1\u05EA \u05EA\u05D5\u05E4\u05D9\u05E2 \u05D0\u05D7\u05E8\u05D9 \u05D4\u05D1\u05D3\u05D9\u05E7\u05D4 \u05D4\u05E8\u05D0\u05E9\u05D5\u05E0\u05D4 (\u05E2\u05D3 5 \u05D3\u05E7\u05D5\u05EA)"), color = text2, fontSize = 13.sp)
+                            Text(T.t("2. \u05DC\u05D4\u05D3\u05D1\u05D9\u05E7 \u05E7\u05D9\u05E9\u05D5\u05E8 \u05DC\u05E7\u05D5\u05D1\u05E5 (Excel, Google Sheets \u05D0\u05D5 CSV):"), color = text2, fontSize = 13.sp)
+                            if (nd["id"] != null) Text("\uD83D\uDCC4 " + ((nd["name"] as? String)?.ifEmpty { null } ?: nd["id"]), color = text1, fontSize = 14.sp)
+                            if (isOwner) Row(verticalAlignment = Alignment.CenterVertically) {
+                                OutlinedTextField(link, { link = it }, singleLine = true, modifier = Modifier.weight(1f), label = { Text(T.t("\u05E7\u05D9\u05E9\u05D5\u05E8 \u05DE-Google Drive")) })
+                                TextButton(onClick = {
+                                    val m = Regex("/d/([\\w-]{20,})").find(link) ?: Regex("[?&]id=([\\w-]{20,})").find(link) ?: Regex("^([\\w-]{20,})$").find(link.trim())
+                                    if (m == null) { toast(T.t("\u05D6\u05D4 \u05DC\u05D0 \u05E0\u05E8\u05D0\u05D4 \u05DB\u05DE\u05D5 \u05E7\u05D9\u05E9\u05D5\u05E8 \u05DC\u05E7\u05D5\u05D1\u05E5 \u05D1-Google Drive")); return@TextButton }
+                                    orgDoc().update(mapOf("clients.netDrive" to mapOf("id" to m.groupValues[1], "name" to ""), "clients.net.table" to "", "clients.net.on" to true, "clients.netCloudReq" to System.currentTimeMillis()))
+                                    link = ""; toast("\uD83D\uDD04 " + T.t("\u05D4\u05E9\u05E8\u05EA \u05D9\u05D1\u05D3\u05D5\u05E7 \u05EA\u05D5\u05DA 5 \u05D3\u05E7\u05D5\u05EA"))
+                                }) { Text("\u2795") }
+                            }
+                            val sheets = (nc["sheets"] as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
+                            val heads = (nc["headers"] as? List<*>)?.mapNotNull { it as? String }?.filter { it.isNotEmpty() } ?: emptyList()
+                            val curSheet = (net["table"] as? String)?.ifEmpty { null } ?: (nc["sheet"] as? String) ?: ""
+                            val curOwner = (net["owner"] as? String)?.ifEmpty { null } ?: (nc["owner"] as? String) ?: ""
+                            if (sheets.size > 1) {
+                                Text(T.t("\u05D2\u05D9\u05DC\u05D9\u05D5\u05DF:"), color = text1, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                sheets.forEach { s -> Text((if (s == curSheet) "\u25C9 " else "\u25CB ") + s, color = if (s == curSheet) mint else text1, fontSize = 14.sp,
+                                    modifier = Modifier.fillMaxWidth().clickable { if (isOwner) orgDoc().update(mapOf("clients.net.table" to s, "clients.net.owner" to "", "clients.netCloudReq" to System.currentTimeMillis())) }.padding(vertical = 6.dp)) }
+                            }
+                            if (heads.isNotEmpty()) {
+                                Text(T.t("\u05E2\u05DE\u05D5\u05D3\u05EA \u05D4\u05D1\u05E2\u05DC\u05D9\u05DD (\u05D4\u05E9\u05DD \u05E9\u05D9\u05D5\u05E4\u05D9\u05E2 \u05D1\u05E0\u05D9\u05D8\u05D5\u05E8):"), color = text1, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                heads.forEach { h -> Text((if (h == curOwner) "\u25C9 " else "\u25CB ") + h, color = if (h == curOwner) mint else text1, fontSize = 14.sp,
+                                    modifier = Modifier.fillMaxWidth().clickable { if (isOwner) orgDoc().update(mapOf("clients.net.owner" to h, "clients.netCloudReq" to System.currentTimeMillis())) }.padding(vertical = 6.dp)) }
+                            }
+                            OutlinedButton(onClick = { orgDoc().update("clients.netCloudReq", System.currentTimeMillis()); toast(T.t("\uD83D\uDD04 \u05D4\u05E9\u05E8\u05EA \u05D9\u05D1\u05D3\u05D5\u05E7 \u05EA\u05D5\u05DA 5 \u05D3\u05E7\u05D5\u05EA")) }, Modifier.fillMaxWidth().height(48.dp)) {
+                                Text("\uD83D\uDD04 " + T.t("\u05D1\u05D3\u05D5\u05E7 \u05E2\u05DB\u05E9\u05D9\u05D5"), color = text1) }
+                            val at = (nc["at"] as? Number)?.toLong() ?: 0L
+                            if (at > 0) Text(T.t("\u05D1\u05D3\u05D9\u05E7\u05D4 \u05D0\u05D7\u05E8\u05D5\u05E0\u05D4:") + " " + hm(at) + " \u00B7 " + (nc["name"] ?: "") + " \u00B7 " +
+                                (if (nc["ok"] == true) "${nc["count"] ?: 0} MAC" else "\u274C " + when (nc["err"]) { "no_mac" -> T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4 \u05E2\u05DE\u05D5\u05D3\u05EA MAC \u05D1\u05D2\u05D9\u05DC\u05D9\u05D5\u05DF"); "not_shared" -> T.t("\u05D4\u05E7\u05D5\u05D1\u05E5 \u05DC\u05D0 \u05E9\u05D5\u05EA\u05E3 \u05E2\u05DD \u05DB\u05EA\u05D5\u05D1\u05EA \u05D4\u05E9\u05E8\u05EA"); else -> "${nc["err"] ?: ""}" }),
+                                color = if (nc["ok"] == true) text2 else warning, fontSize = 12.sp)
+                        }
+                    }
+                    if (msg.isNotEmpty()) Text(msg, color = mint, fontSize = 14.sp)
+                    if (netRecs.isNotEmpty()) Text(T.t("\u05D1\u05E2\u05E0\u05DF \u05E2\u05DB\u05E9\u05D9\u05D5:") + " ${netRecs.size} MAC", color = text2, fontSize = 13.sp)
+                }
+            },
+            confirmButton = { TextButton(onClick = close) { Text(T.t("\u05E1\u05D2\u05D5\u05E8")) } }
+        )
     }
 
     /** \uD83D\uDDFA\uFE0F Where the router maps come from (the Windows agent / this phone / the server from Google Drive), and this phone's files. */

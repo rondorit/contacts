@@ -101,6 +101,7 @@ class HomeActivity : ComponentActivity() {
                 Surface(Modifier.fillMaxSize(), color = canvas) { Screen() }
             }
         }
+        if (intent?.getBooleanExtra("timer", false) == true) timerMenu()   // \u23F3 from the general search
     }
 
     // The owner / my role arrive from the cloud after the screen is drawn (a new device): redraw the modes row then.
@@ -116,6 +117,11 @@ class HomeActivity : ComponentActivity() {
     override fun onStop() {
         CallLogger.prefs(this).unregisterOnSharedPreferenceChangeListener(rolesListener)
         super.onStop()
+    }
+
+    override fun onNewIntent(i: Intent) {
+        super.onNewIntent(i)
+        if (i.getBooleanExtra("timer", false)) timerMenu()   // \u23F3 from the general search
     }
 
     override fun onResume() {
@@ -284,35 +290,7 @@ class HomeActivity : ComponentActivity() {
     }
 
     private fun openPage(k: String) {
-        val web = { page: String -> go(Intent(Intent.ACTION_VIEW, Uri.parse("https://rondorit.github.io/contacts/$page"))) }
-        when (k) {
-            "tickets" -> go(TicketsActivity::class.java)
-            "tasks" -> go(TasksActivity::class.java)
-            "meet" -> go(MeetingsActivity::class.java)
-            "route" -> go(RouteActivity::class.java)
-            "routemap" -> go(Intent(this, RouteActivity::class.java).putExtra("map", true))
-            "monitor" -> go(MonitorActivity::class.java)
-            "dash" -> go(DashActivity::class.java)
-            "dash2", "dash3" -> go(Intent(this, DashActivity::class.java).putExtra("board", k[4] - '0'))
-            "hub" -> go(HubActivity::class.java)
-            "search" -> go(SearchActivity::class.java)
-            "quotes" -> go(QuotesActivity::class.java)
-            "day" -> go(DayActivity::class.java)
-            "timer" -> timerMenu()
-            "bots" -> go(BotHealthActivity::class.java)
-            "m_field" -> Modes.open(this, Modes.FIELD)
-            "m_drive" -> Modes.open(this, Modes.DRIVE)
-            "m_office" -> Modes.open(this, Modes.OFFICE)
-            "m_system" -> Modes.open(this, Modes.SYSTEM)
-            "speak" -> go(VoiceReplyActivity.intent(this))
-            "plan" -> web("plan.html")
-            "alu" -> web("alu.html")
-            "attend" -> go(AttendActivity::class.java)
-            "team" -> go(CloudActivity::class.java)
-            "qa" -> go(QaActivity::class.java)
-            "lists" -> go(Intent(this, RemindersActivity::class.java).putExtra("new_list", false))
-            else -> go(RemindersActivity::class.java)
-        }
+        if (k == "timer") timerMenu() else Screens.open(this, k)   // the same screens the general search opens
     }
 
     // ------------------------------------------------------------------ \u23F3 timer (one of the screens for the tiles)

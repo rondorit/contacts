@@ -44,6 +44,13 @@ public class SearchActivity extends Activity {
         box.setPadding(Ui.dp(this, 16), Ui.dp(this, 12), Ui.dp(this, 16), Ui.dp(this, 12));
         box.setTextColor(Theme.TEXT_PRIMARY);
         box.setHintTextColor(Theme.TEXT_TERTIARY);
+        // the keyboard's search key: the best screen / action opens at once ("\u05E1\u05D5\u05DB\u05DF \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA" + search)
+        box.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        box.setOnEditorActionListener((v, id, ev) -> {
+            h.removeCallbacks(run); search();
+            if (firstScreen != null) { firstScreen.run(); return true; }
+            return false;
+        });
         box.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int c, int d) { }
             @Override public void onTextChanged(CharSequence s, int a, int c, int d) { }
@@ -112,6 +119,7 @@ public class SearchActivity extends Activity {
     }
 
     private String q, qd;
+    private Runnable firstScreen;
 
     /** Does any of the fields contain the text (or, for a number, the phone digits)? */
     private boolean hit(String... fs) {
@@ -152,6 +160,11 @@ public class SearchActivity extends Activity {
             return;
         }
         List<Group> gs = new ArrayList<>();
+
+        // \u26A1 screens and actions by name ("\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA" -> the reminders screen, "\u05E1\u05D5\u05DB\u05DF \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA" -> the agent): always first
+        final Group sc = new Group("\u26A1 " + T.t("\u05DE\u05E1\u05DB\u05D9\u05DD \u05D5\u05E4\u05E2\u05D5\u05DC\u05D5\u05EA"));
+        for (final String[] it : Screens.INSTANCE.find(raw, 5)) sc.add(it[1], "", () -> Screens.INSTANCE.open(this, it[0]));
+        gs.add(sc);
 
         // settings and actions (the \u2699\uFE0F manage tiles), by meaning: a whole sentence works
         Group st = new Group("\u2699\uFE0F " + T.t("\u05D4\u05D2\u05D3\u05E8\u05D5\u05EA \u05D5\u05E4\u05E2\u05D5\u05DC\u05D5\u05EA"));
@@ -288,6 +301,15 @@ public class SearchActivity extends Activity {
         } catch (Exception ignored) { }
         gs.add(g);
 
+        // the groups whose name fits the query come right after the screens ("\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA" -> the reminders found), then the rest in order
+        final List<String> terms = SmartFind.terms(raw);
+        List<Group> ordered = new ArrayList<>();
+        ordered.add(sc);
+        for (Group x : gs) if (x != sc && x != st && x != gd && SmartFind.score(terms, x.title, "", "") > 0) ordered.add(x);
+        for (Group x : gs) if (!ordered.contains(x)) ordered.add(x);
+        gs = ordered;
+        // Enter / the keyboard's search key: the first screen opens at once
+        firstScreen = sc.opens.isEmpty() ? null : sc.opens.get(0);
         int total = 0;
         for (Group x : gs) total += x.rows.size();
         if (total == 0) out.addView(Ui.text(this, T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0 \u05D3\u05D1\u05E8 \u05E2\u05D1\u05D5\u05E8 \"") + raw + "\"", 15, Theme.TEXT_SECONDARY, false));
