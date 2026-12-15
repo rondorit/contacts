@@ -275,6 +275,30 @@ const netSecret = h => /סיסמ|password|pass\b|pwd|קוד/i.test(String(h || "
 const macK = m => String(m || "").toUpperCase().replace(/[^0-9A-F]/g, "");
 const macF = k => (k.match(/.{2}/g) || []).join(":");
 /** "owner · בית 12 · 🗺️ area 5–8" - who is behind this MAC, for lists and reports. */
+// 🌐 the device's web admin: the login from its network-table record (a user column; the admin / router password, not the Wi-Fi one)
+const LOGIN_USER = /משתמש|יוזר|user|login|שם כניסה/i, LOGIN_WIFI = /wi-?fi|אלחוט|wpa|ssid|psk/i, LOGIN_ADMIN = /ניהול|admin|נתב|ראוטר|router|ממשק|web|כניסה|גישה/i;
+function loginOf(r) {
+  const f = (r && r.f) || [];
+  const pw = f.filter(x => netSecret(x.h) && String(x.v || "").trim());
+  const pass = pw.find(x => LOGIN_ADMIN.test(x.h) && !LOGIN_WIFI.test(x.h)) || pw.find(x => !LOGIN_WIFI.test(x.h));
+  const user = f.find(x => LOGIN_USER.test(x.h) && !netSecret(x.h) && !LOGIN_WIFI.test(x.h) && String(x.v || "").trim());
+  return { user: user ? String(user.v).trim() : pass ? "admin" : "", userGuess: !user && !!pass, pass: pass ? String(pass.v) : "", passCol: pass ? pass.h : "" };
+}
+/** Opens a device's web admin; in On IT for Windows (1.8.2) in its own window, logged in. */
+function adminOpen(d) {
+  if (!d || !d.host) { H.toast("אין כתובת IP למכשיר הזה"); return; }
+  const ports = (d.ports && d.ports.length ? d.ports : [d.port || 0]).map(Number);
+  const host = String(d.host).trim();
+  const url = /^https?:\/\//i.test(host) ? host : ports.includes(443) && !ports.includes(80) ? "https://" + host : ports.find(p => p && p !== 80 && p !== 443 && [8080, 8000, 8008, 8888, 81].includes(p)) ? "http://" + host + ":" + ports.find(p => [8080, 8000, 8008, 8888, 81].includes(p)) : "http://" + host;
+  const r = d.mac ? netRecs[macK(d.mac)] : null, lg = loginOf(r);
+  if (D.admin && D.admin.open) {
+    D.admin.open({ url, user: lg.user, pass: lg.pass, title: d.name || host });
+    H.toast(lg.pass ? `🌐 נכנס ל-${host} כ-${lg.user}${lg.userGuess ? " (ברירת מחדל)" : ""} · סיסמה מ"${lg.passCol}"` : r ? "🌐 נפתח – אין סיסמת ניהול בטבלת הרשת לכתובת הזו" : "🌐 נפתח – ה-MAC לא בטבלת הרשת, אין סיסמה למילוי");
+    return;
+  }
+  window.open(url, "_blank");
+  if (lg.pass) navigator.clipboard.writeText(lg.pass).then(() => H.toast(`🌐 נפתח · הסיסמה הועתקה (משתמש: ${lg.user}). כניסה אוטומטית – ב-On IT ל-Windows 1.8.2`)).catch(() => {});
+}
 const netWho = r => !r ? "" : (r.owner || "?") + (r.house ? " · בית " + r.house : "") + (r.share ? " · 🗺️ " + r.share : "");
 /** [5,6,7,8] -> "5–8" */
 function aptRange(nums) {
@@ -776,6 +800,40 @@ function monRefreshDialog() { if (monOpen && document.getElementById("monList"))
 
 export function openMon() { monDialog(); }
 
+/**
+ * 📦 Installed from a setup package ("site"): once, after the agent signs in - scan this PC's networks and add what answers
+ * to the monitoring, for the package's client (a MAC written in a client's card wins), with the package's check.
+ */
+export async function siteSetup() {
+  let st; try { st = JSON.parse(localStorage.getItem("onit-site-setup") || "null"); } catch (e) { st = null; }
+  if (!st || !D.mon || !D.mon.scan) return;
+  localStorage.removeItem("onit-site-setup");
+  if (st.autostart !== false && D.setup) D.setup.apply({ autostart: true, background: st.background !== false }).catch(() => { });
+  if (st.scan === false) { H.toast("📦 המחשב מחובר כסוכן ניטור"); return; }
+  for (let i = 0; i < 40 && !monPc; i++) await new Promise(r => setTimeout(r, 250));   // monInit: this PC's name
+  await new Promise(r => setTimeout(r, 2500));   // the devices already monitored from this PC (a second install)
+  H.toast("📦 סורק את הרשת – כמה דקות…");
+  const r = await runScan(null, "");
+  if (!r || !r.hosts) return;
+  if (st.addFound === false) { H.toast(`📦 הסריקה הסתיימה: ${r.hosts.length} מכשירים – בוחרים מה לנטר ב-🔍`); return; }
+  let n = 0;
+  for (const h of r.hosts) {
+    if (h.known) continue;
+    const ports = (h.ports || []).map(Number);
+    const p80 = st.check === "80" || (st.check !== "ping" && h.ping === false);
+    const t = Date.now(), ow = ownerOf(h);
+    try {
+      await addDoc(monCol("monDevices"), { name: h.name || (h.ai && [h.ai.brand, h.ai.model].filter(Boolean).join(" ")) || h.vendor || h.ip, kind: h.kind || "other", host: h.ip,
+        port: p80 ? 80 : 0, ports: p80 ? [80] : ports.includes(80) && st.check === "both" ? [80] : [], ping: !p80, mac: h.mac || "", vendor: h.vendor || "", model: "",
+        client: ow ? ow.name : st.client || "", clientPhone: ow ? ow.phone : st.clientPhone || "", site: "pc:" + monPc, on: true, st: "unknown", since: t, at: 0, ms: 0, ticket: "",
+        notify: st.notifyClient ? "both" : "me", tellClient: !!st.notifyClient, by: (H.me() || {}).uid || "", created: t, bySetup: true });
+      n++;
+    } catch (e) { H.toast("נכשל: " + (e.code || e.message)); break; }
+  }
+  H.toast(`📦 ההתקנה הושלמה: ${n} מכשירים נוספו לניטור${st.client ? " · " + st.client : ""}`);
+  setTimeout(() => D.mon.now(), 1500);
+}
+
 function monDialog(refresh) {
   if (!H) return;
   netListen();
@@ -789,7 +847,7 @@ function monDialog(refresh) {
     const where = d.site === "cloud" ? "☁️ ענן" : "🖥️ " + String(d.site || "").replace(/^pc:/, "");
     return `<tr data-id="${H.esc(d.id)}" ${monFindOk(d, monFind) ? "" : 'style="display:none"'}>${admin ? `<td><input type="checkbox" class="monTick" value="${H.esc(d.id)}" ${monSel.has(d.id) ? "checked" : ""} title="סימון להסרה מהניטור"></td>` : ""}<td style="font-size:18px">${dot}</td>
       <td><b>${H.esc(d.name || d.host)}</b><div class="sub">${kindLabel(d.kind)}${d.model ? " · " + H.esc(d.model) : ""}${d.client ? " · 👤 " + H.esc(d.client) + (d.clientPhone ? " 🔗" : "") : ""} · ${notifyLbl(d)}</div>${netRecs[macK(d.mac)] ? `<div class="sub" style="cursor:pointer" data-net="${H.esc(macK(d.mac))}">📡 <b>${H.esc(netRecs[macK(d.mac)].owner || "")}</b>${netRecs[macK(d.mac)].house ? " · בית " + H.esc(netRecs[macK(d.mac)].house) : ""}${netRecs[macK(d.mac)].share ? " · 🗺️ " + H.esc(netRecs[macK(d.mac)].share) : ""} <span class="sub">(פרטים)</span></div>` : d.macNote && (!d.name || d.name === d.host) ? `<div class="sub">🏷️ ${H.esc(d.macNote)}</div>` : ""}</td>
-      <td style="direction:ltr;text-align:right">${d.check === "fdb" ? `${H.esc(d.mac || "")}<div class="sub">🔌 ${H.esc(d.host)}${d.swPort ? " · " + H.esc(d.swPort) : ""}</div>` : `${H.esc(d.host)}<div class="sub">${H.esc(checksOf(d))}</div><div class="sub" title="כתובת MAC (מטבלת ה-ARP של מחשב הסוכן)">${d.mac ? "🏷️ " + H.esc(d.mac) : "🏷️ MAC: עוד לא ידוע"}${d.macPrev && d.macAt && Date.now() - d.macAt < 7 * 864e5 ? `<br><b style="color:#fb3">⚠️ MAC התחלף ${ago(d.macAt)} (היה ${H.esc(d.macPrev)})</b>` : ""}</div>`}</td>
+      <td style="direction:ltr;text-align:right">${d.check === "fdb" ? `${H.esc(d.mac || "")}<div class="sub">🔌 ${H.esc(d.host)}${d.swPort ? " · " + H.esc(d.swPort) : ""}</div>` : `<a href="#" data-adm="${H.esc(d.id)}" title="🌐 כניסה לממשק הניהול (עם הסיסמה מטבלת הרשת)">${H.esc(d.host)}</a><div class="sub">${H.esc(checksOf(d))}</div><div class="sub" title="כתובת MAC (מטבלת ה-ARP של מחשב הסוכן)">${d.mac ? `🏷️ <a href="#" data-adm="${H.esc(d.id)}" title="🌐 כניסה לממשק הניהול">${H.esc(d.mac)}</a>` : "🏷️ MAC: עוד לא ידוע"}${d.macPrev && d.macAt && Date.now() - d.macAt < 7 * 864e5 ? `<br><b style="color:#fb3">⚠️ MAC התחלף ${ago(d.macAt)} (היה ${H.esc(d.macPrev)})</b>` : ""}</div>`}</td>
       <td class="sub">${d.st === "down" ? "<b style='color:#f55'>לא מגיב " + ago(d.since).replace("לפני ", "") + (d.err ? " (" + H.esc(d.err) + ")" : "") + "</b>" : d.st === "slow" ? "<b style='color:#fb3'>איטי · " + d.ms + "ms" + (d.base ? " (רגיל " + d.base + "ms)" : "") + "</b>" : d.st === "up" ? (d.ms ? d.ms + "ms · " : "") + "נבדק " + ago(d.at) : "עוד לא נבדק"}</td>
       <td class="sub">${where}</td>
       <td style="white-space:nowrap"><button class="btn small ghost" data-now="${H.esc(d.id)}">🔄</button><button class="btn small ghost" data-rep="${H.esc(d.id)}" title="דוח ניתוקים">📊</button>${d.ticket ? `<button class="btn small ghost" data-tk="${H.esc(d.ticket)}">🎫</button>` : ""}${admin ? `<button class="btn small ghost" data-ed="${H.esc(d.id)}">✏️</button>` : d.site === "pc:" + monPc ? `<button class="btn small ghost" data-nm="${H.esc(d.id)}" title="שם וסוג">✏️</button>` : ""}</td></tr>`;
@@ -817,6 +875,7 @@ function monDialog(refresh) {
   document.querySelectorAll("[data-now]").forEach(b => b.onclick = () => ask(b.dataset.now));
   document.querySelectorAll("[data-tk]").forEach(b => b.onclick = () => { H.goTab("tickets"); H.openTicket(b.dataset.tk); });
   document.querySelectorAll("[data-net]").forEach(b => b.onclick = e => { e.stopPropagation(); netShow(netRecs[b.dataset.net]); });
+  document.querySelectorAll("[data-adm]").forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); adminOpen(monDevs.find(x => x.id === b.dataset.adm)); });
   // 🖱️ the mouse: click a row = select it (Ctrl = add / remove, Shift = a range); right click = a menu with all the actions
   // for the selected devices (a row right-clicked outside the selection becomes the selection).
   let lastRow = null;
@@ -851,6 +910,7 @@ function monDialog(refresh) {
       it("🔄", n > 1 ? `בדוק עכשיו (${n})` : "בדוק עכשיו", () => ds.forEach(d => ask(d.id))),
       it("📊", "דוח ניתוקים", () => repDialog({ dev: one.id, q: one.mac || one.name || one.host }), !!one),
       it("🎫", "פתח את הקריאה", () => { H.goTab("tickets"); H.openTicket(one.ticket); }, !!(one && one.ticket)),
+      it("🌐", "כניסה לממשק הניהול", () => adminOpen(one), !!(one && one.host && one.check !== "fdb")),
       it("📡", "פרטי רשת (טבלת הרשת)", () => netShow(netRecs[macK(one.mac)]), !!(one && one.mac && netRecs[macK(one.mac)])),
       it("📋", "העתק IP / MAC", () => { const t = ds.map(d => [d.name || "", d.host || "", d.mac || ""].filter(Boolean).join("\t")).join("\n"); navigator.clipboard.writeText(t).then(() => H.toast("📋 הועתק")); }),
       { sep: true },

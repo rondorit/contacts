@@ -191,6 +191,34 @@ async function signIn() {
 }
 getRedirectResult(auth).catch(() => {});
 
+// ---------------------------------------------------------------- 📦 a setup code (setup.html?c= / ?setup= / the clipboard on the first run of On IT for Windows)
+const SETUP_K = "onit-setup";
+const setupGet = () => { try { return localStorage.getItem(SETUP_K) || ""; } catch (e) { return ""; } };
+const setupSet = c => { try { c ? localStorage.setItem(SETUP_K, c) : localStorage.removeItem(SETUP_K); } catch (e) { } };
+(() => { const c = new URLSearchParams(location.search).get("setup"); if (c) { setupSet(c.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8)); history.replaceState(null, "", location.pathname); } })();
+const setupFn = name => httpsCallable(getFunctions(app, "europe-west1"), name);
+const SETUP_ERR = e => { const c = String(e.code || ""), m = String(e.message || "");
+  return m.includes("token-permission") ? "השרת עוד לא הורשה להפיק חיבורי סוכן" : c.includes("deadline") ? "הקוד פג תוקף – מבקשים חבילה חדשה" : c.includes("already-exists") ? (m.includes("member") ? "כבר חבר בארגון הזה" : "כבר השתמשו בקוד הזה")
+    : c.includes("not-found") ? "הקוד לא נמצא" : m.startsWith("email:") ? "הקוד מיועד לחשבון " + m.slice(6) + " – נכנסים עם החשבון הזה" : "ההתקנה נכשלה: " + (c || m); };
+/** The PC applies its settings (start with Windows, background) - On IT for Windows 1.8.3. */
+const setupDesk = st => { try { if (window.onitDesktop && window.onitDesktop.setup && st) window.onitDesktop.setup.apply({ autostart: st.autostart !== false, background: st.background !== false }); } catch (e) { } };
+/** Signed in with Google and a code is waiting: the server does the setup (new organisation / joins the team). */
+async function setupRedeemGoogle() {
+  const code = setupGet(); if (!code || !me || !me.email) return;
+  $("main").innerHTML = '<div class="center"><div style="font-size:56px">📦</div><h2 style="color:var(--text)">מתקין…</h2><p>מגדיר את On IT לפי החבילה</p></div>';
+  try {
+    const pc = window.onitDesktop && window.onitDesktop.mon ? await window.onitDesktop.mon.host() : "";
+    const r = (await setupFn("setupRedeem")({ code, pc })).data;
+    setupSet("");
+    setupDesk(r.settings);
+    if (r.kind === "site") {   // a monitoring-site package opened while signed in: this PC becomes the agent
+      try { localStorage.setItem("onit-site-setup", JSON.stringify({ ...r.settings, client: r.client || "", clientPhone: r.clientPhone || "", at: Date.now() })); } catch (e) { }
+      await signInWithCustomToken(auth, r.token); return true;
+    }
+    try { localStorage.setItem("onit-setup-done", JSON.stringify({ kind: r.kind, orgName: r.orgName, team: r.team || 0, at: Date.now() })); } catch (e) { }
+  } catch (e) { setupSet(""); toast("📦 " + SETUP_ERR(e)); await new Promise(res => setTimeout(res, 2500)); }
+}
+
 const col = (...p) => collection(db, "orgs", ORG, ...p);
 const dref = (...p) => doc(db, "orgs", ORG, ...p);
 
@@ -244,6 +272,7 @@ onAuthStateChanged(auth, async user => {
   unsub.forEach(f => f()); unsub = [];
   me = user;
   if (!user) { loginScreen(); return; }
+  if (setupGet() && user.email && await setupRedeemGoogle()) return;   // switched to the agent account: the next call goes on
   $("main").innerHTML = '<div class="center">מתחבר לצוות…</div>';
   let err = "";
   try { role = await join(); } catch (e) { role = null; err = e.code || e.message; }
@@ -283,6 +312,7 @@ onAuthStateChanged(auth, async user => {
       m.init({ db, org: () => ORG, orgName: () => orgName, me: () => me, isAdmin: () => false, isRealOwner: () => false, agent: true, agentPc: () => memberPc,
         newTicket() { }, newTask() { }, goTab() { }, openTicket() { }, toast, esc, sheet, tickets: () => [] });
       $("agMon").onclick = () => m.openMon();
+      if (m.siteSetup) m.siteSetup();   // 📦 installed from a setup package: scan + add the devices, once
     }).catch(e => console.warn("desk", e));
     return;
   }
@@ -307,8 +337,11 @@ onAuthStateChanged(auth, async user => {
   })).catch(e => console.warn("desk", e));
 });
 
-function loginScreen() {
+async function loginScreen() {
   $("tabs").style.display = "none"; $("fab").style.display = "none"; $("who").textContent = "Beki Projects";
+  // 📦 the first run of On IT for Windows after the setup link: the code is on the clipboard
+  if (!setupGet() && window.onitDesktop && window.onitDesktop.setup) { try { const c = await window.onitDesktop.setup.clip(); if (c) setupSet(c); } catch (e) { } }
+  if (setupGet()) { setupScreen(); return; }
   $("main").innerHTML = `<div class="center"><div style="font-size:56px">🛠️</div><h2 style="color:var(--text)">On IT</h2>
     <p>קריאות שירות ומשימות של הצוות.<br>נכנסים עם חשבון Google שהוזמן.</p><br>
     <button class="btn" id="login">🔑 כניסה עם Google</button>
@@ -333,6 +366,42 @@ function loginScreen() {
         : c.includes("not-found") ? "הקוד לא נכון או שכבר השתמשו בו" : "החיבור נכשל: " + (c || m));
       b.disabled = false; b.textContent = "🛰️ חבר את המחשב הזה כסוכן";
     }
+  };
+}
+
+/** 📦 Before signing in, with a code: what it installs, and the one button that does it. */
+async function setupScreen() {
+  const code = setupGet();
+  $("main").innerHTML = '<div class="center"><div style="font-size:56px">📦</div><p>בודק את חבילת ההתקנה…</p></div>';
+  let info;
+  try { info = (await setupFn("setupInfo")({ code })).data; } catch (e) { setupSet(""); toast("📦 " + SETUP_ERR(e)); loginScreen(); return; }
+  if (info.used || info.expired) { setupSet(""); toast(info.used ? "📦 כבר השתמשו בקוד הזה" : "📦 הקוד פג תוקף"); loginScreen(); return; }
+  const T = { site: "🛰️ אתר ניטור" + (info.client ? " – " + info.client : ""), tech: "👷 הצטרפות ל" + (info.orgName || "צוות") + (info.role === "admin" ? " כמנהל" : ""),
+    biz: "🏢 עסק חדש – " + (info.name || ""), solo: "👤 On IT – " + (info.name || "") }[info.kind] || "📦";
+  const desk = !!(window.onitDesktop && window.onitDesktop.mon);
+  const site = info.kind === "site";
+  $("main").innerHTML = `<div class="center"><div style="font-size:56px">📦</div><h2 style="color:var(--text)">התקנת On IT</h2>
+    <p style="font-size:18px"><b>${esc(T)}</b></p>
+    <p class="sub" style="direction:ltr">${code.slice(0, 4)}-${code.slice(4)}</p>
+    ${site ? (desk ? `<p>המחשב הזה יתחבר כסוכן ניטור${info.orgName ? " של <b>" + esc(info.orgName) + "</b>" : ""}, ייפתח עם Windows, יישאר ברקע, יסרוק את הרשת ויוסיף לניטור את מה שעונה.</p>
+        <button class="btn" id="stGo">🛰️ התקן את המחשב הזה</button>` : `<p>חבילה של מחשב סוכן – פותחים את הקישור במחשב Windows שברשת של הלקוח.</p>`)
+      : `<p>${info.kind === "tech" ? "נכנסים עם חשבון Google – ההצטרפות לצוות, התפקיד וההרשאות מוגדרים לבד." : "נכנסים עם חשבון Google – הארגון נפתח עם כל ההגדרות, ואתה מנהל-העל."}
+        ${info.email ? `<br>חשבון: <b style="direction:ltr;unicode-bidi:embed">${esc(info.email)}</b>` : ""}</p>
+        <button class="btn" id="stGo">🔑 כניסה עם Google והתקנה</button>`}
+    <br><br><button class="btn ghost small" id="stNo">לא עכשיו</button></div>`;
+  $("stNo").onclick = () => { setupSet(""); loginScreen(); };
+  if (!$("stGo")) return;
+  $("stGo").onclick = async () => {
+    if (!site) { signIn(); return; }
+    const b = $("stGo"); b.disabled = true; b.textContent = "⏳ מתקין…";
+    try {
+      const pc = await window.onitDesktop.mon.host();
+      const r = (await setupFn("setupRedeem")({ code, pc })).data;
+      setupSet("");
+      setupDesk(r.settings);
+      try { localStorage.setItem("onit-site-setup", JSON.stringify({ ...r.settings, client: r.client || "", clientPhone: r.clientPhone || "", at: Date.now() })); } catch (e) { }
+      await signInWithCustomToken(auth, r.token);
+    } catch (e) { toast("📦 " + SETUP_ERR(e)); b.disabled = false; b.textContent = "🛰️ התקן את המחשב הזה"; }
   };
 }
 
@@ -726,6 +795,7 @@ function renderMe() {
       <input id="iname" placeholder="שם" style="margin-top:6px"><input id="imail" type="email" placeholder="כתובת Gmail" style="margin-top:6px">
       ${isOwner() ? `<label class="check"><input type="checkbox" id="iadm"> מנהל</label>` : ""}<label class="check"><input type="checkbox" id="iag"> 🛰️ סוכן ניטור (מחשב אצל לקוח – רואה רק ניטור)</label><button class="btn small" id="inv">שלח הזמנה</button>
       <div id="pend" class="sub" style="margin-top:8px"></div></div>` : ""}
+    ${isAdmin() ? `<div class="field" id="pkgBox"></div>` : ""}
     ${isAdmin() ? `<div class="field"><b>🛰️ סוכני ניטור בקוד (בלי חשבון Google)</b>מחשב באתר של לקוח מתחבר עם קוד חד-פעמי, ורואה ובודק רק את הציוד של המחשב שלו.
       <div class="row" style="margin-top:6px"><input id="agClient" placeholder="לקוח / אתר (לא חובה)"><button class="btn small" id="agNew">➕ הפק קוד</button></div>
       <div id="agList" class="sub" style="margin-top:8px"></div></div>` : ""}
@@ -780,6 +850,8 @@ function renderMe() {
     try { await updateDoc(doc(db, "orgs", ORG), { modules: m }); toast("ההרשאות נשמרו"); } catch (e) { toast("השמירה נכשלה: " + e.code); renderMe(); }
   });
   agentsWire();
+  if ($("pkgBox")) import("./pkg.js?t=" + Math.floor(Date.now() / 600000)).then(m => m.mount($("pkgBox"), { app, org: () => ORG, me: () => me, isOwner, toast, esc,
+    isPlatform: () => isOwner() && ORG === "beki", clients: () => (clientsReadable() ? clients.map(c => ({ name: c.n || "", phone: c.ph || "" })) : []) })).catch(e => console.warn("pkg", e));
   getDocs(query(collection(db, "invites"), where("orgId", "==", ORG))).then(q => {
     $("pend").innerHTML = q.empty ? "אין הזמנות שממתינות" : "ממתינות: " + q.docs.map(d => esc(d.data().name) + " (" + esc(d.id) + ")").join(", ");
   }).catch(() => {});

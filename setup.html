@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0D1117">
+<title>התקנת On IT</title>
+<link rel="icon" href="icon.svg">
+<style>
+  :root { --bg:#0D1117; --surface:#161B22; --surface2:#1C2128; --line:#30363D; --text:#E6EDF3; --muted:#8B949E; --mint:#3FB68B; --red:#FF6B6B; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; font-size: 16px; }
+  main { max-width: 560px; margin: 0 auto; padding: 24px 16px 60px; }
+  h1 { font-size: 26px; margin: 8px 0; text-align: center; }
+  .big { font-size: 56px; text-align: center; }
+  .what { text-align: center; font-size: 19px; font-weight: 700; margin: 6px 0 2px; }
+  .code { text-align: center; direction: ltr; letter-spacing: 5px; font-size: 28px; font-weight: 700; margin: 10px 0; }
+  .sub { color: var(--muted); font-size: 14px; line-height: 1.6; }
+  .step { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin: 12px 0; }
+  .step b.n { display: inline-block; width: 26px; height: 26px; border-radius: 13px; background: var(--mint); color: #0D1117; text-align: center; line-height: 26px; margin-inline-end: 6px; }
+  .btn { display: block; width: 100%; border: none; background: var(--mint); color: #0D1117; font-weight: 700; font-size: 17px; padding: 14px; border-radius: 12px;
+    cursor: pointer; text-decoration: none; text-align: center; margin-top: 10px; font-family: inherit; }
+  .btn.ghost { background: var(--surface2); color: var(--text); border: 1px solid var(--line); font-weight: 500; font-size: 15px; }
+  .err { color: var(--red); text-align: center; }
+  .os { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin-top: 18px; }
+  .os a { color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<main id="m"><div class="big">📦</div><h1>התקנת On IT</h1><p class="sub" style="text-align:center">טוען…</p></main>
+<script type="module">
+// 📦 One link that installs On IT from start to finish: this page detects the device, downloads the right install and hands
+// the code over (the clipboard / an app link / the web app); the app reads it on its first run and sets itself up.
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-functions.js";
+const app = initializeApp({ apiKey: "AIzaSyBnunFF6hnO7QsvzHJSBqHGMpqLbxs5rG8", authDomain: "bekis-e82cd.firebaseapp.com", projectId: "bekis-e82cd",
+  storageBucket: "bekis-e82cd.firebasestorage.app", messagingSenderId: "1065393018022", appId: "1:1065393018022:web:8a128da0a08b5154919067" });
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const L = { apk: "https://github.com/rondorit/contacts/releases/download/preview/ClientCallerID.apk",
+  win: "https://github.com/rondorit/contacts/releases/download/desktop/OnIT-Setup.exe", web: "index.html" };
+const code = (new URLSearchParams(location.search).get("c") || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
+const ua = navigator.userAgent;
+let os = /Android/i.test(ua) ? "android" : /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? "ios" : /Windows/i.test(ua) ? "win" : "other";
+const forced = new URLSearchParams(location.search).get("os"); if (forced) os = forced;
+const copy = async () => { try { await navigator.clipboard.writeText("ONIT-SETUP:" + code); return true; } catch (e) { return false; } };
+
+async function main() {
+  if (code.length !== 8) { $("m").innerHTML = `<div class="big">📦</div><h1>התקנת On IT</h1><p class="err">חסר קוד התקנה בקישור</p>`; return; }
+  let info;
+  try { info = (await httpsCallable(getFunctions(app, "europe-west1"), "setupInfo")({ code })).data; }
+  catch (e) { $("m").innerHTML = `<div class="big">📦</div><h1>התקנת On IT</h1><p class="err">הקוד לא נמצא – מבקשים קישור חדש</p>`; return; }
+  const what = { site: "🛰️ מחשב סוכן ניטור" + (info.client ? " – " + info.client : ""), tech: "👷 הצטרפות ל" + (info.orgName || "צוות") + (info.role === "admin" ? " כמנהל" : ""),
+    biz: "🏢 " + (info.name || "עסק חדש"), solo: "👤 " + (info.name || "On IT") }[info.kind] || "📦 On IT";
+  const head = `<div class="big">📦</div><h1>התקנת On IT</h1><div class="what">${esc(what)}</div><div class="code">${code.slice(0, 4)}-${code.slice(4)}</div>`;
+  if (info.used || info.expired) { $("m").innerHTML = head + `<p class="err">${info.used ? "כבר השתמשו בקוד הזה" : "הקוד פג תוקף"} – מבקשים חבילה חדשה</p>`; return; }
+  const site = info.kind === "site";
+  let body = "";
+  if (site && os !== "win") body = `<div class="step">חבילה של <b>מחשב סוכן ניטור</b> – פותחים את הקישור הזה <b>במחשב Windows</b> שמחובר לרשת של הלקוח (בכבל, דלוק תמיד).</div>`;
+  else if (os === "win") body = `
+    <div class="step"><b class="n">1</b><b>מורידים ומריצים את התקנת On IT ל-Windows</b>
+      <div class="sub">הכפתור מעתיק את קוד ההתקנה ומוריד את OnIT-Setup.exe. אם מופיע "Windows protected your PC": More info ← Run anyway.</div>
+      <a class="btn" id="dl" href="${L.win}">⬇️ הורד והתקן</a></div>
+    <div class="step"><b class="n">2</b><b>זהו.</b> בפתיחה הראשונה On IT מזהה את הקוד ${site ? "ומתקין את המחשב כסוכן: מתחבר, נפתח עם Windows, נשאר ברקע, סורק את הרשת ומוסיף לניטור את מה שעונה." : "ומבקש כניסה עם Google – והכל מוגדר לבד."}
+      <div class="sub">On IT כבר מותקן? <a href="#" id="cp" style="color:var(--mint)">העתק את הקוד</a>, סגור ופתח את On IT (קובץ ← יציאה, ואז לפתוח שוב).</div></div>`;
+  else if (os === "android") body = `
+    <div class="step"><b class="n">1</b><b>מורידים ומתקינים את On IT</b>
+      <div class="sub">בסיום ההורדה: פתח ← התקן. אם מתבקש – לאשר "התקנה ממקורות לא ידועים".</div>
+      <a class="btn" id="dl" href="${L.apk}">⬇️ הורד את On IT</a></div>
+    <div class="step"><b class="n">2</b><b>חוזרים לכאן ופותחים</b>
+      <div class="sub">On IT ייפתח עם הקוד: כניסה עם Google, ואז מסך אחד שמאשר את כל ההרשאות – והכל מוגדר לבד.</div>
+      <a class="btn" href="intent://setup?c=${code}#Intent;scheme=onit;package=com.clientcaller.app;S.browser_fallback_url=${encodeURIComponent(L.apk)};end">🚀 פתח את On IT והתקן</a></div>`;
+  else body = `
+    <div class="step"><b class="n">1</b><b>נכנסים עם Google</b><div class="sub">${info.kind === "tech" ? "ההצטרפות לצוות, התפקיד וההרשאות – לבד." : "הארגון נפתח עם כל ההגדרות, ואתה מנהל-העל."}</div>
+      <a class="btn" href="${L.web}?setup=${code}">🔑 המשך להתקנה</a></div>
+    ${os === "ios" ? `<div class="step"><b class="n">2</b><b>מוסיפים למסך הבית</b><div class="sub">בספארי: שתף ← "הוסף למסך הבית", ופותחים מהאייקון (כך מגיעות התראות).</div></div>` : ""}`;
+  $("m").innerHTML = head + body + `<div class="os"><span class="sub">מכשיר אחר?</span>
+    <a href="?c=${code}&os=win">💻 Windows</a><a href="?c=${code}&os=android">🤖 אנדרואיד</a><a href="?c=${code}&os=ios">🍏 אייפון</a><a href="?c=${code}&os=other">🌐 דפדפן</a></div>`;
+  if ($("dl")) $("dl").addEventListener("click", () => { copy(); });
+  if ($("cp")) $("cp").onclick = async ev => { ev.preventDefault(); ev.target.textContent = (await copy()) ? "✓ הועתק" : "ההעתקה נכשלה – הקוד: " + code; };
+}
+main();
+</script>
+</body>
+</html>
