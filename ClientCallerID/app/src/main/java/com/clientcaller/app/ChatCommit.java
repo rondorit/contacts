@@ -456,15 +456,18 @@ final class ChatCommit {
      *  number - they are dropped and learned again from real numbers only. */
     static void forgetLid(Context c) {
         SharedPreferences sp = p(c);
-        if (sp.getBoolean("lid_fix", false)) return;
+        if (sp.getBoolean("lid_fix2", false)) return;
         SharedPreferences.Editor e = sp.edit();
         for (String k : sp.getAll().keySet()) if (k.startsWith("who_")) e.remove(k);
-        e.putBoolean("lid_fix", true).apply();
+        e.putBoolean("lid_fix2", true).apply();
     }
+
+    /** "0" + the last 9 digits of a private WhatsApp id: "00..." - no phone number looks like that. */
+    static boolean lidLike(String phone) { return phone != null && phone.replaceAll("[^0-9]", "").matches("00\\d{8}"); }
 
     static void rememberChat(Context c, String name, String phone) {
         String k = nameKey(name);
-        if (k.isEmpty() || phone.replaceAll("[^0-9]", "").length() < 8) return;
+        if (k.isEmpty() || phone.replaceAll("[^0-9]", "").length() < 8 || lidLike(phone)) return;
         p(c).edit().putString("who_" + k, phone).apply();
     }
 
@@ -472,12 +475,13 @@ final class ChatCommit {
      *  a saved phone contact, or a client in the client list. "" when unknown. */
     static String phoneFor(Context c, String who) {
         if (who == null || who.trim().isEmpty()) return "";
+        forgetLid(c);   // the card over WhatsApp may come before any WhatsApp notification since the update
         String d = who.replaceAll("[^0-9+]", "");
         if (d.replaceAll("[^0-9]", "").length() >= 9 && who.replaceAll("[0-9+\\-\\s()\\u200E\\u200F\\u202A-\\u202E]", "").isEmpty())
             return "0" + ClientStore.key(d);
         String k = nameKey(who);
         String seen = p(c).getString("who_" + k, "");
-        if (!seen.isEmpty()) return seen;
+        if (!seen.isEmpty() && !lidLike(seen)) return seen;
         String best = "";
         for (String n : PhoneContacts.numbersForName(c, who.trim())) {
             if (ClientStore.mobile(n)) return n;
