@@ -167,6 +167,10 @@ service cloud.firestore {
       match /routerMap/{m} {
         allow read, write: if admin(o);
       }
+      // 🧭 the setup guide's ticks (organization / agent PC / client / technician): managers
+      match /setup/{id} {
+        allow read, write: if admin(o);
+      }
       // each device's changes of state (written by the server - monWatch): the disconnections report
       match /monEvents/{e} {
         allow read: if monAll(o) || monSite(o, resource.data.site);

@@ -107,6 +107,7 @@
 <script src="pm/calendar.js"></script>
 <script src="pm/recipes.js"></script>
 <script src="pm/reminders.js"></script>
+<script src="pm/setup.js"></script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut, signInWithCustomToken }
@@ -416,6 +417,15 @@ function listen() {
   const remPush = () => { const m = new Map(); remFor.concat(remBy).forEach(r => m.set(r.id, r)); REM.setReminders([...m.values()]); if (view === "projects" && !document.querySelector(".pm-ov")) PM.setProjects(projects); };
   unsub.push(onSnapshot(query(col("reminders"), where("for", "==", me.uid)), s => { remFor = s.docs.map(d => ({ ...d.data(), id: d.id })).filter(r => !r.deleted); remPush(); }, () => {}));
   unsub.push(onSnapshot(query(col("reminders"), where("by", "==", me.uid)), s => { remBy = s.docs.map(d => ({ ...d.data(), id: d.id })).filter(r => !r.deleted); remPush(); }, () => {}));
+  // 🧭 the setup guide: its ticks per organization / agent / client / technician (managers keep them in orgs/{org}/setup)
+  SETUP.init({
+    canSave: isAdmin(), me: myName(),
+    save: r => setDoc(dref("setup", r.id), r).catch(e => toast("השמירה נכשלה: " + e.code)),
+    remove: id => deleteDoc(dref("setup", id)).catch(e => toast("המחיקה נכשלה: " + e.code)),
+    names: k => k === "tech" ? users.map(u => u.name || u.email) : k === "client" ? ((clientsReadable && clientsReadable()) ? clients.map(c => c.n).filter(Boolean) : []) : [],
+    share: t => { if (navigator.share) navigator.share({ text: t }).catch(() => {}); else window.open("https://wa.me/?text=" + encodeURIComponent(t), "_blank"); }
+  });
+  if (isAdmin()) unsub.push(onSnapshot(col("setup"), s => SETUP.setData(s.docs.map(d => ({ ...d.data(), id: d.id }))), () => {}));
   REM.init({
     save: r => setDoc(dref("reminders", r.id), r).catch(e => toast("השמירה נכשלה: " + e.code)),
     remove: id => { const o = remFor.concat(remBy).find(r => r.id === id) || {}; setDoc(dref("reminders", id), { id, deleted: true, updated: Date.now(), for: o.for || me.uid, by: o.by || me.uid }).catch(e => toast("המחיקה נכשלה: " + e.code)); },
@@ -500,6 +510,8 @@ function render() {
   if (view !== "projects") PM.detach();
   if (view !== "calendar") CAL.detach();
   if (view !== "reminders") REM.detach();
+  if (view !== "setup") SETUP.detach();
+  if (view === "setup") { if ($("main").dataset.mod !== "setup") { $("main").dataset.mod = "setup"; SETUP.render($("main")); } return; }
   if (view === "reminders") { if ($("main").dataset.mod !== "reminders") { $("main").dataset.mod = "reminders"; REM.render($("main")); } return; }
   if (view === "calendar") { if ($("main").dataset.mod !== "calendar") { $("main").dataset.mod = "calendar"; CAL.render($("main")); } return; }
   if (view === "projects") { if ($("main").dataset.mod !== "projects") { $("main").dataset.mod = "projects"; PM.render($("main")); } return; }
@@ -704,7 +716,9 @@ function agentsWire() {
 }
 
 function renderMe() {
-  $("main").innerHTML = pushBox() + `<div class="field"><b>מחובר</b>${esc(myName())}<br>${esc(me.email)}</div>
+  $("main").innerHTML = pushBox() + `<div class="field"><b>🧭 מדריך הקמה וצ'קליסטים</b><div class="sub">איך מקימים ארגון, מחשב סוכן ניטור, לקוח חדש וטכנאי חדש – שלב אחרי שלב, עם קישורי התקנה וסימון מה בוצע.</div>
+      <button class="btn small" id="openSetup" style="margin-top:6px">🧭 פתח את המדריך</button></div>
+    <div class="field"><b>מחובר</b>${esc(myName())}<br>${esc(me.email)}</div>
     <div class="field"><b>תפקיד</b>${SUPPORT ? "🛟 מצב תמיכה – הרשאות מנהל-על בארגון הזה. כל שינוי נרשם ביומן התמיכה שמנהל-העל של הארגון רואה." : isOwner() ? "👑 מנהל-על – כל ההרשאות, מעל המנהלים" : isAdmin() ? "מנהל – רואה את כל הקריאות והמשימות" : "טכנאי – רואה מה ששויך אליך"}</div>
     <div class="field"><b>צוות</b>${users.map(u => `${u.uid === orgOwner ? "👑" : u.role === "admin" ? "⭐" : "👷"} ${esc(u.name)}${u.uid === orgOwner ? ' <span class="sub">מנהל-על</span>' : ""}`).join("<br>")}</div>
     ${isAdmin() ? `<div class="field"><b>➕ הזמנת איש צוות</b>
@@ -738,6 +752,7 @@ function renderMe() {
     if (watchId !== null) await stopShare();
     signOut(auth);
   };
+  $("openSetup").onclick = () => goTab("setup");
   $("loc").onclick = () => { if (watchId !== null) stopShare(); else startShare(); renderMe(); };
   if ($("push")) $("push").onclick = async () => { if (await enablePush(true)) toast("🔔 ההתראות הופעלו"); renderMe(); };
   if ($("links")) fetch("pm/links.json", { cache: "no-cache" }).then(r => r.json()).then(j => {
@@ -1125,6 +1140,8 @@ function searchNow() {
   G("📅 פגישות", (meetingsList || []).filter(m => !m.deleted && hit(m.title, m.client, m.address, m.notes, m.summary)).sort((a, b) => b.start - a.start).map(m => ({
     a: m.title || "", b: new Date(m.start).toLocaleString("he-IL", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" }) + (m.client ? " · " + m.client : ""), go: () => { goTab("calendar"); setTimeout(() => CAL.open(m.id), 150); } })));
   const rems = [...new Map(remFor.concat(remBy).map(r => [r.id, r])).values()];
+  G("🧭 מדריך הקמה", SETUP.find(raw).map(x => ({ a: x.t, b: { org: "🏢 ארגון", agent: "🛰️ סוכן ניטור", client: "👤 לקוח", tech: "👷 טכנאי" }[x.kind] || "",
+    go: () => { goTab("setup"); setTimeout(() => SETUP.open(x.kind, x.id), 50); } })));
   G("🔔 תזכורות ורשימות", rems.filter(r => !r.deleted && (hit(r.text, r.notes) || (r.items || []).some(it => hit(it.t, it.text)))).map(r => ({
     a: (r.done ? "✔️ " : "") + (r.text || ""), b: r.items ? "רשימה" : "", go: () => { goTab("reminders"); setTimeout(() => REM.openId(r.id), 150); } })));
   if (clientsReadable && clientsReadable()) G("👥 לקוחות", clients.filter(c => hit(c.n, c.ph, c.ad, c.k, ...(c.f ? Object.values(c.f) : []))).map(c => ({ a: c.n || "", b: c.ph || "", go: () => openClient(c) })));
