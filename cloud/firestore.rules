@@ -4,7 +4,9 @@ service cloud.firestore {
     function signedIn() { return request.auth != null; }
     function myEmail() { return request.auth.token.email.lower(); }
     function memberPath(o) { return /databases/$(database)/documents/orgs/$(o)/members/$(request.auth.uid); }
-    function realMem(o) { return signedIn() && exists(memberPath(o)); }
+    // ⛔ the platform stopped the organisation (did not pay / left the pilot): its members can do nothing in it
+    function susp(o) { return get(/databases/$(database)/documents/orgs/$(o)).data.get('suspended', false) == true; }
+    function realMem(o) { return signedIn() && exists(memberPath(o)) && !susp(o); }
     // Support access: the organisation's owner opens it for a limited time (orgs/{o}.support.until, ms);
     // while open, the platform manager works inside the organisation with the owner's (super user) rights.
     function sup(o) {
@@ -23,7 +25,7 @@ service cloud.firestore {
     function monSite(o, site) { return realMem(o) && agentPc(o) != '' && site == 'pc:' + agentPc(o); }
     function admin(o) { return (realMem(o) && get(memberPath(o)).data.role == 'admin') || sup(o); }
     // Super user = the organisation's owner: above the managers.
-    function realOwner(o) { return signedIn() && get(/databases/$(database)/documents/orgs/$(o)).data.owner == request.auth.uid; }
+    function realOwner(o) { return signedIn() && get(/databases/$(database)/documents/orgs/$(o)).data.owner == request.auth.uid && !susp(o); }
     function owner(o) { return realOwner(o) || sup(o); }
     function ownerUid(o) { return get(/databases/$(database)/documents/orgs/$(o)).data.owner; }
     function legacyAdmin() {
@@ -124,20 +126,24 @@ service cloud.firestore {
     }
 
     match /orgs/{o} {
-      allow read: if monMem(o) || platform();   // the platform manager: names / plans for the costs report; an agent: the org's name
+      allow read: if monMem(o) || platform()   // the platform manager: names / plans for the costs report; an agent: the org's name
+        || (signedIn() && exists(memberPath(o)));   // ⛔ a stopped organisation: its members still see that it was stopped
       allow create: if signedIn() && request.resource.data.owner == request.auth.uid
-        && !('aiDailyLimit' in request.resource.data) && !('pilot' in request.resource.data);
+        && !('aiDailyLimit' in request.resource.data) && !('pilot' in request.resource.data) && !('suspended' in request.resource.data);
       // Managers may change only the technicians' module settings; the owner changes everything.
       // The AI limit and the "pilot" mark are the platform manager's only (the AI is paid by the platform).
       // Only the real owner opens / closes support access and hands over ownership.
       allow update: if (owner(o)
           && request.resource.data.get('aiDailyLimit', null) == resource.data.get('aiDailyLimit', null)
           && request.resource.data.get('pilot', null) == resource.data.get('pilot', null)
+          && request.resource.data.get('suspended', null) == resource.data.get('suspended', null)
           && (realOwner(o) || (request.resource.data.owner == resource.data.owner
             && request.resource.data.get('support', null) == resource.data.get('support', null))))
-        || (platform() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['aiDailyLimit', 'pilot', 'pilotNote']))
+        || (platform() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['aiDailyLimit', 'pilot', 'pilotNote', 'suspended', 'suspendNote', 'suspendAt', 'suspendBy'])
+          && (o != 'beki' || request.resource.data.get('suspended', false) != true))   // the platform's own organisation is never stopped
         || (admin(o) && request.resource.data.owner == resource.data.owner
         && request.resource.data.get('pilot', null) == resource.data.get('pilot', null)
+        && request.resource.data.get('suspended', null) == resource.data.get('suspended', null)
         && request.resource.data.get('name', '') == resource.data.get('name', '')
         && request.resource.data.get('modules', {}).get('role_admin', null) == resource.data.get('modules', {}).get('role_admin', null)
         && request.resource.data.get('clients', null) == resource.data.get('clients', null)

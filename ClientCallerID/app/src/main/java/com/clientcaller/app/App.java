@@ -12,6 +12,7 @@ public class App extends Application {
         try { Sync.start(this); } catch (Throwable ignored) { }
         T.init(this);
         AppLock.install(this);
+        OrgStop.install(this);   // \u26D4 the platform stopped the organisation
         Sim.install(this);
         Car.apply(this);
         Triggers.ensure(this);

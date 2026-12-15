@@ -168,6 +168,7 @@ exports.heartbeatWatch = onSchedule({ schedule: "every 10 minutes", timeZone: "A
   const now = Date.now();
   const orgs = await db.collection("orgs").get();
   for (const o of orgs.docs) {
+    if (o.get("suspended") === true) continue;   // ⛔ stopped by the platform
     const hs = await o.ref.collection("heartbeat").get();
     if (hs.empty) continue;
     const owner = o.get("owner");
@@ -208,6 +209,7 @@ exports.taskDue = onSchedule({ schedule: "every 5 minutes", timeZone: "Asia/Jeru
   const now = Date.now();
   const orgs = await db.collection("orgs").get();
   for (const o of orgs.docs) {
+    if (o.get("suspended") === true) continue;   // ⛔ stopped by the platform
     const q = await db.collection(`orgs/${o.id}/tasks`).where("dueAt", "<=", now).where("dueAt", ">", now - 6 * 3600 * 1000).get();
     for (const d of q.docs) {
       const k = d.data();
@@ -222,6 +224,7 @@ exports.taskDue = onSchedule({ schedule: "every 5 minutes", timeZone: "Asia/Jeru
 // Weekly summary for managers: Sunday 07:30.
 // A reminder a team member sent: push to the person it is for.
 exports.reminderPush = onDocumentCreated("orgs/{org}/reminders/{id}", async (ev) => {
+  if (await orgOff(ev.params.org)) return;   // ⛔
   const r = ev.data.data() || {};
   if (!r.for || r.for === r.by || r.deleted) return;
   const when = r.when ? new Date(r.when).toLocaleString("he-IL", { timeZone: "Asia/Jerusalem", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
@@ -294,6 +297,7 @@ exports.attendWeekly = onSchedule({ schedule: "40 7 * * 0", timeZone: "Asia/Jeru
   const week = Date.now() - 7 * 86400000;
   const orgs = await db.collection("orgs").get();
   for (const o of orgs.docs) {
+    if (o.get("suspended") === true) continue;   // ⛔ stopped by the platform
     const q = await db.collection(`orgs/${o.id}/attend`).where("inAt", ">=", week).get();
     if (q.empty) continue;
     const roles = {};
@@ -319,6 +323,7 @@ exports.weeklySummary = onSchedule({ schedule: "30 7 * * 0", timeZone: "Asia/Jer
   const now = Date.now(), week = now - 7 * 86400000;
   const orgs = await db.collection("orgs").get();
   for (const o of orgs.docs) {
+    if (o.get("suspended") === true) continue;   // ⛔ stopped by the platform
     const t = (await db.collection(`orgs/${o.id}/tickets`).get()).docs.map((d) => d.data());
     const k = (await db.collection(`orgs/${o.id}/tasks`).get()).docs.map((d) => d.data());
     const open = t.filter((x) => x.status !== "Closed");
@@ -387,6 +392,19 @@ exports.clientRequest = onDocumentCreated("requests/{r}", async (ev) => {
 // ANTHROPIC_API_KEY GitHub secret (written to functions/.env at deploy) and never reaches the phones.
 // Default daily AI requests per organisation; override per org with the field aiDailyLimit on orgs/{org}.
 const AI_DAILY_LIMIT = 200;
+
+// ⛔ An organisation the platform stopped (orgs/{org}.suspended: did not pay / left the pilot): the rules block its users,
+// and the server does nothing for it (bot, monitoring, reminders, AI, summaries). Cached for a minute per instance.
+const orgOffCache = new Map();
+async function orgOff(org) {
+  if (!org) return false;
+  const c = orgOffCache.get(org);
+  if (c && c.t > Date.now() - 60000) return c.v;
+  let v = false;
+  try { v = (await db.doc(`orgs/${org}`).get()).get("suspended") === true; } catch (e) { /* keep working */ }
+  orgOffCache.set(org, { v, t: Date.now() });
+  return v;
+}
 const AI_MODEL = "claude-sonnet-5-5";
 
 // What one AI call cost: Claude Sonnet 5.5 = $2 / $10 per million input / output tokens; web search = $10 per 1,000 searches.
@@ -1660,7 +1678,7 @@ async function aiRequest(e) {
   const day = new Date().toISOString().slice(0, 10);
   const cnt = db.doc(`orgs/${org}/meta/ai_${day}`);
   let limit = AI_DAILY_LIMIT;
-  try { const o = await db.doc(`orgs/${org}`).get(); const v = Number(o.get("aiDailyLimit")); if (v > 0) limit = v; } catch (err) { /* default */ }
+  try { const o = await db.doc(`orgs/${org}`).get(); const v = Number(o.get("aiDailyLimit")); if (v > 0) limit = v; if (o.get("suspended") === true) limit = 0; } catch (err) { /* default */ }
   const ok = await db.runTransaction(async (t) => {
     const c = await t.get(cnt), n = (c.exists ? c.get("n") : 0) || 0;
     if (n >= limit) return false;
@@ -1759,6 +1777,33 @@ async function platformOwner() {
   const o = await db.doc("orgs/beki").get();
   return o.exists ? o.get("owner") || "" : "";
 }
+
+// ⛔ / 🧪 / 🤖 The platform manager controls each customer organisation from the management page: stop it (did not pay /
+// left the pilot - its users can do nothing, the server does nothing for it) or let it work again, the pilot mark, and its
+// WhatsApp bot(s) on / off. Every change is kept in orgs/{org}/platformLog.
+exports.platformOrg = onCall({ maxInstances: 3 }, async (req) => {
+  const own = await platformOwner();
+  if (!req.auth || req.auth.uid !== own) throw new HttpsError("permission-denied", "platform");
+  const d = req.data || {}, org = String(d.org || "");
+  const ref = db.doc(`orgs/${org}`), o = await ref.get();
+  if (!org || !o.exists) throw new HttpsError("not-found", "org");
+  const upd = {}, log = { at: Date.now(), by: req.auth.uid };
+  if (typeof d.suspended === "boolean") {
+    if (org === "beki" && d.suspended) throw new HttpsError("failed-precondition", "platform-org");
+    Object.assign(upd, { suspended: d.suspended, suspendNote: String(d.note || "").slice(0, 300), suspendAt: Date.now(), suspendBy: req.auth.uid });
+    log.suspended = d.suspended; log.note = upd.suspendNote;
+    orgOffCache.delete(org);
+  }
+  if (typeof d.pilot === "boolean") { upd.pilot = d.pilot; if (d.pilot && !o.get("aiDailyLimit")) upd.aiDailyLimit = 200; log.pilot = d.pilot; }
+  if (Object.keys(upd).length) await ref.update(upd);
+  if (typeof d.bot === "boolean") {
+    const bots = await db.collection("waBot").where("org", "==", org).get();
+    for (const b of bots.docs) await b.ref.update({ on: d.bot });
+    log.bot = d.bot; log.bots = bots.size;
+  }
+  await ref.collection("platformLog").add(log);
+  return { ok: true };
+});
 
 exports.affiliateJoin = onDocumentCreated("affiliates/{u}", async (ev) => {
   const d = ev.data.data() || {}, own = await platformOwner();
@@ -2202,6 +2247,7 @@ exports.waWebhook = onRequest({ timeoutSeconds: 120, maxInstances: 5 }, async (r
       if (cs.exists) db.doc(`waBot/${pid}`).set({ lastIn: Date.now() }, { merge: true }).catch(() => {});   // for the health check
       if (!cs.exists || cs.get("on") === false) continue;
       const cfg = cs.data();
+      if (await orgOff(cfg.org)) continue;   // ⛔ the organisation was stopped: the bot does not answer
       if (cfg.appSecret) {   // the message really comes from Meta
         const sig = String(req.get("x-hub-signature-256") || "");
         const mine = "sha256=" + require("crypto").createHmac("sha256", cfg.appSecret).update(req.rawBody).digest("hex");
@@ -2357,6 +2403,7 @@ exports.waVisitRemind = onSchedule({ schedule: "0 18 * * *", timeZone: "Asia/Jer
   const day0 = new Date(loc.getFullYear(), loc.getMonth(), loc.getDate() + 1).getTime() - off, day1 = day0 + 86400000;
   for (const b of bots.docs) {
     const cfg = b.data(), pid = b.id, org = cfg.org;
+    if (await orgOff(org)) continue;   // ⛔
     if (!org || cfg.on === false || cfg.remind === false) continue;
     const qs = await db.collection(`orgs/${org}/meetings`).where("start", ">=", day0).where("start", "<", day1).get().catch(() => null);
     for (const md of (qs ? qs.docs : [])) {
@@ -2457,6 +2504,7 @@ exports.waTemplates = onCall({ timeoutSeconds: 60 }, async (req) => {
 
 // A call the phone did not answer (reported by the app: orgs/{org}/missed/{id} {phone, name, by}) -> a WhatsApp message from the bot.
 exports.waMissed = onDocumentCreated("orgs/{org}/missed/{id}", async (ev) => {
+  if (await orgOff(ev.params.org)) return;   // ⛔
   const ref = ev.data.ref, d = ev.data.data() || {}, org = ev.params.org, now = Date.now();
   const bot = await waCfgOf(org);
   if (!bot || bot.cfg.missed === false) return ref.update({ status: "off" });
@@ -2553,6 +2601,7 @@ exports.monMacNames = onSchedule({ schedule: "every 15 minutes", timeZone: "Asia
 });
 
 exports.monWatch = onDocumentWritten("orgs/{org}/monDevices/{id}", async (ev) => {
+  if (await orgOff(ev.params.org)) return;   // ⛔
   const before = ev.data.before.exists ? ev.data.before.data() : null;
   const after = ev.data.after.exists ? ev.data.after.data() : null;
   // 🏷️ a MAC learned later (the agent PC fills it from its ARP table): name it by the client card with that MAC
@@ -2657,6 +2706,7 @@ exports.monTick = onSchedule({ schedule: "every 5 minutes", timeZone: "Asia/Jeru
   const now = Date.now();
   const orgs = await db.collection("orgs").get();
   for (const o of orgs.docs) {
+    if (o.get("suspended") === true) continue;   // ⛔ stopped by the platform
     const any = await o.ref.collection("monDevices").limit(1).get();
     if (any.empty) continue;
     await monCloudCheck(o.id, null, 2).catch((e) => console.error("monCloud", o.id, e.message));
@@ -2759,7 +2809,7 @@ exports.monIdentify = onDocumentWritten({ document: "orgs/{org}/monScans/{pc}", 
     const day = new Date().toISOString().slice(0, 10);
     const cnt = db.doc(`orgs/${org}/meta/ai_${day}`);
     let limit = AI_DAILY_LIMIT;
-    try { const o = await db.doc(`orgs/${org}`).get(); const v = Number(o.get("aiDailyLimit")); if (v > 0) limit = v; } catch (err) { /* default */ }
+    try { const o = await db.doc(`orgs/${org}`).get(); const v = Number(o.get("aiDailyLimit")); if (v > 0) limit = v; if (o.get("suspended") === true) limit = 0; } catch (err) { /* default */ }
     const ok = key && await db.runTransaction(async (t) => {
       const c = await t.get(cnt), n = (c.exists ? c.get("n") : 0) || 0;
       if (n >= limit) return false;
@@ -3419,7 +3469,7 @@ async function rmapWrite(org, docs, src) {
 }
 exports.routerMapSync = onSchedule({ schedule: "every 5 minutes", timeZone: "Asia/Jerusalem", timeoutSeconds: 300, memory: "512MiB" }, async () => {
   const qs = await db.collection("orgs").where("clients.mapSrc", "==", "cloud").get();
-  for (const o of qs.docs) await rmapCloudSync(o.id, false).catch((e) => console.error("routerMapSync", o.id, e.message));
+  for (const o of qs.docs) if (o.get("suspended") !== true) await rmapCloudSync(o.id, false).catch((e) => console.error("routerMapSync", o.id, e.message));
 });
 // ---------------------------------------------------------------- 📡 the network table from Google Drive (source "cloud")
 // One Excel / Google Sheets / CSV file shared with the service account (Viewer): every 5 minutes its modified time is
@@ -3469,7 +3519,7 @@ async function netWrite(org, docs) {
 }
 exports.netTableSync = onSchedule({ schedule: "every 5 minutes", timeZone: "Asia/Jerusalem", timeoutSeconds: 300, memory: "512MiB" }, async () => {
   const qs = await db.collection("orgs").where("clients.netSrc", "==", "cloud").get();
-  for (const o of qs.docs) await netCloudSync(o.id, false).catch((e) => console.error("netTableSync", o.id, e.message));
+  for (const o of qs.docs) if (o.get("suspended") !== true) await netCloudSync(o.id, false).catch((e) => console.error("netTableSync", o.id, e.message));
 });
 
 /** "Check now" / the service account's address to share with. Managers only. */

@@ -175,6 +175,7 @@ final class CallPopup {
 
     static void show(Context ctx, int row) {
         Context app = ctx.getApplicationContext();
+        if (OrgStop.on(app)) return;   // \u26D4 the organisation was stopped
         notify(app, row);
         if (Settings.canDrawOverlays(app)) showOverlay(app, row);
     }
