@@ -302,7 +302,8 @@ onAuthStateChanged(auth, async user => {
   // inside On IT for Windows: toolbar, status bar, shortcuts, notifications and the client agent
   if (window.onitDesktop) import("./desk.js?t=" + Math.floor(Date.now() / 600000)).then(m => m.init({
     db, org: () => ORG, orgName: () => orgName, me: () => me, isAdmin, isRealOwner, newTicket: () => newTicket(), newTask: () => newTask(),
-    goTab, openTicket, toast, esc, sheet, tickets: () => tickets, clients: () => (clientsReadable() ? clients : [])
+    goTab, openTicket, toast, esc, sheet, tickets: () => tickets, clients: () => (clientsReadable() ? clients : []),
+    searchActs: list => { DESK_ACTS = list; }
   })).catch(e => console.warn("desk", e));
 });
 
@@ -982,7 +983,9 @@ function renderClients() {
 function renderClientList() {
   if (!$("clist")) return;
   const q = cq.trim().toLowerCase(), qd = q.replace(/\D/g, "");
-  const hit = clients.filter(c => !q || (c.k || "").includes(q) || (qd.length >= 3 && (c.k || "").includes(qd.replace(/^972/, "0"))));
+  // 🏷️ a MAC: any case, any separators
+  const mk = q.replace(/[:\-. ]/g, "").toUpperCase(), mq = mk.length >= 4 && mk.length <= 12 && /^[0-9A-F]+$/.test(mk) && (/[A-F]/.test(mk) || /[0-9a-f]{2}[:\-.][0-9a-f]{2}/.test(q)) ? mk : "";
+  const hit = clients.filter(c => !q || (c.k || "").includes(q) || (qd.length >= 3 && (c.k || "").includes(qd.replace(/^972/, "0"))) || (mq && (c.k || "").replace(/[:\-. ]/g, "").toUpperCase().includes(mq)));
   $("ccount").textContent = clients.length ? `${hit.length} מתוך ${clients.length} לקוחות` : "רשימת הלקוחות עדיין לא הועלתה מהטלפון";
   $("clist").innerHTML = hit.slice(0, 80).map(c => `<div class="card" data-c="${esc(c.id)}"><h3>👤 ${esc(c.n)}</h3>
     <div class="sub">${c.ph ? "📞 " + esc(c.ph) : ""}${c.ph && c.ad ? " · " : ""}${c.ad ? "📍 " + esc(c.ad) : ""}</div></div>`).join("")
@@ -1114,11 +1117,43 @@ function attEdit(s) {
   };
 }
 
+// ⚡ screens and actions by name, for the search: "תזכורות" -> the reminders tab, "סוכן לקוחות" -> the agent (Windows adds its own)
+let DESK_ACTS = [], firstAct = null;
+function searchActs() {
+  const tab = (v, t, k) => { const b = document.querySelector(`#tabs [data-v="${v}"]`); return b && b.style.display === "none" ? null : [t, k, () => goTab(v)]; };
+  return [
+    tab("tickets", "🎫 קריאות", "קריאה קריאות תקלה תקלות שירות טיקט פתוחות"), tab("tasks", "✅ משימות", "משימה משימות מטלה מטלות לעשות"),
+    tab("projects", "📐 פרויקטים", "פרויקט פרויקטים גאנט"), tab("calendar", "📅 יומן", "יומן פגישה פגישות לוח זמנים"),
+    tab("reminders", "🔔 תזכורות", "תזכורת תזכורות רשימה רשימות קניות"), tab("closed", "🏁 נסגרו", "נסגרו סגורות סגורה"),
+    tab("clients", "👥 לקוחות", "לקוח לקוחות כרטיס כרטיסים"), tab("dash", "📊 לוח ומפה", "לוח מפה דשבורד"),
+    tab("attend", "⏱️ נוכחות", "נוכחות שעות כניסה יציאה"), tab("me", "👤 חשבון", "חשבון הגדרות התנתקות צוות"),
+    isAdmin() ? ["🧭 מדריך הקמה", "מדריך הקמה התקנה רשימת בדיקה", () => goTab("setup")] : null,
+    ["➕ קריאה חדשה", "קריאה חדשה פתיחת תקלה", () => newTicket()], ["✅ משימה חדשה", "משימה חדשה", () => newTask()]
+  ].filter(Boolean).concat(DESK_ACTS);
+}
+const actNorm = s => String(s || "").toLowerCase().replace(/[ךםןףץ]/g, c => "כמנפצ"["ךםןףץ".indexOf(c)]).replace(/[^\p{L}\p{N} ]/gu, " ").replace(/\s+/g, " ").trim();
+const actStem = w => { let t = w; if (t.length > 3 && /^[והלבמש]/.test(t)) t = t.slice(1); if (t.length > 3) t = t.replace(/(ות|ים|ה|ת)$/, ""); return t; };
+function findActs(raw) {
+  const q = actNorm(raw), qt = q.split(" ").filter(w => w.length > 1);
+  if (!qt.length) return [];
+  const fits = (w, ws) => ws.some(t => t === w || actStem(t) === actStem(w) || (w.length >= 3 && t.startsWith(w)));
+  return searchActs().map(([t, k, go]) => {
+    const tw = actNorm(t).split(" "), kw = actNorm(k).split(" ");
+    let sc = 0, hit = 0;
+    for (const w of qt) { const s = fits(w, tw) ? 6 : fits(w, kw) ? 3 : 0; if (s) hit++; sc += s; }
+    if (hit < (qt.length <= 2 ? qt.length : Math.ceil(qt.length / 2))) return null;
+    const nl = actNorm(t);
+    if (nl === q) sc += 1000; else if (nl.includes(q)) sc += 500;
+    return { a: t, b: "", go, sc };
+  }).filter(Boolean).sort((x, y) => y.sc - x.sc).slice(0, 5);
+}
+
 function renderSearch() {
-  $("main").innerHTML = `<input id="gq" placeholder="🔎 שם, טלפון, נושא, MAC, מילה מהערה…" value="${esc(gq)}" style="margin:6px 0 10px"><div id="gres"></div>`;
+  $("main").innerHTML = `<input id="gq" placeholder="🔎 שם, טלפון, נושא, MAC, מסך או פעולה (\"סוכן לקוחות\")…" value="${esc(gq)}" style="margin:6px 0 10px"><div id="gres"></div>`;
   const inp = $("gq");
   let tm = 0;
   inp.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { gq = inp.value; searchNow(); }, 200); };
+  inp.onkeydown = e => { if (e.key !== "Enter") return; clearTimeout(tm); gq = inp.value; searchNow(); if (firstAct) firstAct(); };   // Enter: the best screen / action
   inp.focus();
   searchNow();
 }
@@ -1126,11 +1161,18 @@ function searchNow() {
   const raw = gq.trim(), q = raw.toLowerCase();
   const dg = x => { let d = String(x || "").replace(/\D/g, ""); if (d.startsWith("972")) d = d.slice(3); return d.replace(/^0/, ""); };
   const qd = dg(raw).length * 2 >= raw.replace(/ /g, "").length ? dg(raw) : "";
-  const hit = (...fs) => fs.some(f => f && (String(f).toLowerCase().includes(q) || (qd.length >= 4 && dg(f).includes(qd))));
+  // 🏷️ a MAC in the query: matches whatever the case and the separators (aa:bb… = AA-BB… = aabb…)
+  const mq = (() => { const k = raw.replace(/[:\-. ]/g, "").toUpperCase(); return k.length >= 4 && k.length <= 12 && /^[0-9A-F]+$/.test(k) && (/[A-F]/.test(k) || /[0-9a-f]{2}[:\-.][0-9a-f]{2}/i.test(raw)) ? k : ""; })();
+  const macT = f => String(f).replace(/[:\-. ]/g, "").toUpperCase();
+  const hit = (...fs) => fs.some(f => f && (String(f).toLowerCase().includes(q) || (qd.length >= 4 && dg(f).includes(qd)) || (mq && macT(f).includes(mq))));
   const around = t => { const o = String(t || "").replace(/\n/g, " "), i = o.toLowerCase().indexOf(q); if (i < 0) return o.slice(0, 90); const a = Math.max(0, i - 35); return (a ? "…" : "") + o.slice(a, i + q.length + 55) + (i + q.length + 55 < o.length ? "…" : ""); };
+  firstAct = null;
   if (q.length < 2) { $("gres").innerHTML = '<div class="sub">כותבים לפחות 2 אותיות. החיפוש עובר על קריאות (גם ההערה האחרונה), משימות, פרויקטים, פגישות, תזכורות ולקוחות.</div>'; return; }
-  const gs = [];
+  let gs = [];
   const G = (title, rows) => { if (rows.length) gs.push([title, rows]); };
+  const acts = findActs(raw);
+  G("⚡ מסכים ופעולות", acts);
+  firstAct = acts.length ? acts[0].go : null;
   G("🎫 קריאות", tickets.filter(t => hit(t.title, t.clientName, t.clientPhone, t.description, t.equipment, t.mac, t.provider, t.lastNote, t.assigneeName)).map(t => ({
     a: (t.status === "Closed" ? "⚪ " : "🟢 ") + (t.title || ""), b: hit(t.title, t.clientName, t.clientPhone) ? t.clientName : around(hit(t.description) ? t.description : t.lastNote || t.equipment || t.mac), go: () => openTicket(t.id) })));
   G("✅ משימות", tasks.filter(k => hit(k.title, k.notes, k.client, k.phone, k.place)).map(k => ({
@@ -1146,11 +1188,15 @@ function searchNow() {
     a: (r.done ? "✔️ " : "") + (r.text || ""), b: r.items ? "רשימה" : "", go: () => { goTab("reminders"); setTimeout(() => REM.openId(r.id), 150); } })));
   if (clientsReadable && clientsReadable()) G("👥 לקוחות", clients.filter(c => hit(c.n, c.ph, c.ad, c.k, ...(c.f ? Object.values(c.f) : []))).map(c => ({ a: c.n || "", b: c.ph || "", go: () => openClient(c) })));
   if (!gs.length) { $("gres").innerHTML = `<div class="sub">לא נמצא דבר עבור "${esc(raw)}"</div>`; return; }
-  const acts = [];
+  // the groups whose name fits the query come right after the screens ("תזכורות" -> the reminders found)
+  const qw = actNorm(raw).split(" ").filter(w => w.length > 1);
+  const named = g => g[0] !== "⚡ מסכים ופעולות" && qw.some(w => actNorm(g[0]).split(" ").some(t => t === w || actStem(t) === actStem(w)));
+  gs = gs.filter(g => g[0] === "⚡ מסכים ופעולות").concat(gs.filter(named), gs.filter(g => g[0] !== "⚡ מסכים ופעולות" && !named(g)));
+  const acts2 = [];
   $("gres").innerHTML = gs.map(([title, rows]) => `<h3 style="margin:14px 0 6px;color:#3ddc97;font-size:15px">${title} (${rows.length})</h3>`
-    + rows.slice(0, 40).map(r => { acts.push(r.go); return `<div class="card" data-gi="${acts.length - 1}" style="cursor:pointer;padding:10px 12px;margin:5px 0;display:block"><b>${esc(r.a)}</b>${r.b ? `<div class="sub">${esc(r.b)}</div>` : ""}</div>`; }).join("")
+    + rows.slice(0, 40).map(r => { acts2.push(r.go); return `<div class="card" data-gi="${acts2.length - 1}" style="cursor:pointer;padding:10px 12px;margin:5px 0;display:block"><b>${esc(r.a)}</b>${r.b ? `<div class="sub">${esc(r.b)}</div>` : ""}</div>`; }).join("")
     + (rows.length > 40 ? `<div class="sub">ועוד ${rows.length - 40} – חדדו את החיפוש</div>` : "")).join("");
-  $("gres").querySelectorAll("[data-gi]").forEach(el => el.onclick = () => acts[+el.dataset.gi]());
+  $("gres").querySelectorAll("[data-gi]").forEach(el => el.onclick = () => acts2[+el.dataset.gi]());
 }
 
 function openTicket(id) {

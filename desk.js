@@ -22,6 +22,15 @@ export function init(hooks) {
   toolbar();
   statusBar();
   D.onCommand(onCommand);
+  // ⚡ the Windows actions in the general search ("סוכן לקוחות" + Enter opens the agent)
+  if (H.searchActs) H.searchActs([
+    ["🗂️ סוכן לקוחות", "סוכן לקוחות קובץ הלקוחות אקסס access אקסל excel סנכרון מחשב", () => agentDialog()],
+    ["📡 טבלת רשת (MAC)", "טבלה רשת מק mac בעלים horizen אקסל excel גיליון", () => agentDialog()],
+    ["🗺️ מפות נתבים", "מפה מפות נתב נתבים דיירים", () => agentDialog()],
+    ["🛰️ ניטור", "ניטור ציוד מכשירים ניתוק ניתוקים סריקה סריקת רשת", () => monDialog()],
+    ["❓ MAC לא מזוהים", "מק mac לא מזוהים דוח", () => macDeltaDialog()],
+    ["🖥️ מסך פיקוד", "מסך פיקוד צוות", () => D.openCommand()]
+  ]);
   D.agent.onState(s => { agentState = s; status(); });
   D.agent.onRows(rows => upload(rows).then(() => netUpload()).then(() => mapUpload()).catch(e => state("error", "ההעלאה נכשלה: " + (e.code || e.message))));
   if (D.map) D.map.onChange(() => mapUpload().catch(() => {}));
@@ -286,6 +295,7 @@ const rmapFields = m => [{ h: "🗺️ מפת נתבים", v: (m.share || "") + 
 /** Where the maps come from: "pc" (this Windows agent), "phone" or "cloud" (the server, from Google Drive). Default: pc. */
 const mapCloudErr = e => /not_shared/.test(e) ? "הקובץ לא שותף עם כתובת השרת (או שהקישור שגוי) – לשתף בהרשאת צפייה" : /drive_api_enabling/.test(e) ? "השרת מפעיל עכשיו את הגישה ל-Drive – לנסות שוב בעוד 2–3 דקות" : e;
 const mapSrcOf = c => ((c || {}).mapSrc || "pc");
+const netErrText = e => /no_mac/.test(e || "") ? "לא נמצאה עמודת MAC בגיליון" : /no_file/.test(e || "") ? "עוד לא נבחר קובץ" : mapCloudErr(e || "");
 let mapBusy = false;
 /** 🖥️ This PC is the source: the map files -> orgs/{org}/routerMap (only what changed). */
 async function mapUpload(force) {
@@ -323,6 +333,7 @@ async function netUpload(force) {
   if (!H || netBusy || !H.isRealOwner()) return;
   const o = await getDoc(doc(H.db, "orgs", H.org()));
   const net = ((o.data() || {}).clients || {}).net || {};
+  if ((((o.data() || {}).clients || {}).netSrc || "pc") !== "pc") return;   // 📡 the phone / the server writes it
   netBusy = true;
   try {
     if (!net.on || !net.table || !D.agent.table) {
@@ -446,7 +457,21 @@ async function agentDialog() {
         ${i === det.nameCol || macIdx.includes(i) ? "checked disabled" : want.includes(h) ? "checked" : ""}> ${sensitive(h) ? "🔒 " : ""}${H.esc(h)}${macIdx.includes(i) ? ' <span class="sub">🏷️ MAC – עולה תמיד (לזיהוי בניטור)</span>' : ""}</label>`).join("")}
         <label>מי רואה את הלקוחות</label><select id="agWho"><option value="all" ${cfg.who !== "admin" ? "selected" : ""}>כל הצוות</option><option value="admin" ${cfg.who === "admin" ? "selected" : ""}>מנהלים בלבד</option></select></div>` : ""}
       <div class="field"><b>📡 טבלת רשת (MAC)</b><div class="sub">שורה לכל כתובת MAC (למשל horizen): בעלים, בית, שלוחה, אלחוטי, סיסמאות… – טבלה באותו קובץ של הלקוחות, או בקובץ נפרד (גיליון Excel, טבלת Access או CSV). עולה לענן <b>למנהלים בלבד</b>. בניטור – השם לפי ה-MAC, והרשומה המלאה נפתחת מהמכשיר.</div>
-        ${!D.agent.table ? `<div class="sub late">צריך לעדכן את On IT ל-Windows לגרסה 1.7.4: https://github.com/rondorit/contacts/releases/download/desktop/OnIT-Setup.exe</div>` :
+        <div class="sub"><b>מאיפה נטענת הטבלה</b> (מקור אחד בכל פעם):</div>
+        <div class="row">${[["pc", "🖥️ המחשב הזה"], ["phone", "📱 הטלפון"], ["cloud", "☁️ ענן (Google Drive)"]].map(([k, t]) => `<button class="btn small ${netSrc === k ? "" : "ghost"}" data-netsrc="${k}">${netSrc === k ? "✓ " : ""}${t}</button>`).join("")}</div>
+        ${netSrc === "phone" ? `<div class="sub">בוחרים את הקובץ באפליקציה בטלפון: 🛰️ ניטור ← 📡 טבלת רשת ← 📂 בחר קובץ (Excel או CSV, גם מ-Google Drive) ← גיליון ועמודת בעלים. הטלפון קורא אותו בכל פתיחה של מסך הניטור וב"רענן".</div>
+           ${netPhone.at ? `<div class="sub ${netPhone.err ? "late" : ""}">עודכן מהטלפון: ${new Date(netPhone.at).toLocaleString("he-IL")} · ${netPhone.count || 0} כתובות MAC · ${H.esc(netPhone.file || "")}${netPhone.err ? " · " + H.esc(netErrText(netPhone.err)) : ""}</div>` : `<div class="sub late">הטלפון עוד לא העלה את הטבלה</div>`}` : ""}
+        ${netSrc === "cloud" ? `<div class="sub">1. משתפים את הקובץ ב-Google Drive עם הכתובת הזו, בהרשאת <b>צפייה</b>:</div>
+           <div class="row" style="align-items:center;gap:6px"><span style="direction:ltr;word-break:break-all;flex:1;font-weight:bold">${H.esc(netCloud.sa || mapCloud.sa || "…")}</span>${netCloud.sa || mapCloud.sa ? `<button class="btn small ghost" id="agNetSaCopy">📋 העתק</button>` : ""}</div>
+           <div class="sub">2. מדביקים את הקישור לקובץ (Excel, Google Sheets או CSV):</div>
+           ${netDrive.id ? `<div class="row" style="align-items:center;gap:6px"><span style="flex:1">📄 ${H.esc(netDrive.name || netDrive.id)}</span><button class="btn small ghost" id="agNetDrvDel" title="הסר">✕</button></div>` : ""}
+           <div class="row"><input id="agNetLink" placeholder="קישור מ-Google Drive" style="flex:1;direction:ltr"><button class="btn small ghost" id="agNetLinkAdd">${netDrive.id ? "🔁 החלף" : "➕ הוסף"}</button></div>
+           ${(netCloud.sheets || []).length ? `<label>גיליון</label><select id="agNetCSheet">${netCloud.sheets.map(t => `<option ${t === ((cfg.net && cfg.net.table) || netCloud.sheet) ? "selected" : ""}>${H.esc(t)}</option>`).join("")}</select>` : ""}
+           ${(netCloud.headers || []).length ? `<label>עמודת הבעלים (השם שיופיע בניטור)</label><select id="agNetCOwner">${netCloud.headers.map(h => `<option ${h === ((cfg.net && cfg.net.owner) || netCloud.owner) ? "selected" : ""}>${H.esc(h)}</option>`).join("")}</select>` : ""}
+           <div class="row"><button class="btn small" id="agNetCloudNow">🔄 ${(netCloud.sheets || []).length ? "שמור ובדוק עכשיו" : "בדוק עכשיו"}</button></div>
+           <div class="sub">השרת בודק כל 5 דקות אם הקובץ השתנה, ומעדכן רק מה שהשתנה.</div>
+           ${netCloud.at ? `<div class="sub ${netCloud.ok ? "" : "late"}">בדיקה אחרונה: ${new Date(netCloud.at).toLocaleString("he-IL")} · ${H.esc(netCloud.name || "")}${netCloud.ok ? ` · ${netCloud.count || 0} כתובות MAC (גיליון ${H.esc(netCloud.sheet || "")})` : " · " + H.esc(netErrText(netCloud.err))}</div>` : ""}` : ""}
+        ${netSrc !== "pc" ? "" : !D.agent.table ? `<div class="sub late">צריך לעדכן את On IT ל-Windows לגרסה 1.7.4: https://github.com/rondorit/contacts/releases/download/desktop/OnIT-Setup.exe</div>` :
         `<label>קובץ</label>
          ${D.agent.netChoose ? `<div style="direction:ltr;text-align:right;word-break:break-all">${netFile ? H.esc(netFile) : `<span class="sub" style="direction:rtl">אותו קובץ כמו הלקוחות${file ? " (" + H.esc(file.split(/[\\/]/).pop()) + ")" : ""}</span>`}</div>
            ${netErr ? `<div class="sub late">${H.esc(netErr)}</div>` : ""}
@@ -547,16 +572,18 @@ async function agentDialog() {
   };
   if (file) { prev = await D.agent.preview(file, table); if (table) tables = [table]; }
   const cc0 = ((await getDoc(doc(H.db, "orgs", H.org()))).data() || {}).clients || {};
+  // 📡 the network table's source: this PC / the phone / the server from Google Drive
+  let netSrc = cc0.netSrc || "pc", netPhone = cc0.netPhone || {}, netCloud = cc0.netCloud || {}, netDrive = cc0.netDrive || {};
   let mapSrc = mapSrcOf(cc0), mapDrive = Array.isArray(cc0.mapDrive) ? [...cc0.mapDrive] : [], mapCloud = cc0.mapCloud || {}, mapPhone = cc0.mapPhone || {};
   if (mapSrc === "cloud" && !mapCloud.sa) callFn("routerMapNow", { org: H.org(), saOnly: true }).then(r => { mapCloud.sa = r.sa; render(); }).catch(() => {});
   const mapCfg = D.map && D.map.multi ? await D.map.get().catch(() => ({ files: [], on: false })) : { files: [], on: false };
   let mapFiles = [...(mapCfg.files || [])], mapOn = !!mapCfg.on, mapDirty = false, mapPrev = null;
   if (mapFiles.length) mapPrev = await D.map.preview(mapFiles);
   let netTables = [], netHeads = [], netFile = D.agent.netChoose ? a.netFile || "" : "", netErr = "";
-  const netSrc = () => netFile || file;
-  const netTablesOf = async () => !D.agent.tables || !netSrc() ? [] : D.agent.tables(netSrc()).catch(() => []);
+  const netPath = () => netFile || file;
+  const netTablesOf = async () => !D.agent.tables || !netPath() ? [] : D.agent.tables(netPath()).catch(() => []);
   netTables = await netTablesOf();
-  const netHeadsOf = async t => { if (!t || !D.agent.table || !netSrc()) return []; const d = await D.agent.preview(netSrc(), t); return d && d.headers ? d.headers : []; };
+  const netHeadsOf = async t => { if (!t || !D.agent.table || !netPath()) return []; const d = await D.agent.preview(netPath(), t); return d && d.headers ? d.headers : []; };
   const netPick = async t => {   // a sheet / table chosen: its headers, and the owner column guessed again if needed
     cfg.net = { ...(cfg.net || {}), table: t }; netHeads = await netHeadsOf(t);
     if (!netHeads.includes(cfg.net.owner)) cfg.net.owner = netHeads.find(h => NET_OWNER.test(h) && !netSecret(h)) || netHeads[0] || "";
@@ -570,6 +597,42 @@ async function agentDialog() {
   };
   const onClick = async e => {
     const id = e.target && e.target.id;
+    const org = () => doc(H.db, "orgs", H.org());
+    const src = e.target && e.target.dataset && e.target.dataset.netsrc;
+    if (src) {   // 📡 the source of the network table
+      if (src === netSrc) return;
+      try {
+        await updateDoc(org(), { "clients.netSrc": src }); netSrc = src;
+        H.toast(src === "pc" ? "📡 המקור: המחשב הזה" : src === "phone" ? "📡 המקור: הטלפון" : "📡 המקור: הענן (Google Drive)");
+        if (src === "pc" && cfg.net && cfg.net.on) await netUpload(true);
+        if (src === "cloud") callFn("routerMapNow", { org: H.org(), saOnly: !netDrive.id }).then(r => { if (r.sa) netCloud.sa = r.sa; render(); }).catch(() => {});
+      } catch (err) { H.toast("נכשל: " + (err.code || err.message)); }
+      render(); return;
+    }
+    if (id === "agNetSaCopy") { navigator.clipboard.writeText(netCloud.sa || mapCloud.sa).then(() => H.toast("הועתק")); return; }
+    if (id === "agNetDrvDel") { netDrive = {}; await updateDoc(org(), { "clients.netDrive": {} }); render(); return; }
+    if (id === "agNetLinkAdd") {
+      const fid = driveId(document.getElementById("agNetLink").value);
+      if (!fid) { H.toast("זה לא נראה כמו קישור לקובץ ב-Google Drive"); return; }
+      netDrive = { id: fid, name: "" };
+      await updateDoc(org(), { "clients.netDrive": netDrive, "clients.net.table": "", "clients.net.on": true });
+      cfg.net = { ...(cfg.net || {}), table: "", on: true };
+    }
+    if (id === "agNetLinkAdd" || id === "agNetCloudNow") {
+      const sh = document.getElementById("agNetCSheet"), ow = document.getElementById("agNetCOwner");
+      if (id === "agNetCloudNow" && (sh || ow)) {
+        const net = { ...(cfg.net || {}), on: true, table: sh ? sh.value : "", owner: sh && sh.value !== netCloud.sheet ? "" : ow ? ow.value : "" };
+        await updateDoc(org(), { "clients.net": net }); cfg.net = net;
+      }
+      H.toast("🔄 בודק את הקובץ ב-Drive…");
+      try {
+        const r = await callFn("routerMapNow", { org: H.org(), net: true });
+        const c = (((await getDoc(org())).data() || {}).clients || {});
+        netCloud = c.netCloud || netCloud; netDrive = c.netDrive || netDrive;
+        H.toast(r.error ? "❌ " + netErrText(r.error) : `📡 ${r.count || 0} כתובות MAC · ${r.put || 0} עודכנו, ${r.gone || 0} נמחקו`);
+      } catch (err) { H.toast("נכשל: " + (err.message || err)); }
+      render(); return;
+    }
     if (id === "agNetFile") {   // 📡 the network table from its own file
       const r = await D.agent.netChoose(); if (!r) return;
       netFile = r.file; netErr = r.error ? "הקובץ לא נקרא: " + r.error : ""; netTables = r.tables || [];
@@ -1198,7 +1261,10 @@ async function macDeltaData(pc) {   // pc: one agent PC (its scan and its switch
       at: Math.max(...xs.map(x => x.at || 0)), how, who, random: isRandomMac(k) };
   }).sort((a, b) => (a.random - b.random) || String(a.port).localeCompare(String(b.port), "en", { numeric: true }) || a.k.localeCompare(b.k));
   const seenK = new Set(rows.map(r => r.k));
-  const unseen = Object.entries(netRecs).filter(([k]) => k.length === 12 && !seenK.has(k)).map(([k, r]) => ({ k, mac: prettyMac(k), who: netWho(r) }))
+  // a seen MAC that differs only in the last byte (±1..±3): a router's label MAC vs the one it answers with (WAN / LAN / Wi-Fi)
+  const nearOf = k => rows.filter(r => r.k.slice(0, 10) === k.slice(0, 10) && r.k !== k && Math.abs(parseInt(r.k.slice(10), 16) - parseInt(k.slice(10), 16)) <= 3)
+    .map(r => ` · 🔎 נראתה כתובת קרובה ${r.mac}${r.ips[0] ? " (" + r.ips[0] + ")" : ""} – כנראה ממשק אחר של אותו נתב`).join("");
+  const unseen = Object.entries(netRecs).filter(([k]) => k.length === 12 && !seenK.has(k)).map(([k, r]) => ({ k, mac: prettyMac(k), who: netWho(r) + nearOf(k) }))
     .sort((a, b) => a.who.localeCompare(b.who, "he"));
   return { rows, unseen, info };
 }
@@ -1299,7 +1365,7 @@ async function macDeltaDialog(pcPick) {
           ${tab === 1 ? `<td><b>${H.esc(r.who)}</b></td><td class="sub">${r.how}</td>` : ""}</tr>`).join("")}
       </table></div>`
       : `<div style="max-height:62vh;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:13px">${unseen.map(u => `<tr style="border-top:1px solid var(--line)"><td style="direction:ltr;text-align:right"><b>${u.mac}</b></td><td>${H.esc(u.who)}</td></tr>`).join("")}</table></div>
-        <div class="sub">רשומות בטבלת הרשת ולא נראו באף סריקה או סוויץ' – כבויות, מנותקות או ברשת שלא נסרקה.</div>`}`);
+        <div class="sub">רשומות בטבלת הרשת ולא נראו באף סריקה או סוויץ' – כבויות, מנותקות או ברשת שלא נסרקה.${pc ? ` <b style="color:#fb3">⚠️ נבדק רק מול הסריקות של ${H.esc(pc)} – לבדיקה מול כל הסוכנים בוחרים "כל הסוכנים".</b>` : ""}</div>`}`);
     const $ = id => document.getElementById(id);
     document.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { tab = +b.dataset.tab; sel.clear(); draw(); });
     $("mdBack").onclick = () => monDialog();
