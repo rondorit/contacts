@@ -71,6 +71,15 @@ final class Updater {
         notifyNew(c, v);
     }
 
+    /** \uD83D\uDEDF Support asked for an update: the notification now, even if this version was already announced. */
+    static void requested(Context c) {
+        JSONObject v;
+        try { v = new JSONObject(read(BASE + tag(c) + "/version.json")); } catch (Exception e) { return; }
+        if (v.optInt("code") <= myCode(c)) return;   // already up to date
+        p(c).edit().putInt("notified", v.optInt("code")).apply();
+        notifyNew(c, v);
+    }
+
     static void notifyNew(Context c, JSONObject v) {
         android.app.NotificationManager nm = c.getSystemService(android.app.NotificationManager.class);
         if (nm.getNotificationChannel("app_update") == null)

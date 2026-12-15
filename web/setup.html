@@ -51,6 +51,7 @@ async function main() {
   try { info = (await httpsCallable(getFunctions(app, "europe-west1"), "setupInfo")({ code })).data; }
   catch (e) { $("m").innerHTML = `<div class="big">📦</div><h1>התקנת On IT</h1><p class="err">הקוד לא נמצא – מבקשים קישור חדש</p>`; return; }
   const what = { site: "🛰️ מחשב סוכן ניטור" + (info.client ? " – " + info.client : ""), tech: "👷 הצטרפות ל" + (info.orgName || "צוות") + (info.role === "admin" ? " כמנהל" : ""),
+    re: "🔁 התקנה מחדש – " + (info.orgName || "On IT") + (info.name ? " · " + info.name : ""),
     biz: "🏢 " + (info.name || "עסק חדש"), solo: "👤 " + (info.name || "On IT") }[info.kind] || "📦 On IT";
   const head = `<div class="big">📦</div><h1>התקנת On IT</h1><div class="what">${esc(what)}</div><div class="code">${code.slice(0, 4)}-${code.slice(4)}</div>`;
   if (info.used || info.expired) { $("m").innerHTML = head + `<p class="err">${info.used ? "כבר השתמשו בקוד הזה" : "הקוד פג תוקף"} – מבקשים חבילה חדשה</p>`; return; }
@@ -71,7 +72,7 @@ async function main() {
       <div class="sub">On IT ייפתח עם הקוד: כניסה עם Google, ואז מסך אחד שמאשר את כל ההרשאות – והכל מוגדר לבד.</div>
       <a class="btn" href="intent://setup?c=${code}#Intent;scheme=onit;package=com.clientcaller.app;S.browser_fallback_url=${encodeURIComponent(L.apk)};end">🚀 פתח את On IT והתקן</a></div>`;
   else body = `
-    <div class="step"><b class="n">1</b><b>נכנסים עם Google</b><div class="sub">${info.kind === "tech" ? "ההצטרפות לצוות, התפקיד וההרשאות – לבד." : "הארגון נפתח עם כל ההגדרות, ואתה מנהל-העל."}</div>
+    <div class="step"><b class="n">1</b><b>נכנסים עם Google</b><div class="sub">${info.kind === "re" ? "חוזרים לארגון עם אותו תפקיד וכל ההגדרות. הנתונים נשמרים." : info.kind === "tech" ? "ההצטרפות לצוות, התפקיד וההרשאות – לבד." : "הארגון נפתח עם כל ההגדרות, ואתה מנהל-העל."}</div>
       <a class="btn" href="${L.web}?setup=${code}">🔑 המשך להתקנה</a></div>
     ${os === "ios" ? `<div class="step"><b class="n">2</b><b>מוסיפים למסך הבית</b><div class="sub">בספארי: שתף ← "הוסף למסך הבית", ופותחים מהאייקון (כך מגיעות התראות).</div></div>` : ""}`;
   $("m").innerHTML = head + body + `<div class="os"><span class="sub">מכשיר אחר?</span>

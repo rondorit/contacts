@@ -45,16 +45,18 @@ final class SupportAccess {
         org.get().addOnCompleteListener(t -> {
             final long u = until(t.isSuccessful() ? t.getResult() : null);
             final boolean open = u > System.currentTimeMillis();
+            final boolean untilDone = open && t.isSuccessful() && "done".equals(t.getResult().getString("support.mode"));
             final List<String> items = new ArrayList<>();
             final List<Long> days = new ArrayList<>();
             String verb = open ? T.t("\u05D4\u05D0\u05E8\u05DA") : T.t("\u05E4\u05EA\u05D7");
+            if (!untilDone) { items.add("\uD83D\uDEDF " + T.t("\u05E4\u05EA\u05D7 \u05E2\u05D3 \u05E9\u05D4\u05EA\u05DE\u05D9\u05DB\u05D4 \u05DE\u05E1\u05D9\u05D9\u05DE\u05EA")); days.add(-3L); }
             items.add("\u23F1\uFE0F " + verb + " " + T.t("\u05DC\u05D9\u05D5\u05DD")); days.add(1L);
             items.add("\uD83D\uDCC5 " + verb + " " + T.t("\u05DC\u05E9\u05D1\u05D5\u05E2")); days.add(7L);
             items.add("\uD83D\uDDD3\uFE0F " + verb + " " + T.t("\u05DC\u05D7\u05D5\u05D3\u05E9")); days.add(30L);
             if (open) { items.add("\u26D4 " + T.t("\u05E1\u05D2\u05D5\u05E8 \u05E2\u05DB\u05E9\u05D9\u05D5")); days.add(0L); }
             items.add("\uD83D\uDCDC " + T.t("\u05D9\u05D5\u05DE\u05DF \u05EA\u05DE\u05D9\u05DB\u05D4")); days.add(-1L);
             items.add("\u2139\uFE0F " + T.t("\u05DE\u05D4 \u05D6\u05D4?")); days.add(-2L);
-            String title = "\uD83D\uDEDF " + (open ? T.t("\u05D2\u05D9\u05E9\u05EA \u05EA\u05DE\u05D9\u05DB\u05D4 \u05E4\u05EA\u05D5\u05D7\u05D4 \u05E2\u05D3") + " " + when(u) : T.t("\u05D2\u05D9\u05E9\u05EA \u05EA\u05DE\u05D9\u05DB\u05D4: \u05E1\u05D2\u05D5\u05E8\u05D4"));
+            String title = "\uD83D\uDEDF " + (untilDone ? T.t("\u05D2\u05D9\u05E9\u05EA \u05EA\u05DE\u05D9\u05DB\u05D4 \u05E4\u05EA\u05D5\u05D7\u05D4 \u05E2\u05D3 \u05E9\u05D4\u05EA\u05DE\u05D9\u05DB\u05D4 \u05DE\u05E1\u05D9\u05D9\u05DE\u05EA") : open ? T.t("\u05D2\u05D9\u05E9\u05EA \u05EA\u05DE\u05D9\u05DB\u05D4 \u05E4\u05EA\u05D5\u05D7\u05D4 \u05E2\u05D3") + " " + when(u) : T.t("\u05D2\u05D9\u05E9\u05EA \u05EA\u05DE\u05D9\u05DB\u05D4: \u05E1\u05D2\u05D5\u05E8\u05D4"));
             new AlertDialog.Builder(a).setTitle(title)
                     .setItems(items.toArray(new String[0]), (d, i) -> {
                         long n = days.get(i);
@@ -65,16 +67,18 @@ final class SupportAccess {
                                     .setPositiveButton(T.t("\u05D4\u05D1\u05E0\u05EA\u05D9"), null).show();
                             return;
                         }
-                        final long newUntil = n == 0 ? 0 : System.currentTimeMillis() + n * DAY;
+                        final boolean done = n == -3L;   // until the support presses "finished" (at most a year)
+                        final long newUntil = n == 0 ? 0 : System.currentTimeMillis() + (done ? 365 : n) * DAY;
                         Map<String, Object> s = new HashMap<>();
                         s.put("until", newUntil);
+                        if (done) s.put("mode", "done");
                         s.put("by", Cloud.user().getUid());
                         s.put("at", System.currentTimeMillis());
                         org.update("support", s).addOnSuccessListener(x -> {
-                            Toast.makeText(a, newUntil == 0 ? T.t("\u05D2\u05D9\u05E9\u05EA \u05D4\u05EA\u05DE\u05D9\u05DB\u05D4 \u05E0\u05E1\u05D2\u05E8\u05D4") : "\uD83D\uDEDF " + T.t("\u05D2\u05D9\u05E9\u05EA \u05D4\u05EA\u05DE\u05D9\u05DB\u05D4 \u05E4\u05EA\u05D5\u05D7\u05D4 \u05E2\u05D3") + " " + when(newUntil), Toast.LENGTH_LONG).show();
+                            Toast.makeText(a, newUntil == 0 ? T.t("\u05D2\u05D9\u05E9\u05EA \u05D4\u05EA\u05DE\u05D9\u05DB\u05D4 \u05E0\u05E1\u05D2\u05E8\u05D4") : "\uD83D\uDEDF " + (done ? T.t("\u05D2\u05D9\u05E9\u05EA \u05D4\u05EA\u05DE\u05D9\u05DB\u05D4 \u05E4\u05EA\u05D5\u05D7\u05D4 \u05E2\u05D3 \u05E9\u05D4\u05EA\u05DE\u05D9\u05DB\u05D4 \u05DE\u05E1\u05D9\u05D9\u05DE\u05EA") : T.t("\u05D2\u05D9\u05E9\u05EA \u05D4\u05EA\u05DE\u05D9\u05DB\u05D4 \u05E4\u05EA\u05D5\u05D7\u05D4 \u05E2\u05D3") + " " + when(newUntil)), Toast.LENGTH_LONG).show();
                             if (newUntil == 0) return;
                             String msg = T.t("\u05E4\u05EA\u05D7\u05EA\u05D9 \u05DC\u05DA \u05D2\u05D9\u05E9\u05EA \u05EA\u05DE\u05D9\u05DB\u05D4 \u05DC-On IT \u05D1\u05D0\u05E8\u05D2\u05D5\u05DF") + " " + CallLogger.prefs(a).getString("cloud_org_name", "")
-                                    + " " + T.t("\u05E2\u05D3") + " " + when(newUntil) + ".\n" + T.t("\u05DB\u05E0\u05D9\u05E1\u05D4:") + " " + WEB + " \u2190 \uD83D\uDC64 " + T.t("\u05D7\u05E9\u05D1\u05D5\u05DF") + " \u2190 \uD83D\uDEDF " + T.t("\u05EA\u05DE\u05D9\u05DB\u05D4 \u05D1\u05D0\u05E8\u05D2\u05D5\u05E0\u05D9\u05DD");
+                                    + " " + (done ? T.t("\u05E2\u05D3 \u05E9\u05EA\u05E1\u05D9\u05D9\u05DD") : T.t("\u05E2\u05D3") + " " + when(newUntil)) + ".\n" + T.t("\u05DB\u05E0\u05D9\u05E1\u05D4:") + " " + WEB + " \u2190 \uD83D\uDC64 " + T.t("\u05D7\u05E9\u05D1\u05D5\u05DF") + " \u2190 \uD83D\uDEDF " + T.t("\u05EA\u05DE\u05D9\u05DB\u05D4 \u05D1\u05D0\u05E8\u05D2\u05D5\u05E0\u05D9\u05DD");
                             Intent sh = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, msg);
                             try { a.startActivity(Intent.createChooser(sh, T.t("\u05E9\u05DC\u05D9\u05D7\u05D4 \u05DC\u05DE\u05E4\u05E2\u05D9\u05DC"))); } catch (Exception ignored) { }
                         }).addOnFailureListener(e -> Toast.makeText(a, T.t("\u05E0\u05DB\u05E9\u05DC:") + " " + e.getMessage(), Toast.LENGTH_LONG).show());

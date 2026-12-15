@@ -3063,7 +3063,7 @@ exports.agentJoin = onCall({ maxInstances: 2 }, async (req) => {
 //  "site" - a monitoring PC at a client's site: an agent account (like agentJoin) + the PC's settings (start with Windows,
 //           background, scan the network and add what answers, for that client)
 //  "tech" - a new team member: joins the organisation with the role and modules of the preset (no e-mail invitation)
-const SETUP_KINDS = ["biz", "solo", "site", "tech"];
+const SETUP_KINDS = ["biz", "solo", "site", "tech"];   // + "re" (reinstall of an existing member) - made by supportAct only
 const setupClean = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
 exports.setupMake = onCall({ maxInstances: 5 }, async (req) => {
   if (!req.auth) throw new HttpsError("unauthenticated", "login");
@@ -3106,6 +3106,67 @@ exports.setupMake = onCall({ maxInstances: 5 }, async (req) => {
   };
   await db.doc(`setupCodes/${code}`).set(rec);
   return { code, exp: rec.exp, link: `https://rondorit.github.io/contacts/setup.html?c=${code}` };
+});
+
+// ================================================================== 🛟 support (the platform manager inside a customer's organisation)
+// The owner opens support (orgs/{o}.support = {until, mode: "done" = until the support finishes}); the platform manager then
+// manages everything as a super user. supportAct: done (close it, the owner is told), devices (members, app versions and the
+// newest version), update (asks the members' phones to update now), reinstall (fresh install links with everything, data kept).
+async function supportOpen(org, uid) {
+  if (!uid || uid !== await platformOwner()) return null;
+  const o = await db.doc(`orgs/${org}`).get();
+  return o.exists && Number((o.get("support") || {}).until) > Date.now() ? o : null;
+}
+async function latestApk() {
+  try { const r = await fetch("https://github.com/rondorit/contacts/releases/download/preview/version.json"); if (r.ok) return await r.json(); } catch (e) { /* offline */ }
+  return {};
+}
+exports.supportAct = onCall({ maxInstances: 3, timeoutSeconds: 60 }, async (req) => {
+  const d = req.data || {}, org = String(d.org || ""), uid = req.auth && req.auth.uid;
+  const o = await supportOpen(org, uid);
+  if (!o) throw new HttpsError("permission-denied", "support");
+  const log = (op, what) => db.collection(`orgs/${org}/supportLog`).add({ by: uid, byName: "On IT", at: Date.now(), op, path: "orgs/" + org, what: String(what || "").slice(0, 300) }).catch(() => { });
+  const FV = admin.firestore.FieldValue;
+  if (d.op === "done") {
+    await db.doc(`orgs/${org}`).update({ support: { until: 0, by: uid, at: Date.now(), doneAt: Date.now() } });
+    await db.doc(`users/${uid}`).set({ supportOrg: FV.delete() }, { merge: true });
+    await log("exit", "התמיכה הסתיימה");
+    await send([o.get("owner")].filter(Boolean), "🛟 התמיכה הסתיימה", `מפעיל On IT סיים לעבוד בארגון ${o.get("name") || ""}. הגישה נסגרה – היומן נמצא ב-👤 חשבון ← 🛟 גישת תמיכה.`, { kind: "support", org }).catch(() => { });
+    return { ok: true };
+  }
+  const ms = (await db.collection(`orgs/${org}/members`).get()).docs.filter((m) => m.get("role") !== "agent");
+  const pick = d.uid ? ms.filter((m) => m.id === d.uid) : ms;
+  if (d.op === "devices") {
+    const out = [];
+    for (const m of ms) {
+      const u = (await db.doc(`users/${m.id}`).get()).data() || {}, hb = (await db.doc(`orgs/${org}/heartbeat/${m.id}`).get()).data() || {};
+      out.push({ uid: m.id, name: m.get("name") || m.get("email") || "", email: m.get("email") || "", role: m.get("role"), owner: m.id === o.get("owner"),
+        ver: u.appVer || hb.ver || "", device: u.appDevice || hb.name || "", seen: u.appVerAt || hb.at || 0, updateReq: m.get("updateReq") || 0 });
+    }
+    return { members: out, latest: await latestApk() };
+  }
+  if (d.op === "update") {
+    for (const m of pick) await m.ref.set({ updateReq: Date.now() }, { merge: true });
+    await log("update", "בקשת עדכון גרסה: " + pick.map((m) => m.get("name") || m.get("email")).join(", "));
+    return { n: pick.length };
+  }
+  if (d.op === "reinstall") {
+    const links = [];
+    for (const m of pick) {
+      let code = "";
+      for (let i = 0; i < 5 && !code; i++) { const c = agentRand(8); if (!(await db.doc(`setupCodes/${c}`).get()).exists) code = c; }
+      if (!code) continue;
+      await db.doc(`setupCodes/${code}`).set({ kind: "re", org, orgName: o.get("name") || "", by: uid, byName: "On IT", at: Date.now(), exp: Date.now() + 7 * 86400000,
+        uid: m.id, name: m.get("name") || "", email: String(m.get("email") || "").toLowerCase(), role: m.get("role"), settings: { contactsAsClients: true } });
+      links.push({ uid: m.id, name: m.get("name") || m.get("email") || "", code, link: `https://rondorit.github.io/contacts/setup.html?c=${code}` });
+    }
+    // invitations still waiting: sent again
+    const inv = await db.collection("invites").where("orgId", "==", org).get();
+    for (const x of inv.docs) await x.ref.set({ at: Date.now(), resent: true }, { merge: true });
+    await log("reinstall", "התקנה מחדש: " + links.map((l) => l.name).join(", "));
+    return { links, invites: inv.size };
+  }
+  throw new HttpsError("invalid-argument", "op");
 });
 
 /** What a code installs (no secrets) - for the setup page before signing in. */
@@ -3153,6 +3214,15 @@ exports.setupRedeem = onCall({ maxInstances: 5 }, async (req) => {
   if (!req.auth || !req.auth.token.email) throw new HttpsError("unauthenticated", "google");
   const uid = req.auth.uid, email = String(req.auth.token.email).toLowerCase(), myName = setupClean(req.auth.token.name || email, 80);
   if (v.email && v.email !== email) throw new HttpsError("permission-denied", "email:" + v.email.replace(/^(.).*@/, "$1…@"));
+
+  if (v.kind === "re") {   // 🔁 a reinstall (support): the same member comes back with his role and the organisation's settings
+    const mref = db.doc(`orgs/${v.org}/members/${uid}`), m = await mref.get();
+    if (!m.exists || (v.uid && v.uid !== uid)) throw new HttpsError("permission-denied", "email:" + (v.email || "").replace(/^(.).*@/, "$1…@"));
+    if (!(await claim(uid))) throw new HttpsError("already-exists", "used");
+    await db.doc(`users/${uid}`).set({ currentOrg: v.org, orgs: FV.arrayUnion(v.org), email }, { merge: true });
+    await mref.set({ reinstalledAt: Date.now(), bySetup: code }, { merge: true });
+    return { kind: "tech", org: v.org, orgName: v.orgName, role: m.get("role"), settings: v.settings, reinstall: true };
+  }
 
   if (v.kind === "tech") {   // 👷 joins the organisation straight away
     const mref = db.doc(`orgs/${v.org}/members/${uid}`);

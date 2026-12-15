@@ -626,10 +626,22 @@ final class Sync {
                 for (String doc : gone) dropLocalTicket(doc);
             }
         }));
+        // \uD83D\uDEDF the app version of this phone, for support (the platform manager sees who needs an update)
+        try {
+            java.util.Map<String, Object> av = new java.util.HashMap<>();
+            av.put("appVer", Updater.myName(app)); av.put("appVerAt", System.currentTimeMillis());
+            av.put("appDevice", android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL);
+            Cloud.db().collection("users").document(uid()).set(av, com.google.firebase.firestore.SetOptions.merge());
+        } catch (Exception ignored) { }
         // My role as the manager set it (it was read only when joining): a change restarts the sync with the right list.
         final String roleNow = p().getString("cloud_role", "");
         regs.add(Cloud.col("members").document(uid()).addSnapshotListener((d, err) -> {
             if (d == null || !d.exists()) return;
+            Long uq = d.getLong("updateReq");   // \uD83D\uDEDF support asked this phone to update now
+            if (uq != null && uq > p().getLong("upd_req_seen", 0)) {
+                p().edit().putLong("upd_req_seen", uq).apply();
+                new Thread(() -> Updater.requested(app)).start();
+            }
             String r = str(d, "role");
             if (r.isEmpty() || r.equals(roleNow)) return;
             p().edit().putString("cloud_role", r).apply();

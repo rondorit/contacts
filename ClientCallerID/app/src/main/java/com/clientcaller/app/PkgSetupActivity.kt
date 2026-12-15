@@ -74,10 +74,11 @@ class PkgSetupActivity : Activity() {
         box.addView(Ui.text(this, code.take(4) + "-" + code.drop(4), 26f, Theme.MINT, true).apply { gravity = Gravity.CENTER; textDirection = android.view.View.TEXT_DIRECTION_LTR })
         val i = info
         if (i == null) { line(if (stage == 1) t("\u23F3 \u05DE\u05EA\u05E7\u05D9\u05DF\u2026") else t("\u23F3 \u05D1\u05D5\u05D3\u05E7 \u05D0\u05EA \u05D4\u05D7\u05D1\u05D9\u05DC\u05D4\u2026")); return }
-        val kind = i.optString("kind")
+        val kind = i.optString("kind").let { if (it == "re") "tech" else it }   // \uD83D\uDD01 a reinstall looks like joining the team
+        val again = i.optString("kind") == "re"
         val what = when (kind) {
             "site" -> "\uD83D\uDEF0\uFE0F " + t("\u05DE\u05D7\u05E9\u05D1 \u05E1\u05D5\u05DB\u05DF \u05E0\u05D9\u05D8\u05D5\u05E8") + i.optString("client").let { if (it.isNotEmpty()) " \u2013 $it" else "" }
-            "tech" -> "\uD83D\uDC77 " + t("\u05D4\u05E6\u05D8\u05E8\u05E4\u05D5\u05EA \u05DC") + i.optString("orgName", t("\u05E6\u05D5\u05D5\u05EA")) + (if (i.optString("role") == "admin") " " + t("\u05DB\u05DE\u05E0\u05D4\u05DC") else "")
+            "tech" -> if (again) "\uD83D\uDD01 " + t("\u05D4\u05EA\u05E7\u05E0\u05D4 \u05DE\u05D7\u05D3\u05E9 \u2013") + " " + i.optString("orgName") else "\uD83D\uDC77 " + t("\u05D4\u05E6\u05D8\u05E8\u05E4\u05D5\u05EA \u05DC") + i.optString("orgName", t("\u05E6\u05D5\u05D5\u05EA")) + (if (i.optString("role") == "admin") " " + t("\u05DB\u05DE\u05E0\u05D4\u05DC") else "")
             "biz" -> "\uD83C\uDFE2 " + i.optString("name")
             else -> "\uD83D\uDC64 " + i.optString("name")
         }

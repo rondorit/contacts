@@ -169,6 +169,7 @@ const MODS = [["tickets", "🎫 קריאות שירות"], ["tasks", "✅ משי
 const TAB_MOD = { tickets: "tickets", tasks: "tasks", projects: "projects", dash: "reports", clients: "clients", calendar: "calendar", reminders: "reminders", attend: "attend" };
 const clientsReadable = () => !!clientsCfg.on && (isAdmin() || (clientsCfg.who || "all") === "all");
 function modOn(k) {
+  if (SUPPORT) return true;   // 🛟 support: everything, above the plan
   if (orgPlan[k] === false) return false;   // 🧾 not in the organisation's plan (the platform decides, the owner too)
   if (isOwner()) return true;
   const u = orgMods["u_" + (me ? me.uid : "")];
@@ -237,16 +238,20 @@ async function useOrg(o) {
 
 /** Returns the role, null when there is nothing to join, or "LEGACY" when the manager must first open the Android app. */
 async function join() {
-  const so = sessionStorage.getItem("supportOrg");
+  let so = sessionStorage.getItem("supportOrg");
+  if (!so) { try { so = ((await getDoc(doc(db, "users", me.uid))).data() || {}).supportOrg || ""; } catch (e) { so = ""; } }   // 🛟 remembered until I finish
   if (so) {
     const od = await getDoc(doc(db, "orgs", so)).catch(() => null);
     const until = od && od.exists() ? Number(((od.data() || {}).support || {}).until) || 0 : 0;
     if (until > Date.now()) {
       ORG = so; orgName = od.data().name || so; SUPPORT = true; supUntil = until;
+      sessionStorage.setItem("supportOrg", so);
+      fsSet(doc(db, "users", me.uid), { supportOrg: so }, { merge: true }).catch(() => {});
       supLog("enter", doc(db, "orgs", so), "כניסה למצב תמיכה");
       return "admin";
     }
     sessionStorage.removeItem("supportOrg");
+    fsSet(doc(db, "users", me.uid), { supportOrg: "" }, { merge: true }).catch(() => {});
     setTimeout(() => toast("גישת התמיכה לארגון הזה סגורה או פגה"), 500);
   }
   const email = (me.email || "").toLowerCase();
@@ -893,8 +898,9 @@ function supportBox() {
     const open = (Number(orgSupport.until) || 0) > Date.now();
     h += `<div class="field"><b>🛟 גישת תמיכה למפעיל On IT</b>
       <div class="sub">פותחים כדי שמפעיל On IT (Beki Projects) ייכנס לארגון שלך עם הרשאות מנהל-על ויעזור בהגדרות. הגישה נסגרת לבד בתום הזמן, וכל שינוי שלו נרשם ביומן כאן.</div>
-      <div style="margin:8px 0">${open ? `🟢 <b>פתוחה</b> עד ${fmt(orgSupport.until)}` : "⚪ סגורה"}</div>
+      <div style="margin:8px 0">${open ? `🟢 <b>פתוחה</b> ${orgSupport.mode === "done" ? "עד שהתמיכה מסיימת" : "עד " + fmt(orgSupport.until)}` : "⚪ סגורה"}</div>
       <div class="row" style="flex-wrap:wrap;gap:6px">
+        ${open && orgSupport.mode === "done" ? "" : `<button class="btn small" data-sup="done">🛟 פתח עד שהתמיכה מסיימת</button>`}
         <button class="btn small" data-sup="1">${open ? "הארך" : "פתח"} ליום</button>
         <button class="btn small" data-sup="7">${open ? "הארך" : "פתח"} לשבוע</button>
         <button class="btn small" data-sup="30">${open ? "הארך" : "פתח"} לחודש</button>
@@ -902,8 +908,12 @@ function supportBox() {
       <details style="margin-top:10px"><summary>📜 יומן תמיכה</summary><div id="suplog" class="sub">טוען…</div></details></div>`;
   }
   if (SUPPORT) {
-    h += `<div class="field"><b>🛟 מצב תמיכה</b>אתה בתוך הארגון <b>${esc(orgName)}</b> עד ${fmt(supUntil)}.
-      <div class="row"><button class="btn small" id="supOut">↩️ יציאה וחזרה לארגון שלי</button></div>
+    h += `<div class="field"><b>🛟 מצב תמיכה</b>אתה בתוך הארגון <b>${esc(orgName)}</b> כמנהל-על, ${orgSupport.mode === "done" ? "עד שתסיים" : "עד " + fmt(supUntil)}. המצב נזכר גם אחרי רענון, עדכון או התקנה מחדש של On IT אצלך, עד שתלחץ "סיימתי".
+      <div class="row"><button class="btn small" id="supDone">✅ סיימתי – סגור את התמיכה</button><button class="btn small ghost" id="supOut">↩️ חזרה לארגון שלי (התמיכה נשארת פתוחה)</button></div>
+      <div style="margin-top:12px"><b>📱 מכשירים וגרסאות</b> <button class="btn small ghost" id="supDev">רענן</button>
+        <div id="supDevs" class="sub">טוען…</div>
+        <div class="row"><button class="btn small" id="supUpdAll">🔄 בקש עדכון מכולם</button><button class="btn small ghost" id="supReAll">🔁 התקנה מחדש של הארגון</button></div>
+        <div id="supLinks" class="sub"></div></div>
       <details style="margin-top:10px"><summary>📜 יומן תמיכה</summary><div id="suplog" class="sub">טוען…</div></details></div>`;
   } else if (isRealOwner() && ORG === "beki") {
     h += `<div class="field"><b>🛟 תמיכה בארגונים</b><div class="sub">ארגונים שהבעלים שלהם פתחו לך גישת תמיכה.</div><div id="suporgs" class="sub" style="margin-top:6px">טוען…</div></div>`;
@@ -912,19 +922,22 @@ function supportBox() {
 }
 function supportWire() {
   document.querySelectorAll("[data-sup]").forEach(b => b.onclick = async () => {
-    const days = Number(b.dataset.sup);
+    const done = b.dataset.sup === "done", days = done ? 365 : Number(b.dataset.sup);   // "done": until the support presses "finished"
     try {
-      await updateDoc(doc(db, "orgs", ORG), { support: { until: days ? Date.now() + days * 86400000 : 0, by: me.uid, at: Date.now() } });
-      orgSupport = { until: days ? Date.now() + days * 86400000 : 0 };
+      const sp = { until: days ? Date.now() + days * 86400000 : 0, by: me.uid, at: Date.now() };
+      if (done) sp.mode = "done";
+      await updateDoc(doc(db, "orgs", ORG), { support: sp });
+      orgSupport = sp;
       toast(days ? "🛟 גישת התמיכה פתוחה" : "גישת התמיכה נסגרה");
       if (days) {
-        const msg = `פתחתי לך גישת תמיכה ל-On IT בארגון ${orgName} עד ${fmt(orgSupport.until)}.\nכניסה: https://rondorit.github.io/contacts ← 👤 חשבון ← 🛟 תמיכה בארגונים`;
+        const msg = `פתחתי לך גישת תמיכה ל-On IT בארגון ${orgName} ${done ? "עד שתסיים" : "עד " + fmt(orgSupport.until)}.\nכניסה: https://rondorit.github.io/contacts ← 👤 חשבון ← 🛟 תמיכה בארגונים`;
         if (navigator.share) navigator.share({ text: msg }).catch(() => {});
       }
       renderMe();
     } catch (e) { toast("נכשל: " + e.code); }
   });
   if ($("supOut")) $("supOut").onclick = () => exitSupport();
+  if (SUPPORT) supWire();
   if ($("suplog")) getDocs(query(col("supportLog"), orderBy("at", "desc"), limit(50))).then(q => {
     $("suplog").innerHTML = q.empty ? "עוד לא נרשמו פעולות" : q.docs.map(d => { const x = d.data();
       return `<div style="margin:4px 0">${fmt(x.at)} · <b>${esc(SUP_OPS[x.op] || x.op)}</b> · ${esc(String(x.path || "").split("/").slice(2).join("/") || "הגדרות הארגון")}${x.what ? ` <span style="opacity:.7">(${esc(x.what)})</span>` : ""}</div>`; }).join("");
@@ -936,9 +949,47 @@ function supportWire() {
     document.querySelectorAll("[data-supin]").forEach(b => b.onclick = () => { sessionStorage.setItem("supportOrg", b.dataset.supin); location.reload(); });
   }).catch(e => { $("suporgs").textContent = "לא נטען (" + e.code + ")"; });
 }
+// 🛟 support tools: finish (closes the access, the owner is told), devices and versions, update now, reinstall with everything.
+function supWire() {
+  const act = (data) => setupFn("supportAct")({ org: ORG, ...data }).then(r => r.data);
+  const devs = async () => {
+    const box = $("supDevs"); if (!box) return;
+    try {
+      const r = await act({ op: "devices" }), latest = String((r.latest || {}).name || "").replace("-cloud-preview", "");
+      box.innerHTML = (latest ? `הגרסה האחרונה: <b>${esc(latest)}</b><br>` : "") + r.members.map(m => {
+        const v = String(m.ver || "").replace("-cloud-preview", ""), old = latest && v && v !== latest;
+        return `<div class="row" style="align-items:center;gap:6px;margin:4px 0"><span style="flex:1">${m.owner ? "👑" : m.role === "admin" ? "⭐" : "👷"} <b>${esc(m.name)}</b>
+          <br>${v ? (old ? "🟠 " : "🟢 ") + esc(v) : "🌐 רשת / Windows"}${m.device ? " · " + esc(m.device) : ""}${m.seen ? " · " + fmt(m.seen) : ""}${m.updateReq ? " · נשלחה בקשת עדכון " + fmt(m.updateReq) : ""}</span>
+          <button class="btn small ghost" data-supupd="${esc(m.uid)}">🔄 עדכן</button><button class="btn small ghost" data-supre="${esc(m.uid)}">🔁 התקנה מחדש</button></div>`; }).join("");
+      box.querySelectorAll("[data-supupd]").forEach(b => b.onclick = () => upd(b.dataset.supupd));
+      box.querySelectorAll("[data-supre]").forEach(b => b.onclick = () => re(b.dataset.supre));
+    } catch (e) { box.textContent = "לא נטען (" + (e.message || e.code) + ")"; }
+  };
+  const upd = async (uid) => { try { const r = await act({ op: "update", uid }); toast(`🔄 נשלחה בקשת עדכון (${r.n})`); devs(); } catch (e) { toast("נכשל: " + (e.message || e.code)); } };
+  const re = async (uid) => {
+    if (!uid && !confirm("התקנה מחדש של כל הארגון: כל איש צוות יקבל קישור התקנה שמחזיר אותו עם התפקיד וכל ההגדרות. הנתונים נשמרים. להמשיך?")) return;
+    try {
+      const r = await act({ op: "reinstall", uid });
+      $("supLinks").innerHTML = `<b>🔁 קישורי התקנה מחדש (7 ימים, לשימוש אחד)</b>` + r.links.map(l => `<div class="row" style="align-items:center;gap:6px;margin:4px 0"><span style="flex:1">${esc(l.name)} · <span style="direction:ltr;unicode-bidi:embed">${l.code}</span></span>
+        <a class="btn small" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent("התקנה מחדש של On IT – פותחים במכשיר, נכנסים עם Google, והכל חוזר כמו שהיה:\n" + l.link)}">💬 וואטסאפ</a></div>`).join("")
+        + (r.invites ? `<div>📨 ${r.invites} הזמנות שממתינות עודכנו</div>` : "");
+    } catch (e) { toast("נכשל: " + (e.message || e.code)); }
+  };
+  if ($("supDev")) $("supDev").onclick = devs;
+  if ($("supUpdAll")) $("supUpdAll").onclick = () => upd("");
+  if ($("supReAll")) $("supReAll").onclick = () => re("");
+  if ($("supDone")) $("supDone").onclick = async () => {
+    if (!confirm(`לסגור את התמיכה בארגון ${orgName}? הבעלים יקבל הודעה, ויצטרך לפתוח שוב כדי שתיכנס.`)) return;
+    try { await act({ op: "done" }); } catch (e) { toast("נכשל: " + (e.message || e.code)); return; }
+    sessionStorage.removeItem("supportOrg"); location.reload();
+  };
+  devs();
+}
+
 async function exitSupport(expired) {
   if (SUPPORT && expired !== true) await fsAdd(collection(db, "orgs", ORG, "supportLog"), { by: me.uid, byName: String(myName()).slice(0, 100), at: Date.now(), op: "exit", path: "orgs/" + ORG, what: "" }).catch(() => {});
   sessionStorage.removeItem("supportOrg");
+  await fsSet(doc(db, "users", me.uid), { supportOrg: "" }, { merge: true }).catch(() => {});
   if (expired === true) alert("גישת התמיכה לארגון הסתיימה");
   location.reload();
 }
