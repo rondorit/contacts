@@ -1370,7 +1370,9 @@ async function macDeltaData(pc) {   // pc: one agent PC (its scan and its switch
   // a seen MAC that differs only in the last byte (±1..±3): a router's label MAC vs the one it answers with (WAN / LAN / Wi-Fi)
   const nearHint = k => rows.filter(r => r.k.slice(0, 10) === k.slice(0, 10) && r.k !== k && Math.abs(parseInt(r.k.slice(10), 16) - parseInt(k.slice(10), 16)) <= 3)
     .map(r => ` · 🔎 נראתה כתובת קרובה ${r.mac}${r.ips[0] ? " (" + r.ips[0] + ")" : ""} – כנראה ממשק אחר של אותו נתב`).join("");
-  const unseen = Object.entries(netRecs).filter(([k]) => k.length === 12 && !seenK.has(k)).map(([k, r]) => ({ k, mac: prettyMac(k), who: netWho(r) + nearHint(k) }))
+  // an IP written in the record (e.g. horizen's "חוקית" column = a static / public WAN address) - for a ping check of a router the scan cannot see
+  const recIp = r => { for (const x of [r.ip, ...(Array.isArray(r.f) ? r.f.map(y => y && y.v) : [])]) { const m = String(x == null ? "" : x).match(/\b(?:\d{1,3}\.){3}\d{1,3}\b/); if (m) return m[0]; } return ""; };
+  const unseen = Object.entries(netRecs).filter(([k]) => k.length === 12 && !seenK.has(k)).map(([k, r]) => ({ k, mac: prettyMac(k), who: netWho(r) + nearHint(k), owner: r.owner || "", ip: recIp(r) }))
     .sort((a, b) => a.who.localeCompare(b.who, "he"));
   return { rows, unseen, info };
 }
@@ -1471,7 +1473,11 @@ async function macDeltaDialog(pcPick) {
           <td class="sub">${H.esc(r.wheres.join(" | "))}</td><td class="sub" style="white-space:nowrap">${fmt(r.at)}</td>
           ${tab === 1 ? `<td><b>${H.esc(r.who)}</b></td><td class="sub">${r.how}${r.nearMac ? ` · <span style="direction:ltr;unicode-bidi:embed">${r.nearMac}</span>` : ""}</td>` : ""}</tr>`).join("")}
       </table></div>`
-      : `<div style="max-height:62vh;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:13px">${unseen.map(u => `<tr style="border-top:1px solid var(--line)"><td style="direction:ltr;text-align:right"><b>${u.mac}</b></td><td>${H.esc(u.who)}</td></tr>`).join("")}</table></div>
+      : `<div class="field">📡 <b>בדיקת פינג לנתבים שהסריקה לא רואה:</b> נתב עם כתובת מחוץ לרשת של הסוכן (למשל כתובת ציבורית סטטית) לא יופיע בסריקה אף פעם. מסמנים ✔, ממלאים IP (מה שכתוב ברשומה כבר ממולא) ולוחצים "➕ לניטור בפינג" – בדיקת פינג בלבד מהסוכן${pc ? " " + H.esc(pc) : ""}, בלי פורטים ובלי סריקה; ההודעות רק אליך.</div>
+      <div class="row"><button class="btn" id="mdPing">➕ לניטור בפינג (<span id="mdPn">0</span>)</button><button class="btn ghost small" id="mdPAll">☑️ סמן את כל מי שיש לו IP (${unseen.filter(u => u.ip).length})</button></div>
+      <div style="max-height:56vh;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:13px">${unseen.map(u => { const on = monDevs.some(d => d.site === "pc:" + pc && macK(d.mac) === u.k && d.check !== "fdb");
+        return `<tr style="border-top:1px solid var(--line)"><td>${on ? "🛰️" : `<input type="checkbox" class="mdPk" data-k="${u.k}">`}</td><td style="direction:ltr;text-align:right"><b>${u.mac}</b></td><td>${H.esc(u.who)}</td>
+        <td>${on ? `<span class="sub">כבר בניטור</span>` : `<input class="mdIp" data-k="${u.k}" value="${H.esc(u.ip)}" placeholder="IP" style="direction:ltr;width:130px">`}</td></tr>`; }).join("")}</table></div>
         <div class="sub">רשומות בטבלת הרשת ולא נראו באף סריקה או סוויץ' – כבויות, מנותקות או ברשת שלא נסרקה.${pc ? ` <b style="color:#fb3">⚠️ נבדק רק מול הסריקות של ${H.esc(pc)} – לבדיקה מול כל הסוכנים בוחרים "כל הסוכנים".</b>` : ""}</div>`}`);
     const $ = id => document.getElementById(id);
     document.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { tab = +b.dataset.tab; sel.clear(); draw(); });
@@ -1508,9 +1514,34 @@ async function macDeltaDialog(pcPick) {
       a.download = `${["MAC לא מזוהים", "MAC מזוהים", "MAC בטבלה ולא נראו"][tab]}${pc ? " - " + pc : ""} ${new Date().toISOString().slice(0, 10)}.csv`; a.click();
     };
     $("mdAcc").onclick = () => macToAccess(tab === 2 ? unseen.map(u => ({ k: u.k, mac: u.mac, ips: [], names: [], vendor: "", ai: "", wheres: [], at: 0, random: isRandomMac(u.k), how: "טבלת רשת", who: u.who })) : list, tab);
+    if ($("mdPing")) {
+      const cnt = () => { $("mdPn").textContent = document.querySelectorAll(".mdPk:checked").length; };
+      document.querySelectorAll(".mdPk").forEach(c => c.onchange = cnt);
+      document.querySelectorAll(".mdIp").forEach(i => i.oninput = () => { const c = document.querySelector(`.mdPk[data-k="${i.dataset.k}"]`); if (c && i.value.trim()) { c.checked = true; cnt(); } });
+      $("mdPAll").onclick = () => { document.querySelectorAll(".mdIp").forEach(i => { if (i.value.trim()) { const c = document.querySelector(`.mdPk[data-k="${i.dataset.k}"]`); if (c) c.checked = true; } }); cnt(); };
+      $("mdPing").onclick = async () => {
+        if (!pc) { H.toast("בוחרים קודם סוכן בראש הדוח – הוא זה שיבדוק בפינג"); return; }
+        const pick = [...document.querySelectorAll(".mdPk:checked")].map(c => { const u = unseen.find(x => x.k === c.dataset.k), i = document.querySelector(`.mdIp[data-k="${c.dataset.k}"]`); return { u, ip: i ? i.value.trim() : "" }; });
+        const bad = pick.filter(x => !/^(?:\d{1,3}\.){3}\d{1,3}$/.test(x.ip));
+        if (!pick.length) { H.toast("לא סומן אף נתב"); return; }
+        if (bad.length) { H.toast(`חסרה / לא תקינה כתובת IP ב-${bad.length} שורות`); return; }
+        $("mdPing").disabled = true;
+        let n = 0;
+        for (const { u, ip } of pick) {
+          try {
+            await addDoc(monCol("monDevices"), { name: (u.owner || u.mac) + " - נתב", kind: "router", host: ip, mac: u.mac, port: 0, ports: [], ping: true, slowMs: 0, client: "", clientPhone: "",
+              site: "pc:" + pc, on: true, notify: "me", tellClient: false, st: "unknown", since: Date.now(), at: 0, ms: 0, ticket: "", by: H.me().uid, created: Date.now() });
+            n++;
+          } catch (e) { H.toast("נכשל: " + (e.code || e.message)); break; }
+        }
+        H.toast(`✅ ${n} נתבים נוספו לניטור בפינג מ-${pc} – התוצאות תוך כמה דקות`);
+        macDeltaDialog();
+      };
+    }
     if (tab === 2) return;
     $("mdQ").oninput = () => { const pos = $("mdQ").selectionStart; draw(); $("mdQ").focus(); $("mdQ").setSelectionRange(pos, pos); };
-    $("mdRnd").onchange = draw;
+    if ($("mdRnd")) $("mdRnd").onchange = draw;
+
     const trs = [...document.querySelectorAll("#mdT tr[data-k]")];
     const paint = () => trs.forEach(tr => tr.style.background = sel.has(tr.dataset.k) ? "rgba(46,158,116,.25)" : "");
     trs.forEach((tr, i) => {
