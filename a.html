@@ -92,7 +92,7 @@ onAuthStateChanged(auth, async u => {
   const a = await getDoc(doc(db, "affiliates", u.uid)).catch(() => null);
   aff = a && a.exists() ? { id: a.id, ...a.data() } : null;
   $("who").textContent = (u.displayName || u.email) + (plat ? " · 👑 מנהל השותפים" : aff ? " · " + (aff.status === "approved" ? "🤝 שותף" : "⏳ ממתין לאישור") : "");
-  if (plat) { tab = tab || "affs"; listenPlat(); }
+  if (plat) { tab = tab || "orgs"; listenPlat(); }
   else if (aff && aff.status === "approved") { tab = tab || "mine"; listenAff(); }
   else render();
 });
@@ -115,13 +115,13 @@ function render() {
     $("app").innerHTML = `<div class="card">${aff.status === "rejected" ? "❌ הבקשה לא אושרה." : "⏳ הבקשה שלך להצטרף כשותף התקבלה וממתינה לאישור. אחרי האישור ייפתח כאן הקישור האישי שלך (רענן את הדף)."}</div>` + out;
     bindOut(); return;
   }
-  const tabs = plat ? [["count", "📊 מונים"], ["wa", "🤖 בוט וואטסאפ"], ["affs", "🤝 שותפים"], ["leads", "🎯 לידים"], ["ideas", "💡 הצעות לשיפור"], ["costs", "💰 עלויות ותמחור"], ["sup", "🧰 ספקים"]] : [["mine", "🎯 הקישור והלידים שלי"], ["ideas", "💡 הצעות לשיפור"]];
+  const tabs = plat ? [["orgs", "🏢 לקוחות On IT"], ["count", "📊 מונים"], ["wa", "🤖 בוט וואטסאפ"], ["affs", "🤝 שותפים"], ["leads", "🎯 לידים"], ["ideas", "💡 הצעות לשיפור"], ["costs", "💰 עלויות ותמחור"], ["sup", "🧰 ספקים"]] : [["mine", "🎯 הקישור והלידים שלי"], ["ideas", "💡 הצעות לשיפור"]];
   const h = `<div class="tabs">${tabs.map(([k, t]) => `<button class="tab ${tab === k ? "on" : ""}" data-t="${k}">${t}</button>`).join("")}</div>`
-    + (tab === "count" ? '<div id="count"><div class="card">טוען מונים…</div></div>' : tab === "wa" ? '<div id="wa"><div class="card">טוען…</div></div>' : tab === "affs" ? affsView() : tab === "ideas" ? ideasView() : tab === "costs" ? '<div id="costs"><div class="card">טוען עלויות…</div></div>' : leadsView()) + out;
+    + (tab === "orgs" ? '<div id="orgs"><div class="card">טוען לקוחות…</div></div>' : tab === "count" ? '<div id="count"><div class="card">טוען מונים…</div></div>' : tab === "wa" ? '<div id="wa"><div class="card">טוען…</div></div>' : tab === "affs" ? affsView() : tab === "ideas" ? ideasView() : tab === "costs" ? '<div id="costs"><div class="card">טוען עלויות…</div></div>' : leadsView()) + out;
   $("app").innerHTML = h;
   document.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { if (b.dataset.t === "sup") { location.href = "s.html"; return; } tab = b.dataset.t; render(); });
   bindOut();
-  if (tab === "count") counters(); else if (tab === "wa") waBot(); else if (tab === "affs") bindAffs(); else if (tab === "ideas") bindIdeas(); else if (tab === "costs") costs(); else bindLeads();
+  if (tab === "orgs") orgsView(); else if (tab === "count") counters(); else if (tab === "wa") waBot(); else if (tab === "affs") bindAffs(); else if (tab === "ideas") bindIdeas(); else if (tab === "costs") costs(); else bindLeads();
 }
 function bindOut() { $("out").onclick = () => signOut(auth); }
 
@@ -264,6 +264,55 @@ async function devData() {
   return data;
 }
 let cntDays = 30;
+// ---------------------------------------------------------------- 🏢 the customers of On IT (organisations): active / pilot / bot
+// ✅ active: unticking stops the organisation (did not pay / left the pilot) - its users can do nothing (a "stopped" screen),
+// and the server does nothing for it (bot, monitoring, reminders, AI). Ticking again lets it work, with all its data.
+async function orgsView() {
+  const box = $("orgs"), fn = n => httpsCallable(getFunctions(app, "europe-west1"), n);
+  let bots = [];
+  try { bots = (await fn("waStatus")({})).data || []; } catch (e) { }
+  const qs = await getDocs(collection(db, "orgs"));
+  const list = [];
+  for (const o of qs.docs) {
+    const d = o.data();
+    let members = [];
+    try { members = (await getDocs(collection(db, "orgs", o.id, "members"))).docs.map(m => ({ id: m.id, ...m.data() })); } catch (e) { }
+    const ow = members.find(m => m.id === d.owner) || {};
+    list.push({ id: o.id, name: d.name || o.id, d, people: members.filter(m => m.role !== "agent").length, agents: members.filter(m => m.role === "agent").length,
+      owner: ow.email || ow.name || "", bots: bots.filter(b => b.org === o.id) });
+  }
+  list.sort((a, b) => (a.id === "beki" ? -1 : b.id === "beki" ? 1 : 0) || (b.d.pilot ? 1 : 0) - (a.d.pilot ? 1 : 0) || a.name.localeCompare(b.name, "he"));
+  const when = t => t && t.toDate ? t.toDate().toLocaleDateString("he-IL") : t ? new Date(t).toLocaleDateString("he-IL") : "";
+  box.innerHTML = `<div class="card"><b>🏢 לקוחות On IT</b><div class="sub">כל ארגון שמשתמש ב-On IT. <b>✅ פעיל</b> – להסיר את ה-V עוצר את הארגון (לא שילם / לא ממשיך מהפיילוט): המשתמשים שלו רואים מסך "החשבון מושהה" ולא יכולים להשתמש בכלום, והשרת לא עושה עבורו דבר (בוט, ניטור, תזכורות, AI). הנתונים נשמרים – V שוב מחזיר הכל.
+    <b>🧪 פיילוט</b> – כל היכולות פתוחות. <b>🤖 בוט</b> – הבוט בוואטסאפ של הארגון פועל / מושהה.</div></div>
+    <div class="card" style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:14px">
+    <tr style="color:var(--muted);text-align:right"><th>ארגון</th><th>✅ פעיל</th><th>🧪 פיילוט</th><th>🤖 בוט</th><th>משתמשים</th><th>תקרת AI</th></tr>
+    ${list.map(o => `<tr style="border-top:1px solid var(--line);${o.d.suspended ? "opacity:.6" : ""}"><td><b>${esc(o.name)}</b>${o.d.suspended ? ' <span class="st" style="background:#5a1a1a;color:#ff9b9b">⛔ מושהה</span>' : ""}
+        <div class="sub">${esc(o.owner)}${o.d.created ? " · נפתח " + when(o.d.created) : ""}${o.d.plan ? " · " + esc({ biz: "🏢 עסק", solo: "👤 פרטי" }[o.d.plan] || o.d.plan) : ""}</div>
+        ${o.d.suspended && o.d.suspendNote ? `<div class="sub">⛔ ${esc(o.d.suspendNote)} · ${when(o.d.suspendAt)}</div>` : ""}</td>
+      <td style="text-align:center"><input type="checkbox" data-oact="${o.id}" ${o.d.suspended ? "" : "checked"} ${o.id === "beki" ? "disabled title=\"הארגון של הפלטפורמה\"" : ""} style="width:22px;height:22px"></td>
+      <td style="text-align:center"><input type="checkbox" data-opil="${o.id}" ${o.d.pilot ? "checked" : ""} style="width:22px;height:22px"></td>
+      <td style="text-align:center">${o.bots.length ? `<input type="checkbox" data-obot="${o.id}" ${o.bots.some(b => b.on) ? "checked" : ""} style="width:22px;height:22px"><div class="sub">${o.bots.map(b => esc(b.name || b.pid)).join(", ")}</div>` : '<span class="sub">—</span>'}</td>
+      <td style="text-align:center">${o.people}${o.agents ? `<div class="sub">+${o.agents} 🛰️</div>` : ""}</td>
+      <td style="text-align:center">${Number(o.d.aiDailyLimit) || 200}/יום</td></tr>`).join("")}
+    </table></div>`;
+  const go = async (el, data, ok) => {
+    el.disabled = true;
+    try { await fn("platformOrg")(data); toast(ok); } catch (e) { toast("נכשל: " + (e.message || e.code)); }
+    orgsView();
+  };
+  box.querySelectorAll("[data-oact]").forEach(el => el.onchange = () => {
+    const o = list.find(x => x.id === el.dataset.oact);
+    if (!el.checked) {
+      const note = prompt(`לעצור את "${o.name}"? המשתמשים לא יוכלו להשתמש ב-On IT עד שתסמן שוב.\nסיבה (תוצג להם):`, "החשבון מושהה – לפרטים פנו ל-On IT");
+      if (note === null) { el.checked = true; return; }
+      go(el, { org: o.id, suspended: true, note }, "⛔ " + o.name + " נעצר");
+    } else go(el, { org: o.id, suspended: false }, "✅ " + o.name + " פעיל שוב");
+  });
+  box.querySelectorAll("[data-opil]").forEach(el => el.onchange = () => go(el, { org: el.dataset.opil, pilot: el.checked }, el.checked ? "🧪 סומן כפיילוט" : "הפיילוט בוטל"));
+  box.querySelectorAll("[data-obot]").forEach(el => el.onchange = () => go(el, { org: el.dataset.obot, bot: el.checked }, el.checked ? "🤖 הבוט פועל" : "🤖 הבוט מושהה"));
+}
+
 async function counters() {
   const box = $("count");
   const tile = (v, t, sub) => `<div class="card" style="text-align:center;margin:0"><div style="font-size:24px;font-weight:800">${v}</div><div>${t}</div>${sub ? `<div style="font-size:12px;opacity:.7">${sub}</div>` : ""}</div>`;

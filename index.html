@@ -222,11 +222,13 @@ async function setupRedeemGoogle() {
 const col = (...p) => collection(db, "orgs", ORG, ...p);
 const dref = (...p) => doc(db, "orgs", ORG, ...p);
 
+let SUSP = null;
 async function useOrg(o) {
   const m = await getDoc(doc(db, "orgs", o, "members", me.uid)).catch(() => null);
   if (!m || !m.exists()) return null;
   const od = await getDoc(doc(db, "orgs", o)).catch(() => null);
   ORG = o; orgName = od && od.exists() ? od.data().name : "";
+  if (od && od.exists() && od.data().suspended === true) { SUSP = od.data(); return "SUSPENDED"; }   // ⛔ stopped by the platform
   memberPc = String(m.data().pc || "");
   await setDoc(doc(db, "users", me.uid), { currentOrg: o, orgs: arrayUnion(o), email: (me.email || "").toLowerCase() }, { merge: true });
   return m.data().role;
@@ -281,6 +283,19 @@ onAuthStateChanged(auth, async user => {
       <br><br><button class="btn ghost" id="out">התנתקות</button></div>`;
     $("retry").onclick = () => location.reload();
     $("out").onclick = () => signOut(auth);
+    return;
+  }
+  if (role === "SUSPENDED") {   // ⛔ the platform stopped this organisation (did not pay / left the pilot)
+    $("tabs").style.display = "none"; $("fab").style.display = "none"; $("who").textContent = orgName || "On IT";
+    $("main").innerHTML = `<div class="center"><div style="font-size:56px">⛔</div><h2 style="color:var(--text)">החשבון מושהה</h2>
+      <p><b>${esc(orgName)}</b></p><p>${esc((SUSP && SUSP.suspendNote) || "השימוש ב-On IT הופסק. לפרטים ולחידוש – פנו ל-On IT.")}</p>
+      <p class="sub">הנתונים נשמרים, ויחזרו כשהחשבון יחודש.</p>
+      <a class="btn" href="https://wa.me/?text=${encodeURIComponent("שלום, לגבי חידוש On IT – " + (orgName || ""))}" target="_blank" rel="noopener">💬 פנייה ל-On IT</a>
+      <br><br><button class="btn ghost" id="retry">🔄 בדוק שוב</button> <button class="btn ghost" id="out">התנתקות</button></div>`;
+    $("retry").onclick = () => location.reload();
+    $("out").onclick = () => signOut(auth);
+    // let it work again as soon as the platform resumes it
+    unsub.push(onSnapshot(doc(db, "orgs", ORG), d => { if (d.exists() && d.data().suspended !== true) location.reload(); }, () => { }));
     return;
   }
   if (role === "LEGACY") {
@@ -412,6 +427,7 @@ function listen() {
   unsub.push(onSnapshot(tq, s => { tickets = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, e => toast("שגיאה בקריאות: " + e.code)));
   unsub.push(onSnapshot(kq, s => { tasks = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, e => toast("שגיאה במשימות: " + e.code)));
   unsub.push(onSnapshot(doc(db, "orgs", ORG), d => {
+    if (d.exists() && d.data().suspended === true && !SUPPORT) { location.reload(); return; }   // ⛔ stopped while open
     orgMods = (d.data() || {}).modules || {}; orgOwner = (d.data() || {}).owner || "";
     orgSupport = (d.data() || {}).support || {};
     if (SUPPORT) { supUntil = Number(orgSupport.until) || 0; if ($("supUntil")) $("supUntil").textContent = fmt(supUntil); if (supUntil < Date.now()) { exitSupport(true); return; } }
