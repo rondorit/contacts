@@ -97,7 +97,7 @@ object Screens {
             "qa" -> go(QaActivity::class.java)
             "lists" -> go(Intent(c, RemindersActivity::class.java).putExtra("new_list", false))
             "pkg" -> web("index.html")
-            "setup" -> go(SetupActivity::class.java)
+            "setup" -> go(PkgSetupActivity::class.java)
             "new_rem" -> go(Intent(c, RemindersActivity::class.java).putExtra("new_rem", true))
             "new_list" -> go(Intent(c, RemindersActivity::class.java).putExtra("new_list", true))
             "mon_net", "mon_map", "mon_scan", "mon_code", "mon_delta" -> go(Intent(c, MonitorActivity::class.java).putExtra("open", k.removePrefix("mon_")))

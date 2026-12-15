@@ -103,7 +103,7 @@ class HomeActivity : ComponentActivity() {
         }
         if (intent?.getBooleanExtra("timer", false) == true) timerMenu()
         // \uD83D\uDCE6 first run after the setup link (not in a team yet): the code the setup page copied
-        if (Cloud.org().isEmpty()) { val c = SetupActivity.clip(this); if (c.isNotEmpty()) startActivity(Intent(this, SetupActivity::class.java).putExtra("code", c)) }   // \u23F3 from the general search
+        if (Cloud.org().isEmpty()) { val c = PkgSetupActivity.clip(this); if (c.isNotEmpty()) startActivity(Intent(this, PkgSetupActivity::class.java).putExtra("code", c)) }   // \u23F3 from the general search
     }
 
     // The owner / my role arrive from the cloud after the screen is drawn (a new device): redraw the modes row then.

@@ -60,8 +60,8 @@ public class MainActivity extends Activity {
         Theme.applyWindow(this);
         // \uD83D\uDCE6 first run after the setup link (not in a team yet): the code the setup page copied -> the setup screen
         if (savedInstanceState == null && Cloud.org().isEmpty()) {
-            String setupCode = SetupActivity.Companion.clip(this);
-            if (!setupCode.isEmpty()) startActivity(new Intent(this, SetupActivity.class).putExtra("code", setupCode));
+            String setupCode = PkgSetupActivity.Companion.clip(this);
+            if (!setupCode.isEmpty()) startActivity(new Intent(this, PkgSetupActivity.class).putExtra("code", setupCode));
         }
         // the hub is the first screen (this one stays underneath: "\u2630 all screens" there comes back here)
         if (savedInstanceState == null && Intent.ACTION_MAIN.equals(getIntent().getAction())) {

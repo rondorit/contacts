@@ -143,7 +143,7 @@
             android:configChanges="orientation|screenSize|keyboardHidden" />
         <!-- setup package: setup.html opens onit://setup?c=CODE -->
         <activity
-            android:name=".SetupActivity"
+            android:name=".PkgSetupActivity"
             android:exported="true"
             android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|keyboardHidden">

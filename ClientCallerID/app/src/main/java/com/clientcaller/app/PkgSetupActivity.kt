@@ -24,7 +24,7 @@ import org.json.JSONObject
  * Google sign-in -> the server does the setup (a new organisation / joins the team, role and modules) -> the phone's settings
  * from the package -> every permission from one screen (one button walks through them) -> home.
  */
-class SetupActivity : Activity() {
+class PkgSetupActivity : Activity() {
     private var code = ""
     private var info: JSONObject? = null
     private var stage = 0          // 0 the package, 1 installing, 2 permissions
@@ -54,10 +54,10 @@ class SetupActivity : Activity() {
     private fun t(s: String) = T.t(s)
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
     private fun title(s: String) = box.addView(Ui.text(this, s, 24f, Ui.TEXT, true).apply { gravity = Gravity.CENTER })
-    private fun line(s: String, size: Float = 15f, color: Int = Ui.MUTED) = box.addView(Ui.text(this, s, size, color, false).apply { setPadding(0, Ui.dp(this@SetupActivity, 6f), 0, 0) })
+    private fun line(s: String, size: Float = 15f, color: Int = Ui.MUTED) = box.addView(Ui.text(this, s, size, color, false).apply { setPadding(0, Ui.dp(this@PkgSetupActivity, 6f), 0, 0) })
     private fun button(s: String, primary: Boolean = true, l: () -> Unit) = box.addView(
         (if (primary) Theme.primaryButton(this, s) else Theme.secondaryButton(this, s)).apply { setOnClickListener { l() } },
-        LinearLayout.LayoutParams(-1, -2).apply { topMargin = Ui.dp(this@SetupActivity, 12f) })
+        LinearLayout.LayoutParams(-1, -2).apply { topMargin = Ui.dp(this@PkgSetupActivity, 12f) })
 
     private fun draw() {
         box.removeAllViews()
