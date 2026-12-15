@@ -452,6 +452,16 @@ final class ChatCommit {
     private static String nameKey(String n) { return n == null ? "" : n.replaceAll("[\\u200E\\u200F\\u202A-\\u202E~]", "").trim().toLowerCase(Locale.ROOT); }
 
     /** A WhatsApp chat seen in a notification: its name and number (the chat header shows only the name). */
+    /** Once (10.385): the chat name -> number pairs learned before then may hold a private WhatsApp id (@lid) read as a
+     *  number - they are dropped and learned again from real numbers only. */
+    static void forgetLid(Context c) {
+        SharedPreferences sp = p(c);
+        if (sp.getBoolean("lid_fix", false)) return;
+        SharedPreferences.Editor e = sp.edit();
+        for (String k : sp.getAll().keySet()) if (k.startsWith("who_")) e.remove(k);
+        e.putBoolean("lid_fix", true).apply();
+    }
+
     static void rememberChat(Context c, String name, String phone) {
         String k = nameKey(name);
         if (k.isEmpty() || phone.replaceAll("[^0-9]", "").length() < 8) return;
@@ -507,12 +517,13 @@ final class ChatCommit {
 
     static void fromWhatsApp(Context c, Notification n, String title) {
         try {
+            forgetLid(c);
             if (!on(c)) return;
             Bundle ex = n.extras;
             if ((n.flags & Notification.FLAG_GROUP_SUMMARY) != 0 || ex.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false)) return;
             String sid = n.getShortcutId() == null ? "" : n.getShortcutId();
             if (sid.contains("@g.us")) return;
-            String jid = sid.replaceAll("@.*", "").replaceAll("[^0-9]", "");
+            String jid = WaApp.phoneOfShortcut(sid);   // "" for a private id (@lid) - not a phone number
             String name = Outsource.clean(title);
             if (name.isEmpty() || name.matches("(?i)you|\u05D0\u05EA|\u05D0\u05EA\u05D4|\u05D0\u05E0\u05D9|me")) {   // my own message: the chat is named elsewhere
                 CharSequence ct = ex.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE);

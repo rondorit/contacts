@@ -13,6 +13,20 @@ import android.net.Uri;
 final class WaApp {
     static final String KEY = "wa_app";
     static final String BUSINESS = "com.whatsapp.w4b", PERSONAL = "com.whatsapp";
+
+    /**
+     * The phone number of a WhatsApp chat from its notification's shortcut id - only when it really is one:
+     * "972501234567@s.whatsapp.net" (or "@c.us") -> "972501234567". Newer WhatsApp versions name many chats by a private
+     * id instead ("123456789012345@lid") - that is not a phone number, and reading it as one gave numbers that matched
+     * nobody; it gives "" (the number is then found by the chat's name: contacts, the client list, tickets).
+     */
+    static String phoneOfShortcut(String sid) {
+        if (sid == null) return "";
+        String s = sid.trim().toLowerCase(java.util.Locale.ROOT);
+        if (!s.endsWith("@s.whatsapp.net") && !s.endsWith("@c.us")) return "";
+        String d = s.replaceAll("@.*", "").replaceAll("[^0-9]", "");
+        return d.length() >= 9 && d.length() <= 15 ? d : "";
+    }
     static final String[] MODES = {"ask", "business", "personal", "telegram"};
     /** Telegram, Telegram (web build), Telegram X */
     static final String[] TELEGRAM = {"org.telegram.messenger", "org.telegram.messenger.web", "org.thunderdog.challegram"};

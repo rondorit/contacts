@@ -30,7 +30,7 @@ final class WaTicketLog {
             if (sid.contains("@g.us")) return;
             String name = Outsource.clean(title);
             List<String> keys = new ArrayList<>();
-            String jid = sid.replaceAll("@.*", "").replaceAll("[^0-9]", "");
+            String jid = WaApp.phoneOfShortcut(sid);   // "" for a private id (@lid) - not a phone number
             if (jid.length() >= 8) keys.add(ClientStore.key(jid));
             if (name.replaceAll("[^0-9]", "").length() >= 8) keys.add(ClientStore.key(name));
             try { for (String p : PhoneContacts.numbersForName(c, name)) keys.add(ClientStore.key(p)); } catch (Exception ignored) { }
