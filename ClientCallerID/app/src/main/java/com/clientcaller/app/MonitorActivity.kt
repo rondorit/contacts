@@ -162,6 +162,9 @@ class MonitorActivity : ComponentActivity() {
     /** Every MAC the monitoring saw (the agent PCs' network scans + the switches' MAC tables), from the cloud. */
     private fun loadDelta(pc: String, done: (List<MacDelta.Row>?, List<Pair<String, String>>) -> Unit) {
         val seen = mutableListOf<MacDelta.Seen>()
+        val info = HashMap<String, AgInfo>()
+        fun inf(id: String) = info.getOrPut(id) { AgInfo() }
+        if (pc.isNotEmpty()) inf(pc)
         fun finish() {
             // the devices in the monitoring of this agent are seen too (their last check)
             devs.forEach { d -> if (d.s("mac").isNotEmpty() && d.s("site").startsWith("pc:") && (pc.isEmpty() || d.s("site") == "pc:" + pc)) inf(d.s("site").removePrefix("pc:")).monN++ }
@@ -183,9 +186,6 @@ class MonitorActivity : ComponentActivity() {
             deltaInfo = info.toSortedMap()
             done(rows, MacDelta.notSeen(net, rows))
         }
-        val info = HashMap<String, AgInfo>()
-        fun inf(id: String) = info.getOrPut(id) { AgInfo() }
-        if (pc.isNotEmpty()) inf(pc)
         Cloud.col("monScans").get().addOnSuccessListener { sc ->
             for (d in sc.documents) {
                 if (pc.isNotEmpty() && d.id != pc) continue   // one agent: its own scan only
@@ -282,7 +282,7 @@ class MonitorActivity : ComponentActivity() {
                                     else if (i.swHost.isNotEmpty()) i.swHost + " \u00B7 " + T.t("\u05E2\u05D5\u05D3 \u05DC\u05D0 \u05E0\u05E7\u05E8\u05D0") else T.t("\u05DC\u05D0 \u05D4\u05D5\u05D2\u05D3\u05E8")),
                                     color = if (i.fdbAt > 0 && i.fdbErr.isEmpty() && i.fdbN > 0) text2 else warning, fontSize = 13.sp)
                                 Text("\uD83D\uDEF0\uFE0F " + T.t("\u05D1\u05E0\u05D9\u05D8\u05D5\u05E8:") + " ${i.monN} " + T.t("\u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD \u05E2\u05DD MAC"), color = text2, fontSize = 13.sp)
-                                if (i.scanAt == 0L && i.fdbN == 0 && i.monN > 0) Text("\u26A0\uFE0F " + T.t("\u05D4\u05D3\u05D5\u05D7 \u05E9\u05DC \u05D4\u05E1\u05D5\u05DB\u05DF \u05D4\u05D6\u05D4 \u05D1\u05E0\u05D5\u05D9 \u05E8\u05E7 \u05DE\u05D4\u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD \u05E9\u05D1\u05E0\u05D9\u05D8\u05D5\u05E8 \u2013 \u05D0\u05D9\u05DF \u05E1\u05E8\u05D9\u05E7\u05D4 \u05D5\u05D0\u05D9\u05DF \u05D8\u05D1\u05DC\u05EA MAC \u05DE\u05D4\u05E1\u05D5\u05D5\u05D9\u05E5', \u05D5\u05DC\u05DB\u05DF "\u05D1\u05D8\u05D1\u05DC\u05D4 \u05D5\u05DC\u05D0 \u05E0\u05E8\u05D0\u05D5" = \u05DE\u05D4 \u05E9\u05DC\u05D0 \u05D1\u05E0\u05D9\u05D8\u05D5\u05E8. \u05DC\u05D5\u05D7\u05E6\u05D9\u05DD \uD83D\uDD0D \u05D5-\uD83D\uDD0C."), color = warning, fontSize = 12.sp)
+                                if (i.scanAt == 0L && i.fdbN == 0 && i.monN > 0) Text("\u26A0\uFE0F " + T.t("\u05D4\u05D3\u05D5\u05D7 \u05E9\u05DC \u05D4\u05E1\u05D5\u05DB\u05DF \u05D4\u05D6\u05D4 \u05D1\u05E0\u05D5\u05D9 \u05E8\u05E7 \u05DE\u05D4\u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD \u05E9\u05D1\u05E0\u05D9\u05D8\u05D5\u05E8 \u2013 \u05D0\u05D9\u05DF \u05E1\u05E8\u05D9\u05E7\u05D4 \u05D5\u05D0\u05D9\u05DF \u05D8\u05D1\u05DC\u05EA MAC \u05DE\u05D4\u05E1\u05D5\u05D5\u05D9\u05E5', \u05D5\u05DC\u05DB\u05DF \"\u05D1\u05D8\u05D1\u05DC\u05D4 \u05D5\u05DC\u05D0 \u05E0\u05E8\u05D0\u05D5\" = \u05DE\u05D4 \u05E9\u05DC\u05D0 \u05D1\u05E0\u05D9\u05D8\u05D5\u05E8. \u05DC\u05D5\u05D7\u05E6\u05D9\u05DD \uD83D\uDD0D \u05D5-\uD83D\uDD0C."), color = warning, fontSize = 12.sp)
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     OutlinedButton(onClick = { deltaAsk(id, false) }, Modifier.weight(1f)) { Text("\uD83D\uDD0D " + T.t("\u05E1\u05E8\u05D5\u05E7 \u05E2\u05DB\u05E9\u05D9\u05D5"), color = text1, fontSize = 13.sp) }
                                     OutlinedButton(onClick = {
