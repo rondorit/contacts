@@ -121,7 +121,7 @@ const adminWins = new Set();
 const privHost = h => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.|169\.254\.)/.test(h) || !h.includes(".");
 // 🔑 Several logins (the network table's, then the organisation's default passwords): each is filled and submitted once; a login
 // form still on screen 5 s later = wrong, the next one is tried. None fits -> a bar in the page to pick one again or type another.
-const HAS_PW = "(function(){return Array.prototype.some.call(document.querySelectorAll('input[type=password]'),function(e){return !!(e.offsetWidth||e.offsetHeight||e.getClientRects().length)})})()";
+const HAS_PW = "(function(){function v(e){return !!(e.offsetWidth||e.offsetHeight||e.getClientRects().length)}function has(d,k){if(!d||k>4)return false;if(Array.prototype.some.call(d.querySelectorAll('input'),function(e){return v(e)&&(e.type==='password'||(/^(text|)$/i.test(e.type||'')&&/pass|pwd|psw/i.test((e.name||'')+' '+(e.id||'')+' '+(e.placeholder||''))))}))return true;var f=d.querySelectorAll('iframe,frame');for(var i=0;i<f.length;i++){try{if(has(f[i].contentDocument,k+1))return true}catch(x){}}return false}return has(document,0)})()";
 function pickBar(logins, tried) {
   // runs in the device's page: the same fill function, with the chosen / typed password
   return "(function(L,FILL){if(document.getElementById('onitPick'))return;var b=document.createElement('div');b.id='onitPick';" +

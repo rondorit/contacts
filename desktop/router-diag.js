@@ -173,7 +173,7 @@ const LINKS = (want, danger) => `(function(W,D){function vis(e){return !!(e.offs
   if(!W.test(t)||D.test(t))return;var h=e.getAttribute("href")||"",oc=e.getAttribute("onclick")||"";if(D.test(h)||D.test(oc))return;
   seen[t]=1;e.setAttribute("data-onit",String(i));out.push({t:t,k:String(i)})});return out.slice(0,30)})(${want},${danger})`;
 const CLICK = k => `(function(){var e=document.querySelector('[data-onit="${k}"]');if(!e)return false;e.click();return true})()`;
-const HAS_PW = "(function(){return Array.prototype.some.call(document.querySelectorAll('input[type=password]'),function(e){return !!(e.offsetWidth||e.offsetHeight||e.getClientRects().length)})})()";
+const HAS_PW = "(function(){function v(e){return !!(e.offsetWidth||e.offsetHeight||e.getClientRects().length)}function has(d,k){if(!d||k>4)return false;if(Array.prototype.some.call(d.querySelectorAll('input'),function(e){return v(e)&&(e.type==='password'||(/^(text|)$/i.test(e.type||'')&&/pass|pwd|psw/i.test((e.name||'')+' '+(e.id||'')+' '+(e.placeholder||''))))}))return true;var f=d.querySelectorAll('iframe,frame');for(var i=0;i<f.length;i++){try{if(has(f[i].contentDocument,k+1))return true}catch(x){}}return false}return has(document,0)})()";
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 async function readAdmin(BrowserWindow, session, FILL, url, logins, deadline) {

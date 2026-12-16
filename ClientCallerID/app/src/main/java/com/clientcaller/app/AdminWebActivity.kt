@@ -33,7 +33,8 @@ class AdminWebActivity : Activity() {
                 .putExtra("logins", org.json.JSONArray(logins.map { org.json.JSONObject().put("u", it.first).put("p", it.second) }).toString())
 
         /** A login form still visible on the page. */
-        const val HAS_PW = "(function(){return Array.prototype.some.call(document.querySelectorAll('input[type=password]'),function(e){return !!(e.offsetWidth||e.offsetHeight||e.getClientRects().length)})})()"
+        // a visible password field (or a text field named "pass..." that the page turns into one) - also inside same-origin frames
+        const val HAS_PW = "(function(){function v(e){return !!(e.offsetWidth||e.offsetHeight||e.getClientRects().length)}function has(d,k){if(!d||k>4)return false;if(Array.prototype.some.call(d.querySelectorAll('input'),function(e){return v(e)&&(e.type==='password'||(/^(text|)\$/i.test(e.type||'')&&/pass|pwd|psw/i.test((e.name||'')+' '+(e.id||'')+' '+(e.placeholder||''))))}))return true;var f=d.querySelectorAll('iframe,frame');for(var i=0;i<f.length;i++){try{if(has(f[i].contentDocument,k+1))return true}catch(x){}}return false}return has(document,0)})()"
 
         /** The login in a network-table record [f: [{h, v}]]: a user column; the admin / router password, not the Wi-Fi one. */
         fun loginOf(f: List<Map<*, *>>): Triple<String, String, String> {
@@ -67,6 +68,7 @@ class AdminWebActivity : Activity() {
     private var fill = ""
     private val h = android.os.Handler(android.os.Looper.getMainLooper())
     private var check: Runnable? = null
+    private var pageGen = 0
 
     private fun q(x: String) = org.json.JSONObject.quote(x)
     private fun submit(u: String, p: String) { if (fill.isNotEmpty()) web.evaluateJavascript(fill + "(" + q(u) + "," + q(p) + ",true)", null) }
@@ -137,14 +139,18 @@ class AdminWebActivity : Activity() {
             override fun onPageFinished(v: WebView, u: String?) {
                 title.text = "\uD83C\uDF10 " + (v.title?.ifBlank { null } ?: u ?: url)
                 if (fill.isEmpty()) return
-                v.postDelayed({
-                    if (isFinishing) return@postDelayed
+                // the login form may be drawn by the page's script after loading: look for it for ~10 s
+                val gen = ++pageGen
+                fun look(n: Int) {
+                    if (isFinishing || gen != pageGen) return
                     v.evaluateJavascript(HAS_PW) { r ->
-                        if (r != "true") return@evaluateJavascript   // no login form on this page
+                        if (gen != pageGen) return@evaluateJavascript
+                        if (r != "true") { if (n < 14) v.postDelayed({ look(n + 1) }, 700); return@evaluateJavascript }   // no login form (yet)
                         if (!started) { started = true; if (logins.isNotEmpty()) attempt(0) else picker() }
                         else if (idx >= logins.size - 1 && check == null) picker()
                     }
-                }, 600)
+                }
+                v.postDelayed({ look(0) }, 600)
             }
             override fun onReceivedHttpAuthRequest(v: WebView, hh: HttpAuthHandler, host: String?, realm: String?) {
                 val l = logins.getOrNull(authTries++)   // HTTP basic auth: each login once, in order
