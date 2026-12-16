@@ -321,7 +321,7 @@ function adminUrl(d) {
 // ---- 🩺 router diagnosis (On IT for Windows 1.9.0): orgs/{org}/routerDiag/{id}
 // state: ask (by a manager, here / the phone) -> ready (the server added the logins: network table + defaults) -> collecting (the agent PC
 // removed the logins and runs the tests + reads the status pages, READ ONLY) -> analyzing (data written) -> done (the AI's findings) / err.
-const DIAG_ST = { ask: "⏳ ממתין לשרת…", ready: "⏳ ממתין למחשב הסוכן…", collecting: "🔎 מחשב הסוכן נכנס לנתב וקורא את דפי הסטטוס (עד 2 דקות)…", analyzing: "🤖 ה-AI מנתח…", done: "✅ הסתיים", err: "❌ נכשל" };
+const DIAG_ST = { approve: "✋ ממתין לאישור שלך (נפתח מהבוט בוואטסאפ)", declined: "❌ לא אושר", ask: "⏳ ממתין לשרת…", ready: "⏳ ממתין למחשב הסוכן…", collecting: "🔎 מחשב הסוכן נכנס לנתב וקורא את דפי הסטטוס (עד 2 דקות)…", analyzing: "🤖 ה-AI מנתח…", done: "✅ הסתיים", err: "❌ נכשל" };
 const LVL = { ok: "🟢", info: "🔵", warn: "🟠", bad: "🔴" };
 async function diagAsk(d) {
   if (!d) return;
@@ -368,8 +368,8 @@ function diagShow(id) {
   let un = null, last = null;
   const draw = v => {
     last = v;
-    const done = v.state === "done" || v.state === "err";
-    H.sheet("🩺 אבחון נתב", diagHtml(v) + `<div class="row">${done && v.result && v.result.clientMsg && v.clientPhone ? `<button class="btn" id="dgWa">📲 שלח ללקוח</button>` : ""}${done && v.result && !v.ticketNote ? `<button class="btn ghost" id="dgTk">🎫 צרף לקריאה</button>` : ""}${done ? `<button class="btn ghost" id="dgCopy">📋 העתק</button><button class="btn ghost" id="dgAgain">🔄 שוב</button>` : ""}${v.host ? `<button class="btn ghost" id="dgAdm">🌐 ממשק הניהול</button>` : ""}</div>
+    const done = v.state === "done" || v.state === "err" || v.state === "declined";
+    H.sheet("🩺 אבחון נתב", diagHtml(v) + (v.state === "approve" ? `<div class="field">🎫 ${H.esc(v.ticketNote || "")} · הבוט רוצה להריץ אבחון לנתב של הלקוח</div><div class="row"><button class="btn" id="dgYes">✅ לאשר את האבחון</button><button class="btn ghost" id="dgNo">❌ לא לאשר</button></div>` : "") + `<div class="row">${done && v.result && v.result.clientMsg && v.clientPhone ? `<button class="btn" id="dgWa">📲 שלח ללקוח</button>` : ""}${done && v.result && !v.ticketNote ? `<button class="btn ghost" id="dgTk">🎫 צרף לקריאה</button>` : ""}${done ? `<button class="btn ghost" id="dgCopy">📋 העתק</button><button class="btn ghost" id="dgAgain">🔄 שוב</button>` : ""}${v.host ? `<button class="btn ghost" id="dgAdm">🌐 ממשק הניהול</button>` : ""}</div>
       ${v.ticketNote ? `<div class="field">🎫 צורף לקריאה: ${H.esc(v.ticketNote)}</div>` : ""}<div class="sub">🔒 קריאה בלבד: הסוכן לא משנה שום הגדרה בנתב. כל שינוי מומלץ – אתה מבצע אחרי שבדקת.</div>`);
     const $ = x => document.getElementById(x);
     if ($("dgWa")) $("dgWa").onclick = () => { const ph = String(v.clientPhone).replace(/\D/g, "").replace(/^0/, "972"); window.open("https://wa.me/" + ph + "?text=" + encodeURIComponent(v.result.clientMsg), "_blank"); };
@@ -377,6 +377,8 @@ function diagShow(id) {
     if ($("dgAgain")) $("dgAgain").onclick = () => { if (un) un(); diagAsk({ ...v, id: v.dev, site: "pc:" + v.pc, ports: null, port: 0, host: v.host }); };
     if ($("dgAdm")) $("dgAdm").onclick = () => adminOpen(monDevs.find(x => x.id === v.dev) || { host: v.host, mac: v.mac, name: v.name });
     if ($("dgTk")) $("dgTk").onclick = () => diagAttach(id, v);
+    if ($("dgYes")) $("dgYes").onclick = () => updateDoc(ref, { state: "ask", approvedBy: H.me().uid, approvedAt: Date.now() }).catch(e => H.toast("נכשל: " + (e.code || e.message)));
+    if ($("dgNo")) $("dgNo").onclick = () => updateDoc(ref, { state: "declined", declineWhy: "נדחה ב-Windows" }).catch(e => H.toast("נכשל: " + (e.code || e.message)));
     if (done && un) { un(); un = null; }
   };
   un = onSnapshot(ref, sn => { if (sn.exists()) draw({ id, ...sn.data() }); }, e => H.toast("נכשל: " + (e.code || e.message)));
@@ -419,7 +421,7 @@ async function diagHistory(d) {
   const qs = await getDocs(query(collection(H.db, "orgs", H.org(), "routerDiag"), where("dev", "==", d.id), limit(60)));
   const l = qs.docs.map(x => ({ id: x.id, ...x.data() })).sort((a, b) => (b.at || 0) - (a.at || 0));
   H.sheet("🗂️ אבחונים קודמים · " + H.esc(d.name || d.host || ""), l.length ? l.map(v => `<div class="field" style="cursor:pointer" data-dg="${v.id}">
-      <div class="sub">${new Date(v.at || 0).toLocaleString("he-IL")} ${v.result ? LVL[v.result.severity] || "🔵" : v.state === "err" ? "❌" : "⏳"}${v.ticketNote ? " 🎫" : ""}</div>
+      <div class="sub">${new Date(v.at || 0).toLocaleString("he-IL")} ${v.result ? LVL[v.result.severity] || "🔵" : v.state === "approve" ? "✋" : v.state === "err" || v.state === "declined" ? "❌" : "⏳"}${v.ticketNote ? " 🎫" : ""}</div>
       <b>${H.esc((v.result && v.result.summary) || v.err || DIAG_ST[v.state] || "")}</b></div>`).join("") : `<div class="field">עוד לא נעשה אבחון למכשיר הזה.</div>`);
   document.querySelectorAll("[data-dg]").forEach(e => e.onclick = () => diagShow(e.dataset.dg));
 }

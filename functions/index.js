@@ -2126,6 +2126,7 @@ async function waHandle(cfg, pid, m, contactName) {
     const open = chat.ticket && (now - (chat.ticketAt || 0) < 30 * 60000 || now - (chat.replyAt || 0) < 24 * 3600000);
     if (voice && !chat.step && !open) { chat.step = "describe"; chat.at = now; chat.cat = chat.cat || ""; }
   }
+  if (/^dg:[yn]:[\w-]+$/.test(text.trim())) return waText(cfg, pid, waId, await diagApproveAnswer(org, waId, text.trim()));   // 🩺✋ approval of a diagnosis
   const biz = cfg.name || "השירות";
   const items = (Array.isArray(cfg.menu) && cfg.menu.length ? cfg.menu : WA_MENU).slice(0, 10);
   const menu = (hello) => waList(cfg, pid, waId, (hello ? `שלום${who ? " " + who : ""} 👋\nכאן ${biz}. ` : "") + "במה אפשר לעזור? לחצו על \"תפריט\" ובחרו.",
@@ -2238,10 +2239,11 @@ async function waHandle(cfg, pid, m, contactName) {
     });
     await chatRef.set({ step: "", cat: "", kind: "", pendingImg: "", ticket: ref.id, ticketAt: now, at: now }, { merge: true });
     // 🩺 internet / Wi-Fi trouble of a known client: the agent PC diagnoses the client's router at once (the answer comes on WhatsApp)
-    const dg = client && BOT_NET.test(text + " " + cl.title + " " + cl.category) ? await botDiag(org, ref.id, cl.title, client, phone).catch((e) => { console.error("botDiag", e.message); return false; }) : false;
+    // (it waits for the manager's approval first - diagApproveAsk)
+    if (client && BOT_NET.test(text + " " + cl.title + " " + cl.category)) await botDiag(org, ref.id, cl.title, client, phone).catch((e) => console.error("botDiag", e.message));
     await send(await admins(org, ""), `🆕 קריאה מוואטסאפ – ${who || phone}`, `${cl.priority === "Urgent" ? "🔴 דחוף · " : ""}${cl.title}: ${text.slice(0, 120)}`, { kind: "ticket", org, doc: ref.id });
     return waText(cfg, pid, waId, `✅ פתחתי קריאת שירות: "${cl.title}"${cl.priority === "Urgent" ? " (דחוף)" : ""}.\n` +
-      (dg ? "🔎 אני מריץ עכשיו בדיקה אוטומטית לנתב שלך ואעדכן כאן תוך כמה דקות." : "טכנאי יחזור אליך בהקדם.") + " אפשר להוסיף פרטים או תמונה כאן בהודעה הבאה.");
+      "טכנאי יחזור אליך בהקדם." + " אפשר להוסיף פרטים או תמונה כאן בהודעה הבאה.");
   }
   if (img) {
     await chatRef.set({ step: "describe", cat: "", kind: "", pendingImg: img, at: now, name: who }, { merge: true });
@@ -2365,6 +2367,7 @@ async function waCfgOf(org) {
 const WA_TPL = {
   onit_update: { body: "שלום {{1}}, עדכון לגבי הקריאה \"{{2}}\": {{3}}\n\nאפשר לענות כאן בהודעה.", ex: ["ישראל", "המדפסת לא מדפיסה", "הטכנאי בדרך אליך"] },
   onit_missed: { body: "שלום {{1}}, ראינו שהתקשרת ל{{2}} ולא הספקנו לענות.\nאפשר לכתוב כאן במה מדובר, לפתוח קריאת שירות או לבקש שנחזור אליך.", ex: ["ישראל", "On IT"], btns: ["פתיחת קריאה", "שיחה חוזרת"] },
+  onit_approve: { body: "🩺 בקשת אישור: אבחון אוטומטי לנתב של {{1}}.\nקריאה: \"{{2}}\"\nכתובת הנתב: {{3}}\n\nלהריץ את הבדיקה?", ex: ["ישראל ישראלי", "האינטרנט איטי", "10.0.0.1"], btns: ["✅ לאשר", "❌ לא"] },
   onit_visit: { body: "שלום {{1}}, תזכורת: ביקור טכנאי בנושא \"{{2}}\" מתוכנן ל{{3}}.\nנא לאשר, או לבקש מועד אחר.", ex: ["ישראל", "התקנת ראוטר", "מחר (יום ג' 08/12) בשעה 10:00"], btns: ["מאשר", "לתאם מועד אחר"] },
 };
 async function waTplStatus(pid, cfg, force) {
@@ -2820,7 +2823,8 @@ exports.monTick = onSchedule({ schedule: "every 5 minutes", timeZone: "Asia/Jeru
     await monCloudCheck(o.id, null, 2).catch((e) => console.error("monCloud", o.id, e.message));
     // 🩺 a bot's router diagnosis that got stuck (agent PC went off mid-way): ends as failed after 8 minutes
     for (const x of (await o.ref.collection("routerDiag").where("src", "==", "whatsapp").get().catch(() => ({ docs: [] }))).docs)
-      if (["ask", "ready", "collecting", "analyzing"].includes(x.get("state")) && now - (x.get("at") || 0) > 8 * 60000 && now - (x.get("at") || 0) < 3 * 3600000)
+      if (x.get("state") === "approve" && now - (x.get("at") || 0) > 2 * 3600000) await x.ref.update({ state: "declined", declineWhy: "לא אושר תוך שעתיים" }).catch(() => { });
+      else if (["ask", "ready", "collecting", "analyzing"].includes(x.get("state")) && now - (x.get("at") || 0) > 8 * 60000 && now - (x.get("approvedAt") || x.get("at") || 0) > 8 * 60000 && now - (x.get("at") || 0) < 6 * 3600000)
         await x.ref.update({ state: "err", err: "מחשב הסוכן לא השלים את הבדיקה", logins: admin.firestore.FieldValue.delete() }).catch(() => { });
     const ag = await o.ref.collection("monAgents").get();
     for (const a of ag.docs) {
@@ -3030,6 +3034,8 @@ Do not invent models: only when the data shows them. Return only JSON in <json><
 // 🩺 the bot: a known client complains about the internet / Wi-Fi -> a router diagnosis of the client's monitored router
 const BOT_NET = /אינטרנט|איטי|גלישה|גולש|ווי.?פי|וויפי|wi-?fi|wifi|נתב|ראוטר|router|רשת|אין חיבור|לא מתחבר|מתנתק|ניתוק|נופל|קליטה|internet|network/i;
 async function botDiag(org, ticket, title, client, phone) {
+  const set = ((await db.doc(`orgs/${org}`).get()).get("diagApprove")) || {};
+  if (set.on === false) return false;   // the automatic diagnosis from the bot is off
   const devs = (await db.collection(`orgs/${org}/monDevices`).where("client", "==", client.name).get()).docs.filter((d) => d.get("on") !== false && String(d.get("site") || "").startsWith("pc:"));
   if (!devs.length) return false;
   const rank = (d) => (/router|נתב|ראוטר/i.test(`${d.get("kind")} ${d.get("name")}`) ? 0 : 1) + (d.get("check") === "fdb" ? 0.5 : 0);
@@ -3053,10 +3059,43 @@ async function botDiag(org, ticket, title, client, phone) {
     const ports = Array.isArray(v.ports) ? v.ports.map(Number) : [];
     const url = ports.includes(443) && !ports.includes(80) ? "https://" + ip : ports.includes(8080) ? `http://${ip}:8080` : "http://" + ip;
     await db.collection(`orgs/${org}/routerDiag`).add({ by: "bot", at: Date.now(), pc: String(v.site).slice(3), dev: d.id, host: ip, url, mac: v.mac || "",
-      name: v.name || "", client: client.name, clientPhone: phone || v.clientPhone || "", ticket, ticketNote: title || "", src: "whatsapp", model: v.model || "", state: "ask" });
+      name: v.name || "", client: client.name, clientPhone: phone || v.clientPhone || "", ticket, ticketNote: title || "", src: "whatsapp", model: v.model || "", state: "approve" });
     return true;
   }
   return false;
+}
+
+/**
+ * 🩺✋ A diagnosis the bot wants to run waits for the manager's yes: a WhatsApp with buttons to the approval phone (orgs/{org}.diagApprove.phone;
+ * inside 24 hours of the manager's last message to the bot - free buttons, else the onit_approve template), a push to the managers, and the
+ * app's diagnosis window has ✅ / ❌ too. No answer in 2 hours - not run.
+ */
+async function diagApproveAsk(org, id, v) {
+  const now = Date.now();
+  if (v.ticket) await db.collection(`orgs/${org}/tickets/${v.ticket}/notes`).add({ text: `🩺 ⏳ אבחון אוטומטי לנתב (${v.host}) ממתין לאישור מנהל`, time: now, by: "monitor", byName: "אבחון AI" });
+  await send(await admins(org, ""), `🩺 לאשר אבחון לנתב של ${v.client || v.name}?`, `${v.ticketNote || ""} · ${v.host} – באפליקציה: ניטור ← המכשיר ← אבחונים קודמים, או בוואטסאפ`,
+    v.ticket ? { kind: "ticket", org, doc: v.ticket } : { kind: "monitor", org });
+  const phone = (((await db.doc(`orgs/${org}`).get()).get("diagApprove")) || {}).phone;
+  const bot = await waCfgOf(org);
+  if (!phone || !bot) return;
+  const to = waIntl(phone), y = `dg:y:${id}`, n = `dg:n:${id}`;
+  const text = `🩺 בקשת אישור: אבחון אוטומטי לנתב של ${v.client || v.name}.\nקריאה: "${v.ticketNote || ""}"\nכתובת הנתב: ${v.host}\n\nלהריץ את הבדיקה?`;
+  const via = await waTell(bot.pid, bot.cfg, to, { text, buttons: [[y, "✅ לאשר"], [n, "❌ לא"]] },
+    { name: "onit_approve", params: [v.client || v.name || "-", v.ticketNote || "-", v.host || "-"], payloads: [y, n] });
+  if (!via) console.log("diagApprove: no WhatsApp (outside 24h and no approved onit_approve template)");
+}
+/** the manager's answer on WhatsApp ("dg:y:<id>" / "dg:n:<id>"); only from the approval phone. -> the reply text, or "" */
+async function diagApproveAnswer(org, waId, text) {
+  const set = ((await db.doc(`orgs/${org}`).get()).get("diagApprove")) || {};
+  if (!set.phone || waIntl(set.phone) !== waId) return "⛔ רק המספר שהוגדר לאישור אבחונים יכול לאשר.";
+  const [, yn, id] = text.split(":");
+  const ref = db.doc(`orgs/${org}/routerDiag/${id}`);
+  const d = await ref.get();
+  if (!d.exists) return "האבחון לא נמצא.";
+  if (d.get("state") !== "approve") return "האבחון הזה כבר טופל (" + (d.get("state") === "declined" ? "לא אושר" : "אושר") + ").";
+  if (yn === "y") { await ref.update({ state: "ask", approvedBy: "whatsapp", approvedAt: Date.now() }); return `✅ אושר – מריץ אבחון לנתב של ${d.get("client") || d.get("name")}. התוצאה תיכנס לקריאה.`; }
+  await ref.update({ state: "declined", declineWhy: "לא אושר בוואטסאפ" });
+  return "❌ האבחון לא יורץ.";
 }
 
 // ------------------------------------------------------------------ 🩺 router diagnosis (orgs/{org}/routerDiag/{id})
@@ -3106,6 +3145,13 @@ exports.routerDiagRun = onDocumentWritten({ document: "orgs/{org}/routerDiag/{id
       return;
     }
     if (await orgOff(org)) { await ref.update({ state: "err", err: "הארגון מושהה" }); return; }
+    if (v.state === "approve") { await diagApproveAsk(org, ev.params.id, v); return; }
+    if (v.state === "declined") {
+      if (v.ticket) await db.collection(`orgs/${org}/tickets/${v.ticket}/notes`).add({ text: "🩺 האבחון האוטומטי לנתב לא אושר" + (v.declineWhy ? " (" + v.declineWhy + ")" : ""), time: Date.now(), by: "monitor", byName: "אבחון AI" });
+      return;
+    }
+    if (v.state === "ask" && was === "approve" && v.src === "whatsapp" && v.ticket)   // approved: the client hears that the check runs now
+      await monTellClient(org, { notify: "client", client: v.client, clientPhone: v.clientPhone }, v.ticket, "בדיקת הנתב", "🔎 אנחנו מריצים עכשיו בדיקה מרחוק לנתב שלך. נעדכן כאן תוך כמה דקות.");
     if (v.state === "ask") {
       const m = v.by === "bot" ? null : await db.doc(`orgs/${org}/members/${v.by}`).get();
       if (v.by !== "bot" && (!m.exists || m.get("role") !== "admin")) { await ref.update({ state: "err", err: "רק מנהל יכול לבקש אבחון נתב" }); return; }

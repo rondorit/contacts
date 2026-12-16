@@ -226,6 +226,9 @@ service cloud.firestore {
         allow update: if (admin(o) || monPc(o, resource.data.pc)) && resource.data.state in ['ready', 'collecting']
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state', 'logins', 'agentAt', 'data', 'err'])
           && request.resource.data.state in ['collecting', 'analyzing', 'err'] && !('logins' in request.resource.data);
+        // a manager approves / declines a diagnosis the WhatsApp bot asked for
+        allow update: if admin(o) && resource.data.state == 'approve' && request.resource.data.state in ['ask', 'declined']
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state', 'approvedBy', 'approvedAt', 'declineWhy']);
         // a manager attaches a finished report to a service ticket
         allow update: if admin(o) && resource.data.state in ['done', 'err']
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ticket', 'ticketNote']);

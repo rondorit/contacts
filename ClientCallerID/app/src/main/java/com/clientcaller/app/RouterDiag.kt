@@ -52,6 +52,8 @@ object RouterDiag {
     }
 
     private fun st(s: String) = when (s) {
+        "approve" -> "\u270B " + T.t("\u05DE\u05DE\u05EA\u05D9\u05DF \u05DC\u05D0\u05D9\u05E9\u05D5\u05E8 \u05E9\u05DC\u05DA (\u05E0\u05E4\u05EA\u05D7 \u05DE\u05D4\u05D1\u05D5\u05D8 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4)")
+        "declined" -> "\u274C " + T.t("\u05DC\u05D0 \u05D0\u05D5\u05E9\u05E8")
         "ask" -> "\u23F3 " + T.t("\u05DE\u05DE\u05EA\u05D9\u05DF \u05DC\u05E9\u05E8\u05EA\u2026")
         "ready" -> "\u23F3 " + T.t("\u05DE\u05DE\u05EA\u05D9\u05DF \u05DC\u05DE\u05D7\u05E9\u05D1 \u05D4\u05E1\u05D5\u05DB\u05DF\u2026")
         "collecting" -> "\uD83D\uDD0E " + T.t("\u05DE\u05D7\u05E9\u05D1 \u05D4\u05E1\u05D5\u05DB\u05DF \u05E0\u05DB\u05E0\u05E1 \u05DC\u05E0\u05EA\u05D1 \u05D5\u05E7\u05D5\u05E8\u05D0 \u05D0\u05EA \u05D3\u05E4\u05D9 \u05D4\u05E1\u05D8\u05D8\u05D5\u05E1 (\u05E2\u05D3 2 \u05D3\u05E7\u05D5\u05EA)\u2026")
@@ -138,7 +140,7 @@ object RouterDiag {
                         val st = d.getString("state") ?: ""
                         OutlinedButton(onClick = { onOpen(d.id) }, Modifier.fillMaxWidth()) {
                             Column(Modifier.fillMaxWidth()) {
-                                Text(android.text.format.DateFormat.format("dd/MM/yy HH:mm", at).toString() + "  " + (if (r != null) lvl(r["severity"]) else if (st == "err") "\u274C" else "\u23F3") +
+                                Text(android.text.format.DateFormat.format("dd/MM/yy HH:mm", at).toString() + "  " + (if (r != null) lvl(r["severity"]) else if (st == "approve") "\u270B" else if (st == "err" || st == "declined") "\u274C" else "\u23F3") +
                                     (if (!d.getString("ticketNote").isNullOrEmpty()) "  \uD83C\uDFAB" else ""), color = text2, fontSize = 13.sp)
                                 Text(r?.s("summary") ?: (d.getString("err") ?: st), color = text1, fontSize = 15.sp, maxLines = 2)
                             }
@@ -166,6 +168,14 @@ object RouterDiag {
                     if (x == null) { Text("\u23F3", color = text1); return@Column }
                     Text(x.s("name").ifEmpty { x.s("host") } + " \u00B7 \u200E" + x.s("host") + "\u200F" + (if (x.s("client").isNotEmpty()) " \u00B7 \uD83D\uDC64 " + x.s("client") else ""), color = text2, fontSize = 13.sp)
                     Text(st(x.s("state")) + (if (x.s("err").isNotEmpty()) " \u2013 " + x.s("err") else ""), color = text1, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    if (x.s("state") == "approve" && Sync.admin()) {
+                        val ref = Cloud.db().collection("orgs").document(Cloud.org()).collection("routerDiag").document(id)
+                        Text("\uD83C\uDFAB " + x.s("ticketNote") + " \u00B7 " + T.t("\u05D4\u05D1\u05D5\u05D8 \u05E8\u05D5\u05E6\u05D4 \u05DC\u05D4\u05E8\u05D9\u05E5 \u05D0\u05D1\u05D7\u05D5\u05DF \u05DC\u05E0\u05EA\u05D1 \u05E9\u05DC \u05D4\u05DC\u05E7\u05D5\u05D7"), color = text2, fontSize = 13.sp)
+                        Button(onClick = { ref.update(mapOf("state" to "ask", "approvedBy" to (Cloud.user()?.uid ?: ""), "approvedAt" to System.currentTimeMillis())) },
+                            Modifier.fillMaxWidth().height(52.dp)) { Text("\u2705 " + T.t("\u05DC\u05D0\u05E9\u05E8 \u05D0\u05EA \u05D4\u05D0\u05D1\u05D7\u05D5\u05DF"), fontSize = 16.sp) }
+                        OutlinedButton(onClick = { ref.update(mapOf("state" to "declined", "declineWhy" to T.t("\u05E0\u05D3\u05D7\u05D4 \u05D1\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4"))) },
+                            Modifier.fillMaxWidth().height(52.dp)) { Text("\u274C " + T.t("\u05DC\u05D0 \u05DC\u05D0\u05E9\u05E8"), color = text1, fontSize = 16.sp) }
+                    }
                     val data = x["data"] as? Map<*, *>
                     val md = data?.get("model") as? Map<*, *>
                     if (md != null && (md.s("model").isNotEmpty() || md.s("maker").isNotEmpty()))

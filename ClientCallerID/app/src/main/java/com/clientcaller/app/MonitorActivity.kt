@@ -673,6 +673,9 @@ class MonitorActivity : ComponentActivity() {
                     if (Sync.admin()) OutlinedButton(onClick = { devPassDialog() }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
                         Text("\uD83D\uDD11 " + T.t("\u05E1\u05D9\u05E1\u05DE\u05D0\u05D5\u05EA \u05E0\u05EA\u05D1\u05D9\u05DD (\u05D1\u05E8\u05D9\u05E8\u05EA \u05DE\u05D7\u05D3\u05DC \u05DC\u05DB\u05E0\u05D9\u05E1\u05D4)"), color = text1, fontSize = 16.sp)
                     }
+                    if (Sync.admin()) OutlinedButton(onClick = { diagApproveDialog() }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
+                        Text("\uD83E\uDD16\uD83E\uDE7A " + T.t("\u05D0\u05D1\u05D7\u05D5\u05DF \u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9 \u05DE\u05D4\u05D1\u05D5\u05D8 \u2013 \u05D0\u05D9\u05E9\u05D5\u05E8"), color = text1, fontSize = 16.sp)
+                    }
                     if (Sync.admin()) OutlinedButton(onClick = { delta = true }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
                         Text("\u2753 " + T.t("\u05D3\u05D5\u05D7 MAC \u05DC\u05D0 \u05DE\u05D6\u05D5\u05D4\u05D9\u05DD (\u05DE\u05D5\u05DC \u05D4\u05E1\u05E8\u05D9\u05E7\u05D4)"), color = text1, fontSize = 16.sp)
                     }
@@ -1381,6 +1384,25 @@ class MonitorActivity : ComponentActivity() {
     }
 
     /** \uD83D\uDD11 The organisation's default passwords for clients' routers (orgs/{org}/devPass/default, managers only), up to 3, tried in order. */
+    /** \uD83E\uDD16\uD83E\uDE7A the WhatsApp bot's automatic router diagnosis: on / off, and the phone that approves each one (orgs/{org}.diagApprove) */
+    private fun diagApproveDialog() {
+        val org = Cloud.db().collection("orgs").document(Cloud.org())
+        org.get().addOnSuccessListener { o ->
+            val cur = o.get("diagApprove") as? Map<*, *> ?: emptyMap<String, Any>()
+            val box = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.VERTICAL; setPadding(48, 16, 48, 0) }
+            val on = android.widget.CheckBox(this).apply { text = T.t("\u05DC\u05D4\u05E4\u05E2\u05D9\u05DC: \u05DC\u05E7\u05D5\u05D7 \u05E9\u05DE\u05EA\u05DC\u05D5\u05E0\u05DF \u05D1\u05D1\u05D5\u05D8 \u05E2\u05DC \u05D4\u05D0\u05D9\u05E0\u05D8\u05E8\u05E0\u05D8 \u2013 \u05D0\u05D1\u05D7\u05D5\u05DF \u05DC\u05E0\u05EA\u05D1 \u05E9\u05DC\u05D5 (\u05D0\u05D7\u05E8\u05D9 \u05D0\u05D9\u05E9\u05D5\u05E8)"); isChecked = cur["on"] != false; textSize = 16f }
+            val ph = android.widget.EditText(this).apply { setText(cur["phone"] as? String ?: ""); hint = "05X-XXXXXXX"; inputType = android.text.InputType.TYPE_CLASS_PHONE; textDirection = android.view.View.TEXT_DIRECTION_LTR }
+            val tv = android.widget.TextView(this).apply { text = T.t("\u05D4\u05D8\u05DC\u05E4\u05D5\u05DF \u05E9\u05DE\u05E7\u05D1\u05DC \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05D0\u05EA \u05D1\u05E7\u05E9\u05EA \u05D4\u05D0\u05D9\u05E9\u05D5\u05E8 (\u2705 \u05DC\u05D0\u05E9\u05E8 / \u274C \u05DC\u05D0). \u05E8\u05D9\u05E7 \u2013 \u05E8\u05E7 \u05D4\u05EA\u05E8\u05E2\u05D4 \u05D1\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4, \u05D5\u05D0\u05D9\u05E9\u05D5\u05E8 \u05D1\u05D7\u05DC\u05D5\u05DF \u05D4\u05D0\u05D1\u05D7\u05D5\u05DF. \u05D1\u05E7\u05E9\u05D4 \u05E9\u05DC\u05D0 \u05D0\u05D5\u05E9\u05E8\u05D4 \u05EA\u05D5\u05DA \u05E9\u05E2\u05EA\u05D9\u05D9\u05DD \u2013 \u05DC\u05D0 \u05EA\u05D5\u05E8\u05E5."); textSize = 13f; setPadding(0, 16, 0, 4) }
+            box.addView(on); box.addView(tv); box.addView(ph)
+            android.app.AlertDialog.Builder(this).setTitle("\uD83E\uDD16\uD83E\uDE7A " + T.t("\u05D0\u05D1\u05D7\u05D5\u05DF \u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9 \u05DE\u05D4\u05D1\u05D5\u05D8")).setView(box)
+                .setPositiveButton(T.t("\u05E9\u05DE\u05D5\u05E8")) { _, _ ->
+                    val p = ph.text.toString().filter { it.isDigit() || it == '+' }
+                    org.update("diagApprove", mapOf("on" to on.isChecked, "phone" to p))
+                        .addOnSuccessListener { toast("\u2713 " + T.t("\u05E0\u05E9\u05DE\u05E8")) }.addOnFailureListener { toast(T.t("\u05E0\u05DB\u05E9\u05DC") + ": " + it.message) }
+                }.setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show()
+        }
+    }
+
     private fun devPassDialog() {
         val ref = Cloud.col("devPass").document("default")
         ref.get().addOnSuccessListener { sn ->
