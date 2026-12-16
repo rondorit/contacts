@@ -1534,10 +1534,13 @@ async function macDeltaDialog(pcPick) {
       $("mdPAll").onclick = () => { document.querySelectorAll(".mdIp").forEach(i => { if (i.value.trim()) { const c = document.querySelector(`.mdPk[data-k="${i.dataset.k}"]`); if (c) c.checked = true; } }); cnt(); };
       $("mdPing").onclick = async () => {
         if (!pc) { H.toast("בוחרים קודם סוכן בראש הדוח – הוא זה שיבדוק בפינג"); return; }
-        const pick = [...document.querySelectorAll(".mdPk:checked")].map(c => { const u = unseen.find(x => x.k === c.dataset.k), i = document.querySelector(`.mdIp[data-k="${c.dataset.k}"]`); return { u, ip: i ? i.value.trim() : "" }; });
-        const bad = pick.filter(x => !/^(?:\d{1,3}\.){3}\d{1,3}$/.test(x.ip));
-        if (!pick.length) { H.toast("לא סומן אף נתב"); return; }
-        if (bad.length) { H.toast(`חסרה / לא תקינה כתובת IP ב-${bad.length} שורות`); return; }
+        // the IP out of whatever was typed / pasted (spaces, direction marks, a trailing dot...)
+        const all = [...document.querySelectorAll(".mdPk:checked")].map(c => { const u = unseen.find(x => x.k === c.dataset.k), i = document.querySelector(`.mdIp[data-k="${c.dataset.k}"]`);
+          const m = String(i ? i.value : "").match(/\b(?:\d{1,3}\.){3}\d{1,3}\b/); return { u, ip: m ? m[0] : "" }; });
+        if (!all.length) { H.toast("לא סומן אף נתב"); return; }
+        const pick = all.filter(x => x.ip), bad = all.filter(x => !x.ip);
+        if (!pick.length) { H.toast(`אין כתובת IP באף אחת מ-${all.length} השורות שסומנו`); return; }
+        if (bad.length && !confirm(`ב-${bad.length} שורות אין כתובת IP (${bad.map(x => x.u.owner || x.u.mac).join(", ")}) – הן יידלגו. להוסיף את ${pick.length} האחרות?`)) return;
         $("mdPing").disabled = true;
         let n = 0;
         for (const { u, ip } of pick) {
