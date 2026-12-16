@@ -2237,8 +2237,11 @@ async function waHandle(cfg, pid, m, contactName) {
       updatedBy: "whatsapp", assigneeName: "", assigneeUid: "", source: "whatsapp",
     });
     await chatRef.set({ step: "", cat: "", kind: "", pendingImg: "", ticket: ref.id, ticketAt: now, at: now }, { merge: true });
+    // 🩺 internet / Wi-Fi trouble of a known client: the agent PC diagnoses the client's router at once (the answer comes on WhatsApp)
+    const dg = client && BOT_NET.test(text + " " + cl.title + " " + cl.category) ? await botDiag(org, ref.id, cl.title, client, phone).catch((e) => { console.error("botDiag", e.message); return false; }) : false;
     await send(await admins(org, ""), `🆕 קריאה מוואטסאפ – ${who || phone}`, `${cl.priority === "Urgent" ? "🔴 דחוף · " : ""}${cl.title}: ${text.slice(0, 120)}`, { kind: "ticket", org, doc: ref.id });
-    return waText(cfg, pid, waId, `✅ פתחתי קריאת שירות: "${cl.title}"${cl.priority === "Urgent" ? " (דחוף)" : ""}.\nטכנאי יחזור אליך בהקדם. אפשר להוסיף פרטים או תמונה כאן בהודעה הבאה.`);
+    return waText(cfg, pid, waId, `✅ פתחתי קריאת שירות: "${cl.title}"${cl.priority === "Urgent" ? " (דחוף)" : ""}.\n` +
+      (dg ? "🔎 אני מריץ עכשיו בדיקה אוטומטית לנתב שלך ואעדכן כאן תוך כמה דקות." : "טכנאי יחזור אליך בהקדם.") + " אפשר להוסיף פרטים או תמונה כאן בהודעה הבאה.");
   }
   if (img) {
     await chatRef.set({ step: "describe", cat: "", kind: "", pendingImg: img, at: now, name: who }, { merge: true });
@@ -2667,6 +2670,8 @@ exports.monWatch = onDocumentWritten("orgs/{org}/monDevices/{id}", async (ev) =>
     from: before.st || "", to: after.st || "", at: after.since || now, prevSince: before.since || 0, err: after.err || "", ms: after.ms || 0, base: after.base || 0,
   }).catch((e) => console.error("monEvents", e.message));
   if (after.st === "down") {
+    // 🧩 a shared fault: devices behind the same switch port going down together get ONE ticket
+    if (await monGroupJoin(org, ev.params.id, after, now).catch((e) => { console.error("monGroup", e.message); return false; })) return;
     if (after.ticket) {
       const t = await db.doc(`orgs/${org}/tickets/${after.ticket}`).get();
       if (t.exists && t.get("status") !== "Closed") {
@@ -2686,6 +2691,7 @@ exports.monWatch = onDocumentWritten("orgs/{org}/monDevices/{id}", async (ev) =>
       assigneeName: "", assigneeUid: "", source: "monitor", monDevice: ev.params.id, quiet: !monToMe(after),
     });
     await ev.data.after.ref.set({ ticket: ref.id }, { merge: true });
+    await monGroupOpen(org, ev.params.id, after, ref.id, now).catch((e) => console.error("monGroup open", e.message));
     if (after.err !== "SNMP")   // the switch itself not answering is not the client's line
       await monTellClient(org, after, ref.id, "ניתוק מהרשת", "מערכת הניטור זיהתה שהחיבור שלך לרשת לא מגיב. נפתחה קריאת שירות ואנחנו בודקים. אפשר להשיב כאן.");
   } else if (after.st === "slow" && before.st === "up") {
@@ -2707,6 +2713,57 @@ exports.monWatch = onDocumentWritten("orgs/{org}/monDevices/{id}", async (ev) =>
       after.ticket ? { kind: "ticket", org, doc: after.ticket } : { kind: "monitor", org });
   }
 });
+
+// ------------------------------------------------------------------ 🧩 shared faults (one ticket for a switch port / a shared switch)
+// Devices that hang on the same place: followed by MAC - the same switch and port (a members' shared switch is one port of the
+// central switch); others - the same "switch / port" written in their network-table record. When a second device of a place goes
+// down within 15 minutes of the first, it joins the first one's ticket: the title becomes "shared fault (N)", one note per device,
+// and the managers get one push for the group instead of a new ticket each.
+const MON_GROUP_MIN = 15 * 60000;
+async function monGroupKey(org, d) {
+  const site = String(d.site || "");
+  if (d.check === "fdb" && d.host && d.swPort) return { key: `${site}|${d.host}|${d.swPort}`, where: `סוויץ' ${d.host} פורט ${d.swPort}` };
+  const k = macKeyOf(d.mac);
+  if (k.length !== 12) return null;
+  const r = await db.doc(`orgs/${org}/netRecs/${k}`).get().catch(() => null);
+  if (!r || !r.exists) return null;
+  const f = (r.get("f") || []).filter((x) => /סוויץ|switch|פורט|port|פנל|panel/i.test(String(x.h || "")) && String(x.v || "").trim());
+  if (!f.length) return null;
+  const where = f.map((x) => `${x.h} ${String(x.v).trim()}`).join(", ");
+  return { key: `${site}|nr|` + f.map((x) => String(x.v).trim().toLowerCase()).join("|"), where };
+}
+const monGroupId = (key) => require("crypto").createHash("sha1").update(key).digest("hex").slice(0, 20);
+/** a device that went down: joins a fresh group's open ticket (true) or not (false - it opens its own) */
+async function monGroupJoin(org, id, d, now) {
+  const g = await monGroupKey(org, d);
+  if (!g) return false;
+  const ref = db.doc(`orgs/${org}/monGroups/${monGroupId(g.key)}`);
+  const joined = await db.runTransaction(async (t) => {
+    const s = await t.get(ref);
+    const v = s.exists ? s.data() : null;
+    if (!v || !v.ticket || now - (v.at || 0) > MON_GROUP_MIN) return null;
+    const tk = await t.get(db.doc(`orgs/${org}/tickets/${v.ticket}`));
+    if (!tk.exists || tk.get("status") === "Closed") return null;
+    const devs = Array.from(new Set([...(v.devs || []), id]));
+    t.set(ref, { devs, at: now, names: Array.from(new Set([...(v.names || []), monName(d)])).slice(0, 40) }, { merge: true });
+    return { ticket: v.ticket, n: devs.length, where: v.where || g.where, names: Array.from(new Set([...(v.names || []), monName(d)])) };
+  });
+  if (!joined) return false;
+  const name = monName(d), tref = db.doc(`orgs/${org}/tickets/${joined.ticket}`);
+  await tref.collection("notes").add({ text: `🔴 גם ${name} לא מגיב${d.client ? " (" + d.client + ")" : ""} – כנראה תקלה משותפת ב${joined.where}`, time: now, by: "monitor", byName: "ניטור" });
+  await tref.update({ title: `🧩 תקלה משותפת (${joined.n}): ${joined.where}`.slice(0, 80), priority: "Urgent", updated: now, updatedBy: "monitor",
+    description: `הניטור זיהה ש-${joined.n} מכשירים באותו מקום הפסיקו להגיב בתוך דקות – כנראה הבעיה בסוויץ' / בסיב / בחשמל שם, ולא אצל כל לקוח.\nמקום: ${joined.where}\nמכשירים: ${joined.names.join(", ")}\n\n— נפתח אוטומטית מהניטור —` });
+  await db.doc(`orgs/${org}/monDevices/${id}`).set({ ticket: joined.ticket }, { merge: true });
+  if (joined.n === 2 && monToMe(d)) await send(await admins(org, ""), `🧩 תקלה משותפת: ${joined.where}`, `${joined.names.join(", ")} לא מגיבים – כנראה הסוויץ' / הסיב שם`, { kind: "ticket", org, doc: joined.ticket });
+  if (d.err !== "SNMP") await monTellClient(org, d, joined.ticket, "תקלה באזור", "מערכת הניטור זיהתה תקלה בתשתית הרשת באזור שלך (לא רק אצלך). נפתחה קריאת שירות ואנחנו מטפלים. אפשר להשיב כאן.");
+  return true;
+}
+/** the first device of a place that went down: its ticket becomes the place's group */
+async function monGroupOpen(org, id, d, ticket, now) {
+  const g = await monGroupKey(org, d);
+  if (!g) return;
+  await db.doc(`orgs/${org}/monGroups/${monGroupId(g.key)}`).set({ key: g.key, where: g.where, ticket, devs: [id], names: [monName(d)], at: now, openedAt: now });
+}
 
 /** One check from the cloud: a TCP connection (the cloud cannot ping). */
 function monTcp(host, port) {
@@ -2761,6 +2818,10 @@ exports.monTick = onSchedule({ schedule: "every 5 minutes", timeZone: "Asia/Jeru
     const any = await o.ref.collection("monDevices").limit(1).get();
     if (any.empty) continue;
     await monCloudCheck(o.id, null, 2).catch((e) => console.error("monCloud", o.id, e.message));
+    // 🩺 a bot's router diagnosis that got stuck (agent PC went off mid-way): ends as failed after 8 minutes
+    for (const x of (await o.ref.collection("routerDiag").where("src", "==", "whatsapp").get().catch(() => ({ docs: [] }))).docs)
+      if (["ask", "ready", "collecting", "analyzing"].includes(x.get("state")) && now - (x.get("at") || 0) > 8 * 60000 && now - (x.get("at") || 0) < 3 * 3600000)
+        await x.ref.update({ state: "err", err: "מחשב הסוכן לא השלים את הבדיקה", logins: admin.firestore.FieldValue.delete() }).catch(() => { });
     const ag = await o.ref.collection("monAgents").get();
     for (const a of ag.docs) {
       const v = a.data();
@@ -2966,6 +3027,38 @@ Do not invent models: only when the data shows them. Return only JSON in <json><
     } catch (e) { console.error("monIdentify switcher names", e.message); }
   }));
 
+// 🩺 the bot: a known client complains about the internet / Wi-Fi -> a router diagnosis of the client's monitored router
+const BOT_NET = /אינטרנט|איטי|גלישה|גולש|ווי.?פי|וויפי|wi-?fi|wifi|נתב|ראוטר|router|רשת|אין חיבור|לא מתחבר|מתנתק|ניתוק|נופל|קליטה|internet|network/i;
+async function botDiag(org, ticket, title, client, phone) {
+  const devs = (await db.collection(`orgs/${org}/monDevices`).where("client", "==", client.name).get()).docs.filter((d) => d.get("on") !== false && String(d.get("site") || "").startsWith("pc:"));
+  if (!devs.length) return false;
+  const rank = (d) => (/router|נתב|ראוטר/i.test(`${d.get("kind")} ${d.get("name")}`) ? 0 : 1) + (d.get("check") === "fdb" ? 0.5 : 0);
+  devs.sort((a, b) => rank(a) - rank(b));
+  const IPV4 = /\b(?:\d{1,3}\.){3}\d{1,3}\b/;
+  for (const d of devs) {
+    const v = d.data();
+    // the agent PC of that site must be reporting (else the client would wait for nothing)
+    const ag = await db.doc(`orgs/${org}/monAgents/${String(v.site).slice(3)}`).get().catch(() => null);
+    if (!ag || !ag.exists || Date.now() - (ag.get("at") || 0) > 10 * 60000) continue;
+    let ip = v.check !== "fdb" && IPV4.test(String(v.host || "")) ? String(v.host).match(IPV4)[0] : "";
+    if (!ip && macKeyOf(v.mac).length === 12) {
+      const r = await db.doc(`orgs/${org}/netRecs/${macKeyOf(v.mac)}`).get().catch(() => null);
+      const hit = r && r.exists ? (r.get("f") || []).map((x) => String(x.v || "").match(IPV4)).find(Boolean) : null;
+      if (hit) ip = hit[0];
+    }
+    if (!ip) continue;
+    // not twice in half an hour for the same device
+    const recent = (await db.collection(`orgs/${org}/routerDiag`).where("dev", "==", d.id).get()).docs.some((x) => Date.now() - (x.get("at") || 0) < 30 * 60000);
+    if (recent) return false;
+    const ports = Array.isArray(v.ports) ? v.ports.map(Number) : [];
+    const url = ports.includes(443) && !ports.includes(80) ? "https://" + ip : ports.includes(8080) ? `http://${ip}:8080` : "http://" + ip;
+    await db.collection(`orgs/${org}/routerDiag`).add({ by: "bot", at: Date.now(), pc: String(v.site).slice(3), dev: d.id, host: ip, url, mac: v.mac || "",
+      name: v.name || "", client: client.name, clientPhone: phone || v.clientPhone || "", ticket, ticketNote: title || "", src: "whatsapp", model: v.model || "", state: "ask" });
+    return true;
+  }
+  return false;
+}
+
 // ------------------------------------------------------------------ 🩺 router diagnosis (orgs/{org}/routerDiag/{id})
 // ask (a manager) -> ready: here the logins are added (the network table's password, then the organisation's defaults), only for a
 // request by a manager -> the agent PC removes them at once, tests and reads the router's status pages READ ONLY -> analyzing:
@@ -3006,10 +3099,16 @@ exports.routerDiagRun = onDocumentWritten({ document: "orgs/{org}/routerDiag/{id
     const was = ev.data.before.exists ? ev.data.before.data().state : "";
     if (!v || v.state === was) return;
     const org = ev.params.org, ref = ev.data.after.ref;
+    if (v.state === "err" && v.src === "whatsapp" && v.ticket && !v.errTold) {   // the bot promised an answer: the ticket + the client hear
+      await ref.update({ errTold: true });
+      await db.collection(`orgs/${org}/tickets/${v.ticket}/notes`).add({ text: "🩺 האבחון האוטומטי לנתב לא הצליח: " + (v.err || ""), time: Date.now(), by: "monitor", byName: "אבחון AI" });
+      await monTellClient(org, { notify: "client", client: v.client, clientPhone: v.clientPhone }, v.ticket, "בדיקת הנתב", "הבדיקה האוטומטית לא הושלמה. טכנאי יבדוק את הנתב שלך ויחזור אליך בהקדם.");
+      return;
+    }
     if (await orgOff(org)) { await ref.update({ state: "err", err: "הארגון מושהה" }); return; }
     if (v.state === "ask") {
-      const m = await db.doc(`orgs/${org}/members/${v.by}`).get();
-      if (!m.exists || m.get("role") !== "admin") { await ref.update({ state: "err", err: "רק מנהל יכול לבקש אבחון נתב" }); return; }
+      const m = v.by === "bot" ? null : await db.doc(`orgs/${org}/members/${v.by}`).get();
+      if (v.by !== "bot" && (!m.exists || m.get("role") !== "admin")) { await ref.update({ state: "err", err: "רק מנהל יכול לבקש אבחון נתב" }); return; }
       const logins = [];
       const add = (u, p) => { if (p && !logins.some((x) => x.p === p && x.u === u)) logins.push({ u, p }); };
       let lg = { user: "", pass: "" };
@@ -3069,6 +3168,17 @@ Return only JSON in <json></json>:
         clientMsg: c(a.clientMsg, 700) };
       if (!result.summary) throw new Error("empty answer");
       await ref.update({ state: "done", result, doneAt: Date.now() });
+      // 🤖 asked by the WhatsApp bot: the report goes into the ticket, the client gets the friendly message
+      if (v.src === "whatsapp" && v.ticket) {
+        const lv2 = { ok: "🟢", info: "🔵", warn: "🟠", bad: "🔴" };
+        const txt = [`🩺 אבחון אוטומטי לנתב (${v.name || v.host}, ${v.host})`, (lv2[result.severity] || "") + " " + result.summary, result.cause ? "סיבה: " + result.cause : "",
+          ...result.findings.map((f) => "• " + f.title + (f.detail ? " – " + f.detail : "")), "מה לעשות:", ...result.actions.map((x, i) => `${i + 1}. ${x.title}${x.how ? " – " + x.how : ""}`)].filter(Boolean).join("\n");
+        const t = db.doc(`orgs/${org}/tickets/${v.ticket}`);
+        await t.collection("notes").add({ text: txt, time: Date.now(), by: "monitor", byName: "אבחון AI" });
+        await t.update({ updated: Date.now(), updatedBy: "monitor", ...(result.severity === "bad" ? { priority: "Urgent" } : {}) });
+        if (result.clientMsg) await monTellClient(org, { notify: "client", client: v.client, clientPhone: v.clientPhone }, v.ticket, "בדיקת הנתב", result.clientMsg);
+        await send(await admins(org, ""), `🩺 אבחון אוטומטי: ${v.client || v.name}`, result.summary, { kind: "ticket", org, doc: v.ticket });
+      }
       // the model found by the diagnosis goes to the monitored device (when it has none)
       const mm = d.model && d.model.model ? [d.model.maker, d.model.model].filter(Boolean).join(" ").slice(0, 60) : "";
       if (v.dev && mm) { const dr = db.doc(`orgs/${org}/monDevices/${v.dev}`); const ds = await dr.get(); if (ds.exists && !ds.get("model")) await dr.update({ model: mm }); }
