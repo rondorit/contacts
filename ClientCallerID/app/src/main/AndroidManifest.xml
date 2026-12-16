@@ -42,6 +42,7 @@
     <!-- To know which WhatsApp apps are installed (Business / personal). -->
     <queries>
         <package android:name="com.whatsapp" />
+        <package android:name="com.tailscale.ipn" />
         <package android:name="com.truecaller" />
         <package android:name="com.google.android.apps.maps" />
         <package android:name="com.whatsapp.w4b" />
