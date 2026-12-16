@@ -644,6 +644,9 @@ class MonitorActivity : ComponentActivity() {
                     if (Sync.admin()) OutlinedButton(onClick = { netSetup = true }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
                         Text("\uD83D\uDCE1 " + T.t("\u05D8\u05D1\u05DC\u05EA \u05E8\u05E9\u05EA (MAC) \u2013 \u05DE\u05E7\u05D5\u05E8 \u05D5\u05D4\u05D2\u05D3\u05E8\u05D4") + (if (netRecs.isNotEmpty()) " \u00B7 ${netRecs.size}" else ""), color = text1, fontSize = 16.sp)
                     }
+                    if (Sync.admin()) OutlinedButton(onClick = { devPassDialog() }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
+                        Text("\uD83D\uDD11 " + T.t("\u05E1\u05D9\u05E1\u05DE\u05D0\u05D5\u05EA \u05E0\u05EA\u05D1\u05D9\u05DD (\u05D1\u05E8\u05D9\u05E8\u05EA \u05DE\u05D7\u05D3\u05DC \u05DC\u05DB\u05E0\u05D9\u05E1\u05D4)"), color = text1, fontSize = 16.sp)
+                    }
                     if (Sync.admin()) OutlinedButton(onClick = { delta = true }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
                         Text("\u2753 " + T.t("\u05D3\u05D5\u05D7 MAC \u05DC\u05D0 \u05DE\u05D6\u05D5\u05D4\u05D9\u05DD (\u05DE\u05D5\u05DC \u05D4\u05E1\u05E8\u05D9\u05E7\u05D4)"), color = text1, fontSize = 16.sp)
                     }
@@ -1340,6 +1343,36 @@ class MonitorActivity : ComponentActivity() {
             if (Sync.admin()) Checkbox(sel[d.id] == true, { if (it) sel[d.id] = true else sel.remove(d.id) }, Modifier.padding(end = 8.dp))
             }
         }
+    }
+
+    /** \uD83D\uDD11 The organisation's default passwords for clients' routers (orgs/{org}/devPass/default, managers only), up to 3, tried in order. */
+    private fun devPassDialog() {
+        val ref = Cloud.col("devPass").document("default")
+        ref.get().addOnSuccessListener { sn ->
+            val cur = (sn.get("list") as? List<*>)?.mapNotNull { it as? Map<*, *> } ?: emptyList()
+            val box = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.VERTICAL; setPadding(Ui.dp(this@MonitorActivity, 18f), 0, Ui.dp(this@MonitorActivity, 18f), 0) }
+            box.addView(android.widget.TextView(this).apply { text = T.t("\u05DC\u05DB\u05E0\u05D9\u05E1\u05D4 \u05DC\u05DE\u05DE\u05E9\u05E7 \u05D4\u05E0\u05D9\u05D4\u05D5\u05DC \u05E9\u05DC \u05E0\u05EA\u05D1\u05D9\u05DD (\uD83C\uDF10): \u05E7\u05D5\u05D3\u05DD \u05D4\u05E1\u05D9\u05E1\u05DE\u05D4 \u05DE\u05D8\u05D1\u05DC\u05EA \u05D4\u05E8\u05E9\u05EA, \u05D0\u05D7\u05E8 \u05DB\u05DA \u05D0\u05DC\u05D4 \u05DC\u05E4\u05D9 \u05D4\u05E1\u05D3\u05E8. \u05DE\u05E9\u05EA\u05DE\u05E9 \u05E8\u05D9\u05E7 = admin."); textSize = 13f })
+            val fields = (0 until 3).map { i ->
+                val row = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.HORIZONTAL }
+                val u = android.widget.EditText(this).apply { hint = "admin"; setText(cur.getOrNull(i)?.get("u")?.toString() ?: ""); textDirection = android.view.View.TEXT_DIRECTION_LTR }
+                val pw = android.widget.EditText(this).apply { hint = T.t("\u05E1\u05D9\u05E1\u05DE\u05D4") + " ${i + 1}"; setText(cur.getOrNull(i)?.get("p")?.toString() ?: "")
+                    inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD; textDirection = android.view.View.TEXT_DIRECTION_LTR }
+                val eye = android.widget.Button(this).apply { text = "\uD83D\uDC41"; setOnClickListener {
+                    pw.inputType = if (pw.inputType and android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD != 0) android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                        else android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD } }
+                row.addView(u, android.widget.LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                row.addView(pw, android.widget.LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1.6f))
+                row.addView(eye)
+                box.addView(row); u to pw
+            }
+            android.app.AlertDialog.Builder(this).setTitle("\uD83D\uDD11 " + T.t("\u05E1\u05D9\u05E1\u05DE\u05D0\u05D5\u05EA \u05E0\u05EA\u05D1\u05D9\u05DD")).setView(android.widget.ScrollView(this).apply { addView(box) })
+                .setPositiveButton(T.t("\u05E9\u05DE\u05D5\u05E8")) { _, _ ->
+                    val list = fields.map { (u, pw) -> mapOf("u" to u.text.toString().trim(), "p" to pw.text.toString()) }.filter { (it["p"] ?: "").isNotEmpty() }
+                    ref.set(mapOf("list" to list, "upd" to System.currentTimeMillis(), "by" to (Cloud.user()?.uid ?: "")))
+                        .addOnSuccessListener { toast("\uD83D\uDD11 " + T.t("\u05E0\u05E9\u05DE\u05E8\u05D5") + " ${list.size}") }
+                        .addOnFailureListener { e -> toast(T.t("\u05E0\u05DB\u05E9\u05DC") + ": " + (e.message ?: "")) }
+                }.setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show()
+        }.addOnFailureListener { e -> toast(T.t("\u05E0\u05DB\u05E9\u05DC") + ": " + (e.message ?: "")) }
     }
 
     /** \uD83C\uDF10 The device's web admin in the app's own browser, the login filled from its network-table record. */
