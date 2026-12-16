@@ -1428,6 +1428,24 @@ class MonitorActivity : ComponentActivity() {
             .addOnFailureListener { go(emptyList()) }
     }
 
+    private val IPV4 = Regex("\\b(?:\\d{1,3}\\.){3}\\d{1,3}\\b")
+    /** \uD83E\uDE7A the device's IP: its address, else an IP written in its network-table record (e.g. "\u05D7\u05D5\u05E7\u05D9\u05EA"), else typed by the manager. */
+    private fun diagStart(d: DocumentSnapshot) {
+        val host = d.s("host").trim()
+        var ip = if (IPV4.matches(host) || (host.contains('.') && !host.contains(':'))) host else ""
+        if (ip.isEmpty()) {
+            val f = nrOf(macK(d.s("mac")))?.get("f") as? List<*>
+            ip = f?.mapNotNull { (it as? Map<*, *>)?.get("v")?.toString() }?.firstNotNullOfOrNull { IPV4.find(it)?.value } ?: ""
+        }
+        val go = { x: String -> RouterDiag.ask(this, d, d.ports(), x) { diagId = it } }
+        val e = android.widget.EditText(this).apply { setText(ip); hint = "10.0.0.1"; inputType = android.text.InputType.TYPE_CLASS_TEXT; textDirection = android.view.View.TEXT_DIRECTION_LTR }
+        android.app.AlertDialog.Builder(this).setTitle("\uD83E\uDE7A " + T.t("\u05D0\u05D1\u05D7\u05D5\u05DF \u05E0\u05EA\u05D1") + " \u00B7 " + d.title())
+            .setMessage(T.t(if (ip.isEmpty()) "\u05D0\u05D9\u05DF \u05DB\u05EA\u05D5\u05D1\u05EA IP \u05DC\u05DE\u05DB\u05E9\u05D9\u05E8 \u05D4\u05D6\u05D4. \u05D4\u05E7\u05DC\u05D3 \u05D0\u05EA \u05DB\u05EA\u05D5\u05D1\u05EA \u05D4\u05E0\u05EA\u05D1 (\u05DB\u05E4\u05D9 \u05E9\u05DE\u05D7\u05E9\u05D1 \u05D4\u05E1\u05D5\u05DB\u05DF \u05DE\u05D2\u05D9\u05E2 \u05D0\u05DC\u05D9\u05D4):" else "\u05DB\u05EA\u05D5\u05D1\u05EA \u05D4\u05E0\u05EA\u05D1 \u05DC\u05D0\u05D1\u05D7\u05D5\u05DF:"))
+            .setView(e)
+            .setPositiveButton(T.t("\u05D0\u05D1\u05D7\u05DF")) { _, _ -> val x = e.text.toString().trim(); if (IPV4.matches(x) || x.contains('.')) go(x) else toast(T.t("\u05DB\u05EA\u05D5\u05D1\u05EA \u05DC\u05D0 \u05EA\u05E7\u05D9\u05E0\u05D4")) }
+            .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show()
+    }
+
     @Composable
     private fun TailscaleRow() {
         var auto by remember { mutableStateOf(Tailscale.auto(this)) }
@@ -1496,9 +1514,9 @@ class MonitorActivity : ComponentActivity() {
                     if (d.s("check") != "fdb" && d.s("host").isNotEmpty()) OutlinedButton(onClick = { close(); adminOpen(d) }, Modifier.fillMaxWidth().height(52.dp)) {
                         Text("\uD83C\uDF10 " + T.t("\u05DB\u05E0\u05D9\u05E1\u05D4 \u05DC\u05DE\u05DE\u05E9\u05E7 \u05D4\u05E0\u05D9\u05D4\u05D5\u05DC"), color = text1, fontSize = 16.sp)
                     }
-                    // \uD83E\uDE7A router diagnosis: the agent PC tests it and reads its status pages (read only), the AI says what to do
-                    if (Sync.admin() && d.s("check") != "fdb" && d.s("host").isNotEmpty()) OutlinedButton(onClick = { close(); RouterDiag.ask(this@MonitorActivity, d, d.ports()) { diagId = it } },
-                        Modifier.fillMaxWidth().height(52.dp)) {
+                    // \uD83E\uDE7A router diagnosis: the agent PC tests it and reads its status pages (read only), the AI says what to do.
+                    // Also for a device followed by its MAC on the switch: its IP from the device / the network table, or typed.
+                    if (Sync.admin()) OutlinedButton(onClick = { close(); diagStart(d) }, Modifier.fillMaxWidth().height(52.dp)) {
                         Text("\uD83E\uDE7A " + T.t("\u05D0\u05D1\u05D7\u05D5\u05DF \u05E0\u05EA\u05D1 (AI)"), color = text1, fontSize = 16.sp)
                     }
                     nrOf(macK(d.s("mac")))?.let { nr -> OutlinedButton(onClick = { close(); netOpen = nr }, Modifier.fillMaxWidth().height(52.dp)) {

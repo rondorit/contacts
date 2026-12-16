@@ -324,7 +324,22 @@ function adminUrl(d) {
 const DIAG_ST = { ask: "⏳ ממתין לשרת…", ready: "⏳ ממתין למחשב הסוכן…", collecting: "🔎 מחשב הסוכן נכנס לנתב וקורא את דפי הסטטוס (עד 2 דקות)…", analyzing: "🤖 ה-AI מנתח…", done: "✅ הסתיים", err: "❌ נכשל" };
 const LVL = { ok: "🟢", info: "🔵", warn: "🟠", bad: "🔴" };
 async function diagAsk(d) {
-  if (!d || !d.host) { H.toast("אין כתובת IP למכשיר הזה"); return; }
+  if (!d) return;
+  // a device followed by its MAC on the switch has no address: an IP from its network-table record (e.g. "חוקית"), else typed
+  const IPV4 = /\b(?:\d{1,3}\.){3}\d{1,3}\b/;
+  if (!d.host || d.check === "fdb" || !String(d.host).includes(".")) {
+    const r = d.mac ? netRecs[macK(d.mac)] : null;
+    const fromNet = ((r && r.f) || []).map(x => String(x.v || "").match(IPV4)).find(Boolean);
+    // (Electron has no prompt(): a small sheet)
+    H.sheet("🩺 אבחון נתב", `<div class="field">${H.esc(d.name || "")} – ${fromNet ? "כתובת ה-IP מטבלת הרשת:" : "אין כתובת IP למכשיר הזה. הקלד את כתובת הנתב (כפי שמחשב הסוכן מגיע אליה):"}</div>
+      <div class="row"><input id="dgIp" style="direction:ltr" placeholder="10.0.0.1" value="${H.esc(fromNet ? fromNet[0] : "")}"><button class="btn" id="dgGo">🩺 אבחן</button></div>`);
+    document.getElementById("dgGo").onclick = () => {
+      const ip = document.getElementById("dgIp").value.trim();
+      if (!IPV4.test(ip)) { H.toast("כתובת לא תקינה"); return; }
+      diagAsk({ ...d, host: ip, check: "", ports: [80], port: 80 });
+    };
+    return;
+  }
   const pc = String(d.site || "").startsWith("pc:") ? String(d.site).slice(3) : monPc;
   try {
     const ref = await addDoc(collection(H.db, "orgs", H.org(), "routerDiag"), { by: H.me().uid, at: Date.now(), pc, dev: d.id || "", host: String(d.host).trim(),
@@ -1023,7 +1038,7 @@ function monDialog(refresh) {
       it("📊", "דוח ניתוקים", () => repDialog({ dev: one.id, q: one.mac || one.name || one.host }), !!one),
       it("🎫", "פתח את הקריאה", () => { H.goTab("tickets"); H.openTicket(one.ticket); }, !!(one && one.ticket)),
       it("🌐", "כניסה לממשק הניהול", () => adminOpen(one), !!(one && one.host && one.check !== "fdb")),
-      it("🩺", "אבחון נתב (AI)", () => diagAsk(one), admin && !!(one && one.host && one.check !== "fdb")),
+      it("🩺", "אבחון נתב (AI)", () => diagAsk(one), admin && !!one),
       it("📡", "פרטי רשת (טבלת הרשת)", () => netShow(netRecs[macK(one.mac)]), !!(one && one.mac && netRecs[macK(one.mac)])),
       it("📋", "העתק IP / MAC", () => { const t = ds.map(d => [d.name || "", d.host || "", d.mac || ""].filter(Boolean).join("\t")).join("\n"); navigator.clipboard.writeText(t).then(() => H.toast("📋 הועתק")); }),
       { sep: true },

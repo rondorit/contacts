@@ -38,10 +38,10 @@ object RouterDiag {
     private val mint = Color(Theme.MINT)
 
     /** Asks for a diagnosis of a monitored device; done(id) with the request's id. */
-    fun ask(a: Activity, d: DocumentSnapshot, ports: List<Int>, done: (String) -> Unit) {
+    fun ask(a: Activity, d: DocumentSnapshot, ports: List<Int>, ipOver: String = "", done: (String) -> Unit) {
         val site = d.getString("site") ?: ""
         if (!site.startsWith("pc:")) { Toast.makeText(a, T.t("\u05DC\u05D0\u05D1\u05D7\u05D5\u05DF \u05E0\u05EA\u05D1 \u05E6\u05E8\u05D9\u05DA \u05DE\u05D7\u05E9\u05D1 \u05E1\u05D5\u05DB\u05DF \u05D1\u05E8\u05E9\u05EA (On IT \u05DC-Windows 1.9.0)"), Toast.LENGTH_LONG).show(); return }
-        val host = d.getString("host") ?: ""
+        val host = ipOver.ifEmpty { d.getString("host") ?: "" }
         val m = hashMapOf<String, Any>("by" to (Cloud.user()?.uid ?: ""), "at" to System.currentTimeMillis(), "pc" to site.removePrefix("pc:"), "dev" to d.id,
             "host" to host, "url" to AdminWebActivity.urlOf(host, ports), "mac" to (d.getString("mac") ?: ""), "name" to (d.getString("name") ?: ""),
             "client" to (d.getString("client") ?: ""), "clientPhone" to (d.getString("clientPhone") ?: ""), "ticket" to (d.getString("ticket") ?: ""),
