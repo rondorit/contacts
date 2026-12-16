@@ -466,6 +466,7 @@ class MonitorActivity : ComponentActivity() {
     private var tsOurs = false
     private var tsManual = false   // connected by the button: not turned off when moving between agents (only on leaving)
     private var tsUnwatch: () -> Unit = {}
+    private var diagHist by mutableStateOf<DocumentSnapshot?>(null)   // \uD83E\uDE7A previous diagnoses of this device
     private var diagId by mutableStateOf<String?>(null)   // \uD83E\uDE7A the router diagnosis shown
     private val netRecs = mutableStateMapOf<String, DocumentSnapshot>()
     /** \uD83D\uDDFA\uFE0F the router maps (orgs/{org}/routerMap): the residents sharing a router - before the network table's owner. */
@@ -747,6 +748,7 @@ class MonitorActivity : ComponentActivity() {
             items(shown, key = { it.id }) { DeviceCard(it, now) }
         }
         menuFor?.let { DeviceMenu(it) }
+        diagHist?.let { d -> RouterDiag.History(d.id, d.title(), { diagId = it }) { diagHist = null } }
         diagId?.let { id -> RouterDiag.Dialog(this, id, { diagId = null }) { old ->
             Cloud.db().collection("orgs").document(Cloud.org()).collection("routerDiag").document(old).get().addOnSuccessListener { o ->
                 val m = HashMap<String, Any>()
@@ -1518,6 +1520,9 @@ class MonitorActivity : ComponentActivity() {
                     // Also for a device followed by its MAC on the switch: its IP from the device / the network table, or typed.
                     if (Sync.admin()) OutlinedButton(onClick = { close(); diagStart(d) }, Modifier.fillMaxWidth().height(52.dp)) {
                         Text("\uD83E\uDE7A " + T.t("\u05D0\u05D1\u05D7\u05D5\u05DF \u05E0\u05EA\u05D1 (AI)"), color = text1, fontSize = 16.sp)
+                    }
+                    if (Sync.admin()) OutlinedButton(onClick = { close(); diagHist = d }, Modifier.fillMaxWidth().height(52.dp)) {
+                        Text("\uD83D\uDDC2\uFE0F " + T.t("\u05D0\u05D1\u05D7\u05D5\u05E0\u05D9\u05DD \u05E7\u05D5\u05D3\u05DE\u05D9\u05DD"), color = text1, fontSize = 16.sp)
                     }
                     nrOf(macK(d.s("mac")))?.let { nr -> OutlinedButton(onClick = { close(); netOpen = nr }, Modifier.fillMaxWidth().height(52.dp)) {
                         Text("\uD83D\uDCE1 " + T.t("\u05E4\u05E8\u05D8\u05D9 \u05E8\u05E9\u05EA") + " \u2013 " + nr.s("owner"), color = text1, fontSize = 16.sp)

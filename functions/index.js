@@ -2979,6 +2979,27 @@ function netLogin(r) {
   const user = f.find((x) => LOGIN_USER.test(x.h) && !NET_SECRET(x.h) && !LOGIN_WIFI.test(x.h) && String(x.v || "").trim());
   return { user: user ? String(user.v).trim() : "", pass: pass ? String(pass.v) : "" };
 }
+/**
+ * 💰 The status pages as the AI reads them, about half the text (and the cost): the router's menu and footer repeat on every page -
+ * a short line without numbers seen on 3+ pages is dropped, any line seen before is kept once, empty / symbol-only lines go.
+ */
+function diagPagesText(pages) {
+  const norm = (l) => l.replace(/\s+/g, " ").trim();
+  const seenIn = {};
+  pages.forEach((p, i) => { for (const l of new Set(String(p.text || "").split(/\n/).map(norm))) if (l) (seenIn[l] = seenIn[l] || new Set()).add(i); });
+  const kept = new Set(), out = [];
+  for (const p of pages) {
+    const lines = [];
+    for (const raw of String(p.text || "").split(/\n/)) {
+      const l = norm(raw);
+      if (!l || !/[\p{L}\d]/u.test(l) || kept.has(l)) continue;
+      if (pages.length >= 3 && seenIn[l].size >= 3 && !/\d/.test(l) && l.length < 40) continue;   // a menu item
+      kept.add(l); lines.push(l);
+    }
+    if (lines.length) out.push(`### ${p.name}${p.title ? " (" + p.title + ")" : ""}\n${lines.join("\n")}`);
+  }
+  return out.join("\n\n").slice(0, 24000);
+}
 exports.routerDiagRun = onDocumentWritten({ document: "orgs/{org}/routerDiag/{id}", timeoutSeconds: 300, memory: "512MiB" }, (ev) =>
   costCtx.run({ org: ev.params.org, kind: "routerDiag" }, async () => {
     const v = ev.data.after.exists ? ev.data.after.data() : null;
@@ -3013,7 +3034,7 @@ exports.routerDiagRun = onDocumentWritten({ document: "orgs/{org}/routerDiag/{id
     });
     if (!ok) { await ref.update({ state: "err", err: key ? "נגמרה המכסה היומית של ה-AI – הנתונים נאספו, נסה מחר" : "אין מפתח AI בשרת" }); return; }
     const d = v.data || {};
-    const pages = ((d.admin && d.admin.pages) || []).map((p) => `### ${p.name}${p.title ? " (" + p.title + ")" : ""}\n${p.text}`).join("\n\n").slice(0, 60000);
+    const pages = diagPagesText((d.admin && d.admin.pages) || []);
     const prompt = `You are a senior network technician in Israel. A client complains about a home / small-office router: slowness or trouble connecting.
 An agent PC on the same network (the kibbutz / client network, usually on the router's WAN side) tested it and read its web admin status pages READ ONLY.
 Device: ${JSON.stringify({ name: v.name, client: v.client, host: v.host, mac: v.mac, knownModel: v.model })}
@@ -3024,7 +3045,7 @@ Status pages (secrets masked):
 ${pages || "(none - analyse from the network tests and the model only, and say what could not be checked)"}
 
 Find the likely causes of slowness / connection trouble. Look at: WAN state / uptime / errors / PPPoE / IP conflicts, Wi-Fi channel and width and band (2.4 GHz crowding, 20/40 MHz, DFS), signal and number of clients, DHCP pool full / lease, DNS, firmware age and known issues of this model, CPU / memory, uptime (long uptime or frequent reboots), log errors (link down, auth failures, attacks), double NAT, MTU, duplex / port speed (100M instead of 1G), loss and jitter in the pings.
-Answer in Hebrew, concise and practical for the technician. Do not invent values that are not in the data; say what is missing. Never suggest anything that needs the agent to change the router - every change is done by the technician by hand.
+Answer in Hebrew, short and practical for the technician: at most 8 findings and 6 actions, each detail / how in one short sentence; skip findings that are fine unless they rule out a cause. Do not invent values that are not in the data; say what is missing. Never suggest anything that needs the agent to change the router - every change is done by the technician by hand.
 Return only JSON in <json></json>:
 {"severity":"ok|warn|bad","summary":"one line","cause":"the most likely cause, or empty",
  "findings":[{"level":"ok|info|warn|bad","title":"","detail":"the value seen and why it matters"}],
@@ -3034,7 +3055,7 @@ Return only JSON in <json></json>:
       const r = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST",
         headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-        body: JSON.stringify({ model: AI_MODEL, max_tokens: 4000, messages: [{ role: "user", content: prompt }] }),
+        body: JSON.stringify({ model: AI_MODEL, max_tokens: 2500, messages: [{ role: "user", content: prompt }] }),
       });
       const j = await r.json();
       const text = (j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");

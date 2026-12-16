@@ -74,6 +74,81 @@ object RouterDiag {
         return sb.toString()
     }
 
+    /**
+     * \uD83C\uDFAB Adds the report to a service ticket of the same client (open tickets of that client / with that MAC) or to a new one,
+     * as a follow-up note; the diagnosis remembers the ticket.
+     */
+    fun attach(a: Activity, id: String, v: Map<*, *>) {
+        val org = Cloud.db().collection("orgs").document(Cloud.org())
+        org.collection("tickets").orderBy("updated", com.google.firebase.firestore.Query.Direction.DESCENDING).limit(300).get().addOnSuccessListener { qs ->
+            val client = v.s("client").trim(); val mac = v.s("mac").lowercase().filter { it.isLetterOrDigit() }
+            val open = qs.documents.filter { t ->
+                val st = t.getString("status") ?: ""
+                st != "Closed" && ((client.isNotEmpty() && (t.getString("clientName") ?: "").trim() == client) ||
+                    (mac.length == 12 && (t.getString("mac") ?: "").lowercase().filter { it.isLetterOrDigit() } == mac) || t.id == v.s("ticket"))
+            }.take(15)
+            val names = (open.map { "\uD83C\uDFAB " + (it.getString("title") ?: "") + " \u00B7 " + (it.getString("status") ?: "") } + ("\u2795 " + T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4"))).toTypedArray()
+            android.app.AlertDialog.Builder(a).setTitle("\uD83C\uDFAB " + T.t("\u05E6\u05E8\u05E3 \u05D0\u05EA \u05D4\u05D0\u05D1\u05D7\u05D5\u05DF \u05DC\u05E7\u05E8\u05D9\u05D0\u05D4") + (if (client.isNotEmpty()) " \u00B7 " + client else ""))
+                .setItems(names) { _, i ->
+                    val now = System.currentTimeMillis()
+                    val r = v["result"] as? Map<*, *>
+                    val body = text(v)
+                    val note = hashMapOf<String, Any>("text" to body, "time" to now, "by" to (Cloud.user()?.uid ?: ""), "byName" to Sync.myName())
+                    val tref = if (i < open.size) open[i].reference else org.collection("tickets").document()
+                    val done = { title: String ->
+                        org.collection("routerDiag").document(id).update(mapOf("ticket" to tref.id, "ticketNote" to title))
+                        Toast.makeText(a, "\uD83C\uDFAB " + T.t("\u05D4\u05D0\u05D1\u05D7\u05D5\u05DF \u05E6\u05D5\u05E8\u05E3 \u05DC\u05E7\u05E8\u05D9\u05D0\u05D4"), Toast.LENGTH_SHORT).show()
+                    }
+                    // the note first, then the ticket (a phone that syncs the ticket already finds it)
+                    tref.collection("notes").add(note).addOnSuccessListener {
+                        if (i < open.size) tref.update(mapOf("updated" to now, "updatedBy" to (Cloud.user()?.uid ?: ""))).addOnSuccessListener { done(open[i].getString("title") ?: "") }
+                        else {
+                            val title = ("\uD83E\uDE7A " + (r?.s("summary") ?: T.t("\u05D0\u05D1\u05D7\u05D5\u05DF \u05E0\u05EA\u05D1"))).take(60)
+                            val sev = r?.s("severity") ?: ""
+                            tref.set(hashMapOf<String, Any>("title" to title, "description" to body, "status" to "Open", "priority" to (if (sev == "bad") "Urgent" else "Normal"),
+                                "category" to "Network", "clientName" to client, "clientPhone" to v.s("clientPhone"), "clientAddress" to "", "equipment" to v.s("name"),
+                                "mac" to v.s("mac"), "provider" to "", "outStatus" to "", "followupAt" to 0L, "created" to now, "updated" to now,
+                                "updatedBy" to (Cloud.user()?.uid ?: ""), "assigneeName" to "", "assigneeUid" to "", "source" to "monitor"))
+                                .addOnSuccessListener { done(title) }
+                                .addOnFailureListener { Toast.makeText(a, T.t("\u05E0\u05DB\u05E9\u05DC") + ": " + it.message, Toast.LENGTH_LONG).show() }
+                        }
+                    }.addOnFailureListener { Toast.makeText(a, T.t("\u05E0\u05DB\u05E9\u05DC") + ": " + it.message, Toast.LENGTH_LONG).show() }
+                }.setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show()
+        }.addOnFailureListener { Toast.makeText(a, T.t("\u05E0\u05DB\u05E9\u05DC") + ": " + it.message, Toast.LENGTH_LONG).show() }
+    }
+
+    /** \uD83E\uDE7A Previous diagnoses of one monitored device (newest first); onOpen(id) shows the full report. */
+    @Composable
+    fun History(devId: String, title: String, onOpen: (String) -> Unit, onClose: () -> Unit) {
+        var list by remember(devId) { mutableStateOf<List<com.google.firebase.firestore.DocumentSnapshot>?>(null) }
+        DisposableEffect(devId) {
+            val reg = Cloud.db().collection("orgs").document(Cloud.org()).collection("routerDiag").whereEqualTo("dev", devId).limit(60)
+                .addSnapshotListener { s, _ -> if (s != null) list = s.documents.sortedByDescending { it.getLong("at") ?: 0L } }
+            onDispose { reg.remove() }
+        }
+        AlertDialog(onDismissRequest = onClose, title = { Text("\uD83E\uDE7A " + T.t("\u05D0\u05D1\u05D7\u05D5\u05E0\u05D9\u05DD \u05E7\u05D5\u05D3\u05DE\u05D9\u05DD") + " \u00B7 " + title) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val l = list
+                    if (l == null) Text("\u23F3", color = text1)
+                    else if (l.isEmpty()) Text(T.t("\u05E2\u05D5\u05D3 \u05DC\u05D0 \u05E0\u05E2\u05E9\u05D4 \u05D0\u05D1\u05D7\u05D5\u05DF \u05DC\u05DE\u05DB\u05E9\u05D9\u05E8 \u05D4\u05D6\u05D4."), color = text2)
+                    else l.forEach { d ->
+                        val r = d.get("result") as? Map<*, *>
+                        val at = d.getLong("at") ?: 0L
+                        val st = d.getString("state") ?: ""
+                        OutlinedButton(onClick = { onOpen(d.id) }, Modifier.fillMaxWidth()) {
+                            Column(Modifier.fillMaxWidth()) {
+                                Text(android.text.format.DateFormat.format("dd/MM/yy HH:mm", at).toString() + "  " + (if (r != null) lvl(r["severity"]) else if (st == "err") "\u274C" else "\u23F3") +
+                                    (if (!d.getString("ticketNote").isNullOrEmpty()) "  \uD83C\uDFAB" else ""), color = text2, fontSize = 13.sp)
+                                Text(r?.s("summary") ?: (d.getString("err") ?: st), color = text1, fontSize = 15.sp, maxLines = 2)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = onClose) { Text(T.t("\u05E1\u05D2\u05D5\u05E8")) } })
+    }
+
     @Composable
     fun Dialog(a: Activity, id: String, onClose: () -> Unit, onAgain: (String) -> Unit) {
         var v by remember(id) { mutableStateOf<Map<String, Any>?>(null) }
@@ -125,6 +200,8 @@ object RouterDiag {
                         OutlinedButton(onClick = {
                             a.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text(x)), "\uD83E\uDE7A"))
                         }, Modifier.fillMaxWidth().height(50.dp)) { Text("\uD83D\uDCE4 " + T.t("\u05E9\u05EA\u05E3 / \u05D4\u05E2\u05EA\u05E7"), color = text1, fontSize = 16.sp) }
+                        if (x.s("ticketNote").isNotEmpty()) Text("\uD83C\uDFAB " + T.t("\u05E6\u05D5\u05E8\u05E3 \u05DC\u05E7\u05E8\u05D9\u05D0\u05D4") + ": " + x.s("ticketNote"), color = mint, fontSize = 14.sp)
+                        else OutlinedButton(onClick = { attach(a, id, x) }, Modifier.fillMaxWidth().height(50.dp)) { Text("\uD83C\uDFAB " + T.t("\u05E6\u05E8\u05E3 \u05DC\u05E7\u05E8\u05D9\u05D0\u05D4"), color = text1, fontSize = 16.sp) }
                     }
                     Text("\uD83D\uDD12 " + T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D1\u05DC\u05D1\u05D3: \u05D4\u05E1\u05D5\u05DB\u05DF \u05DC\u05D0 \u05DE\u05E9\u05E0\u05D4 \u05E9\u05D5\u05DD \u05D4\u05D2\u05D3\u05E8\u05D4 \u05D1\u05E0\u05EA\u05D1. \u05DB\u05DC \u05E9\u05D9\u05E0\u05D5\u05D9 \u05DE\u05D5\u05DE\u05DC\u05E5 \u2013 \u05D0\u05EA\u05D4 \u05DE\u05D1\u05E6\u05E2 \u05D0\u05D7\u05E8\u05D9 \u05E9\u05D1\u05D3\u05E7\u05EA."), color = text2, fontSize = 12.sp)
                 }
