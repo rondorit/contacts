@@ -464,6 +464,7 @@ class MonitorActivity : ComponentActivity() {
     // \uD83D\uDD10 Tailscale: on now / connected by this screen (so it is turned off on leaving) / was on before the screen opened
     private var tsOn by mutableStateOf(false)
     private var tsOurs = false
+    private var tsManual = false   // connected by the button: not turned off when moving between agents (only on leaving)
     private var tsUnwatch: () -> Unit = {}
     private var diagId by mutableStateOf<String?>(null)   // \uD83E\uDE7A the router diagnosis shown
     private val netRecs = mutableStateMapOf<String, DocumentSnapshot>()
@@ -587,7 +588,7 @@ class MonitorActivity : ComponentActivity() {
         if (Tailscale.installed(this)) {
             tsOn = Tailscale.vpnOn(this)
             tsUnwatch = Tailscale.watch(this) { on -> runOnUiThread { tsOn = on } }
-            if (b == null && !tsOn && Tailscale.auto(this) && Tailscale.connect(this)) { tsOurs = true; toast("\uD83D\uDD10 " + T.t("\u05DE\u05EA\u05D7\u05D1\u05E8 \u05DC-Tailscale\u2026")) }
+            if (b == null) tsApply()
         }
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = mint, onPrimary = onMint, background = canvas, surface = surface,
@@ -597,6 +598,14 @@ class MonitorActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /** \uD83D\uDD10 Tailscale follows the agent shown: on for an agent that needs it (e.g. \u05D2\u05E0\u05D9\u05DD), off when moving to another (only if we connected it). */
+    private fun tsApply() {
+        if (!Tailscale.installed(this) || !Tailscale.auto(this)) return
+        val want = Tailscale.wanted(this, siteF)
+        if (want && !tsOn && !tsOurs && Tailscale.connect(this)) { tsOurs = true; toast("\uD83D\uDD10 " + T.t("\u05DE\u05EA\u05D7\u05D1\u05E8 \u05DC-Tailscale\u2026") + " (" + siteF.removePrefix("pc:") + ")") }
+        else if (!want && tsOurs && !tsManual && Tailscale.autoOff(this) && Tailscale.disconnect(this)) { tsOurs = false; toast("\uD83D\uDD10 " + T.t("Tailscale \u05E0\u05D5\u05EA\u05E7")) }
     }
 
     override fun onDestroy() {
@@ -990,7 +999,7 @@ class MonitorActivity : ComponentActivity() {
                     Text((if (siteF.isEmpty()) "\uD83D\uDDA5\uFE0F " + T.t("\u05DB\u05DC \u05D4\u05E1\u05D5\u05DB\u05E0\u05D9\u05DD") + " (${devs.size})" else lbl(siteF) + " (${devs.count { it.s("site") == siteF }})") + "  \u25BE", fontSize = 16.sp, maxLines = 1)
                 }
                 DropdownMenu(siteOpen, { siteOpen = false }) {
-                    fun set(v: String) { siteF = v; siteOpen = false; sel.clear(); getSharedPreferences("mon", MODE_PRIVATE).edit().putString("site", v).apply() }
+                    fun set(v: String) { siteF = v; siteOpen = false; sel.clear(); getSharedPreferences("mon", MODE_PRIVATE).edit().putString("site", v).apply(); tsApply() }
                     DropdownMenuItem(text = { Text("\uD83D\uDDA5\uFE0F " + T.t("\u05DB\u05DC \u05D4\u05E1\u05D5\u05DB\u05E0\u05D9\u05DD") + " (${devs.size})") }, onClick = { set("") })
                     sites.forEach { (x, n) -> DropdownMenuItem(text = { Text(lbl(x) + " ($n)") }, onClick = { set(x) }) }
                 }
@@ -1424,6 +1433,7 @@ class MonitorActivity : ComponentActivity() {
         var auto by remember { mutableStateOf(Tailscale.auto(this)) }
         var off by remember { mutableStateOf(Tailscale.autoOff(this)) }
         var more by remember { mutableStateOf(false) }
+        var tsSites by remember { mutableStateOf(Tailscale.sites(this)) }
         val inst = remember { Tailscale.installed(this) }
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1431,13 +1441,23 @@ class MonitorActivity : ComponentActivity() {
                     Text("\uD83D\uDD10 Tailscale: " + if (!inst) T.t("\u05DC\u05D0 \u05DE\u05D5\u05EA\u05E7\u05DF") else if (tsOn) "\uD83D\uDFE2 " + T.t("\u05DE\u05D7\u05D5\u05D1\u05E8") else "\u26AA " + T.t("\u05DB\u05D1\u05D5\u05D9"),
                         color = if (tsOn) mint else text1, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).clickable { more = !more })
                     if (!inst) Button(onClick = { Tailscale.install(this@MonitorActivity) }, Modifier.height(44.dp)) { Text(T.t("\u05D4\u05EA\u05E7\u05DF"), fontSize = 15.sp) }
-                    else if (tsOn) OutlinedButton(onClick = { Tailscale.disconnect(this@MonitorActivity); tsOurs = false }, Modifier.height(44.dp)) { Text("\u23F9\uFE0F " + T.t("\u05E0\u05EA\u05E7"), color = text1, fontSize = 15.sp) }
-                    else Button(onClick = { if (Tailscale.connect(this@MonitorActivity)) { tsOurs = true; toast("\uD83D\uDD10 " + T.t("\u05DE\u05EA\u05D7\u05D1\u05E8 \u05DC-Tailscale\u2026")) } }, Modifier.height(44.dp)) { Text("\u25B6\uFE0F " + T.t("\u05D7\u05D1\u05E8"), fontSize = 15.sp) }
+                    else if (tsOn) OutlinedButton(onClick = { Tailscale.disconnect(this@MonitorActivity); tsOurs = false; tsManual = false }, Modifier.height(44.dp)) { Text("\u23F9\uFE0F " + T.t("\u05E0\u05EA\u05E7"), color = text1, fontSize = 15.sp) }
+                    else Button(onClick = { if (Tailscale.connect(this@MonitorActivity)) { tsOurs = true; tsManual = true; toast("\uD83D\uDD10 " + T.t("\u05DE\u05EA\u05D7\u05D1\u05E8 \u05DC-Tailscale\u2026")) } }, Modifier.height(44.dp)) { Text("\u25B6\uFE0F " + T.t("\u05D7\u05D1\u05E8"), fontSize = 15.sp) }
                     if (inst) TextButton(onClick = { Tailscale.open(this@MonitorActivity) }) { Text(T.t("\u05E4\u05EA\u05D7"), color = mint) }
                 }
                 if (more && inst) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { auto = !auto; Tailscale.setAuto(this@MonitorActivity, auto) }) {
-                        Checkbox(auto, { auto = it; Tailscale.setAuto(this@MonitorActivity, it) }); Text(T.t("\u05DC\u05D4\u05EA\u05D7\u05D1\u05E8 \u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9\u05EA \u05DB\u05E9\u05E0\u05DB\u05E0\u05E1\u05D9\u05DD \u05DC\u05E0\u05D9\u05D8\u05D5\u05E8"), color = text1, fontSize = 14.sp)
+                        Checkbox(auto, { auto = it; Tailscale.setAuto(this@MonitorActivity, it) }); Text(T.t("\u05DC\u05D4\u05EA\u05D7\u05D1\u05E8 \u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9\u05EA \u05D1\u05E0\u05D9\u05D8\u05D5\u05E8 \u05E9\u05DC \u05D4\u05E1\u05D5\u05DB\u05E0\u05D9\u05DD \u05D4\u05DE\u05E1\u05D5\u05DE\u05E0\u05D9\u05DD:"), color = text1, fontSize = 14.sp)
+                    }
+                    // the agents: ticked = opening the monitoring of that agent connects Tailscale
+                    val all = (agents.map { "pc:" + it.id } + devs.map { it.s("site") }.filter { it.startsWith("pc:") }).distinct().sorted()
+                    all.forEach { site ->
+                        val on = tsSites.let { it?.contains(site) ?: site.contains("\u05D2\u05E0\u05D9\u05DD") }
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 24.dp).clickable {
+                            val cur = (tsSites ?: all.filter { it.contains("\u05D2\u05E0\u05D9\u05DD") }.toSet()).toMutableSet()
+                            if (on) cur.remove(site) else cur.add(site)
+                            tsSites = cur; Tailscale.setSites(this@MonitorActivity, cur); tsApply()
+                        }) { Checkbox(on, null); Text("\uD83D\uDDA5\uFE0F " + site.removePrefix("pc:"), color = text1, fontSize = 14.sp) }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { off = !off; Tailscale.setAutoOff(this@MonitorActivity, off) }) {
                         Checkbox(off, { off = it; Tailscale.setAutoOff(this@MonitorActivity, it) }); Text(T.t("\u05DC\u05E0\u05EA\u05E7 \u05DB\u05E9\u05D9\u05D5\u05E6\u05D0\u05D9\u05DD \u05DE\u05D4\u05E0\u05D9\u05D8\u05D5\u05E8 (\u05E8\u05E7 \u05D0\u05DD \u05D4\u05E0\u05D9\u05D8\u05D5\u05E8 \u05D7\u05D9\u05D1\u05E8)"), color = text1, fontSize = 14.sp)

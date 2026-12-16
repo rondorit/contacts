@@ -21,6 +21,17 @@ object Tailscale {
     /** connect when the monitoring opens (default: on) */
     fun auto(c: Context) = p(c).getBoolean("ts_auto", true)
     fun setAuto(c: Context, v: Boolean) = p(c).edit().putBoolean("ts_auto", v).apply()
+    /**
+     * The agents (sites "pc:<name>") whose monitoring needs Tailscale. Not chosen yet = every agent with "\u05D2\u05E0\u05D9\u05DD" in its name.
+     * "All agents" (site "") never connects.
+     */
+    fun sites(c: Context): Set<String>? = p(c).getStringSet("ts_sites", null)?.toSet()
+    fun setSites(c: Context, v: Set<String>) = p(c).edit().putStringSet("ts_sites", v.toSet()).apply()
+    fun wanted(c: Context, site: String): Boolean {
+        if (site.isEmpty()) return false
+        val set = sites(c) ?: return site.contains("\u05D2\u05E0\u05D9\u05DD")
+        return site in set
+    }
     /** disconnect when leaving the monitoring (default: on) */
     fun autoOff(c: Context) = p(c).getBoolean("ts_off", true)
     fun setAutoOff(c: Context, v: Boolean) = p(c).edit().putBoolean("ts_off", v).apply()
