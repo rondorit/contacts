@@ -2872,9 +2872,10 @@ exports.monIdentify = onDocumentWritten({ document: "orgs/{org}/monScans/{pc}", 
         ip: h.ip, maker: h.vendor || (h.randomMac ? "(random MAC - phone/laptop)" : ""), name: h.name || "", ports: h.ports || [],
         web: h.fp && h.fp.http ? [h.fp.http.title, h.fp.http.server, h.fp.http.realm, h.fp.http.loc].filter(Boolean).join(" | ") : "",
         ssh: (h.fp && h.fp.ssh) || "", ftp: (h.fp && h.fp.ftp) || "",
+        model: h.fp && h.fp.model ? [h.fp.model.maker, h.fp.model.model, h.fp.model.fw && "fw " + h.fp.model.fw, "(" + h.fp.model.src + ")"].filter(Boolean).join(" ") : "",
       }));
       const prompt = `You identify devices found in a network scan of a small business / kibbutz office network in Israel, for an IT technician.
-For each device: what it most probably is, from the MAC maker, the host name, the open ports, the web page (title | Server header | login realm | redirect) and banners.
+For each device: what it most probably is, from the MAC maker, the host name, the open ports, the web page (title | Server header | login realm | redirect), banners, and "model" (read from the device itself: D-Link HNAP / UPnP / its login page - trust it).
 Devices:
 ${JSON.stringify(list)}
 For each ip return: "kind" - one of ${MON_KINDS.join(", ")}; "brand" and "model" if you can tell (else ""); "label" - a short Hebrew description for the technician, like "מצלמת Hikvision", "נתב MikroTik", "מדפסת HP LaserJet", "טלפון / מחשב נייד (MAC אקראי)"; "sure" - 0 to 1.
@@ -2963,6 +2964,94 @@ Do not invent models: only when the data shows them. Return only JSON in <json><
         if (n) await batch.commit();
       }
     } catch (e) { console.error("monIdentify switcher names", e.message); }
+  }));
+
+// ------------------------------------------------------------------ 🩺 router diagnosis (orgs/{org}/routerDiag/{id})
+// ask (a manager) -> ready: here the logins are added (the network table's password, then the organisation's defaults), only for a
+// request by a manager -> the agent PC removes them at once, tests and reads the router's status pages READ ONLY -> analyzing:
+// here the AI reads the data and writes the findings and what to do -> done. The AI never sends anything to the router.
+const NET_SECRET = (h) => /סיסמ|password|pass\b|pwd|קוד/i.test(String(h || ""));
+const LOGIN_USER = /משתמש|יוזר|user|login|שם כניסה/i, LOGIN_WIFI = /wi-?fi|אלחוט|wpa|ssid|psk/i, LOGIN_ADMIN = /ניהול|admin|נתב|ראוטר|router|ממשק|web|כניסה|גישה/i;
+function netLogin(r) {
+  const f = (r && r.f) || [];
+  const pw = f.filter((x) => NET_SECRET(x.h) && String(x.v || "").trim());
+  const pass = pw.find((x) => LOGIN_ADMIN.test(x.h) && !LOGIN_WIFI.test(x.h)) || pw.find((x) => !LOGIN_WIFI.test(x.h));
+  const user = f.find((x) => LOGIN_USER.test(x.h) && !NET_SECRET(x.h) && !LOGIN_WIFI.test(x.h) && String(x.v || "").trim());
+  return { user: user ? String(user.v).trim() : "", pass: pass ? String(pass.v) : "" };
+}
+exports.routerDiagRun = onDocumentWritten({ document: "orgs/{org}/routerDiag/{id}", timeoutSeconds: 300, memory: "512MiB" }, (ev) =>
+  costCtx.run({ org: ev.params.org, kind: "routerDiag" }, async () => {
+    const v = ev.data.after.exists ? ev.data.after.data() : null;
+    const was = ev.data.before.exists ? ev.data.before.data().state : "";
+    if (!v || v.state === was) return;
+    const org = ev.params.org, ref = ev.data.after.ref;
+    if (await orgOff(org)) { await ref.update({ state: "err", err: "הארגון מושהה" }); return; }
+    if (v.state === "ask") {
+      const m = await db.doc(`orgs/${org}/members/${v.by}`).get();
+      if (!m.exists || m.get("role") !== "admin") { await ref.update({ state: "err", err: "רק מנהל יכול לבקש אבחון נתב" }); return; }
+      const logins = [];
+      const add = (u, p) => { if (p && !logins.some((x) => x.p === p && x.u === u)) logins.push({ u, p }); };
+      let lg = { user: "", pass: "" };
+      const k = macKeyOf(v.mac);
+      if (k.length === 12) { const r = await db.doc(`orgs/${org}/netRecs/${k}`).get().catch(() => null); if (r && r.exists) lg = netLogin(r.data()); }
+      if (lg.pass) add(lg.user || "admin", lg.pass);
+      const dp = await db.doc(`orgs/${org}/devPass/default`).get().catch(() => null);
+      for (const x of (dp && dp.exists && dp.get("list")) || []) if (x && x.p) add(x.u || lg.user || "admin", String(x.p));
+      await ref.update({ state: "ready", logins: logins.slice(0, 6), nLogins: logins.length });
+      return;
+    }
+    if (v.state !== "analyzing") return;
+    const key = process.env.ANTHROPIC_API_KEY;
+    const day = new Date().toISOString().slice(0, 10), cnt = db.doc(`orgs/${org}/meta/ai_${day}`);
+    let limit = AI_DAILY_LIMIT;
+    try { const o = await db.doc(`orgs/${org}`).get(); const n = Number(o.get("aiDailyLimit")); if (n > 0) limit = n; } catch (e) { /* default */ }
+    const ok = key && await db.runTransaction(async (t) => {
+      const c = await t.get(cnt), n = (c.exists ? c.get("n") : 0) || 0;
+      if (n >= limit) return false;
+      t.set(cnt, { n: n + 1, day }, { merge: true });
+      return true;
+    });
+    if (!ok) { await ref.update({ state: "err", err: key ? "נגמרה המכסה היומית של ה-AI – הנתונים נאספו, נסה מחר" : "אין מפתח AI בשרת" }); return; }
+    const d = v.data || {};
+    const pages = ((d.admin && d.admin.pages) || []).map((p) => `### ${p.name}${p.title ? " (" + p.title + ")" : ""}\n${p.text}`).join("\n\n").slice(0, 60000);
+    const prompt = `You are a senior network technician in Israel. A client complains about a home / small-office router: slowness or trouble connecting.
+An agent PC on the same network (the kibbutz / client network, usually on the router's WAN side) tested it and read its web admin status pages READ ONLY.
+Device: ${JSON.stringify({ name: v.name, client: v.client, host: v.host, mac: v.mac, knownModel: v.model })}
+Model probe (without login): ${JSON.stringify(d.model || null)}
+Network tests from the agent PC: ${JSON.stringify(d.net || {})}  (ping = 10 pings to the router; inet = the agent PC's own internet, to tell the router's problem from the network's; webMs = TCP connect time to its web admin, -1 = closed)
+Login to the web admin: ${JSON.stringify({ loggedIn: !!(d.admin && d.admin.loggedIn), err: (d.admin && d.admin.err) || "" })}
+Status pages (secrets masked):
+${pages || "(none - analyse from the network tests and the model only, and say what could not be checked)"}
+
+Find the likely causes of slowness / connection trouble. Look at: WAN state / uptime / errors / PPPoE / IP conflicts, Wi-Fi channel and width and band (2.4 GHz crowding, 20/40 MHz, DFS), signal and number of clients, DHCP pool full / lease, DNS, firmware age and known issues of this model, CPU / memory, uptime (long uptime or frequent reboots), log errors (link down, auth failures, attacks), double NAT, MTU, duplex / port speed (100M instead of 1G), loss and jitter in the pings.
+Answer in Hebrew, concise and practical for the technician. Do not invent values that are not in the data; say what is missing. Never suggest anything that needs the agent to change the router - every change is done by the technician by hand.
+Return only JSON in <json></json>:
+{"severity":"ok|warn|bad","summary":"one line","cause":"the most likely cause, or empty",
+ "findings":[{"level":"ok|info|warn|bad","title":"","detail":"the value seen and why it matters"}],
+ "actions":[{"title":"","how":"where in this router's menus / what value to set","change":true,"risk":"what may break, or empty"}],
+ "clientMsg":"a short, friendly WhatsApp message to the client in Hebrew: what we found and what we will do (no technical jargon, no passwords)"}`;
+    try {
+      const r = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+        body: JSON.stringify({ model: AI_MODEL, max_tokens: 4000, messages: [{ role: "user", content: prompt }] }),
+      });
+      const j = await r.json();
+      const text = (j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
+      const m = text.match(/<json>([\s\S]*?)<\/json>/) || text.match(/(\{[\s\S]*\})/);
+      const a = JSON.parse(m ? m[1] : "{}") || {};
+      const c = (x, n) => String(x == null ? "" : x).trim().slice(0, n);
+      const lv = (x) => ["ok", "info", "warn", "bad"].includes(x) ? x : "info";
+      const result = { severity: ["ok", "warn", "bad"].includes(a.severity) ? a.severity : "warn", summary: c(a.summary, 300), cause: c(a.cause, 400),
+        findings: (Array.isArray(a.findings) ? a.findings : []).slice(0, 15).map((f) => ({ level: lv(f.level), title: c(f.title, 120), detail: c(f.detail, 500) })),
+        actions: (Array.isArray(a.actions) ? a.actions : []).slice(0, 10).map((x) => ({ title: c(x.title, 120), how: c(x.how, 600), change: !!x.change, risk: c(x.risk, 200) })),
+        clientMsg: c(a.clientMsg, 700) };
+      if (!result.summary) throw new Error("empty answer");
+      await ref.update({ state: "done", result, doneAt: Date.now() });
+      // the model found by the diagnosis goes to the monitored device (when it has none)
+      const mm = d.model && d.model.model ? [d.model.maker, d.model.model].filter(Boolean).join(" ").slice(0, 60) : "";
+      if (v.dev && mm) { const dr = db.doc(`orgs/${org}/monDevices/${v.dev}`); const ds = await dr.get(); if (ds.exists && !ds.get("model")) await dr.update({ model: mm }); }
+    } catch (e) { console.error("routerDiag ai", e.message); await ref.update({ state: "err", err: "ניתוח ה-AI נכשל: " + String(e.message || e).slice(0, 120) }); }
   }));
 
 // ------------------------------------------------------------------ 🧪 pre-pilot tests: a failed test becomes a GitHub issue

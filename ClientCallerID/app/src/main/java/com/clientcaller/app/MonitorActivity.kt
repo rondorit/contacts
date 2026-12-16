@@ -461,6 +461,7 @@ class MonitorActivity : ComponentActivity() {
     private val agents = mutableStateListOf<DocumentSnapshot>()
     private val regs = mutableListOf<ListenerRegistration>()
     private var menuFor by mutableStateOf<DocumentSnapshot?>(null)
+    private var diagId by mutableStateOf<String?>(null)   // \uD83E\uDE7A the router diagnosis shown
     private val netRecs = mutableStateMapOf<String, DocumentSnapshot>()
     /** \uD83D\uDDFA\uFE0F the router maps (orgs/{org}/routerMap): the residents sharing a router - before the network table's owner. */
     private val mapRecs = mutableStateMapOf<String, DocumentSnapshot>()
@@ -722,6 +723,14 @@ class MonitorActivity : ComponentActivity() {
             items(shown, key = { it.id }) { DeviceCard(it, now) }
         }
         menuFor?.let { DeviceMenu(it) }
+        diagId?.let { id -> RouterDiag.Dialog(this, id, { diagId = null }) { old ->
+            Cloud.db().collection("orgs").document(Cloud.org()).collection("routerDiag").document(old).get().addOnSuccessListener { o ->
+                val m = HashMap<String, Any>()
+                for (k in listOf("pc", "dev", "host", "url", "mac", "name", "client", "clientPhone", "ticket", "model")) m[k] = o.getString(k) ?: ""
+                m["by"] = Cloud.user()?.uid ?: ""; m["at"] = System.currentTimeMillis(); m["state"] = "ask"
+                o.reference.parent.add(m).addOnSuccessListener { diagId = it.id }.addOnFailureListener { toast(T.t("\u05E0\u05DB\u05E9\u05DC") + ": " + it.message) }
+            }
+        } }
         editing?.let { EditDialog(it.doc, it.pre) }
         if (scanning) ScanDialog()
         if (assigning) AssignDialog()
@@ -1423,6 +1432,11 @@ class MonitorActivity : ComponentActivity() {
                     if (d.s("check") != "fdb" && d.s("host").isNotEmpty()) OutlinedButton(onClick = { close(); adminOpen(d) }, Modifier.fillMaxWidth().height(52.dp)) {
                         Text("\uD83C\uDF10 " + T.t("\u05DB\u05E0\u05D9\u05E1\u05D4 \u05DC\u05DE\u05DE\u05E9\u05E7 \u05D4\u05E0\u05D9\u05D4\u05D5\u05DC"), color = text1, fontSize = 16.sp)
                     }
+                    // \uD83E\uDE7A router diagnosis: the agent PC tests it and reads its status pages (read only), the AI says what to do
+                    if (Sync.admin() && d.s("check") != "fdb" && d.s("host").isNotEmpty()) OutlinedButton(onClick = { close(); RouterDiag.ask(this@MonitorActivity, d, d.ports()) { diagId = it } },
+                        Modifier.fillMaxWidth().height(52.dp)) {
+                        Text("\uD83E\uDE7A " + T.t("\u05D0\u05D1\u05D7\u05D5\u05DF \u05E0\u05EA\u05D1 (AI)"), color = text1, fontSize = 16.sp)
+                    }
                     nrOf(macK(d.s("mac")))?.let { nr -> OutlinedButton(onClick = { close(); netOpen = nr }, Modifier.fillMaxWidth().height(52.dp)) {
                         Text("\uD83D\uDCE1 " + T.t("\u05E4\u05E8\u05D8\u05D9 \u05E8\u05E9\u05EA") + " \u2013 " + nr.s("owner"), color = text1, fontSize = 16.sp)
                     } }
@@ -1659,7 +1673,13 @@ class MonitorActivity : ComponentActivity() {
         val dp = MonLogic.defaultPort((h["ports"] as? List<*>)?.mapNotNull { (it as? Number)?.toInt() } ?: emptyList())
         val sw = (h["switcher"] as? Map<*, *>)?.get("name") as? String ?: ""   // \u26A1 a Switcher: its name in the Switcher app
         return Pick((if (ownerDev.isNotEmpty()) ownerDev else sw.trim().ifEmpty { (h["name"] as? String ?: "").substringBefore('.') }).ifEmpty { aiLabel }, ai?.get("kind") as? String ?: h["kind"] as? String ?: "other",
-            dp == null, if (dp == null) emptySet() else setOf(dp), h["mac"] as? String ?: "", h["vendor"] as? String ?: "", listOfNotNull(ai?.get("brand") as? String, ai?.get("model") as? String).filter { it.isNotEmpty() }.joinToString(" "))
+            dp == null, if (dp == null) emptySet() else setOf(dp), h["mac"] as? String ?: "", h["vendor"] as? String ?: "", fpModel(h).ifEmpty { listOfNotNull(ai?.get("brand") as? String, ai?.get("model") as? String).filter { it.isNotEmpty() }.joinToString(" ") })
+    }
+    /** \uD83D\uDCDF the exact model read from the device itself during the scan (D-Link HNAP / UPnP / its login page), "" if none */
+    private fun fpModel(h: Map<*, *>): String {
+        val m = (h["fp"] as? Map<*, *>)?.get("model") as? Map<*, *> ?: return ""
+        val model = m["model"] as? String ?: ""
+        return if (model.isEmpty()) "" else listOf(m["maker"] as? String ?: "", model).filter { it.isNotEmpty() }.joinToString(" ")
     }
 
     @Composable
@@ -1789,6 +1809,7 @@ class MonitorActivity : ComponentActivity() {
                                     Column {
                                         Text("\u200E$ip\u200F" + ((h["name"] as? String)?.let { if (it.isEmpty()) "" else " \u00B7 $it" } ?: ""), color = text1, fontWeight = FontWeight.Bold)
                                         if (aiLabel.isNotEmpty()) Text("\uD83E\uDD16 " + aiLabel + ((ai?.get("model") as? String)?.let { if (it.isEmpty()) "" else " \u00B7 $it" } ?: ""), color = mint, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                        fpModel(h).let { if (it.isNotEmpty()) Text("\uD83D\uDCDF " + it, color = text1, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
                                         if (vendor.isNotEmpty()) Text("\uD83C\uDFF7\uFE0F " + vendor, color = text2, fontSize = 12.sp)
                                         if (owner.isNotEmpty()) Text("\uD83D\uDC64 $owner \uD83D\uDD17 " + T.t("\u05D4-MAC \u05E8\u05E9\u05D5\u05DD \u05D1\u05DB\u05E8\u05D8\u05D9\u05E1 \u05D4\u05DC\u05E7\u05D5\u05D7"), color = mint, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                         Text(kindLabel(ai?.get("kind") as? String ?: h["kind"] as? String) + (if (open.isEmpty()) "" else " \u00B7 " + open.joinToString(", ")) +

@@ -1,0 +1,136 @@
+package com.clientcaller.app
+
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.google.firebase.firestore.DocumentSnapshot
+
+/**
+ * \uD83E\uDE7A Router diagnosis (orgs/{org}/routerDiag/{id}): a manager asks from a monitored device; the server adds the logins, the agent PC of
+ * the device's site runs the network tests and reads the router's status pages READ ONLY, the server's AI writes findings + what to do.
+ */
+object RouterDiag {
+    private val text1 = Color(Theme.TEXT_PRIMARY)
+    private val text2 = Color(Theme.TEXT_SECONDARY)
+    private val mint = Color(Theme.MINT)
+
+    /** Asks for a diagnosis of a monitored device; done(id) with the request's id. */
+    fun ask(a: Activity, d: DocumentSnapshot, ports: List<Int>, done: (String) -> Unit) {
+        val site = d.getString("site") ?: ""
+        if (!site.startsWith("pc:")) { Toast.makeText(a, T.t("\u05DC\u05D0\u05D1\u05D7\u05D5\u05DF \u05E0\u05EA\u05D1 \u05E6\u05E8\u05D9\u05DA \u05DE\u05D7\u05E9\u05D1 \u05E1\u05D5\u05DB\u05DF \u05D1\u05E8\u05E9\u05EA (On IT \u05DC-Windows 1.9.0)"), Toast.LENGTH_LONG).show(); return }
+        val host = d.getString("host") ?: ""
+        val m = hashMapOf<String, Any>("by" to (Cloud.user()?.uid ?: ""), "at" to System.currentTimeMillis(), "pc" to site.removePrefix("pc:"), "dev" to d.id,
+            "host" to host, "url" to AdminWebActivity.urlOf(host, ports), "mac" to (d.getString("mac") ?: ""), "name" to (d.getString("name") ?: ""),
+            "client" to (d.getString("client") ?: ""), "clientPhone" to (d.getString("clientPhone") ?: ""), "ticket" to (d.getString("ticket") ?: ""),
+            "model" to (d.getString("model") ?: ""), "state" to "ask")
+        Cloud.db().collection("orgs").document(Cloud.org()).collection("routerDiag").add(m)
+            .addOnSuccessListener { done(it.id) }
+            .addOnFailureListener { Toast.makeText(a, T.t("\u05E0\u05DB\u05E9\u05DC") + ": " + it.message, Toast.LENGTH_LONG).show() }
+    }
+
+    private fun st(s: String) = when (s) {
+        "ask" -> "\u23F3 " + T.t("\u05DE\u05DE\u05EA\u05D9\u05DF \u05DC\u05E9\u05E8\u05EA\u2026")
+        "ready" -> "\u23F3 " + T.t("\u05DE\u05DE\u05EA\u05D9\u05DF \u05DC\u05DE\u05D7\u05E9\u05D1 \u05D4\u05E1\u05D5\u05DB\u05DF\u2026")
+        "collecting" -> "\uD83D\uDD0E " + T.t("\u05DE\u05D7\u05E9\u05D1 \u05D4\u05E1\u05D5\u05DB\u05DF \u05E0\u05DB\u05E0\u05E1 \u05DC\u05E0\u05EA\u05D1 \u05D5\u05E7\u05D5\u05E8\u05D0 \u05D0\u05EA \u05D3\u05E4\u05D9 \u05D4\u05E1\u05D8\u05D8\u05D5\u05E1 (\u05E2\u05D3 2 \u05D3\u05E7\u05D5\u05EA)\u2026")
+        "analyzing" -> "\uD83E\uDD16 " + T.t("\u05D4-AI \u05DE\u05E0\u05EA\u05D7\u2026")
+        "done" -> "\u2705 " + T.t("\u05D4\u05E1\u05EA\u05D9\u05D9\u05DD")
+        "err" -> "\u274C " + T.t("\u05E0\u05DB\u05E9\u05DC")
+        else -> s
+    }
+    private fun lvl(s: Any?) = when (s) { "ok" -> "\uD83D\uDFE2"; "warn" -> "\uD83D\uDFE0"; "bad" -> "\uD83D\uDD34"; else -> "\uD83D\uDD35" }
+    private fun Map<*, *>.s(k: String) = (this[k] as? String) ?: ""
+    private fun Map<*, *>.n(k: String) = (this[k] as? Number)?.toLong() ?: 0L
+
+    /** The report as plain text (copy / share). */
+    fun text(v: Map<*, *>): String {
+        val r = v["result"] as? Map<*, *> ?: return ""
+        val sb = StringBuilder("\uD83E\uDE7A " + v.s("name").ifEmpty { v.s("host") } + " (" + v.s("host") + ")\n" + r.s("summary"))
+        if (r.s("cause").isNotEmpty()) sb.append("\n" + T.t("\u05E1\u05D9\u05D1\u05D4") + ": " + r.s("cause"))
+        (r["findings"] as? List<*>)?.forEach { f -> (f as? Map<*, *>)?.let { sb.append("\n\u2022 " + it.s("title") + (if (it.s("detail").isNotEmpty()) " \u2013 " + it.s("detail") else "")) } }
+        (r["actions"] as? List<*>)?.let { l -> sb.append("\n" + T.t("\u05DE\u05D4 \u05DC\u05E2\u05E9\u05D5\u05EA") + ":"); l.forEachIndexed { i, x -> (x as? Map<*, *>)?.let { sb.append("\n" + (i + 1) + ". " + it.s("title") + (if (it.s("how").isNotEmpty()) " \u2013 " + it.s("how") else "")) } } }
+        return sb.toString()
+    }
+
+    @Composable
+    fun Dialog(a: Activity, id: String, onClose: () -> Unit, onAgain: (String) -> Unit) {
+        var v by remember(id) { mutableStateOf<Map<String, Any>?>(null) }
+        DisposableEffect(id) {
+            val reg = Cloud.db().collection("orgs").document(Cloud.org()).collection("routerDiag").document(id)
+                .addSnapshotListener { s, _ -> if (s != null && s.exists()) v = s.data }
+            onDispose { reg.remove() }
+        }
+        AlertDialog(
+            onDismissRequest = onClose,
+            title = { Text("\uD83E\uDE7A " + T.t("\u05D0\u05D1\u05D7\u05D5\u05DF \u05E0\u05EA\u05D1")) },
+            text = {
+                val x = v
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (x == null) { Text("\u23F3", color = text1); return@Column }
+                    Text(x.s("name").ifEmpty { x.s("host") } + " \u00B7 \u200E" + x.s("host") + "\u200F" + (if (x.s("client").isNotEmpty()) " \u00B7 \uD83D\uDC64 " + x.s("client") else ""), color = text2, fontSize = 13.sp)
+                    Text(st(x.s("state")) + (if (x.s("err").isNotEmpty()) " \u2013 " + x.s("err") else ""), color = text1, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    val data = x["data"] as? Map<*, *>
+                    val md = data?.get("model") as? Map<*, *>
+                    if (md != null && (md.s("model").isNotEmpty() || md.s("maker").isNotEmpty()))
+                        Text("\uD83C\uDFF7\uFE0F " + listOf(md.s("maker"), md.s("model")).filter { it.isNotEmpty() }.joinToString(" ") + (if (md.s("fw").isNotEmpty()) " \u00B7 " + T.t("\u05E7\u05D5\u05E9\u05D7\u05D4") + " " + md.s("fw") else ""), color = text1, fontSize = 14.sp)
+                    val p = (data?.get("net") as? Map<*, *>)?.get("ping") as? Map<*, *>
+                    if (p != null && p.n("sent") > 0) Text("\uD83D\uDCF6 ping " + p.n("got") + "/" + p.n("sent") + " (" + p.n("loss") + "%) \u00B7 " + p.n("avg") + "ms \u00B7 " + T.t("\u05E8\u05D9\u05E6\u05D5\u05D3") + " " + p.n("jitter") + "ms", color = text2, fontSize = 13.sp)
+                    val ad = data?.get("admin") as? Map<*, *>
+                    if (ad != null) Text(when {
+                        ad["loggedIn"] == true -> "\uD83D\uDD11 " + T.t("\u05E0\u05DB\u05E0\u05E1 \u05DC\u05E0\u05EA\u05D1 \u00B7 \u05E0\u05E7\u05E8\u05D0\u05D5") + " " + ((ad["pages"] as? List<*>)?.size ?: 0) + " " + T.t("\u05D3\u05E4\u05D9\u05DD")
+                        ad.s("err") == "login" -> "\uD83D\uDD11 " + T.t("\u05D0\u05E3 \u05E1\u05D9\u05E1\u05DE\u05D4 \u05DC\u05D0 \u05D4\u05EA\u05D0\u05D9\u05DE\u05D4 \u2013 \u05E8\u05E7 \u05D1\u05D3\u05D9\u05E7\u05D5\u05EA \u05E8\u05E9\u05EA")
+                        ad.s("err") == "no-pass" -> "\uD83D\uDD11 " + T.t("\u05D0\u05D9\u05DF \u05E1\u05D9\u05E1\u05DE\u05D4 \u05D1\u05D8\u05D1\u05DC\u05EA \u05D4\u05E8\u05E9\u05EA / \u05D1\u05D1\u05E8\u05D9\u05E8\u05D5\u05EA \u05D4\u05DE\u05D7\u05D3\u05DC \u2013 \u05E8\u05E7 \u05D1\u05D3\u05D9\u05E7\u05D5\u05EA \u05E8\u05E9\u05EA")
+                        else -> ""
+                    }, color = text2, fontSize = 13.sp)
+                    val r = x["result"] as? Map<*, *>
+                    if (r != null) {
+                        Text(lvl(r["severity"]) + " " + r.s("summary"), color = text1, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        if (r.s("cause").isNotEmpty()) Text(T.t("\u05D4\u05E1\u05D9\u05D1\u05D4 \u05D4\u05E1\u05D1\u05D9\u05E8\u05D4") + ": " + r.s("cause"), color = text2, fontSize = 14.sp)
+                        (r["findings"] as? List<*>)?.takeIf { it.isNotEmpty() }?.let { l ->
+                            Text(T.t("\u05DE\u05DE\u05E6\u05D0\u05D9\u05DD"), color = mint, fontWeight = FontWeight.Bold)
+                            l.forEach { f -> (f as? Map<*, *>)?.let { Text(lvl(it["level"]) + " " + it.s("title") + (if (it.s("detail").isNotEmpty()) "\n   " + it.s("detail") else ""), color = text1, fontSize = 14.sp) } }
+                        }
+                        (r["actions"] as? List<*>)?.takeIf { it.isNotEmpty() }?.let { l ->
+                            Text(T.t("\u05DE\u05D4 \u05DC\u05E2\u05E9\u05D5\u05EA"), color = mint, fontWeight = FontWeight.Bold)
+                            l.forEachIndexed { i, f -> (f as? Map<*, *>)?.let { Text((i + 1).toString() + ". " + it.s("title") + (if (it["change"] == true) " (" + T.t("\u05E9\u05D9\u05E0\u05D5\u05D9 \u05D1\u05E0\u05EA\u05D1 \u2013 \u05DC\u05D1\u05E6\u05E2 \u05D9\u05D3\u05E0\u05D9\u05EA") + ")" else "") +
+                                (if (it.s("how").isNotEmpty()) "\n   " + it.s("how") else "") + (if (it.s("risk").isNotEmpty()) "\n   \u26A0\uFE0F " + it.s("risk") else ""), color = text1, fontSize = 14.sp) } }
+                        }
+                        val msg = r.s("clientMsg"); val ph = x.s("clientPhone").filter { it.isDigit() }
+                        if (msg.isNotEmpty() && ph.isNotEmpty()) Button(onClick = {
+                            val n = if (ph.startsWith("0")) "972" + ph.substring(1) else ph
+                            try { a.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + n + "?text=" + Uri.encode(msg)))) } catch (e: Exception) { }
+                        }, Modifier.fillMaxWidth().height(50.dp)) { Text("\uD83D\uDCF2 " + T.t("\u05E9\u05DC\u05D7 \u05DC\u05DC\u05E7\u05D5\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), fontSize = 16.sp) }
+                        OutlinedButton(onClick = {
+                            a.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text(x)), "\uD83E\uDE7A"))
+                        }, Modifier.fillMaxWidth().height(50.dp)) { Text("\uD83D\uDCE4 " + T.t("\u05E9\u05EA\u05E3 / \u05D4\u05E2\u05EA\u05E7"), color = text1, fontSize = 16.sp) }
+                    }
+                    Text("\uD83D\uDD12 " + T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D1\u05DC\u05D1\u05D3: \u05D4\u05E1\u05D5\u05DB\u05DF \u05DC\u05D0 \u05DE\u05E9\u05E0\u05D4 \u05E9\u05D5\u05DD \u05D4\u05D2\u05D3\u05E8\u05D4 \u05D1\u05E0\u05EA\u05D1. \u05DB\u05DC \u05E9\u05D9\u05E0\u05D5\u05D9 \u05DE\u05D5\u05DE\u05DC\u05E5 \u2013 \u05D0\u05EA\u05D4 \u05DE\u05D1\u05E6\u05E2 \u05D0\u05D7\u05E8\u05D9 \u05E9\u05D1\u05D3\u05E7\u05EA."), color = text2, fontSize = 12.sp)
+                }
+            },
+            confirmButton = { TextButton(onClick = onClose) { Text(T.t("\u05E1\u05D2\u05D5\u05E8")) } },
+            dismissButton = { val s = v?.get("state"); if (s == "done" || s == "err") TextButton(onClick = { onAgain(id) }) { Text("\uD83D\uDD04 " + T.t("\u05E9\u05D5\u05D1")) } }
+        )
+    }
+}

@@ -217,6 +217,16 @@ service cloud.firestore {
       match /monScans/{pc} {
         allow read, write: if monAll(o) || monPc(o, pc);
       }
+      // 🩺 router diagnosis: a manager asks; the server adds the logins (ready); the agent PC of that site removes them and writes the data;
+      // the server writes the AI's result. Passwords pass only between the server and that PC.
+      match /routerDiag/{r} {
+        allow read: if admin(o) || monPc(o, resource.data.pc);
+        allow create: if admin(o) && request.resource.data.by == request.auth.uid && request.resource.data.state == 'ask'
+          && !('logins' in request.resource.data) && !('result' in request.resource.data);
+        allow update: if (admin(o) || monPc(o, resource.data.pc)) && resource.data.state in ['ready', 'collecting']
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state', 'logins', 'agentAt', 'data', 'err'])
+          && request.resource.data.state in ['collecting', 'analyzing', 'err'] && !('logins' in request.resource.data);
+      }
       // "check now" requests (from the phone / web / PC); agents and the cloud mark them done
       match /monReq/{r} {
         allow read: if monMem(o);

@@ -650,6 +650,8 @@ async function scan(progress, opts) {
   const inRange = ip => { const x = ip2n(ip); return ranges.some(r => x >= r.from && x <= r.to); };
   scanning = true;
   const sw = switcherListen();
+  // 🏷️ 1.9.0: UPnP answers during the scan (the model / maker of routers, NAS, TVs...)
+  const ssdpP = RD.ssdpSearch(ns.map(n => n.me), 3500).catch(() => ({}));
   try {
     const alive = {};
     let done = 0;
@@ -666,6 +668,7 @@ async function scan(progress, opts) {
     const arp = await arpTable();
     for (const ip of Object.keys(arp)) if (inRange(ip) && !alive[ip]) alive[ip] = { ms: 0, noPing: true };
     for (const ip of Object.keys(sw.found)) if (inRange(ip) && !alive[ip]) alive[ip] = { ms: 0, noPing: true };
+    const upnp = await ssdpP;
     const ips = Object.keys(alive).sort((a, b) => ip2n(a) - ip2n(b));
     let k = 0;
     const hosts = [];
@@ -678,14 +681,35 @@ async function scan(progress, opts) {
       }); if (r) open.push(p); }));
       open.sort((a, b) => a - b);
       const swd = sw.found[ip];
+      const fp = await fingerprint(ip, open);
+      // 🏷️ the exact model (D-Link HNAP / UPnP / the login page) - devices with a web page or a UPnP answer only
+      if (!swd && (upnp[ip] || [80, 8080, 443, 8443].some(p => open.includes(p)))) {
+        const m = await RD.modelProbe(ip, open, upnp[ip]).catch(() => null);
+        if (m && (m.model || m.maker)) fp.model = { maker: String(m.maker || "").slice(0, 40), model: String(m.model || "").slice(0, 60), fw: String(m.fw || "").slice(0, 30), src: m.src };
+      }
       hosts.push({ ip, name: (swd && swd.name) || await rdns(ip), mac: arp[ip] || "", ping: !alive[ip].noPing, ms: alive[ip].ms, ports: open, kind: guessKind(open),
-        me: ns.some(n => n.me === ip), fp: await fingerprint(ip, open), ...(swd ? { switcher: swd } : {}) });
+        me: ns.some(n => n.me === ip), fp, ...(swd ? { switcher: swd } : {}) });
       progress({ stage: "ports", done: ++k, total: ips.length, found: ips.length });
     });
     hosts.sort((a, b) => ip2n(a.ip) - ip2n(b.ip));
     return { at: Date.now(), pc: os.hostname(), nets: ranges.map(r => r.label), hosts, ports: SCAN_PORTS };
   } finally { scanning = false; sw.stop(); }
 }
+// ---- 🩺 1.9.0: router diagnosis (read only) and the model of one device
+const RD = require("./router-diag");
+let diagBusy = 0;
+ipcMain.handle("diag-run", async (e, o) => {
+  const host = String((o && o.host) || "").trim(), url = String((o && o.url) || "");
+  if (!HOST_OK.test(host) || !/^https?:\/\//i.test(url)) return { err: "bad-args" };
+  if (diagBusy >= 2) return { err: "busy" };
+  diagBusy++;
+  try {
+    const logins = (Array.isArray(o.logins) ? o.logins : []).slice(0, 6).map(x => ({ u: String((x && x.u) || "admin"), p: String((x && x.p) || "") })).filter(x => x.p);
+    return await RD.diagnose(require("electron"), FILL, { host, url, logins });
+  } catch (err) { return { err: String(err && err.message || err).slice(0, 200) }; }
+  finally { diagBusy--; }
+});
+ipcMain.handle("diag-model", async (e, host) => HOST_OK.test(String(host || "")) ? RD.modelProbe(String(host), null, null).catch(() => null) : null);
 ipcMain.handle("mon-scan", async (e, opts) => scan(p => { if (win && !win.isDestroyed()) win.webContents.send("onit-mon-scan", p); }, { targets: String((opts && opts.targets) || "").slice(0, 400) }));
 
 ipcMain.handle("mon-set", (e, list) => {

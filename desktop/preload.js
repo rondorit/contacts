@@ -46,6 +46,10 @@ contextBridge.exposeInMainWorld("onitDesktop", {
     open: file => ipcRenderer.invoke("access-open", String(file || "")),
     agentFile: () => ipcRenderer.invoke("access-agent-file")
   },
+  // 🩺 1.9.0: router diagnosis (read only: network tests + the status pages of its web admin) and a device's model
+  diag: { run: o => ipcRenderer.invoke("diag-run", { host: String(o.host || ""), url: String(o.url || ""),
+      logins: Array.isArray(o.logins) ? o.logins.slice(0, 6).map(x => ({ u: String((x && x.u) || ""), p: String((x && x.p) || "") })) : [] }),
+    model: host => ipcRenderer.invoke("diag-model", String(host || "")) },
   // 🛰️ the monitoring agent on this PC
   mon: {
     set: list => ipcRenderer.invoke("mon-set", list),
