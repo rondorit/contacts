@@ -27,8 +27,13 @@ import android.widget.Toast
  */
 class AdminWebActivity : Activity() {
     companion object {
-        fun intent(c: Context, url: String, user: String, pass: String, title: String): Intent =
+        /** [logins]: the logins to try in order (the network table's, then the organisation's default passwords). */
+        fun intent(c: Context, url: String, user: String, pass: String, title: String, logins: List<Pair<String, String>> = emptyList()): Intent =
             Intent(c, AdminWebActivity::class.java).putExtra("url", url).putExtra("user", user).putExtra("pass", pass).putExtra("title", title)
+                .putExtra("logins", org.json.JSONArray(logins.map { org.json.JSONObject().put("u", it.first).put("p", it.second) }).toString())
+
+        /** A login form still visible on the page. */
+        const val HAS_PW = "(function(){return Array.prototype.some.call(document.querySelectorAll('input[type=password]'),function(e){return !!(e.offsetWidth||e.offsetHeight||e.getClientRects().length)})})()"
 
         /** The login in a network-table record [f: [{h, v}]]: a user column; the admin / router password, not the Wi-Fi one. */
         fun loginOf(f: List<Map<*, *>>): Triple<String, String, String> {
@@ -54,8 +59,49 @@ class AdminWebActivity : Activity() {
     }
 
     private lateinit var web: WebView
-    private var submitted = false
     private var authTries = 0
+    /** The logins to try in order; [idx] = the one tried last (-1 = none yet). A form still there 5 s after a try = the next one. */
+    private val logins = mutableListOf<Pair<String, String>>()
+    private var idx = -1
+    private var started = false
+    private var fill = ""
+    private val h = android.os.Handler(android.os.Looper.getMainLooper())
+    private var check: Runnable? = null
+
+    private fun q(x: String) = org.json.JSONObject.quote(x)
+    private fun submit(u: String, p: String) { if (fill.isNotEmpty()) web.evaluateJavascript(fill + "(" + q(u) + "," + q(p) + ",true)", null) }
+    private fun attempt(i: Int) {
+        if (isFinishing || i >= logins.size) return
+        idx = i
+        submit(logins[i].first, logins[i].second)
+        check?.let { h.removeCallbacks(it) }
+        check = Runnable {
+            if (isFinishing) return@Runnable
+            web.evaluateJavascript(HAS_PW) { r ->
+                if (r != "true") return@evaluateJavascript   // logged in
+                if (idx + 1 < logins.size) attempt(idx + 1) else picker()
+            }
+        }.also { h.postDelayed(it, 5000) }
+    }
+    /** None of the saved passwords fit: pick one again or type another. */
+    private fun picker() {
+        if (isFinishing) return
+        val items = logins.mapIndexed { i, l -> l.first.ifBlank { "admin" } + " \u00B7 " + T.t("\u05E1\u05D9\u05E1\u05DE\u05D4") + " ${i + 1}" } + T.t("\u05D0\u05D7\u05E8\u05EA\u2026")
+        android.app.AlertDialog.Builder(this)
+            .setTitle("\uD83D\uDD11 " + (if (logins.isEmpty()) T.t("\u05E1\u05D9\u05E1\u05DE\u05D4 \u05DC\u05DB\u05E0\u05D9\u05E1\u05D4") else "${logins.size} " + T.t("\u05E1\u05D9\u05E1\u05DE\u05D0\u05D5\u05EA \u05DC\u05D0 \u05D4\u05EA\u05D0\u05D9\u05DE\u05D5 \u2013 \u05D1\u05D7\u05E8 \u05D0\u05D5 \u05D4\u05E7\u05DC\u05D3")))
+            .setItems(items.toTypedArray()) { _, w ->
+                if (w < logins.size) submit(logins[w].first.ifBlank { "admin" }, logins[w].second)
+                else {
+                    val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(Ui.dp(this@AdminWebActivity, 16f), 0, Ui.dp(this@AdminWebActivity, 16f), 0) }
+                    val u = android.widget.EditText(this).apply { hint = "admin"; setText(logins.firstOrNull()?.first ?: "admin") }
+                    val p = android.widget.EditText(this).apply { hint = T.t("\u05E1\u05D9\u05E1\u05DE\u05D4"); inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD }
+                    box.addView(u); box.addView(p)
+                    android.app.AlertDialog.Builder(this).setTitle("\uD83D\uDD11 " + T.t("\u05E1\u05D9\u05E1\u05DE\u05D4 \u05D0\u05D7\u05E8\u05EA")).setView(box)
+                        .setPositiveButton(T.t("\u05DB\u05E0\u05D9\u05E1\u05D4")) { _, _ -> if (p.text.isNotEmpty()) submit(u.text.toString().ifBlank { "admin" }, p.text.toString()) }
+                        .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show()
+                }
+            }.setNegativeButton(T.t("\u05E1\u05D2\u05D5\u05E8"), null).show()
+    }
 
     private fun privHost(h: String) = Regex("^(10\\.|192\\.168\\.|172\\.(1[6-9]|2\\d|3[01])\\.|127\\.|169\\.254\\.)").containsMatchIn(h) || !h.contains('.')
 
@@ -65,17 +111,21 @@ class AdminWebActivity : Activity() {
         val url = intent.getStringExtra("url") ?: run { finish(); return }
         val user = intent.getStringExtra("user") ?: ""
         val pass = intent.getStringExtra("pass") ?: ""
-        val fill = try { assets.open("admin-fill.js").bufferedReader().readText().lines().filter { !it.startsWith("//") }.joinToString("\n").trim() } catch (e: Exception) { "" }
+        fill = try { assets.open("admin-fill.js").bufferedReader().readText().lines().filter { !it.startsWith("//") }.joinToString("\n").trim() } catch (e: Exception) { "" }
+        try { val a = org.json.JSONArray(intent.getStringExtra("logins") ?: "[]"); for (i in 0 until a.length()) { val o = a.getJSONObject(i); if (o.optString("p").isNotEmpty()) logins.add(o.optString("u") to o.optString("p")) } } catch (e: Exception) { }
+        if (logins.isEmpty() && pass.isNotEmpty()) logins.add(user to pass)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Theme.CANVAS) }
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(Ui.dp(this@AdminWebActivity, 8f), Ui.dp(this@AdminWebActivity, 6f), Ui.dp(this@AdminWebActivity, 8f), Ui.dp(this@AdminWebActivity, 6f)) }
         val title = TextView(this).apply { text = "\uD83C\uDF10 " + (intent.getStringExtra("title") ?: url); setTextColor(Theme.TEXT_PRIMARY); textSize = 15f; maxLines = 1 }
         bar.addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         fun btn(t: String, f: () -> Unit) = Button(this).apply { text = t; isAllCaps = false; setOnClickListener { f() } }.also { bar.addView(it) }
-        if (pass.isNotEmpty()) btn("\uD83D\uDCCB " + T.t("\u05E1\u05D9\u05E1\u05DE\u05D4")) {
-            (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("pw", pass))
-            Toast.makeText(this, T.t("\u05D4\u05E1\u05D9\u05E1\u05DE\u05D4 \u05D4\u05D5\u05E2\u05EA\u05E7\u05D4") + " \u00B7 " + T.t("\u05DE\u05E9\u05EA\u05DE\u05E9") + ": $user", Toast.LENGTH_SHORT).show()
+        if (logins.isNotEmpty()) btn("\uD83D\uDCCB " + T.t("\u05E1\u05D9\u05E1\u05DE\u05D4")) {
+            val l = logins[idx.coerceIn(0, logins.size - 1)]
+            (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("pw", l.second))
+            Toast.makeText(this, T.t("\u05D4\u05E1\u05D9\u05E1\u05DE\u05D4 \u05D4\u05D5\u05E2\u05EA\u05E7\u05D4") + " \u00B7 " + T.t("\u05DE\u05E9\u05EA\u05DE\u05E9") + ": ${l.first}", Toast.LENGTH_SHORT).show()
         }
-        btn("\uD83D\uDD04") { submitted = false; authTries = 0; web.reload() }
+        btn("\uD83D\uDD11") { picker() }
+        btn("\uD83D\uDD04") { started = false; idx = -1; authTries = 0; check?.let { h.removeCallbacks(it) }; web.reload() }
         btn("\uD83C\uDF0D") { try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(web.url ?: url))) } catch (e: Exception) { } }
         root.addView(bar)
         web = WebView(this)
@@ -86,13 +136,19 @@ class AdminWebActivity : Activity() {
         web.webViewClient = object : WebViewClient() {
             override fun onPageFinished(v: WebView, u: String?) {
                 title.text = "\uD83C\uDF10 " + (v.title?.ifBlank { null } ?: u ?: url)
-                if (pass.isEmpty() || fill.isEmpty()) return
-                val js = fill + "(" + org.json.JSONObject.quote(user) + "," + org.json.JSONObject.quote(pass) + "," + (if (submitted) "false" else "true") + ")"
-                v.postDelayed({ v.evaluateJavascript(js, null) }, 600)
-                submitted = true   // a page after the login (a wrong password, a timeout) is filled again but not submitted again
+                if (fill.isEmpty()) return
+                v.postDelayed({
+                    if (isFinishing) return@postDelayed
+                    v.evaluateJavascript(HAS_PW) { r ->
+                        if (r != "true") return@evaluateJavascript   // no login form on this page
+                        if (!started) { started = true; if (logins.isNotEmpty()) attempt(0) else picker() }
+                        else if (idx >= logins.size - 1 && check == null) picker()
+                    }
+                }, 600)
             }
-            override fun onReceivedHttpAuthRequest(v: WebView, h: HttpAuthHandler, host: String?, realm: String?) {
-                if (pass.isNotEmpty() && authTries++ < 1) h.proceed(user, pass) else h.cancel()
+            override fun onReceivedHttpAuthRequest(v: WebView, hh: HttpAuthHandler, host: String?, realm: String?) {
+                val l = logins.getOrNull(authTries++)   // HTTP basic auth: each login once, in order
+                if (l != null) hh.proceed(l.first.ifBlank { "admin" }, l.second) else hh.cancel()
             }
             override fun onReceivedSslError(v: WebView, h: SslErrorHandler, e: SslError) {
                 // a router's own certificate on the local network: accepted; anything else: refused
@@ -100,12 +156,12 @@ class AdminWebActivity : Activity() {
                 if (privHost(host)) h.proceed() else h.cancel()
             }
         }
-        if (pass.isNotEmpty()) Toast.makeText(this, "\uD83C\uDF10 " + T.t("\u05E0\u05DB\u05E0\u05E1 \u05DB-") + user, Toast.LENGTH_SHORT).show()
+        if (logins.isNotEmpty()) Toast.makeText(this, "\uD83C\uDF10 " + T.t("\u05E0\u05DB\u05E0\u05E1 \u05DB-") + logins[0].first + (if (logins.size > 1) " \u00B7 ${logins.size} " + T.t("\u05E1\u05D9\u05E1\u05DE\u05D0\u05D5\u05EA \u05DC\u05E0\u05D9\u05E1\u05D9\u05D5\u05DF") else ""), Toast.LENGTH_SHORT).show()
         web.loadUrl(url)
     }
 
     @Deprecated("back")
     override fun onBackPressed() { if (::web.isInitialized && web.canGoBack()) web.goBack() else super.onBackPressed() }
 
-    override fun onDestroy() { if (::web.isInitialized) { web.stopLoading(); web.destroy() }; super.onDestroy() }
+    override fun onDestroy() { check?.let { h.removeCallbacks(it) }; if (::web.isInitialized) { web.stopLoading(); web.destroy() }; super.onDestroy() }
 }

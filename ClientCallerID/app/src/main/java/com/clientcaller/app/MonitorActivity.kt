@@ -1349,7 +1349,17 @@ class MonitorActivity : ComponentActivity() {
         val (user, pass, col) = AdminWebActivity.loginOf(f)
         if (!Sync.admin()) { startActivity(AdminWebActivity.intent(this, AdminWebActivity.urlOf(d.s("host"), d.ports()), "", "", d.title())); return }
         toast(if (pass.isNotEmpty()) "\uD83C\uDF10 " + T.t("\u05E0\u05DB\u05E0\u05E1 \u05DB-") + user + " \u00B7 " + T.t("\u05E1\u05D9\u05E1\u05DE\u05D4 \u05DE-") + "\"" + col + "\"" else if (r != null) "\uD83C\uDF10 " + T.t("\u05D0\u05D9\u05DF \u05E1\u05D9\u05E1\u05DE\u05EA \u05E0\u05D9\u05D4\u05D5\u05DC \u05D1\u05D8\u05D1\u05DC\u05EA \u05D4\u05E8\u05E9\u05EA \u05DC\u05DB\u05EA\u05D5\u05D1\u05EA \u05D4\u05D6\u05D5") else "\uD83C\uDF10 " + T.t("\u05D4-MAC \u05DC\u05D0 \u05D1\u05D8\u05D1\u05DC\u05EA \u05D4\u05E8\u05E9\u05EA \u2013 \u05D0\u05D9\u05DF \u05E1\u05D9\u05E1\u05DE\u05D4 \u05DC\u05DE\u05D9\u05DC\u05D5\u05D9"))
-        startActivity(AdminWebActivity.intent(this, AdminWebActivity.urlOf(d.s("host"), d.ports()), user, pass, d.title()))
+        // the network table's login first, then the organisation's default passwords (orgs/{org}/devPass/default), no duplicates
+        val go = { defs: List<Map<*, *>> ->
+            val l = mutableListOf<Pair<String, String>>()
+            fun add(u: String, p: String) { if (p.isNotEmpty() && l.none { it.first == u && it.second == p }) l.add(u to p) }
+            if (pass.isNotEmpty()) add(user, pass)
+            defs.forEach { x -> add((x["u"]?.toString() ?: "").ifBlank { user.ifBlank { "admin" } }, x["p"]?.toString() ?: "") }
+            startActivity(AdminWebActivity.intent(this, AdminWebActivity.urlOf(d.s("host"), d.ports()), user, pass, d.title(), l))
+        }
+        Cloud.col("devPass").document("default").get()
+            .addOnSuccessListener { sn -> go((sn.get("list") as? List<*>)?.mapNotNull { it as? Map<*, *> } ?: emptyList()) }
+            .addOnFailureListener { go(emptyList()) }
     }
 
     @Composable
