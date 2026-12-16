@@ -311,12 +311,83 @@ async function devPassDialog() {
     catch (e) { H.toast("נכשל: " + (e.code || e.message)); }
   };
 }
+/** The address of a device's web admin, from its monitored ports. */
+function adminUrl(d) {
+  const ports = (d.ports && d.ports.length ? d.ports : [d.port || 0]).map(Number);
+  const host = String(d.host || "").trim();
+  return /^https?:\/\//i.test(host) ? host : ports.includes(443) && !ports.includes(80) ? "https://" + host : ports.find(p => p && p !== 80 && p !== 443 && [8080, 8000, 8008, 8888, 81].includes(p)) ? "http://" + host + ":" + ports.find(p => [8080, 8000, 8008, 8888, 81].includes(p)) : "http://" + host;
+}
+
+// ---- 🩺 router diagnosis (On IT for Windows 1.9.0): orgs/{org}/routerDiag/{id}
+// state: ask (by a manager, here / the phone) -> ready (the server added the logins: network table + defaults) -> collecting (the agent PC
+// removed the logins and runs the tests + reads the status pages, READ ONLY) -> analyzing (data written) -> done (the AI's findings) / err.
+const DIAG_ST = { ask: "⏳ ממתין לשרת…", ready: "⏳ ממתין למחשב הסוכן…", collecting: "🔎 מחשב הסוכן נכנס לנתב וקורא את דפי הסטטוס (עד 2 דקות)…", analyzing: "🤖 ה-AI מנתח…", done: "✅ הסתיים", err: "❌ נכשל" };
+const LVL = { ok: "🟢", info: "🔵", warn: "🟠", bad: "🔴" };
+async function diagAsk(d) {
+  if (!d || !d.host) { H.toast("אין כתובת IP למכשיר הזה"); return; }
+  const pc = String(d.site || "").startsWith("pc:") ? String(d.site).slice(3) : monPc;
+  try {
+    const ref = await addDoc(collection(H.db, "orgs", H.org(), "routerDiag"), { by: H.me().uid, at: Date.now(), pc, dev: d.id || "", host: String(d.host).trim(),
+      url: adminUrl(d), mac: d.mac || "", name: d.name || "", client: d.client || "", clientPhone: d.clientPhone || "", ticket: d.ticket || "", model: d.model || "", state: "ask" });
+    diagShow(ref.id);
+  } catch (e) { H.toast("נכשל: " + (e.code || e.message)); }
+}
+export function diagHtml(v) {
+  const r = v.result || {}, n = (v.data || {}).net || {}, m = (v.data || {}).model || {}, a = (v.data || {}).admin || {};
+  const p = n.ping || {};
+  const facts = [
+    m.model || m.maker ? `🏷️ <b>${H.esc([m.maker, m.model].filter(Boolean).join(" "))}</b>${m.fw ? " · קושחה " + H.esc(m.fw) : ""}` : "",
+    p.sent ? `📶 ping: ${p.got}/${p.sent} (${p.loss}% אבדו) · ממוצע ${p.avg}ms · ריצוד ${p.jitter}ms` : "",
+    n.webMs !== undefined ? `🌐 ממשק ניהול: ${n.webMs >= 0 ? n.webMs + "ms" : "לא עונה"}` : "",
+    a.loggedIn ? `🔑 נכנס לנתב · נקראו ${(a.pages || []).length} דפים${a.blocked ? ` · 🔒 נחסמו ${a.blocked} בקשות שינוי` : ""}` : a.err === "login" ? "🔑 <b>אף סיסמה לא התאימה</b> – רק בדיקות רשת" : a.err === "no-pass" ? "🔑 אין סיסמה בטבלת הרשת / בברירות המחדל – רק בדיקות רשת" : "",
+  ].filter(Boolean).map(x => `<div>${x}</div>`).join("");
+  const list = (arr, f) => (arr || []).map(f).join("");
+  return `<div class="field">${H.esc(v.name || v.host)} · <span style="direction:ltr">${H.esc(v.host)}</span>${v.client ? " · 👤 " + H.esc(v.client) : ""}</div>
+    <div class="field"><b>${DIAG_ST[v.state] || v.state}</b>${v.err ? " – " + H.esc(v.err) : ""}</div>${facts ? `<div class="field">${facts}</div>` : ""}
+    ${r.summary ? `<div class="field" style="font-size:16px">${LVL[r.severity] || "🔵"} <b>${H.esc(r.summary)}</b>${r.cause ? `<div class="sub">הסיבה הסבירה: ${H.esc(r.cause)}</div>` : ""}</div>` : ""}
+    ${(r.findings || []).length ? `<div class="field"><b>ממצאים</b>${list(r.findings, f => `<div style="margin-top:6px">${LVL[f.level] || "🔵"} <b>${H.esc(f.title)}</b><div class="sub">${H.esc(f.detail || "")}</div></div>`)}</div>` : ""}
+    ${(r.actions || []).length ? `<div class="field"><b>מה לעשות</b>${list(r.actions, (x, i) => `<div style="margin-top:6px">${i + 1}. <b>${H.esc(x.title)}</b>${x.change ? " <span class='sub'>(שינוי בנתב – לבצע ידנית)</span>" : ""}<div class="sub">${H.esc(x.how || "")}${x.risk ? " · ⚠️ " + H.esc(x.risk) : ""}</div></div>`)}</div>` : ""}`;
+}
+function diagShow(id) {
+  const ref = doc(H.db, "orgs", H.org(), "routerDiag", id);
+  let un = null, last = null;
+  const draw = v => {
+    last = v;
+    const done = v.state === "done" || v.state === "err";
+    H.sheet("🩺 אבחון נתב", diagHtml(v) + `<div class="row">${done && v.result && v.result.clientMsg && v.clientPhone ? `<button class="btn" id="dgWa">📲 שלח ללקוח</button>` : ""}${done ? `<button class="btn ghost" id="dgCopy">📋 העתק</button><button class="btn ghost" id="dgAgain">🔄 שוב</button>` : ""}${v.host ? `<button class="btn ghost" id="dgAdm">🌐 ממשק הניהול</button>` : ""}</div>
+      <div class="sub">🔒 קריאה בלבד: הסוכן לא משנה שום הגדרה בנתב. כל שינוי מומלץ – אתה מבצע אחרי שבדקת.</div>`);
+    const $ = x => document.getElementById(x);
+    if ($("dgWa")) $("dgWa").onclick = () => { const ph = String(v.clientPhone).replace(/\D/g, "").replace(/^0/, "972"); window.open("https://wa.me/" + ph + "?text=" + encodeURIComponent(v.result.clientMsg), "_blank"); };
+    if ($("dgCopy")) $("dgCopy").onclick = () => { const r = v.result || {}; navigator.clipboard.writeText([`🩺 אבחון ${v.name || v.host} (${v.host})`, r.summary, r.cause ? "סיבה: " + r.cause : "", ...(r.findings || []).map(f => "• " + f.title + (f.detail ? " – " + f.detail : "")), "מה לעשות:", ...(r.actions || []).map((a, i) => `${i + 1}. ${a.title}${a.how ? " – " + a.how : ""}`)].filter(Boolean).join("\n")).then(() => H.toast("📋 הועתק")); };
+    if ($("dgAgain")) $("dgAgain").onclick = () => { if (un) un(); diagAsk({ ...v, id: v.dev, site: "pc:" + v.pc, ports: null, port: 0, host: v.host }); };
+    if ($("dgAdm")) $("dgAdm").onclick = () => adminOpen(monDevs.find(x => x.id === v.dev) || { host: v.host, mac: v.mac, name: v.name });
+    if (done && un) { un(); un = null; }
+  };
+  un = onSnapshot(ref, sn => { if (sn.exists()) draw({ id, ...sn.data() }); }, e => H.toast("נכשל: " + (e.code || e.message)));
+  setTimeout(() => { if (un) { un(); un = null; if (last && last.state !== "done" && last.state !== "err") H.toast("🩺 האבחון לוקח יותר מהרגיל – מחשב הסוכן פעיל?"); } }, 240000);
+}
+/** The agent's side: a diagnosis asked for this PC, with the logins from the server. */
+function diagWatch() {
+  if (!monPc) return;
+  const busy = new Set();
+  onSnapshot(query(collection(H.db, "orgs", H.org(), "routerDiag"), where("pc", "==", monPc), where("state", "==", "ready")), s => s.docChanges().forEach(async ch => {
+    if (ch.type === "removed" || busy.has(ch.doc.id)) return;
+    busy.add(ch.doc.id);
+    const v = ch.doc.data(), ref = ch.doc.ref, logins = Array.isArray(v.logins) ? v.logins : [];
+    try {
+      if (!D.diag) { await updateDoc(ref, { state: "err", err: "צריך לעדכן את On IT ל-Windows במחשב הזה לגרסה 1.9.0 ומעלה", logins: deleteField() }); return; }
+      await updateDoc(ref, { state: "collecting", logins: deleteField(), agentAt: Date.now() });   // the passwords leave the cloud at once
+      const r = await D.diag.run({ host: v.host, url: v.url, logins });
+      if (!r || r.err) { await updateDoc(ref, { state: "err", err: r && r.err === "busy" ? "מחשב הסוכן באמצע אבחון אחר – נסה שוב בעוד דקה" : "האבחון נכשל: " + ((r && r.err) || "?") }); return; }
+      await updateDoc(ref, { state: "analyzing", data: r });
+    } catch (e) { updateDoc(ref, { state: "err", err: String(e.message || e).slice(0, 150), logins: deleteField() }).catch(() => { }); }
+  }), () => { });
+}
+
 /** Opens a device's web admin; in On IT for Windows (1.8.2) in its own window, logged in. */
 async function adminOpen(d) {
   if (!d || !d.host) { H.toast("אין כתובת IP למכשיר הזה"); return; }
-  const ports = (d.ports && d.ports.length ? d.ports : [d.port || 0]).map(Number);
-  const host = String(d.host).trim();
-  const url = /^https?:\/\//i.test(host) ? host : ports.includes(443) && !ports.includes(80) ? "https://" + host : ports.find(p => p && p !== 80 && p !== 443 && [8080, 8000, 8008, 8888, 81].includes(p)) ? "http://" + host + ":" + ports.find(p => [8080, 8000, 8008, 8888, 81].includes(p)) : "http://" + host;
+  const host = String(d.host).trim(), url = adminUrl(d);
   const r = d.mac ? netRecs[macK(d.mac)] : null, lg = loginOf(r);
   if (D.admin && D.admin.open) {
     // the logins to try in order: the network table's, then the organisation's defaults (no duplicates)
@@ -759,6 +830,7 @@ function monInit() {
       D.mon.now(ids).then(() => updateDoc(ch.doc.ref, { agentAt: Date.now(), agentBy: monPc }).catch(() => { }));
     }), () => { });
     D.mon.onResults(monApply);
+    diagWatch();   // 🩺 router diagnoses asked for this PC
     // 🔌 "read the switch's MAC table" asked for this PC (from any manager's screen): orgs/{org}/monFdb/{pc} { swHost, swComm, ask } -> { at, rows / err }
     let fdbDone = 0;
     if (D.mon.fdb) onSnapshot(doc(H.db, "orgs", H.org(), "monFdb", monPc), async sn => {
@@ -896,7 +968,7 @@ function monDialog(refresh) {
     <div class="field"><b>מה זה</b>המחשב הזה בודק כל דקה את הציוד ברשת (ping, או פורט מסוים) ומעדכן את הצוות. ציוד שלא מגיב 3 בדיקות ברצף ⇠ נפתחת קריאה דחופה אוטומטית
       והמנהלים מקבלים התראה; כשהוא חוזר ⇠ הערה בקריאה והתראה "חזר לפעול". כתובות ציבוריות אפשר לבדוק גם מהענן.
       <div class="sub" style="margin-top:6px">המחשב: <b>${H.esc(monPc)}</b> · בודק ${monDevs.filter(mineDev).length} מכשירים · מסכים ${DESK_VER} · On IT צריך לרוץ (גם ברקע, ליד השעון).</div></div>
-    <div class="row"><button class="btn" id="monAll">🔄 בדוק הכול עכשיו</button><button class="btn ghost" id="monRep">📊 דוח ניתוקים</button>${H.isAdmin() ? `<button class="btn ghost" id="monNet">📡 טבלת רשת</button>` :<button class="btn ghost" id="monPw">🔑 סיסמאות נתבים</button>` : ""}${admin ? `<button class="btn ghost" id="monScan">🔍 סרוק את הרשת</button><button class="btn ghost" id="monFdb">🔌 MAC בסוויץ'</button><button class="btn ghost" id="monDelta">❓ MAC לא מזוהים</button><button class="btn ghost" id="monAdd">➕ הוסף ציוד</button><button class="btn ghost" id="monSelAll">☑️ בחר הכל</button><button class="btn" id="monRm" style="background:#c33;display:none"></button><button class="btn ghost" id="monP80" style="display:none">🔌 פורט 80 במקום ping</button><select id="monNt" style="display:none"><option value="">📲 הודעות למסומנים…</option>${NOTIFY.map(x => `<option value="${x[0]}">${x[1]}</option>`).join("")}</select><button class="btn ghost" id="monRmX" style="display:none">בטל סימון</button>` : ""}</div>
+    <div class="row"><button class="btn" id="monAll">🔄 בדוק הכול עכשיו</button><button class="btn ghost" id="monRep">📊 דוח ניתוקים</button>${H.isAdmin() ? `<button class="btn ghost" id="monNet">📡 טבלת רשת</button><button class="btn ghost" id="monPw">🔑 סיסמאות נתבים</button>` : ""}${admin ? `<button class="btn ghost" id="monScan">🔍 סרוק את הרשת</button><button class="btn ghost" id="monFdb">🔌 MAC בסוויץ'</button><button class="btn ghost" id="monDelta">❓ MAC לא מזוהים</button><button class="btn ghost" id="monAdd">➕ הוסף ציוד</button><button class="btn ghost" id="monSelAll">☑️ בחר הכל</button><button class="btn" id="monRm" style="background:#c33;display:none"></button><button class="btn ghost" id="monP80" style="display:none">🔌 פורט 80 במקום ping</button><select id="monNt" style="display:none"><option value="">📲 הודעות למסומנים…</option>${NOTIFY.map(x => `<option value="${x[0]}">${x[1]}</option>`).join("")}</select><button class="btn ghost" id="monRmX" style="display:none">בטל סימון</button>` : ""}</div>
     <div id="monForm"></div>
     <div class="row"><label>👤 לקוח</label><select id="monFil"><option value="">כל הלקוחות (${monDevs.length})</option>${[...new Set(monDevs.map(d => String(d.client || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "he"))
       .map(n => `<option value="${H.esc(n)}" ${n === monFilter ? "selected" : ""}>${H.esc(n)} (${monDevs.filter(d => String(d.client || "").trim() === n).length})</option>`).join("")}<option value="-" ${monFilter === "-" ? "selected" : ""}>ציוד בלי לקוח</option></select>
@@ -951,6 +1023,7 @@ function monDialog(refresh) {
       it("📊", "דוח ניתוקים", () => repDialog({ dev: one.id, q: one.mac || one.name || one.host }), !!one),
       it("🎫", "פתח את הקריאה", () => { H.goTab("tickets"); H.openTicket(one.ticket); }, !!(one && one.ticket)),
       it("🌐", "כניסה לממשק הניהול", () => adminOpen(one), !!(one && one.host && one.check !== "fdb")),
+      it("🩺", "אבחון נתב (AI)", () => diagAsk(one), admin && !!(one && one.host && one.check !== "fdb")),
       it("📡", "פרטי רשת (טבלת הרשת)", () => netShow(netRecs[macK(one.mac)]), !!(one && one.mac && netRecs[macK(one.mac)])),
       it("📋", "העתק IP / MAC", () => { const t = ds.map(d => [d.name || "", d.host || "", d.mac || ""].filter(Boolean).join("\t")).join("\n"); navigator.clipboard.writeText(t).then(() => H.toast("📋 הועתק")); }),
       { sep: true },
@@ -1804,13 +1877,23 @@ const ownerOf = h => h.owner || macOwner(h.mac);
 // the port a scanned device is checked on by default: 80 first (many devices don't answer ping but do on it), else another open one; ping only when none is open
 const CHECK_PREF = [80, 443, 8080, 8443, 8000, 554, 22, 9100, 8291, 445, 3389, 5000, 5001, 37777, 21, 23, 53];
 const defPort = h => { const o = h.ports || []; const p = CHECK_PREF.find(x => o.includes(x)); return p !== undefined ? p : o.length ? o[0] : null; };
+/** 📟 how many devices of each model the scan found (the exact model from the device: HNAP / UPnP / its login page) */
+export function modelCount(hosts) {
+  const c = {};
+  for (const h of hosts) { const m = h.fp && h.fp.model; const k = m && m.model ? [m.maker, m.model].filter(Boolean).join(" ") : ""; if (k) c[k] = (c[k] || 0) + 1; }
+  return Object.entries(c).sort((a, b) => b[1] - a[1]);
+}
+function modelSummary(list) {
+  const c = modelCount(list);
+  return c.length ? `<div class="field">📟 <b>דגמים שזוהו:</b> ${c.map(([k, n]) => `${H.esc(k)} × ${n}`).join(" · ")}</div>` : "";
+}
 function scanPick(r, keep) {
   keep = keep || {};
   const mineOf = ip => monDevs.filter(d => d.host === ip && d.site === "pc:" + monPc);   // monitored from this PC: unticking removes it
   const rows = r.hosts.filter(h => !h.me).map((h, i) => `<tr data-i="${i}" data-ip="${h.ip}" style="border-top:1px solid var(--line)">
     <td>${h.known ? `<input type="checkbox" class="scHas" ${mineOf(h.ip).length ? "" : "disabled"} ${keep[h.ip] && keep[h.ip].has === false ? "" : "checked"}>` : `<input type="checkbox" class="scOn" ${keep[h.ip] && keep[h.ip].on ? "checked" : ""}>`}</td>
     <td style="direction:ltr;text-align:right"><b>${h.ip}</b><div class="sub">${H.esc(h.mac || "")}${h.ms ? " · " + h.ms + "ms" : ""}</div>
-      ${h.switcher ? `<div style="direction:rtl;text-align:right">⚡ <b>${H.esc(h.switcher.name || "Switcher")}</b> <span class="sub">(${H.esc(h.switcher.model || "Switcher")})</span></div>` : h.vendor ? `<div class="sub">🏷️ ${H.esc(h.vendor)}</div>` : ""}${h.ai && h.ai.label ? `<div style="direction:rtl;text-align:right">🤖 <b>${H.esc(h.ai.label)}</b>${h.ai.model ? " · " + H.esc(h.ai.model) : ""}${h.ai.sure && h.ai.sure < 0.5 ? " <span class='sub'>(לא בטוח)</span>" : ""}</div>` : ""}</td>
+      ${h.switcher ? `<div style="direction:rtl;text-align:right">⚡ <b>${H.esc(h.switcher.name || "Switcher")}</b> <span class="sub">(${H.esc(h.switcher.model || "Switcher")})</span></div>` : h.vendor ? `<div class="sub">🏷️ ${H.esc(h.vendor)}</div>` : ""}${h.fp && h.fp.model && h.fp.model.model ? `<div style="direction:rtl;text-align:right">📟 <b>${H.esc([h.fp.model.maker, h.fp.model.model].filter(Boolean).join(" "))}</b>${h.fp.model.fw ? ` <span class="sub">קושחה ${H.esc(h.fp.model.fw)}</span>` : ""}</div>` : ""}${h.ai && h.ai.label ? `<div style="direction:rtl;text-align:right">🤖 <b>${H.esc(h.ai.label)}</b>${h.ai.model ? " · " + H.esc(h.ai.model) : ""}${h.ai.sure && h.ai.sure < 0.5 ? " <span class='sub'>(לא בטוח)</span>" : ""}</div>` : ""}</td>
     <td>${h.known ? `<span class="sub scSt">${keep[h.ip] && keep[h.ip].has === false ? "<b style='color:#f55'>🗑️ יוסר מהניטור</b>" : "✅ בניטור" + (mineOf(h.ip)[0] ? " · " + H.esc(mineOf(h.ip)[0].name || "") : "")}</span>` : `<input class="scName" value="${H.esc(keep[h.ip] && keep[h.ip].name ? keep[h.ip].name : ownerDev(h) || (h.switcher && h.switcher.name) || (h.name || "").split(".")[0] || (h.ai && h.ai.label) || "")}" placeholder="שם" style="width:160px">${ownerOf(h) ? `<div class="sub">👤 ${H.esc(ownerOf(h).name)} <span title="ה-MAC רשום בכרטיס הלקוח">🔗</span></div>` : ""}
       <select class="scKind">${KINDS.map(k => `<option value="${k[0]}" ${k[0] === (keep[h.ip] && keep[h.ip].on ? keep[h.ip].kind : h.ai && h.ai.kind ? h.ai.kind : h.kind) ? "selected" : ""}>${k[1]}</option>`).join("")}</select>`}</td>
     <td>${h.known ? "" : `<label class="check" style="margin:0"><input type="checkbox" class="scPing" ${(keep[h.ip] ? keep[h.ip].ping : defPort(h) === null) ? "checked" : ""}> ping${h.ping === false ? " <span class='sub'>(לא עונה)</span>" : ""}</label>` +
@@ -1820,6 +1903,7 @@ function scanPick(r, keep) {
     <div class="field">נמצאו <b>${list.length}</b> מכשירים ב-${H.esc(r.nets.join(", "))} (${new Date(r.at).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" })}).
       מסמנים מכשירים, נותנים שם, ובוחרים מה לבדוק: ping ו/או פורטים פתוחים. מכשיר שכבר בניטור מסומן ✔ – <b>מבטלים את הסימון והוא יורד מהניטור</b>. ${r.hosts.some(h => h.switcher) ? `<b>⚡ זוהו ${r.hosts.filter(h => h.switcher).length} רכיבי Switcher</b> – מכשיר Switcher שכבר בניטור מקבל את השם שלו מהאפליקציה אוטומטית. ` : ""}${r.hosts.some(h => h.ai) ? "🤖 הזיהוי (יצרן לפי MAC + AI) הוא הצעה – אפשר לשנות." : "⏳ הזיהוי של המכשירים (יצרן + AI) מגיע תוך כמה שניות…"}</div>
     <div class="row"><label>לקוח / מקום לכולם</label><input id="scClient" list="monCl" autocomplete="off" value="${H.esc(monFilter && monFilter !== "-" ? monFilter : "")}" placeholder="משרדי הקיבוץ">${clientOpts()}</div>
+    ${modelSummary(list)}
     ${list.filter(h => !h.known).length > 1 ? `<div class="row"><button class="btn ghost" id="scAll">☑️ בחר הכל (${list.filter(h => !h.known).length})</button></div>` : ""}
     <table style="width:100%;border-collapse:collapse">${rows}</table>
     <div class="row" style="margin-top:10px"><button class="btn" id="scAdd">💾 עדכן את הניטור</button><span class="sub" id="scSum"></span><button class="btn ghost" id="scAgain">🔄 סרוק שוב</button></div>`);
@@ -1857,7 +1941,7 @@ function scanPick(r, keep) {
       try {
         const ow = ownerOf(h);   // its MAC is written in a client's card: that client, not the one chosen for all
         await addDoc(monCol("monDevices"), { name: tr.querySelector(".scName").value.trim() || h.name || h.ip, kind: tr.querySelector(".scKind").value, host: h.ip,
-          port: ports[0] || 0, ports, ping, mac: h.mac || "", vendor: h.vendor || "", model: h.ai ? [h.ai.brand, h.ai.model].filter(Boolean).join(" ") : "", client: ow ? ow.name : client, clientPhone: ow ? ow.phone : cp.ph || clientPhoneOf(client), site: "pc:" + monPc, on: true, st: "unknown", since: t, at: 0, ms: 0, ticket: "", by: H.me().uid, created: t });
+          port: ports[0] || 0, ports, ping, mac: h.mac || "", vendor: h.vendor || "", model: h.fp && h.fp.model && h.fp.model.model ? [h.fp.model.maker, h.fp.model.model].filter(Boolean).join(" ") : h.ai ? [h.ai.brand, h.ai.model].filter(Boolean).join(" ") : "", client: ow ? ow.name : client, clientPhone: ow ? ow.phone : cp.ph || clientPhoneOf(client), site: "pc:" + monPc, on: true, st: "unknown", since: t, at: 0, ms: 0, ticket: "", by: H.me().uid, created: t });
         n++;
       } catch (e) { H.toast("נכשל: " + (e.code || e.message)); break; }
     }
