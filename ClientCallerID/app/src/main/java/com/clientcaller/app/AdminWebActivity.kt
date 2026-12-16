@@ -34,6 +34,10 @@ class AdminWebActivity : Activity() {
 
         /** A login form still visible on the page. */
         // a visible password field (or a text field named "pass..." that the page turns into one) - also inside same-origin frames
+        // \uD83E\uDDEA what the page holds (for support): address, title, frames, and every input in each reachable document - no values
+        const val DEBUG = "(function(){var o={url:location.href,title:document.title,docs:[]};function w(d,k,src){if(k>4)return;var x={src:src,frames:[],inputs:[]};try{Array.prototype.forEach.call(d.querySelectorAll('input,button,select'),function(e){x.inputs.push([e.tagName,e.type||'',e.name||'',e.id||'',e.readOnly?'ro':'',(e.offsetWidth||e.offsetHeight)?'vis':'hid',(e.value&&e.type!=='password'&&e.type!=='text')?String(e.value).slice(0,20):''].join(':'))});var f=d.querySelectorAll('iframe,frame');for(var i=0;i<f.length;i++){var s=f[i].src||f[i].getAttribute('src')||'';x.frames.push(s);try{w(f[i].contentDocument,k+1,s)}catch(e){x.frames.push('cross-origin:'+s)}}}catch(e){x.err=String(e)}o.docs.push(x)}w(document,0,'top');return JSON.stringify(o)})()"
+        // the first frame whose document cannot be reached (another origin / port): opened by itself when the login form is not found
+        const val XFRAME = "(function(){var f=document.querySelectorAll('iframe,frame');for(var i=0;i<f.length;i++){try{if(f[i].contentDocument)continue}catch(e){}if(f[i].src)return f[i].src}return ''})()"
         const val HAS_PW = "(function(){function v(e){return !!(e.offsetWidth||e.offsetHeight||e.getClientRects().length)}function has(d,k){if(!d||k>4)return false;if(Array.prototype.some.call(d.querySelectorAll('input'),function(e){return v(e)&&(e.type==='password'||(/^(text|)\$/i.test(e.type||'')&&/pass|pwd|psw/i.test((e.name||'')+' '+(e.id||'')+' '+(e.placeholder||''))))}))return true;var f=d.querySelectorAll('iframe,frame');for(var i=0;i<f.length;i++){try{if(has(f[i].contentDocument,k+1))return true}catch(x){}}return false}return has(document,0)})()"
 
         /** The login in a network-table record [f: [{h, v}]]: a user column; the admin / router password, not the Wi-Fi one. */
@@ -126,7 +130,15 @@ class AdminWebActivity : Activity() {
             (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("pw", l.second))
             Toast.makeText(this, T.t("\u05D4\u05E1\u05D9\u05E1\u05DE\u05D4 \u05D4\u05D5\u05E2\u05EA\u05E7\u05D4") + " \u00B7 " + T.t("\u05DE\u05E9\u05EA\u05DE\u05E9") + ": ${l.first}", Toast.LENGTH_SHORT).show()
         }
-        btn("\uD83D\uDD11") { picker() }
+        btn("\uD83D\uDD11") { picker() }.setOnLongClickListener {
+            // \uD83E\uDDEA long press on \uD83D\uDD11: the page's structure to the clipboard (to send to support when the login is not filled)
+            web.evaluateJavascript(DEBUG) { r ->
+                val t = try { org.json.JSONArray("[" + r + "]").getString(0) } catch (e: Exception) { r }
+                (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("debug", "OnIT admin-debug " + (try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { "" }) + " logins=" + logins.size + " started=" + started + " idx=" + idx + "\n" + t))
+                Toast.makeText(this, "\uD83E\uDDEA " + T.t("\u05E4\u05E8\u05D8\u05D9 \u05D4\u05D3\u05E3 \u05D4\u05D5\u05E2\u05EA\u05E7\u05D5 \u2013 \u05D4\u05D3\u05D1\u05E7 \u05D0\u05D5\u05EA\u05DD \u05D1\u05E9\u05D9\u05D7\u05D4 \u05E2\u05DD \u05D4\u05EA\u05DE\u05D9\u05DB\u05D4"), Toast.LENGTH_LONG).show()
+            }
+            true
+        }
         btn("\uD83D\uDD04") { started = false; idx = -1; authTries = 0; check?.let { h.removeCallbacks(it) }; web.reload() }
         btn("\uD83C\uDF0D") { try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(web.url ?: url))) } catch (e: Exception) { } }
         root.addView(bar)
@@ -145,7 +157,11 @@ class AdminWebActivity : Activity() {
                     if (isFinishing || gen != pageGen) return
                     v.evaluateJavascript(HAS_PW) { r ->
                         if (gen != pageGen) return@evaluateJavascript
-                        if (r != "true") { if (n < 14) v.postDelayed({ look(n + 1) }, 700); return@evaluateJavascript }   // no login form (yet)
+                        if (r != "true") {   // no login form (yet)
+                            if (n < 14) v.postDelayed({ look(n + 1) }, 700)
+                            else v.evaluateJavascript(XFRAME) { f -> val src = f.trim('"'); if (src.startsWith("http") && src != v.url) v.loadUrl(src) }   // the form is in a frame of another origin: open it alone
+                            return@evaluateJavascript
+                        }
                         if (!started) { started = true; if (logins.isNotEmpty()) attempt(0) else picker() }
                         else if (idx >= logins.size - 1 && check == null) picker()
                     }

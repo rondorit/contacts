@@ -19,6 +19,7 @@
     var w = el.ownerDocument.defaultView || window;
     var d = Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, "value");
     try { el.focus(); } catch (e) { }
+    if (el.readOnly) el.removeAttribute("readonly");
     d.set.call(el, v);
     ["input", "change", "keyup", "blur"].forEach(function (t) { el.dispatchEvent(new w.Event(t, { bubbles: true })); });
   }
@@ -36,7 +37,8 @@
     if (!pws.length) return false;
     var pw = pws[0];
     if (pw.value === P) return true;
-    var ins = Array.prototype.filter.call(d.querySelectorAll("input"), function (e) { return e !== pw && vis(e) && /^(text|email|tel|)$/i.test(e.type || "") && !e.readOnly && !e.disabled; });
+    // a read-only field that the page unlocks on focus (against browser autofill) counts too
+    var ins = Array.prototype.filter.call(d.querySelectorAll("input"), function (e) { return e !== pw && vis(e) && /^(text|email|tel|)$/i.test(e.type || "") && !e.disabled; });
     var before = ins.filter(function (e) { return e.compareDocumentPosition(pw) & 4; });
     var us = before.length ? before[before.length - 1] : null;
     var sel = Array.prototype.filter.call(d.querySelectorAll("select"), vis).find(function (s) { return /user|login|name|משתמש/i.test((s.name || "") + (s.id || "")); });
