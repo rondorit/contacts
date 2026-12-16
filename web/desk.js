@@ -1475,6 +1475,8 @@ async function macDeltaDialog(pcPick) {
       </table></div>`
       : `<div class="field">📡 <b>בדיקת פינג לנתבים שהסריקה לא רואה:</b> נתב עם כתובת מחוץ לרשת של הסוכן (למשל כתובת ציבורית סטטית) לא יופיע בסריקה אף פעם. מסמנים ✔, ממלאים IP (מה שכתוב ברשומה כבר ממולא) ולוחצים "➕ לניטור בפינג" – בדיקת פינג בלבד מהסוכן${pc ? " " + H.esc(pc) : ""}, בלי פורטים ובלי סריקה; ההודעות רק אליך.</div>
       <div class="row"><button class="btn" id="mdPing">➕ לניטור בפינג (<span id="mdPn">0</span>)</button><button class="btn ghost small" id="mdPAll">☑️ סמן את כל מי שיש לו IP (${unseen.filter(u => u.ip).length})</button></div>
+      <details><summary class="sub">📋 הדבקת רשימה (שורה לכל נתב: MAC ו-IP)</summary><textarea id="mdPaste" rows="5" style="width:100%;direction:ltr" placeholder="BC:0F:9A:DD:4E:C3 31.154.172.10"></textarea>
+        <div class="row"><button class="btn small" id="mdPasteGo">📋 מלא וסמן</button></div></details>
       <div style="max-height:56vh;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:13px">${unseen.map(u => { const on = monDevs.some(d => d.site === "pc:" + pc && macK(d.mac) === u.k && d.check !== "fdb");
         return `<tr style="border-top:1px solid var(--line)"><td>${on ? "🛰️" : `<input type="checkbox" class="mdPk" data-k="${u.k}">`}</td><td style="direction:ltr;text-align:right"><b>${u.mac}</b></td><td>${H.esc(u.who)}</td>
         <td>${on ? `<span class="sub">כבר בניטור</span>` : `<input class="mdIp" data-k="${u.k}" value="${H.esc(u.ip)}" placeholder="IP" style="direction:ltr;width:130px">`}</td></tr>`; }).join("")}</table></div>
@@ -1518,6 +1520,17 @@ async function macDeltaDialog(pcPick) {
       const cnt = () => { $("mdPn").textContent = document.querySelectorAll(".mdPk:checked").length; };
       document.querySelectorAll(".mdPk").forEach(c => c.onchange = cnt);
       document.querySelectorAll(".mdIp").forEach(i => i.oninput = () => { const c = document.querySelector(`.mdPk[data-k="${i.dataset.k}"]`); if (c && i.value.trim()) { c.checked = true; cnt(); } });
+      $("mdPasteGo").onclick = () => {
+        let n = 0, miss = 0;
+        for (const l of $("mdPaste").value.split(/\r?\n/)) {
+          const m = l.match(/(?:[0-9A-Fa-f]{2}[:\-]?){5}[0-9A-Fa-f]{2}/), ip = l.match(/\b(?:\d{1,3}\.){3}\d{1,3}\b/);
+          if (!m || !ip) continue;
+          const k = macK(m[0]), i = document.querySelector(`.mdIp[data-k="${k}"]`), c = document.querySelector(`.mdPk[data-k="${k}"]`);
+          if (!i || !c) { miss++; continue; }
+          i.value = ip[0]; c.checked = true; n++;
+        }
+        cnt(); H.toast(`📋 מולאו ${n}${miss ? ` · ${miss} לא נמצאו ברשימה (כבר בניטור / נראו)` : ""}`);
+      };
       $("mdPAll").onclick = () => { document.querySelectorAll(".mdIp").forEach(i => { if (i.value.trim()) { const c = document.querySelector(`.mdPk[data-k="${i.dataset.k}"]`); if (c) c.checked = true; } }); cnt(); };
       $("mdPing").onclick = async () => {
         if (!pc) { H.toast("בוחרים קודם סוכן בראש הדוח – הוא זה שיבדוק בפינג"); return; }
