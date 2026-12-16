@@ -369,17 +369,59 @@ function diagShow(id) {
   const draw = v => {
     last = v;
     const done = v.state === "done" || v.state === "err";
-    H.sheet("🩺 אבחון נתב", diagHtml(v) + `<div class="row">${done && v.result && v.result.clientMsg && v.clientPhone ? `<button class="btn" id="dgWa">📲 שלח ללקוח</button>` : ""}${done ? `<button class="btn ghost" id="dgCopy">📋 העתק</button><button class="btn ghost" id="dgAgain">🔄 שוב</button>` : ""}${v.host ? `<button class="btn ghost" id="dgAdm">🌐 ממשק הניהול</button>` : ""}</div>
-      <div class="sub">🔒 קריאה בלבד: הסוכן לא משנה שום הגדרה בנתב. כל שינוי מומלץ – אתה מבצע אחרי שבדקת.</div>`);
+    H.sheet("🩺 אבחון נתב", diagHtml(v) + `<div class="row">${done && v.result && v.result.clientMsg && v.clientPhone ? `<button class="btn" id="dgWa">📲 שלח ללקוח</button>` : ""}${done && v.result && !v.ticketNote ? `<button class="btn ghost" id="dgTk">🎫 צרף לקריאה</button>` : ""}${done ? `<button class="btn ghost" id="dgCopy">📋 העתק</button><button class="btn ghost" id="dgAgain">🔄 שוב</button>` : ""}${v.host ? `<button class="btn ghost" id="dgAdm">🌐 ממשק הניהול</button>` : ""}</div>
+      ${v.ticketNote ? `<div class="field">🎫 צורף לקריאה: ${H.esc(v.ticketNote)}</div>` : ""}<div class="sub">🔒 קריאה בלבד: הסוכן לא משנה שום הגדרה בנתב. כל שינוי מומלץ – אתה מבצע אחרי שבדקת.</div>`);
     const $ = x => document.getElementById(x);
     if ($("dgWa")) $("dgWa").onclick = () => { const ph = String(v.clientPhone).replace(/\D/g, "").replace(/^0/, "972"); window.open("https://wa.me/" + ph + "?text=" + encodeURIComponent(v.result.clientMsg), "_blank"); };
     if ($("dgCopy")) $("dgCopy").onclick = () => { const r = v.result || {}; navigator.clipboard.writeText([`🩺 אבחון ${v.name || v.host} (${v.host})`, r.summary, r.cause ? "סיבה: " + r.cause : "", ...(r.findings || []).map(f => "• " + f.title + (f.detail ? " – " + f.detail : "")), "מה לעשות:", ...(r.actions || []).map((a, i) => `${i + 1}. ${a.title}${a.how ? " – " + a.how : ""}`)].filter(Boolean).join("\n")).then(() => H.toast("📋 הועתק")); };
     if ($("dgAgain")) $("dgAgain").onclick = () => { if (un) un(); diagAsk({ ...v, id: v.dev, site: "pc:" + v.pc, ports: null, port: 0, host: v.host }); };
     if ($("dgAdm")) $("dgAdm").onclick = () => adminOpen(monDevs.find(x => x.id === v.dev) || { host: v.host, mac: v.mac, name: v.name });
+    if ($("dgTk")) $("dgTk").onclick = () => diagAttach(id, v);
     if (done && un) { un(); un = null; }
   };
   un = onSnapshot(ref, sn => { if (sn.exists()) draw({ id, ...sn.data() }); }, e => H.toast("נכשל: " + (e.code || e.message)));
   setTimeout(() => { if (un) { un(); un = null; if (last && last.state !== "done" && last.state !== "err") H.toast("🩺 האבחון לוקח יותר מהרגיל – מחשב הסוכן פעיל?"); } }, 240000);
+}
+function diagText(v) {
+  const r = v.result || {};
+  return [`🩺 אבחון ${v.name || v.host} (${v.host})`, r.summary, r.cause ? "סיבה: " + r.cause : "", ...(r.findings || []).map(f => "• " + f.title + (f.detail ? " – " + f.detail : "")),
+    "מה לעשות:", ...(r.actions || []).map((a, i) => `${i + 1}. ${a.title}${a.how ? " – " + a.how : ""}`)].filter(Boolean).join("\n");
+}
+/** 🎫 The report as a follow-up note in an open ticket of the same client (or MAC), or in a new ticket. */
+async function diagAttach(id, v) {
+  const qs = await getDocs(query(collection(H.db, "orgs", H.org(), "tickets"), orderBy("updated", "desc"), limit(300)));
+  const mk = x => String(x || "").toLowerCase().replace(/[^0-9a-f]/g, "");
+  const open = qs.docs.filter(t => t.get("status") !== "Closed" && ((v.client && String(t.get("clientName") || "").trim() === v.client.trim()) ||
+    (mk(v.mac).length === 12 && mk(t.get("mac")) === mk(v.mac)) || t.id === v.ticket)).slice(0, 15);
+  H.sheet("🎫 צרף את האבחון לקריאה", `<div class="field">${H.esc(v.client || v.name || "")}</div>
+    ${open.map((t, i) => `<button class="btn ghost" style="width:100%;text-align:right" data-i="${i}">🎫 ${H.esc(t.get("title") || "")} · ${H.esc(t.get("status") || "")}</button>`).join("")}
+    <button class="btn" style="width:100%" data-i="new">➕ קריאה חדשה</button>`);
+  document.querySelectorAll("[data-i]").forEach(b => b.onclick = async () => {
+    const now = Date.now(), uid = H.me().uid, body = diagText(v), r = v.result || {};
+    const isNew = b.dataset.i === "new";
+    const tref = isNew ? doc(collection(H.db, "orgs", H.org(), "tickets")) : open[+b.dataset.i].ref;
+    try {
+      await addDoc(collection(tref, "notes"), { text: body, time: now, by: uid, byName: H.me().displayName || H.me().email || "" });
+      let title;
+      if (isNew) {
+        title = ("🩺 " + (r.summary || "אבחון נתב")).slice(0, 60);
+        await setDoc(tref, { title, description: body, status: "Open", priority: r.severity === "bad" ? "Urgent" : "Normal", category: "Network",
+          clientName: v.client || "", clientPhone: v.clientPhone || "", clientAddress: "", equipment: v.name || "", mac: v.mac || "", provider: "", outStatus: "",
+          followupAt: 0, created: now, updated: now, updatedBy: uid, assigneeName: "", assigneeUid: "", source: "monitor" });
+      } else { title = open[+b.dataset.i].get("title") || ""; await updateDoc(tref, { updated: now, updatedBy: uid }); }
+      await updateDoc(doc(H.db, "orgs", H.org(), "routerDiag", id), { ticket: tref.id, ticketNote: title });
+      H.toast("🎫 האבחון צורף לקריאה"); diagShow(id);
+    } catch (e) { H.toast("נכשל: " + (e.code || e.message)); }
+  });
+}
+/** 🗂️ previous diagnoses of one monitored device, newest first */
+async function diagHistory(d) {
+  const qs = await getDocs(query(collection(H.db, "orgs", H.org(), "routerDiag"), where("dev", "==", d.id), limit(60)));
+  const l = qs.docs.map(x => ({ id: x.id, ...x.data() })).sort((a, b) => (b.at || 0) - (a.at || 0));
+  H.sheet("🗂️ אבחונים קודמים · " + H.esc(d.name || d.host || ""), l.length ? l.map(v => `<div class="field" style="cursor:pointer" data-dg="${v.id}">
+      <div class="sub">${new Date(v.at || 0).toLocaleString("he-IL")} ${v.result ? LVL[v.result.severity] || "🔵" : v.state === "err" ? "❌" : "⏳"}${v.ticketNote ? " 🎫" : ""}</div>
+      <b>${H.esc((v.result && v.result.summary) || v.err || DIAG_ST[v.state] || "")}</b></div>`).join("") : `<div class="field">עוד לא נעשה אבחון למכשיר הזה.</div>`);
+  document.querySelectorAll("[data-dg]").forEach(e => e.onclick = () => diagShow(e.dataset.dg));
 }
 /** The agent's side: a diagnosis asked for this PC, with the logins from the server. */
 function diagWatch() {
@@ -1039,6 +1081,7 @@ function monDialog(refresh) {
       it("🎫", "פתח את הקריאה", () => { H.goTab("tickets"); H.openTicket(one.ticket); }, !!(one && one.ticket)),
       it("🌐", "כניסה לממשק הניהול", () => adminOpen(one), !!(one && one.host && one.check !== "fdb")),
       it("🩺", "אבחון נתב (AI)", () => diagAsk(one), admin && !!one),
+      it("🗂️", "אבחונים קודמים", () => diagHistory(one), admin && !!one),
       it("📡", "פרטי רשת (טבלת הרשת)", () => netShow(netRecs[macK(one.mac)]), !!(one && one.mac && netRecs[macK(one.mac)])),
       it("📋", "העתק IP / MAC", () => { const t = ds.map(d => [d.name || "", d.host || "", d.mac || ""].filter(Boolean).join("\t")).join("\n"); navigator.clipboard.writeText(t).then(() => H.toast("📋 הועתק")); }),
       { sep: true },
