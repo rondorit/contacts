@@ -13,7 +13,8 @@ contextBridge.exposeInMainWorld("onitDesktop", {
   mainCmd: (cmd, arg) => ipcRenderer.send("main-cmd", { cmd: String(cmd || ""), arg }),
   onCommand: cb => ipcRenderer.on("onit-cmd", (e, c) => cb(c)),
   // 🌐 a device's web admin in its own window, logged in from the network table
-  admin: { open: o => ipcRenderer.invoke("admin-open", { url: String(o.url || ""), user: String(o.user || ""), pass: String(o.pass || ""), title: String(o.title || "") }) },
+  admin: { open: o => ipcRenderer.invoke("admin-open", { url: String(o.url || ""), user: String(o.user || ""), pass: String(o.pass || ""), title: String(o.title || ""),
+    logins: Array.isArray(o.logins) ? o.logins.slice(0, 6).map(x => ({ u: String((x && x.u) || ""), p: String((x && x.p) || "") })) : [] }) },
   agent: {
     get: () => ipcRenderer.invoke("agent-get"),
     choose: () => ipcRenderer.invoke("agent-choose"),

@@ -180,6 +180,10 @@ service cloud.firestore {
       match /netRecs/{m} {
         allow read, write: if admin(o);
       }
+      // 🔑 default passwords for clients' routers / switches (web admin login): managers only
+      match /devPass/{d} {
+        allow read, write: if admin(o);
+      }
       // 🗺️ the router maps (MAC -> the apartments / residents sharing that router): written by the chosen source
       // (the Windows agent, the phone, or the server from Google Drive); managers only
       match /routerMap/{m} {

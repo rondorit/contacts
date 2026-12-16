@@ -284,15 +284,48 @@ function loginOf(r) {
   const user = f.find(x => LOGIN_USER.test(x.h) && !netSecret(x.h) && !LOGIN_WIFI.test(x.h) && String(x.v || "").trim());
   return { user: user ? String(user.v).trim() : pass ? "admin" : "", userGuess: !user && !!pass, pass: pass ? String(pass.v) : "", passCol: pass ? pass.h : "" };
 }
+// 🔑 The organisation's default passwords for clients' routers / switches (managers only: orgs/{org}/devPass/default).
+// Opening a device's web admin tries the network-table password first, then these, in order; when none fits, the
+// admin window offers them again plus a free password (On IT for Windows 1.8.6).
+let devPass = null;
+async function devPassLoad() {
+  if (devPass) return devPass;
+  try { const sn = await getDoc(doc(H.db, "orgs", H.org(), "devPass", "default")); devPass = ((sn.data() || {}).list || []).filter(x => x && x.p); }
+  catch (e) { devPass = []; }
+  return devPass;
+}
+async function devPassDialog() {
+  const list = await devPassLoad();
+  const row = (x, i) => `<div class="row"><label>סיסמה ${i + 1}</label><input class="dpU" style="direction:ltr;width:110px" placeholder="admin" value="${H.esc(x.u || "")}">
+    <input class="dpP" type="password" style="direction:ltr" autocomplete="new-password" value="${H.esc(x.p || "")}"><button class="btn ghost small dpEye" type="button">👁</button></div>`;
+  H.sheet("🔑 סיסמאות ברירת מחדל לנתבים", `<div class="field">לכניסה לממשק הניהול של נתבים וסוויצ'ים של לקוחות (🌐). קודם נבדקת הסיסמה מטבלת הרשת, אחר כך אלה – לפי הסדר.
+      אם אף אחת לא מתאימה, בחלון הנתב מופיע פס לבחירת סיסמה אחרת או הקלדה. משתמש ריק = מה שבטבלת הרשת, או admin.</div>
+    <div id="dpRows">${[0, 1, 2].map(i => row(list[i] || {}, i)).join("")}</div>
+    <div class="sub">נשמר בענן של הארגון, למנהלים בלבד (כמו טבלת הרשת).</div>
+    <div class="row"><button class="btn" id="dpSave">💾 שמור</button></div>`);
+  document.querySelectorAll(".dpEye").forEach(b => b.onclick = () => { const i = b.previousElementSibling; i.type = i.type === "password" ? "text" : "password"; });
+  document.getElementById("dpSave").onclick = async () => {
+    const us = [...document.querySelectorAll(".dpU")], ps = [...document.querySelectorAll(".dpP")];
+    const list2 = ps.map((p, i) => ({ u: us[i].value.trim(), p: p.value })).filter(x => x.p);
+    try { await setDoc(doc(H.db, "orgs", H.org(), "devPass", "default"), { list: list2, upd: Date.now(), by: H.me().uid }); devPass = list2; H.toast(`🔑 נשמרו ${list2.length} סיסמאות`); H.closeSheet && H.closeSheet(); }
+    catch (e) { H.toast("נכשל: " + (e.code || e.message)); }
+  };
+}
 /** Opens a device's web admin; in On IT for Windows (1.8.2) in its own window, logged in. */
-function adminOpen(d) {
+async function adminOpen(d) {
   if (!d || !d.host) { H.toast("אין כתובת IP למכשיר הזה"); return; }
   const ports = (d.ports && d.ports.length ? d.ports : [d.port || 0]).map(Number);
   const host = String(d.host).trim();
   const url = /^https?:\/\//i.test(host) ? host : ports.includes(443) && !ports.includes(80) ? "https://" + host : ports.find(p => p && p !== 80 && p !== 443 && [8080, 8000, 8008, 8888, 81].includes(p)) ? "http://" + host + ":" + ports.find(p => [8080, 8000, 8008, 8888, 81].includes(p)) : "http://" + host;
   const r = d.mac ? netRecs[macK(d.mac)] : null, lg = loginOf(r);
   if (D.admin && D.admin.open) {
-    D.admin.open({ url, user: lg.user, pass: lg.pass, title: d.name || host });
+    // the logins to try in order: the network table's, then the organisation's defaults (no duplicates)
+    const defs = await devPassLoad(), logins = [];
+    const add = (u, p) => { if (p && !logins.some(x => x.p === p && x.u === u)) logins.push({ u, p }); };
+    if (lg.pass) add(lg.user, lg.pass);
+    defs.forEach(x => add(x.u || (lg.user && !lg.userGuess ? lg.user : "admin"), x.p));
+    D.admin.open({ url, user: (logins[0] || {}).u || lg.user, pass: (logins[0] || {}).p || "", logins, title: d.name || host });
+    if (!lg.pass && logins.length) { H.toast(`🌐 נכנס ל-${host} עם סיסמאות ברירת המחדל (${logins.length})`); return; }
     H.toast(lg.pass ? `🌐 נכנס ל-${host} כ-${lg.user}${lg.userGuess ? " (ברירת מחדל)" : ""} · סיסמה מ"${lg.passCol}"` : r ? "🌐 נפתח – אין סיסמת ניהול בטבלת הרשת לכתובת הזו" : "🌐 נפתח – ה-MAC לא בטבלת הרשת, אין סיסמה למילוי");
     return;
   }
@@ -863,7 +896,7 @@ function monDialog(refresh) {
     <div class="field"><b>מה זה</b>המחשב הזה בודק כל דקה את הציוד ברשת (ping, או פורט מסוים) ומעדכן את הצוות. ציוד שלא מגיב 3 בדיקות ברצף ⇠ נפתחת קריאה דחופה אוטומטית
       והמנהלים מקבלים התראה; כשהוא חוזר ⇠ הערה בקריאה והתראה "חזר לפעול". כתובות ציבוריות אפשר לבדוק גם מהענן.
       <div class="sub" style="margin-top:6px">המחשב: <b>${H.esc(monPc)}</b> · בודק ${monDevs.filter(mineDev).length} מכשירים · מסכים ${DESK_VER} · On IT צריך לרוץ (גם ברקע, ליד השעון).</div></div>
-    <div class="row"><button class="btn" id="monAll">🔄 בדוק הכול עכשיו</button><button class="btn ghost" id="monRep">📊 דוח ניתוקים</button>${H.isAdmin() ? `<button class="btn ghost" id="monNet">📡 טבלת רשת</button>` : ""}${admin ? `<button class="btn ghost" id="monScan">🔍 סרוק את הרשת</button><button class="btn ghost" id="monFdb">🔌 MAC בסוויץ'</button><button class="btn ghost" id="monDelta">❓ MAC לא מזוהים</button><button class="btn ghost" id="monAdd">➕ הוסף ציוד</button><button class="btn ghost" id="monSelAll">☑️ בחר הכל</button><button class="btn" id="monRm" style="background:#c33;display:none"></button><button class="btn ghost" id="monP80" style="display:none">🔌 פורט 80 במקום ping</button><select id="monNt" style="display:none"><option value="">📲 הודעות למסומנים…</option>${NOTIFY.map(x => `<option value="${x[0]}">${x[1]}</option>`).join("")}</select><button class="btn ghost" id="monRmX" style="display:none">בטל סימון</button>` : ""}</div>
+    <div class="row"><button class="btn" id="monAll">🔄 בדוק הכול עכשיו</button><button class="btn ghost" id="monRep">📊 דוח ניתוקים</button>${H.isAdmin() ? `<button class="btn ghost" id="monNet">📡 טבלת רשת</button>` :<button class="btn ghost" id="monPw">🔑 סיסמאות נתבים</button>` : ""}${admin ? `<button class="btn ghost" id="monScan">🔍 סרוק את הרשת</button><button class="btn ghost" id="monFdb">🔌 MAC בסוויץ'</button><button class="btn ghost" id="monDelta">❓ MAC לא מזוהים</button><button class="btn ghost" id="monAdd">➕ הוסף ציוד</button><button class="btn ghost" id="monSelAll">☑️ בחר הכל</button><button class="btn" id="monRm" style="background:#c33;display:none"></button><button class="btn ghost" id="monP80" style="display:none">🔌 פורט 80 במקום ping</button><select id="monNt" style="display:none"><option value="">📲 הודעות למסומנים…</option>${NOTIFY.map(x => `<option value="${x[0]}">${x[1]}</option>`).join("")}</select><button class="btn ghost" id="monRmX" style="display:none">בטל סימון</button>` : ""}</div>
     <div id="monForm"></div>
     <div class="row"><label>👤 לקוח</label><select id="monFil"><option value="">כל הלקוחות (${monDevs.length})</option>${[...new Set(monDevs.map(d => String(d.client || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "he"))
       .map(n => `<option value="${H.esc(n)}" ${n === monFilter ? "selected" : ""}>${H.esc(n)} (${monDevs.filter(d => String(d.client || "").trim() === n).length})</option>`).join("")}<option value="-" ${monFilter === "-" ? "selected" : ""}>ציוד בלי לקוח</option></select>
@@ -1012,6 +1045,7 @@ function monDialog(refresh) {
   };
   if ($("monScan")) $("monScan").onclick = () => scanDialog();
   if ($("monFdb")) $("monFdb").onclick = () => fdbDialog();
+  if ($("monPw")) $("monPw").onclick = () => devPassDialog();
   if ($("monDelta")) $("monDelta").onclick = () => macDeltaDialog();
   $("monFil").onchange = () => { monFilter = $("monFil").value; monDialog(); };
   $("monSiteF").onchange = () => { monSiteF = $("monSiteF").value; try { localStorage.setItem("monSiteF", monSiteF); } catch (e) { } monSel.clear(); monDialog(); };

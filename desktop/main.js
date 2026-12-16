@@ -119,23 +119,63 @@ function toMain(cmd, arg) { showMain(); if (win) win.webContents.send("onit-cmd"
 const FILL = (() => { try { return fs.readFileSync(path.join(__dirname, "admin-fill.js"), "utf8").replace(/^\/\/.*\n/gm, ""); } catch (e) { return ""; } })();
 const adminWins = new Set();
 const privHost = h => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.|169\.254\.)/.test(h) || !h.includes(".");
+// 🔑 Several logins (the network table's, then the organisation's default passwords): each is filled and submitted once; a login
+// form still on screen 5 s later = wrong, the next one is tried. None fits -> a bar in the page to pick one again or type another.
+const HAS_PW = "(function(){return Array.prototype.some.call(document.querySelectorAll('input[type=password]'),function(e){return !!(e.offsetWidth||e.offsetHeight||e.getClientRects().length)})})()";
+function pickBar(logins, tried) {
+  // runs in the device's page: the same fill function, with the chosen / typed password
+  return "(function(L,FILL){if(document.getElementById('onitPick'))return;var b=document.createElement('div');b.id='onitPick';" +
+    "b.style.cssText='position:fixed;top:0;left:0;right:0;z-index:2147483647;background:#0D1117;color:#fff;font:14px Arial;padding:8px;direction:rtl;display:flex;gap:6px;align-items:center;flex-wrap:wrap';" +
+    "b.innerHTML='\uD83D\uDD11 " + tried + " \u05E1\u05D9\u05E1\u05DE\u05D0\u05D5\u05EA \u05DC\u05D0 \u05D4\u05EA\u05D0\u05D9\u05DE\u05D5 \u2013 \u05D1\u05D7\u05E8 \u05D0\u05D5 \u05D4\u05E7\u05DC\u05D3:';" +
+    "var s=document.createElement('select');L.forEach(function(x,i){var o=document.createElement('option');o.value=i;o.textContent=(x.u||'admin')+' \u00B7 \u05E1\u05D9\u05E1\u05DE\u05D4 '+(i+1);s.appendChild(o)});" +
+    "var o2=document.createElement('option');o2.value='-1';o2.textContent='\u05D0\u05D7\u05E8\u05EA\u2026';s.appendChild(o2);" +
+    "var u=document.createElement('input');u.placeholder='admin';u.style.cssText='width:90px;direction:ltr';var p=document.createElement('input');p.type='password';p.style.cssText='direction:ltr';p.placeholder='\u05E1\u05D9\u05E1\u05DE\u05D4';" +
+    "var g=document.createElement('button');g.textContent='\u05DB\u05E0\u05D9\u05E1\u05D4';var x=document.createElement('button');x.textContent='\u2715';" +
+    "function sync(){var i=+s.value;u.style.display=p.style.display=i<0?'':'none'}s.onchange=sync;sync();" +
+    "g.onclick=function(){var i=+s.value,U=i<0?(u.value||'admin'):(L[i].u||'admin'),P=i<0?p.value:L[i].p;if(!P)return;FILL(U,P,true)};x.onclick=function(){b.remove()};" +
+    "[s,u,p,g,x].forEach(function(e){b.appendChild(e)});document.body.appendChild(b)})(" + JSON.stringify(logins) + "," + FILL.trim() + ")";
+}
 ipcMain.handle("admin-open", (e, o) => {
-  const url = String((o && o.url) || ""), user = String((o && o.user) || ""), pass = String((o && o.pass) || "");
+  const url = String((o && o.url) || "");
   if (!/^https?:\/\//i.test(url)) return false;
+  const logins = (Array.isArray(o && o.logins) && o.logins.length ? o.logins : [{ u: String((o && o.user) || ""), p: String((o && o.pass) || "") }])
+    .filter(x => x && x.p).map(x => ({ u: String(x.u || "admin"), p: String(x.p) }));
   const w = new BrowserWindow({ width: 1240, height: 880, title: "🌐 " + String((o && o.title) || url), icon: ICON, autoHideMenuBar: true, backgroundColor: "#ffffff",
     webPreferences: { partition: "persist:devadmin", contextIsolation: true, sandbox: true, nodeIntegration: false } });
   const wid = w.webContents.id; adminWins.add(wid);
-  let submitted = false, authTries = 0;
-  const inject = () => {
-    if (!pass || !FILL) return;
-    const js = FILL.trim() + "(" + JSON.stringify(user) + "," + JSON.stringify(pass) + "," + (submitted ? "false" : "true") + ")";
-    for (const f of w.webContents.mainFrame.framesInSubtree) f.executeJavaScript(js).catch(() => { });
-    submitted = true;   // later pages (a wrong password, a timeout) are filled again but not submitted again
+  let idx = -1, started = false, authTries = 0, timer = null;
+  const frames = () => w.isDestroyed() ? [] : w.webContents.mainFrame.framesInSubtree;
+  const run = js => Promise.all(frames().map(f => f.executeJavaScript(js).catch(() => null)));
+  const attempt = i => {
+    if (!FILL || w.isDestroyed()) return;
+    idx = i;
+    const L = logins[i];
+    run(FILL.trim() + "(" + JSON.stringify(L.u) + "," + JSON.stringify(L.p) + ",true)");
+    clearTimeout(timer);
+    timer = setTimeout(async () => {   // still a login form = that password did not fit
+      if (w.isDestroyed()) return;
+      const r = await run(HAS_PW);
+      if (!r.some(Boolean)) return;   // logged in
+      if (idx + 1 < logins.length) attempt(idx + 1);
+      else run(pickBar(logins, logins.length));
+    }, 5000);
   };
-  w.webContents.on("did-finish-load", () => setTimeout(inject, 600));
-  w.webContents.on("login", (ev, det, auth, cb) => { ev.preventDefault(); if (pass && authTries++ < 1) cb(user, pass); else cb(); });
+  w.webContents.on("did-finish-load", () => setTimeout(async () => {
+    if (w.isDestroyed()) return;
+    if (!started) {
+      const r = await run(HAS_PW);
+      if (!r.some(Boolean)) return;   // no login form (yet) - wait for the next page
+      started = true;
+      if (logins.length) attempt(0); else run(pickBar([], 0));
+    } else if (idx >= logins.length - 1) {
+      const r = await run(HAS_PW);
+      if (r.some(Boolean)) run(pickBar(logins, logins.length));   // a new page after the last try: the bar again
+    }
+  }, 600));
+  // HTTP basic auth: each login once, in order
+  w.webContents.on("login", (ev, det, auth, cb) => { ev.preventDefault(); const L = logins[authTries++]; if (L) cb(L.u, L.p); else cb(); });
   w.webContents.setWindowOpenHandler(({ url: u }) => { w.loadURL(u); return { action: "deny" }; });
-  w.on("closed", () => adminWins.delete(wid));
+  w.on("closed", () => { clearTimeout(timer); adminWins.delete(wid); });
   w.loadURL(url).catch(() => { });
   return true;
 });
