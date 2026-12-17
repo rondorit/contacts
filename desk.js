@@ -1457,6 +1457,8 @@ function fdbDialog() {
     const user = $("fdUser").value.trim(), pass = $("fdPass").value;
     const swComm = ssh ? (user ? "ssh:" + user : "") : $("fdComm").value.trim();
     if (!swHost || !swComm) { H.toast(ssh ? "כתובת ה-Forti ושם משתמש" : "כתובת הסוויץ' ו-community"); return; }
+    // a web-admin port (https://x:7443) is not SSH: the agent uses SSH port 22 (or a port written as x:2222)
+    if (ssh && /:(80|443|7443|8443|10443)$/.test(swHost)) H.toast(`🔐 ${swHost.split(":").pop()} הוא פורט ממשק הניהול בדפדפן – לקריאה ב-SSH משתמשים בפורט 22`);
     $("fdOut").innerHTML = `<div class="field">⏳ קורא מ${ssh ? "ה-Forti" : "הסוויץ'"}…</div>`;
     const show = (rows, err) => fdbPick(pc, swHost, swComm, rows || [], err);
     if (pc === monPc && D.mon.fdb) {
