@@ -343,8 +343,12 @@ class MonitorActivity : ComponentActivity() {
         var q by remember { mutableStateOf("") }
         // randomized MACs (phones / laptops on Wi-Fi) never match a table: hidden by default, counted apart
         var noRandom by remember { mutableStateOf(true) }
+        // \u2611\uFE0F multi-select: tick rows, then ignore them all (key -> note)
+        var multi by remember { mutableStateOf(false) }
+        val pick = remember { androidx.compose.runtime.mutableStateMapOf<String, String>() }
         // which agent: the monitoring's chosen group ("pc:<name>"), changeable here; "" = all the agents
         var pc by remember { mutableStateOf(if (siteF.startsWith("pc:")) siteF.removePrefix("pc:") else "") }
+        androidx.compose.runtime.LaunchedEffect(tab, pc) { pick.clear() }
         DisposableEffect(pc, deltaReload) { rows = null; loadDelta(pc) { r, u -> rows = r ?: emptyList(); unseen = u }; onDispose { } }
         val all = rows
         val un = all?.filter { !it.identified } ?: emptyList()
@@ -398,6 +402,17 @@ class MonitorActivity : ComponentActivity() {
                     }
                     Text(when (tab) { 0 -> T.t("\u05E0\u05E8\u05D0\u05D5 \u05D1\u05E1\u05E8\u05D9\u05E7\u05D4 / \u05D1\u05E1\u05D5\u05D5\u05D9\u05E5' \u05D5\u05D0\u05D9\u05DF \u05DC\u05D4\u05DD \u05D6\u05D9\u05D4\u05D5\u05D9: \u05DC\u05D0 \u05D1\u05D8\u05D1\u05DC\u05EA \u05D4\u05E8\u05E9\u05EA, \u05DC\u05D0 \u05D1\u05DB\u05E8\u05D8\u05D9\u05E1 \u05DC\u05E7\u05D5\u05D7 \u05D5\u05DC\u05D0 \u05D1\u05E0\u05D9\u05D8\u05D5\u05E8")
                         1 -> T.t("\u05DE\u05D6\u05D5\u05D4\u05D5\u05EA \u2013 \u05D5\u05DE\u05D0\u05D9\u05E4\u05D4 \u05D4\u05D6\u05D9\u05D4\u05D5\u05D9"); else -> (if (pc.isNotEmpty()) "\u26A0\uFE0F \u05E8\u05E7 \u05D4\u05E1\u05E8\u05D9\u05E7\u05D5\u05EA \u05E9\u05DC $pc \u2013 \u05DC\u05D1\u05D3\u05D9\u05E7\u05D4 \u05DE\u05D5\u05DC \u05DB\u05DC \u05D4\u05E1\u05D5\u05DB\u05E0\u05D9\u05DD \u05D1\u05D5\u05D7\u05E8\u05D9\u05DD \"\u05DB\u05DC \u05D4\u05E1\u05D5\u05DB\u05E0\u05D9\u05DD\". " else "") + T.t("\u05E8\u05E9\u05D5\u05DE\u05D5\u05EA \u05D1\u05D8\u05D1\u05DC\u05EA \u05D4\u05E8\u05E9\u05EA \u05D5\u05DC\u05D0 \u05E0\u05E8\u05D0\u05D5 \u05D1\u05D0\u05E3 \u05E1\u05E8\u05D9\u05E7\u05D4 (\u05DB\u05D1\u05D5\u05D9\u05D5\u05EA / \u05DC\u05D0 \u05DE\u05D7\u05D5\u05D1\u05E8\u05D5\u05EA / \u05DC\u05D0 \u05E0\u05E1\u05E8\u05E7\u05D5)") }, color = text2, fontSize = 12.sp)
+                    // \u2611\uFE0F multi-select bar: select the shown rows / ignore the ticked ones
+                    val vis: List<Pair<String, String>> = if (tab < 2) list.take(300).map { it.key to ((it.ips.firstOrNull() ?: "") + " " + it.wheres.firstOrNull().orEmpty()) }
+                        else unseen.filter { whyF.isEmpty() || deltaWhy[MacDelta.key(it.first)] == whyF }.take(400).map { MacDelta.key(it.first) to it.second.substringBefore(" \u00B7 \uD83D\uDD0E").trim() }
+                    if (!multi) TextButton(onClick = { multi = true }) { Text("\u2611\uFE0F " + T.t("\u05D1\u05D7\u05D9\u05E8\u05D4 \u05DE\u05E8\u05D5\u05D1\u05D4"), color = text1, fontSize = 14.sp) }
+                    else Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedButton(onClick = { if (vis.all { pick.containsKey(it.first) }) vis.forEach { pick.remove(it.first) } else vis.forEach { pick[it.first] = it.second } }, Modifier.weight(1f)) {
+                            Text(if (vis.isNotEmpty() && vis.all { pick.containsKey(it.first) }) T.t("\u05E0\u05E7\u05D4") else T.t("\u05E1\u05DE\u05DF \u05D4\u05DB\u05DC") + " (${vis.size})", color = text1, fontSize = 13.sp, maxLines = 1) }
+                        Button(onClick = { val ks = pick.toMap(); if (ks.isEmpty()) toast(T.t("\u05DC\u05D0 \u05E1\u05D5\u05DE\u05E0\u05D4 \u05D0\u05E3 \u05DB\u05EA\u05D5\u05D1\u05EA")) else { ks.forEach { (k, n) -> macIgnoreSet(listOf(k), true, n) }; pick.clear(); multi = false } },
+                            Modifier.weight(1f)) { Text("\uD83D\uDEAB " + T.t("\u05D4\u05D7\u05E8\u05D2") + " (${pick.size})", fontSize = 13.sp, maxLines = 1) }
+                        TextButton(onClick = { pick.clear(); multi = false }) { Text("\u2716", color = text2) }
+                    }
                     if (tab < 2) {
                         OutlinedTextField(q, { q = it }, label = { Text("\uD83D\uDD0E " + T.t("MAC / IP / \u05D9\u05E6\u05E8\u05DF / \u05E4\u05D5\u05E8\u05D8")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { noRandom = !noRandom }) {
@@ -405,9 +420,11 @@ class MonitorActivity : ComponentActivity() {
                         }
                         list.take(300).forEach { r ->
                             Card(Modifier.fillMaxWidth().clickable {
+                                if (multi) { if (pick.containsKey(r.key)) pick.remove(r.key) else pick[r.key] = (r.ips.firstOrNull() ?: "") + " " + r.wheres.firstOrNull().orEmpty(); return@clickable }
                                 (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("MAC", r.mac)); toast("\uD83D\uDCCB " + r.mac)
                             }, colors = CardDefaults.cardColors(containerColor = surface)) {
                                 Column(Modifier.padding(10.dp)) {
+                                    if (multi) Checkbox(pick.containsKey(r.key), { v -> if (v) pick[r.key] = (r.ips.firstOrNull() ?: "") + " " + r.wheres.firstOrNull().orEmpty() else pick.remove(r.key) })
                                     Text("\u200E" + r.mac + "\u200F" + (if (r.ips.isNotEmpty()) "  \u00B7  \u200E" + r.ips.take(3).joinToString(", ") + (if (r.ips.size > 3) " \u2026 +" + (r.ips.size - 3) else "") + "\u200F" else ""), color = text1, fontWeight = FontWeight.Bold)
                                     if (r.identified) Text("\uD83D\uDC64 " + r.who + "  \u00B7  " + MacDelta.howHe(r.how), color = mint, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                     if (r.ips.size in 1 until MacDelta.PROXY_IPS && MacDelta.ipN(r.ips[0]) != null) OutlinedButton(onClick = { diagMac(pc, r.mac, r.ips[0], r.who.ifEmpty { r.names.firstOrNull() ?: "" }) },
@@ -442,6 +459,7 @@ class MonitorActivity : ComponentActivity() {
                                 colors = CardDefaults.cardColors(containerColor = surface),
                                 border = androidx.compose.foundation.BorderStroke(1.dp, if (w == MacDelta.W_NEAR) mint else text2.copy(alpha = 0.35f))) {
                                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    if (multi) Checkbox(pick.containsKey(k), { v -> if (v) pick[k] = who else pick.remove(k) })
                                     Text("\uD83D\uDC64 " + who.ifEmpty { "?" }, color = text1, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                                     Text(T.t("\u05D1\u05D8\u05D1\u05DC\u05D4") + ":  \u200E" + m + (if (ip.isNotEmpty()) "  \u00B7  $ip" else "") + "\u200F",
                                         color = text1, fontSize = 15.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
