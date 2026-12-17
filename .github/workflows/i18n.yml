@@ -17,7 +17,7 @@ concurrency: i18n
 jobs:
   translate:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -29,18 +29,13 @@ jobs:
           CODES: ${{ inputs.code }}
           LANG_NAME: ${{ inputs.name }}
         run: |
+          git config user.name "rondorit"
+          git config user.email "solomonroni@gmail.com"
           for c in $(echo "$CODES" | tr ',' ' '); do
             echo "::group::$c"
             if [ -n "$LANG_NAME" ] && [ "$c" = "$CODES" ]; then node tools/i18n-fill.mjs "$c" "$LANG_NAME"; else node tools/i18n-fill.mjs "$c"; fi
             echo "::endgroup::"
+            # each language is saved when it is done, so a long run that stops keeps what it finished
+            git add ClientCallerID/app/src/main/assets/i18n web/p.html
+            if git diff --cached --quiet; then echo "$c: nothing new"; else git commit -q -m "i18n: $c texts (AI)" && git push && echo "::notice::$c saved"; fi
           done
-      - name: Commit
-        env:
-          CODES: ${{ inputs.code }}
-        run: |
-          git config user.name "rondorit"
-          git config user.email "solomonroni@gmail.com"
-          git add ClientCallerID/app/src/main/assets/i18n web/p.html
-          git diff --cached --quiet && { echo "nothing new"; exit 0; }
-          git commit -m "i18n: $CODES texts (AI)"
-          git push

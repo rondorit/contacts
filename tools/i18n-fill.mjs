@@ -76,14 +76,21 @@ ${JSON.stringify(pairs.map(([he, e]) => ({ he, en: e || "" })))}`;
 async function fill(pairs, have) {
   const missing = pairs.filter(([he]) => !have[he]);
   console.log(`${missing.length} to translate`);
-  for (let i = 0; i < missing.length; i += 120) {
-    const batch = missing.slice(i, i + 120);
-    const out = await translate(batch);
-    if (!out) { console.error("batch failed", i); continue; }
-    let bad = 0;
-    batch.forEach(([he, e], k) => { const t = fit(he, e, out[k]); if (t) have[he] = t; else bad++; });
-    console.log(`  ${Math.min(i + 120, missing.length)}/${missing.length}${bad ? ` (${bad} not kept: line breaks differ)` : ""}`);
-  }
+  const batches = [];
+  for (let i = 0; i < missing.length; i += 100) batches.push(missing.slice(i, i + 100));
+  let next = 0, done = 0;
+  const worker = async () => {   // a few batches at a time: a full language in minutes, not an hour
+    while (next < batches.length) {
+      const n = next++, batch = batches[n];
+      const out = await translate(batch);
+      if (!out) { console.error("batch failed", n); continue; }
+      let bad = 0;
+      batch.forEach(([he, e], k) => { const t = fit(he, e, out[k]); if (t) have[he] = t; else bad++; });
+      done += batch.length;
+      console.log(`  ${done}/${missing.length}${bad ? ` (${bad} not kept: line breaks differ)` : ""}`);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(Number(process.env.PARALLEL) || 4, batches.length) }, worker));
   return have;
 }
 
