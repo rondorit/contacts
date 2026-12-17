@@ -1448,12 +1448,12 @@ function fdbDialog() {
     <div class="field">מחשב הסוכן קורא מהסוויץ' / ה-Forti את כל כתובות ה-MAC שהוא רואה. מסמנים את הכתובות של הלקוחות, וכל אחת נכנסת לניטור:
       <b>מחוברת</b> כל עוד הסוויץ' רואה אותה, ו<b>לא מגיבה</b> כשהיא נעלמת מהטבלה (כמה דקות אחרי ניתוק) – בלי תלות בכתובת ה-IP.</div>
     <div class="row"><label>מחשב סוכן</label><select id="fdPc">${pcs.map(p => `<option ${p === monPc ? "selected" : ""}>${H.esc(p)}</option>`).join("")}</select></div>
-    <div class="row"><label>איך לקרוא</label><select id="fdHow"><option value="ssh" ${lastSsh || !last.swComm ? "selected" : ""}>🔐 Forti – שם משתמש וסיסמה (SSH, בלי לשנות הגדרות ב-Forti)</option><option value="snmp" ${last.swComm && !lastSsh ? "selected" : ""}>SNMP v2c (community)</option></select></div>
-    <div class="row"><label>כתובת ה-Forti / הסוויץ'</label><input id="fdHost" style="direction:ltr" placeholder="175.16.0.1" value="${H.esc(last.swHost || "")}"></div>
+    <div class="row"><label>איך לקרוא</label><select id="fdHow"><option value="ssh" ${lastSsh || !last.swComm ? "selected" : ""}>🔐 Forti – שם משתמש וסיסמה (כמו ממשק הניהול, או SSH)</option><option value="snmp" ${last.swComm && !lastSsh ? "selected" : ""}>SNMP v2c (community)</option></select></div>
+    <div class="row"><label>כתובת ה-Forti / הסוויץ'</label><input id="fdHost" style="direction:ltr" placeholder="175.16.0.1:7443" value="${H.esc(last.swHost || "")}"></div>
     <div class="row" id="fdSnmp"><label>SNMP community</label><input id="fdComm" style="direction:ltr" autocomplete="off" placeholder="קריאה בלבד" value="${H.esc(lastSsh ? "" : last.swComm || "")}"></div>
     <div id="fdSsh"><div class="row"><label>משתמש</label><input id="fdUser" style="direction:ltr" autocomplete="off" placeholder="admin" value="${H.esc(lastSsh ? String(last.swComm).slice(4) : "")}"></div>
       <div class="row"><label>סיסמה</label><input id="fdPass" type="password" style="direction:ltr" autocomplete="new-password" placeholder="${lastSsh ? "נשמרה במחשב הסוכן – ריק = בלי שינוי" : ""}"></div>
-      <div class="sub">רק פקודות קריאה: get system arp, execute dhcp lease-list וטבלת ה-MAC של FortiSwitch. הסיסמה נשמרת <b>רק במחשב הסוכן</b>, מוצפנת ב-Windows; כשמגדירים מסוכן מרוחק היא עוברת דרך הענן פעם אחת ונמחקת ממנו מיד. כדאי משתמש קריאה בלבד (read-only admin) אם יש.</div></div>
+      <div class="sub">כותבים את הכתובת כמו בדפדפן, עם הפורט של ממשק הניהול (למשל 175.16.0.1:7443): הסוכן נכנס כמו הדפדפן וקורא רק טבלאות (ARP, DHCP, MAC של FortiSwitch); אם אין ממשק ניהול – SSH. הסיסמה נשמרת <b>רק במחשב הסוכן</b>, מוצפנת ב-Windows; כשמגדירים מסוכן מרוחק היא עוברת דרך הענן פעם אחת ונמחקת ממנו מיד. כדאי משתמש קריאה בלבד (read-only admin) אם יש.</div></div>
     <div class="row"><button class="btn" id="fdRead">🔌 קרא את טבלת ה-MAC</button></div>
     <div id="fdOut"></div>`);
   const $ = id => document.getElementById(id);
@@ -1465,7 +1465,7 @@ function fdbDialog() {
     const swComm = ssh ? (user ? "ssh:" + user : "") : $("fdComm").value.trim();
     if (!swHost || !swComm) { H.toast(ssh ? "כתובת ה-Forti ושם משתמש" : "כתובת הסוויץ' ו-community"); return; }
     // a web-admin port (https://x:7443) is not SSH: the agent uses SSH port 22 (or a port written as x:2222)
-    if (ssh && /:(80|443|7443|8443|10443)$/.test(swHost)) H.toast(`🔐 ${swHost.split(":").pop()} הוא פורט ממשק הניהול בדפדפן – לקריאה ב-SSH משתמשים בפורט 22`);
+
     $("fdOut").innerHTML = `<div class="field">⏳ קורא מ${ssh ? "ה-Forti" : "הסוויץ'"}…</div>`;
     const show = (rows, err) => fdbPick(pc, swHost, swComm, rows || [], err);
     if (pc === monPc && D.mon.fdb) {
@@ -1489,7 +1489,7 @@ function fdbPick(pc, swHost, swComm, rows, err) {
   const out = document.getElementById("fdOut"); if (!out) return;
   if (err || !rows.length) {
     out.innerHTML = `<div class="field"><b style="color:#f55">הסוויץ' לא החזיר טבלת MAC</b>${err ? " (" + H.esc(err) + ")" : ""}.<br>${String(swComm).startsWith("ssh:")
-      ? (/ssh-auth/.test(err || "") ? "שם המשתמש או הסיסמה של ה-Forti שגויים." : /no-pass/.test(err || "") ? "אין סיסמה שמורה במחשב הסוכן – מקלידים אותה שוב ולוחצים קרא."
+      ? (/ssh-auth|https-auth/.test(err || "") ? "שם המשתמש או הסיסמה של ה-Forti שגויים." : /no-pass/.test(err || "") ? "אין סיסמה שמורה במחשב הסוכן – מקלידים אותה שוב ולוחצים קרא."
         : /ECONNREFUSED|ETIMEDOUT|EHOSTUNREACH|Timed out/i.test(err || "") ? `ה-Forti לא מקבל SSH מהמחשב ${H.esc(pc)} – בודקים שהכתובת נכונה ושגישת SSH פתוחה בממשק שהסוכן מחובר אליו.`
         : /vdom/i.test(err || "") ? "ב-Forti מופעלים VDOM-ים – צריך משתמש של ה-VDOM (למשל root)." : "בודקים את הכתובת, המשתמש והסיסמה.")
       : `בודקים: SNMP v2c מופעל בסוויץ', ה-community נכון, ולמחשב ${H.esc(pc)} מותר לתשאל (UDP 161).`}${!D.mon.fdb && pc === monPc ? "<br>צריך On IT ל-Windows 1.7 ומעלה." : ""}</div>`;
