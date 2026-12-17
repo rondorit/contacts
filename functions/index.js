@@ -3460,14 +3460,38 @@ exports.setupMake = onCall({ maxInstances: 5 }, async (req) => {
   let code = "";
   for (let i = 0; i < 5 && !code; i++) { const c = agentRand(8); if (!(await db.doc(`setupCodes/${c}`).get()).exists) code = c; }
   if (!code) throw new HttpsError("internal", "code");
+  // 🤖 the customer's own WhatsApp bot (biz / solo, optional): registered now, switched off and without an organisation;
+  // setupRedeem gives it the new organisation and turns it on. Token / App Secret left empty = those of the platform's own bot
+  // (a number added to the same Meta app). The secrets stay in waBot (server only) - the code keeps the number's ID only.
+  let bot = null;
+  const bpid = (kind === "biz" || kind === "solo") && d.bot ? String(d.bot.pid || "").replace(/\D/g, "") : "";
+  if (bpid) {
+    const bref = db.doc(`waBot/${bpid}`), old = await bref.get();
+    if (old.exists && (old.get("org") || !old.get("pendingSetup"))) throw new HttpsError("already-exists", "bot-in-use");
+    let token = setupClean(d.bot.token, 600), appSecret = setupClean(d.bot.appSecret, 80);
+    if (!token || !appSecret) {
+      const mine = (await db.collection("waBot").where("org", "==", "beki").get()).docs.find((x) => x.get("token") && x.get("appSecret"));
+      if (mine) { token = token || mine.get("token"); appSecret = appSecret || mine.get("appSecret"); }
+    }
+    if (!token) throw new HttpsError("invalid-argument", "bot-token");
+    if (!/^[0-9a-f]{32}$/i.test(appSecret)) throw new HttpsError("invalid-argument", "bot-secret");
+    const chk = await fetch(`${WA_API}/${bpid}?fields=display_phone_number,verified_name`, { headers: { Authorization: `Bearer ${token}` } });
+    const info = await chk.json().catch(() => ({}));
+    if (!chk.ok) throw new HttpsError("failed-precondition", "meta: " + String((info.error || {}).message || chk.status).slice(0, 200));
+    bot = { pid: bpid, phone: String(info.display_phone_number || "").slice(0, 30) };
+    await bref.set({ org: "", name: setupClean(d.bot.name || d.name, 60), on: false, token, appSecret, pendingSetup: code,
+      verify: (old.exists && old.get("verify")) || require("crypto").randomBytes(12).toString("hex"), at: Date.now(),
+      notify: true, notifyAll: false, remind: true, voiceReply: true, missed: true });
+  }
   const days = Math.min(30, Math.max(1, Number(d.days) || 14));
   const rec = {
     kind, org, orgName, by: uid, byName: setupClean(req.auth.token.name || req.auth.token.email, 80), at: Date.now(), exp: Date.now() + days * 86400000,
     name: setupClean(d.name, 80), client: setupClean(d.client, 100), clientPhone: setupClean(d.clientPhone, 30), email: setupClean(d.email, 120).toLowerCase(),
     role: d.role === "admin" ? "admin" : "tech", mods, allowed, team, settings, note: setupClean(d.note, 300),
   };
+  if (bot) rec.bot = bot;
   await db.doc(`setupCodes/${code}`).set(rec);
-  return { code, exp: rec.exp, link: `https://rondorit.github.io/contacts/setup.html?c=${code}` };
+  return { code, exp: rec.exp, link: `https://rondorit.github.io/contacts/setup.html?c=${code}`, bot };
 });
 
 // ================================================================== 🛟 support (the platform manager inside a customer's organisation)
@@ -3609,12 +3633,21 @@ exports.setupRedeem = onCall({ maxInstances: 5 }, async (req) => {
   await oref.set(o);
   await oref.collection("members").doc(uid).set({ email, name: myName, role: "admin", joined: FV.serverTimestamp(), bySetup: code });
   await ref.update({ madeOrg: oref.id }).catch(() => { });   // the one organisation this code opened (aiLimitOf)
+  let botOn = false;
+  if (v.bot && v.bot.pid) {   // 🤖 the bot prepared with the package: now it belongs to this organisation and answers
+    try {
+      const bref = db.doc(`waBot/${v.bot.pid}`), b = await bref.get();
+      if (b.exists && b.get("pendingSetup") === code && !b.get("org")) { await bref.update({ org: oref.id, on: true, pendingSetup: FV.delete(), at: Date.now() }); botOn = true; }
+    } catch (e) { console.error("setupRedeem bot", e.message); }
+    const own = await platformOwner().catch(() => "");
+    if (own) await send([own], botOn ? "🤖 הבוט של " + o.name + " פעיל" : "⚠️ הבוט של " + o.name + " לא חובר", botOn ? `העסק התקין את On IT – הבוט במספר ${v.bot.phone || v.bot.pid} עונה עכשיו ופותח קריאות אצלו.` : "החבילה הותקנה, אבל הבוט שהוכן לה לא נמצא. מחברים אותו בדף הניהול ← בוט וואטסאפ.", { kind: "bot", org: oref.id }).catch(() => { });
+  }
   await db.doc(`users/${uid}`).set({ currentOrg: oref.id, orgs: FV.arrayUnion(oref.id), email }, { merge: true });
   for (const t of v.team || []) {   // the team from the preset: invitations (they join when they sign in)
     if (t.email === email) continue;
     await db.doc(`invites/${t.email}`).set({ orgId: oref.id, orgName: o.name, role: t.role, name: t.name, by: email, at: Date.now() }).catch(() => { });
   }
-  return { kind: v.kind, org: oref.id, orgName: o.name, role: "admin", settings: v.settings, team: (v.team || []).length };
+  return { kind: v.kind, org: oref.id, orgName: o.name, role: "admin", settings: v.settings, team: (v.team || []).length, bot: botOn };
 });
 
 // the membership of a code agent was removed (the manager disconnected it): its account goes too

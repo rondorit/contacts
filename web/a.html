@@ -427,7 +427,7 @@ async function waBot() {
   const all = list.length ? `<div class="card"><b>🤖 כל הבוטים (${list.length})</b>
     <div style="font-size:13px;opacity:.85;margin:6px 0">App Secret מאמת שההודעות באמת מגיעות מ-Meta. לוקחים אותו מ-Meta: האפליקציה של הבוט ← App settings ← Basic ← App secret ← Show.</div>`
     + list.map((x, i) => `<div style="border-top:1px solid var(--line, #3334);padding:8px 0">
-      <b>${esc(x.name || "בלי שם")}</b> ${x.on ? "" : "· ⏸️ כבוי"}<div style="font-size:12px;opacity:.8;direction:ltr;text-align:right">ID ${esc(x.pid)} · ${esc(x.org || "")}</div>
+      <b>${esc(x.name || "בלי שם")}</b> ${x.on ? "" : "· ⏸️ כבוי"}<div style="font-size:12px;opacity:.8;direction:ltr;text-align:right">ID ${esc(x.pid)} · ${esc(x.org || "ממתין להתקנת חבילה")}</div>
       <div style="margin-top:4px">${x.hasSecret ? "✅ App Secret מוגדר" : "❌ חסר App Secret"}</div>
       <div class="row" style="margin-top:6px;gap:6px"><input id="waS${i}" placeholder="${x.hasSecret ? "App Secret חדש (להחלפה)" : "הדבק כאן את ה-App Secret"}" style="flex:1" autocomplete="off">
       <button class="btn small ${x.hasSecret ? "ghost" : ""}" data-was="${i}">🔑 שמור</button></div></div>`).join("") + `</div>` : "";
