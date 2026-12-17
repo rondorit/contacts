@@ -159,6 +159,10 @@ object RouterDiag {
         if (l.isEmpty()) { Text("\uD83D\uDCCB " + T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4 \u05E8\u05E9\u05D9\u05DE\u05EA \u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD \u05DE\u05D7\u05D5\u05D1\u05E8\u05D9\u05DD \u05D1\u05D3\u05E4\u05D9 \u05D4\u05E0\u05EA\u05D1"), color = text2, fontSize = 13.sp); return }
         val rows = remember(l) { l.map { it to who(it.s("mac")) } }
         val unk = rows.count { it.second.isEmpty() }
+        // \uD83D\uDCA1 whose router it is: the owner most of the identified devices behind it belong to
+        val owners = rows.map { it.second.substringBefore(" \u00B7 ").trim() }.filter { it.isNotEmpty() }.groupingBy { it }.eachCount()
+        owners.maxByOrNull { it.value }?.let { (w, n) -> if (n * 2 > owners.values.sum())
+            Text("\uD83D\uDCA1 " + T.t("\u05DB\u05E0\u05E8\u05D0\u05D4 \u05D4\u05E0\u05EA\u05D1 \u05E9\u05DC") + ": " + w + " (" + n + "/" + owners.values.sum() + " " + T.t("\u05DE\u05D4\u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD \u05D4\u05DE\u05D6\u05D5\u05D4\u05D9\u05DD") + ")", color = mint, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
         Text("\uD83D\uDCCB " + T.t("\u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD \u05DE\u05D7\u05D5\u05D1\u05E8\u05D9\u05DD") + " (" + rows.size + ")" + (if (unk > 0) " \u00B7 \u2753 " + unk + " " + T.t("\u05DC\u05D0 \u05DE\u05D6\u05D5\u05D4\u05D9\u05DD") else ""),
             color = mint, fontWeight = FontWeight.Bold)
         rows.forEach { (c, w) ->

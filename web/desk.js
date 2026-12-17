@@ -378,7 +378,11 @@ function diagClientsHtml(list) {
   if (!l.length) return `<div class="field">📋 <b>מכשירים מחוברים</b><div class="sub">לא נמצאה רשימת מכשירים בדפי הנתב (אין כניסה לממשק, או שהדגם לא מציג אותה).</div></div>`;
   const rows = l.map(c => ({ ...c, who: diagWho(c.mac) }));
   const unk = rows.filter(c => !c.who).length;
-  return `<div class="field">📋 <b>מכשירים מחוברים (${rows.length})</b>${unk ? ` · <span style="color:var(--warn,#e0a030)">❓ ${unk} לא מזוהים</span>` : ""}
+  // 💡 whose router it is: the owner most of the identified devices behind it belong to
+  const own = {}; rows.forEach(c => { const w = String(c.who || "").split(" · ")[0].trim(); if (w) own[w] = (own[w] || 0) + 1; });
+  const tot = Object.values(own).reduce((a, b) => a + b, 0), top = Object.entries(own).sort((a, b) => b[1] - a[1])[0];
+  const hint = top && top[1] * 2 > tot ? `<div style="font-size:15px;margin-top:4px">💡 <b>כנראה הנתב של: ${H.esc(top[0])}</b> <span class="sub">(${top[1]}/${tot} מהמכשירים המזוהים)</span></div>` : "";
+  return `<div class="field">📋 <b>מכשירים מחוברים (${rows.length})</b>${unk ? ` · <span style="color:var(--warn,#e0a030)">❓ ${unk} לא מזוהים</span>` : ""}${hint}
     <table style="width:100%;border-collapse:collapse;margin-top:6px;font-size:13px"><tr class="sub"><td>שם במכשיר</td><td>IP</td><td>MAC</td><td>פורט</td><td>של מי</td></tr>
     ${rows.map(c => `<tr style="border-top:1px solid var(--line,#444)"><td>${H.esc(c.name || "")}</td><td style="direction:ltr">${H.esc(c.ip || "")}</td>
       <td style="direction:ltr;cursor:copy" data-mac="${H.esc(c.mac)}" title="לחיצה מעתיקה">${H.esc(c.mac)}</td><td>${H.esc(c.port || "")}</td>
@@ -394,6 +398,17 @@ function diagCsv(v) {
   a.href = URL.createObjectURL(new Blob([txt], { type: "text/csv" }));
   a.download = "devices-" + String(v.name || v.host).replace(/[^\w\u0590-\u05FF.-]+/g, "_") + ".csv";
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+/** 🩺📋 "check the router" from the MAC report: a diagnosis by MAC + IP (no monitored device needed) - who is behind it tells whose router it is. */
+async function diagMac(pc, mac, ip, name) {
+  const site = pc || monPc || "";
+  if (!site) { H.toast("אין מחשב סוכן – לבחור סוכן בראש הדוח"); return; }
+  if (ipNum(ip) === null) { H.toast("אין כתובת IP לנתב הזה"); return; }
+  try {
+    const ref = await addDoc(collection(H.db, "orgs", H.org(), "routerDiag"), { by: H.me().uid, at: Date.now(), pc: site, dev: "", host: ip, url: "http://" + ip + "/",
+      mac: prettyMac(macK(mac)), name: name || "", client: name || "", clientPhone: "", ticket: "", model: "", src: "macDelta", state: "ask" });
+    diagShow(ref.id);
+  } catch (e) { H.toast("נכשל: " + (e.code || e.message)); }
 }
 function diagShow(id) {
   const ref = doc(H.db, "orgs", H.org(), "routerDiag", id);
@@ -1729,11 +1744,12 @@ async function macDeltaDialog(pcPick) {
       <div class="field"><b>❔ למה לא נראו</b> <span class="sub">(לחיצה מסננת; שוב – מבטלת)</span>${Object.keys(WHY).map(w => [w, unseen.filter(u => u.why === w).length]).filter(([, n]) => n)
         .map(([w, n]) => `<div data-why="${w}" style="cursor:pointer;padding:3px 0;${whyF === w ? "font-weight:bold" : ""}">${whyF === w ? "▶ " : ""}${WHY[w]} – ${n}</div>`).join("")}</div>
       <div style="max-height:56vh;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:13px">${unseen.filter(u => !whyF || u.why === whyF).map(u => { const on = monDevs.some(d => d.site === "pc:" + pc && macK(d.mac) === u.k && d.check !== "fdb");
-        return `<tr style="border-top:2px solid var(--line,#555);vertical-align:top"><td style="padding:10px 4px">${on ? "🛰️" : `<input type="checkbox" class="mdPk" data-k="${u.k}">`}</td><td style="direction:ltr;text-align:right;padding:10px 6px;font-family:Consolas,monospace;white-space:nowrap"><b>${u.mac}</b></td><td style="padding:10px 6px"><b>👤 ${H.esc(u.owner || u.who.split(" · 🔎")[0])}</b>${u.owner && u.who.split(" · 🔎")[0] !== u.owner ? `<div class="sub">${H.esc(u.who.split(" · 🔎")[0])}</div>` : ""}${u.ip ? `<div class="sub" style="direction:ltr;text-align:right">${H.esc(u.ip)}</div>` : ""}<div style="margin-top:3px">${WHY[u.why] || ""}</div>${u.why === "near" && u.nearK ? `${(r => `<div style="margin-top:6px;padding:6px 8px;border:1px solid var(--mint,#3ddc97);border-radius:8px"><div>🔎 נראתה: <b style="direction:ltr;unicode-bidi:embed;font-family:Consolas,monospace">${prettyMac(u.nearK)}</b>${r && r.ips[0] ? ` · <span style="direction:ltr;unicode-bidi:embed">${r.ips[0]}</span>` : ""}</div><div class="sub">${r && r.vendor ? "🏷️ " + H.esc(r.vendor) : ""}${r && r.names[0] ? " · " + H.esc(r.names[0]) : ""}${r && r.wheres[0] ? " · " + H.esc(r.wheres[0]) : ""}</div><button class="btn small ghost" data-alias="${u.k}" style="margin-top:4px">✔ זה אותו נתב</button></div>`)(rows.find(x => x.k === u.nearK))}` : ""}</td>
+        return `<tr style="border-top:2px solid var(--line,#555);vertical-align:top"><td style="padding:10px 4px">${on ? "🛰️" : `<input type="checkbox" class="mdPk" data-k="${u.k}">`}</td><td style="direction:ltr;text-align:right;padding:10px 6px;font-family:Consolas,monospace;white-space:nowrap"><b>${u.mac}</b></td><td style="padding:10px 6px"><b>👤 ${H.esc(u.owner || u.who.split(" · 🔎")[0])}</b>${u.owner && u.who.split(" · 🔎")[0] !== u.owner ? `<div class="sub">${H.esc(u.who.split(" · 🔎")[0])}</div>` : ""}${u.ip ? `<div class="sub" style="direction:ltr;text-align:right">${H.esc(u.ip)}</div>` : ""}<div style="margin-top:3px">${WHY[u.why] || ""}</div>${u.why === "near" && u.nearK ? `${(r => `<div style="margin-top:6px;padding:6px 8px;border:1px solid var(--mint,#3ddc97);border-radius:8px"><div>🔎 נראתה: <b style="direction:ltr;unicode-bidi:embed;font-family:Consolas,monospace">${prettyMac(u.nearK)}</b>${r && r.ips[0] ? ` · <span style="direction:ltr;unicode-bidi:embed">${r.ips[0]}</span>` : ""}</div><div class="sub">${r && r.vendor ? "🏷️ " + H.esc(r.vendor) : ""}${r && r.names[0] ? " · " + H.esc(r.names[0]) : ""}${r && r.wheres[0] ? " · " + H.esc(r.wheres[0]) : ""}</div><button class="btn small ghost" data-alias="${u.k}" style="margin-top:4px">✔ זה אותו נתב</button></div>`)(rows.find(x => x.k === u.nearK))}` : ""}${(dip => dip ? `<div><button class="btn small ghost" data-diag="${u.k}" data-ip="${H.esc(dip)}" style="margin-top:4px">🩺 בדוק את הנתב – מי מחובר מאחוריו</button></div>` : "")(u.ip || ((rows.find(x => x.k === u.nearK) || {}).ips || [])[0] || "")}</td>
         <td>${on ? `<span class="sub">כבר בניטור</span>` : `<input class="mdIp" data-k="${u.k}" value="${H.esc(u.ip)}" placeholder="IP" style="direction:ltr;width:130px">`}</td></tr>`; }).join("")}</table></div>
         <div class="sub">רשומות בטבלת הרשת ולא נראו באף סריקה או סוויץ' – כבויות, מנותקות או ברשת שלא נסרקה.${pc ? ` <b style="color:#fb3">⚠️ נבדק רק מול הסריקות של ${H.esc(pc)} – לבדיקה מול כל הסוכנים בוחרים "כל הסוכנים".</b>` : ""}</div>`}`);
     const $ = id => document.getElementById(id);
     document.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { tab = +b.dataset.tab; sel.clear(); draw(); });
+    document.querySelectorAll("[data-diag]").forEach(b => b.onclick = () => { const u = unseen.find(x => x.k === b.dataset.diag); diagMac(macDeltaPc, u.mac, b.dataset.ip, u.owner || u.who.split(" · 🔎")[0]); });
     document.querySelectorAll("[data-unalias]").forEach(b => b.onclick = async ev => {
       ev.stopPropagation();
       try { await deleteDoc(doc(H.db, "orgs", H.org(), "macAlias", b.dataset.unalias)); delete macAlias[b.dataset.unalias]; netMerge(); H.toast("✖ השיוך בוטל"); macDeltaDialog(); }
@@ -1844,6 +1860,7 @@ async function macDeltaDialog(pcPick) {
           ["📋", ks.length > 1 ? `העתק ${ks.length} כתובות MAC` : "העתק MAC", () => navigator.clipboard.writeText(ks.map(prettyMac).join("\n")).then(() => H.toast("📋 הועתק"))],
           ["📋", "העתק שורות (לאקסל)", () => { const rs = rows.filter(r => sel.has(r.k)); navigator.clipboard.writeText(rs.map(r => [r.mac, r.ips.join(" "), r.names.join(" "), r.vendor, r.ai, r.wheres.join(" | ")].join("\t")).join("\n")).then(() => H.toast("📋 הועתק")); }],
           one ? ["📡", "חפש בטבלת הרשת", () => netSearch(prettyMac(one).slice(-8))] : null,
+          one && (r1 => r1 && r1.ips.length && r1.ips.length < 4)(rows.find(r => r.k === one)) ? ["🩺", "בדוק את הנתב – מי מחובר מאחוריו", () => { const r1 = rows.find(r => r.k === one); diagMac(macDeltaPc, r1.mac, r1.ips[0], r1.who || r1.names[0] || ""); }] : null,
           ["☑️", "בחר הכל", () => { trs.forEach(t => sel.add(t.dataset.k)); paint(); }],
           ["⬜", "בטל סימון", () => { sel.clear(); paint(); }],
         ].filter(Boolean);

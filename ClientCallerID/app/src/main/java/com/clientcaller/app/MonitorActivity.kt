@@ -380,6 +380,8 @@ class MonitorActivity : ComponentActivity() {
                                 Column(Modifier.padding(10.dp)) {
                                     Text("\u200E" + r.mac + "\u200F" + (if (r.ips.isNotEmpty()) "  \u00B7  \u200E" + r.ips.take(3).joinToString(", ") + (if (r.ips.size > 3) " \u2026 +" + (r.ips.size - 3) else "") + "\u200F" else ""), color = text1, fontWeight = FontWeight.Bold)
                                     if (r.identified) Text("\uD83D\uDC64 " + r.who + "  \u00B7  " + MacDelta.howHe(r.how), color = mint, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                    if (r.ips.size in 1 until MacDelta.PROXY_IPS && MacDelta.ipN(r.ips[0]) != null) OutlinedButton(onClick = { diagMac(pc, r.mac, r.ips[0], r.who.ifEmpty { r.names.firstOrNull() ?: "" }) },
+                                        Modifier.fillMaxWidth().height(46.dp)) { Text("\uD83E\uDE7A " + T.t("\u05D1\u05D3\u05D5\u05E7 \u05D0\u05EA \u05D4\u05E0\u05EA\u05D1 \u2013 \u05DE\u05D9 \u05DE\u05D7\u05D5\u05D1\u05E8 \u05DE\u05D0\u05D7\u05D5\u05E8\u05D9\u05D5"), color = text1, fontSize = 14.sp, maxLines = 1) }
                                     if (macAlias.containsKey(r.key)) TextButton(onClick = {
                                         Cloud.col("macAlias").document(r.key).delete().addOnSuccessListener { macAlias.remove(r.key); toast("\u2716 \u05D4\u05E9\u05D9\u05D5\u05DA \u05D1\u05D5\u05D8\u05DC"); deltaReload++ }
                                     }) { Text("\u2714 \u05DB\u05EA\u05D5\u05D1\u05EA \u05E0\u05D5\u05E1\u05E4\u05EA \u05E9\u05DC \u05D4\u05E0\u05EA\u05D1 (\u05D0\u05D5\u05E9\u05E8\u05D4) \u00B7 \u2716 \u05D1\u05D8\u05DC", color = text2, fontSize = 12.sp) }
@@ -428,6 +430,9 @@ class MonitorActivity : ComponentActivity() {
                                         OutlinedButton(onClick = { aliasSave(nk, k, who) }, Modifier.fillMaxWidth().height(48.dp)) {
                                             Text("\u2714 " + T.t("\u05D6\u05D4 \u05D0\u05D5\u05EA\u05D5 \u05E0\u05EA\u05D1"), color = mint, fontSize = 15.sp, maxLines = 1) }
                                     }
+                                    val dip = ip.ifEmpty { if (nk != null) rows?.firstOrNull { it.key == nk }?.ips?.firstOrNull() ?: "" else "" }
+                                    if (MacDelta.ipN(dip) != null) OutlinedButton(onClick = { diagMac(pc, m, dip, who) }, Modifier.fillMaxWidth().height(48.dp)) {
+                                        Text("\uD83E\uDE7A " + T.t("\u05D1\u05D3\u05D5\u05E7 \u05D0\u05EA \u05D4\u05E0\u05EA\u05D1 \u2013 \u05DE\u05D9 \u05DE\u05D7\u05D5\u05D1\u05E8 \u05DE\u05D0\u05D7\u05D5\u05E8\u05D9\u05D5"), color = text1, fontSize = 14.sp, maxLines = 1) }
                                 }
                             }
                         }
@@ -569,6 +574,19 @@ class MonitorActivity : ComponentActivity() {
     private var tsManual = false   // connected by the button: not turned off when moving between agents (only on leaving)
     private var tsUnwatch: () -> Unit = {}
     private var diagHist by mutableStateOf<DocumentSnapshot?>(null)   // \uD83E\uDE7A previous diagnoses of this device
+    /**
+     * \uD83E\uDE7A\uD83D\uDCCB "check the router": a router diagnosis by MAC + IP straight from the MAC report (no monitored device needed) - the agent PC
+     * logs in (the record's password, then the defaults) and reads its device lists: who is behind it tells whose router it is.
+     */
+    private fun diagMac(pc: String, mac: String, ip: String, name: String) {
+        val site = pc.ifEmpty { deltaInfo.maxByOrNull { it.value.scanAt }?.key ?: "" }
+        if (site.isEmpty()) { toast(T.t("\u05D0\u05D9\u05DF \u05DE\u05D7\u05E9\u05D1 \u05E1\u05D5\u05DB\u05DF \u2013 \u05DC\u05D1\u05D7\u05D5\u05E8 \u05E1\u05D5\u05DB\u05DF \u05D1\u05E8\u05D0\u05E9 \u05D4\u05D3\u05D5\u05D7")); return }
+        if (MacDelta.ipN(ip) == null) { toast(T.t("\u05D0\u05D9\u05DF \u05DB\u05EA\u05D5\u05D1\u05EA IP \u05DC\u05E0\u05EA\u05D1 \u05D4\u05D6\u05D4")); return }
+        val m = hashMapOf<String, Any>("by" to (Cloud.user()?.uid ?: ""), "at" to System.currentTimeMillis(), "pc" to site, "dev" to "", "host" to ip,
+            "url" to AdminWebActivity.urlOf(ip, listOf(80)), "mac" to MacDelta.pretty(MacDelta.key(mac)), "name" to name, "client" to name, "clientPhone" to "", "ticket" to "",
+            "model" to "", "src" to "macDelta", "state" to "ask")
+        Cloud.col("routerDiag").add(m).addOnSuccessListener { diagId = it.id }.addOnFailureListener { toast(T.t("\u05E0\u05DB\u05E9\u05DC") + ": " + (it.message ?: "")) }
+    }
     private var diagId by mutableStateOf<String?>(null)   // \uD83E\uDE7A the router diagnosis shown
     private val netRecs = mutableStateMapOf<String, DocumentSnapshot>()
     /** \uD83D\uDDFA\uFE0F the router maps (orgs/{org}/routerMap): the residents sharing a router - before the network table's owner. */
