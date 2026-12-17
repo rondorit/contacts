@@ -1485,7 +1485,7 @@ function fdbDialog() {
     setTimeout(async () => { if (fdbUn && $("fdOut") && $("fdOut").textContent.includes("⏳")) { fdbUn(); fdbUn = null; $("fdOut").innerHTML = `<div class="field">המחשב ${H.esc(pc)} לא ענה תוך 3 דקות.<br>${await agentNote()}</div>`; } }, 180000);
   };
 }
-function fdbPick(pc, swHost, swComm, rows, err) {
+async function fdbPick(pc, swHost, swComm, rows, err) {
   const out = document.getElementById("fdOut"); if (!out) return;
   if (err || !rows.length) {
     out.innerHTML = `<div class="field"><b style="color:#f55">הסוויץ' לא החזיר טבלת MAC</b>${err ? " (" + H.esc(err) + ")" : ""}.<br>${String(swComm).startsWith("ssh:")
@@ -1497,6 +1497,8 @@ function fdbPick(pc, swHost, swComm, rows, err) {
   }
   const site = "pc:" + pc;
   const has = m => monDevs.find(d => d.check === "fdb" && d.site === site && macKey(d.mac) === macKey(m));
+  const ignAll = await macIgnoreLoad(), ignN = rows.filter(r => ignAll[macK(r.mac)]).length;
+  rows = rows.filter(r => !ignAll[macK(r.mac)]);   // 🚫 the ignored ones are not listed (undo: the MAC report's 🚫 list)
   rows = [...rows].sort((a, b) => String(a.port).localeCompare(String(b.port), "en", { numeric: true }) || a.mac.localeCompare(b.mac));
   out.innerHTML = `<div class="field"><b>${rows.length} כתובות MAC</b> בסוויץ' ${H.esc(swHost)}. מסמנים, ולכל אחת כותבים את הלקוח שלה.
       <div class="row" style="margin-top:6px"><input id="fdFind" placeholder="🔎 סינון: MAC / פורט / IP"></div>
@@ -1511,10 +1513,17 @@ function fdbPick(pc, swHost, swComm, rows, err) {
       ${d ? `<td colspan="2" class="sub">בניטור · ${H.esc(d.name || "")}${d.client ? " · 👤 " + H.esc(d.client) : ""}</td>`
         : `<td><input class="fdClient" list="monCl" autocomplete="off" placeholder="חבר / לקוח" style="min-width:120px" value="${H.esc(macOwner(r.mac) ? macOwner(r.mac).opt : "")}">${macOwner(r.mac) ? `<div class="sub">🔗 ה-MAC רשום בכרטיס</div>` : ""}</td><td><input class="fdName" placeholder="לקוח - נתב" style="min-width:90px"></td>`}</tr>`; }).join("")}
     </table></div>
-    <div class="row"><button class="btn" id="fdAdd">➕ הוסף את המסומנים לניטור</button></div>`;
+    <div class="row"><button class="btn" id="fdAdd">➕ הוסף את המסומנים לניטור</button><button class="btn ghost" id="fdIgn">🚫 החרג את המסומנים</button></div>
+    <div class="sub">🚫 מוחרגות לא יופיעו כאן ולא בדוח ה-MAC (לא "לא מזוהות" ולא "בטבלה ולא נראו"). ${ignN ? `${ignN} מוחרגות מוסתרות כרגע. ` : ""}ביטול: בדוח MAC ← 🚫 מוחרגות.</div>`;
   document.getElementById("fdFind").oninput = e => { const q = e.target.value.trim().toLowerCase(); out.querySelectorAll("tr[data-f]").forEach(tr => tr.style.display = !q || tr.dataset.q.includes(q) ? "" : "none"); };
   out.querySelectorAll(".fdClient, .fdName").forEach(x => x.addEventListener("input", () => { const on = x.closest("tr").querySelector(".fdOn"); if (on && x.value.trim()) on.checked = true; }));
   if (document.getElementById("fdOwn")) document.getElementById("fdOwn").onclick = () => out.querySelectorAll("tr[data-f]").forEach(tr => { const on = tr.querySelector(".fdOn"), c = tr.querySelector(".fdClient"); if (on && c && c.value.trim()) on.checked = true; });
+  document.getElementById("fdIgn").onclick = async () => {
+    const pick = [...out.querySelectorAll("tr[data-f]")].filter(tr => { const on = tr.querySelector(".fdOn"); return on && on.checked; }).map(tr => rows[+tr.dataset.f]);
+    if (!pick.length) { H.toast("לא סומנה אף כתובת"); return; }
+    const n = await macIgnoreSet(pick.map(r => ({ mac: r.mac, ip: r.ip, note: "🔌 " + swHost + " · " + r.port })), true);
+    H.toast(`🚫 ${n} כתובות הוחרגו`); fdbPick(pc, swHost, swComm, rows, "");
+  };
   document.getElementById("fdAdd").onclick = async () => {
     const nt = document.getElementById("fdNt").value, tell = nt !== "me";
     let n = 0;
@@ -1546,6 +1555,23 @@ function netRangeOf(t) {
   if (t.includes("/")) { const a = ipNum(t.split("/")[0]), b = +t.split("/")[1]; if (a === null || !(b >= 0 && b <= 32)) return null; const size = 2 ** (32 - b), base = Math.floor(a / size) * size; return [base, base + size - 1]; }
   if (t.includes("-")) { const [x, y] = t.split("-"), a = ipNum(x); if (a === null) return null; const b = y.includes(".") ? ipNum(y) : /^\d{1,3}$/.test(y) ? Math.floor(a / 256) * 256 + +y : null; return b !== null && b >= a ? [a, b] : null; }
   const a = ipNum(t); return a === null ? null : [a, a];
+}
+// 🚫 MAC addresses to ignore (orgs/{org}/macIgnore/{MAC}, managers): left out of the switch read list and of the MAC report
+// (not "unidentified", not "in the table and not seen"); undone from the report's 🚫 list. Mirrors the phone (MacDelta).
+async function macIgnoreLoad() {
+  const m = {};
+  try { (await getDocs(collection(H.db, "orgs", H.org(), "macIgnore"))).forEach(d => { m[d.id] = d.data(); }); } catch (e) { }
+  return m;
+}
+async function macIgnoreSet(list, on) {   // list: [{ mac, ip?, note? }]
+  let n = 0;
+  for (const x of list) {
+    const k = macK(x.mac); if (k.length !== 12) continue;
+    try { const ref = doc(H.db, "orgs", H.org(), "macIgnore", k);
+      if (on) await setDoc(ref, { mac: prettyMac(k), ip: x.ip || "", note: x.note || "", by: H.me().uid, at: Date.now() }); else await deleteDoc(ref);
+      n++; } catch (e) { H.toast("נכשל: " + (e.code || e.message)); break; }
+  }
+  return n;
 }
 async function macDeltaData(pc) {   // pc: one agent PC (its scan and its switch reads) / "" = all of them
   const seen = [], info = {}, scanNets = [];   // scanNets: the networks the scans covered ("175.16.0.0/22", ranges); info[pc] = { scanAt, scanN, scanMac, fdbAt, fdbN, swHost, fdbErr }
@@ -1592,7 +1618,8 @@ async function macDeltaData(pc) {   // pc: one agent PC (its scan and its switch
   }
   if (pc) inf(pc);
   const by = new Map();
-  for (const x of seen) { const k = macK(x.mac); if (k.length !== 12 || k === "000000000000" || k === "FFFFFFFFFFFF") continue; if (!by.has(k)) by.set(k, []); by.get(k).push(x); }
+  const ign = await macIgnoreLoad();
+  for (const x of seen) { const k = macK(x.mac); if (k.length !== 12 || k === "000000000000" || k === "FFFFFFFFFFFF" || ign[k]) continue; if (!by.has(k)) by.set(k, []); by.get(k).push(x); }
   const mon = {}; monDevs.forEach(d => { const k = macK(d.mac); if (k.length === 12 && !mon[k]) mon[k] = [d.name || d.host, d.client].filter(Boolean).join(" · "); });
   const uniq = a => [...new Set(a.filter(Boolean))];
   // 🔎 a MAC of the same router as a known one: a router owns a block of 8 addresses (same first 5 bytes, last byte but its low 3 bits);
@@ -1651,11 +1678,11 @@ async function macDeltaData(pc) {   // pc: one agent PC (its scan and its switch
     if (n !== null && nets.length) return nets.some(([a, b]) => n >= a && n <= b) ? "inscan" : "out";
     return "unk";
   };
-  const unseen = Object.entries(netRecs).filter(([k, r]) => (k.length === 12 || (r && r.mac)) && !seenK.has(k) && !r.aliasOf).map(([k, r]) => {
+  const unseen = Object.entries(netRecs).filter(([k, r]) => (k.length === 12 || (r && r.mac)) && !seenK.has(k) && !r.aliasOf && !ign[k]).map(([k, r]) => {
     const ip = recIp(r);
     return { k, mac: k.length === 12 ? prettyMac(k) : String(r.mac || k), who: netWho(r) + nearHint(k), owner: r.owner || "", ip, why: whyOf(k, ip), nearK: nearKeyOf(k) };
   }).sort((a, b) => a.who.localeCompare(b.who, "he"));
-  return { rows, unseen, info };
+  return { rows, unseen, info, ign };
 }
 // 💾 the report as a table in an Access file: built on the first time, then rows updated by MAC (columns you added in Access stay)
 const MAC_COLS = [["MAC", "TEXT(17)"], ["IP", "TEXT(100)"], ["שם_ברשת", "TEXT(255)"], ["יצרן", "TEXT(255)"], ["זיהוי_AI", "TEXT(255)"], ["איפה_נראה", "LONGTEXT"],
@@ -1720,7 +1747,7 @@ async function macDeltaDialog(pcPick) {
   H.sheet("❓ MAC לא מזוהים מול הסריקה", `<div class="field">⏳ אוסף את הסריקות ואת טבלאות ה-MAC מהסוויצ'ים${pc ? " של " + H.esc(pc) : ""}…</div>`);
   let data;
   try { data = await macDeltaData(pc); } catch (e) { H.sheet("❓ MAC לא מזוהים", `<div class="field">נכשל: ${H.esc(e.code || e.message)}</div>`); return; }
-  const { rows, unseen, info } = data, un = rows.filter(r => !r.how), idd = rows.filter(r => r.how);
+  const { rows, unseen, info } = data, ign = data.ign || {}, un = rows.filter(r => !r.how), idd = rows.filter(r => r.how);
   const ago = t => !t ? "" : (Date.now() - t < 36e5 ? Math.max(1, Math.round((Date.now() - t) / 6e4)) + " דק' " : Date.now() - t < 864e5 ? Math.round((Date.now() - t) / 36e5) + " שע' " : Math.round((Date.now() - t) / 864e5) + " ימים ") + "לפני";
   const infoHtml = Object.entries(info).sort((a, b) => a[0].localeCompare(b[0])).map(([id, i]) => `<div class="row" style="align-items:center;gap:8px;flex-wrap:wrap">
       <b>🖥️ ${H.esc(id)}</b>
@@ -1742,7 +1769,7 @@ async function macDeltaDialog(pcPick) {
         ${rows.some(r => r.how === "MAC שכן" || r.how === "לפי פורט") ? `<br>🧩 שויכו אוטומטית: 🔎 ${rows.filter(r => r.how === "MAC שכן").length} לפי MAC של אותו נתב (בלוק של 8 כתובות) · 🔌 ${rows.filter(r => r.how === "לפי פורט").length} לפי הפורט בסוויץ'` : ""}
         ${!rows.length ? `<br>אין עדיין סריקה עם כתובות MAC: 🔍 סרוק את הרשת, או 🔌 MAC בסוויץ'.` : ""}</div>
       <div class="row"><button class="btn ${tab === 0 ? "" : "ghost"}" data-tab="0">❓ לא מזוהים (${noRnd ? un.filter(r => !r.random).length : un.length})</button><button class="btn ${tab === 1 ? "" : "ghost"}" data-tab="1">✅ מזוהים (${idd.length})</button><button class="btn ${tab === 2 ? "" : "ghost"}" data-tab="2">📡 בטבלה ולא נראו (${unseen.length})</button>
-        <button class="btn ghost" id="mdCsv">📤 ייצוא ל-Excel (CSV)</button><button class="btn ghost" id="mdAcc">💾 לטבלה ב-Access</button><button class="btn ghost" id="mdBack">← חזרה לניטור</button></div>
+        <button class="btn ghost" id="mdCsv">📤 ייצוא ל-Excel (CSV)</button><button class="btn ghost" id="mdAcc">💾 לטבלה ב-Access</button><button class="btn ghost" id="mdIgn">🚫 מוחרגות (${Object.keys(ign).length})</button><button class="btn ghost" id="mdBack">← חזרה לניטור</button></div>
       ${tab < 2 ? `<div class="row"><input id="mdQ" value="${H.esc(q)}" placeholder="🔎 MAC / IP / יצרן / פורט / שם" style="min-width:260px" autocomplete="off">
         <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="mdRnd" ${noRnd ? "checked" : ""}> בלי MAC אקראי (טלפונים) – ${(tab === 0 ? un : idd).filter(r => r.random).length}</label>
         <span class="sub">לחיצה – בחירה (Ctrl / Shift לכמה), לחיצה ימנית – פעולות</span></div>
@@ -1804,6 +1831,21 @@ async function macDeltaDialog(pcPick) {
       try { await setDoc(doc(H.db, "orgs", H.org(), "monFdb", id), { ask: t, by: H.me().uid }, { merge: true }); waitFor("monFdb", id, t, "קריאת הסוויץ'"); }
       catch (e) { H.toast("נכשל: " + (e.code || e.message)); b.disabled = false; }
     });
+    $("mdIgn").onclick = () => {
+      const list = Object.entries(ign).sort((a, b) => (b[1].at || 0) - (a[1].at || 0));
+      H.sheet("🚫 כתובות MAC מוחרגות", list.length ? `<div class="field">לא מופיעות ברשימת הסוויץ' ובדוח ה-MAC. מסמנים ולוחצים ↩ כדי להחזיר.</div>
+        <div style="max-height:60vh;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:13px">${list.map(([k, v]) => `<tr style="border-top:1px solid var(--line)">
+          <td><input type="checkbox" class="igK" data-k="${k}"></td><td style="direction:ltr;text-align:right"><b>${H.esc(v.mac || prettyMac(k))}</b>${v.ip ? `<div class="sub">${H.esc(v.ip)}</div>` : ""}</td>
+          <td class="sub">${H.esc(v.note || "")}${v.at ? " · " + new Date(v.at).toLocaleDateString("he-IL") : ""}</td></tr>`).join("")}</table></div>
+        <div class="row"><button class="btn" id="igUndo">↩ בטל החרגה למסומנות</button><button class="btn ghost" id="igBack">← חזרה לדוח</button></div>`
+        : `<div class="field">אין כתובות מוחרגות. מחריגים מרשימת הסוויץ' (🔌 MAC בסוויץ' ← סימון ← 🚫 החרג את המסומנים).</div><div class="row"><button class="btn ghost" id="igBack">← חזרה לדוח</button></div>`);
+      document.getElementById("igBack").onclick = () => macDeltaDialog();
+      if (document.getElementById("igUndo")) document.getElementById("igUndo").onclick = async () => {
+        const ks = [...document.querySelectorAll(".igK:checked")].map(c => c.dataset.k);
+        if (!ks.length) { H.toast("לא סומנה אף כתובת"); return; }
+        const n = await macIgnoreSet(ks.map(k => ({ mac: k })), false); H.toast(`↩ ${n} כתובות חזרו`); macDeltaDialog();
+      };
+    };
     $("mdCsv").onclick = () => {
       const c = v => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
       const lines = tab === 2 ? [["MAC", "בעלים בטבלת הרשת", "IP", "למה לא נראה"].map(c).join(",")].concat(unseen.filter(u => !whyF || u.why === whyF).map(u => [u.mac, u.who, u.ip, WHY[u.why] || ""].map(c).join(",")))
