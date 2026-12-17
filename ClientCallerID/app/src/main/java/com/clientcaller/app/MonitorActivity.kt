@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -381,7 +382,7 @@ class MonitorActivity : ComponentActivity() {
                                     Text("\u200E" + r.mac + "\u200F" + (if (r.ips.isNotEmpty()) "  \u00B7  \u200E" + r.ips.take(3).joinToString(", ") + (if (r.ips.size > 3) " \u2026 +" + (r.ips.size - 3) else "") + "\u200F" else ""), color = text1, fontWeight = FontWeight.Bold)
                                     if (r.identified) Text("\uD83D\uDC64 " + r.who + "  \u00B7  " + MacDelta.howHe(r.how), color = mint, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                     if (r.ips.size in 1 until MacDelta.PROXY_IPS && MacDelta.ipN(r.ips[0]) != null) OutlinedButton(onClick = { diagMac(pc, r.mac, r.ips[0], r.who.ifEmpty { r.names.firstOrNull() ?: "" }) },
-                                        Modifier.fillMaxWidth().height(46.dp)) { Text("\uD83E\uDE7A " + T.t("\u05D1\u05D3\u05D5\u05E7 \u05D0\u05EA \u05D4\u05E0\u05EA\u05D1 \u2013 \u05DE\u05D9 \u05DE\u05D7\u05D5\u05D1\u05E8 \u05DE\u05D0\u05D7\u05D5\u05E8\u05D9\u05D5"), color = text1, fontSize = 14.sp, maxLines = 1) }
+                                        Modifier.fillMaxWidth().heightIn(min = 46.dp)) { Text("\uD83E\uDE7A " + T.t("\u05D1\u05D3\u05D5\u05E7 \u05D0\u05EA \u05D4\u05E0\u05EA\u05D1 \u2013 \u05DE\u05D9 \u05DE\u05D7\u05D5\u05D1\u05E8 \u05DE\u05D0\u05D7\u05D5\u05E8\u05D9\u05D5"), color = text1, fontSize = 14.sp, maxLines = 1) }
                                     if (macAlias.containsKey(r.key)) TextButton(onClick = {
                                         Cloud.col("macAlias").document(r.key).delete().addOnSuccessListener { macAlias.remove(r.key); toast("\u2716 \u05D4\u05E9\u05D9\u05D5\u05DA \u05D1\u05D5\u05D8\u05DC"); deltaReload++ }
                                     }) { Text("\u2714 \u05DB\u05EA\u05D5\u05D1\u05EA \u05E0\u05D5\u05E1\u05E4\u05EA \u05E9\u05DC \u05D4\u05E0\u05EA\u05D1 (\u05D0\u05D5\u05E9\u05E8\u05D4) \u00B7 \u2716 \u05D1\u05D8\u05DC", color = text2, fontSize = 12.sp) }
@@ -427,11 +428,11 @@ class MonitorActivity : ComponentActivity() {
                                             if (det.isNotEmpty()) Text(det.joinToString("  \u00B7  "), color = text2, fontSize = 12.sp)
                                             if (sr.wheres.isNotEmpty()) Text(sr.wheres.joinToString("  |  ") + (if (sr.at > 0) "  \u00B7  " + hm(sr.at) else ""), color = text2, fontSize = 12.sp)
                                         }
-                                        OutlinedButton(onClick = { aliasSave(nk, k, who) }, Modifier.fillMaxWidth().height(48.dp)) {
+                                        OutlinedButton(onClick = { aliasSave(nk, k, who) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                                             Text("\u2714 " + T.t("\u05D6\u05D4 \u05D0\u05D5\u05EA\u05D5 \u05E0\u05EA\u05D1"), color = mint, fontSize = 15.sp, maxLines = 1) }
                                     }
                                     val dip = ip.ifEmpty { if (nk != null) rows?.firstOrNull { it.key == nk }?.ips?.firstOrNull() ?: "" else "" }
-                                    if (MacDelta.ipN(dip) != null) OutlinedButton(onClick = { diagMac(pc, m, dip, who) }, Modifier.fillMaxWidth().height(48.dp)) {
+                                    if (MacDelta.ipN(dip) != null) OutlinedButton(onClick = { diagMac(pc, m, dip, who) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                                         Text("\uD83E\uDE7A " + T.t("\u05D1\u05D3\u05D5\u05E7 \u05D0\u05EA \u05D4\u05E0\u05EA\u05D1 \u2013 \u05DE\u05D9 \u05DE\u05D7\u05D5\u05D1\u05E8 \u05DE\u05D0\u05D7\u05D5\u05E8\u05D9\u05D5"), color = text1, fontSize = 14.sp, maxLines = 1) }
                                 }
                             }
@@ -585,8 +586,10 @@ class MonitorActivity : ComponentActivity() {
         val m = hashMapOf<String, Any>("by" to (Cloud.user()?.uid ?: ""), "at" to System.currentTimeMillis(), "pc" to site, "dev" to "", "host" to ip,
             "url" to AdminWebActivity.urlOf(ip, listOf(80)), "mac" to MacDelta.pretty(MacDelta.key(mac)), "name" to name, "client" to name, "clientPhone" to "", "ticket" to "",
             "model" to "", "src" to "macDelta", "state" to "ask")
-        Cloud.col("routerDiag").add(m).addOnSuccessListener { diagId = it.id }.addOnFailureListener { toast(T.t("\u05E0\u05DB\u05E9\u05DC") + ": " + (it.message ?: "")) }
+        Cloud.col("routerDiag").add(m).addOnSuccessListener { diagClientsFirst = true; diagId = it.id }.addOnFailureListener { toast(T.t("\u05E0\u05DB\u05E9\u05DC") + ": " + (it.message ?: "")) }
     }
+    /** \uD83D\uDCCB the diagnosis was asked as "who is connected behind it": its device list on top */
+    private var diagClientsFirst by mutableStateOf(false)
     private var diagId by mutableStateOf<String?>(null)   // \uD83E\uDE7A the router diagnosis shown
     private val netRecs = mutableStateMapOf<String, DocumentSnapshot>()
     /** \uD83D\uDDFA\uFE0F the router maps (orgs/{org}/routerMap): the residents sharing a router - before the network table's owner. */
@@ -795,22 +798,22 @@ class MonitorActivity : ComponentActivity() {
                             Text("\uD83D\uDD0D " + T.t("\u05E1\u05E8\u05D9\u05E7\u05EA \u05E8\u05E9\u05EA"), fontSize = 16.sp, fontWeight = FontWeight.Bold)
                         }
                     }
-                    OutlinedButton(onClick = { reporting = Rep(filter?.name ?: "") }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
+                    OutlinedButton(onClick = { reporting = Rep(filter?.name ?: "") }, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp)) {
                         Text("\uD83D\uDCCA " + T.t("\u05D3\u05D5\u05D7 \u05E0\u05D9\u05EA\u05D5\u05E7\u05D9\u05DD (\u05DC\u05E7\u05D5\u05D7 / MAC)"), color = text1, fontSize = 16.sp)
                     }
-                    if (Sync.admin()) OutlinedButton(onClick = { mapping = true }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
+                    if (Sync.admin()) OutlinedButton(onClick = { mapping = true }, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp)) {
                         Text("\uD83D\uDDFA\uFE0F " + T.t("\u05DE\u05E4\u05D5\u05EA \u05E0\u05EA\u05D1\u05D9\u05DD (\u05DE\u05D9 \u05D7\u05D5\u05DC\u05E7 \u05D0\u05D9\u05D6\u05D4 \u05E0\u05EA\u05D1)") + (if (mapRecs.isNotEmpty()) " \u00B7 ${mapRecs.size}" else ""), color = text1, fontSize = 16.sp)
                     }
-                    if (Sync.admin()) OutlinedButton(onClick = { netSetup = true }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
+                    if (Sync.admin()) OutlinedButton(onClick = { netSetup = true }, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp)) {
                         Text("\uD83D\uDCE1 " + T.t("\u05D8\u05D1\u05DC\u05EA \u05E8\u05E9\u05EA (MAC) \u2013 \u05DE\u05E7\u05D5\u05E8 \u05D5\u05D4\u05D2\u05D3\u05E8\u05D4") + (if (netRecs.isNotEmpty()) " \u00B7 ${netRecs.size}" else ""), color = text1, fontSize = 16.sp)
                     }
-                    if (Sync.admin()) OutlinedButton(onClick = { devPassDialog() }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
+                    if (Sync.admin()) OutlinedButton(onClick = { devPassDialog() }, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp)) {
                         Text("\uD83D\uDD11 " + T.t("\u05E1\u05D9\u05E1\u05DE\u05D0\u05D5\u05EA \u05E0\u05EA\u05D1\u05D9\u05DD (\u05D1\u05E8\u05D9\u05E8\u05EA \u05DE\u05D7\u05D3\u05DC \u05DC\u05DB\u05E0\u05D9\u05E1\u05D4)"), color = text1, fontSize = 16.sp)
                     }
-                    if (Sync.admin()) OutlinedButton(onClick = { diagApproveDialog() }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
+                    if (Sync.admin()) OutlinedButton(onClick = { diagApproveDialog() }, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp)) {
                         Text("\uD83E\uDD16\uD83E\uDE7A " + T.t("\u05D0\u05D1\u05D7\u05D5\u05DF \u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9 \u05DE\u05D4\u05D1\u05D5\u05D8 \u2013 \u05D0\u05D9\u05E9\u05D5\u05E8"), color = text1, fontSize = 16.sp)
                     }
-                    if (Sync.admin()) OutlinedButton(onClick = { delta = true }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
+                    if (Sync.admin()) OutlinedButton(onClick = { delta = true }, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp)) {
                         Text("\u2753 " + T.t("\u05D3\u05D5\u05D7 MAC \u05DC\u05D0 \u05DE\u05D6\u05D5\u05D4\u05D9\u05DD (\u05DE\u05D5\u05DC \u05D4\u05E1\u05E8\u05D9\u05E7\u05D4)"), color = text1, fontSize = 16.sp)
                     }
                     if (Sync.admin()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -849,12 +852,12 @@ class MonitorActivity : ComponentActivity() {
                     sel.clear()
                     if (ds.isNotEmpty()) { toast("\uD83D\uDD0C ${ds.size} " + T.t("\u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD \u05E0\u05D1\u05D3\u05E7\u05D9\u05DD \u05E2\u05DB\u05E9\u05D9\u05D5 \u05D1\u05E4\u05D5\u05E8\u05D8 80")); ask("all") }
                     else toast(T.t("\u05D0\u05D9\u05DF \u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD \u05DE\u05EA\u05D0\u05D9\u05DE\u05D9\u05DD (\u05DE\u05DB\u05E9\u05D9\u05E8 'MAC \u05D1\u05E1\u05D5\u05D5\u05D9\u05E5'' \u05DC\u05D0 \u05E0\u05D1\u05D3\u05E7 \u05D1\u05E4\u05D5\u05E8\u05D8)"))
-                }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
+                }, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp)) {
                     Text("\uD83D\uDD0C " + T.t("\u05E4\u05D5\u05E8\u05D8 80 \u05D1\u05DE\u05E7\u05D5\u05DD ping") + " (${sel.size})", color = text1, fontSize = 15.sp)
                 }
             }
             if (sel.isNotEmpty()) item {
-                OutlinedButton(onClick = { notifying = true }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
+                OutlinedButton(onClick = { notifying = true }, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp)) {
                     Text("\uD83D\uDCF2 " + T.t("\u05D4\u05D5\u05D3\u05E2\u05D4 \u05D1\u05E0\u05D9\u05EA\u05D5\u05E7 / \u05D1\u05D7\u05D6\u05E8\u05D4 \u05DC\u05DE\u05E1\u05D5\u05DE\u05E0\u05D9\u05DD") + " (${sel.size})", color = text1, fontSize = 15.sp)
                 }
             }
@@ -863,7 +866,7 @@ class MonitorActivity : ComponentActivity() {
             // \u2611\uFE0F select all the devices shown (the client filter applies): then remove them, or set who is told, in one go
             if (Sync.admin() && shown.isNotEmpty()) item {
                 val all = shown.all { sel[it.id] == true }
-                OutlinedButton(onClick = { if (all) shown.forEach { sel.remove(it.id) } else shown.forEach { sel[it.id] = true } }, Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(16.dp)) {
+                OutlinedButton(onClick = { if (all) shown.forEach { sel.remove(it.id) } else shown.forEach { sel[it.id] = true } }, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = RoundedCornerShape(16.dp)) {
                     Text(if (all) "\u2B1C " + T.t("\u05D1\u05D8\u05DC \u05D1\u05D7\u05D9\u05E8\u05EA \u05D4\u05DB\u05DC") else "\u2611\uFE0F " + T.t("\u05D1\u05D7\u05E8 \u05D4\u05DB\u05DC") + " (${shown.size})", color = text1, fontSize = 15.sp)
                 }
             }
@@ -878,15 +881,15 @@ class MonitorActivity : ComponentActivity() {
                 )
             }
             if (Sync.admin()) item {
-                OutlinedButton(onClick = { coding = true }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
+                OutlinedButton(onClick = { coding = true }, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp)) {
                     Text("\uD83D\uDEF0\uFE0F " + T.t("\u05D7\u05D9\u05D1\u05D5\u05E8 \u05DE\u05D7\u05E9\u05D1 \u05E1\u05D5\u05DB\u05DF \u05D1\u05E7\u05D5\u05D3"), color = text1, fontSize = 15.sp)
                 }
             }
             items(shown, key = { it.id }) { DeviceCard(it, now) }
         }
         menuFor?.let { DeviceMenu(it) }
-        diagHist?.let { d -> RouterDiag.History(d.id, d.title(), { diagId = it }) { diagHist = null } }
-        diagId?.let { id -> RouterDiag.Dialog(this, id, { diagId = null }, { whoMac(it) }) { old ->
+        diagHist?.let { d -> RouterDiag.History(d.id, d.title(), { diagClientsFirst = false; diagId = it }) { diagHist = null } }
+        diagId?.let { id -> RouterDiag.Dialog(this, id, { diagId = null; diagClientsFirst = false }, { whoMac(it) }, diagClientsFirst) { old ->
             Cloud.db().collection("orgs").document(Cloud.org()).collection("routerDiag").document(old).get().addOnSuccessListener { o ->
                 val m = HashMap<String, Any>()
                 for (k in listOf("pc", "dev", "host", "url", "mac", "name", "client", "clientPhone", "ticket", "model")) m[k] = o.getString(k) ?: ""
@@ -948,8 +951,8 @@ class MonitorActivity : ComponentActivity() {
                     Text(T.t("\u05D8\u05D1\u05DC\u05D4 \u05E8\u05D2\u05D9\u05DC\u05D4 \u2013 \u05E9\u05D5\u05E8\u05EA \u05DB\u05D5\u05EA\u05E8\u05D5\u05EA \u05D5\u05E9\u05D5\u05E8\u05D4 \u05DC\u05DB\u05DC \u05DB\u05EA\u05D5\u05D1\u05EA MAC: \u05D1\u05E2\u05DC\u05D9\u05DD, \u05D1\u05D9\u05EA, \u05E9\u05DC\u05D5\u05D7\u05D4, \u05D0\u05DC\u05D7\u05D5\u05D8\u05D9, \u05E1\u05D9\u05E1\u05DE\u05D0\u05D5\u05EA. \u05D1\u05E0\u05D9\u05D8\u05D5\u05E8 \u05DE\u05D5\u05E6\u05D2 \u05D4\u05D1\u05E2\u05DC\u05D9\u05DD \u05DC\u05E4\u05D9 \u05D4-MAC. \u05DC\u05DE\u05E0\u05D4\u05DC\u05D9\u05DD \u05D1\u05DC\u05D1\u05D3."), color = text2, fontSize = 12.sp)
                     Text(T.t("\u05DE\u05D0\u05D9\u05E4\u05D4 \u05E0\u05D8\u05E2\u05E0\u05EA \u05D4\u05D8\u05D1\u05DC\u05D4 (\u05DE\u05E7\u05D5\u05E8 \u05D0\u05D7\u05D3 \u05D1\u05DB\u05DC \u05E4\u05E2\u05DD):"), color = text1, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     listOf("pc" to "\uD83D\uDDA5\uFE0F " + T.t("\u05D4\u05DE\u05D7\u05E9\u05D1 (On IT \u05DC-Windows)"), "phone" to "\uD83D\uDCF1 " + T.t("\u05D4\u05D8\u05DC\u05E4\u05D5\u05DF \u05D4\u05D6\u05D4"), "cloud" to "\u2601\uFE0F " + T.t("\u05E2\u05E0\u05DF (Google Drive)")).forEach { (k, t) ->
-                        if (src == k) Button(onClick = {}, Modifier.fillMaxWidth().height(48.dp)) { Text("\u2713 $t") }
-                        else OutlinedButton(onClick = { if (isOwner) setSrc(k) else toast(T.t("\u05E8\u05E7 \u05D4\u05D1\u05E2\u05DC\u05D9\u05DD \u05DE\u05E9\u05E0\u05D4 \u05D0\u05EA \u05D4\u05DE\u05E7\u05D5\u05E8")) }, Modifier.fillMaxWidth().height(48.dp)) { Text(t, color = text1) }
+                        if (src == k) Button(onClick = {}, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("\u2713 $t") }
+                        else OutlinedButton(onClick = { if (isOwner) setSrc(k) else toast(T.t("\u05E8\u05E7 \u05D4\u05D1\u05E2\u05DC\u05D9\u05DD \u05DE\u05E9\u05E0\u05D4 \u05D0\u05EA \u05D4\u05DE\u05E7\u05D5\u05E8")) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(t, color = text1) }
                     }
                     when (src) {
                         "pc" -> Text(T.t("\u05D1\u05D5\u05D7\u05E8\u05D9\u05DD \u05D0\u05EA \u05D4\u05E7\u05D5\u05D1\u05E5 \u05D1-On IT \u05DC-Windows: \uD83D\uDDC2\uFE0F \u05E1\u05D5\u05DB\u05DF \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u2190 \uD83D\uDCE1 \u05D8\u05D1\u05DC\u05EA \u05E8\u05E9\u05EA (Access, \u05D0\u05D5 \u05D2\u05D9\u05DC\u05D9\u05D5\u05DF Excel \u05D1\u05E7\u05D5\u05D1\u05E5 \u05E0\u05E4\u05E8\u05D3)."), color = text2, fontSize = 13.sp)
@@ -961,7 +964,7 @@ class MonitorActivity : ComponentActivity() {
                                         .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "text/csv", "text/comma-separated-values", "application/octet-stream"))
                                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION), REQ_NETT)
                                 } catch (e: Exception) { toast(e.message ?: "") }
-                            }, Modifier.fillMaxWidth().height(48.dp)) { Text("\uD83D\uDCC2 " + T.t(if (file.isEmpty()) "\u05D1\u05D7\u05E8 \u05E7\u05D5\u05D1\u05E5 (Excel / CSV)" else "\u05E7\u05D5\u05D1\u05E5 \u05D0\u05D7\u05E8")) }
+                            }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("\uD83D\uDCC2 " + T.t(if (file.isEmpty()) "\u05D1\u05D7\u05E8 \u05E7\u05D5\u05D1\u05E5 (Excel / CSV)" else "\u05E7\u05D5\u05D1\u05E5 \u05D0\u05D7\u05E8")) }
                             tbl?.let { t ->
                                 if (t.sheets.size > 1) {
                                     Text(T.t("\u05D2\u05D9\u05DC\u05D9\u05D5\u05DF:"), color = text1, fontSize = 14.sp, fontWeight = FontWeight.Bold)
@@ -976,7 +979,7 @@ class MonitorActivity : ComponentActivity() {
                                     Text("${t.rows.size} " + T.t("\u05E9\u05D5\u05E8\u05D5\u05EA"), color = text2, fontSize = 12.sp)
                                 }
                             }
-                            if (file.isNotEmpty()) Button(onClick = { if (isOwner || Sync.admin()) save() }, Modifier.fillMaxWidth().height(48.dp)) { Text("\uD83D\uDCBE " + T.t("\u05E9\u05DE\u05D5\u05E8 \u05D5\u05E2\u05DC\u05D4 \u05E2\u05DB\u05E9\u05D9\u05D5")) }
+                            if (file.isNotEmpty()) Button(onClick = { if (isOwner || Sync.admin()) save() }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("\uD83D\uDCBE " + T.t("\u05E9\u05DE\u05D5\u05E8 \u05D5\u05E2\u05DC\u05D4 \u05E2\u05DB\u05E9\u05D9\u05D5")) }
                             val np = org?.get("netPhone") as? Map<*, *>
                             val at = (np?.get("at") as? Number)?.toLong() ?: 0L
                             if (at > 0) Text(T.t("\u05E2\u05D5\u05D3\u05DB\u05DF \u05DE\u05D4\u05D8\u05DC\u05E4\u05D5\u05DF:") + " " + hm(at) + " \u00B7 ${np?.get("count") ?: 0} MAC \u00B7 ${np?.get("file") ?: ""}", color = text2, fontSize = 12.sp)
@@ -1016,7 +1019,7 @@ class MonitorActivity : ComponentActivity() {
                                 heads.forEach { h -> Text((if (h == curOwner) "\u25C9 " else "\u25CB ") + h, color = if (h == curOwner) mint else text1, fontSize = 14.sp,
                                     modifier = Modifier.fillMaxWidth().clickable { if (isOwner) orgDoc().update(mapOf("clients.net.owner" to h, "clients.netCloudReq" to System.currentTimeMillis())) }.padding(vertical = 6.dp)) }
                             }
-                            OutlinedButton(onClick = { orgDoc().update("clients.netCloudReq", System.currentTimeMillis()); toast(T.t("\uD83D\uDD04 \u05D4\u05E9\u05E8\u05EA \u05D9\u05D1\u05D3\u05D5\u05E7 \u05EA\u05D5\u05DA 5 \u05D3\u05E7\u05D5\u05EA")) }, Modifier.fillMaxWidth().height(48.dp)) {
+                            OutlinedButton(onClick = { orgDoc().update("clients.netCloudReq", System.currentTimeMillis()); toast(T.t("\uD83D\uDD04 \u05D4\u05E9\u05E8\u05EA \u05D9\u05D1\u05D3\u05D5\u05E7 \u05EA\u05D5\u05DA 5 \u05D3\u05E7\u05D5\u05EA")) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                                 Text("\uD83D\uDD04 " + T.t("\u05D1\u05D3\u05D5\u05E7 \u05E2\u05DB\u05E9\u05D9\u05D5"), color = text1) }
                             val at = (nc["at"] as? Number)?.toLong() ?: 0L
                             if (at > 0) Text(T.t("\u05D1\u05D3\u05D9\u05E7\u05D4 \u05D0\u05D7\u05E8\u05D5\u05E0\u05D4:") + " " + hm(at) + " \u00B7 " + (nc["name"] ?: "") + " \u00B7 " +
@@ -1057,8 +1060,8 @@ class MonitorActivity : ComponentActivity() {
                     Text(T.t("\u05E7\u05D5\u05D1\u05E6\u05D9 Excel \u05DE\u05E6\u05D5\u05D9\u05E8\u05D9\u05DD: \u05EA\u05D0 \u05E2\u05DD \u05DB\u05EA\u05D5\u05D1\u05EA MAC \u05E4\u05D5\u05EA\u05D7 \u05DE\u05E1\u05D2\u05E8\u05EA \u2013 \u05DE\u05EA\u05D7\u05EA\u05D9\u05D5 \u05D4\u05D0\u05D6\u05D5\u05E8, \u05D5\u05D0\u05D7\u05E8\u05D9\u05D5 \u05E9\u05D5\u05E8\u05D5\u05EA \u05E9\u05DC \u05E9\u05DD | \u05DE\u05E1\u05E4\u05E8 \u05D3\u05D9\u05E8\u05D4 \u05E2\u05D3 \u05E9\u05D5\u05E8\u05D4 \u05E8\u05D9\u05E7\u05D4. \u05D4\u05D3\u05D9\u05D9\u05E8\u05D9\u05DD \u05DE\u05D5\u05E6\u05D2\u05D9\u05DD \u05D1\u05E0\u05D9\u05D8\u05D5\u05E8 \u05DE\u05EA\u05D7\u05EA \u05DC\u05E0\u05EA\u05D1 \u05E9\u05DC\u05D4\u05DD."), color = text2, fontSize = 12.sp)
                     Text(T.t("\u05DE\u05D0\u05D9\u05E4\u05D4 \u05E0\u05D8\u05E2\u05E0\u05D9\u05DD \u05D4\u05E7\u05D1\u05E6\u05D9\u05DD (\u05DE\u05E7\u05D5\u05E8 \u05D0\u05D7\u05D3 \u05D1\u05DB\u05DC \u05E4\u05E2\u05DD):"), color = text1, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     listOf("pc" to "\uD83D\uDDA5\uFE0F " + T.t("\u05D4\u05DE\u05D7\u05E9\u05D1 (On IT \u05DC-Windows)"), "phone" to "\uD83D\uDCF1 " + T.t("\u05D4\u05D8\u05DC\u05E4\u05D5\u05DF \u05D4\u05D6\u05D4"), "cloud" to "\u2601\uFE0F " + T.t("\u05E2\u05E0\u05DF (Google Drive)")).forEach { (k, t) ->
-                        if (src == k) Button(onClick = {}, Modifier.fillMaxWidth().height(48.dp)) { Text("\u2713 $t") }
-                        else OutlinedButton(onClick = { if (owner) setSrc(k) else toast(T.t("\u05E8\u05E7 \u05D4\u05D1\u05E2\u05DC\u05D9\u05DD \u05DE\u05E9\u05E0\u05D4 \u05D0\u05EA \u05D4\u05DE\u05E7\u05D5\u05E8")) }, Modifier.fillMaxWidth().height(48.dp)) { Text(t, color = text1) }
+                        if (src == k) Button(onClick = {}, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("\u2713 $t") }
+                        else OutlinedButton(onClick = { if (owner) setSrc(k) else toast(T.t("\u05E8\u05E7 \u05D4\u05D1\u05E2\u05DC\u05D9\u05DD \u05DE\u05E9\u05E0\u05D4 \u05D0\u05EA \u05D4\u05DE\u05E7\u05D5\u05E8")) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(t, color = text1) }
                     }
                     when (src) {
                         "pc" -> Text(T.t("\u05D1\u05D5\u05D7\u05E8\u05D9\u05DD \u05D0\u05EA \u05D4\u05E7\u05D1\u05E6\u05D9\u05DD \u05D1-On IT \u05DC-Windows: \uD83D\uDDC2\uFE0F \u05E1\u05D5\u05DB\u05DF \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u2190 \uD83D\uDDFA\uFE0F \u05DE\u05E4\u05D5\u05EA \u05E0\u05EA\u05D1\u05D9\u05DD."), color = text2, fontSize = 13.sp)
@@ -1110,7 +1113,7 @@ class MonitorActivity : ComponentActivity() {
                                     link = ""
                                 }) { Text("\u2795") }
                             }
-                            OutlinedButton(onClick = { Cloud.db().collection("orgs").document(Cloud.org()).update("clients.mapCloudReq", System.currentTimeMillis()); toast(T.t("\uD83D\uDD04 \u05D4\u05E9\u05E8\u05EA \u05D9\u05D1\u05D3\u05D5\u05E7 \u05EA\u05D5\u05DA 5 \u05D3\u05E7\u05D5\u05EA")) }, Modifier.fillMaxWidth().height(48.dp)) {
+                            OutlinedButton(onClick = { Cloud.db().collection("orgs").document(Cloud.org()).update("clients.mapCloudReq", System.currentTimeMillis()); toast(T.t("\uD83D\uDD04 \u05D4\u05E9\u05E8\u05EA \u05D9\u05D1\u05D3\u05D5\u05E7 \u05EA\u05D5\u05DA 5 \u05D3\u05E7\u05D5\u05EA")) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                                 Text("\uD83D\uDD04 " + T.t("\u05D1\u05D3\u05D5\u05E7 \u05E2\u05DB\u05E9\u05D9\u05D5"), color = text1) }
                             val at = (mc["at"] as? Number)?.toLong() ?: 0L
                             if (at > 0) Text(T.t("\u05D1\u05D3\u05D9\u05E7\u05D4 \u05D0\u05D7\u05E8\u05D5\u05E0\u05D4:") + " " + hm(at) + " \u00B7 " + ((mc["files"] as? List<*>)?.mapNotNull { it as? Map<*, *> }?.joinToString(" \u00B7 ") { f -> "${f["name"]}: " + (if (f["err"] != null) "\u274C ${f["err"]}" else "${f["count"]}") } ?: "") +
@@ -1133,7 +1136,7 @@ class MonitorActivity : ComponentActivity() {
         fun lbl(x: String) = when { x == "cloud" -> "\u2601\uFE0F " + T.t("\u05E2\u05E0\u05DF"); x.startsWith("pc:") -> "\uD83D\uDDA5\uFE0F " + x.removePrefix("pc:"); x.isEmpty() -> "\u2754"; else -> x }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (sites.size > 1 || siteF.isNotEmpty()) Box(Modifier.fillMaxWidth()) {
-                OutlinedButton(onClick = { siteOpen = true }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp),
+                OutlinedButton(onClick = { siteOpen = true }, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = text1)) {
                     Text((if (siteF.isEmpty()) "\uD83D\uDDA5\uFE0F " + T.t("\u05DB\u05DC \u05D4\u05E1\u05D5\u05DB\u05E0\u05D9\u05DD") + " (${devs.size})" else lbl(siteF) + " (${devs.count { it.s("site") == siteF }})") + "  \u25BE", fontSize = 16.sp, maxLines = 1)
                 }
@@ -1168,7 +1171,7 @@ class MonitorActivity : ComponentActivity() {
         val none = devs.count { it.s("client").isBlank() && it.s("clientPhone").isBlank() }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
-                OutlinedButton(onClick = { filterOpen = true }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp),
+                OutlinedButton(onClick = { filterOpen = true }, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = text1)) {
                     Text("\uD83D\uDC64 " + when {
                         f == null -> T.t("\u05DB\u05DC \u05D4\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA") + " (${devs.size})"
@@ -1247,14 +1250,14 @@ class MonitorActivity : ComponentActivity() {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Button(onClick = {
                         ClientPick.show(this@MonitorActivity, who.first) { n, ph -> if (!n.isNullOrBlank()) who = n.trim() to (ph ?: "").ifEmpty { phoneOfName(this@MonitorActivity, n) } }
-                    }, Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(16.dp)) {
+                    }, Modifier.fillMaxWidth().heightIn(min = 56.dp), shape = RoundedCornerShape(16.dp)) {
                         Text(if (who.first.isEmpty()) "\uD83D\uDCCB " + T.t("\u05D1\u05D7\u05E8 \u05DC\u05E7\u05D5\u05D7") else "\uD83D\uDC64 " + who.first + "  \u25BE", fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                     if (who.first.isNotEmpty() && who.second.isEmpty()) Text(T.t("\u26A0\uFE0F \u05DC\u05DC\u05E7\u05D5\u05D7 \u05D4\u05D6\u05D4 \u05D0\u05D9\u05DF \u05D8\u05DC\u05E4\u05D5\u05DF \u05D1\u05DB\u05E8\u05D8\u05D9\u05E1 \u2013 \u05D4\u05E9\u05D9\u05D5\u05DA \u05DC\u05E4\u05D9 \u05D4\u05E9\u05DD \u05D1\u05DC\u05D1\u05D3."), color = warning, fontSize = 12.sp)
-                    OutlinedButton(onClick = { close(); restoring = true }, Modifier.fillMaxWidth().height(48.dp)) {
+                    OutlinedButton(onClick = { close(); restoring = true }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                         Text("\u21A9\uFE0F " + T.t("\u05E9\u05D7\u05D6\u05D5\u05E8 \u05E9\u05D9\u05D5\u05DA \u05E7\u05D5\u05D3\u05DD"), color = text1, fontSize = 15.sp)
                     }
-                    if (netRecs.isNotEmpty()) OutlinedButton(onClick = { close(); byNet = true }, Modifier.fillMaxWidth().height(48.dp)) {
+                    if (netRecs.isNotEmpty()) OutlinedButton(onClick = { close(); byNet = true }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                         Text("\uD83D\uDCE1 " + T.t("\u05E9\u05D9\u05D5\u05DA \u05DC\u05E4\u05D9 \u05D8\u05D1\u05DC\u05EA \u05D4\u05E8\u05E9\u05EA (\u05E9\u05D9\u05D5\u05DA)"), color = text1, fontSize = 15.sp)
                     }
                     if (who.first.isEmpty()) { Text(T.t("\u05D1\u05D5\u05D7\u05E8\u05D9\u05DD \u05DC\u05E7\u05D5\u05D7, \u05D5\u05D0\u05D6 \u05DE\u05E1\u05DE\u05E0\u05D9\u05DD \u05D0\u05EA \u05D4\u05E6\u05D9\u05D5\u05D3 \u05E9\u05DC\u05D5."), color = text2); return@Column }
@@ -1262,7 +1265,7 @@ class MonitorActivity : ComponentActivity() {
                     // \u2611\uFE0F all the devices to this card (e.g. the kibbutz's), also those assigned to someone else; a second press clears them
                     if (devs.size > 1) {
                         val all = devs.all { picks[it.id] == true }
-                        OutlinedButton(onClick = { devs.forEach { picks[it.id] = !all } }, Modifier.fillMaxWidth().height(48.dp)) {
+                        OutlinedButton(onClick = { devs.forEach { picks[it.id] = !all } }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                             Text(if (all) "\u2B1C " + T.t("\u05D1\u05D8\u05DC \u05D4\u05DB\u05DC") else "\u2611\uFE0F " + T.t("\u05E1\u05DE\u05DF \u05D4\u05DB\u05DC") + " (${devs.size})", color = text1, fontSize = 15.sp)
                         }
                     }
@@ -1650,15 +1653,15 @@ class MonitorActivity : ComponentActivity() {
         AlertDialog(
             onDismissRequest = close, title = { Text(d.title()) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { close(); ask(d.id) }, Modifier.fillMaxWidth().height(52.dp)) { Text("\uD83D\uDD04 " + T.t("\u05D1\u05D3\u05D5\u05E7 \u05E2\u05DB\u05E9\u05D9\u05D5"), fontSize = 16.sp) }
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { close(); ask(d.id) }, Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("\uD83D\uDD04 " + T.t("\u05D1\u05D3\u05D5\u05E7 \u05E2\u05DB\u05E9\u05D9\u05D5"), fontSize = 16.sp) }
                     val tk = d.s("ticket")
                     if (tk.isNotEmpty()) OutlinedButton(onClick = { close(); startActivity(Sync.openIntent(this@MonitorActivity, "ticket", tk)) },
-                        Modifier.fillMaxWidth().height(52.dp)) { Text("\uD83C\uDFAB " + T.t("\u05D4\u05E7\u05E8\u05D9\u05D0\u05D4 \u05E9\u05DC \u05D4\u05EA\u05E7\u05DC\u05D4"), color = text1, fontSize = 16.sp) }
+                        Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("\uD83C\uDFAB " + T.t("\u05D4\u05E7\u05E8\u05D9\u05D0\u05D4 \u05E9\u05DC \u05D4\u05EA\u05E7\u05DC\u05D4"), color = text1, fontSize = 16.sp) }
                     val cl = d.s("client")
                     if (cl.isNotBlank() && clientRow(this@MonitorActivity, cl, d.s("clientPhone")) >= 0)
-                        OutlinedButton(onClick = { close(); openClient(this@MonitorActivity, cl, d.s("clientPhone")) }, Modifier.fillMaxWidth().height(52.dp)) {
-                            Text("\uD83D\uDCC7 " + T.t("\u05DB\u05E8\u05D8\u05D9\u05E1 \u05D4\u05DC\u05E7\u05D5\u05D7") + " \u00B7 " + cl, color = text1, fontSize = 16.sp, maxLines = 1)
+                        OutlinedButton(onClick = { close(); openClient(this@MonitorActivity, cl, d.s("clientPhone")) }, Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                            Text("\uD83D\uDCC7 " + T.t("\u05DB\u05E8\u05D8\u05D9\u05E1 \u05D4\u05DC\u05E7\u05D5\u05D7") + " \u00B7 " + cl, color = text1, fontSize = 16.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                         }
                     if (Sync.admin()) OutlinedButton(onClick = {
                         close()
@@ -1666,30 +1669,34 @@ class MonitorActivity : ComponentActivity() {
                             if (!n.isNullOrBlank()) d.reference.update(clientData(n, ph ?: "")).addOnSuccessListener { toast("\u2705 " + d.title() + " \u2190 " + n.trim()) }
                                 .addOnFailureListener { toast(T.t("\u05D4\u05E9\u05DE\u05D9\u05E8\u05D4 \u05E0\u05DB\u05E9\u05DC\u05D4") + ": " + it.message) }
                         }
-                    }, Modifier.fillMaxWidth().height(52.dp)) { Text("\uD83D\uDC64 " + T.t(if (cl.isBlank()) "\u05E9\u05D9\u05D9\u05DA \u05DC\u05DC\u05E7\u05D5\u05D7" else "\u05D4\u05D7\u05DC\u05E3 \u05DC\u05E7\u05D5\u05D7"), color = text1, fontSize = 16.sp) }
+                    }, Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("\uD83D\uDC64 " + T.t(if (cl.isBlank()) "\u05E9\u05D9\u05D9\u05DA \u05DC\u05DC\u05E7\u05D5\u05D7" else "\u05D4\u05D7\u05DC\u05E3 \u05DC\u05E7\u05D5\u05D7"), color = text1, fontSize = 16.sp) }
                     if (Sync.admin() && cl.isNotBlank()) OutlinedButton(onClick = { close(); d.reference.update(mapOf<String, Any>("client" to "", "clientPhone" to "")) },
-                        Modifier.fillMaxWidth().height(52.dp)) { Text("\u2702\uFE0F " + T.t("\u05D1\u05D8\u05DC \u05E9\u05D9\u05D5\u05DA \u05DC\u05DC\u05E7\u05D5\u05D7"), color = text1, fontSize = 16.sp) }
-                    if (d.s("check") != "fdb" && d.s("host").isNotEmpty()) OutlinedButton(onClick = { close(); adminOpen(d) }, Modifier.fillMaxWidth().height(52.dp)) {
+                        Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("\u2702\uFE0F " + T.t("\u05D1\u05D8\u05DC \u05E9\u05D9\u05D5\u05DA \u05DC\u05DC\u05E7\u05D5\u05D7"), color = text1, fontSize = 16.sp) }
+                    if (d.s("check") != "fdb" && d.s("host").isNotEmpty()) OutlinedButton(onClick = { close(); adminOpen(d) }, Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                         Text("\uD83C\uDF10 " + T.t("\u05DB\u05E0\u05D9\u05E1\u05D4 \u05DC\u05DE\u05DE\u05E9\u05E7 \u05D4\u05E0\u05D9\u05D4\u05D5\u05DC"), color = text1, fontSize = 16.sp)
                     }
                     // \uD83E\uDE7A router diagnosis: the agent PC tests it and reads its status pages (read only), the AI says what to do.
                     // Also for a device followed by its MAC on the switch: its IP from the device / the network table, or typed.
-                    if (Sync.admin()) OutlinedButton(onClick = { close(); diagStart(d) }, Modifier.fillMaxWidth().height(52.dp)) {
+                    if (Sync.admin()) OutlinedButton(onClick = { close(); diagClientsFirst = false; diagStart(d) }, Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                         Text("\uD83E\uDE7A " + T.t("\u05D0\u05D1\u05D7\u05D5\u05DF \u05E0\u05EA\u05D1 (AI)"), color = text1, fontSize = 16.sp)
                     }
-                    if (Sync.admin()) OutlinedButton(onClick = { close(); diagHist = d }, Modifier.fillMaxWidth().height(52.dp)) {
+                    // \uD83D\uDCCB who is connected behind it: the same diagnosis, its device list shown first
+                    if (Sync.admin()) OutlinedButton(onClick = { close(); diagClientsFirst = true; diagStart(d) }, Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                        Text("\uD83D\uDCCB " + T.t("\u05DE\u05D9 \u05DE\u05D7\u05D5\u05D1\u05E8 \u05DE\u05D0\u05D7\u05D5\u05E8\u05D9\u05D5"), color = text1, fontSize = 16.sp)
+                    }
+                    if (Sync.admin()) OutlinedButton(onClick = { close(); diagHist = d }, Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                         Text("\uD83D\uDDC2\uFE0F " + T.t("\u05D0\u05D1\u05D7\u05D5\u05E0\u05D9\u05DD \u05E7\u05D5\u05D3\u05DE\u05D9\u05DD"), color = text1, fontSize = 16.sp)
                     }
-                    nrOf(macK(d.s("mac")))?.let { nr -> OutlinedButton(onClick = { close(); netOpen = nr }, Modifier.fillMaxWidth().height(52.dp)) {
+                    nrOf(macK(d.s("mac")))?.let { nr -> OutlinedButton(onClick = { close(); netOpen = nr }, Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                         Text("\uD83D\uDCE1 " + T.t("\u05E4\u05E8\u05D8\u05D9 \u05E8\u05E9\u05EA") + " \u2013 " + nr.s("owner"), color = text1, fontSize = 16.sp)
                     } }
-                    if (Sync.admin() && d.s("mac").isNotEmpty()) OutlinedButton(onClick = { close(); d.reference.update("macNamed", ""); toast("\uD83C\uDFF7\uFE0F " + T.t("\u05DE\u05D7\u05E4\u05E9 \u05E9\u05DD \u05DC\u05E4\u05D9 MAC\u2026")) }, Modifier.fillMaxWidth().height(52.dp)) {
+                    if (Sync.admin() && d.s("mac").isNotEmpty()) OutlinedButton(onClick = { close(); d.reference.update("macNamed", ""); toast("\uD83C\uDFF7\uFE0F " + T.t("\u05DE\u05D7\u05E4\u05E9 \u05E9\u05DD \u05DC\u05E4\u05D9 MAC\u2026")) }, Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                         Text("\uD83C\uDFF7\uFE0F " + T.t("\u05E9\u05DD \u05DC\u05E4\u05D9 MAC (\u05DE\u05DB\u05E8\u05D8\u05D9\u05E1 \u05D4\u05DC\u05E7\u05D5\u05D7)"), color = text1, fontSize = 16.sp)
                     }
-                    OutlinedButton(onClick = { close(); reporting = Rep(d.title(), d.id) }, Modifier.fillMaxWidth().height(52.dp)) {
+                    OutlinedButton(onClick = { close(); reporting = Rep(d.title(), d.id) }, Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                         Text("\uD83D\uDCCA " + T.t("\u05D3\u05D5\u05D7 \u05E0\u05D9\u05EA\u05D5\u05E7\u05D9\u05DD"), color = text1, fontSize = 16.sp)
                     }
-                    if (Sync.admin()) OutlinedButton(onClick = { close(); editing = Edit(d) }, Modifier.fillMaxWidth().height(52.dp)) {
+                    if (Sync.admin()) OutlinedButton(onClick = { close(); editing = Edit(d) }, Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                         Text("\u270F\uFE0F " + T.t("\u05E2\u05E8\u05D9\u05DB\u05D4"), color = text1, fontSize = 16.sp)
                     }
                 }
@@ -1765,7 +1772,7 @@ class MonitorActivity : ComponentActivity() {
                             TextButton(onClick = { from = today - (n - 1) * day; to = today; run() }, Modifier.weight(1f)) { Text(l, fontSize = 13.sp, maxLines = 1) }
                         }
                     }
-                    Button(onClick = { run() }, Modifier.fillMaxWidth().height(52.dp), enabled = !loading) {
+                    Button(onClick = { run() }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = !loading) {
                         Text(if (loading) "\u23F3 " + T.t("\u05D8\u05D5\u05E2\u05DF\u2026") else "\uD83D\uDCCA " + T.t("\u05D4\u05E6\u05D2 \u05D3\u05D5\u05D7"), fontSize = 16.sp)
                     }
                     Text(T.t("\u05D4\u05D4\u05D9\u05E1\u05D8\u05D5\u05E8\u05D9\u05D4 \u05E0\u05E9\u05DE\u05E8\u05EA \u05DE\u05D2\u05E8\u05E1\u05D4 10.354 (13/12/2026); \u05E0\u05D9\u05EA\u05D5\u05E7\u05D9\u05DD \u05E7\u05D5\u05D3\u05DE\u05D9\u05DD \u2013 \u05D1\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA \u05E9\u05DC \u05D4\u05E0\u05D9\u05D8\u05D5\u05E8."), color = text2, fontSize = 12.sp)
@@ -1807,7 +1814,7 @@ class MonitorActivity : ComponentActivity() {
             onDismissRequest = close,
             title = { Text("\uD83D\uDCF2 " + T.t("\u05D4\u05D5\u05D3\u05E2\u05D4 \u05D1\u05E0\u05D9\u05EA\u05D5\u05E7 / \u05D1\u05D7\u05D6\u05E8\u05D4") + " (${sel.size})") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(T.t("\u05DC\u05DE\u05D9 \u05DC\u05E9\u05DC\u05D5\u05D7 \u05DB\u05E9\u05DE\u05DB\u05E9\u05D9\u05E8 \u05DE\u05EA\u05E0\u05EA\u05E7 (\u05E0\u05E4\u05EA\u05D7\u05EA \u05E7\u05E8\u05D9\u05D0\u05D4) \u05D5\u05DB\u05E9\u05D4\u05D5\u05D0 \u05D7\u05D5\u05D6\u05E8 \u05DC\u05E4\u05E2\u05D5\u05DC:"), color = text2, fontSize = 13.sp)
                     NOTIFY.forEach { (k, l) ->
                         Button(onClick = {
@@ -1815,7 +1822,7 @@ class MonitorActivity : ComponentActivity() {
                             ds.forEach { it.reference.update(mapOf<String, Any>("notify" to k, "tellClient" to (k != "me"))) }
                             toast("\u2705 ${ds.size} " + T.t("\u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD") + ": " + l)
                             sel.clear(); close()
-                        }, Modifier.fillMaxWidth().height(52.dp)) { Text(l, fontSize = 16.sp) }
+                        }, Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(l, fontSize = 16.sp) }
                     }
                     Text(T.t("\u05DC\u05DC\u05E7\u05D5\u05D7 \u2013 \u05D4\u05D5\u05D3\u05E2\u05EA \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DE\u05D4\u05D1\u05D5\u05D8, \u05E8\u05E7 \u05DB\u05E9\u05D9\u05E9 \u05DC\u05D5 \u05D8\u05DC\u05E4\u05D5\u05DF \u05E0\u05D9\u05D9\u05D3 \u05D1\u05DB\u05E8\u05D8\u05D9\u05E1."), color = text2, fontSize = 12.sp)
                 }
@@ -1979,7 +1986,7 @@ class MonitorActivity : ComponentActivity() {
                             val u = Cloud.user() ?: return@OutlinedButton
                             Cloud.col("monReq").add(mapOf("by" to u.uid, "at" to System.currentTimeMillis(), "dev" to "update", "kind" to "update", "pc" to pc))
                             toast(T.t("\u2B06\uFE0F \u05D4\u05DE\u05D7\u05E9\u05D1 \u05D1\u05D5\u05D3\u05E7 \u05D0\u05DD \u05D9\u05E9 \u05D2\u05E8\u05E1\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05D5\u05DE\u05EA\u05E7\u05D9\u05DF \u05D0\u05D5\u05EA\u05D4 (\u05DB\u05DE\u05D4 \u05D3\u05E7\u05D5\u05EA)"))
-                        }, Modifier.fillMaxWidth().height(44.dp)) { Text("\u2B06\uFE0F " + T.t("\u05E2\u05D3\u05DB\u05DF \u05D0\u05EA \u05D4\u05DE\u05D7\u05E9\u05D1 \u05E2\u05DB\u05E9\u05D9\u05D5"), color = text1) }
+                        }, Modifier.fillMaxWidth().heightIn(min = 44.dp)) { Text("\u2B06\uFE0F " + T.t("\u05E2\u05D3\u05DB\u05DF \u05D0\u05EA \u05D4\u05DE\u05D7\u05E9\u05D1 \u05E2\u05DB\u05E9\u05D9\u05D5"), color = text1) }
                     }
                     Button(onClick = {
                         val u = Cloud.user() ?: return@Button
@@ -2005,7 +2012,7 @@ class MonitorActivity : ComponentActivity() {
                         }
                         asked = System.currentTimeMillis()
                         Cloud.col("monReq").add(mapOf("by" to u.uid, "at" to asked, "dev" to "scan", "kind" to "scan", "pc" to pc, "targets" to tg))
-                    }, Modifier.fillMaxWidth().height(52.dp), enabled = pc.isNotEmpty() && !busy) {
+                    }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = pc.isNotEmpty() && !busy) {
                         Text(if (busy && onPhone) "\u23F3 " + T.t("\u05E1\u05D5\u05E8\u05E7\u2026") + " " + prog else if (busy) T.t("\u23F3 \u05E1\u05D5\u05E8\u05E7\u2026 (\u05DB\u05D3\u05E7\u05D4\u2013\u05E9\u05EA\u05D9\u05D9\u05DD)") else if (at > 0) T.t("\uD83D\uDD04 \u05E1\u05E8\u05D5\u05E7 \u05E9\u05D5\u05D1") else T.t("\uD83D\uDD0D \u05E1\u05E8\u05D5\u05E7 \u05E2\u05DB\u05E9\u05D9\u05D5"), fontSize = 16.sp)
                     }
                     if (at > 0) Text(T.t("\u05E0\u05DE\u05E6\u05D0\u05D5") + " ${hosts.size} " + T.t("\u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD \u00B7 \u05E0\u05E1\u05E8\u05E7 \u05D1-") + hm(at) + " \u00B7 " +
@@ -2023,7 +2030,7 @@ class MonitorActivity : ComponentActivity() {
                         OutlinedButton(onClick = {
                             if (all) fresh.forEach { picks.remove(it["ip"] as String) }
                             else fresh.forEach { h -> val ip = h["ip"] as String; if (!picks.containsKey(ip)) picks[ip] = newPick(h) }
-                        }, Modifier.fillMaxWidth().height(48.dp)) {
+                        }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                             Text(if (all) "\u2B1C " + T.t("\u05D1\u05D8\u05DC \u05D1\u05D7\u05D9\u05E8\u05EA \u05D4\u05DB\u05DC") else "\u2611\uFE0F " + T.t("\u05D1\u05D7\u05E8 \u05D4\u05DB\u05DC") + " (${fresh.size})", fontSize = 15.sp)
                         }
                     }
@@ -2137,7 +2144,7 @@ class MonitorActivity : ComponentActivity() {
                             Cloud.col("agentCodes").add(hashMapOf<String, Any>("by" to u.uid, "client" to client.trim().take(100), "clientPhone" to cphone.take(30), "at" to System.currentTimeMillis()))
                                 .addOnSuccessListener { ref = it }
                                 .addOnFailureListener { busy = false; toast(T.t("\u05E0\u05DB\u05E9\u05DC") + ": " + (it.message ?: "")) }
-                        }, Modifier.fillMaxWidth().height(52.dp), enabled = !busy) {
+                        }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = !busy) {
                             Text(if (busy) "\u23F3 " + T.t("\u05DE\u05E4\u05D9\u05E7 \u05E7\u05D5\u05D3\u2026") else "\u2795 " + T.t("\u05D4\u05E4\u05E7 \u05E7\u05D5\u05D3"), fontSize = 16.sp)
                         }
                     } else {
@@ -2147,7 +2154,7 @@ class MonitorActivity : ComponentActivity() {
                         OutlinedButton(onClick = {
                             startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,
                                 T.t("\u05E7\u05D5\u05D3 \u05D7\u05D9\u05D1\u05D5\u05E8 \u05E1\u05D5\u05DB\u05DF \u05E0\u05D9\u05D8\u05D5\u05E8 \u05DC-On IT") + ": $shown\n" + T.t("On IT \u05DC-Windows") + ": https://github.com/rondorit/contacts/releases/tag/desktop"), null))
-                        }, Modifier.fillMaxWidth().height(52.dp)) { Text("\uD83D\uDCE4 " + T.t("\u05E9\u05DC\u05D7 \u05D0\u05EA \u05D4\u05E7\u05D5\u05D3"), color = text1, fontSize = 16.sp) }
+                        }, Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("\uD83D\uDCE4 " + T.t("\u05E9\u05DC\u05D7 \u05D0\u05EA \u05D4\u05E7\u05D5\u05D3"), color = text1, fontSize = 16.sp) }
                     }
                 }
             },

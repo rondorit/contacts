@@ -347,6 +347,7 @@ async function diagAsk(d) {
     diagShow(ref.id);
   } catch (e) { H.toast("נכשל: " + (e.code || e.message)); }
 }
+let diagTop = false;   // 📋 asked as "who is connected behind it": the device list on top
 export function diagHtml(v) {
   const r = v.result || {}, n = (v.data || {}).net || {}, m = (v.data || {}).model || {}, a = (v.data || {}).admin || {};
   const p = n.ping || {};
@@ -358,10 +359,10 @@ export function diagHtml(v) {
   ].filter(Boolean).map(x => `<div>${x}</div>`).join("");
   const list = (arr, f) => (arr || []).map(f).join("");
   return `<div class="field">${H.esc(v.name || v.host)} · <span style="direction:ltr">${H.esc(v.host)}</span>${v.client ? " · 👤 " + H.esc(v.client) : ""}</div>
-    <div class="field"><b>${DIAG_ST[v.state] || v.state}</b>${v.err ? " – " + H.esc(v.err) : ""}</div>${facts ? `<div class="field">${facts}</div>` : ""}
+    <div class="field"><b>${DIAG_ST[v.state] || v.state}</b>${v.err ? " – " + H.esc(v.err) : ""}</div>${diagTop ? diagClientsHtml(a.clients) : ""}${facts ? `<div class="field">${facts}</div>` : ""}
     ${r.summary ? `<div class="field" style="font-size:16px">${LVL[r.severity] || "🔵"} <b>${H.esc(r.summary)}</b>${r.cause ? `<div class="sub">הסיבה הסבירה: ${H.esc(r.cause)}</div>` : ""}</div>` : ""}
     ${(r.findings || []).length ? `<div class="field"><b>ממצאים</b>${list(r.findings, f => `<div style="margin-top:6px">${LVL[f.level] || "🔵"} <b>${H.esc(f.title)}</b><div class="sub">${H.esc(f.detail || "")}</div></div>`)}</div>` : ""}
-    ${diagClientsHtml(a.clients)}
+    ${diagTop ? "" : diagClientsHtml(a.clients)}
     ${(r.actions || []).length ? `<div class="field"><b>מה לעשות</b>${list(r.actions, (x, i) => `<div style="margin-top:6px">${i + 1}. <b>${H.esc(x.title)}</b>${x.change ? " <span class='sub'>(שינוי בנתב – לבצע ידנית)</span>" : ""}<div class="sub">${H.esc(x.how || "")}${x.risk ? " · ⚠️ " + H.esc(x.risk) : ""}</div></div>`)}</div>` : ""}`;
 }
 /** 📋 Who a MAC behind the router is: the network table / router map, a monitored device, else "" (unidentified). */
@@ -407,7 +408,7 @@ async function diagMac(pc, mac, ip, name) {
   try {
     const ref = await addDoc(collection(H.db, "orgs", H.org(), "routerDiag"), { by: H.me().uid, at: Date.now(), pc: site, dev: "", host: ip, url: "http://" + ip + "/",
       mac: prettyMac(macK(mac)), name: name || "", client: name || "", clientPhone: "", ticket: "", model: "", src: "macDelta", state: "ask" });
-    diagShow(ref.id);
+    diagTop = true; diagShow(ref.id);
   } catch (e) { H.toast("נכשל: " + (e.code || e.message)); }
 }
 function diagShow(id) {
@@ -472,7 +473,7 @@ async function diagHistory(d) {
   H.sheet("🗂️ אבחונים קודמים · " + H.esc(d.name || d.host || ""), l.length ? l.map(v => `<div class="field" style="cursor:pointer" data-dg="${v.id}">
       <div class="sub">${new Date(v.at || 0).toLocaleString("he-IL")} ${v.result ? LVL[v.result.severity] || "🔵" : v.state === "approve" ? "✋" : v.state === "err" || v.state === "declined" ? "❌" : "⏳"}${v.ticketNote ? " 🎫" : ""}</div>
       <b>${H.esc((v.result && v.result.summary) || v.err || DIAG_ST[v.state] || "")}</b></div>`).join("") : `<div class="field">עוד לא נעשה אבחון למכשיר הזה.</div>`);
-  document.querySelectorAll("[data-dg]").forEach(e => e.onclick = () => diagShow(e.dataset.dg));
+  document.querySelectorAll("[data-dg]").forEach(e => e.onclick = () => { diagTop = false; diagShow(e.dataset.dg); });
 }
 /** The agent's side: a diagnosis asked for this PC, with the logins from the server. */
 function diagWatch() {
@@ -1134,7 +1135,8 @@ function monDialog(refresh) {
       it("📊", "דוח ניתוקים", () => repDialog({ dev: one.id, q: one.mac || one.name || one.host }), !!one),
       it("🎫", "פתח את הקריאה", () => { H.goTab("tickets"); H.openTicket(one.ticket); }, !!(one && one.ticket)),
       it("🌐", "כניסה לממשק הניהול", () => adminOpen(one), !!(one && one.host && one.check !== "fdb")),
-      it("🩺", "אבחון נתב (AI)", () => diagAsk(one), admin && !!one),
+      it("🩺", "אבחון נתב (AI)", () => { diagTop = false; diagAsk(one); }, admin && !!one),
+      it("📋", "מי מחובר מאחוריו", () => { diagTop = true; diagAsk(one); }, admin && !!one),
       it("🗂️", "אבחונים קודמים", () => diagHistory(one), admin && !!one),
       it("📡", "פרטי רשת (טבלת הרשת)", () => netShow(netRecs[macK(one.mac)]), !!(one && one.mac && netRecs[macK(one.mac)])),
       it("📋", "העתק IP / MAC", () => { const t = ds.map(d => [d.name || "", d.host || "", d.mac || ""].filter(Boolean).join("\t")).join("\n"); navigator.clipboard.writeText(t).then(() => H.toast("📋 הועתק")); }),

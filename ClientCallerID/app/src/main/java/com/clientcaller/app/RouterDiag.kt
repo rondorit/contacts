@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -180,11 +181,11 @@ object RouterDiag {
                 val uri = FilesProvider.uriFor(f)
                 a.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/csv").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "\uD83D\uDCCA"))
             } catch (e: Exception) { Toast.makeText(a, e.message ?: "", Toast.LENGTH_LONG).show() }
-        }, Modifier.fillMaxWidth().height(48.dp)) { Text("\uD83D\uDCCA " + T.t("\u05D9\u05D9\u05E6\u05D5\u05D0 \u05DC\u05D0\u05E7\u05E1\u05DC"), color = text1, fontSize = 15.sp) }
+        }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("\uD83D\uDCCA " + T.t("\u05D9\u05D9\u05E6\u05D5\u05D0 \u05DC\u05D0\u05E7\u05E1\u05DC"), color = text1, fontSize = 15.sp) }
     }
 
     @Composable
-    fun Dialog(a: Activity, id: String, onClose: () -> Unit, who: (String) -> String = { "" }, onAgain: (String) -> Unit) {
+    fun Dialog(a: Activity, id: String, onClose: () -> Unit, who: (String) -> String = { "" }, clientsFirst: Boolean = false, onAgain: (String) -> Unit) {
         var v by remember(id) { mutableStateOf<Map<String, Any>?>(null) }
         DisposableEffect(id) {
             val reg = Cloud.db().collection("orgs").document(Cloud.org()).collection("routerDiag").document(id)
@@ -204,9 +205,9 @@ object RouterDiag {
                         val ref = Cloud.db().collection("orgs").document(Cloud.org()).collection("routerDiag").document(id)
                         Text("\uD83C\uDFAB " + x.s("ticketNote") + " \u00B7 " + T.t("\u05D4\u05D1\u05D5\u05D8 \u05E8\u05D5\u05E6\u05D4 \u05DC\u05D4\u05E8\u05D9\u05E5 \u05D0\u05D1\u05D7\u05D5\u05DF \u05DC\u05E0\u05EA\u05D1 \u05E9\u05DC \u05D4\u05DC\u05E7\u05D5\u05D7"), color = text2, fontSize = 13.sp)
                         Button(onClick = { ref.update(mapOf("state" to "ask", "approvedBy" to (Cloud.user()?.uid ?: ""), "approvedAt" to System.currentTimeMillis())) },
-                            Modifier.fillMaxWidth().height(52.dp)) { Text("\u2705 " + T.t("\u05DC\u05D0\u05E9\u05E8 \u05D0\u05EA \u05D4\u05D0\u05D1\u05D7\u05D5\u05DF"), fontSize = 16.sp) }
+                            Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("\u2705 " + T.t("\u05DC\u05D0\u05E9\u05E8 \u05D0\u05EA \u05D4\u05D0\u05D1\u05D7\u05D5\u05DF"), fontSize = 16.sp) }
                         OutlinedButton(onClick = { ref.update(mapOf("state" to "declined", "declineWhy" to T.t("\u05E0\u05D3\u05D7\u05D4 \u05D1\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4"))) },
-                            Modifier.fillMaxWidth().height(52.dp)) { Text("\u274C " + T.t("\u05DC\u05D0 \u05DC\u05D0\u05E9\u05E8"), color = text1, fontSize = 16.sp) }
+                            Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("\u274C " + T.t("\u05DC\u05D0 \u05DC\u05D0\u05E9\u05E8"), color = text1, fontSize = 16.sp) }
                     }
                     val data = x["data"] as? Map<*, *>
                     val md = data?.get("model") as? Map<*, *>
@@ -221,6 +222,7 @@ object RouterDiag {
                         ad.s("err") == "no-pass" -> "\uD83D\uDD11 " + T.t("\u05D0\u05D9\u05DF \u05E1\u05D9\u05E1\u05DE\u05D4 \u05D1\u05D8\u05D1\u05DC\u05EA \u05D4\u05E8\u05E9\u05EA / \u05D1\u05D1\u05E8\u05D9\u05E8\u05D5\u05EA \u05D4\u05DE\u05D7\u05D3\u05DC \u2013 \u05E8\u05E7 \u05D1\u05D3\u05D9\u05E7\u05D5\u05EA \u05E8\u05E9\u05EA")
                         else -> ""
                     }, color = text2, fontSize = 13.sp)
+                    if (clientsFirst && ad != null && ad["loggedIn"] == true) Clients(a, x, ad, who)
                     val r = x["result"] as? Map<*, *>
                     if (r != null) {
                         Text(lvl(r["severity"]) + " " + r.s("summary"), color = text1, fontWeight = FontWeight.Bold, fontSize = 16.sp)
@@ -238,14 +240,14 @@ object RouterDiag {
                         if (msg.isNotEmpty() && ph.isNotEmpty()) Button(onClick = {
                             val n = if (ph.startsWith("0")) "972" + ph.substring(1) else ph
                             try { a.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + n + "?text=" + Uri.encode(msg)))) } catch (e: Exception) { }
-                        }, Modifier.fillMaxWidth().height(50.dp)) { Text("\uD83D\uDCF2 " + T.t("\u05E9\u05DC\u05D7 \u05DC\u05DC\u05E7\u05D5\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), fontSize = 16.sp) }
+                        }, Modifier.fillMaxWidth().heightIn(min = 50.dp)) { Text("\uD83D\uDCF2 " + T.t("\u05E9\u05DC\u05D7 \u05DC\u05DC\u05E7\u05D5\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), fontSize = 16.sp) }
                         OutlinedButton(onClick = {
                             a.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text(x)), "\uD83E\uDE7A"))
-                        }, Modifier.fillMaxWidth().height(50.dp)) { Text("\uD83D\uDCE4 " + T.t("\u05E9\u05EA\u05E3 / \u05D4\u05E2\u05EA\u05E7"), color = text1, fontSize = 16.sp) }
+                        }, Modifier.fillMaxWidth().heightIn(min = 50.dp)) { Text("\uD83D\uDCE4 " + T.t("\u05E9\u05EA\u05E3 / \u05D4\u05E2\u05EA\u05E7"), color = text1, fontSize = 16.sp) }
                         if (x.s("ticketNote").isNotEmpty()) Text("\uD83C\uDFAB " + T.t("\u05E6\u05D5\u05E8\u05E3 \u05DC\u05E7\u05E8\u05D9\u05D0\u05D4") + ": " + x.s("ticketNote"), color = mint, fontSize = 14.sp)
-                        else OutlinedButton(onClick = { attach(a, id, x) }, Modifier.fillMaxWidth().height(50.dp)) { Text("\uD83C\uDFAB " + T.t("\u05E6\u05E8\u05E3 \u05DC\u05E7\u05E8\u05D9\u05D0\u05D4"), color = text1, fontSize = 16.sp) }
+                        else OutlinedButton(onClick = { attach(a, id, x) }, Modifier.fillMaxWidth().heightIn(min = 50.dp)) { Text("\uD83C\uDFAB " + T.t("\u05E6\u05E8\u05E3 \u05DC\u05E7\u05E8\u05D9\u05D0\u05D4"), color = text1, fontSize = 16.sp) }
                     }
-                    if (ad != null && ad["loggedIn"] == true) Clients(a, x, ad, who)
+                    if (!clientsFirst && ad != null && ad["loggedIn"] == true) Clients(a, x, ad, who)
                     Text("\uD83D\uDD12 " + T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D1\u05DC\u05D1\u05D3: \u05D4\u05E1\u05D5\u05DB\u05DF \u05DC\u05D0 \u05DE\u05E9\u05E0\u05D4 \u05E9\u05D5\u05DD \u05D4\u05D2\u05D3\u05E8\u05D4 \u05D1\u05E0\u05EA\u05D1. \u05DB\u05DC \u05E9\u05D9\u05E0\u05D5\u05D9 \u05DE\u05D5\u05DE\u05DC\u05E5 \u2013 \u05D0\u05EA\u05D4 \u05DE\u05D1\u05E6\u05E2 \u05D0\u05D7\u05E8\u05D9 \u05E9\u05D1\u05D3\u05E7\u05EA."), color = text2, fontSize = 12.sp)
                 }
             },
