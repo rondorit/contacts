@@ -1471,7 +1471,7 @@ function fdbDialog() {
     const agentNote = async () => { try { const a = (await getDoc(doc(H.db, "orgs", H.org(), "monAgents", pc))).data() || {};
       const ago = a.at ? Math.round((Date.now() - a.at) / 60000) : -1;
       return `סוכן ${H.esc(pc)}: גרסה ${H.esc(a.ver || "?")}${ago >= 0 ? ` · דיווח לפני ${ago} דק'` : " · לא דיווח מעולם"}`
-        + (ssh && a.ver && a.ver < "1.8.5" ? ` – <b>צריך לעדכן ל-1.8.5 ומעלה</b> (ניטור ← הסוכן ← עדכון)` : "") + (ago > 5 ? ` – <b>On IT לא רץ שם כרגע</b>` : ""); } catch (e) { return ""; } };
+        + (ssh && a.ver && a.ver.split(".").map(Number).reduce((t, x, i) => t || (x !== [1, 8, 5][i] ? (x < [1, 8, 5][i] ? -1 : 1) : 0), 0) < 0 ? ` – <b>צריך לעדכן ל-1.8.5 ומעלה</b> (ניטור ← הסוכן ← עדכון)` : "") + (ago > 5 ? ` – <b>On IT לא רץ שם כרגע</b>` : ""); } catch (e) { return ""; } };
     setTimeout(async () => { if (fdbUn && $("fdOut") && $("fdOut").textContent.includes("⏳")) $("fdOut").innerHTML = `<div class="field">⏳ עדיין מחכה לתשובה מ-${H.esc(pc)} (עד 3 דקות)…<br>${await agentNote()}</div>`; }, 45000);
     setTimeout(async () => { if (fdbUn && $("fdOut") && $("fdOut").textContent.includes("⏳")) { fdbUn(); fdbUn = null; $("fdOut").innerHTML = `<div class="field">המחשב ${H.esc(pc)} לא ענה תוך 3 דקות.<br>${await agentNote()}</div>`; } }, 180000);
   };
