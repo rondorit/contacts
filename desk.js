@@ -1501,12 +1501,24 @@ function fdbPick(pc, swHost, swComm, rows, err) {
 // (the network table, a client's card, a monitored device, the scan's own identification). Mirrors MacDelta.kt in the app.
 const isRandomMac = k => k.length === 12 && "26AE".includes(k[1]);
 const prettyMac = k => k.length === 12 ? k.match(/../g).join(":") : k;
+// ❔ why a network-table MAC was not seen (mirrors MacDelta.why in the app); the order = the ones that need action first
+const WHY = { down: "🔴 לא עונה לפינג – כבוי / מנותק", switch: "🔴 לא בטבלת הסוויץ' – כנראה כבוי / מנותק", inscan: "🟠 בטווח הסריקה ולא ענה – כנראה כבוי",
+  bad: "❌ MAC לא תקין בטבלה (טעות הקלדה?)", out: "🌐 מחוץ לרשת של הסוכן – לבדוק בפינג או לקרוא את ה-Forti", unk: "❔ אין IP ואין קריאת סוויץ' – אי אפשר לדעת מכאן",
+  wait: "⚪ בניטור, עוד לא נבדק", up: "🟢 עונה לפינג – פעיל; רק ה-MAC שלו לא נראה (מאחורי נתב / ברשת אחרת)", near: "🔎 כנראה פעיל – נראתה כתובת אחרת של אותו נתב" };
+const ipNum = ip => { const p = String(ip || "").trim().split("."); if (p.length !== 4 || p.some(x => !/^\d{1,3}$/.test(x) || +x > 255)) return null; return p.reduce((a, x) => a * 256 + +x, 0); };
+function netRangeOf(t) {
+  t = String(t || "").trim();
+  if (t.includes("/")) { const a = ipNum(t.split("/")[0]), b = +t.split("/")[1]; if (a === null || !(b >= 0 && b <= 32)) return null; const size = 2 ** (32 - b), base = Math.floor(a / size) * size; return [base, base + size - 1]; }
+  if (t.includes("-")) { const [x, y] = t.split("-"), a = ipNum(x); if (a === null) return null; const b = y.includes(".") ? ipNum(y) : /^\d{1,3}$/.test(y) ? Math.floor(a / 256) * 256 + +y : null; return b !== null && b >= a ? [a, b] : null; }
+  const a = ipNum(t); return a === null ? null : [a, a];
+}
 async function macDeltaData(pc) {   // pc: one agent PC (its scan and its switch reads) / "" = all of them
-  const seen = [], info = {};   // info[pc] = { scanAt, scanN, scanMac, fdbAt, fdbN, swHost, fdbErr }
+  const seen = [], info = {}, scanNets = [];   // scanNets: the networks the scans covered ("175.16.0.0/22", ranges); info[pc] = { scanAt, scanN, scanMac, fdbAt, fdbN, swHost, fdbErr }
   const inf = id => info[id] || (info[id] = { scanAt: 0, scanN: 0, scanMac: 0, fdbAt: 0, fdbN: 0, swHost: "", fdbErr: "" });
   (await getDocs(collection(H.db, "orgs", H.org(), "monScans"))).forEach(d => {
     if (pc && d.id !== pc) return;
     const v = d.data();
+    for (const n of v.nets || []) scanNets.push(String(n));
     const i = inf(d.id); i.scanAt = v.at || 0; i.scanN = (v.hosts || []).length; i.scanMac = (v.hosts || []).filter(h => h.mac).length;
     for (const h of v.hosts || []) {
       if (!h.mac) continue;
@@ -1588,8 +1600,24 @@ async function macDeltaData(pc) {   // pc: one agent PC (its scan and its switch
     .map(r => ` · 🔎 נראתה כתובת קרובה ${r.mac}${r.ips[0] ? " (" + r.ips[0] + ")" : ""} – כנראה ממשק אחר של אותו נתב`).join("");
   // an IP written in the record (e.g. horizen's "חוקית" column = a static / public WAN address) - for a ping check of a router the scan cannot see
   const recIp = r => { for (const x of [r.ip, ...(Array.isArray(r.f) ? r.f.map(y => y && y.v) : [])]) { const m = String(x == null ? "" : x).match(/\b(?:\d{1,3}\.){3}\d{1,3}\b/); if (m) return m[0]; } return ""; };
-  const unseen = Object.entries(netRecs).filter(([k]) => k.length === 12 && !seenK.has(k)).map(([k, r]) => ({ k, mac: prettyMac(k), who: netWho(r) + nearHint(k), owner: r.owner || "", ip: recIp(r) }))
-    .sort((a, b) => a.who.localeCompare(b.who, "he"));
+  // ❔ why each was not seen: another MAC of its router seen / its ping check / the switch read / inside or outside the scanned networks
+  const nets = scanNets.map(netRangeOf).filter(Boolean);
+  const fdbRead = Object.values(info).some(i => i.fdbAt > 0 && !i.fdbErr && i.fdbN > 0);
+  const seenKeys = rows.map(r => r.k);
+  const whyOf = (k, ip) => {
+    if (k.length !== 12) return "bad";
+    if (seenKeys.some(s => s !== k && s.slice(0, 10) === k.slice(0, 10) && Math.abs(parseInt(s.slice(10), 16) - parseInt(k.slice(10), 16)) <= 8)) return "near";
+    const dev = monDevs.find(d => d.check !== "fdb" && (macK(d.mac) === k || (ip && String(d.host || "").trim() === ip)) && (!pc || d.site === "pc:" + pc));
+    if (dev) return dev.st === "up" || dev.st === "slow" ? "up" : dev.st === "down" ? "down" : "wait";
+    if (fdbRead) return "switch";
+    const n = ipNum(ip);
+    if (n !== null && nets.length) return nets.some(([a, b]) => n >= a && n <= b) ? "inscan" : "out";
+    return "unk";
+  };
+  const unseen = Object.entries(netRecs).filter(([k, r]) => (k.length === 12 || (r && r.mac)) && !seenK.has(k)).map(([k, r]) => {
+    const ip = recIp(r);
+    return { k, mac: k.length === 12 ? prettyMac(k) : String(r.mac || k), who: netWho(r) + nearHint(k), owner: r.owner || "", ip, why: whyOf(k, ip) };
+  }).sort((a, b) => a.who.localeCompare(b.who, "he"));
   return { rows, unseen, info };
 }
 // 💾 the report as a table in an Access file: built on the first time, then rows updated by MAC (columns you added in Access stay)
@@ -1663,7 +1691,7 @@ async function macDeltaDialog(pcPick) {
       <span class="sub">🔌 סוויץ': ${i.fdbAt ? `${H.esc(i.swHost)} · ${ago(i.fdbAt)} · ${i.fdbN} כתובות${i.fdbErr ? " · ⚠️ " + H.esc(i.fdbErr) : ""}` : i.swHost ? "עוד לא נקרא" : "<b style='color:#f80'>לא הוגדר</b>"}</span>
       <button class="btn small ghost" data-scan="${H.esc(id)}">🔍 סרוק עכשיו</button>
       <button class="btn small ghost" data-fdb="${H.esc(id)}">🔌 קרא את הסוויץ'</button></div>`).join("");
-  let tab = 0, sel = new Set(), last = null;
+  let tab = 0, sel = new Set(), last = null, whyF = "";
   const fmt = t => t ? new Date(t).toLocaleString("he-IL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
   const draw = () => {
     const q = (document.getElementById("mdQ") || {}).value || "", ql = q.trim().toLowerCase(), qk = macK(q), noRnd = document.getElementById("mdRnd") ? document.getElementById("mdRnd").checked : true;   // 🎲 hidden by default
@@ -1693,12 +1721,15 @@ async function macDeltaDialog(pcPick) {
       <div class="row"><button class="btn" id="mdPing">➕ לניטור בפינג (<span id="mdPn">0</span>)</button><button class="btn ghost small" id="mdPAll">☑️ סמן את כל מי שיש לו IP (${unseen.filter(u => u.ip).length})</button></div>
       <details><summary class="sub">📋 הדבקת רשימה (שורה לכל נתב: MAC ו-IP)</summary><textarea id="mdPaste" rows="5" style="width:100%;direction:ltr" placeholder="BC:0F:9A:DD:4E:C3 31.154.172.10"></textarea>
         <div class="row"><button class="btn small" id="mdPasteGo">📋 מלא וסמן</button></div></details>
-      <div style="max-height:56vh;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:13px">${unseen.map(u => { const on = monDevs.some(d => d.site === "pc:" + pc && macK(d.mac) === u.k && d.check !== "fdb");
-        return `<tr style="border-top:1px solid var(--line)"><td>${on ? "🛰️" : `<input type="checkbox" class="mdPk" data-k="${u.k}">`}</td><td style="direction:ltr;text-align:right"><b>${u.mac}</b></td><td>${H.esc(u.who)}</td>
+      <div class="field"><b>❔ למה לא נראו</b> <span class="sub">(לחיצה מסננת; שוב – מבטלת)</span>${Object.keys(WHY).map(w => [w, unseen.filter(u => u.why === w).length]).filter(([, n]) => n)
+        .map(([w, n]) => `<div data-why="${w}" style="cursor:pointer;padding:3px 0;${whyF === w ? "font-weight:bold" : ""}">${whyF === w ? "▶ " : ""}${WHY[w]} – ${n}</div>`).join("")}</div>
+      <div style="max-height:56vh;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:13px">${unseen.filter(u => !whyF || u.why === whyF).map(u => { const on = monDevs.some(d => d.site === "pc:" + pc && macK(d.mac) === u.k && d.check !== "fdb");
+        return `<tr style="border-top:1px solid var(--line)"><td>${on ? "🛰️" : `<input type="checkbox" class="mdPk" data-k="${u.k}">`}</td><td style="direction:ltr;text-align:right"><b>${u.mac}</b></td><td>${H.esc(u.who)}<div class="sub">${WHY[u.why] || ""}</div></td>
         <td>${on ? `<span class="sub">כבר בניטור</span>` : `<input class="mdIp" data-k="${u.k}" value="${H.esc(u.ip)}" placeholder="IP" style="direction:ltr;width:130px">`}</td></tr>`; }).join("")}</table></div>
         <div class="sub">רשומות בטבלת הרשת ולא נראו באף סריקה או סוויץ' – כבויות, מנותקות או ברשת שלא נסרקה.${pc ? ` <b style="color:#fb3">⚠️ נבדק רק מול הסריקות של ${H.esc(pc)} – לבדיקה מול כל הסוכנים בוחרים "כל הסוכנים".</b>` : ""}</div>`}`);
     const $ = id => document.getElementById(id);
     document.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { tab = +b.dataset.tab; sel.clear(); draw(); });
+    document.querySelectorAll("[data-why]").forEach(b => b.onclick = () => { whyF = whyF === b.dataset.why ? "" : b.dataset.why; draw(); });
     $("mdBack").onclick = () => monDialog();
     $("mdPc").onchange = () => macDeltaDialog($("mdPc").value);
     // 🔍 a scan on that agent (here or remote) and 🔌 its switch read again; the report reloads when the answer arrives
@@ -1724,7 +1755,7 @@ async function macDeltaDialog(pcPick) {
     });
     $("mdCsv").onclick = () => {
       const c = v => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
-      const lines = tab === 2 ? [["MAC", "בעלים בטבלת הרשת"].map(c).join(",")].concat(unseen.map(u => [u.mac, u.who].map(c).join(",")))
+      const lines = tab === 2 ? [["MAC", "בעלים בטבלת הרשת", "IP", "למה לא נראה"].map(c).join(",")].concat(unseen.filter(u => !whyF || u.why === whyF).map(u => [u.mac, u.who, u.ip, WHY[u.why] || ""].map(c).join(",")))
         : [["MAC", "IP", "שם ברשת", "יצרן", "זיהוי AI", "איפה נראה", "נראה לאחרונה", "MAC אקראי", "של מי", "מקור הזיהוי"].map(c).join(",")]
           .concat(list.map(r => [r.mac, r.ips.join(" "), r.names.join(" "), r.vendor, r.ai, r.wheres.join(" | "), fmt(r.at), r.random ? "✓" : "", r.who, r.how].map(c).join(",")));
       const a = document.createElement("a");
