@@ -22,8 +22,14 @@ Every push to `main` builds the APK and replaces release `latest`; other branche
 Bump `versionCode` / `versionName` in `ClientCallerID/app/build.gradle` for each release.
 
 ## Web app (GitHub Pages)
-The site https://rondorit.github.io/contacts is served from the `gh-pages` branch (a copy of `web/`), not built automatically:
-after changing anything in `web/`, copy the changed files to `gh-pages` and push it (the Windows app loads `desk.js` from there too).
+The site https://rondorit.github.io/contacts is served from the `gh-pages` branch (a copy of `web/`; the Windows app loads `desk.js` from there too).
+The workflow `.github/workflows/pages.yml` copies `web/` to `gh-pages` after every push to `cloud` that changes `web/` - do not copy by hand.
+(A change on another branch reaches the site when it is merged into `cloud`.)
+
+## Security tests
+`cloud/test/rules.test.mjs` tests the database rules on the Firestore emulator; `functions/test/security.test.js` tests the server's
+pure decisions (`functions/gates.js`). Both run in the workflow `security-tests.yml` on every push that touches `cloud/` or `functions/`.
+When a rule or a limit changes, add / update its test there.
 
 ## Privacy
 Client data files (Excel/Access with names and ID numbers) must never be committed — the repo is public.

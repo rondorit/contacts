@@ -1,0 +1,148 @@
+// Automatic tests of the database rules (cloud/firestore.rules), run against the Firestore emulator:
+//   cd cloud/test && npm install && npm test
+// They cover the rules the security review touched: the plan (closed modules), the platform-only fields of an
+// organisation, a stopped organisation, the public QR request, and that members of one organisation never reach another.
+import { test, before, after, beforeEach } from "node:test";
+import { readFileSync } from "node:fs";
+import { initializeTestEnvironment, assertFails, assertSucceeds } from "@firebase/rules-unit-testing";
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, addDoc, collection } from "firebase/firestore";
+
+let env;
+const PLATFORM = "u-platform", OWNER = "u-owner", ADMIN = "u-admin", TECH = "u-tech", OTHER = "u-other";
+const db = (uid, email) => env.authenticatedContext(uid, { email: email || uid + "@example.com" }).firestore();
+const anon = () => env.unauthenticatedContext().firestore();
+
+before(async () => {
+  env = await initializeTestEnvironment({ projectId: "demo-onit", firestore: { rules: readFileSync(new URL("../firestore.rules", import.meta.url), "utf8") } });
+});
+after(() => env.cleanup());
+
+async function seed(orgExtra = {}) {
+  await env.clearFirestore();
+  await env.withSecurityRulesDisabled(async (c) => {
+    const d = c.firestore();
+    await setDoc(doc(d, "orgs/beki"), { name: "Beki", owner: PLATFORM });
+    await setDoc(doc(d, "orgs/beki/members", PLATFORM), { role: "admin" });
+    await setDoc(doc(d, "orgs/acme"), { name: "Acme", owner: OWNER, ...orgExtra });
+    await setDoc(doc(d, "orgs/acme/members", OWNER), { role: "admin" });
+    await setDoc(doc(d, "orgs/acme/members", ADMIN), { role: "admin" });
+    await setDoc(doc(d, "orgs/acme/members", TECH), { role: "tech" });
+    await setDoc(doc(d, "orgs/acme/tickets/t1"), { title: "x", assigneeUid: TECH, updatedBy: ADMIN });
+    await setDoc(doc(d, "orgs/acme/tasks/k1"), { title: "x", assigneeUid: TECH, updatedBy: ADMIN });
+    await setDoc(doc(d, "orgs/acme/meetings/m1"), { title: "x", by: TECH });
+    await setDoc(doc(d, "orgs/acme/projects/p1"), { name: "x" });
+    await setDoc(doc(d, "orgs/acme/clients/c1"), { name: "x" });
+    await setDoc(doc(d, "orgs/acme/reminders/r1"), { text: "x", by: TECH, for: TECH });
+    await setDoc(doc(d, "public/qr1"), { type: "client", org: "acme", by: OWNER, client: "Dana" });
+  });
+}
+beforeEach(() => seed());
+
+const ticket = (uid) => ({ title: "new", assigneeUid: uid, updatedBy: uid });
+
+test("an open plan: the team works as before", async () => {
+  await assertSucceeds(setDoc(doc(db(TECH), "orgs/acme/tickets/n1"), ticket(TECH)));
+  await assertSucceeds(updateDoc(doc(db(TECH), "orgs/acme/tickets/t1"), { title: "y" }));
+  await assertSucceeds(addDoc(collection(db(TECH), "orgs/acme/tickets/t1/notes"), { text: "n", by: TECH }));
+  await assertSucceeds(setDoc(doc(db(TECH), "orgs/acme/tasks/n1"), ticket(TECH)));
+  await assertSucceeds(setDoc(doc(db(TECH), "orgs/acme/meetings/n1"), { title: "m", by: TECH }));
+  await assertSucceeds(setDoc(doc(db(TECH), "orgs/acme/projects/n1"), { name: "p" }));
+  await assertSucceeds(setDoc(doc(db(TECH), "orgs/acme/reminders/n1"), { text: "r", by: TECH, for: TECH }));
+  await assertSucceeds(setDoc(doc(db(OWNER), "orgs/acme/clients/n1"), { name: "c" }));
+  await assertSucceeds(setDoc(doc(db(OWNER), "public/q1"), { type: "quote", org: "acme", by: OWNER }));
+});
+
+test("the plan: a closed module cannot be written to - by the owner either", async () => {
+  await seed({ allowed: { tickets: false, tasks: false, projects: false, calendar: false, reminders: false, clients: false, quotes: false, attend: false } });
+  for (const u of [TECH, ADMIN, OWNER]) {
+    await assertFails(setDoc(doc(db(u), "orgs/acme/tickets/n-" + u), ticket(u)));
+    await assertFails(updateDoc(doc(db(u), "orgs/acme/tickets/t1"), { title: "y" }));
+    await assertFails(setDoc(doc(db(u), "orgs/acme/tasks/n-" + u), ticket(u)));
+    await assertFails(updateDoc(doc(db(u), "orgs/acme/tasks/k1"), { title: "y" }));
+    await assertFails(setDoc(doc(db(u), "orgs/acme/meetings/n-" + u), { title: "m", by: u }));
+    await assertFails(updateDoc(doc(db(u), "orgs/acme/meetings/m1"), { title: "y" }));
+    await assertFails(setDoc(doc(db(u), "orgs/acme/projects/n-" + u), { name: "p" }));
+    await assertFails(setDoc(doc(db(u), "orgs/acme/reminders/n-" + u), { text: "r", by: u, for: u }));
+    await assertFails(setDoc(doc(db(u), "orgs/acme/clients/n-" + u), { name: "c" }));
+    await assertFails(setDoc(doc(db(u), "public/q-" + u), { type: "quote", org: "acme", by: u }));
+    await assertFails(setDoc(doc(db(u), "orgs/acme/attend/a-" + u), { uid: u, name: "n", inAt: 1, outAt: 0 }));
+  }
+  await assertFails(addDoc(collection(db(TECH), "orgs/acme/tickets/t1/notes"), { text: "n", by: TECH }));
+  await assertFails(addDoc(collection(db(TECH), "orgs/acme/tickets/t1/waOut"), { text: "hi", by: TECH }));
+});
+
+test("the plan: a closed module can still be read and cleaned up; the other modules stay open", async () => {
+  await seed({ allowed: { tickets: false } });
+  await assertSucceeds(getDoc(doc(db(TECH), "orgs/acme/tickets/t1")));
+  await assertSucceeds(deleteDoc(doc(db(ADMIN), "orgs/acme/tickets/t1")));
+  await assertSucceeds(setDoc(doc(db(TECH), "orgs/acme/tasks/n1"), ticket(TECH)));
+  await assertSucceeds(setDoc(doc(db(OWNER), "public/q1"), { type: "quote", org: "acme", by: OWNER }));
+  await assertSucceeds(setDoc(doc(db(OWNER), "public/c1"), { type: "client", org: "acme", by: OWNER }));
+});
+
+test("the plan, the limits, pilot and stop are the platform's: the owner and managers cannot change them", async () => {
+  await seed({ allowed: { tickets: false }, aiDailyLimit: 50, botDailyLimit: 50 });
+  for (const u of [OWNER, ADMIN, TECH]) {
+    await assertFails(updateDoc(doc(db(u), "orgs/acme"), { allowed: {} }));
+    await assertFails(updateDoc(doc(db(u), "orgs/acme"), { aiDailyLimit: 5000 }));
+    await assertFails(updateDoc(doc(db(u), "orgs/acme"), { botDailyLimit: 5000 }));
+    await assertFails(updateDoc(doc(db(u), "orgs/acme"), { pilot: true }));
+    await assertFails(updateDoc(doc(db(u), "orgs/acme"), { suspended: false }));
+  }
+  await assertSucceeds(updateDoc(doc(db(PLATFORM), "orgs/acme"), { allowed: {}, pilot: true }));
+  await assertFails(updateDoc(doc(db(PLATFORM), "orgs/acme"), { owner: PLATFORM }));
+  await assertFails(setDoc(doc(db(OTHER), "orgs/mine"), { name: "x", owner: OTHER, pilot: true }));
+  await assertFails(setDoc(doc(db(OTHER), "orgs/mine"), { name: "x", owner: OTHER, aiDailyLimit: 9999 }));
+  await assertSucceeds(setDoc(doc(db(OTHER), "orgs/mine"), { name: "x", owner: OTHER }));
+});
+
+test("a stopped organisation: its members can do nothing in it", async () => {
+  await seed({ suspended: true });
+  for (const u of [OWNER, ADMIN, TECH]) {
+    await assertFails(getDoc(doc(db(u), "orgs/acme/tickets/t1")));
+    await assertFails(setDoc(doc(db(u), "orgs/acme/tickets/n-" + u), ticket(u)));
+    await assertFails(updateDoc(doc(db(u), "orgs/acme"), { name: "y" }));
+  }
+  await assertSucceeds(getDoc(doc(db(OWNER), "orgs/acme")));   // they still see that it was stopped
+});
+
+test("someone outside the organisation reaches nothing in it", async () => {
+  for (const d of [db(OTHER), anon()]) {
+    await assertFails(getDoc(doc(d, "orgs/acme/tickets/t1")));
+    await assertFails(getDoc(doc(d, "orgs/acme/clients/c1")));
+    await assertFails(getDoc(doc(d, "orgs/acme/members", OWNER)));
+    await assertFails(setDoc(doc(d, "orgs/acme/tickets/n1"), ticket(OTHER)));
+  }
+  await assertFails(setDoc(doc(db(OTHER), "orgs/acme/members", OTHER), { role: "admin" }));
+  await assertFails(setDoc(doc(db(TECH), "orgs/acme/members", TECH), { role: "admin" }));
+  await assertFails(updateDoc(doc(db(ADMIN), "orgs/acme/members", TECH), { role: "admin" }));   // only the owner promotes
+  await assertFails(getDoc(doc(db(PLATFORM), "orgs/acme/tickets/t1")));   // the platform too, without support access
+});
+
+test("support access: the platform manager works in the organisation only while the owner keeps it open", async () => {
+  await seed({ support: { until: Date.now() + 3600000 }, allowed: { tickets: false } });
+  await assertSucceeds(getDoc(doc(db(PLATFORM), "orgs/acme/tickets/t1")));
+  await assertSucceeds(updateDoc(doc(db(PLATFORM), "orgs/acme/tickets/t1"), { title: "fixed" }));   // support is above the plan
+  await seed({ support: { until: Date.now() - 1000 } });
+  await assertFails(getDoc(doc(db(PLATFORM), "orgs/acme/tickets/t1")));
+});
+
+test("the QR page: only a short report for an existing client page; server-only collections are closed", async () => {
+  const ok = { k: "qr1", text: "no internet", name: "Dana", phone: "0501234567", at: 1 };
+  await assertSucceeds(addDoc(collection(anon(), "requests"), ok));
+  await assertFails(addDoc(collection(anon(), "requests"), { ...ok, k: "nope" }));
+  await assertFails(addDoc(collection(anon(), "requests"), { ...ok, text: "x".repeat(1000) }));
+  await assertFails(addDoc(collection(anon(), "requests"), { ...ok, org: "acme" }));
+  await assertFails(getDoc(doc(anon(), "requests/x")));
+  for (const p of ["qrRate/qr1", "waBot/123", "acctKeys/acme", "setupCodes/ABCDEFGH"]) {
+    await assertFails(setDoc(doc(db(OWNER), p), { x: 1 }));
+    if (!p.startsWith("setupCodes")) await assertFails(getDoc(doc(db(OWNER), p)));
+  }
+});
+
+test("the test checklist and the daily counters: managers mark tests, nobody writes the server's fields", async () => {
+  await assertSucceeds(setDoc(doc(db(ADMIN), "orgs/acme/qa/t"), { result: "fail", note: "n", by: ADMIN }));
+  await assertFails(setDoc(doc(db(TECH), "orgs/acme/qa/t2"), { result: "fail", note: "n", by: TECH }));
+  await assertFails(updateDoc(doc(db(ADMIN), "orgs/acme/qa/t"), { issue: 7, by: ADMIN }));
+  await assertFails(setDoc(doc(db(OWNER), "orgs/acme/meta/ai_2026-12-17"), { n: 0 }));
+});

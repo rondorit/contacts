@@ -35,10 +35,10 @@ export function mount(el, h) {
          <label class="check"><input type="checkbox" id="pkNotify"> 📲 להודיע גם ללקוח על ניתוקים</label>
          <label class="check"><input type="checkbox" id="pkAuto" checked> 🚀 להפעיל עם Windows ולהשאיר ברקע</label>` : ""}
       ${kind === "tech" ? `<input id="pkName" placeholder="שם איש הצוות" style="margin-top:6px">
-         <input id="pkMail" type="email" placeholder="Gmail שלו (לא חובה – אם ממלאים, רק הוא יכול להשתמש בקוד)" style="margin-top:6px">
+         <input id="pkMail" type="email" placeholder="Gmail שלו (חובה למנהל – רק הוא יכול להשתמש בקוד)" style="margin-top:6px">
          ${h.isOwner() ? `<label class="check"><input type="checkbox" id="pkAdmin"> ⭐ מנהל</label>` : ""}` : ""}
       ${kind === "biz" || kind === "solo" ? `<input id="pkName" placeholder="${kind === "biz" ? "שם העסק" : "שם"}" style="margin-top:6px">
-         <input id="pkMail" type="email" placeholder="Gmail של הלקוח (לא חובה)" style="margin-top:6px">
+         <input id="pkMail" type="email" placeholder="Gmail של הלקוח (חובה – רק הוא יכול להשתמש בקוד)" style="margin-top:6px">
          ${kind === "biz" ? `<textarea id="pkTeam" rows="3" placeholder="אנשי צוות – שורה לכל אחד: שם, Gmail (לא חובה)" style="margin-top:6px"></textarea>` : ""}` : ""}
       ${kind === "biz" || kind === "solo" ? `<details open style="margin-top:6px"><summary>🧾 המסלול של ${kind === "biz" ? "העסק" : "הלקוח"} – מודולים מורשים ומגבלות</summary>
          <div class="sub">מה פתוח לכל הארגון, כולל המנהל שלו. משנים בכל רגע בפאנל הפלטפורמה ← לקוחות ← ⚙️ מסלול.</div>
@@ -82,6 +82,8 @@ export function mount(el, h) {
       data.name = v("pkName") || ""; data.email = v("pkMail") || "";
       if ((kind === "biz" || kind === "solo") && !data.name) { h.toast("שם העסק / הלקוח"); return; }
       if (kind === "tech") data.role = v("pkAdmin") ? "admin" : "tech";
+      // 🔒 a package that makes an owner / a manager is for one named Google account
+      if ((kind === "biz" || kind === "solo" || data.role === "admin") && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(data.email)) { h.toast("חובה למלא את ה-Gmail של מי שמקבל את החבילה – רק הוא יוכל להשתמש בקישור"); return; }
       const mods = {}; el.querySelectorAll(".pkMod").forEach(x => { if (!x.checked) mods[x.value] = false; });
       data.mods = mods;
       data.settings = { contactsAsClients: v("pkContacts") };
@@ -101,6 +103,7 @@ export function mount(el, h) {
     } catch (e) {
       const m = String(e.message || "");
       h.toast("נכשל: " + (m.includes("platform") ? "רק מנהל הפלטפורמה יוצר חבילה לעסק / לקוח פרטי"
+        : m.includes("need-email") ? "חובה למלא את ה-Gmail של מי שמקבל את החבילה"
         : m.includes("bot-in-use") ? "ה-Phone number ID הזה כבר שייך לבוט אחר"
         : m.includes("bot-token") ? "חסר Access token לבוט (אין בוט משלך להעתיק ממנו)"
         : m.includes("bot-secret") ? "חסר App secret לבוט, או שהוא לא 32 תווים"

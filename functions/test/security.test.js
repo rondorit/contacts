@@ -1,0 +1,58 @@
+// Tests of the server's pure decisions (no database): node --test test/
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { qrDecide, planKeysOf, planMods, QR_HOUR, QR_DAY } = require("../gates");
+
+const DAY = "2026-12-17", T0 = Date.UTC(2026, 11, 17, 10, 0, 0);
+
+test("QR page: the first reports open tickets, the flood is dropped", () => {
+  let v = {}, r;
+  for (let i = 0; i < QR_HOUR; i++) { r = qrDecide(v, "problem " + i, T0 + i * 1000, DAY); assert.equal(r.r, "ok"); v = r.set; }
+  r = qrDecide(v, "one more", T0 + 60000, DAY); assert.equal(r.r, "first"); v = r.set;   // the managers hear once
+  r = qrDecide(v, "and another", T0 + 61000, DAY); assert.equal(r.r, "full"); v = r.set;
+  assert.equal(v.blocked, 2);
+  assert.equal(v.n, QR_HOUR);
+});
+
+test("QR page: the hour's limit opens again after an hour, the day's limit holds", () => {
+  let v = {}, r, t = T0, opened = 0;
+  for (let i = 0; i < 200; i++) { t += 13 * 60000; if (t - T0 > 13 * 3600000) break; r = qrDecide(v, "p" + i, t, DAY); v = r.set; if (r.r === "ok") opened++; }
+  assert.ok(opened > QR_HOUR, "more than one hour's worth over the day");
+  assert.ok(opened <= QR_DAY, "never more than the day's limit: " + opened);
+  let w = {}, x;
+  for (let i = 0; i < QR_HOUR; i++) { x = qrDecide(w, "a" + i, T0, DAY); w = x.set; }
+  assert.equal(qrDecide(w, "later", T0 + 3600001, DAY).r, "ok");
+});
+
+test("QR page: a new day starts a new count", () => {
+  let v = {}, r;
+  for (let i = 0; i < 40; i++) { r = qrDecide(v, "p" + i, T0 + i * 20 * 60000, DAY); v = r.set; }
+  assert.equal(v.n, QR_DAY);
+  r = qrDecide(v, "tomorrow", T0 + 86400000, "2026-12-18");
+  assert.equal(r.r, "ok"); assert.equal(r.set.n, 1); assert.equal(r.set.blocked, 0);
+});
+
+test("QR page: the same text twice within the hour opens one ticket", () => {
+  const a = qrDecide({}, "No internet ", T0, DAY);
+  assert.equal(a.r, "ok");
+  assert.equal(qrDecide(a.set, "no internet", T0 + 5000, DAY).r, "dup");
+  assert.equal(qrDecide(a.set, "no internet", T0 + 3600001, DAY).r, "ok");
+  assert.equal(qrDecide(a.set, "printer is stuck", T0 + 5000, DAY).r, "ok");
+});
+
+test("QR page: a broken counter document never throws", () => {
+  for (const v of [null, undefined, {}, { hits: "x" }, { hits: [1, 2], day: 5 }]) assert.equal(qrDecide(v, "t", T0, DAY).r, "ok");
+});
+
+test("plan: which closed module blocks which AI request", () => {
+  assert.deepEqual(planKeysOf(undefined), ["ai"]);          // the supplier search
+  assert.deepEqual(planKeysOf("meeting"), ["ai"]);
+  assert.deepEqual(planKeysOf("quote").sort(), ["ai", "quotes"]);
+  assert.deepEqual(planKeysOf("projplan").sort(), ["ai", "quotes"]);
+  for (const k of ["tts", "eta", "route", "places", "maplink", "bothealth", "bottoggle", "voicecmd", "ticket", "notesum"]) assert.deepEqual(planKeysOf(k), [], k);
+});
+
+test("plan: only known modules, and only 'closed', are kept", () => {
+  assert.deepEqual(planMods({ tickets: false, ai: true, hack: false, acct: false, quotes: 0 }), { tickets: false, acct: false });
+  assert.deepEqual(planMods(null), {});
+});

@@ -367,14 +367,34 @@ exports.quoteAnswer = onDocumentWritten("public/{k}", async (ev) => {
 });
 
 // Client reported a problem from the QR page -> new ticket for the managers.
+// 🔒 The QR page needs no sign-in, so each client page (its unguessable key) may open only a few tickets: QR_HOUR an hour,
+// QR_DAY a day, and the same text only once an hour. More than that is dropped (qrRate/{k} - server only); the managers hear
+// once a day per page, so a flood cannot fill the organisation with tickets or with notifications.
+const { qrDecide, planKeysOf, planMods, QR_HOUR, QR_DAY } = require("./gates");
+async function qrGate(k, text) {
+  const ref = db.doc(`qrRate/${String(k).replace(/\//g, "_")}`), now = Date.now(), day = new Date(now + 2 * 3600000).toISOString().slice(0, 10);
+  return db.runTransaction(async (t) => {
+    const s = await t.get(ref), d = qrDecide(s.exists ? s.data() : {}, text, now, day);
+    t.set(ref, d.set);
+    return d.r;
+  });
+}
 exports.clientRequest = onDocumentCreated("requests/{r}", async (ev) => {
   const r = ev.data.data();
   await ev.data.ref.delete();
   const p = await db.doc(`public/${r.k}`).get();
   if (!p.exists || p.get("type") !== "client") return;
   const org = p.get("org");
+  if (await orgOff(org)) return;   // ⛔ a stopped organisation gets no tickets
   const text = String(r.text || "").slice(0, 1000);
   const now = Date.now();
+  const gate = await qrGate(r.k, text).catch((e) => { console.error("qrGate", e.message); return "ok"; });   // a failed read never loses a client's report
+  if (gate !== "ok") {
+    console.warn("clientRequest: dropped (" + gate + ") for page " + String(r.k).slice(0, 6) + "… of " + org);
+    if (gate === "first") await send(await admins(org, ""), "🔒 יותר מדי דיווחים מדף ה-QR – " + (p.get("client") || ""),
+      `הדף עבר את המגבלה (${QR_HOUR} בשעה / ${QR_DAY} ביום). דיווחים נוספים ממנו לא נפתחים כקריאות.`, { kind: "ticket", org }).catch(() => { });
+    return;
+  }
   const ref = await db.collection(`orgs/${org}/tickets`).add({
     title: text.split("\n")[0].slice(0, 60), description: text + (r.name ? `\n(\u05D3\u05D5\u05D5\u05D7 \u05E2"\u05D9 ${String(r.name).slice(0, 80)})` : ""),
     status: "Open", priority: "Normal", category: "Other",
@@ -395,13 +415,7 @@ const AI_DAILY_LIMIT = 200;
 // 🤖 WhatsApp bot: new conversations a day per organisation (a client who writes counts once a day); override per org with
 // botDailyLimit on orgs/{org} (the platform panel, "plan").
 const BOT_DAILY_LIMIT = 200;
-// 🧾 The modules a plan can close for a whole organisation (orgs/{org}.allowed = {key: false}); only "false" is kept.
-const PLAN_MODS = ["tickets", "tasks", "projects", "quotes", "maint", "reports", "clients", "ai", "calendar", "reminders", "attend", "acct"];
-function planMods(m) {
-  const out = {};
-  for (const k of PLAN_MODS) if (m && m[k] === false) out[k] = false;
-  return out;
-}
+// 🧾 The modules a plan can close for a whole organisation: PLAN_MODS / planMods in gates.js.
 
 // ⛔ An organisation the platform stopped (orgs/{org}.suspended: did not pay / left the pilot): the rules block its users,
 // and the server does nothing for it (bot, monitoring, reminders, AI, summaries). Cached for a minute per instance.
@@ -415,6 +429,19 @@ async function orgOff(org) {
   orgOffCache.set(org, { v, t: Date.now() });
   return v;
 }
+// 🧾 The plan on the server: a module the platform closed for an organisation (orgs/{org}.allowed.{key} === false) is closed
+// here too, not only on the screens - a request sent straight to the cloud gets "not_in_plan". Cached for a minute per instance.
+const planCache = new Map();
+async function planOff(org, key) {
+  const c = planCache.get(org);
+  let a = c && c.t > Date.now() - 60000 ? c.v : null;
+  if (!a) {
+    try { a = (await db.doc(`orgs/${org}`).get()).get("allowed") || {}; } catch (e) { return false; }   // a read that failed never blocks a customer
+    planCache.set(org, { v: a, t: Date.now() });
+  }
+  return a[key] === false;
+}
+
 // 🔒 Who gets the paid services (AI, Google Maps, speech): anyone with a Google account can open an organisation, so the
 // default limit is only for organisations the platform knows - its own (beki), one marked "pilot" or given a limit in the
 // platform panel, or one opened with a setup package (biz / solo) the platform made. Any other organisation gets 0 until
@@ -1666,12 +1693,14 @@ async function botHealth(ref, d, org) {
     const pid = String(d.q || "").replace(/\D/g, "");
     const doc = qs.docs.find((x) => x.id === pid);
     if (!doc) return ref.update({ status: "error", error: "no bot", doneAt: Date.now() });
-    await doc.ref.set({ on: d.type === "on", at: Date.now() }, { merge: true });
+    // 🔒 switched off by the platform (the customer did not pay / left): only the platform switches it back on
+    const locked = doc.get("on") === false && doc.get("offBy") === "platform" && d.by !== await platformOwner().catch(() => "");
+    if (!locked) await doc.ref.set({ on: d.type === "on", at: Date.now(), offBy: admin.firestore.FieldValue.delete() }, { merge: true });
   }
   const out = [];
   for (const doc of (d.kind === "bottoggle" ? await db.collection("waBot").where("org", "==", org).get() : qs).docs) {
     const c = doc.data();
-    const row = { pid: doc.id, name: c.name || "", on: c.on !== false, lastIn: c.lastIn || 0, phone: "", quality: "", tokenOk: false, err: "" };
+    const row = { pid: doc.id, name: c.name || "", on: c.on !== false, lastIn: c.lastIn || 0, phone: "", quality: "", tokenOk: false, err: "", locked: c.on === false && c.offBy === "platform" };
     try {
       const r = await fetch(`${WA_API}/${doc.id}?fields=display_phone_number,verified_name,quality_rating`, { headers: { Authorization: `Bearer ${c.token}` } });
       const j = await r.json().catch(() => ({}));
@@ -1700,6 +1729,7 @@ async function aiRequest(e) {
   if (d.kind === "ttseval" && d.by === "tts-check") return ttsEval(ref, d);
   const limit = await aiLimitOf(org);
   if (!(limit > 0)) return ref.update({ status: "error", error: "daily_limit", why: "not_enabled", doneAt: Date.now() });   // 🔒 not a known customer
+  for (const k of planKeysOf(d.kind)) if (await planOff(org, k)) return ref.update({ status: "error", error: "not_in_plan", why: k, doneAt: Date.now() });   // 🧾 the module is closed in the plan
   if (d.kind === "places") return googlePlaces(ref, d, org);
   if (d.kind === "maplink") return mapLink(ref, d);
   if (d.kind === "eta") return eta(ref, d, org);
@@ -1832,6 +1862,7 @@ exports.platformOrg = onCall({ maxInstances: 3 }, async (req) => {
   if (d.allowed && typeof d.allowed === "object") {
     if (org === "beki") throw new HttpsError("failed-precondition", "platform-org");
     upd.allowed = planMods(d.allowed); log.allowed = upd.allowed;
+    planCache.delete(org);
   }
   for (const [k, max] of [["aiDailyLimit", 5000], ["botDailyLimit", 10000]]) if (d[k] !== undefined) {
     const v = Math.round(Number(d[k]) || 0);
@@ -1840,7 +1871,8 @@ exports.platformOrg = onCall({ maxInstances: 3 }, async (req) => {
   if (Object.keys(upd).length) await ref.update(upd);
   if (typeof d.bot === "boolean") {
     const bots = await db.collection("waBot").where("org", "==", org).get();
-    for (const b of bots.docs) await b.ref.update({ on: d.bot });
+    // 🔒 a bot the platform switched off stays off: the customer's managers cannot switch it back on (botHealth)
+    for (const b of bots.docs) await b.ref.update({ on: d.bot, offBy: d.bot ? admin.firestore.FieldValue.delete() : "platform" });
     log.bot = d.bot; log.bots = bots.size;
   }
   await ref.collection("platformLog").add(log);
@@ -2419,6 +2451,8 @@ exports.waSetup = onCall(async (req) => {
   const chk = await fetch(`${WA_API}/${pid}?fields=display_phone_number,verified_name,quality_rating`, { headers: { Authorization: `Bearer ${cfg.token}` } });
   const info = await chk.json();
   if (!chk.ok) throw new HttpsError("failed-precondition", "meta: " + ((info.error || {}).message || chk.status));
+  // the platform's own on / off (this page) is a platform decision too: off here = the customer cannot switch it back on
+  if (cfg.on) cfg.offBy = admin.firestore.FieldValue.delete(); else if (d.on !== undefined) cfg.offBy = "platform";
   await ref.set(cfg, { merge: true });
   let test = null;
   if (d.testTo) test = await waText(cfg, pid, String(d.testTo).replace(/\D/g, "").replace(/^0/, "972"), "✅ בדיקה: הבוט של " + (cfg.name || "On IT") + " מחובר.");
@@ -3340,6 +3374,15 @@ exports.qaIssue = onDocumentWritten("orgs/{org}/qa/{test}", async (ev) => {
   const before = ev.data.before.exists ? ev.data.before.data() : {};
   const after = ev.data.after.exists ? ev.data.after.data() : null;
   if (!after || !process.env.QA_GITHUB_TOKEN) return;
+  // 🔒 only the platform's own organisation and the ones it marked "pilot" report into the private repo
+  // (any Google account can open an organisation and mark tests in it)
+  if (ev.params.org !== "beki") {
+    const o = await db.doc(`orgs/${ev.params.org}`).get();
+    if (!o.exists || o.get("pilot") !== true || o.get("suspended") === true) {
+      if (after.issueErr !== "not_pilot") await ev.data.after.ref.set({ issueErr: "not_pilot" }, { merge: true });
+      return;
+    }
+  }
   const bad = after.result === "fail" || after.result === "partial";
   const changed = after.result !== before.result || (after.note || "") !== (before.note || "");
   if (!changed) return;
@@ -3443,6 +3486,9 @@ exports.setupMake = onCall({ maxInstances: 5 }, async (req) => {
     if (kind === "tech" && d.role === "admin" && o.get("owner") !== uid) throw new HttpsError("permission-denied", "owner");
     orgName = o.get("name") || "";
   }
+  // 🔒 a package that makes an owner (biz / solo) or a manager is for one named Google account: without an e-mail, whoever
+  // opened the link first got the organisation / the manager's rights
+  if ((kind === "biz" || kind === "solo" || (kind === "tech" && d.role === "admin")) && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(setupClean(d.email, 120))) throw new HttpsError("invalid-argument", "need-email");
   const mods = {};
   for (const [k, v] of Object.entries(d.mods || {})) if (/^[a-z]{2,20}$/.test(k) && typeof v === "boolean") mods[k] = v;
   const team = (Array.isArray(d.team) ? d.team : []).slice(0, 30).map((t) => ({

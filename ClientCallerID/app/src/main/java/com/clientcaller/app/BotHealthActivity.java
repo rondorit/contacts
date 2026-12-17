@@ -358,8 +358,10 @@ public class BotHealthActivity extends Activity {
                         + " \u00B7 \u05D4\u05D5\u05D3\u05E2\u05D4 \u05D0\u05D7\u05E8\u05D5\u05E0\u05D4 \u05E0\u05DB\u05E0\u05E1\u05D4: " + ago(b.optLong("lastIn"));
                 final String pid = b.optString("pid");
                 final boolean isOn = b.optBoolean("on");
-                row(ok ? "\u2705" : "\u26D4", "\uD83E\uDD16 " + (b.optString("name").isEmpty() ? "\u05D1\u05D5\u05D8 \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA" : b.optString("name")), detail, isOn ? "\u05DB\u05D1\u05D4" : "\u05D4\u05E4\u05E2\u05DC",
-                        v -> { row("\u23F3", "\u05DE\u05E2\u05D3\u05DB\u05DF\u2026", "", null, null); cloud(pid, !isOn, list.getChildCount() - 1); });
+                final boolean locked = b.optBoolean("locked");   // switched off by the platform: only the platform switches it back on
+                if (locked) detail = "\uD83D\uDD12 \u05DB\u05D5\u05D1\u05D4 \u05E2\u05DC \u05D9\u05D3\u05D9 On IT \u2013 \u05DC\u05D4\u05E4\u05E2\u05DC\u05D4 \u05DE\u05D7\u05D3\u05E9 \u05E4\u05D5\u05E0\u05D9\u05DD \u05DC-On IT \u00B7 " + detail;
+                row(ok ? "\u2705" : "\u26D4", "\uD83E\uDD16 " + (b.optString("name").isEmpty() ? "\u05D1\u05D5\u05D8 \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA" : b.optString("name")), detail, locked ? null : isOn ? "\u05DB\u05D1\u05D4" : "\u05D4\u05E4\u05E2\u05DC",
+                        locked ? null : v -> { row("\u23F3", "\u05DE\u05E2\u05D3\u05DB\u05DF\u2026", "", null, null); cloud(pid, !isOn, list.getChildCount() - 1); });
             }
         } catch (Exception e) { row("\u26A0\uFE0F", "\u05D1\u05D5\u05D8 \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA \u05D1\u05E2\u05E0\u05DF", "\u05EA\u05E9\u05D5\u05D1\u05D4 \u05DC\u05D0 \u05DE\u05D5\u05D1\u05E0\u05EA", null, null); }
         for (int i = before; i < list.getChildCount(); i++) rows.add(list.getChildAt(i));

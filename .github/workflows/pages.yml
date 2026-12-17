@@ -1,0 +1,35 @@
+name: Publish web app (GitHub Pages)
+# The site https://rondorit.github.io/contacts is served from the gh-pages branch, a copy of web/ on the cloud branch.
+# This copies web/ there by itself after every change, so the site (and desk.js, which the Windows app loads from it)
+# never stays behind the code.
+on:
+  push:
+    branches: [cloud]
+    paths: ['web/**', '.github/workflows/pages.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: publish-pages   # one publish at a time
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: cloud
+      - uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: _site
+      - name: Copy web/ to gh-pages
+        run: |
+          # everything in web/ replaces the site; files only GitHub Pages needs stay
+          rsync -a --delete --exclude '.git' --exclude '.nojekyll' --exclude 'CNAME' web/ _site/
+          cd _site
+          if [ -z "$(git status --porcelain)" ]; then echo "::notice::The site is already up to date"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Web: publish web/ of cloud@${GITHUB_SHA::7}"
+          git push origin HEAD:gh-pages
+          echo "::notice::Published $(git show --stat --format= HEAD | tail -1)"
