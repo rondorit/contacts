@@ -99,13 +99,44 @@ async function fortiRead(hostIn, user, pass) {
     const arpOut = await run(conn, "get system arp");
     const dhcpOut = await run(conn, "execute dhcp lease-list");
     const tblOut = await run(conn, "diagnose switch-controller switch-info mac-table");
-    const rows = merge(parseArp(arpOut), parseDhcp(dhcpOut), parseMacTable(tblOut));
+    let rows = merge(parseArp(arpOut), parseDhcp(dhcpOut), parseMacTable(tblOut));
+    let shellOut = "";
     if (!rows.length) {
-      const hint = /vdom/i.test(arpOut) ? "vdom" : (arpOut || dhcpOut).trim().split(/\r?\n/)[0] || "empty";
-      throw new Error("no-macs: " + hint.slice(0, 120));
+      // some Fortis answer nothing on an exec channel, or need the VDOM first: the same commands in an interactive shell
+      // ("--More--" pages answered with a space; with VDOMs: config vdom / edit root first)
+      const vd = /vdom/i.test(arpOut + dhcpOut);
+      shellOut = await shell(conn, (vd ? ["config vdom", "edit root"] : []).concat(["get system arp", "execute dhcp lease-list"], vd ? ["end"] : []));
+      rows = merge(parseArp(shellOut), [], parseMacTable(shellOut));
+    }
+    if (!rows.length) {
+      // what the Forti answered, for the error shown to the user (first line of each command)
+      const first = x => (String(x || "").trim().split(/\r?\n/).find(l => l.trim()) || "(ריק)").trim().slice(0, 80);
+      throw new Error("no-macs: arp: " + first(arpOut) + " | dhcp: " + first(dhcpOut) + " | shell: " + first(shellOut.replace(/^[^\n]*[#$>]\s*$/gm, "")));
     }
     return rows;
   } finally { try { conn.end(); } catch (e) { } }
+}
+
+/** An interactive shell: sends [cmds] one by one, answers "--More--" with a space, ends 3 s after the output goes quiet. */
+function shell(conn, cmds, ms = 45000) {
+  return new Promise(res => {
+    let out = "", done = false, idle = null;
+    const end = st => { if (done) return; done = true; clearTimeout(idle); clearTimeout(to); try { st && st.end("exit\n"); } catch (e) { } res(out); };
+    const to = setTimeout(() => end(null), ms);
+    conn.shell({ term: "vt100", cols: 200, rows: 1000 }, (err, st) => {
+      if (err) { end(null); return; }
+      let i = 0;
+      const next = () => { if (i < cmds.length) st.write(cmds[i++] + "\n"); else idle = setTimeout(() => end(st), 3000); };
+      st.on("data", d => {
+        out += d; if (out.length > 4e6) return end(st);
+        if (/--More--\s*$/.test(out)) { st.write(" "); return; }
+        clearTimeout(idle);
+        idle = setTimeout(next, 1500);   // the prompt is back (quiet 1.5 s): the next command
+      });
+      st.on("close", () => end(null));
+      setTimeout(next, 1500);
+    });
+  });
 }
 
 module.exports = { fortiRead, hostPort, parseArp, parseDhcp, parseMacTable, merge };
