@@ -284,6 +284,29 @@ class MonitorActivity : ComponentActivity() {
     class AgInfo { var scanAt = 0L; var scanN = 0; var scanMac = 0; var fdbAt = 0L; var fdbN = 0; var swHost = ""; var fdbErr = ""; var monN = 0 }
     private var deltaInfo by mutableStateOf<Map<String, AgInfo>>(emptyMap())
     private var deltaReload by mutableStateOf(0)
+    /** \uD83D\uDEAB Ignores / un-ignores MACs (orgs/{org}/macIgnore/{KEY}); the live listener reloads the report. */
+    private fun macIgnoreSet(macs: List<String>, on: Boolean, note: String = "") {
+        val uid = Cloud.user()?.uid ?: ""
+        macs.map { MacDelta.key(it) }.filter { it.length == 12 }.forEach { k ->
+            val ref = Cloud.col("macIgnore").document(k)
+            val t = if (on) ref.set(mapOf("mac" to MacDelta.pretty(k), "note" to note.trim(), "by" to uid, "at" to System.currentTimeMillis())) else ref.delete()
+            t.addOnSuccessListener { toast(if (on) "\uD83D\uDEAB " + T.t("\u05D4\u05D5\u05D7\u05E8\u05D2\u05D4") + " " + MacDelta.pretty(k) else "\u21A9 " + T.t("\u05D7\u05D6\u05E8\u05D4") + " " + MacDelta.pretty(k)) }
+                .addOnFailureListener { e -> toast(T.t("\u05E0\u05DB\u05E9\u05DC") + ": " + (e.message ?: "")) }
+        }
+    }
+    /** \uD83D\uDEAB The ignored list: tick and undo. */
+    private fun ignoredDialog() {
+        Cloud.col("macIgnore").get().addOnSuccessListener { q ->
+            val docs = q.documents.sortedByDescending { it.getLong("at") ?: 0L }
+            if (docs.isEmpty()) { toast(T.t("\u05D0\u05D9\u05DF \u05DB\u05EA\u05D5\u05D1\u05D5\u05EA \u05DE\u05D5\u05D7\u05E8\u05D2\u05D5\u05EA")); return@addOnSuccessListener }
+            val labels = docs.map { d -> (d.getString("mac") ?: MacDelta.pretty(d.id)) + (d.getString("note")?.takeIf { it.isNotBlank() }?.let { "  \u00B7  $it" } ?: "") }.toTypedArray()
+            val chk = BooleanArray(docs.size)
+            android.app.AlertDialog.Builder(this).setTitle("\uD83D\uDEAB " + T.t("\u05DE\u05D5\u05D7\u05E8\u05D2\u05D5\u05EA \u2013 \u05E1\u05DE\u05DF \u05DC\u05D4\u05D7\u05D6\u05E8\u05D4") + " (${docs.size})")
+                .setMultiChoiceItems(labels, chk) { _, i, v -> chk[i] = v }
+                .setPositiveButton("\u21A9 " + T.t("\u05D1\u05D8\u05DC \u05D4\u05D7\u05E8\u05D2\u05D4")) { _, _ -> macIgnoreSet(docs.filterIndexed { i, _ -> chk[i] }.map { it.id }, false) }
+                .setNegativeButton(T.t("\u05E1\u05D2\u05D5\u05E8"), null).show()
+        }.addOnFailureListener { e -> toast(T.t("\u05E0\u05DB\u05E9\u05DC") + ": " + (e.message ?: "")) }
+    }
     /** \uD83D\uDEAB The ignored MAC keys (orgs/{org}/macIgnore), kept live. */
     private var macIgn: Set<String> = emptySet()
     private var macIgnReg: com.google.firebase.firestore.ListenerRegistration? = null
@@ -396,6 +419,8 @@ class MonitorActivity : ComponentActivity() {
                                     if (info.isNotEmpty()) Text(info.joinToString("  \u00B7  "), color = text2, fontSize = 12.sp)
                                     Text(r.wheres.joinToString("  |  ") + (if (r.at > 0) "  \u00B7  " + hm(r.at) else ""), color = text2, fontSize = 12.sp)
                                     if (r.random) Text("\uD83C\uDFB2 " + T.t("MAC \u05D0\u05E7\u05E8\u05D0\u05D9 \u2013 \u05DB\u05E0\u05E8\u05D0\u05D4 \u05D8\u05DC\u05E4\u05D5\u05DF / \u05DE\u05D7\u05E9\u05D1 \u05E0\u05D9\u05D9\u05D3 \u05D1-Wi-Fi; \u05DE\u05E9\u05EA\u05E0\u05D4 \u05D5\u05DC\u05D0 \u05D9\u05D5\u05E4\u05D9\u05E2 \u05D1\u05D8\u05D1\u05DC\u05D4"), color = warning, fontSize = 12.sp)
+                                    TextButton(onClick = { macIgnoreSet(listOf(r.mac), true, (r.ips.firstOrNull() ?: "") + " " + r.wheres.firstOrNull().orEmpty()) }) {
+                                        Text("\uD83D\uDEAB " + T.t("\u05D4\u05D7\u05E8\u05D2 \u2013 \u05DC\u05D0 \u05DC\u05D4\u05E6\u05D9\u05D2 \u05D9\u05D5\u05EA\u05E8"), color = text2, fontSize = 13.sp) }
                                 }
                             }
                         }
@@ -437,6 +462,8 @@ class MonitorActivity : ComponentActivity() {
                                         OutlinedButton(onClick = { aliasSave(nk, k, who) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                                             Text("\u2714 " + T.t("\u05D6\u05D4 \u05D0\u05D5\u05EA\u05D5 \u05E0\u05EA\u05D1"), color = mint, fontSize = 15.sp, maxLines = 1) }
                                     }
+                                    TextButton(onClick = { macIgnoreSet(listOf(m), true, who) }) {
+                                        Text("\uD83D\uDEAB " + T.t("\u05D4\u05D7\u05E8\u05D2 \u2013 \u05DC\u05D0 \u05DC\u05D4\u05E6\u05D9\u05D2 \u05D9\u05D5\u05EA\u05E8"), color = text2, fontSize = 13.sp) }
                                     val dip = ip.ifEmpty { if (nk != null) rows?.firstOrNull { it.key == nk }?.ips?.firstOrNull() ?: "" else "" }
                                     if (MacDelta.ipN(dip) != null) OutlinedButton(onClick = { diagMac(pc, m, dip, who) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                                         Text("\uD83E\uDE7A " + T.t("\u05D1\u05D3\u05D5\u05E7 \u05D0\u05EA \u05D4\u05E0\u05EA\u05D1 \u2013 \u05DE\u05D9 \u05DE\u05D7\u05D5\u05D1\u05E8 \u05DE\u05D0\u05D7\u05D5\u05E8\u05D9\u05D5"), color = text1, fontSize = 14.sp, maxLines = 1) }
@@ -466,6 +493,7 @@ class MonitorActivity : ComponentActivity() {
                         val l = if (tab < 2) list else unseen.map { (m, o) -> MacDelta.Row(MacDelta.key(m), m, emptyList(), emptyList(), "", "", emptyList(), 0L, MacDelta.NET, o, MacDelta.random(MacDelta.key(m))) }
                         if (l.isEmpty()) toast(T.t("\u05D0\u05D9\u05DF \u05E9\u05D5\u05E8\u05D5\u05EA")) else toAccess(l, tab)
                     }) { Text("\uD83D\uDCBE Access") }
+                    TextButton(onClick = { ignoredDialog() }) { Text("\uD83D\uDEAB ${macIgn.size}") }
                     TextButton(onClick = close) { Text(T.t("\u05E1\u05D2\u05D5\u05E8")) }
                 }
             }
