@@ -186,6 +186,29 @@ class MonitorActivity : ComponentActivity() {
             deltaInfo = info.toSortedMap()
             done(rows, MacDelta.notSeen(net, rows))
         }
+        // \uD83E\uDE7A\uD83D\uDCCB the devices behind a router / switch, from its last diagnosis (its device-list pages), up to 30 days old
+        fun diags() {
+            Cloud.col("routerDiag").whereGreaterThan("at", System.currentTimeMillis() - 30L * 86400000L).get().addOnSuccessListener { q ->
+                val last = HashMap<String, DocumentSnapshot>()
+                for (d in q.documents) {
+                    if (pc.isNotEmpty() && d.s("pc") != pc) continue
+                    val cl = ((d.get("data") as? Map<*, *>)?.get("admin") as? Map<*, *>)?.get("clients") as? List<*>
+                    if (cl.isNullOrEmpty()) continue
+                    val k = d.s("dev").ifEmpty { d.s("host") }
+                    if ((last[k]?.n("at") ?: -1L) < d.n("at")) last[k] = d
+                }
+                for (d in last.values) {
+                    val rk = macK(d.s("mac"))
+                    val rw = (netRecs[rk] ?: mapRecs[rk])?.let { whoOf(it) } ?: d.s("client")
+                    val cl = ((d.get("data") as? Map<*, *>)?.get("admin") as? Map<*, *>)?.get("clients") as? List<*>
+                    cl?.mapNotNull { it as? Map<*, *> }?.forEach { c -> if (c["self"] != true)
+                        seen += MacDelta.Seen(c["mac"] as? String ?: "", c["ip"] as? String ?: "", c["name"] as? String ?: "",
+                            where = "\uD83E\uDE7A \u05DE\u05D0\u05D7\u05D5\u05E8\u05D9 " + d.s("name").ifEmpty { d.s("host") } + " (" + d.s("host") + ")" +
+                                ((c["port"] as? String)?.takeIf { it.isNotEmpty() }?.let { " \u00B7 \u05E4\u05D5\u05E8\u05D8 $it" } ?: ""), at = d.n("at"), behind = rw) }
+                }
+                finish()
+            }.addOnFailureListener { finish() }
+        }
         Cloud.col("monScans").get().addOnSuccessListener { sc ->
             for (d in sc.documents) {
                 if (pc.isNotEmpty() && d.id != pc) continue   // one agent: its own scan only
@@ -213,8 +236,8 @@ class MonitorActivity : ComponentActivity() {
                             port = (r["port"]?.toString() ?: "").let { if (it.isBlank()) "" else "$sw|$it" })
                     }
                 }
-                finish()
-            }.addOnFailureListener { finish() }
+                diags()
+            }.addOnFailureListener { diags() }
         }.addOnFailureListener { toast(T.t("\u05E0\u05DB\u05E9\u05DC") + ": " + (it.message ?: "")); done(null, emptyList()) }
     }
 
@@ -481,6 +504,14 @@ class MonitorActivity : ComponentActivity() {
     private val REQ_NETT = 7303
     private var netFileChosen: ((String) -> Unit)? = null
     private var netOpen by mutableStateOf<DocumentSnapshot?>(null)
+    /** \uD83D\uDCCB who a MAC behind a router is (the router diagnosis' device list): network table / router map, a monitored device, a client's card. */
+    private fun whoMac(mac: String): String {
+        val k = macK(mac); if (k.length != 12) return ""
+        (netRecs[k] ?: mapRecs[k])?.let { return whoOf(it) }
+        devs.firstOrNull { macK(it.s("mac")) == k }?.let { d -> return listOf(d.title(), d.s("client")).filter { it.isNotBlank() }.distinct().joinToString(" \u00B7 ") }
+        try { val cs = Data.get(this); for (r in cs.rows.indices) if (k in MacDelta.macsIn(cs.rows[r].joinToString(" "))) return cs.name(r) } catch (e: Exception) { }
+        return ""
+    }
     private fun macK(m: String) = m.uppercase().filter { it in "0123456789ABCDEF" }
     private var editing by mutableStateOf<Edit?>(null)
     private var scanning by mutableStateOf(false)
@@ -752,7 +783,7 @@ class MonitorActivity : ComponentActivity() {
         }
         menuFor?.let { DeviceMenu(it) }
         diagHist?.let { d -> RouterDiag.History(d.id, d.title(), { diagId = it }) { diagHist = null } }
-        diagId?.let { id -> RouterDiag.Dialog(this, id, { diagId = null }) { old ->
+        diagId?.let { id -> RouterDiag.Dialog(this, id, { diagId = null }, { whoMac(it) }) { old ->
             Cloud.db().collection("orgs").document(Cloud.org()).collection("routerDiag").document(old).get().addOnSuccessListener { o ->
                 val m = HashMap<String, Any>()
                 for (k in listOf("pc", "dev", "host", "url", "mac", "name", "client", "clientPhone", "ticket", "model")) m[k] = o.getString(k) ?: ""

@@ -105,4 +105,15 @@ class MacDeltaTest {
         // the routers seen by another address are not "in the table and not seen"
         assertEquals(listOf("0C:1D:2E:3F:1E:92"), MacDelta.notSeen(net, rows).map { it.first })
     }
+
+    /** Seen only in a router's device list (its diagnosis): identified as being behind that member's router - the table / card still win. */
+    @Test fun behindARouter() {
+        val rows = MacDelta.build(listOf(
+            MacDelta.Seen("A4:5E:60:11:22:33", "192.168.0.102", "DESKTOP-7K", behind = "Dora"),
+            MacDelta.Seen("AA:BB:CC:00:00:09", behind = "Dora")), mapOf("AABBCC000009" to "Einat"), emptyMap(), emptyMap())
+        val r = rows.first { it.key == "A45E60112233" }
+        assertEquals(MacDelta.BEHIND, r.how)
+        assertTrue(r.who.endsWith("Dora"))
+        assertEquals(MacDelta.NET, rows.first { it.key == "AABBCC000009" }.how)
+    }
 }

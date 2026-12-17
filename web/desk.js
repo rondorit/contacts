@@ -361,7 +361,39 @@ export function diagHtml(v) {
     <div class="field"><b>${DIAG_ST[v.state] || v.state}</b>${v.err ? " – " + H.esc(v.err) : ""}</div>${facts ? `<div class="field">${facts}</div>` : ""}
     ${r.summary ? `<div class="field" style="font-size:16px">${LVL[r.severity] || "🔵"} <b>${H.esc(r.summary)}</b>${r.cause ? `<div class="sub">הסיבה הסבירה: ${H.esc(r.cause)}</div>` : ""}</div>` : ""}
     ${(r.findings || []).length ? `<div class="field"><b>ממצאים</b>${list(r.findings, f => `<div style="margin-top:6px">${LVL[f.level] || "🔵"} <b>${H.esc(f.title)}</b><div class="sub">${H.esc(f.detail || "")}</div></div>`)}</div>` : ""}
+    ${diagClientsHtml(a.clients)}
     ${(r.actions || []).length ? `<div class="field"><b>מה לעשות</b>${list(r.actions, (x, i) => `<div style="margin-top:6px">${i + 1}. <b>${H.esc(x.title)}</b>${x.change ? " <span class='sub'>(שינוי בנתב – לבצע ידנית)</span>" : ""}<div class="sub">${H.esc(x.how || "")}${x.risk ? " · ⚠️ " + H.esc(x.risk) : ""}</div></div>`)}</div>` : ""}`;
+}
+/** 📋 Who a MAC behind the router is: the network table / router map, a monitored device, else "" (unidentified). */
+function diagWho(mac) {
+  const k = macK(mac);
+  if (netRecs[k]) return netWho(netRecs[k]);
+  const d = (monDevs || []).find(x => macK(x.mac) === k);
+  return d ? [d.name, d.client].filter(Boolean).join(" · ") : "";
+}
+/** 📋 The devices connected to the router / switch (read from its device-list pages), each with who it is. */
+function diagClientsHtml(list) {
+  const l = (list || []).filter(c => !c.self);
+  if (!list) return "";
+  if (!l.length) return `<div class="field">📋 <b>מכשירים מחוברים</b><div class="sub">לא נמצאה רשימת מכשירים בדפי הנתב (אין כניסה לממשק, או שהדגם לא מציג אותה).</div></div>`;
+  const rows = l.map(c => ({ ...c, who: diagWho(c.mac) }));
+  const unk = rows.filter(c => !c.who).length;
+  return `<div class="field">📋 <b>מכשירים מחוברים (${rows.length})</b>${unk ? ` · <span style="color:var(--warn,#e0a030)">❓ ${unk} לא מזוהים</span>` : ""}
+    <table style="width:100%;border-collapse:collapse;margin-top:6px;font-size:13px"><tr class="sub"><td>שם במכשיר</td><td>IP</td><td>MAC</td><td>פורט</td><td>של מי</td></tr>
+    ${rows.map(c => `<tr style="border-top:1px solid var(--line,#444)"><td>${H.esc(c.name || "")}</td><td style="direction:ltr">${H.esc(c.ip || "")}</td>
+      <td style="direction:ltr;cursor:copy" data-mac="${H.esc(c.mac)}" title="לחיצה מעתיקה">${H.esc(c.mac)}</td><td>${H.esc(c.port || "")}</td>
+      <td>${c.who ? H.esc(c.who) : "❓ לא מזוהה"}</td></tr>`).join("")}</table>
+    <div class="row"><button class="btn ghost small" id="dgCsv">📊 ייצוא לאקסל</button></div></div>`;
+}
+function diagCsv(v) {
+  const l = (((v.data || {}).admin || {}).clients || []).filter(c => !c.self);
+  const q = x => '"' + String(x == null ? "" : x).replace(/"/g, '""') + '"';
+  const txt = "\uFEFF" + [["MAC", "IP", "שם במכשיר", "פורט", "של מי", "נתב", "דף"].map(q).join(",")]
+    .concat(l.map(c => [c.mac, c.ip, c.name, c.port, diagWho(c.mac) || "לא מזוהה", (v.name || "") + " " + v.host, c.page].map(q).join(","))).join("\r\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([txt], { type: "text/csv" }));
+  a.download = "devices-" + String(v.name || v.host).replace(/[^\w\u0590-\u05FF.-]+/g, "_") + ".csv";
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 function diagShow(id) {
   const ref = doc(H.db, "orgs", H.org(), "routerDiag", id);
@@ -377,6 +409,8 @@ function diagShow(id) {
     if ($("dgAgain")) $("dgAgain").onclick = () => { if (un) un(); diagAsk({ ...v, id: v.dev, site: "pc:" + v.pc, ports: null, port: 0, host: v.host }); };
     if ($("dgAdm")) $("dgAdm").onclick = () => adminOpen(monDevs.find(x => x.id === v.dev) || { host: v.host, mac: v.mac, name: v.name });
     if ($("dgTk")) $("dgTk").onclick = () => diagAttach(id, v);
+    if ($("dgCsv")) $("dgCsv").onclick = () => diagCsv(v);
+    document.querySelectorAll("[data-mac]").forEach(e => e.onclick = () => navigator.clipboard.writeText(e.dataset.mac).then(() => H.toast("📋 הועתק")));
     if ($("dgYes")) $("dgYes").onclick = () => updateDoc(ref, { state: "ask", approvedBy: H.me().uid, approvedAt: Date.now() }).catch(e => H.toast("נכשל: " + (e.code || e.message)));
     if ($("dgNo")) $("dgNo").onclick = () => updateDoc(ref, { state: "declined", declineWhy: "נדחה ב-Windows" }).catch(e => H.toast("נכשל: " + (e.code || e.message)));
     if (done && un) { un(); un = null; }
@@ -1489,6 +1523,21 @@ async function macDeltaData(pc) {   // pc: one agent PC (its scan and its switch
       for (const r of v.rows || []) seen.push({ mac: r.mac, ip: r.ip || "", where: `🔌 ${v.swHost || d.id} · פורט ${r.port}${r.vlan && r.vlan !== "0" ? " · VLAN " + r.vlan : ""}`, at: v.at || 0, port: String(r.port || ""), portKey: r.port ? (v.swHost || d.id) + "|" + r.port : "" });
     });
   } catch (e) { }
+  // 🩺📋 the devices behind a router / switch, from its last diagnosis (its device-list pages), up to 30 days old
+  try {
+    const last = {};
+    (await getDocs(query(collection(H.db, "orgs", H.org(), "routerDiag"), where("at", ">", Date.now() - 30 * 86400000)))).forEach(d => {
+      const v = d.data(), cl = ((v.data || {}).admin || {}).clients;
+      if (!cl || !cl.length || (pc && v.pc !== pc)) return;
+      const key = v.dev || v.host;
+      if (!last[key] || (last[key].at || 0) < (v.at || 0)) last[key] = v;
+    });
+    for (const v of Object.values(last)) {
+      const rk = macK(v.mac), rw = (rk.length === 12 && netRecs[rk] ? netWho(netRecs[rk]) : "") || v.client || "";
+      for (const c of v.data.admin.clients) if (!c.self)
+        seen.push({ mac: c.mac, ip: c.ip || "", name: c.name || "", where: `🩺 מאחורי ${v.name || v.host} (${v.host})${c.port ? " · פורט " + c.port : ""}`, at: v.at || 0, behind: rw });
+    }
+  } catch (e) { }
   // the devices in the monitoring of this agent are seen too (their last check)
   for (const d of monDevs) {
     if (!d.mac || (pc && d.site !== "pc:" + pc)) continue;
@@ -1508,13 +1557,13 @@ async function macDeltaData(pc) {   // pc: one agent PC (its scan and its switch
     return hits.size === 1 ? [...hits.entries()][0] : null;   // [who, the table's key]
   };
   const first = [...by.entries()].map(([k, xs]) => {
-    const nr = netRecs[k], card = macOwner(k), scanOwner = (xs.find(x => x.owner) || {}).owner || "";
+    const nr = netRecs[k], card = macOwner(k), scanOwner = (xs.find(x => x.owner) || {}).owner || "", behind = (xs.find(x => x.behind) || {}).behind || "";
     const ips = uniq(xs.map(x => x.ip));
     // 🔀 one MAC answering for many IP addresses = a router / firewall doing proxy-ARP (the devices are behind it), not a device
     const proxy = ips.length >= 4;
     const near = !proxy && !nr && !card ? nearOf(k) : null;
     const [how, who] = proxy ? ["שער / Proxy-ARP", "נתב / חומת אש – עונה בשם " + ips.length + " כתובות IP"] : nr ? [nr.share ? "מפת נתבים" : "טבלת רשת", netWho(nr)] : card ? ["כרטיס לקוח", card.label || card.name]
-      : near ? ["MAC שכן", near[0]] : mon[k] ? ["בניטור", mon[k]] : scanOwner ? ["זיהוי בסריקה", scanOwner] : ["", ""];
+      : near ? ["MAC שכן", near[0]] : mon[k] ? ["בניטור", mon[k]] : scanOwner ? ["זיהוי בסריקה", scanOwner] : behind ? ["מאחורי נתב", "מכשיר ברשת של " + behind] : ["", ""];
     return { k, proxy, mac: prettyMac(k), ips, names: uniq(xs.map(x => x.name)), vendor: (xs.find(x => x.vendor) || {}).vendor || "",
       ai: (xs.find(x => x.ai) || {}).ai || "", wheres: uniq(xs.map(x => x.where)), port: (xs.find(x => x.port) || {}).port || "",
       ports: uniq(xs.map(x => x.portKey)), nearKey: near ? near[1] : "", nearMac: near ? prettyMac(near[1]) : "",

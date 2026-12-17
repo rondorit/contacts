@@ -151,8 +151,36 @@ object RouterDiag {
             confirmButton = { TextButton(onClick = onClose) { Text(T.t("\u05E1\u05D2\u05D5\u05E8")) } })
     }
 
+    /** \uD83D\uDCCB The devices connected to the router / switch (read from its device-list pages), each with who it is; \u2753 = unidentified. */
     @Composable
-    fun Dialog(a: Activity, id: String, onClose: () -> Unit, onAgain: (String) -> Unit) {
+    private fun Clients(a: Activity, x: Map<String, Any>, ad: Map<*, *>, who: (String) -> String) {
+        val l = (ad["clients"] as? List<*>)?.mapNotNull { it as? Map<*, *> }?.filter { it["self"] != true }
+        if (l == null) return
+        if (l.isEmpty()) { Text("\uD83D\uDCCB " + T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4 \u05E8\u05E9\u05D9\u05DE\u05EA \u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD \u05DE\u05D7\u05D5\u05D1\u05E8\u05D9\u05DD \u05D1\u05D3\u05E4\u05D9 \u05D4\u05E0\u05EA\u05D1"), color = text2, fontSize = 13.sp); return }
+        val rows = remember(l) { l.map { it to who(it.s("mac")) } }
+        val unk = rows.count { it.second.isEmpty() }
+        Text("\uD83D\uDCCB " + T.t("\u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD \u05DE\u05D7\u05D5\u05D1\u05E8\u05D9\u05DD") + " (" + rows.size + ")" + (if (unk > 0) " \u00B7 \u2753 " + unk + " " + T.t("\u05DC\u05D0 \u05DE\u05D6\u05D5\u05D4\u05D9\u05DD") else ""),
+            color = mint, fontWeight = FontWeight.Bold)
+        rows.forEach { (c, w) ->
+            Text((if (w.isEmpty()) "\u2753 " + T.t("\u05DC\u05D0 \u05DE\u05D6\u05D5\u05D4\u05D4") else "\uD83D\uDC64 " + w) + (if (c.s("name").isNotEmpty()) " \u00B7 " + c.s("name") else "") +
+                "\n   \u200E" + c.s("mac") + (if (c.s("ip").isNotEmpty()) "  " + c.s("ip") else "") + (if (c.s("port").isNotEmpty()) "  port " + c.s("port") else "") + "\u200F",
+                color = if (w.isEmpty()) Color(Theme.WARNING) else text1, fontSize = 13.sp)
+        }
+        OutlinedButton(onClick = {
+            val q = { v: String -> "\"" + v.replace("\"", "\"\"") + "\"" }
+            val sb = StringBuilder("\uFEFF").append(listOf("MAC", "IP", T.t("\u05E9\u05DD \u05D1\u05DE\u05DB\u05E9\u05D9\u05E8"), T.t("\u05E4\u05D5\u05E8\u05D8"), T.t("\u05E9\u05DC \u05DE\u05D9"), T.t("\u05E0\u05EA\u05D1")).joinToString(",") { q(it) }).append("\r\n")
+            for ((c, w) in rows) sb.append(listOf(c.s("mac"), c.s("ip"), c.s("name"), c.s("port"), w.ifEmpty { T.t("\u05DC\u05D0 \u05DE\u05D6\u05D5\u05D4\u05D4") }, x.s("name") + " " + x.s("host")).joinToString(",") { q(it) }).append("\r\n")
+            try {
+                val f = java.io.File(a.cacheDir, "share").apply { mkdirs() }.let { java.io.File(it, "devices-" + x.s("host").replace(Regex("[^0-9.]"), "") + ".csv") }
+                f.writeText(sb.toString(), Charsets.UTF_8)
+                val uri = FilesProvider.uriFor(f)
+                a.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/csv").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "\uD83D\uDCCA"))
+            } catch (e: Exception) { Toast.makeText(a, e.message ?: "", Toast.LENGTH_LONG).show() }
+        }, Modifier.fillMaxWidth().height(48.dp)) { Text("\uD83D\uDCCA " + T.t("\u05D9\u05D9\u05E6\u05D5\u05D0 \u05DC\u05D0\u05E7\u05E1\u05DC"), color = text1, fontSize = 15.sp) }
+    }
+
+    @Composable
+    fun Dialog(a: Activity, id: String, onClose: () -> Unit, who: (String) -> String = { "" }, onAgain: (String) -> Unit) {
         var v by remember(id) { mutableStateOf<Map<String, Any>?>(null) }
         DisposableEffect(id) {
             val reg = Cloud.db().collection("orgs").document(Cloud.org()).collection("routerDiag").document(id)
@@ -213,6 +241,7 @@ object RouterDiag {
                         if (x.s("ticketNote").isNotEmpty()) Text("\uD83C\uDFAB " + T.t("\u05E6\u05D5\u05E8\u05E3 \u05DC\u05E7\u05E8\u05D9\u05D0\u05D4") + ": " + x.s("ticketNote"), color = mint, fontSize = 14.sp)
                         else OutlinedButton(onClick = { attach(a, id, x) }, Modifier.fillMaxWidth().height(50.dp)) { Text("\uD83C\uDFAB " + T.t("\u05E6\u05E8\u05E3 \u05DC\u05E7\u05E8\u05D9\u05D0\u05D4"), color = text1, fontSize = 16.sp) }
                     }
+                    if (ad != null && ad["loggedIn"] == true) Clients(a, x, ad, who)
                     Text("\uD83D\uDD12 " + T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D1\u05DC\u05D1\u05D3: \u05D4\u05E1\u05D5\u05DB\u05DF \u05DC\u05D0 \u05DE\u05E9\u05E0\u05D4 \u05E9\u05D5\u05DD \u05D4\u05D2\u05D3\u05E8\u05D4 \u05D1\u05E0\u05EA\u05D1. \u05DB\u05DC \u05E9\u05D9\u05E0\u05D5\u05D9 \u05DE\u05D5\u05DE\u05DC\u05E5 \u2013 \u05D0\u05EA\u05D4 \u05DE\u05D1\u05E6\u05E2 \u05D0\u05D7\u05E8\u05D9 \u05E9\u05D1\u05D3\u05E7\u05EA."), color = text2, fontSize = 12.sp)
                 }
             },

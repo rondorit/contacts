@@ -13,6 +13,8 @@
 //      status pages (status / wireless / DHCP / WAN / log / system...). Every request that could change something is blocked:
 //      after the login, no POST / PUT / DELETE except reads, and no URL with reboot / reset / logout / upgrade / save... at all.
 //      Passwords and Wi-Fi keys shown on the pages are masked before anything leaves this PC.
+//   4. 📋 (1.9.3) the devices connected to it, from its device-list pages (DHCP clients / attached devices / wireless stations /
+//      ARP / a switch's MAC table): admin.clients = [{ mac, ip, name, port, page, self }], read first, before the other pages.
 const http = require("http");
 const https = require("https");
 const net = require("net");
@@ -154,7 +156,7 @@ function tcpTime(host, port) {
 // words of a control that changes something: never clicked, never requested
 const DANGER = /reboot|restart|reset|factory|default|restore|upgrade|update|firmware\s*upgrade|logout|log ?out|sign ?out|save|apply|submit|delete|remove|clear|erase|backup|wps|pin|format|eject|disconnect|release|renew|שמור|החל|אתחל|אפס|מחק|יציאה|התנתק|עדכן/i;
 // what is worth reading
-const WANT = /status|state|overview|summary|dashboard|device ?info|system ?(info|status|log)|information|internet|wan|lan|dhcp|client|attached|connected|wireless|wi-?fi|wlan|radio|channel|statistic|traffic|log|event|network map|topology|מצב|סטטוס|מידע|אינטרנט|אלחוט|לקוחות|מכשירים|יומן|סטטיסטיק/i;
+const WANT = /status|state|overview|summary|dashboard|device ?info|system ?(info|status|log)|information|internet|wan|lan|dhcp|client|attached|connected|wireless|wi-?fi|wlan|radio|channel|statistic|traffic|log|event|network map|topology|arp|station|neighbo|mac ?(address )?table|address ?table|fdb|forwarding|device ?list|client ?list|מצב|סטטוס|מידע|אינטרנט|אלחוט|לקוחות|מכשירים|יומן|סטטיסטיק/i;
 const WRITE_URL = /reboot|restart|reset|factory|restore|upgrade|logout|logoff|signout|save|apply|commit|set_|_set\b|setconfig|delete|remove|erase|backup|operation=write|action=(?:save|apply|set)|formSet|goform\/set|wps/i;
 // the words of a secret in a page: their value is masked
 const SECRET = /(password|passphrase|pass ?key|psk|wpa ?key|pre-?shared|security key|network key|pin|סיסמ[אה]|מפתח)(\s*[:=]?\s*)([^\s|]{3,64})/gi;
@@ -174,6 +176,46 @@ const LINKS = (want, danger) => `(function(W,D){function vis(e){return !!(e.offs
   seen[t]=1;e.setAttribute("data-onit",String(i));out.push({t:t,k:String(i)})});return out.slice(0,30)})(${want},${danger})`;
 const CLICK = k => `(function(){var e=document.querySelector('[data-onit="${k}"]');if(!e)return false;e.click();return true})()`;
 const HAS_PW = "(function(){function v(e){return !!(e.offsetWidth||e.offsetHeight||e.getClientRects().length)}function has(d,k){if(!d||k>4)return false;if(Array.prototype.some.call(d.querySelectorAll('input'),function(e){return v(e)&&(e.type==='password'||(/^(text|)$/i.test(e.type||'')&&/pass|pwd|psw/i.test((e.name||'')+' '+(e.id||'')+' '+(e.placeholder||''))))}))return true;var f=d.querySelectorAll('iframe,frame');for(var i=0;i<f.length;i++){try{if(has(f[i].contentDocument,k+1))return true}catch(x){}}return false}return has(document,0)})()";
+// 📋 the pages that list the devices connected to the router / switch: read first, before the rest of the menu
+const CLIENTS_PAGE = /dhcp|client|attached|connected|device ?list|station|arp|neighbo|mac ?(address )?table|address ?table|fdb|forwarding|network map|topology|לקוחות|מכשירים|מחוברים/i;
+const MAC_RE = /(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}|(?:[0-9A-Fa-f]{4}\.){2}[0-9A-Fa-f]{4}/g;
+const IP_RE = /\b(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}\b/g;
+// a MAC written next to these words is the router's own (WAN / LAN / Wi-Fi BSSID), not a connected device
+const SELF_RE = /\b(wan|lan|bssid|router|gateway|device|base|system|my|this)\b.{0,25}mac|mac.{0,12}\b(wan|lan|router|base)\b|bssid|clone/i;
+const LABEL_RE = /\b(mac|ip|ipv4|address|host ?name|device ?name|name|lease|expires?|time|remaining|status|type|interface|port|vlan|signal|rssi|rate|tx|rx|connected|dhcp|static|dynamic|wired|wireless|lan|wlan|2\.4g(hz)?|5g(hz)?|ghz|mbps|kbps|dbm|days?|hours?|minutes?|seconds?|forever|permanent|learned|delete|block|edit)\b|כתובת|שם|זמן|מחובר/gi;
+const macKey = m => String(m || "").toUpperCase().replace(/[^0-9A-F]/g, "");
+/**
+ * The devices connected to the router / switch, from the text of its status pages (DHCP client list, attached devices,
+ * wireless stations, ARP table, a switch's MAC address table): [{ mac, ip, name, port, page, self }].
+ * A row is one line with one MAC; its IP / name are on the same line, or on the line before / after (a "card" layout).
+ */
+function attachedIn(pages) {
+  const out = new Map();
+  for (const pg of pages || []) {
+    const lines = String(pg.text || "").split(/\n/);
+    lines.forEach((ln, i) => {
+      const macs = ln.match(MAC_RE) || [];
+      if (macs.length !== 1) return;   // none, or a table squeezed into one line: skip
+      const k = macKey(macs[0]);
+      if (k.length !== 12 || k === "000000000000" || k === "FFFFFFFFFFFF" || (parseInt(k.slice(0, 2), 16) & 1)) return;   // multicast / broadcast
+      let ips = ln.match(IP_RE) || [];
+      const near = [lines[i - 1] || "", lines[i + 1] || ""].filter(x => !(x.match(MAC_RE) || []).length);
+      if (!ips.length) for (const x of near) { const m = x.match(IP_RE); if (m) { ips = m; break; } }
+      const ip = (ips.find(x => !/^(255|0)\./.test(x) && !/\.255$/.test(x)) || "");
+      let name = ln.replace(MAC_RE, " ").replace(IP_RE, " ").replace(/\b\d+[:hms]\d*[:hms]?\d*\b/g, " ").replace(LABEL_RE, " ")
+        .replace(/[|:=()\[\],;•*]+/g, " ").replace(/\s-\s|^-|-$/g, " ").replace(/(^|\s)[-\d.%]+(?=\s|$)/g, " ").replace(/\s+/g, " ").trim();
+      if (!/[\p{L}]{2}/u.test(name)) name = "";
+      const pm = ln.match(/\b(?:port|lan|eth|ge|fe)\s*[-#]?\s*(\d{1,2}(?:\/\d{1,2})*)\b/i) || ln.match(/^\s*(\d{1,2}(?:\/\d{1,2})+)\s/);
+      const self = SELF_RE.test(ln) || SELF_RE.test(lines[i - 1] || "");
+      const was = out.get(k);
+      if (was) { if (!was.ip && ip) was.ip = ip; if (!was.name && name) was.name = name.slice(0, 40); if (!was.port && pm) was.port = pm[1]; if (!self) was.self = false; return; }
+      out.set(k, { mac: k.match(/../g).join(":"), ip, name: name.slice(0, 40), port: pm ? pm[1] : "", page: String(pg.name || "").slice(0, 30), self });
+    });
+  }
+  return [...out.values()].sort((a, b) => (a.self - b.self) || ipN(a.ip) - ipN(b.ip)).slice(0, 400);
+}
+const ipN = ip => ip ? ip.split(".").reduce((a, x) => a * 256 + +x, 0) : 4e9;
+
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 async function readAdmin(BrowserWindow, session, FILL, url, logins, deadline) {
@@ -202,7 +244,7 @@ async function readAdmin(BrowserWindow, session, FILL, url, logins, deadline) {
   w.webContents.on("login", (ev, det, a, cb) => { ev.preventDefault(); const L = logins[auth++]; if (L) cb(L.u, L.p); else cb(); });
   const frames = () => w.isDestroyed() ? [] : w.webContents.mainFrame.framesInSubtree;
   const run = js => Promise.all(frames().map(f => f.executeJavaScript(js).catch(() => null)));
-  const pages = [];
+  const pages = [], all = [];   // all: the full text of the pages with MAC addresses (the device lists are long)
   let used = -1, err = "";
   try {
     await w.loadURL(url).catch(() => { });
@@ -220,7 +262,9 @@ async function readAdmin(BrowserWindow, session, FILL, url, logins, deadline) {
     loggedIn = true;
     const grab = async label => {
       const r = (await run(PAGE_TEXT)).filter(x => x && x.t);
-      const t = mask(r.map(x => x.t).join("\n")).slice(0, 9000);
+      const full = mask(r.map(x => x.t).join("\n"));
+      if (CLIENTS_PAGE.test(label) || MAC_RE.test(full)) { MAC_RE.lastIndex = 0; all.push({ name: label, text: full.slice(0, 60000) }); }
+      const t = full.slice(0, 9000);
       if (t && !pages.some(p => p.text === t)) pages.push({ name: label, title: clean((r[0] || {}).title).slice(0, 80), text: t });
     };
     await grab("home");
@@ -228,8 +272,9 @@ async function readAdmin(BrowserWindow, session, FILL, url, logins, deadline) {
     const lists = await Promise.all(frames().map(f => f.executeJavaScript(LINKS(WANT.toString(), DANGER.toString())).then(l => ({ f, l: l || [] })).catch(() => ({ f, l: [] }))));
     const items = [];
     for (const { f, l } of lists) for (const x of l) if (!items.some(y => y.t === x.t)) items.push({ f, ...x });
-    for (const it of items.slice(0, 14)) {
-      if (Date.now() > deadline - 6000 || pages.length >= 12) break;
+    items.sort((a, b) => CLIENTS_PAGE.test(b.t) - CLIENTS_PAGE.test(a.t));   // 📋 the device lists first
+    for (const it of items.slice(0, 16)) {
+      if (Date.now() > deadline - 6000 || pages.length >= 14) break;
       try { await it.f.executeJavaScript(CLICK(it.k)); } catch (e) { continue; }
       await wait(2800);
       if ((await run(HAS_PW)).some(Boolean)) { err = "logged-out"; break; }   // a click that logged out: stop
@@ -239,7 +284,8 @@ async function readAdmin(BrowserWindow, session, FILL, url, logins, deadline) {
   finally { try { if (!w.isDestroyed()) w.destroy(); } catch (e) { } try { ses.clearStorageData(); } catch (e) { } }
   const total = pages.reduce((a, p) => a + p.text.length, 0);
   if (total > 45000) { const per = Math.floor(45000 / pages.length); pages.forEach(p => { p.text = p.text.slice(0, per); }); }
-  return { loggedIn, used, pages, blocked, err };
+  const clients = attachedIn(all);
+  return { loggedIn, used, pages, blocked, err, clients };
 }
 
 /**
@@ -254,7 +300,7 @@ async function diagnose(electron, FILL, opts) {
   const [ping, inet, webMs] = await Promise.all([pingN(host, 10), pingN("8.8.8.8", 4), tcpTime(host, port)]);
   const model = await modelProbe(host, null, null).catch(() => null);
   const logins = (opts.logins || []).filter(x => x && x.p).slice(0, 6);
-  let admin = { loggedIn: false, used: -1, pages: [], blocked: 0, err: webMs < 0 ? "no-web" : logins.length ? "" : "no-pass" };
+  let admin = { loggedIn: false, used: -1, pages: [], clients: [], blocked: 0, err: webMs < 0 ? "no-web" : logins.length ? "" : "no-pass" };
   if (webMs >= 0 && logins.length) admin = await readAdmin(BrowserWindow, session, FILL, opts.url, logins, deadline);
   if (!model || !model.model) {   // the model as written in the status pages
     const txt = admin.pages.map(p => p.title + " " + p.text).join("\n");
@@ -262,7 +308,7 @@ async function diagnose(electron, FILL, opts) {
     if (m) Object.assign(model || {}, { maker: makerOf(txt + " " + m), model: m, fw: fwIn(txt), src: "admin" });
   }
   return { at: Date.now(), took: Date.now() - t0, host, port, net: { ping, inet, webMs }, model: model || null,
-    admin: { loggedIn: admin.loggedIn, used: admin.used, pages: admin.pages, blocked: admin.blocked, err: admin.err } };
+    admin: { loggedIn: admin.loggedIn, used: admin.used, pages: admin.pages, clients: admin.clients || [], blocked: admin.blocked, err: admin.err } };
 }
 
-module.exports = { modelProbe, ssdpSearch, diagnose, modelIn, makerOf, fwIn, mask, DANGER, WRITE_URL };
+module.exports = { attachedIn, modelProbe, ssdpSearch, diagnose, modelIn, makerOf, fwIn, mask, DANGER, WRITE_URL };

@@ -10,7 +10,8 @@ object MacDelta {
     /** One sighting: a scan host or a switch MAC-table row. */
     data class Seen(val mac: String, val ip: String = "", val name: String = "", val vendor: String = "", val ai: String = "",
                     val where: String = "", val at: Long = 0L, val owner: String = "",
-                    /** a switch MAC-table row: "<switch>|<port>" (one physical port, whatever the VLAN) */ val port: String = "")
+                    /** a switch MAC-table row: "<switch>|<port>" (one physical port, whatever the VLAN) */ val port: String = "",
+                    /** read from a router's device list (its diagnosis): whose router it is behind */ val behind: String = "")
 
     data class Row(val key: String, val mac: String, val ips: List<String>, val names: List<String>, val vendor: String, val ai: String,
                    val wheres: List<String>, val at: Long, val how: String, val who: String, val random: Boolean,
@@ -23,7 +24,7 @@ object MacDelta {
     /** A randomized ("private") MAC: phones and laptops on Wi-Fi - it changes, so it will never be in a table. */
     fun random(k: String): Boolean = k.length == 12 && k[1] in "26AE"
 
-    const val NET = "net"; const val CARD = "card"; const val MON = "mon"; const val SCAN = "scan"; const val PROXY = "proxy"
+    const val NET = "net"; const val CARD = "card"; const val MON = "mon"; const val SCAN = "scan"; const val PROXY = "proxy"; const val BEHIND = "behind"
     /**
      * a MAC of the same router as a known one: a router owns a block of 8 addresses (same first 5 bytes, same last byte
      * except its low 3 bits) - the table holds the label's MAC (D-Link: ...3 / ...B, ...2 / ...A) and the switch sees another
@@ -62,6 +63,7 @@ object MacDelta {
         // 1) exact: network table, card, monitoring, the scan's own owner; 2) a neighbouring MAC of a known one
         val first = by.map { (k, ss) ->
             val scanOwner = ss.firstOrNull { it.owner.isNotBlank() }?.owner ?: ""
+            val behind = ss.firstOrNull { it.behind.isNotBlank() }?.behind ?: ""
             val ips = ss.map { it.ip }.filter { it.isNotBlank() }.distinct()
             val near = if (ips.size < PROXY_IPS && net[k].isNullOrBlank() && cards[k].isNullOrBlank()) nearOf(k, known) else null
             val (how, who) = when {
@@ -72,6 +74,7 @@ object MacDelta {
                 near != null -> NEAR to near.first
                 !monitored[k].isNullOrBlank() -> MON to monitored[k]!!
                 scanOwner.isNotBlank() -> SCAN to scanOwner
+                behind.isNotBlank() -> BEHIND to ("\u05DE\u05DB\u05E9\u05D9\u05E8 \u05D1\u05E8\u05E9\u05EA \u05E9\u05DC " + behind)
                 else -> "" to ""
             }
             Row(k, pretty(k), ips, ss.map { it.name }.filter { it.isNotBlank() }.distinct(),
@@ -120,7 +123,8 @@ object MacDelta {
         NET -> T.t("\u05D8\u05D1\u05DC\u05EA \u05E8\u05E9\u05EA"); CARD -> T.t("\u05DB\u05E8\u05D8\u05D9\u05E1 \u05DC\u05E7\u05D5\u05D7")
         PROXY -> T.t("\u05E9\u05E2\u05E8 / Proxy-ARP")
         NEAR -> T.t("MAC \u05E9\u05DB\u05DF"); PORT -> T.t("\u05DC\u05E4\u05D9 \u05E4\u05D5\u05E8\u05D8")
-        MON -> T.t("\u05D1\u05E0\u05D9\u05D8\u05D5\u05E8"); SCAN -> T.t("\u05D6\u05D9\u05D4\u05D5\u05D9 \u05D1\u05E1\u05E8\u05D9\u05E7\u05D4"); else -> ""
+        MON -> T.t("\u05D1\u05E0\u05D9\u05D8\u05D5\u05E8"); SCAN -> T.t("\u05D6\u05D9\u05D4\u05D5\u05D9 \u05D1\u05E1\u05E8\u05D9\u05E7\u05D4")
+        BEHIND -> T.t("\u05DE\u05D0\u05D7\u05D5\u05E8\u05D9 \u05E0\u05EA\u05D1"); else -> ""
     }
 
     /** A table for Excel (UTF-8 with BOM): the rows shown, and the registered-but-unseen ones at the end. */

@@ -3186,6 +3186,7 @@ Device: ${JSON.stringify({ name: v.name, client: v.client, host: v.host, mac: v.
 Model probe (without login): ${JSON.stringify(d.model || null)}
 Network tests from the agent PC: ${JSON.stringify(d.net || {})}  (ping = 10 pings to the router; inet = the agent PC's own internet, to tell the router's problem from the network's; webMs = TCP connect time to its web admin, -1 = closed)
 Login to the web admin: ${JSON.stringify({ loggedIn: !!(d.admin && d.admin.loggedIn), err: (d.admin && d.admin.err) || "" })}
+Devices connected to it, read from its device-list pages: ${((d.admin && d.admin.clients) || []).filter((c) => !c.self).length} (DHCP pool / Wi-Fi crowding / too many clients for this model?)
 Status pages (secrets masked):
 ${pages || "(none - analyse from the network tests and the model only, and say what could not be checked)"}
 
