@@ -2339,19 +2339,16 @@ exports.waWebhook = onRequest({ timeoutSeconds: 120, maxInstances: 5 }, async (r
       if (!cs.exists || cs.get("on") === false) continue;
       const cfg = cs.data();
       if (await orgOff(cfg.org)) continue;   // ⛔ the organisation was stopped: the bot does not answer
-      // 🔒 the message must really come from Meta: signed with the bot's App Secret. A bot without one answers nothing
-      // (anyone who knew the address could send messages in a client's name) - the platform manager hears once a day.
+      // 🔒 the message must really come from Meta: signed with the bot's App Secret. A bot without one still answers for now
+      // (several live bots have none yet) - the platform manager hears once a day, per bot, until it is set.
       if (!cfg.appSecret) {
-        console.error("waWebhook: no App Secret for bot " + pid + " - message ignored");
         const day = new Date().toISOString().slice(0, 10);
         if (cs.get("noSecretDay") !== day) {
           await cs.ref.set({ noSecretDay: day }, { merge: true }).catch(() => { });
           const own = await platformOwner().catch(() => "");
-          if (own) await send([own], "🔒 הבוט לא עונה: חסר App Secret", `הבוט ${cfg.name || pid} קיבל הודעה ולא ענה, כי לא הוגדר לו App Secret. מגדירים במסך הבוט (מ-Meta ← App settings ← Basic).`, { kind: "bot", org: cfg.org || "" }).catch(() => { });
+          if (own) await send([own], "🔒 לבוט חסר App Secret", `הבוט ${cfg.name || ""} (${pid}) עונה, אבל בלי App Secret אי אפשר לוודא שההודעות באמת מ-Meta. מגדירים במסך הבוט (מ-Meta ← App settings ← Basic).`, { kind: "bot", org: cfg.org || "" }).catch(() => { });
         }
-        continue;
-      }
-      {
+      } else {
         const crypto = require("crypto");
         const sig = Buffer.from(String(req.get("x-hub-signature-256") || ""));
         const mine = Buffer.from("sha256=" + crypto.createHmac("sha256", cfg.appSecret).update(req.rawBody).digest("hex"));
