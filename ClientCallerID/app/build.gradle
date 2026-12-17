@@ -28,13 +28,25 @@ android {
         versionName '10.424-cloud-preview'
     }
 
-    // Fixed signing key so new versions install over old ones (your imported data is kept).
+    // Signing. The old key (debug.keystore in this public repo) can be used by anyone, so a private key takes over as soon as
+    // the build has it: ONIT_KEYSTORE (path), ONIT_KEYSTORE_PASS, ONIT_KEY_ALIAS, ONIT_KEY_PASS - GitHub secrets, written by the
+    // workflow. Until they are set the old key is used, so new versions still install over old ones.
+    // The first build with the private key needs a one-time reinstall on every phone (Android refuses a different signature).
+    def privKs = System.getenv('ONIT_KEYSTORE')
+    def hasPriv = privKs && file(privKs).exists() && System.getenv('ONIT_KEYSTORE_PASS')
     signingConfigs {
         debug {
-            storeFile file('debug.keystore')
-            storePassword 'android'
-            keyAlias 'androiddebugkey'
-            keyPassword 'android'
+            if (hasPriv) {
+                storeFile file(privKs)
+                storePassword System.getenv('ONIT_KEYSTORE_PASS')
+                keyAlias System.getenv('ONIT_KEY_ALIAS') ?: 'onit'
+                keyPassword System.getenv('ONIT_KEY_PASS') ?: System.getenv('ONIT_KEYSTORE_PASS')
+            } else {
+                storeFile file('debug.keystore')
+                storePassword 'android'
+                keyAlias 'androiddebugkey'
+                keyPassword 'android'
+            }
         }
     }
     buildTypes {

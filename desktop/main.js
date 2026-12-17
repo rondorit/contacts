@@ -28,6 +28,22 @@ let prefs = readJson("prefs.json", { tray: true, trayHint: false });
 const savePrefs = () => writeJson("prefs.json", prefs);
 
 function host(u) { try { return new URL(u).hostname; } catch (e) { return ""; } }
+// 🔒 links that leave the app: web, mail and phone only (never file:, ms-...: or other handlers a page could abuse)
+function openOut(u) { try { if (["https:", "http:", "mailto:", "tel:"].includes(new URL(String(u)).protocol)) return shell.openExternal(String(u)); } catch (e) { } return Promise.resolve(); }
+// 🔒 the bridge (preload.js) answers the On IT pages only - not a sign-in page, a router's web admin or anything else a window shows
+function fromApp(e) {
+  try {
+    const f = e && e.senderFrame;
+    if (!f || f.parent) return false;   // the top page only, never an inner frame
+    const u = new URL(f.url);
+    return (u.protocol === "https:" && u.hostname === SITE && u.pathname.startsWith("/contacts")) || (u.protocol === "file:" && u.pathname.endsWith("/offline.html"));
+  } catch (x) { return false; }
+}
+{
+  const h0 = ipcMain.handle.bind(ipcMain), on0 = ipcMain.on.bind(ipcMain);
+  ipcMain.handle = (ch, fn) => h0(ch, (e, ...a) => { if (!fromApp(e)) throw new Error("not allowed"); return fn(e, ...a); });
+  ipcMain.on = (ch, fn) => on0(ch, (e, ...a) => { if (fromApp(e)) fn(e, ...a); });
+}
 function inApp(u) { const h = host(u); return h === SITE || AUTH.some(r => r.test(h)); }
 
 let win = null, cmdWin = null, tray = null, quitting = false;
@@ -36,15 +52,15 @@ function wire(w) {
   w.webContents.setUserAgent(UA());
   // new windows: sign-in popups stay in the app, the app's own pages open as app windows, the rest opens outside
   w.webContents.setWindowOpenHandler(({ url }) => {
-    if (AUTH.some(r => r.test(host(url)))) return { action: "allow", overrideBrowserWindowOptions: { width: 520, height: 700, autoHideMenuBar: true, parent: w } };
+    if (AUTH.some(r => r.test(host(url)))) return { action: "allow", overrideBrowserWindowOptions: { width: 520, height: 700, autoHideMenuBar: true, parent: w, webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false } } };
     if (host(url) === SITE) {
       if (/\/cmd\.html/.test(url)) { openCommand(); return { action: "deny" }; }
       return { action: "allow", overrideBrowserWindowOptions: { width: 1100, height: 800, autoHideMenuBar: true, icon: ICON, webPreferences: webPrefs() } };
     }
-    shell.openExternal(url);
+    openOut(url);
     return { action: "deny" };
   });
-  w.webContents.on("will-navigate", (e, url) => { if (!inApp(url)) { e.preventDefault(); shell.openExternal(url); } });
+  w.webContents.on("will-navigate", (e, url) => { if (!inApp(url)) { e.preventDefault(); openOut(url); } });
   // no connection: a page with "try again"
   w.webContents.on("did-fail-load", (e, code, desc, url, main) => { if (main && code !== -3) w.loadFile(path.join(__dirname, "offline.html")); });
 }
@@ -775,7 +791,7 @@ async function updCheck(force) {
   try {
     const r = await require("electron").net.fetch(UPD_BASE + "version.json?t=" + Date.now(), { cache: "no-store" });
     if (!r.ok) throw new Error("version.json " + r.status);
-    const latest = String((await r.json()).version || "");
+    const meta = await r.json(), latest = String(meta.version || ""), want = String(meta.sha256 || "").toLowerCase();
     updSay({ last: latest, lastAt: Date.now(), err: "" });
     if (verNum(latest) <= verNum(app.getVersion())) return { latest, current: app.getVersion(), same: true };
     if (!force && upd.tried === latest && Date.now() - (upd.triedAt || 0) < 6 * 3600000) return { latest, waiting: true };
@@ -784,6 +800,9 @@ async function updCheck(force) {
     if (!ex.ok) throw new Error("OnIT-Setup.exe " + ex.status);
     const buf = Buffer.from(await ex.arrayBuffer());
     if (buf.length < 20 * 1024 * 1024 || buf[0] !== 0x4d || buf[1] !== 0x5a) throw new Error("bad file " + buf.length);   // an .exe starts with "MZ"
+    // 🔒 the installer must be the one the build published: its SHA-256 is in version.json (a cut / swapped download is refused)
+    const got = require("crypto").createHash("sha256").update(buf).digest("hex");
+    if (!/^[0-9a-f]{64}$/.test(want) || got !== want) throw new Error("bad hash");
     const f = path.join(os.tmpdir(), "OnIT-Setup-" + latest + ".exe");
     fs.writeFileSync(f, buf);
     updSay({ state: "install" });
