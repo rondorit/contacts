@@ -297,6 +297,7 @@ async function orgsView() {
     <tr style="color:var(--muted);text-align:right"><th>ארגון</th><th>✅ פעיל</th><th>🧪 פיילוט</th><th>🤖 בוט</th><th>משתמשים</th><th>🧾 מסלול (היום)</th></tr>
     ${list.map(o => `<tr style="border-top:1px solid var(--line);${o.d.suspended ? "opacity:.6" : ""}"><td><b>${esc(o.name)}</b>${o.d.suspended ? ' <span class="st" style="background:#5a1a1a;color:#ff9b9b">⛔ מושהה</span>' : ""}
         <div class="sub">${esc(o.owner)}${o.d.created ? " · נפתח " + when(o.d.created) : ""}${o.d.plan ? " · " + esc({ biz: "🏢 עסק", solo: "👤 פרטי" }[o.d.plan] || o.d.plan) : ""}</div>
+        <div class="sub" style="direction:ltr;text-align:right">מזהה הארגון: <code style="user-select:all">${esc(o.id)}</code></div>
         ${o.d.suspended && o.d.suspendNote ? `<div class="sub">⛔ ${esc(o.d.suspendNote)} · ${when(o.d.suspendAt)}</div>` : ""}</td>
       <td style="text-align:center"><input type="checkbox" data-oact="${o.id}" ${o.d.suspended ? "" : "checked"} ${o.id === "beki" ? "disabled title=\"הארגון של הפלטפורמה\"" : ""} style="width:22px;height:22px"></td>
       <td style="text-align:center"><input type="checkbox" data-opil="${o.id}" ${o.d.pilot ? "checked" : ""} style="width:22px;height:22px"></td>
