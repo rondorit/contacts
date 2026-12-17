@@ -423,7 +423,7 @@ async function waBot() {
   try { const u = await getDoc(doc(db, "users", me.uid)); myOrg = u.exists() ? (u.get("org") || "") : ""; } catch (e) { }
   const b = list[0] || {};
   // 🔑 all the bots (the form below edits the first one only): who has an App Secret, and setting one for a bot that has none
-  const all = list.length > 1 || list.some(x => !x.hasSecret) ? `<div class="card"><b>🤖 כל הבוטים (${list.length})</b>
+  const all = list.length ? `<div class="card"><b>🤖 כל הבוטים (${list.length})</b>
     <div style="font-size:13px;opacity:.85;margin:6px 0">App Secret מאמת שההודעות באמת מגיעות מ-Meta. לוקחים אותו מ-Meta: האפליקציה של הבוט ← App settings ← Basic ← App secret ← Show.</div>`
     + list.map((x, i) => `<div style="border-top:1px solid var(--line, #3334);padding:8px 0">
       <b>${esc(x.name || "בלי שם")}</b> ${x.on ? "" : "· ⏸️ כבוי"}<div style="font-size:12px;opacity:.8;direction:ltr;text-align:right">ID ${esc(x.pid)} · ${esc(x.org || "")}</div>
@@ -434,7 +434,7 @@ async function waBot() {
     <div style="font-size:13px;opacity:.85;margin:6px 0">הבוט עונה ללקוחות במספר העסקי (בלי טלפון), מזהה אותם לפי רשימת הלקוחות, ופותח קריאות שירות מסווגות ב-On IT. ${b.pid ? "✅ מחובר – מספר " + esc(b.pid) + (b.on ? "" : " (מושהה)") : "⚪ עוד לא מחובר"}</div>
     <label>Phone number ID (מ-Meta: WhatsApp ← API Setup)</label><input id="waPid" value="${esc(b.pid || "")}" inputmode="numeric">
     <label>Access token קבוע (System User)</label><input id="waTok" placeholder="${b.pid ? "נשמר – השאר ריק כדי לא לשנות" : "EAA…"}">
-    <label>App secret (מומלץ – לאימות שההודעות מ-Meta)</label><input id="waSec" placeholder="${b.hasSecret ? "נשמר – השאר ריק כדי לא לשנות" : ""}">
+    <label>App secret (חובה – בלי זה הבוט לא עונה) ${b.pid ? (b.hasSecret ? "✅ מוגדר" : "❌ חסר") : ""}</label><input id="waSec" placeholder="${b.hasSecret ? "App secret נשמר – השאר ריק כדי לא לשנות" : "חסר – הדבק כאן את ה-App secret"}">
     <label>שם העסק שיופיע בברכה</label><input id="waName" value="${esc(b.name || "")}" placeholder="למשל: התמיכה של רון">
     <label>ארגון (מזהה)</label><input id="waOrg" value="${esc(b.org || myOrg)}">
     <label>מספר לשליחת הודעת בדיקה (לא חובה)</label><input id="waTest" placeholder="05…" inputmode="tel">
