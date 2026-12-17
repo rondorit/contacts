@@ -115,6 +115,13 @@ class PkgMakeActivity : Activity() {
                 Modules.KEYS.forEach { k -> check("plan_" + k, Modules.name(k), true) }
                 field("bot", "\uD83E\uDD16 " + t("\u05E4\u05E0\u05D9\u05D5\u05EA \u05DC\u05D1\u05D5\u05D8 \u05D1\u05D9\u05D5\u05DD (\u05E8\u05D9\u05E7 = 200)"), InputType.TYPE_CLASS_NUMBER)
                 field("ai", "\u2728 " + t("\u05D1\u05E7\u05E9\u05D5\u05EA AI \u05D1\u05D9\u05D5\u05DD (\u05E8\u05D9\u05E7 = 200)"), InputType.TYPE_CLASS_NUMBER)
+                // \uD83E\uDD16 the customer's own WhatsApp bot (optional): registered off now, turned on and joined to the new organisation at install
+                box.addView(text("\uD83E\uDD16 " + t("\u05D1\u05D5\u05D8 \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DE\u05E9\u05DC\u05D5 (\u05DC\u05D0 \u05D7\u05D5\u05D1\u05D4)"), 17f, bold = true), lp(16))
+                box.addView(text(t("\u05DE\u05D5\u05E1\u05D9\u05E4\u05D9\u05DD \u05D0\u05EA \u05D4\u05DE\u05E1\u05E4\u05E8 \u05D1-Meta (WhatsApp \u2190 API Setup \u2190 Add phone number) \u05D5\u05DE\u05D3\u05D1\u05D9\u05E7\u05D9\u05DD \u05D0\u05EA \u05D4-Phone number ID \u05E9\u05DC\u05D5. \u05D4\u05D1\u05D5\u05D8 \u05E0\u05D3\u05DC\u05E7 \u05D5\u05DE\u05EA\u05D7\u05D1\u05E8 \u05DC\u05D0\u05E8\u05D2\u05D5\u05DF \u05DB\u05E9\u05D4\u05D7\u05D1\u05D9\u05DC\u05D4 \u05DE\u05D5\u05EA\u05E7\u05E0\u05EA."), 13f, Ui.MUTED), lp(4))
+                field("botPid", t("Phone number ID \u05E9\u05DC \u05D4\u05DE\u05E1\u05E4\u05E8 \u05D4\u05D7\u05D3\u05E9"), InputType.TYPE_CLASS_NUMBER)
+                field("botName", t("\u05E9\u05DD \u05D1\u05D1\u05E8\u05DB\u05D4 \u05E9\u05DC \u05D4\u05D1\u05D5\u05D8 (\u05E8\u05D9\u05E7 = \u05E9\u05DD \u05D4\u05E2\u05E1\u05E7)"))
+                field("botTok", t("Access token (\u05E8\u05D9\u05E7 = \u05DB\u05DE\u05D5 \u05D1\u05D1\u05D5\u05D8 \u05E9\u05DC\u05D9)"), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD)
+                field("botSec", t("App secret (\u05E8\u05D9\u05E7 = \u05DB\u05DE\u05D5 \u05D1\u05D1\u05D5\u05D8 \u05E9\u05DC\u05D9)"), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD)
             }
         }
         val days = field("days", t("\u05EA\u05D5\u05E7\u05E3 \u05D1\u05D9\u05DE\u05D9\u05DD (\u05D1\u05E8\u05D9\u05E8\u05EA \u05DE\u05D7\u05D3\u05DC 14)"), InputType.TYPE_CLASS_NUMBER)
@@ -130,6 +137,7 @@ class PkgMakeActivity : Activity() {
             val wa = Theme.primaryButton(this, "\uD83D\uDCAC " + t("\u05E9\u05DC\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4")); wa.setOnClickListener { share(code, link, true) }
             val cp = Theme.secondaryButton(this, "\uD83D\uDCCB " + t("\u05D4\u05E2\u05EA\u05E7 \u05E7\u05D9\u05E9\u05D5\u05E8")); cp.setOnClickListener { copy(link) }
             val sh = Theme.secondaryButton(this, "\u2197\uFE0F " + t("\u05E9\u05D9\u05EA\u05D5\u05E3")); sh.setOnClickListener { share(code, link, false) }
+            m.optJSONObject("bot")?.let { bt -> card.addView(text("\uD83E\uDD16 " + t("\u05D4\u05D1\u05D5\u05D8 \u05E0\u05E8\u05E9\u05DD \u05D5\u05DE\u05D7\u05DB\u05D4 \u2013 \u05D9\u05D9\u05D3\u05DC\u05E7 \u05DB\u05E9\u05D4\u05D7\u05D1\u05D9\u05DC\u05D4 \u05EA\u05D5\u05EA\u05E7\u05DF") + ": " + bt.optString("phone").ifEmpty { bt.optString("pid") }, 13f, Ui.MUTED), lp(6)) }
             card.addView(wa, lp()); card.addView(cp, lp(6)); card.addView(sh, lp(6))
             box.addView(card, lp(12))
         }
@@ -192,6 +200,8 @@ class PkgMakeActivity : Activity() {
                     d.put("allowed", al)
                     v("bot").toIntOrNull()?.let { if (it > 0) st.put("botLimit", it) }
                     v("ai").toIntOrNull()?.let { if (it > 0) st.put("aiLimit", it) }
+                    val bp = v("botPid").filter { it.isDigit() }
+                    if (bp.isNotEmpty()) d.put("bot", JSONObject().put("pid", bp).put("name", v("botName")).put("token", v("botTok")).put("appSecret", v("botSec")))
                 }
             }
         }
@@ -208,7 +218,11 @@ class PkgMakeActivity : Activity() {
                     c.outputStream.use { it.write(JSONObject().put("data", d).toString().toByteArray()) }
                     val ok = c.responseCode in 200..299
                     val j = JSONObject(((if (ok) c.inputStream else c.errorStream)?.bufferedReader()?.readText() ?: "").ifEmpty { "{}" })
-                    if (j.has("error")) { val m = j.getJSONObject("error").optString("message"); err = if (m.contains("platform")) t("\u05E8\u05E7 \u05DE\u05E0\u05D4\u05DC \u05D4\u05E4\u05DC\u05D8\u05E4\u05D5\u05E8\u05DE\u05D4 \u05D9\u05D5\u05E6\u05E8 \u05D7\u05D1\u05D9\u05DC\u05D4 \u05DC\u05E2\u05E1\u05E7 / \u05DC\u05E7\u05D5\u05D7 \u05E4\u05E8\u05D8\u05D9") else if (m.contains("admin")) t("\u05E8\u05E7 \u05DE\u05E0\u05D4\u05DC \u05D1\u05D0\u05E8\u05D2\u05D5\u05DF") else m }
+                    if (j.has("error")) { val m = j.getJSONObject("error").optString("message"); err = if (m.contains("platform")) t("\u05E8\u05E7 \u05DE\u05E0\u05D4\u05DC \u05D4\u05E4\u05DC\u05D8\u05E4\u05D5\u05E8\u05DE\u05D4 \u05D9\u05D5\u05E6\u05E8 \u05D7\u05D1\u05D9\u05DC\u05D4 \u05DC\u05E2\u05E1\u05E7 / \u05DC\u05E7\u05D5\u05D7 \u05E4\u05E8\u05D8\u05D9") else if (m.contains("admin")) t("\u05E8\u05E7 \u05DE\u05E0\u05D4\u05DC \u05D1\u05D0\u05E8\u05D2\u05D5\u05DF")
+                        else if (m.contains("bot-in-use")) t("\u05D4-Phone number ID \u05D4\u05D6\u05D4 \u05DB\u05D1\u05E8 \u05E9\u05D9\u05D9\u05DA \u05DC\u05D1\u05D5\u05D8 \u05D0\u05D7\u05E8")
+                        else if (m.contains("bot-token")) t("\u05D7\u05E1\u05E8 Access token \u05DC\u05D1\u05D5\u05D8")
+                        else if (m.contains("bot-secret")) t("\u05D7\u05E1\u05E8 App secret \u05DC\u05D1\u05D5\u05D8, \u05D0\u05D5 \u05E9\u05D4\u05D5\u05D0 \u05DC\u05D0 32 \u05EA\u05D5\u05D5\u05D9\u05DD")
+                        else if (m.startsWith("meta:")) t("Meta \u05DC\u05D0 \u05DE\u05D0\u05E9\u05E8\u05EA \u05D0\u05EA \u05D4\u05DE\u05E1\u05E4\u05E8 \u05E2\u05DD \u05D4-token \u05D4\u05D6\u05D4") + " \u2013 " + m.drop(5) else m }
                     else res = j.optJSONObject("result")
                 } catch (e: Exception) { err = e.message }
                 runOnUiThread {
