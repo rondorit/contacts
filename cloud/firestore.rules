@@ -180,6 +180,10 @@ service cloud.firestore {
       match /netRecs/{m} {
         allow read, write: if admin(o);
       }
+      // ✔ another MAC of a router in the network table, confirmed by a manager ("it is the same router"): {to, who, by, at}; managers only
+      match /macAlias/{m} {
+        allow read, write: if admin(o);
+      }
       // 🔑 default passwords for clients' routers / switches (web admin login): managers only
       match /devPass/{d} {
         allow read, write: if admin(o);

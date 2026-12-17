@@ -2722,13 +2722,22 @@ exports.monWatch = onDocumentWritten("orgs/{org}/monDevices/{id}", async (ev) =>
 // central switch); others - the same "switch / port" written in their network-table record. When a second device of a place goes
 // down within 15 minutes of the first, it joins the first one's ticket: the title becomes "shared fault (N)", one note per device,
 // and the managers get one push for the group instead of a new ticket each.
+/** 📡 a network-table record by MAC; ✔ or by another MAC of the same router confirmed by a manager (macAlias/{MAC} = {to}) */
+async function netRecOf(org, k) {
+  if (String(k || "").length !== 12) return null;
+  const r = await db.doc(`orgs/${org}/netRecs/${k}`).get().catch(() => null);
+  if (r && r.exists) return r;
+  const a = await db.doc(`orgs/${org}/macAlias/${k}`).get().catch(() => null);
+  const t = a && a.exists ? macKeyOf(a.get("to")) : "";
+  return t.length === 12 ? await db.doc(`orgs/${org}/netRecs/${t}`).get().catch(() => null) : null;
+}
 const MON_GROUP_MIN = 15 * 60000;
 async function monGroupKey(org, d) {
   const site = String(d.site || "");
   if (d.check === "fdb" && d.host && d.swPort) return { key: `${site}|${d.host}|${d.swPort}`, where: `סוויץ' ${d.host} פורט ${d.swPort}` };
   const k = macKeyOf(d.mac);
   if (k.length !== 12) return null;
-  const r = await db.doc(`orgs/${org}/netRecs/${k}`).get().catch(() => null);
+  const r = await netRecOf(org, k);
   if (!r || !r.exists) return null;
   const f = (r.get("f") || []).filter((x) => /סוויץ|switch|פורט|port|פנל|panel/i.test(String(x.h || "")) && String(x.v || "").trim());
   if (!f.length) return null;
@@ -2905,6 +2914,10 @@ async function macOwners(org) {
       map[d.id] = { name: owner.slice(0, 100), phone: "", label: (owner + (v.house ? " · בית " + v.house : "") + (v.share ? " · 🗺️ " + v.share : "")).slice(0, 100), net: true };
     });
   } catch (e) { console.error("macOwners netRecs", e.message); }
+  // ✔ another MAC of a router, confirmed by a manager: the owner of the table's MAC
+  try {
+    (await db.collection(`orgs/${org}/macAlias`).get()).forEach((d) => { const t = macKeyOf(d.get("to")); if (!map[d.id] && map[t]) map[d.id] = map[t]; });
+  } catch (e) { console.error("macOwners macAlias", e.message); }
   return map;
 }
 
@@ -3048,7 +3061,7 @@ async function botDiag(org, ticket, title, client, phone) {
     if (!ag || !ag.exists || Date.now() - (ag.get("at") || 0) > 10 * 60000) continue;
     let ip = v.check !== "fdb" && IPV4.test(String(v.host || "")) ? String(v.host).match(IPV4)[0] : "";
     if (!ip && macKeyOf(v.mac).length === 12) {
-      const r = await db.doc(`orgs/${org}/netRecs/${macKeyOf(v.mac)}`).get().catch(() => null);
+      const r = await netRecOf(org, macKeyOf(v.mac));
       const hit = r && r.exists ? (r.get("f") || []).map((x) => String(x.v || "").match(IPV4)).find(Boolean) : null;
       if (hit) ip = hit[0];
     }
@@ -3159,7 +3172,7 @@ exports.routerDiagRun = onDocumentWritten({ document: "orgs/{org}/routerDiag/{id
       const add = (u, p) => { if (p && !logins.some((x) => x.p === p && x.u === u)) logins.push({ u, p }); };
       let lg = { user: "", pass: "" };
       const k = macKeyOf(v.mac);
-      if (k.length === 12) { const r = await db.doc(`orgs/${org}/netRecs/${k}`).get().catch(() => null); if (r && r.exists) lg = netLogin(r.data()); }
+      if (k.length === 12) { const r = await netRecOf(org, k); if (r && r.exists) lg = netLogin(r.data()); }
       if (lg.pass) add(lg.user || "admin", lg.pass);
       const dp = await db.doc(`orgs/${org}/devPass/default`).get().catch(() => null);
       for (const x of (dp && dp.exists && dp.get("list")) || []) if (x && x.p) add(x.u || lg.user || "admin", String(x.p));

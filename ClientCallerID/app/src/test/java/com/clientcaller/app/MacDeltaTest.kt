@@ -130,4 +130,9 @@ class MacDeltaTest {
         assertFalse(MacDelta.nearSeen("AABBCC000005", listOf("AABBCC000040")))
         assertEquals(10L * 16777216 + 1, MacDelta.netRange("10.0.0.1-50")!!.first)
     }
+
+    @Test fun nearestSeenKey() {
+        assertEquals("AABBCC000007", MacDelta.nearSeenKey("AABBCC000005", listOf("AABBCC000010", "AABBCC000007", "AABBCD000005")))
+        assertEquals(null, MacDelta.nearSeenKey("AABBCC000005", listOf("AABBCC000040")))
+    }
 }

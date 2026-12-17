@@ -175,6 +175,8 @@ class MonitorActivity : ComponentActivity() {
             val net = HashMap<String, String>()
             netRecs.forEach { (k, d) -> net[k] = whoOf(d) }
             mapRecs.forEach { (k, d) -> net[k] = whoOf(d) }
+            val alias = HashMap(macAlias)
+            alias.forEach { (a, t) -> net[t]?.let { w -> net.putIfAbsent(a, w) } }
             val cards = HashMap<String, String>()
             try {
                 val cs = Data.get(this)
@@ -185,7 +187,9 @@ class MonitorActivity : ComponentActivity() {
             devs.forEach { d -> val k = macK(d.s("mac")); if (k.length == 12) mon.putIfAbsent(k, listOf(d.title(), d.s("client")).filter { it.isNotBlank() }.distinct().joinToString(" \u00B7 ")) }
             val rows = MacDelta.build(seen, net, cards, mon)
             deltaInfo = info.toSortedMap()
-            val unseen = MacDelta.notSeen(net, rows)
+            // a confirmed other MAC of a router: seen = the router is seen; never listed itself as "not seen"
+            val seenAliasTo = rows.mapNotNull { alias[it.key] }.toHashSet()
+            val unseen = MacDelta.notSeen(net, rows).filter { (m, _) -> val k = MacDelta.key(m); k !in seenAliasTo && k !in alias }
             // why each one was not seen: another MAC of its router seen / its ping check / the switch read / inside or outside the scanned networks
             val seenKeys = rows.map { it.key }
             val fdbRead = info.values.any { it.fdbAt > 0 && it.fdbErr.isEmpty() && it.fdbN > 0 }
@@ -195,6 +199,7 @@ class MonitorActivity : ComponentActivity() {
                 val dev = devs.firstOrNull { d -> d.s("check") != "fdb" && (macK(d.s("mac")) == k || (ip.isNotEmpty() && d.s("host").trim() == ip)) && (pc.isEmpty() || d.s("site") == "pc:" + pc) }
                 k to MacDelta.why(k, ip, MacDelta.nearSeen(k, seenKeys), dev?.s("st"), fdbRead, nets)
             }
+            deltaNear = unseen.associate { (m, _) -> val k = MacDelta.key(m); k to (MacDelta.nearSeenKey(k, seenKeys) ?: "") }.filterValues { it.isNotEmpty() }
             done(rows, unseen)
         }
         // \uD83E\uDE7A\uD83D\uDCCB the devices behind a router / switch, from its last diagnosis (its device-list pages), up to 30 days old
@@ -210,7 +215,7 @@ class MonitorActivity : ComponentActivity() {
                 }
                 for (d in last.values) {
                     val rk = macK(d.s("mac"))
-                    val rw = (netRecs[rk] ?: mapRecs[rk])?.let { whoOf(it) } ?: d.s("client")
+                    val rw = nrOf(rk)?.let { whoOf(it) } ?: d.s("client")
                     val cl = ((d.get("data") as? Map<*, *>)?.get("admin") as? Map<*, *>)?.get("clients") as? List<*>
                     cl?.mapNotNull { it as? Map<*, *> }?.forEach { c -> if (c["self"] != true)
                         seen += MacDelta.Seen(c["mac"] as? String ?: "", c["ip"] as? String ?: "", c["name"] as? String ?: "",
@@ -256,6 +261,15 @@ class MonitorActivity : ComponentActivity() {
     /** What the MAC delta of each agent PC is built from: its last scan, its last read of the switch, its monitored devices. */
     /** \u2754 why each network-table MAC was not seen (MacDelta.W_*), by MAC key */
     private var deltaWhy by mutableStateOf<Map<String, String>>(emptyMap())
+    /** \uD83D\uDD0E the seen MAC closest to each unseen one (another interface of the same router?) */
+    private var deltaNear by mutableStateOf<Map<String, String>>(emptyMap())
+    /** \u2714 "it is the same router": the seen MAC becomes an alias of the table's MAC (not overwritten by the table's sync) */
+    private fun aliasSave(seen: String, to: String, who: String) {
+        val u = Cloud.user() ?: return
+        Cloud.col("macAlias").document(seen).set(mapOf("to" to to, "who" to who, "by" to u.uid, "at" to System.currentTimeMillis()))
+            .addOnSuccessListener { macAlias[seen] = to; toast("\u2714 " + MacDelta.pretty(seen) + " \u2192 " + who); deltaReload++ }
+            .addOnFailureListener { toast(T.t("\u05E0\u05DB\u05E9\u05DC") + ": " + (it.message ?: "")) }
+    }
     /** An IP address written in a network-table record (e.g. horizen's "\u05D7\u05D5\u05E7\u05D9\u05EA" column) */
     private fun recIp(d: DocumentSnapshot): String {
         val re = Regex("\\b(?:\\d{1,3}\\.){3}\\d{1,3}\\b")
@@ -366,6 +380,9 @@ class MonitorActivity : ComponentActivity() {
                                 Column(Modifier.padding(10.dp)) {
                                     Text("\u200E" + r.mac + "\u200F" + (if (r.ips.isNotEmpty()) "  \u00B7  \u200E" + r.ips.take(3).joinToString(", ") + (if (r.ips.size > 3) " \u2026 +" + (r.ips.size - 3) else "") + "\u200F" else ""), color = text1, fontWeight = FontWeight.Bold)
                                     if (r.identified) Text("\uD83D\uDC64 " + r.who + "  \u00B7  " + MacDelta.howHe(r.how), color = mint, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                    if (macAlias.containsKey(r.key)) TextButton(onClick = {
+                                        Cloud.col("macAlias").document(r.key).delete().addOnSuccessListener { macAlias.remove(r.key); toast("\u2716 \u05D4\u05E9\u05D9\u05D5\u05DA \u05D1\u05D5\u05D8\u05DC"); deltaReload++ }
+                                    }) { Text("\u2714 \u05DB\u05EA\u05D5\u05D1\u05EA \u05E0\u05D5\u05E1\u05E4\u05EA \u05E9\u05DC \u05D4\u05E0\u05EA\u05D1 (\u05D0\u05D5\u05E9\u05E8\u05D4) \u00B7 \u2716 \u05D1\u05D8\u05DC", color = text2, fontSize = 12.sp) }
                                     val info = listOf(r.names.joinToString(", "), r.vendor.let { if (it.isEmpty()) "" else "\uD83C\uDFF7\uFE0F $it" }, r.ai.let { if (it.isEmpty()) "" else "\uD83E\uDD16 $it" }).filter { it.isNotEmpty() }
                                     if (info.isNotEmpty()) Text(info.joinToString("  \u00B7  "), color = text2, fontSize = 12.sp)
                                     Text(r.wheres.joinToString("  |  ") + (if (r.at > 0) "  \u00B7  " + hm(r.at) else ""), color = text2, fontSize = 12.sp)
@@ -386,6 +403,9 @@ class MonitorActivity : ComponentActivity() {
                             Column(Modifier.padding(vertical = 3.dp)) {
                                 Text("\u200E$m\u200F  \u00B7  $o", color = text1, fontSize = 14.sp)
                                 deltaWhy[MacDelta.key(m)]?.let { Text(MacDelta.whyHe(it), color = text2, fontSize = 12.sp) }
+                                val nk = deltaNear[MacDelta.key(m)]
+                                if (nk != null && deltaWhy[MacDelta.key(m)] == MacDelta.W_NEAR) OutlinedButton(onClick = { aliasSave(nk, MacDelta.key(m), o.substringBefore(" \u00B7 \uD83D\uDD0E")) },
+                                    Modifier.fillMaxWidth().height(44.dp)) { Text("\u2714 " + T.t("\u05D6\u05D4 \u05D0\u05D5\u05EA\u05D5 \u05E0\u05EA\u05D1") + " \u200E(" + MacDelta.pretty(nk) + ")\u200F", color = mint, fontSize = 14.sp) }
                             }
                         }
                     }
@@ -530,7 +550,9 @@ class MonitorActivity : ComponentActivity() {
     private val netRecs = mutableStateMapOf<String, DocumentSnapshot>()
     /** \uD83D\uDDFA\uFE0F the router maps (orgs/{org}/routerMap): the residents sharing a router - before the network table's owner. */
     private val mapRecs = mutableStateMapOf<String, DocumentSnapshot>()
-    private fun nrOf(k: String): DocumentSnapshot? = mapRecs[k] ?: netRecs[k]
+    private fun nrOf(k: String): DocumentSnapshot? = mapRecs[k] ?: netRecs[k] ?: macAlias[k]?.let { t -> mapRecs[t] ?: netRecs[t] }
+    /** \u2714 another MAC of a router in the network table, confirmed by a manager (orgs/{org}/macAlias/{seen MAC} = {to: the table's MAC}) */
+    private val macAlias = mutableStateMapOf<String, String>()
     /** "owner \u00B7 \u05D1\u05D9\u05EA 12 \u00B7 \uD83D\uDDFA\uFE0F \u05E0\u05E2\u05D5\u05E8\u05D9\u05DD 5\u20138" */
     private fun whoOf(d: DocumentSnapshot) = d.s("owner").ifEmpty { "?" } + (if (d.s("house").isNotEmpty()) " \u00B7 " + T.t("\u05D1\u05D9\u05EA") + " " + d.s("house") else "") +
         (if (d.s("share").isNotEmpty()) " \u00B7 \uD83D\uDDFA\uFE0F " + d.s("share") else "")
@@ -543,7 +565,7 @@ class MonitorActivity : ComponentActivity() {
     /** \uD83D\uDCCB who a MAC behind a router is (the router diagnosis' device list): network table / router map, a monitored device, a client's card. */
     private fun whoMac(mac: String): String {
         val k = macK(mac); if (k.length != 12) return ""
-        (netRecs[k] ?: mapRecs[k])?.let { return whoOf(it) }
+        nrOf(k)?.let { return whoOf(it) }
         devs.firstOrNull { macK(it.s("mac")) == k }?.let { d -> return listOf(d.title(), d.s("client")).filter { it.isNotBlank() }.distinct().joinToString(" \u00B7 ") }
         try { val cs = Data.get(this); for (r in cs.rows.indices) if (k in MacDelta.macsIn(cs.rows[r].joinToString(" "))) return cs.name(r) } catch (e: Exception) { }
         return ""
@@ -640,6 +662,10 @@ class MonitorActivity : ComponentActivity() {
             if (Sync.admin()) regs += Cloud.col("netRecs").addSnapshotListener { s, _ ->
                 if (s == null) return@addSnapshotListener
                 netRecs.clear(); s.documents.forEach { if (it.get("mapCell") == null) netRecs[it.id] = it }
+            }
+            if (Sync.admin()) regs += Cloud.col("macAlias").addSnapshotListener { s, _ ->
+                if (s == null) return@addSnapshotListener
+                macAlias.clear(); s.documents.forEach { val t = macK(it.s("to")); if (t.length == 12) macAlias[it.id] = t }
             }
             if (Sync.admin()) regs += Cloud.col("routerMap").addSnapshotListener { s, _ ->
                 if (s == null) return@addSnapshotListener
@@ -1359,7 +1385,7 @@ class MonitorActivity : ComponentActivity() {
             val ok = mutableListOf<Go>(); val miss = sortedSetOf<String>()
             val st = try { Data.get(this@MonitorActivity) } catch (e: Exception) { null }
             pool.forEach { d ->
-                val owner = netRecs[macK(d.s("mac"))]?.s("owner")?.trim() ?: return@forEach
+                val owner = nrOf(macK(d.s("mac")))?.s("owner")?.trim() ?: return@forEach
                 if (owner.isEmpty()) return@forEach
                 val r = rowOfOwner(this@MonitorActivity, owner)
                 if (r < 0 || st == null) { miss += owner; return@forEach }
@@ -1501,7 +1527,7 @@ class MonitorActivity : ComponentActivity() {
 
     /** \uD83C\uDF10 The device's web admin in the app's own browser, the login filled from its network-table record. */
     private fun adminOpen(d: DocumentSnapshot) {
-        val r = netRecs[macK(d.s("mac"))]
+        val r = nrOf(macK(d.s("mac")))
         val f = (r?.get("f") as? List<*>)?.mapNotNull { it as? Map<*, *> } ?: emptyList()
         val (user, pass, col) = AdminWebActivity.loginOf(f)
         if (!Sync.admin()) { startActivity(AdminWebActivity.intent(this, AdminWebActivity.urlOf(d.s("host"), d.ports()), "", "", d.title())); return }

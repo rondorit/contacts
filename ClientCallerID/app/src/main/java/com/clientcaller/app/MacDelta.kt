@@ -131,6 +131,13 @@ object MacDelta {
         return ipN(t)?.let { it..it }
     }
     /** A MAC that differs from [k] only in the last byte (\u00B11..\u00B18): another interface of the same router was seen. */
+    /** The seen MAC closest to [k] in the last byte (\u00B11..\u00B18, same first 5 bytes), or null. */
+    fun nearSeenKey(k: String, seen: Collection<String>): String? {
+        if (k.length != 12) return null
+        val last = k.takeLast(2).toIntOrNull(16) ?: return null
+        return seen.filter { it.length == 12 && it != k && it.take(10) == k.take(10) }
+            .mapNotNull { s -> s.takeLast(2).toIntOrNull(16)?.let { s to Math.abs(it - last) } }.filter { it.second <= 8 }.minByOrNull { it.second }?.first
+    }
     fun nearSeen(k: String, seen: Collection<String>): Boolean = k.length == 12 && seen.any { s -> s.length == 12 && s != k && s.take(10) == k.take(10) &&
         Math.abs((s.takeLast(2).toIntOrNull(16) ?: -99) - (k.takeLast(2).toIntOrNull(16) ?: 99)) <= 8 }
 
