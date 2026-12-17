@@ -116,4 +116,18 @@ class MacDeltaTest {
         assertTrue(r.who.endsWith("Dora"))
         assertEquals(MacDelta.NET, rows.first { it.key == "AABBCC000009" }.how)
     }
+
+    @Test fun whyNotSeen() {
+        val nets = listOfNotNull(MacDelta.netRange("175.16.0.0/22"))
+        assertEquals(175L * 16777216 + 16 * 65536 + 3 * 256 + 255, nets[0].last)
+        assertEquals(MacDelta.W_NEAR, MacDelta.why("AABBCC000005", "", MacDelta.nearSeen("AABBCC000005", listOf("AABBCC000009")), null, false, nets))
+        assertEquals(MacDelta.W_UP, MacDelta.why("AABBCC000005", "1.2.3.4", false, "up", true, nets))
+        assertEquals(MacDelta.W_DOWN, MacDelta.why("AABBCC000005", "", false, "down", false, nets))
+        assertEquals(MacDelta.W_SWITCH, MacDelta.why("AABBCC000005", "", false, null, true, nets))
+        assertEquals(MacDelta.W_INSCAN, MacDelta.why("AABBCC000005", "175.16.2.9", false, null, false, nets))
+        assertEquals(MacDelta.W_OUT, MacDelta.why("AABBCC000005", "31.154.172.10", false, null, false, nets))
+        assertEquals(MacDelta.W_UNK, MacDelta.why("AABBCC000005", "", false, null, false, nets))
+        assertFalse(MacDelta.nearSeen("AABBCC000005", listOf("AABBCC000040")))
+        assertEquals(10L * 16777216 + 1, MacDelta.netRange("10.0.0.1-50")!!.first)
+    }
 }

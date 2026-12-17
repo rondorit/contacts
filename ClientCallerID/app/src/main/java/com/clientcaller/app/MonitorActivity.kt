@@ -163,6 +163,7 @@ class MonitorActivity : ComponentActivity() {
     private fun loadDelta(pc: String, done: (List<MacDelta.Row>?, List<Pair<String, String>>) -> Unit) {
         val seen = mutableListOf<MacDelta.Seen>()
         val info = HashMap<String, AgInfo>()
+        val scanNets = mutableListOf<String>()   // the networks the agents' scans covered (labels: "175.16.0.0/22", ranges)
         fun inf(id: String) = info.getOrPut(id) { AgInfo() }
         if (pc.isNotEmpty()) inf(pc)
         fun finish() {
@@ -184,7 +185,17 @@ class MonitorActivity : ComponentActivity() {
             devs.forEach { d -> val k = macK(d.s("mac")); if (k.length == 12) mon.putIfAbsent(k, listOf(d.title(), d.s("client")).filter { it.isNotBlank() }.distinct().joinToString(" \u00B7 ")) }
             val rows = MacDelta.build(seen, net, cards, mon)
             deltaInfo = info.toSortedMap()
-            done(rows, MacDelta.notSeen(net, rows))
+            val unseen = MacDelta.notSeen(net, rows)
+            // why each one was not seen: another MAC of its router seen / its ping check / the switch read / inside or outside the scanned networks
+            val seenKeys = rows.map { it.key }
+            val fdbRead = info.values.any { it.fdbAt > 0 && it.fdbErr.isEmpty() && it.fdbN > 0 }
+            val nets = scanNets.mapNotNull { MacDelta.netRange(it) }
+            deltaWhy = unseen.associate { (m, _) ->
+                val k = MacDelta.key(m); val r = nrOf(k); val ip = r?.let { recIp(it) } ?: ""
+                val dev = devs.firstOrNull { d -> d.s("check") != "fdb" && (macK(d.s("mac")) == k || (ip.isNotEmpty() && d.s("host").trim() == ip)) && (pc.isEmpty() || d.s("site") == "pc:" + pc) }
+                k to MacDelta.why(k, ip, MacDelta.nearSeen(k, seenKeys), dev?.s("st"), fdbRead, nets)
+            }
+            done(rows, unseen)
         }
         // \uD83E\uDE7A\uD83D\uDCCB the devices behind a router / switch, from its last diagnosis (its device-list pages), up to 30 days old
         fun diags() {
@@ -212,6 +223,7 @@ class MonitorActivity : ComponentActivity() {
         Cloud.col("monScans").get().addOnSuccessListener { sc ->
             for (d in sc.documents) {
                 if (pc.isNotEmpty() && d.id != pc) continue   // one agent: its own scan only
+                (d.get("nets") as? List<*>)?.forEach { n -> (n as? String)?.let { scanNets += it } }
                 val at = d.n("at")
                 val hs = (d.get("hosts") as? List<*>)?.mapNotNull { it as? Map<*, *> }.orEmpty()
                 inf(d.id).apply { scanAt = at; scanN = hs.size; scanMac = hs.count { (it["mac"] as? String).orEmpty().isNotBlank() } }
@@ -242,6 +254,15 @@ class MonitorActivity : ComponentActivity() {
     }
 
     /** What the MAC delta of each agent PC is built from: its last scan, its last read of the switch, its monitored devices. */
+    /** \u2754 why each network-table MAC was not seen (MacDelta.W_*), by MAC key */
+    private var deltaWhy by mutableStateOf<Map<String, String>>(emptyMap())
+    /** An IP address written in a network-table record (e.g. horizen's "\u05D7\u05D5\u05E7\u05D9\u05EA" column) */
+    private fun recIp(d: DocumentSnapshot): String {
+        val re = Regex("\\b(?:\\d{1,3}\\.){3}\\d{1,3}\\b")
+        re.find(d.s("ip"))?.let { return it.value }
+        (d.get("f") as? List<*>)?.forEach { x -> re.find(((x as? Map<*, *>)?.get("v") ?: "").toString())?.let { return it.value } }
+        return ""
+    }
     class AgInfo { var scanAt = 0L; var scanN = 0; var scanMac = 0; var fdbAt = 0L; var fdbN = 0; var swHost = ""; var fdbErr = ""; var monN = 0 }
     private var deltaInfo by mutableStateOf<Map<String, AgInfo>>(emptyMap())
     private var deltaReload by mutableStateOf(0)
@@ -273,6 +294,7 @@ class MonitorActivity : ComponentActivity() {
         val close = { delta = false }
         var rows by remember { mutableStateOf<List<MacDelta.Row>?>(null) }
         var unseen by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+        var whyF by remember { mutableStateOf("") }
         var tab by remember { mutableStateOf(0) }
         var q by remember { mutableStateOf("") }
         // randomized MACs (phones / laptops on Wi-Fi) never match a table: hidden by default, counted apart
@@ -352,7 +374,21 @@ class MonitorActivity : ComponentActivity() {
                             }
                         }
                         if (list.size > 300) Text("\u2026 " + T.t("\u05D5\u05E2\u05D5\u05D3") + " ${list.size - 300} " + T.t("\u2013 \u05D4\u05DB\u05D5\u05DC \u05D1\u05E7\u05D5\u05D1\u05E5 \u05D4-CSV"), color = text2)
-                    } else unseen.take(400).forEach { (m, o) -> Text("\u200E$m\u200F  \u00B7  $o", color = text1, fontSize = 14.sp) }
+                    } else {
+                        // \u2754 why not seen: a count per reason (tap = only those), then each with its reason
+                        val counts = MacDelta.WHY_ORDER.map { w -> w to unseen.count { deltaWhy[MacDelta.key(it.first)] == w } }.filter { it.second > 0 }
+                        Text("\u2754 " + T.t("\u05DC\u05DE\u05D4 \u05DC\u05D0 \u05E0\u05E8\u05D0\u05D5") + (if (whyF.isNotEmpty()) " \u00B7 " + T.t("\u05E0\u05D2\u05D9\u05E2\u05D4 \u05E9\u05D5\u05D1 \u05DE\u05D1\u05D8\u05DC\u05EA \u05D0\u05EA \u05D4\u05E1\u05D9\u05E0\u05D5\u05DF") else ""), color = mint, fontWeight = FontWeight.Bold)
+                        counts.forEach { (w, n) ->
+                            Text((if (whyF == w) "\u25B6 " else "") + MacDelta.whyHe(w) + " \u2013 " + n, color = text1, fontSize = 13.sp,
+                                fontWeight = if (whyF == w) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.fillMaxWidth().clickable { whyF = if (whyF == w) "" else w }.padding(vertical = 4.dp))
+                        }
+                        unseen.filter { whyF.isEmpty() || deltaWhy[MacDelta.key(it.first)] == whyF }.take(400).forEach { (m, o) ->
+                            Column(Modifier.padding(vertical = 3.dp)) {
+                                Text("\u200E$m\u200F  \u00B7  $o", color = text1, fontSize = 14.sp)
+                                deltaWhy[MacDelta.key(m)]?.let { Text(MacDelta.whyHe(it), color = text2, fontSize = 12.sp) }
+                            }
+                        }
+                    }
                 }
             },
             confirmButton = {
@@ -362,7 +398,7 @@ class MonitorActivity : ComponentActivity() {
                         val dir = java.io.File(cacheDir, "share"); dir.mkdirs()
                         val f = java.io.File(dir, "mac-delta.csv")
                         val shown = if (tab == 2) emptyList() else list
-                        f.writeText(MacDelta.csv(shown, if (tab == 2 || shown.isEmpty()) unseen else emptyList()) { hm(it) }, Charsets.UTF_8)
+                        f.writeText(MacDelta.csv(shown, if (tab == 2 || shown.isEmpty()) unseen else emptyList(), { deltaWhy[it] ?: "" }) { hm(it) }, Charsets.UTF_8)
                         startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/csv").putExtra(Intent.EXTRA_STREAM, FilesProvider.uriFor(f))
                             .putExtra(Intent.EXTRA_SUBJECT, T.t("\u05D3\u05D5\u05D7 MAC \u05DC\u05D0 \u05DE\u05D6\u05D5\u05D4\u05D9\u05DD")).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), T.t("\u05E9\u05EA\u05E3 \u05D0\u05EA \u05D4\u05D3\u05D5\u05D7")))
                     } catch (e: Exception) { toast(e.message ?: "") }

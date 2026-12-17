@@ -112,6 +112,55 @@ object MacDelta {
         }.sortedBy { it.second }
     }
 
+    // ---- why a network-table MAC was not seen: what can be said about it from what the monitoring can see
+    const val W_NEAR = "near"; const val W_UP = "up"; const val W_DOWN = "down"; const val W_WAIT = "wait"
+    const val W_SWITCH = "switch"; const val W_INSCAN = "inscan"; const val W_OUT = "out"; const val W_UNK = "unk"
+
+    fun ipN(ip: String?): Long? {
+        val p = (ip ?: "").trim().split('.'); if (p.size != 4) return null
+        var n = 0L; for (x in p) { val v = x.toIntOrNull() ?: return null; if (v !in 0..255) return null; n = n * 256 + v }; return n
+    }
+    /** A scanned network as the agent labels it: "175.16.0.0/22", "10.0.0.1-50", "10.0.0.1-10.0.0.9" or one address. */
+    fun netRange(label: String): LongRange? {
+        val t = label.trim()
+        if ('/' in t) { val a = ipN(t.substringBefore('/')) ?: return null; val b = t.substringAfter('/').toIntOrNull() ?: return null
+            if (b !in 0..32) return null; val mask = if (b == 0) 0L else (0xFFFFFFFFL shl (32 - b)) and 0xFFFFFFFFL
+            val base = a and mask; return base..(base or (mask.inv() and 0xFFFFFFFFL)) }
+        if ('-' in t) { val a = ipN(t.substringBefore('-')) ?: return null; val r = t.substringAfter('-')
+            val b = if ('.' in r) ipN(r) else r.toIntOrNull()?.let { (a / 256) * 256 + it }; return if (b != null && b >= a) a..b else null }
+        return ipN(t)?.let { it..it }
+    }
+    /** A MAC that differs from [k] only in the last byte (\u00B11..\u00B18): another interface of the same router was seen. */
+    fun nearSeen(k: String, seen: Collection<String>): Boolean = k.length == 12 && seen.any { s -> s.length == 12 && s != k && s.take(10) == k.take(10) &&
+        Math.abs((s.takeLast(2).toIntOrNull(16) ?: -99) - (k.takeLast(2).toIntOrNull(16) ?: 99)) <= 8 }
+
+    /**
+     * Why [k] (in the network table) was not seen. ping: the state of a monitored check of its MAC / IP ("up" / "down" / other / null = none);
+     * fdbRead: the switch / Forti table was read (it sees every port and VLAN); nets: the networks the agent's scan covered.
+     */
+    fun why(k: String, ip: String, near: Boolean, ping: String?, fdbRead: Boolean, nets: List<LongRange>): String {
+        if (near) return W_NEAR
+        if (ping == "up" || ping == "slow") return W_UP
+        if (ping == "down") return W_DOWN
+        if (ping != null) return W_WAIT
+        if (fdbRead) return W_SWITCH
+        val n = ipN(ip)
+        if (n != null && nets.isNotEmpty()) return if (nets.any { n in it }) W_INSCAN else W_OUT
+        return W_UNK
+    }
+    fun whyHe(w: String): String = when (w) {
+        W_NEAR -> "\uD83D\uDD0E " + T.t("\u05DB\u05E0\u05E8\u05D0\u05D4 \u05E4\u05E2\u05D9\u05DC \u2013 \u05E0\u05E8\u05D0\u05EA\u05D4 \u05DB\u05EA\u05D5\u05D1\u05EA \u05D0\u05D7\u05E8\u05EA \u05E9\u05DC \u05D0\u05D5\u05EA\u05D5 \u05E0\u05EA\u05D1")
+        W_UP -> "\uD83D\uDFE2 " + T.t("\u05E2\u05D5\u05E0\u05D4 \u05DC\u05E4\u05D9\u05E0\u05D2 \u2013 \u05E4\u05E2\u05D9\u05DC; \u05E8\u05E7 \u05D4-MAC \u05E9\u05DC\u05D5 \u05DC\u05D0 \u05E0\u05E8\u05D0\u05D4 (\u05DE\u05D0\u05D7\u05D5\u05E8\u05D9 \u05E0\u05EA\u05D1 / \u05D1\u05E8\u05E9\u05EA \u05D0\u05D7\u05E8\u05EA)")
+        W_DOWN -> "\uD83D\uDD34 " + T.t("\u05DC\u05D0 \u05E2\u05D5\u05E0\u05D4 \u05DC\u05E4\u05D9\u05E0\u05D2 \u2013 \u05DB\u05D1\u05D5\u05D9 / \u05DE\u05E0\u05D5\u05EA\u05E7")
+        W_WAIT -> "\u26AA " + T.t("\u05D1\u05E0\u05D9\u05D8\u05D5\u05E8, \u05E2\u05D5\u05D3 \u05DC\u05D0 \u05E0\u05D1\u05D3\u05E7")
+        W_SWITCH -> "\uD83D\uDD34 " + T.t("\u05DC\u05D0 \u05D1\u05D8\u05D1\u05DC\u05EA \u05D4\u05E1\u05D5\u05D5\u05D9\u05E5' \u2013 \u05DB\u05E0\u05E8\u05D0\u05D4 \u05DB\u05D1\u05D5\u05D9 / \u05DE\u05E0\u05D5\u05EA\u05E7")
+        W_INSCAN -> "\uD83D\uDFE0 " + T.t("\u05D1\u05D8\u05D5\u05D5\u05D7 \u05D4\u05E1\u05E8\u05D9\u05E7\u05D4 \u05D5\u05DC\u05D0 \u05E2\u05E0\u05D4 \u2013 \u05DB\u05E0\u05E8\u05D0\u05D4 \u05DB\u05D1\u05D5\u05D9")
+        W_OUT -> "\uD83C\uDF10 " + T.t("\u05DE\u05D7\u05D5\u05E5 \u05DC\u05E8\u05E9\u05EA \u05E9\u05DC \u05D4\u05E1\u05D5\u05DB\u05DF \u2013 \u05DC\u05D1\u05D3\u05D5\u05E7 \u05D1\u05E4\u05D9\u05E0\u05D2 \u05D0\u05D5 \u05DC\u05E7\u05E8\u05D5\u05D0 \u05D0\u05EA \u05D4-Forti")
+        else -> "\u2754 " + T.t("\u05D0\u05D9\u05DF IP \u05D5\u05D0\u05D9\u05DF \u05E7\u05E8\u05D9\u05D0\u05EA \u05E1\u05D5\u05D5\u05D9\u05E5' \u2013 \u05D0\u05D9 \u05D0\u05E4\u05E9\u05E8 \u05DC\u05D3\u05E2\u05EA \u05DE\u05DB\u05D0\u05DF")
+    }
+    /** The order the reasons are summed up in: the ones that need action first. */
+    val WHY_ORDER = listOf(W_DOWN, W_SWITCH, W_INSCAN, W_OUT, W_UNK, W_WAIT, W_UP, W_NEAR)
+
     private val MAC_IN_TEXT = Regex("(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}|(?:[0-9A-Fa-f]{4}\\.){2}[0-9A-Fa-f]{4}|(?<![0-9A-Za-z])(?=[0-9]*[A-Fa-f])[0-9A-Fa-f]{12}(?![0-9A-Za-z])")
 
     /** MAC addresses written anywhere in a client's card -> that client's name. */
@@ -128,7 +177,7 @@ object MacDelta {
     }
 
     /** A table for Excel (UTF-8 with BOM): the rows shown, and the registered-but-unseen ones at the end. */
-    fun csv(rows: List<Row>, unseen: List<Pair<String, String>>, fmt: (Long) -> String): String {
+    fun csv(rows: List<Row>, unseen: List<Pair<String, String>>, why: (String) -> String = { "" }, fmt: (Long) -> String): String {
         val sb = StringBuilder("\uFEFF")
         sb.append(listOf("MAC", "IP", T.t("\u05E9\u05DD \u05D1\u05E8\u05E9\u05EA"), T.t("\u05D9\u05E6\u05E8\u05DF"), T.t("\u05D6\u05D9\u05D4\u05D5\u05D9 AI"),
             T.t("\u05D0\u05D9\u05E4\u05D4 \u05E0\u05E8\u05D0\u05D4"), T.t("\u05E0\u05E8\u05D0\u05D4 \u05DC\u05D0\u05D7\u05E8\u05D5\u05E0\u05D4"), T.t("\u05DE\u05D6\u05D5\u05D4\u05D4"),
@@ -137,7 +186,7 @@ object MacDelta {
             if (r.at > 0) fmt(r.at) else "", if (r.identified) "\u2713" else "\u2717", r.who, howHe(r.how), if (r.random) "\u2713" else "").joinToString(",") { c(it) }).append("\r\n")
         if (unseen.isNotEmpty()) {
             sb.append("\r\n").append(c(T.t("\u05D1\u05D8\u05D1\u05DC\u05EA \u05D4\u05E8\u05E9\u05EA \u05D5\u05DC\u05D0 \u05E0\u05E8\u05D0\u05D5 \u05D1\u05E1\u05E8\u05D9\u05E7\u05D4"))).append("\r\n")
-            for ((m, o) in unseen) sb.append(c(m)).append(',').append(c(o)).append("\r\n")
+            for ((m, o) in unseen) sb.append(c(m)).append(',').append(c(o)).append(',').append(c(why(key(m)).let { if (it.isEmpty()) "" else whyHe(it) })).append("\r\n")
         }
         return sb.toString()
     }
