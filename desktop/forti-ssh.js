@@ -84,10 +84,60 @@ function run(conn, cmd, ms = 25000) {
 function hostPort(h) {
   const m = String(h || "").trim().replace(/^[a-z]+:\/\//i, "").match(/^([^:\/\s]+)(?::(\d{1,5}))?/);
   const host = m ? m[1] : String(h || ""), p = m && m[2] ? Number(m[2]) : 22;
-  return { host, port: [80, 443, 7443, 8443, 10443].includes(p) ? 22 : p };
+  return { host, port: [80, 443, 7443, 8443, 10443].includes(p) ? 22 : p, raw: m && m[2] ? Number(m[2]) : 0 };
 }
+// 🌐 The same read over HTTPS, as the Forti's own web admin does (session login with the user / password, then the read-only
+// monitor API): for a Forti whose admin is reached in the browser (e.g. :7443) and has no SSH. Self-signed certificate accepted
+// (the Forti on the local network). Endpoints: monitor/system/arp, monitor/system/dhcp, monitor/switch-controller/detected-device.
+function req(host, port, method, path, body, headers, ms = 8000) {
+  return new Promise((res, rej) => {
+    const r = require("https").request({ host, port, method, path, rejectUnauthorized: false, timeout: ms,
+      headers: Object.assign({ "Accept": "application/json" }, headers || {}, body ? { "Content-Length": Buffer.byteLength(body) } : {}) }, rs => {
+      let d = ""; rs.setEncoding("utf8"); rs.on("data", c => { d += c; if (d.length > 2e7) r.destroy(); }); rs.on("end", () => res({ status: rs.statusCode, headers: rs.headers, body: d }));
+    });
+    r.on("timeout", () => r.destroy(new Error("ETIMEDOUT"))); r.on("error", rej);
+    if (body) r.write(body); r.end();
+  });
+}
+async function fortiHttpsRead(host, port, user, pass) {
+  const jar = {};
+  const keep = rs => [].concat(rs.headers["set-cookie"] || []).forEach(c => { const m = c.match(/^([^=;]+)=([^;]*)/); if (m) jar[m[1]] = m[2]; });
+  const cookie = () => Object.entries(jar).map(([k, v]) => k + "=" + v).join("; ");
+  const authed = () => Object.keys(jar).some(k => /^(APSCOOKIE|session_key)/i.test(k));
+  // FortiOS 7.6.3+: /api/v2/authentication; older: /logincheck
+  let r = await req(host, port, "POST", "/api/v2/authentication", JSON.stringify({ username: user, secretkey: pass, ajax: 1 }), { "Content-Type": "application/json" });
+  keep(r);
+  if (!authed()) {
+    r = await req(host, port, "POST", "/logincheck", "username=" + encodeURIComponent(user) + "&secretkey=" + encodeURIComponent(pass) + "&ajax=1", { "Content-Type": "application/x-www-form-urlencoded" });
+    keep(r);
+  }
+  if (!authed()) throw new Error("https-auth");
+  const csrf = (Object.entries(jar).find(([k]) => /^ccsrftoken/i.test(k)) || [, ""])[1].replace(/"/g, "");
+  const get = async path => { try { const x = await req(host, port, "GET", path, null, { Cookie: cookie(), "X-CSRFTOKEN": csrf }, 20000); return x.status === 200 ? (JSON.parse(x.body).results || []) : []; } catch (e) { return []; } };
+  try {
+    const arp = await get("/api/v2/monitor/system/arp"), dhcp = await get("/api/v2/monitor/system/dhcp"), sw = await get("/api/v2/monitor/switch-controller/detected-device");
+    const A = (Array.isArray(arp) ? arp : []).filter(x => x && x.mac).map(x => ({ mac: macF(x.mac), ip: x.ip || "", iface: x.interface || "" }));
+    const D = (Array.isArray(dhcp) ? dhcp : []).filter(x => x && x.mac).map(x => ({ mac: macF(x.mac), ip: x.ip || "", iface: x.interface || "", name: x.hostname || "" }));
+    const T = (Array.isArray(sw) ? sw : []).filter(x => x && x.mac).map(x => ({ mac: macF(x.mac), port: x.port_name || x.port || "", vlan: Number(x.vlan_id || 0), sw: x.switch_id || "" }));
+    const rows = merge(A, D, T);
+    if (!rows.length) throw new Error("no-macs: https " + port + ": arp " + A.length + ", dhcp " + D.length + ", switch " + T.length + " (" + "permissions?)");
+    return rows;
+  } finally { req(host, port, "POST", "/logout", "", { Cookie: cookie(), "X-CSRFTOKEN": csrf }, 4000).catch(() => { }); }
+}
+
+/** HTTPS first (the port written in the address, else 443 then 7443), SSH when no web admin answers. */
 async function fortiRead(hostIn, user, pass) {
-  const { host, port } = hostPort(hostIn);
+  const { host, port, raw } = hostPort(hostIn);
+  const webPorts = raw && raw !== 22 ? [raw] : (raw === 22 ? [] : [443, 7443]);
+  let webErr = "";
+  for (const wp of webPorts) {
+    try { return await fortiHttpsRead(host, wp, user, pass); }
+    catch (e) { const m = String(e.message || e); if (/https-auth|no-macs/.test(m)) throw e; webErr = wp + ": " + (e.code || m); }   // reached the web admin -> its answer stands
+  }
+  try { return await fortiSshOnly(host, port, user, pass); }
+  catch (e) { throw new Error(String(e.message || e) + (webErr ? " (https " + webErr + ")" : "")); }
+}
+async function fortiSshOnly(host, port, user, pass) {
   const { Client } = require("ssh2");
   const conn = new Client();
   await new Promise((res, rej) => {
@@ -139,4 +189,4 @@ function shell(conn, cmds, ms = 45000) {
   });
 }
 
-module.exports = { fortiRead, hostPort, parseArp, parseDhcp, parseMacTable, merge };
+module.exports = { fortiRead, fortiHttpsRead, hostPort, parseArp, parseDhcp, parseMacTable, merge };
