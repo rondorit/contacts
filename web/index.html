@@ -1490,7 +1490,11 @@ function openTicket(id) {
       });
     }
     const n = ns.length;   // folded: only the summary; the arrow opens the whole history
-    $("notes").innerHTML = `<div class="note" id="nsum" style="cursor:pointer;border-color:#3ddc97"><div class="t">🤖 סיכום AI · ${n} הערות${c ? (fresh ? "" : " · מתעדכן…") : ""}</div>${c ? c.sum.map(x => "• " + esc(x)).join("<br>") : "מסכם את ההיסטוריה…"}</div>`
+    // 📷 the ticket's pictures (e.g. sent by the client on WhatsApp) always show, also when the history is folded
+    const pics = ns.filter(x => x.img);
+    const gal = pics.length && !noteOpen ? `<div class="sub" style="margin:6px 0 2px">📷 תמונות (${pics.length})</div><div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:6px">`
+      + pics.map(x => `<img src="data:image/jpeg;base64,${x.img}" title="${esc(fmt(x.time))}" style="height:96px;width:96px;object-fit:cover;border-radius:8px;cursor:pointer;flex:none" onclick="window.open(this.src)">`).join("") + `</div>` : "";
+    $("notes").innerHTML = gal + `<div class="note" id="nsum" style="cursor:pointer;border-color:#3ddc97"><div class="t">🤖 סיכום AI · ${n} הערות${c ? (fresh ? "" : " · מתעדכן…") : ""}</div>${c ? c.sum.map(x => "• " + esc(x)).join("<br>") : "מסכם את ההיסטוריה…"}</div>`
       + `<div class="sub" id="nfold" style="cursor:pointer;color:#3ddc97;padding:8px 0;font-weight:700">${noteOpen ? "▴ קפל – רק הסיכום" : "▾ הצג את כל ההיסטוריה (" + n + ")"}</div>`
       + (noteOpen ? ns.map(one).join("") : "");
     if ($("nfold")) $("nfold").onclick = () => { noteOpen = !noteOpen; drawNotes(); };

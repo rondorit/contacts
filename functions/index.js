@@ -2064,6 +2064,29 @@ async function waImage(cfg, mediaId) {
   } catch (e) { console.error("waImage", e.message); return ""; }
 }
 
+// 📷 Pictures the client sent before describing the problem: one document each, so a burst of several pictures
+// (Meta sends each one separately, often at the same moment) all reach the ticket, not only the last one.
+const waPics = (pid, waId) => db.collection(`waBot/${pid}/chats/${waId}/pics`);
+async function waPicsTake(pid, waId, chat) {
+  const s = await waPics(pid, waId).get();
+  const docs = s.docs.slice().sort((a, b) => (a.get("at") || 0) - (b.get("at") || 0));
+  const out = docs.filter((d) => Date.now() - (d.get("at") || 0) < 3 * 3600000).map((d) => d.get("img")).filter(Boolean);
+  if (chat.pendingImg) out.unshift(chat.pendingImg);
+  await Promise.all(docs.map((d) => d.ref.delete().catch(() => {})));
+  return out;
+}
+// Several pictures arrive together: the client gets one answer, not one per picture. true = this message answers.
+async function waOnce(chatRef, key, ms) {
+  try {
+    return await db.runTransaction(async (tx) => {
+      const d = (await tx.get(chatRef)).data() || {};
+      if (Date.now() - (d[key] || 0) < ms) return false;
+      tx.set(chatRef, { [key]: Date.now() }, { merge: true });
+      return true;
+    });
+  } catch (e) { return true; }
+}
+
 const ST_HE = { Open: "פתוחה", InProgress: "בטיפול", "In progress": "בטיפול", Waiting: "ממתינה", "Waiting for client": "ממתינה לך", "Waiting for outsourcing": "ממתינה לספק", Closed: "סגורה" };
 
 // The self-service menu (editable in the management page): up to 10 items, each one of
@@ -2117,6 +2140,7 @@ async function waHandle(cfg, pid, m, contactName) {
   else text = `[${m.type === "image" ? "תמונה" : m.type === "audio" ? "הודעה קולית" : m.type === "document" ? "קובץ" : m.type}]` + ((m[m.type] || {}).caption ? " " + m[m.type].caption : "");
   const isImg = m.type === "image" || m.type === "sticker" || (m.type === "document" && /^image\//.test((m.document || {}).mime_type || ""));
   const img = isImg ? await waImage(cfg, (m[m.type] || {}).id) : "";
+  const caption = String((m[m.type] || {}).caption || "").trim();
   if (m.type === "image" || m.type === "document") text = ((m[m.type] || {}).caption || "").trim() || (m.type === "image" ? "📷 תמונה" : "📎 " + ((m.document || {}).filename || "קובץ"));
   let voice = "";
   if (m.type === "audio") {   // a voice note: transcribed (Hebrew) and used like typed text
@@ -2202,6 +2226,20 @@ async function waHandle(cfg, pid, m, contactName) {
   }
 
   // a ticket opened / chosen in the last 30 minutes: more details go into its notes
+  // 📷 A picture (without words) while the client has an open ticket from the last week: straight into the ticket,
+  // and the technician / managers get a push at once (the app shows it in the open ticket screen right away).
+  if (img && !caption && chat.ticket && chat.step !== "describe" && now - Math.max(chat.ticketAt || 0, chat.replyAt || 0) < 7 * 24 * 3600000) {
+    const tref = db.doc(`orgs/${org}/tickets/${chat.ticket}`);
+    const tk = (await tref.get()).data();
+    if (tk && tk.status !== "Closed") {
+      await tref.collection("notes").add({ text: "📷 " + (who || waId) + " (וואטסאפ): תמונה מהלקוח", img, time: now, by: "whatsapp", byName: "WhatsApp" });
+      await tref.update({ updated: now, updatedBy: "whatsapp", lastPicAt: now });
+      await chatRef.set({ ticketAt: now, at: now }, { merge: true });
+      await send([tk.assigneeUid].filter(Boolean).concat(await admins(org, "")), "📷 תמונה חדשה מ" + (who || waId), (tk.title || "") + " – נוספה לקריאה", { kind: "ticket", org, doc: chat.ticket, pic: "1" });
+      if (await waOnce(chatRef, "picAckAt", 60000)) return waText(cfg, pid, waId, "📷 התמונה צורפה לקריאה \"" + String(tk.title || "").slice(0, 50) + "\". אפשר לשלוח עוד. לתפריט שלחו \"תפריט\".");
+      return;
+    }
+  }
   if (chat.ticket && (now - (chat.ticketAt || 0) < 30 * 60000 || now - (chat.replyAt || 0) < 24 * 3600000) && chat.step !== "describe") {
     // a different subject? ask before mixing it into the open ticket
     const tk0 = (await db.doc(`orgs/${org}/tickets/${chat.ticket}`).get()).data() || {};
@@ -2215,12 +2253,16 @@ async function waHandle(cfg, pid, m, contactName) {
     await db.doc(`orgs/${org}/tickets/${chat.ticket}`).update({ updated: now, updatedBy: "whatsapp" });
     await chatRef.set({ ticketAt: now, at: now }, { merge: true });
     const tk = (await db.doc(`orgs/${org}/tickets/${chat.ticket}`).get()).data() || {};
-    if (now - (chat.replyAt || 0) < 24 * 3600000) await send([tk.assigneeUid].filter(Boolean).concat(await admins(org, "")), "💬 " + (who || waId) + " ענה בוואטסאפ", (tk.title ? tk.title + ": " : "") + text.slice(0, 120), { kind: "ticket", org, doc: chat.ticket });
+    if (img || now - (chat.replyAt || 0) < 24 * 3600000) await send([tk.assigneeUid].filter(Boolean).concat(await admins(org, "")), (img ? "📷 " : "💬 ") + (who || waId) + (img ? " שלח תמונה" : " ענה בוואטסאפ"), (tk.title ? tk.title + ": " : "") + text.slice(0, 120), { kind: "ticket", org, doc: chat.ticket, pic: img ? "1" : "" });
     return waText(cfg, pid, waId, (img ? "📷 התמונה צורפה לקריאה." : "✓ הוספתי לקריאה.") + " לתפריט שלחו \"תפריט\".");
   }
-  if (chat.step === "describe" && now - (chat.at || 0) < 60 * 60000 && img && !((m.image || {}).caption)) {
-    await chatRef.set({ pendingImg: img, at: now }, { merge: true });   // a picture first: wait for the words
-    return waText(cfg, pid, waId, "📷 קיבלתי את התמונה. כתבו במשפט מה הבעיה, ואפתח קריאה עם התמונה.");
+  // a picture with words and nothing open: the words are the description, the ticket opens now with the picture
+  if (img && caption && chat.step !== "describe") { chat.step = "describe"; chat.at = now; chat.cat = ""; chat.kind = ""; }
+  if (chat.step === "describe" && now - (chat.at || 0) < 60 * 60000 && img && !caption) {
+    await waPics(pid, waId).add({ img, at: now });   // a picture first: wait for the words (every picture is kept)
+    await chatRef.set({ at: now }, { merge: true });
+    if (await waOnce(chatRef, "picAskAt", 60000)) return waText(cfg, pid, waId, "📷 קיבלתי. אפשר לשלוח עוד תמונות, ואז לכתוב במשפט מה הבעיה – ואפתח קריאה עם כל התמונות.");
+    return;
   }
   if (chat.step === "describe" && now - (chat.at || 0) < 60 * 60000) {
     const cl = await waClassify(text, org);
@@ -2229,8 +2271,8 @@ async function waHandle(cfg, pid, m, contactName) {
     const desc = `${chat.kind ? chat.kind + "\n" : ""}${text}\n\n— נפתח מוואטסאפ —\nשם: ${who || "לא מזוהה"}\nטלפון: ${phone}${client && client.address ? "\nכתובת: " + client.address : ""}${!client ? "\n⚠️ המספר לא נמצא ברשימת הלקוחות" : ""}`;
     // the notes (pictures) go in first and the ticket last, so a phone that syncs the new ticket already finds them
     const ref = db.collection(`orgs/${org}/tickets`).doc();
-    const pics = [chat.pendingImg, img].filter(Boolean);
-    for (const p of pics) await ref.collection("notes").add({ text: "📷 תמונה מהלקוח (וואטסאפ)", img: p, time: now, by: "whatsapp", byName: "WhatsApp" });
+    const pics = (await waPicsTake(pid, waId, chat)).concat(img ? [img] : []);
+    for (let i = 0; i < pics.length; i++) await ref.collection("notes").add({ text: "📷 תמונה מהלקוח (וואטסאפ)" + (pics.length > 1 ? ` ${i + 1}/${pics.length}` : ""), img: pics[i], time: now + i, by: "whatsapp", byName: "WhatsApp" });
     await ref.set({
       title: cl.title, description: desc, status: "Open", priority: cl.priority, category: cl.category,
       clientName: client ? client.name : (contactName || ""), clientPhone: phone, clientAddress: client ? client.address : "",
@@ -2241,13 +2283,15 @@ async function waHandle(cfg, pid, m, contactName) {
     // 🩺 internet / Wi-Fi trouble of a known client: the agent PC diagnoses the client's router at once (the answer comes on WhatsApp)
     // (it waits for the manager's approval first - diagApproveAsk)
     if (client && BOT_NET.test(text + " " + cl.title + " " + cl.category)) await botDiag(org, ref.id, cl.title, client, phone).catch((e) => console.error("botDiag", e.message));
-    await send(await admins(org, ""), `🆕 קריאה מוואטסאפ – ${who || phone}`, `${cl.priority === "Urgent" ? "🔴 דחוף · " : ""}${cl.title}: ${text.slice(0, 120)}`, { kind: "ticket", org, doc: ref.id });
+    await send(await admins(org, ""), `🆕 קריאה מוואטסאפ – ${who || phone}`, `${cl.priority === "Urgent" ? "🔴 דחוף · " : ""}${pics.length ? "📷×" + pics.length + " · " : ""}${cl.title}: ${text.slice(0, 120)}`, { kind: "ticket", org, doc: ref.id });
     return waText(cfg, pid, waId, `✅ פתחתי קריאת שירות: "${cl.title}"${cl.priority === "Urgent" ? " (דחוף)" : ""}.\n` +
-      "טכנאי יחזור אליך בהקדם." + " אפשר להוסיף פרטים או תמונה כאן בהודעה הבאה.");
+      (pics.length ? `📷 ${pics.length > 1 ? pics.length + " תמונות צורפו" : "התמונה צורפה"} לקריאה.\n` : "") + "טכנאי יחזור אליך בהקדם." + " אפשר להוסיף פרטים או תמונות כאן בהודעה הבאה.");
   }
   if (img) {
-    await chatRef.set({ step: "describe", cat: "", kind: "", pendingImg: img, at: now, name: who }, { merge: true });
-    return waText(cfg, pid, waId, "📷 קיבלתי את התמונה. כתבו במשפט מה הבעיה, ואפתח קריאה עם התמונה.");
+    await waPics(pid, waId).add({ img, at: now });
+    await chatRef.set({ step: "describe", cat: "", kind: "", at: now, name: who }, { merge: true });
+    if (await waOnce(chatRef, "picAskAt", 60000)) return waText(cfg, pid, waId, "📷 קיבלתי. אפשר לשלוח עוד תמונות, ואז לכתוב במשפט מה הבעיה – ואפתח קריאה עם כל התמונות.");
+    return;
   }
   await chatRef.set({ step: "", at: now, name: who }, { merge: true });
   return menu(true);

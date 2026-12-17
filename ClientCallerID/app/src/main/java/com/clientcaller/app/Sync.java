@@ -797,35 +797,66 @@ final class Sync {
         try { pullNotes(doc, local, onNew); } catch (Exception ignored) { }
     }
 
+    /** \uD83D\uDCF7 While a ticket is open on the screen: listens to its cloud notes, so a picture / message the client sends
+     *  (WhatsApp bot, portal, team) appears in the open ticket within a second. Remove the returned listener in onPause. */
+    static ListenerRegistration watchNotes(final long local) {
+        if (!on() || local <= 0) return null;
+        final String doc = docOf("t", local);
+        if (doc == null || doc.isEmpty()) return null;
+        try {
+            return Cloud.col("tickets").document(doc).collection("notes").whereGreaterThan("time", p().getLong("nseen_" + doc, 0))
+                    .addSnapshotListener((snap, err) -> {
+                        if (snap == null || snap.isEmpty() || snap.getMetadata().hasPendingWrites()) return;
+                        try { pullNotes(doc, local, null); } catch (Exception ignored) { }
+                    });
+        } catch (Exception e) { return null; }
+    }
+
     private static void pullNotes(final String doc, final long local, final Runnable onNew) {
         final String key = "nseen_" + doc;
         final long since = p().getLong(key, 0);
         Cloud.col("tickets").document(doc).collection("notes").whereGreaterThan("time", since).get()
                 .addOnSuccessListener(q -> {
-                    long max = p().getLong(key, 0);
+                    // several pulls may run together (the ticket listener, the open screen, a push): each note is taken once
+                    final long seen = p().getLong(key, 0);
+                    long max = seen;
                     applying = true;
                     try {
-                        for (QueryDocumentSnapshot n : q) {
+                        java.util.List<QueryDocumentSnapshot> ns = new ArrayList<>();
+                        for (QueryDocumentSnapshot n : q) ns.add(n);
+                        java.util.Collections.sort(ns, (a, b) -> Long.compare(num(a, "time"), num(b, "time")));
+                        for (QueryDocumentSnapshot n : ns) {
                             long time = num(n, "time");
+                            if (time <= seen) continue;
                             max = Math.max(max, time);
                             if (uid().equals(str(n, "by"))) continue;
                             String img = n.getString("img");
+                            java.io.File pic = null;
                             if (img != null && !img.isEmpty()) {
                                 try {
-                                    byte[] bytes = android.util.Base64.decode(img, android.util.Base64.DEFAULT);
-                                    java.io.File f = new java.io.File(Media.dir(app), "t" + local + "_" + time + "_c.jpg");
+                                    byte[] bytes = android.util.Base64.decode(img.contains(",") ? img.substring(img.indexOf(',') + 1) : img, android.util.Base64.DEFAULT);
+                                    // the note's id in the name: several pictures sent at the same moment are all kept
+                                    String nid = n.getId();
+                                    java.io.File f = new java.io.File(Media.dir(app), "t" + local + "_" + time + "_" + (nid.length() > 8 ? nid.substring(0, 8) : nid) + "_c.jpg");
                                     try (java.io.FileOutputStream os = new java.io.FileOutputStream(f)) { os.write(bytes); }
+                                    pic = f;
                                 } catch (Exception ignored) { }
                             }
                             TicketDb.get(app).addNote(local, "\u2601\uFE0F " + str(n, "byName") + ": " + str(n, "text"));
-                            if (since > 0) TicketAlert.update(app, local, "\u2601\uFE0F " + str(n, "byName"), str(n, "text"));   // not the first download
+                            if (since > 0) {   // not the first download
+                                if (pic != null) TicketAlert.photo(app, local, "\uD83D\uDCF7 " + str(n, "byName"), str(n, "text"), pic);
+                                else TicketAlert.update(app, local, "\u2601\uFE0F " + str(n, "byName"), str(n, "text"));
+                            }
                         }
                     } finally {
                         applying = false;
                     }
                     boolean got = max > p().getLong(key, 0);
-                    p().edit().putLong(key, max).apply();
-                    if (got && onNew != null) onNew.run();
+                    p().edit().putLong(key, Math.max(max, p().getLong(key, 0))).apply();
+                    if (got) {
+                        TicketAlert.notesArrived(local);   // the open ticket screen shows them now
+                        if (onNew != null) onNew.run();
+                    }
                 });
     }
 

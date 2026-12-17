@@ -20,6 +20,15 @@ final class TicketAlert {
     static final String CH = "ticket_updates";
     /** The ticket that is open on the screen right now (its updates are seen there \u2013 no pop-up). */
     static volatile long onScreen = 0;
+    /** Redraws the open ticket screen (its notes and pictures) when new notes arrive from the cloud. */
+    static volatile java.lang.ref.WeakReference<Runnable> screenRefresh;
+
+    /** New notes of a ticket arrived: the open screen of that ticket shows them at once. */
+    static void notesArrived(long id) {
+        java.lang.ref.WeakReference<Runnable> w = screenRefresh;
+        Runnable r = w == null ? null : w.get();
+        if (r != null && onScreen == id) new android.os.Handler(android.os.Looper.getMainLooper()).post(r);
+    }
 
     static void channel(Context c) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
@@ -51,10 +60,23 @@ final class TicketAlert {
     static void update(Context c, long id, String head, String text) {
         TicketDb.Ticket t = TicketDb.get(c).load(id);
         if (t == null) return;
-        post(c, t, head, text);
+        post(c, t, head, text, null);
+    }
+
+    /** \uD83D\uDCF7 A picture arrived in a ticket (e.g. the client sent it on WhatsApp): the notification shows the picture itself. */
+    static void photo(Context c, long id, String head, String text, java.io.File f) {
+        TicketDb.Ticket t = TicketDb.get(c).load(id);
+        if (t == null) return;
+        android.graphics.Bitmap bm = null;
+        try { bm = Media.thumb(f, 720); } catch (Throwable ignored) { }
+        post(c, t, head, text, bm);
     }
 
     private static void post(Context c, TicketDb.Ticket t, String head, String text) {
+        post(c, t, head, text, null);
+    }
+
+    private static void post(Context c, TicketDb.Ticket t, String head, String text, android.graphics.Bitmap pic) {
         try {
             if (!CallLogger.prefs(c).getBoolean("ticket_alerts", true)) return;
             if (onScreen == t.id) return;
@@ -68,7 +90,7 @@ final class TicketAlert {
                     .setSmallIcon(android.R.drawable.stat_notify_chat)
                     .setContentTitle(title)
                     .setContentText(body)
-                    .setStyle(new Notification.BigTextStyle().bigText(body))
+                    .setStyle(pic != null ? new Notification.BigPictureStyle().bigPicture(pic).setSummaryText(body) : new Notification.BigTextStyle().bigText(body))
                     .setCategory(Notification.CATEGORY_MESSAGE)
                     .setWhen(System.currentTimeMillis())
                     .setShowWhen(true)

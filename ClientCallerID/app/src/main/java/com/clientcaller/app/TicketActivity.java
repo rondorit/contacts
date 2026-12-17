@@ -1128,6 +1128,10 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
         }
         if (ticketTasks != null && t != null) { ticketTasks.ticketId = t.id; ticketTasks.refresh(); }
         if (t != null && t.id > 0) Sync.refreshNotes(t.id, () -> { if (isFinishing() || history == null) return; showHistory(); showPhotos(); });
+        // \uD83D\uDCF7 live: a picture / message from the client appears here while the ticket is open
+        TicketAlert.screenRefresh = new java.lang.ref.WeakReference<>(liveRefresh);
+        if (notesWatch != null) notesWatch.remove();
+        notesWatch = t != null && t.id > 0 ? Sync.watchNotes(t.id) : null;
         QuickTicketActivity.askListener = new java.lang.ref.WeakReference<>(askL);
         if (history != null) history.post(this::askPending);
         if (sProvider != null) {
@@ -2113,10 +2117,20 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
     protected void onPause() {
         super.onPause();
         TicketAlert.onScreen = 0;
+        if (notesWatch != null) { notesWatch.remove(); notesWatch = null; }
+        java.lang.ref.WeakReference<Runnable> sr = TicketAlert.screenRefresh;
+        if (sr != null && sr.get() == liveRefresh) TicketAlert.screenRefresh = null;
         java.lang.ref.WeakReference<QuickTicketActivity.AskListener> w = QuickTicketActivity.askListener;
         if (w != null && w.get() == askL) QuickTicketActivity.askListener = null;
         TicketsWidget.updateAll(this);
     }
+
+    private com.google.firebase.firestore.ListenerRegistration notesWatch;
+    private final Runnable liveRefresh = () -> {
+        if (isFinishing() || t == null || history == null) return;
+        showHistory();
+        showPhotos();
+    };
 
     // ------------------------------------------------------------------ a details request the bot could not send
 

@@ -82,7 +82,12 @@ public class Push extends FirebaseMessagingService {
         // a ticket that is on this phone: the same pop-up as its other updates (one notification per ticket)
         if ("ticket".equals(kind)) {
             long local = Sync.localTicket(doc);
-            if (local > 0) { TicketAlert.update(c, local, title, body == null ? "" : body); return; }
+            if (local > 0) {
+                TicketAlert.update(c, local, title, body == null ? "" : body);
+                // pull its notes now: a picture shows in the notification and, if the ticket is open, on the screen at once
+                try { Sync.refreshNotes(local, null); } catch (Throwable ignored) { }
+                return;
+            }
         }
         Intent open = Sync.openIntent(c, kind, doc).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         NotificationManager nm = c.getSystemService(NotificationManager.class);
