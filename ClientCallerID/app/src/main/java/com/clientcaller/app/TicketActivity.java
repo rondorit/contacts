@@ -262,6 +262,31 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
         rowButton(askProvRow, "\uD83D\uDD01 " + T.t("\u05D4\u05DE\u05E9\u05DA \u05DE\u05D5\u05DC \u05E0\u05D5\u05EA\u05DF \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA (\u05E9\u05D0\u05DC\u05D4, \u05EA\u05E9\u05D5\u05D1\u05D4, \u05DE\u05E2\u05E7\u05D1)"), v -> providerThread());
 
         sec("out", box, m2);
+        // ---- tasks inside the ticket, each with its own handler (team, outsourcing, department...)
+        int mT = box.getChildCount();
+        label(box, "\uD83D\uDCCB " + T.t("משימות בקריאה ומטפלים"));
+        jTasks = box.getChildAt(box.getChildCount() - 1);
+        TextView ttHead = Ui.text(this, "", 13, Ui.MUTED, false);
+        box.addView(ttHead);
+        LinearLayout ttList = new LinearLayout(this);
+        ttList.setOrientation(LinearLayout.VERTICAL);
+        box.addView(ttList);
+        ticketTasks = new TicketTasks.Section(this, new TicketTasks.Host() {
+            @Override public TicketDb.Ticket ensure() { readForm(); return persist() ? t : null; }
+            @Override public void changed() { showHistory(); }
+        }, ttList, ttHead);
+        ticketTasks.ticketId = t.id;
+        ticketTasks.refresh();
+        LinearLayout ttRow = row(box);
+        final EditText ttNew = new EditText(this);
+        ttNew.setHint(T.t("➕ משימה חדשה (למשל: להזמין ספק אינטרנט)"));
+        ttNew.setSingleLine(true);
+        ttNew.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        ttNew.setOnEditorActionListener((tv0, act0, ev0) -> { ticketTasks.add(ttNew.getText().toString()); ttNew.setText(""); return true; });
+        ttRow.addView(ttNew, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 3f));
+        rowButton(ttRow, T.t("➕ הוסף"), v -> { ticketTasks.add(ttNew.getText().toString()); ttNew.setText(""); });
+        rowButton(row(box), "\uD83C\uDF99\uFE0F " + T.t("הכתבת משימה"), v -> dictate(ttNew));
+        sec("tasks", box, mT);
         int m3 = box.getChildCount();
         label(box, "\uD83D\uDD14 " + T.t("\u05DE\u05E2\u05E7\u05D1"));
         tFollow = new TextView(this);
@@ -804,6 +829,7 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
         Object[][] js0 = {
                 {"\uD83D\uDCAC " + T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC\u05DC\u05E7\u05D5\u05D7"), -4},
                 {"\u2708\uFE0F " + T.t("\u05D8\u05DC\u05D2\u05E8\u05DD \u05DC\u05DC\u05E7\u05D5\u05D7"), -6},
+                {"\uD83D\uDCCB " + T.t("\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA"), -10},
                 {"\uD83D\uDCF7 " + T.t("\u05EA\u05DE\u05D5\u05E0\u05D5\u05EA"), 0},
                 {"\u23F1\uFE0F " + T.t("\u05E9\u05E2\u05D5\u05EA \u05D5\u05D7\u05D5\u05DE\u05E8\u05D9\u05DD"), 1},
                 {"\u270D\uFE0F " + T.t("\u05E1\u05D9\u05D5\u05DD \u05D5\u05D3\u05D5\u05D7 \u05E2\u05D1\u05D5\u05D3\u05D4"), 2},
@@ -829,6 +855,7 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
             c.setOnClickListener(v -> {
                 if (k == -7 || k == -8) { prepareRequest(); return; }
                 if (k == -9) { speakMenu(); return; }
+                if (k == -10) { if (jTasks != null) { if (jTasks.getVisibility() != View.VISIBLE) { showAll = true; applyFields(); } scrollToView(jTasks); } return; }
                 if (k == -4) { WaApp.clearNext(); waClient(); return; }
                 if (k == -6) { WaApp.telegramNext(); waClient(); return; }
                 if (k == -3) {   // a reminder linked to this ticket
@@ -1099,6 +1126,7 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
             getIntent().removeExtra(TplSuggest.EXTRA);
             if (history != null) history.post(this::approveSuggestion);
         }
+        if (ticketTasks != null && t != null) { ticketTasks.ticketId = t.id; ticketTasks.refresh(); }
         if (t != null && t.id > 0) Sync.refreshNotes(t.id, () -> { if (isFinishing() || history == null) return; showHistory(); showPhotos(); });
         QuickTicketActivity.askListener = new java.lang.ref.WeakReference<>(askL);
         if (history != null) history.post(this::askPending);
@@ -1767,6 +1795,8 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
     // ------------------------------------------------------------------ photos
 
     private LinearLayout photoStrip, itemsBox;
+    private TicketTasks.Section ticketTasks;
+    private View jTasks;
     private TextView tSigned;
     private Button timerBtn;
 
@@ -2346,9 +2376,22 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
         return true;
     }
 
+    private boolean closeAnyway;
+
     private void save() {
         readForm();
         boolean closing = "Closed".equals(t.status) && !"Closed".equals(oldStatus);
+        if (closing && !closeAnyway && t.id > 0) {
+            int left = TicketTasks.open(this, t.id);
+            if (left > 0) {
+                new AlertDialog.Builder(this).setTitle("\uD83D\uDCCB " + left + T.t(" \u05DE\u05E9\u05D9\u05DE\u05D5\u05EA \u05E2\u05D3\u05D9\u05D9\u05DF \u05E4\u05EA\u05D5\u05D7\u05D5\u05EA"))
+                        .setMessage(TicketTasks.summary(this, t.id) + "\n\n" + T.t("\u05DC\u05E1\u05D2\u05D5\u05E8 \u05D0\u05EA \u05D4\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D1\u05DB\u05DC \u05D6\u05D0\u05EA?"))
+                        .setPositiveButton(T.t("\u05E1\u05D2\u05D5\u05E8 \u05D1\u05DB\u05DC \u05D6\u05D0\u05EA"), (d, w) -> { closeAnyway = true; save(); })
+                        .setNegativeButton(T.t("\u05D7\u05D6\u05E8\u05D4 \u05DC\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA"), (d, w) -> { if (jTasks != null) scrollToView(jTasks); })
+                        .show();
+                return;
+            }
+        }
         final boolean wasNew = t.id == 0;
         if (!persist()) return;
         if (wasNew && !closing && Market.need(t.title + " " + t.description) != null && !"off".equals(Market.mode(this))) {

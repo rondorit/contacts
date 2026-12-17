@@ -34,6 +34,23 @@ final class Outsource {
 
     private Outsource() { }
 
+    private static final Pattern TASK_NO = Pattern.compile("(?i)(?:\u05DE\u05E9\u05D9\u05DE\u05D4|task|\u0437\u0430\u0434\u0430\u0447\u0430)\\s*#?\\s*(\\d{1,6})");
+
+    /** The status a provider's reply means (Pickup, Approval, Done, In progress), or null. */
+    static String detect(String text) {
+        String low = QuoteApprovals.norm(text).replaceAll("[\\uFE0F]", "");
+        String to = null;
+        for (String w : PICKUP) if (low.contains(w)) { to = "Pickup"; break; }
+        if (to == null) for (String w : APPROVAL) if (low.contains(w)) { to = "Approval"; break; }
+        if (to == null) {
+            boolean notDone = false;
+            for (String w : NOT_DONE) if (low.contains(w)) { notDone = true; break; }
+            if (!notDone) for (String w : DONE) if (low.contains(w)) { to = "Done"; break; }
+            if (to == null) for (String w : WORKING) if (low.contains(w)) { to = "In progress"; break; }
+        }
+        return to;
+    }
+
     static String label(String key) {
         for (int i = 0; i < KEYS.length; i++) if (KEYS[i].equals(key)) return LABELS[i];
         return key == null ? "" : key;
@@ -120,6 +137,13 @@ final class Outsource {
         text = text.trim();
         if (text.isEmpty()) return null;
 
+        // A reply about a task inside a ticket that this provider handles ("\u05DE\u05E9\u05D9\u05DE\u05D4 #12 \u05D8\u05D5\u05E4\u05DC").
+        Matcher mk = TASK_NO.matcher(text);
+        if (mk.find()) {
+            Tasks.Task k = Tasks.load(c, Long.parseLong(mk.group(1)));
+            if (k != null && "provider".equals(k.handlerKind) && p.name.equalsIgnoreCase(k.handler))
+                return TicketTasks.providerReply(c, p, k, text);
+        }
         TicketDb db = TicketDb.get(c);
         TicketDb.Ticket t = null;
         Matcher mt = TICKET_NO.matcher(text);
@@ -133,18 +157,17 @@ final class Outsource {
                 if (t == null || x.updated > t.updated) t = x;
             }
         }
+        if (t == null) {
+            // No ticket with this provider: its newest open task inside a ticket.
+            Tasks.Task last = null;
+            for (Tasks.Task k : Tasks.all(c))
+                if (!k.isDone() && k.ticketId > 0 && "provider".equals(k.handlerKind) && p.name.equalsIgnoreCase(k.handler)
+                        && (last == null || k.created > last.created)) last = k;
+            if (last != null) return TicketTasks.providerReply(c, p, last, text);
+        }
         if (t == null) return T.t("\u05D4\u05D5\u05D3\u05E2\u05D4 \u05DE") + p.name + T.t(" \u2013 \u05D0\u05D9\u05DF \u05E7\u05E8\u05D9\u05D0\u05D4 \u05E4\u05EA\u05D5\u05D7\u05D4 \u05D0\u05E6\u05DC\u05D5");
 
-        String low = QuoteApprovals.norm(text).replaceAll("[\\uFE0F]", "");
-        String to = null;
-        for (String w : PICKUP) if (low.contains(w)) { to = "Pickup"; break; }
-        if (to == null) for (String w : APPROVAL) if (low.contains(w)) { to = "Approval"; break; }
-        if (to == null) {
-            boolean notDone = false;
-            for (String w : NOT_DONE) if (low.contains(w)) { notDone = true; break; }
-            if (!notDone) for (String w : DONE) if (low.contains(w)) { to = "Done"; break; }
-            if (to == null) for (String w : WORKING) if (low.contains(w)) { to = "In progress"; break; }
-        }
+        String to = detect(text);
         String prev = t.outStatus == null ? "" : t.outStatus;
         db.addNote(t.id, "\uD83C\uDFE2 " + p.name + ": " + text);
         if (to != null && !to.equals(prev)) {

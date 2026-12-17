@@ -494,6 +494,13 @@ final class Sync {
             items.add(im);
         }
         m.put("items", items);
+        m.put("handlerKind", t.handlerKind);
+        m.put("handler", t.handler);
+        m.put("hStatus", t.hStatus);
+        m.put("hRef", t.hRef);
+        m.put("hPhone", t.hPhone);
+        String tdoc = t.ticketId > 0 ? docOf("t", t.ticketId) : null;
+        m.put("ticketDoc", tdoc == null ? "" : tdoc);
         m.put("updated", System.currentTimeMillis());
         m.put("updatedBy", uid());
         Cloud.col("tasks").document(doc).set(m, SetOptions.merge());
@@ -845,6 +852,12 @@ final class Sync {
         t.phone = str(d, "phone");
         t.email = str(d, "email");
         t.assignee = str(d, "assigneeName");
+        t.handlerKind = str(d, "handlerKind");
+        t.handler = str(d, "handler");
+        t.hStatus = str(d, "hStatus");
+        t.hRef = str(d, "hRef");
+        t.hPhone = str(d, "hPhone");
+        if (!str(d, "ticketDoc").isEmpty()) { long lt = localOf("t", str(d, "ticketDoc")); if (lt > 0) t.ticketId = lt; }
         t.items.clear();
         Object items = d.get("items");
         if (items instanceof List) {

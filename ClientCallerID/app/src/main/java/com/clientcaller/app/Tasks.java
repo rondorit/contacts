@@ -30,6 +30,9 @@ final class Tasks {
         String title = "", notes = "", priority = "Normal", client = "", phone = "", assignee = "", place = "", email = "", trig = "", places = "";
         /** The place reminder fires on leaving the place(s) instead of on arriving. */
         boolean placeOut;
+        /** Who handles this task (a task inside a service ticket): kind (me, team, provider, dept, client, other),
+         *  name, status there (Outsource.KEYS), their reference number and a phone for WhatsApp. */
+        String handlerKind = "", handler = "", hStatus = "", hRef = "", hPhone = "";
         double lat, lng;
         int radius;
 
@@ -106,7 +109,16 @@ final class Tasks {
     static void create(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE IF NOT EXISTS tasks (_id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, notes TEXT, priority TEXT,"
                 + " due_at INTEGER, remind INTEGER, client TEXT, phone TEXT, assignee TEXT, ticket_id INTEGER,"
-                + " created INTEGER, done_at INTEGER, place TEXT, lat REAL, lng REAL, radius INTEGER, checklist TEXT, list_name TEXT, repeat_rule TEXT, stage INTEGER, nag INTEGER, email TEXT, trig TEXT, places TEXT, place_out INTEGER)");
+                + " created INTEGER, done_at INTEGER, place TEXT, lat REAL, lng REAL, radius INTEGER, checklist TEXT, list_name TEXT, repeat_rule TEXT, stage INTEGER, nag INTEGER, email TEXT, trig TEXT, places TEXT, place_out INTEGER,"
+                + " handler_kind TEXT, handler TEXT, h_status TEXT, h_ref TEXT, h_phone TEXT)");
+    }
+
+    static void addHandler(SQLiteDatabase db) {
+        db.execSQL("ALTER TABLE tasks ADD COLUMN handler_kind TEXT");
+        db.execSQL("ALTER TABLE tasks ADD COLUMN handler TEXT");
+        db.execSQL("ALTER TABLE tasks ADD COLUMN h_status TEXT");
+        db.execSQL("ALTER TABLE tasks ADD COLUMN h_ref TEXT");
+        db.execSQL("ALTER TABLE tasks ADD COLUMN h_phone TEXT");
     }
 
     static void addV12(SQLiteDatabase db) {
@@ -124,7 +136,8 @@ final class Tasks {
     }
 
     private static final String[] COLS = {"_id", "title", "notes", "priority", "due_at", "remind", "client", "phone", "assignee",
-            "ticket_id", "created", "done_at", "place", "lat", "lng", "radius", "checklist", "list_name", "repeat_rule", "stage", "nag", "email", "trig", "places", "place_out"};
+            "ticket_id", "created", "done_at", "place", "lat", "lng", "radius", "checklist", "list_name", "repeat_rule", "stage", "nag", "email", "trig", "places", "place_out",
+            "handler_kind", "handler", "h_status", "h_ref", "h_phone"};
 
     private static Task read(Cursor c) {
         Task t = new Task();
@@ -153,6 +166,11 @@ final class Tasks {
         t.trig = s(c, 22);
         t.places = s(c, 23);
         t.placeOut = !c.isNull(24) && c.getInt(24) != 0;
+        t.handlerKind = s(c, 25);
+        t.handler = s(c, 26);
+        t.hStatus = s(c, 27);
+        t.hRef = s(c, 28);
+        t.hPhone = s(c, 29);
         return t;
     }
 
@@ -174,6 +192,17 @@ final class Tasks {
             if (da != db) return Long.compare(da, db);
             return Integer.compare(rank(b.priority), rank(a.priority));
         });
+        return out;
+    }
+
+    /** The tasks inside a service ticket, oldest first (the order they were added). */
+    static List<Task> forTicket(Context c, long ticketId) {
+        List<Task> out = new ArrayList<>();
+        if (ticketId <= 0) return out;
+        try (Cursor cur = TicketDb.get(c).getReadableDatabase().query("tasks", COLS, "ticket_id=?",
+                new String[]{String.valueOf(ticketId)}, null, null, "created")) {
+            while (cur.moveToNext()) out.add(read(cur));
+        }
         return out;
     }
 
@@ -219,6 +248,11 @@ final class Tasks {
         v.put("trig", t.trig);
         v.put("places", t.places);
         v.put("place_out", t.placeOut ? 1 : 0);
+        v.put("handler_kind", t.handlerKind);
+        v.put("handler", t.handler);
+        v.put("h_status", t.hStatus);
+        v.put("h_ref", t.hRef);
+        v.put("h_phone", t.hPhone);
         if (t.id == 0) t.id = TicketDb.get(c).getWritableDatabase().insert("tasks", null, v);
         else TicketDb.get(c).getWritableDatabase().update("tasks", v, "_id=?", new String[]{String.valueOf(t.id)});
         schedule(c, t);

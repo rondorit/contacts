@@ -14,13 +14,14 @@ import java.util.Set;
 final class TicketFields {
     private TicketFields() { }
 
-    static final String[] KEYS = {"equip", "assign", "out", "follow", "photos", "work", "sign", "contacts"};
+    static final String[] KEYS = {"equip", "assign", "out", "tasks", "follow", "photos", "work", "sign", "contacts"};
 
     static String[] names() {
         return new String[]{
                 "\uD83D\uDDA5\uFE0F " + T.t("\u05E6\u05D9\u05D5\u05D3, MAC \u05D5\u05E1\u05E8\u05D9\u05E7\u05EA \u05DE\u05E1\u05E4\u05E8 \u05E1\u05D9\u05D3\u05D5\u05E8\u05D9"),
                 "\uD83D\uDC77 " + T.t("\u05D0\u05D7\u05E8\u05D0\u05D9 \u05D1\u05D9\u05E6\u05D5\u05E2 (\u05D0\u05D9\u05E9 \u05E6\u05D5\u05D5\u05EA)"),
                 "\uD83E\uDD1D " + T.t("\u05DE\u05D9\u05E7\u05D5\u05E8 \u05D7\u05D5\u05E5"),
+                "\uD83D\uDCCB " + T.t("\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA \u05D1\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D5\u05DE\u05D8\u05E4\u05DC\u05D9\u05DD"),
                 "\uD83D\uDD14 " + T.t("\u05DE\u05E2\u05E7\u05D1"),
                 "\uD83D\uDCF7 " + T.t("\u05EA\u05DE\u05D5\u05E0\u05D5\u05EA \u05D5\u05E7\u05D9\u05E9\u05D5\u05E8 \u05DC\u05DC\u05E7\u05D5\u05D7"),
                 "\u23F1\uFE0F " + T.t("\u05E9\u05E2\u05D5\u05EA \u05E2\u05D1\u05D5\u05D3\u05D4 \u05D5\u05D7\u05D5\u05DE\u05E8\u05D9\u05DD"),

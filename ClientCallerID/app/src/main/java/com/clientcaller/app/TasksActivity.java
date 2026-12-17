@@ -435,6 +435,7 @@ public class TasksActivity extends Activity {
         if (nfi > 0) meta.append(meta.length() > 0 ? "  \u00B7  " : "").append("\uD83D\uDCCE").append(String.valueOf(nfi));
         if (t.stage == 1 && !t.isDone()) meta.append(meta.length() > 0 ? "  \u00B7  " : "").append(T.t("\u05D1\u05D8\u05D9\u05E4\u05D5\u05DC"));
         if (t.ticketId > 0) meta.append(meta.length() > 0 ? "  \u00B7  " : "").append("#").append(String.valueOf(t.ticketId));
+        if (!t.handlerKind.isEmpty() && !"team".equals(t.handlerKind)) meta.append(meta.length() > 0 ? "  \u00B7  " : "").append(TicketTasks.handlerLine(t));
         if (meta.length() > 0) {
             TextView mv = Ui.text(this, "", 12, 0xFF8E9C9A, false);
             mv.setText(meta);
