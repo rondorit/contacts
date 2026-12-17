@@ -80,12 +80,19 @@ function run(conn, cmd, ms = 25000) {
 }
 
 /** Logs in, reads, logs out. Throws a short error text (wrong password / no SSH / unreachable). */
-async function fortiRead(host, user, pass) {
+/** "175.16.0.1" or "175.16.0.1:2222" -> { host, port } (SSH: 22 unless a port is written). A web-admin port (443 / 7443 / 80 / 8443) is not SSH: ignored. */
+function hostPort(h) {
+  const m = String(h || "").trim().replace(/^[a-z]+:\/\//i, "").match(/^([^:\/\s]+)(?::(\d{1,5}))?/);
+  const host = m ? m[1] : String(h || ""), p = m && m[2] ? Number(m[2]) : 22;
+  return { host, port: [80, 443, 7443, 8443, 10443].includes(p) ? 22 : p };
+}
+async function fortiRead(hostIn, user, pass) {
+  const { host, port } = hostPort(hostIn);
   const { Client } = require("ssh2");
   const conn = new Client();
   await new Promise((res, rej) => {
     conn.on("ready", res).on("error", e => rej(new Error(e.level === "client-authentication" ? "ssh-auth" : (e.code || e.message || "ssh"))));
-    conn.connect({ host, port: 22, username: user, password: pass, readyTimeout: 15000, tryKeyboard: true });
+    conn.connect({ host, port, username: user, password: pass, readyTimeout: 15000, tryKeyboard: true });
     conn.on("keyboard-interactive", (n, i, l, prompts, finish) => finish(prompts.map(() => pass)));
   });
   try {
@@ -101,4 +108,4 @@ async function fortiRead(host, user, pass) {
   } finally { try { conn.end(); } catch (e) { } }
 }
 
-module.exports = { fortiRead, parseArp, parseDhcp, parseMacTable, merge };
+module.exports = { fortiRead, hostPort, parseArp, parseDhcp, parseMacTable, merge };
