@@ -2064,12 +2064,17 @@ async function repDialog(pre) {
       // in pages of 1000 (Firestore refuses one very large limit: "invalid argument")
       let last = null;
       for (let pg = 0; pg < 30; pg++) {
-        const sn = await getDocs(query(monCol("monEvents"), where("at", ">=", from - 31 * 864e5), where("at", "<", to), orderBy("at"), ...(last ? [startAfter(last)] : []), limit(1000)));
-        evs.push(...sn.docs.map(x => ({ id: x.id, ...x.data() })));
+        // a code agent (an agent PC without a Google account) may read only its own PC's history: asked by site, the dates filtered here
+        const mine = H.agentPc && H.agentPc();
+        const sn = await getDocs(mine
+          ? query(monCol("monEvents"), where("site", "==", "pc:" + mine), ...(last ? [startAfter(last)] : []), limit(1000))
+          : query(monCol("monEvents"), where("at", ">=", from - 31 * 864e5), where("at", "<", to), orderBy("at"), ...(last ? [startAfter(last)] : []), limit(1000)));
+        evs.push(...sn.docs.map(x => ({ id: x.id, ...x.data() })).filter(x => !mine || (x.at >= from - 31 * 864e5 && x.at < to)));
         if (sn.docs.length < 1000) break;
         last = sn.docs[sn.docs.length - 1];
       }
     } catch (e) { $("rpOut").innerHTML = "נכשל: " + H.esc(e.code || e.message); return; }
+    evs.sort((a, b) => (a.at || 0) - (b.at || 0));
     range = [from, to];
     rows = monReport(evs, monDevs, from, to, $("rpQ").value, st.dev);
     const tot = rows.reduce((a, r) => a + r.downs, 0);
