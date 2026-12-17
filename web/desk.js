@@ -284,6 +284,13 @@ function loginOf(r) {
   const user = f.find(x => LOGIN_USER.test(x.h) && !netSecret(x.h) && !LOGIN_WIFI.test(x.h) && String(x.v || "").trim());
   return { user: user ? String(user.v).trim() : pass ? "admin" : "", userGuess: !user && !!pass, pass: pass ? String(pass.v) : "", passCol: pass ? pass.h : "" };
 }
+// 🔐 This Windows app reads a Forti over SSH from 1.8.5 (its version from D.info - a bridged function's .length is always 0, so not that)
+async function sshOk() {
+  try { const v = String(((D.info && await D.info()) || {}).version || ""); if (!v) return true;
+    const a = v.split(".").map(Number), b = [1, 8, 5];
+    for (let i = 0; i < 3; i++) if ((a[i] || 0) !== b[i]) return (a[i] || 0) > b[i];
+    return true; } catch (e) { return true; }
+}
 // 🔑 The organisation's default passwords for clients' routers / switches (managers only: orgs/{org}/devPass/default).
 // Opening a device's web admin tries the network-table password first, then these, in order; when none fits, the
 // admin window offers them again plus a free password (On IT for Windows 1.8.6).
@@ -951,7 +958,7 @@ function monInit() {
       fdbDone = v.ask;
       // 🔐 a Forti over SSH: the password comes once in sshPass and is kept on this PC (encrypted) - then removed from the cloud
       const ssh = String(v.swComm).startsWith("ssh:");
-      if (ssh && D.mon.fdb.length < 3) { setDoc(sn.ref, { at: Date.now(), rows: [], err: "צריך לעדכן את On IT ל-Windows במחשב הזה לגרסה 1.8.5 ומעלה (קריאת Forti ב-SSH)" }, { merge: true }).catch(() => { }); return; }
+      if (ssh && !(await sshOk())) { setDoc(sn.ref, { at: Date.now(), rows: [], err: "צריך לעדכן את On IT ל-Windows במחשב הזה לגרסה 1.8.5 ומעלה (קריאת Forti ב-SSH)" }, { merge: true }).catch(() => { }); return; }
       const r = await D.mon.fdb(v.swHost, v.swComm, v.sshPass || "");
       setDoc(sn.ref, { at: Date.now(), rows: r.rows || [], err: r.err || "", ...(v.sshPass ? { sshPass: deleteField() } : {}) }, { merge: true }).catch(() => { });
     }, () => { });
@@ -1462,7 +1469,7 @@ function fdbDialog() {
     $("fdOut").innerHTML = `<div class="field">⏳ קורא מ${ssh ? "ה-Forti" : "הסוויץ'"}…</div>`;
     const show = (rows, err) => fdbPick(pc, swHost, swComm, rows || [], err);
     if (pc === monPc && D.mon.fdb) {
-      if (ssh && D.mon.fdb.length < 3) { show([], "צריך לעדכן את On IT ל-Windows לגרסה 1.8.5 ומעלה"); return; }
+      if (ssh && !(await sshOk())) { show([], "צריך לעדכן את On IT ל-Windows לגרסה 1.8.5 ומעלה"); return; }
       const r = await D.mon.fdb(swHost, swComm, ssh ? pass : ""); show(r.rows, r.err); return;
     }
     const ask = Date.now(), ref = doc(H.db, "orgs", H.org(), "monFdb", pc);
