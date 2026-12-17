@@ -422,7 +422,15 @@ async function waBot() {
   try { list = (await fn("waStatus")({})).data || []; } catch (e) { }
   try { const u = await getDoc(doc(db, "users", me.uid)); myOrg = u.exists() ? (u.get("org") || "") : ""; } catch (e) { }
   const b = list[0] || {};
-  box.innerHTML = `<div class="card"><b>🤖 בוט השירות בוואטסאפ</b>
+  // 🔑 all the bots (the form below edits the first one only): who has an App Secret, and setting one for a bot that has none
+  const all = list.length > 1 || list.some(x => !x.hasSecret) ? `<div class="card"><b>🤖 כל הבוטים (${list.length})</b>
+    <div style="font-size:13px;opacity:.85;margin:6px 0">App Secret מאמת שההודעות באמת מגיעות מ-Meta. לוקחים אותו מ-Meta: האפליקציה של הבוט ← App settings ← Basic ← App secret ← Show.</div>`
+    + list.map((x, i) => `<div style="border-top:1px solid var(--line, #3334);padding:8px 0">
+      <b>${esc(x.name || "בלי שם")}</b> ${x.on ? "" : "· ⏸️ כבוי"}<div style="font-size:12px;opacity:.8;direction:ltr;text-align:right">ID ${esc(x.pid)} · ${esc(x.org || "")}</div>
+      <div style="margin-top:4px">${x.hasSecret ? "✅ App Secret מוגדר" : "❌ חסר App Secret"}</div>
+      <div class="row" style="margin-top:6px;gap:6px"><input id="waS${i}" placeholder="${x.hasSecret ? "App Secret חדש (להחלפה)" : "הדבק כאן את ה-App Secret"}" style="flex:1" autocomplete="off">
+      <button class="btn small ${x.hasSecret ? "ghost" : ""}" data-was="${i}">🔑 שמור</button></div></div>`).join("") + `</div>` : "";
+  box.innerHTML = all + `<div class="card"><b>🤖 בוט השירות בוואטסאפ</b>
     <div style="font-size:13px;opacity:.85;margin:6px 0">הבוט עונה ללקוחות במספר העסקי (בלי טלפון), מזהה אותם לפי רשימת הלקוחות, ופותח קריאות שירות מסווגות ב-On IT. ${b.pid ? "✅ מחובר – מספר " + esc(b.pid) + (b.on ? "" : " (מושהה)") : "⚪ עוד לא מחובר"}</div>
     <label>Phone number ID (מ-Meta: WhatsApp ← API Setup)</label><input id="waPid" value="${esc(b.pid || "")}" inputmode="numeric">
     <label>Access token קבוע (System User)</label><input id="waTok" placeholder="${b.pid ? "נשמר – השאר ריק כדי לא לשנות" : "EAA…"}">
@@ -448,6 +456,13 @@ async function waBot() {
     <div style="font-size:13px;margin-top:6px">Callback URL:<br><code style="user-select:all">${HOOK}</code></div>
     <div style="font-size:13px;margin-top:6px">Verify token:<br><code style="user-select:all">${esc(b.verify || "יופיע אחרי השמירה")}</code></div>
     <div style="font-size:12px;opacity:.75;margin-top:6px">ואז Webhook fields ← messages ← Subscribe.</div></div>`;
+  box.querySelectorAll("[data-was]").forEach(bt => bt.onclick = async () => {
+    const x = list[+bt.dataset.was], v = $("waS" + bt.dataset.was).value.trim();
+    if (!/^[0-9a-f]{32}$/i.test(v)) { toast("App Secret הוא 32 תווים (0-9, a-f) – בדוק שהעתקת את כולו"); return; }
+    bt.disabled = true; bt.textContent = "⏳";
+    try { await fn("waSetup")({ pid: x.pid, appSecret: v }); toast("✅ נשמר App Secret לבוט " + (x.name || x.pid)); waBot(); }
+    catch (e) { bt.disabled = false; bt.textContent = "🔑 שמור"; toast("נכשל: " + (e.message || e.code)); }
+  });
   if (b.pid) waMenuEdit(b.pid, (b.menu || []).map(x => Object.assign({}, x)));
   if (b.pid) {
     $("waFlags").onclick = async () => {
