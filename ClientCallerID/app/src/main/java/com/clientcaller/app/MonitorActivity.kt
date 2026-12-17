@@ -404,8 +404,20 @@ class MonitorActivity : ComponentActivity() {
                                 Text("\u200E$m\u200F  \u00B7  $o", color = text1, fontSize = 14.sp)
                                 deltaWhy[MacDelta.key(m)]?.let { Text(MacDelta.whyHe(it), color = text2, fontSize = 12.sp) }
                                 val nk = deltaNear[MacDelta.key(m)]
-                                if (nk != null && deltaWhy[MacDelta.key(m)] == MacDelta.W_NEAR) OutlinedButton(onClick = { aliasSave(nk, MacDelta.key(m), o.substringBefore(" \u00B7 \uD83D\uDD0E")) },
-                                    Modifier.fillMaxWidth().height(44.dp)) { Text("\u2714 " + T.t("\u05D6\u05D4 \u05D0\u05D5\u05EA\u05D5 \u05E0\u05EA\u05D1") + " \u200E(" + MacDelta.pretty(nk) + ")\u200F", color = mint, fontSize = 14.sp) }
+                                if (nk != null && deltaWhy[MacDelta.key(m)] == MacDelta.W_NEAR) {
+                                    // the seen MAC to compare with: its address, IP, name, maker and where it was seen
+                                    val sr = rows?.firstOrNull { it.key == nk }
+                                    Text("\uD83D\uDD0E \u05E0\u05E8\u05D0\u05EA\u05D4: \u200E" + MacDelta.pretty(nk) + "\u200F" + (sr?.ips?.firstOrNull()?.let { "  \u00B7  \u200E$it\u200F" } ?: ""),
+                                        color = text1, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                    if (sr != null) {
+                                        val det = listOf(sr.names.joinToString(", "), sr.vendor.let { if (it.isEmpty()) "" else "\uD83C\uDFF7\uFE0F $it" },
+                                            if (sr.identified) "\uD83D\uDC64 " + sr.who else "").filter { it.isNotEmpty() }
+                                        if (det.isNotEmpty()) Text(det.joinToString("  \u00B7  "), color = text2, fontSize = 12.sp)
+                                        if (sr.wheres.isNotEmpty()) Text(sr.wheres.joinToString("  |  ") + (if (sr.at > 0) "  \u00B7  " + hm(sr.at) else ""), color = text2, fontSize = 12.sp)
+                                    }
+                                    OutlinedButton(onClick = { aliasSave(nk, MacDelta.key(m), o.substringBefore(" \u00B7 \uD83D\uDD0E")) }, Modifier.fillMaxWidth().height(48.dp)) {
+                                        Text("\u2714 " + T.t("\u05D6\u05D4 \u05D0\u05D5\u05EA\u05D5 \u05E0\u05EA\u05D1"), color = mint, fontSize = 15.sp, maxLines = 1) }
+                                }
                             }
                         }
                     }
