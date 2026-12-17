@@ -51,7 +51,7 @@ final class MyPlaces {
                 p.lng = o.optDouble("lo");
                 if (!p.name.isEmpty() && p.has()) out.add(p);
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return out;
     }
 
@@ -59,7 +59,7 @@ final class MyPlaces {
         JSONArray a = new JSONArray();
         try {
             for (P p : l) a.put(new JSONObject().put("n", p.name).put("a", p.address).put("la", p.lat).put("lo", p.lng));
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return a;
     }
 
@@ -80,7 +80,7 @@ final class MyPlaces {
             doc.put("myPlaces", m);
             doc.put("myPlacesAt", System.currentTimeMillis());
             Cloud.db().collection("users").document(Cloud.user().getUid()).set(doc, SetOptions.merge());
-        } catch (Throwable ignored) { }
+        } catch (Throwable ignored) { Err.log(ignored); }
     }
 
     /** From the cloud (another phone / the web app) when newer than the phone's copy. */
@@ -91,7 +91,7 @@ final class MyPlaces {
             JSONArray a = new JSONArray();
             for (Object o : (List<Object>) places) if (o instanceof Map) a.put(new JSONObject((Map<String, Object>) o));
             CallLogger.prefs(c).edit().putString("my_places", a.toString()).putLong("my_places_at", at).apply();
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     /** Choose a fixed place; "home" / "work" not set yet are offered to set now. */
@@ -212,7 +212,7 @@ final class MyPlaces {
                                 List<Address> r = new Geocoder(a, new Locale("he", "IL")).getFromLocationName(t, 1);
                                 if (r != null && !r.isEmpty()) ll = new double[]{r.get(0).getLatitude(), r.get(0).getLongitude()};
                             }
-                        } catch (Exception ignored) { }
+                        } catch (Exception ignored) { Err.log(ignored); }
                         final double[] f = ll;
                         a.runOnUiThread(() -> {
                             if (f == null) { Toast.makeText(a, T.t("\u05D4\u05DB\u05EA\u05D5\u05D1\u05EA \u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4 \u2013 \u05E0\u05E1\u05D4 \u05E7\u05D9\u05E9\u05D5\u05E8 \u05DE-Google Maps"), Toast.LENGTH_LONG).show(); return; }
@@ -298,7 +298,7 @@ final class MyPlaces {
                         List<Address> r = new Geocoder(a, new Locale("he", "IL")).getFromLocationName(addr, 1);
                         if (r != null && !r.isEmpty()) ll = new double[]{r.get(0).getLatitude(), r.get(0).getLongitude()};
                     }
-                } catch (Exception ignored) { }
+                } catch (Exception ignored) { Err.log(ignored); }
                 final double[] f = ll;
                 a.runOnUiThread(() -> {
                     if (f == null) { Toast.makeText(a, T.t("\u05D4\u05DB\u05EA\u05D5\u05D1\u05EA \u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4 \u05E2\u05DC \u05D4\u05DE\u05E4\u05D4: ") + addr, Toast.LENGTH_LONG).show(); return; }
@@ -354,7 +354,7 @@ final class MyPlaces {
                     String town = ad.getLocality() == null ? "" : ad.getLocality();
                     out = (street + (street.isEmpty() || town.isEmpty() ? "" : ", ") + town).trim();
                 }
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
             final String f = out;
             a.runOnUiThread(() -> cb.on(f));
         }).start();

@@ -82,7 +82,7 @@ final class ClientCloud {
         if (!CallLogger.prefs(c).getBoolean(KEY_TEAM, false) && !Data.get(c).rows.isEmpty()) return;   // his own list: keep it
         teamReg = Cloud.col("clients").addSnapshotListener((q, err) -> {
             if (q == null || (q.isEmpty() && q.getMetadata().isFromCache())) return;
-            try { fill(c, q.getDocuments()); } catch (Exception ignored) { }
+            try { fill(c, q.getDocuments()); } catch (Exception ignored) { Err.log(ignored); }
         });
     }
 
@@ -174,7 +174,7 @@ final class ClientCloud {
                     try {
                         JSONObject o = new JSONObject().put("on", on).put("cols", new JSONArray(cols)).put("who", who);
                         CallLogger.prefs(a).edit().putString("org_clients", o.toString()).apply();
-                    } catch (Exception ignored) { }
+                    } catch (Exception ignored) { Err.log(ignored); }
                     if (then != null) then.run();
                 })
                 .addOnFailureListener(e -> Toast.makeText(a, T.t("\u05D4\u05E9\u05DE\u05D9\u05E8\u05D4 \u05E0\u05DB\u05E9\u05DC\u05D4: ") + e.getMessage(), Toast.LENGTH_LONG).show());
@@ -195,7 +195,7 @@ final class ClientCloud {
                 bg = new Handler(t.getLooper());
             }
             if (job[0] != null) bg.removeCallbacks(job[0]);
-            job[0] = () -> { try { run(c, null); } catch (Throwable ignored) { } };
+            job[0] = () -> { try { run(c, null); } catch (Throwable ignored) { Err.log(ignored); } };
             bg.postDelayed(job[0], 6000);
         }
     }
@@ -216,7 +216,7 @@ final class ClientCloud {
     private static void saveHashes(Context c, JSONObject h) {
         try (java.io.FileOutputStream o = new java.io.FileOutputStream(hashFile(c))) {
             o.write(h.toString().getBytes(StandardCharsets.UTF_8));
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     private static String id(String name, String phone) {

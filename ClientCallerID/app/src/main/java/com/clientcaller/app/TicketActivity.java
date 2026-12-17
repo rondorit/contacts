@@ -142,7 +142,7 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
         rowButton(vdRow, "\u2328\uFE0F " + T.t("\u05D4\u05E7\u05DC\u05D3\u05D4"), v -> {
             descOpen(true);
             eDesc.requestFocus();
-            try { ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(eDesc, 0); } catch (Exception ignored) { }
+            try { ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(eDesc, 0); } catch (Exception ignored) { Err.log(ignored); }
         });
         eTitle = field(box, "\uD83D\uDCCC " + T.t("\u05E0\u05D5\u05E9\u05D0 (\u05E7\u05E6\u05E8) \u2013 AI \u05DE\u05DE\u05DC\u05D0 \u05DE\u05D4\u05EA\u05D9\u05D0\u05D5\u05E8"), t.title, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         // ---- auto-detect category / urgency / provider from the text
@@ -633,7 +633,7 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
         if (!persist()) return;
         setTitle(T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 #") + t.id);
         showHistory();
-        try { ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(eNote.getWindowToken(), 0); } catch (Exception ignored) { }
+        try { ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(eNote.getWindowToken(), 0); } catch (Exception ignored) { Err.log(ignored); }
         toast("\u2713 " + T.t("\u05D4\u05D4\u05E2\u05E8\u05D4 \u05E0\u05D5\u05E1\u05E4\u05D4"));
         if (jHistory != null) scrollToView(jHistory);
     }
@@ -1119,7 +1119,7 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
         // its updates are seen here: no pop-up, and the one waiting in the status bar is cleared
         if (t != null && t.id > 0) {
             TicketAlert.onScreen = t.id;
-            try { getSystemService(android.app.NotificationManager.class).cancel(770000 + (int) (t.id % 100000)); } catch (Exception ignored) { }
+            try { getSystemService(android.app.NotificationManager.class).cancel(770000 + (int) (t.id % 100000)); } catch (Exception ignored) { Err.log(ignored); }
         }
         if (!sugShown && t != null && t.id > 0 && TplSuggest.get(this, t.id) != null) {
             sugShown = true;
@@ -2147,7 +2147,7 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
         final String[] p = AskClientText.readPending(CallLogger.prefs(this).getString(key, ""));
         if (p == null) return;
         CallLogger.prefs(this).edit().remove(key).apply();
-        try { getSystemService(android.app.NotificationManager.class).cancel(930000 + (int) (t.id % 60000)); } catch (Exception ignored) { }
+        try { getSystemService(android.app.NotificationManager.class).cancel(930000 + (int) (t.id % 60000)); } catch (Exception ignored) { Err.log(ignored); }
         new AlertDialog.Builder(this).setTitle("\uD83D\uDCE4 " + T.t("\u05D4\u05D1\u05E7\u05E9\u05D4 \u05DC\u05D4\u05E9\u05DC\u05DE\u05EA \u05E4\u05E8\u05D8\u05D9\u05DD \u05DC\u05D0 \u05E0\u05E9\u05DC\u05D7\u05D4 \u05D3\u05E8\u05DA \u05D4\u05D1\u05D5\u05D8"))
                 .setMessage(p[2] + "\n\n" + T.t("\u05DC\u05E9\u05DC\u05D5\u05D7 \u05D0\u05D5\u05EA\u05D4 \u05DC\u05DC\u05E7\u05D5\u05D7 \u05DE\u05D4\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05E9\u05DC\u05DA?") + "\n\n" + p[1])
                 .setPositiveButton("\uD83D\uDCAC " + T.t("\u05E9\u05DC\u05D7 \u05DE\u05D4\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05E9\u05DC\u05D9"), (d, w) -> {
@@ -2258,7 +2258,7 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
             for (java.io.File f : TaskFiles.list(this, from)) copy(f, new java.io.File(f.getParentFile(), to + f.getName().substring(from.length())));
             java.util.List<ExtraContacts.P> ps = ExtraContacts.list(this, from);
             if (!ps.isEmpty()) ExtraContacts.save(this, to, ps);
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     private static void copy(java.io.File a, java.io.File b) throws java.io.IOException {
@@ -2883,7 +2883,7 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
                                         .setPositiveButton(T.t("\u05E4\u05EA\u05D7 \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), (d2, w2) -> {
                                             String ph = t.clientPhone.replaceAll("\\D", "");
                                             if (ph.startsWith("0")) ph = "972" + ph.substring(1);
-                                            try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + ph + "?text=" + Uri.encode(msg)))); } catch (Exception ignored) { }
+                                            try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + ph + "?text=" + Uri.encode(msg)))); } catch (Exception ignored) { Err.log(ignored); }
                                         })
                                         .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
                             } else if ("nobot".equals(st)) toast(T.t("\u05D0\u05D9\u05DF \u05D1\u05D5\u05D8 \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DE\u05D7\u05D5\u05D1\u05E8 \u05DC\u05D0\u05E8\u05D2\u05D5\u05DF"));

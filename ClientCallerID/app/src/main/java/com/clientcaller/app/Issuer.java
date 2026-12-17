@@ -63,7 +63,7 @@ final class Issuer {
                 for (int i = 0; i < KEYS.length; i++) p.v[i] = o.optString(KEYS[i]);
                 out.add(p);
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return out;
     }
 
@@ -75,7 +75,7 @@ final class Issuer {
                 for (int i = 0; i < KEYS.length; i++) o.put(KEYS[i], p.v[i]);
                 a.put(o);
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         CallLogger.prefs(c).edit().putString(KEY_LIST, a.toString()).apply();
     }
 

@@ -97,7 +97,7 @@ final class ScanRequest {
             byte[] b = android.util.Base64.decode(img.contains(",") ? img.substring(img.indexOf(',') + 1) : img, android.util.Base64.DEFAULT);
             java.io.File f = new java.io.File(Media.dir(c), prefix + "_" + at + ".jpg");
             try (java.io.FileOutputStream os = new java.io.FileOutputStream(f)) { os.write(b); }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     private static String str(String s) { return s == null ? "" : s; }
@@ -118,6 +118,6 @@ final class ScanRequest {
                     .setAutoCancel(true)
                     .build();
             nm.notify((int) (88000 + ticketId % 1000), n);
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 }

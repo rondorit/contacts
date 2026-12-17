@@ -28,7 +28,7 @@ public class WaCallListener extends NotificationListenerService {
     @Override
     public void onListenerDisconnected() {
         CallLogger.prefs(this).edit().putBoolean("wa_listening", false).putLong("wa_disconnected", System.currentTimeMillis()).apply();
-        try { requestRebind(new android.content.ComponentName(this, WaCallListener.class)); } catch (Throwable ignored) { }
+        try { requestRebind(new android.content.ComponentName(this, WaCallListener.class)); } catch (Throwable ignored) { Err.log(ignored); }
         Watchdog.soon(this);   // alert if it does not come back
     }
 

@@ -325,7 +325,7 @@ public class ReportActivity extends Activity {
                 .putExtra(Intent.EXTRA_TEXT, sb.toString());
         try {
             startActivity(Intent.createChooser(i, T.t("\u05E9\u05D9\u05EA\u05D5\u05E3 \u05D4\u05D3\u05D5\u05D7")));
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     // ------------------------------------------------------------------ UI helpers

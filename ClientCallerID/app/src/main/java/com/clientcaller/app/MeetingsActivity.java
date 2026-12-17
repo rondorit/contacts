@@ -145,7 +145,7 @@ public class MeetingsActivity extends Activity {
             JSONObject link = new JSONObject().put("kind", kind).put("id", id).put("lid", lid).put("cid", cid).put("title", title);
             JSONObject pre = new JSONObject().put("title", T.t("\u05E4\u05D2\u05D9\u05E9\u05D4: ") + title).put("client", client).put("link", link);
             a.startActivity(new Intent(a, MeetingsActivity.class).putExtra("pre", pre.toString()));
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     /** Events of the other calendars (Gmail, Outlook, the phone's own...) shown in the On IT calendar. */
@@ -173,13 +173,13 @@ public class MeetingsActivity extends Activity {
             try {
                 JSONObject j = new JSONObject(json);
                 String cl = j.optString("client"), ph = "";
-                try { int r = CallPopup.findClientRow(MeetingsActivity.this, cl); if (r >= 0) ph = Data.get(MeetingsActivity.this).firstPhone(r); } catch (Exception ignored) { }
+                try { int r = CallPopup.findClientRow(MeetingsActivity.this, cl); if (r >= 0) ph = Data.get(MeetingsActivity.this).firstPhone(r); } catch (Exception ignored) { Err.log(ignored); }
                 final String phone = ph;
                 runOnUiThread(() -> CallRecsActivity.open(MeetingsActivity.this, cl, phone, "meeting", j.optString("id"), j.optString("title")));
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
         }
         @JavascriptInterface public void extLoad() { loadExternal(); }
-        @JavascriptInterface public void openExt(String json) { runOnUiThread(() -> { try { CalSync.open(MeetingsActivity.this, new JSONObject(json)); } catch (Exception ignored) { } }); }
+        @JavascriptInterface public void openExt(String json) { runOnUiThread(() -> { try { CalSync.open(MeetingsActivity.this, new JSONObject(json)); } catch (Exception ignored) { Err.log(ignored); } }); }
         @JavascriptInterface public void calendars() { runOnUiThread(() -> CalSync.choose(MeetingsActivity.this, MeetingsActivity.this::loadExternal)); }
         @JavascriptInterface public String lang() { return T.lang(); }
         /** Recording: "start" / "stop" / "retry". */
@@ -263,7 +263,7 @@ public class MeetingsActivity extends Activity {
                         new JSONObject(body);   // valid JSON only
                         js("window.__ov&&__ov(" + body + ")");
                         return;
-                    } catch (Exception ignored) { }
+                    } catch (Exception ignored) { Err.log(ignored); }
                 }
                 js("window.__ov&&__ov(null)");
             }).start();
@@ -287,7 +287,7 @@ public class MeetingsActivity extends Activity {
                         a.put(new JSONObject().put("id", p.optString("id")).put("title", p.optString("name")).put("client", p.optString("client")));
                     }
                 }
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
             return a.toString();
         }
 
@@ -299,7 +299,7 @@ public class MeetingsActivity extends Activity {
                 JSONObject l = new JSONObject(json);
                 String k = l.optString("kind");
                 long lid = 0;
-                try { lid = Long.parseLong(l.optString("lid")); } catch (Exception ignored) { }
+                try { lid = Long.parseLong(l.optString("lid")); } catch (Exception ignored) { Err.log(ignored); }
                 if ("ticket".equals(k)) {
                     if (lid <= 0 && !l.optString("cid").isEmpty()) lid = Sync.localTicket(l.optString("cid"));
                     if (lid > 0 && TicketDb.get(MeetingsActivity.this).load(lid) != null)
@@ -312,7 +312,7 @@ public class MeetingsActivity extends Activity {
                 } else {
                     startActivity(new Intent(MeetingsActivity.this, ProjectsActivity.class).putExtra("id", l.optString("id")));
                 }
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
         }
 
         /**
@@ -362,7 +362,7 @@ public class MeetingsActivity extends Activity {
                 java.util.List<JSONObject> sorted = new java.util.ArrayList<>();
                 for (java.util.List<JSONObject> l : byName.values()) sorted.addAll(l);
                 for (int i = 0; i < sorted.size() && i < 40; i++) a.put(sorted.get(i));
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
             return a.toString();
         }
 
@@ -402,7 +402,7 @@ public class MeetingsActivity extends Activity {
             try {
                 for (MyPlaces.P p : MyPlaces.list(MeetingsActivity.this))
                     a.put(new JSONObject().put("name", p.name).put("address", p.address).put("lat", p.lat).put("lng", p.lng));
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
             return a.toString();
         }
 
@@ -416,7 +416,7 @@ public class MeetingsActivity extends Activity {
                 try {
                     JSONObject o = new JSONObject().put("name", n).put("address", addr).put("lat", la).put("lng", lo);
                     js("window.__gp&&__gp(" + o + ")");
-                } catch (Exception ignored) { }
+                } catch (Exception ignored) { Err.log(ignored); }
             }));
         }
 
@@ -489,7 +489,7 @@ public class MeetingsActivity extends Activity {
                 java.util.TreeSet<String> names = new java.util.TreeSet<>();
                 for (int r = 0; r < s.rows.size(); r++) { String n = s.name(r); if (n != null && !n.trim().isEmpty()) names.add(n.trim()); }
                 for (String n : names) a.put(n);
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
             return a.toString();
         }
 
@@ -498,7 +498,7 @@ public class MeetingsActivity extends Activity {
             try {
                 for (String[] u : Sync.users(MeetingsActivity.this))
                     a.put(new JSONObject().put("id", u[0]).put("name", u[1].isEmpty() ? u[2] : u[1]));
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
             return a.toString();
         }
 
@@ -529,7 +529,7 @@ public class MeetingsActivity extends Activity {
                     try {
                         Place.P pl = Place.get(MeetingsActivity.this, addr);
                         if (pl != null && pl.has()) ll = new double[]{pl.lat, pl.lng};
-                    } catch (Exception ignored) { }
+                    } catch (Exception ignored) { Err.log(ignored); }
                 }
                 if (ll == null) {
                     String a = clientAddress(addr);
@@ -539,7 +539,7 @@ public class MeetingsActivity extends Activity {
                     try {
                         List<Address> r = new Geocoder(MeetingsActivity.this, new Locale("he", "IL")).getFromLocationName(addr, 1);
                         if (r != null && !r.isEmpty()) ll = new double[]{r.get(0).getLatitude(), r.get(0).getLongitude()};
-                    } catch (Exception ignored) { }
+                    } catch (Exception ignored) { Err.log(ignored); }
                 }
                 if (ll == null) ll = nominatim(addr);
                 js(ll == null ? "window.__geo&&__geo(null)" : "window.__geo&&__geo(" + ll[0] + "," + ll[1] + ")");
@@ -559,7 +559,7 @@ public class MeetingsActivity extends Activity {
                         out = (street + (street.isEmpty() || town.isEmpty() ? "" : ", ") + town).trim();
                         if (out.isEmpty() && ad.getAddressLine(0) != null) out = ad.getAddressLine(0);
                     }
-                } catch (Exception ignored) { }
+                } catch (Exception ignored) { Err.log(ignored); }
                 if (out.isEmpty()) {
                     try {
                         java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL("https://nominatim.openstreetmap.org/reverse?format=json&zoom=18&accept-language=" + T.lang()
@@ -575,7 +575,7 @@ public class MeetingsActivity extends Activity {
                             String town = !a.optString("city").isEmpty() ? a.optString("city") : !a.optString("town").isEmpty() ? a.optString("town") : a.optString("village");
                             out = (street.trim() + (street.trim().isEmpty() || town.isEmpty() ? "" : ", ") + town).trim();
                         }
-                    } catch (Exception ignored) { }
+                    } catch (Exception ignored) { Err.log(ignored); }
                 }
                 js("window.__rv&&__rv(" + JSONObject.quote(out) + ")");
             }).start();
@@ -598,7 +598,7 @@ public class MeetingsActivity extends Activity {
                     }
                     return sb.toString();
                 }
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
             return "";
         }
 
@@ -644,7 +644,7 @@ public class MeetingsActivity extends Activity {
                         try {
                             if ("error".equals(d.getString("status"))) out.put("error", d.getString("error"));
                             else { out.put("places", JSONObject.wrap(d.get("places"))); out.put("source", String.valueOf(d.getString("source"))); }
-                        } catch (Exception ignored) { }
+                        } catch (Exception ignored) { Err.log(ignored); }
                         js("window.__pl&&__pl(" + out + ")");
                     });
                 }).addOnFailureListener(e -> js("window.__pl&&__pl({error:'failed'})"));
@@ -680,7 +680,7 @@ public class MeetingsActivity extends Activity {
                                 out.put("m", mm == null ? 0 : mm.longValue());
                                 out.put("src", String.valueOf(d.getString("source")));
                             }
-                        } catch (Exception ignored) { }
+                        } catch (Exception ignored) { Err.log(ignored); }
                         js("window.__eta&&__eta(" + out + ")");
                     });
                 }).addOnFailureListener(e -> js("window.__eta&&__eta({error:'failed'})"));
@@ -711,7 +711,7 @@ public class MeetingsActivity extends Activity {
                         try {
                             if ("error".equals(d.getString("status"))) out.put("error", d.getString("error"));
                             else out.put("picks", JSONObject.wrap(d.get("picks")));
-                        } catch (Exception ignored) { }
+                        } catch (Exception ignored) { Err.log(ignored); }
                         js("window.__ai&&__ai(" + out + ")");
                     });
                 }).addOnFailureListener(e -> js("window.__ai&&__ai({error:'failed'})"));
@@ -742,7 +742,7 @@ public class MeetingsActivity extends Activity {
         private static synchronized void write(Context c) {
             try (FileOutputStream o = new FileOutputStream(file(c))) {
                 o.write(map(c).toString().getBytes(StandardCharsets.UTF_8));
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
         }
 
         static synchronized JSONArray all(Context c) {
@@ -756,14 +756,14 @@ public class MeetingsActivity extends Activity {
         }
 
         static synchronized void save(Context c, String json) {
-            try { HubWidget.updateAll(c); } catch (Throwable ignored) { }
+            try { HubWidget.updateAll(c); } catch (Throwable ignored) { Err.log(ignored); }
             try {
                 JSONObject p = new JSONObject(json);
                 map(c).put(p.getString("id"), p);
                 write(c);
                 push(p);
                 phone(c, p);
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
         }
 
         static synchronized void remove(Context c, String id) {
@@ -773,14 +773,14 @@ public class MeetingsActivity extends Activity {
                 write(c);
                 push(p);
                 phone(c, p);
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
         }
 
         private static boolean cloud() { return Cloud.user() != null && !Cloud.org().isEmpty(); }
 
         private static void push(JSONObject p) {
             if (!cloud() || (p != null && p.optBoolean("priv"))) return;   // a private meeting (e.g. an invitation of mine) stays on this phone
-            try { Cloud.col("meetings").document(p.getString("id")).set(ProjectsActivity.Store.toMap(p)); } catch (Throwable ignored) { }
+            try { Cloud.col("meetings").document(p.getString("id")).set(ProjectsActivity.Store.toMap(p)); } catch (Throwable ignored) { Err.log(ignored); }
         }
 
         static ListenerRegistration listen(final Context c, final Runnable changed) {
@@ -801,7 +801,7 @@ public class MeetingsActivity extends Activity {
                             JSONObject local = m.optJSONObject(d.getId());
                             long ru = remote.optLong("updated"), lu = local == null ? -1 : local.optLong("updated");
                             if (ru > lu) {
-                                try { m.put(d.getId(), remote); any = true; phone(c, remote); } catch (Exception ignored) { }
+                                try { m.put(d.getId(), remote); any = true; phone(c, remote); } catch (Exception ignored) { Err.log(ignored); }
                             } else if (lu > ru) push(local);
                         }
                         for (Iterator<String> it = m.keys(); it.hasNext(); ) {
@@ -838,7 +838,7 @@ public class MeetingsActivity extends Activity {
                     if (ev > 0) cr.delete(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, ev), null, null);
                     for (String x : CallLogger.prefs(c).getString(multiKey, "").split(",")) {
                         String[] cv = x.split(":");
-                        if (cv.length == 2) try { cr.delete(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, Long.parseLong(cv[1])), null, null); } catch (Exception ignored) { }
+                        if (cv.length == 2) try { cr.delete(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, Long.parseLong(cv[1])), null, null); } catch (Exception ignored) { Err.log(ignored); }
                     }
                     CallLogger.prefs(c).edit().remove(key).remove(multiKey).apply();
                     return;
@@ -862,7 +862,7 @@ public class MeetingsActivity extends Activity {
                     java.util.Map<Long, Long> had = new java.util.HashMap<>();
                     for (String x : CallLogger.prefs(c).getString(multiKey, "").split(",")) {
                         String[] cv = x.split(":");
-                        if (cv.length == 2) try { had.put(Long.parseLong(cv[0]), Long.parseLong(cv[1])); } catch (Exception ignored) { }
+                        if (cv.length == 2) try { had.put(Long.parseLong(cv[0]), Long.parseLong(cv[1])); } catch (Exception ignored) { Err.log(ignored); }
                     }
                     List<Long> targets = CalSync.pushTargets(c);
                     StringBuilder now = new StringBuilder();
@@ -875,7 +875,7 @@ public class MeetingsActivity extends Activity {
                             ContentValues v2 = new ContentValues(v);
                             v2.put(CalendarContract.Events.CALENDAR_ID, cal);
                             Uri u = null;
-                            try { u = cr.insert(CalendarContract.Events.CONTENT_URI, v2); } catch (Exception ignored) { }
+                            try { u = cr.insert(CalendarContract.Events.CONTENT_URI, v2); } catch (Exception ignored) { Err.log(ignored); }
                             if (u == null) continue;
                             e = ContentUris.parseId(u);
                         }
@@ -911,7 +911,7 @@ public class MeetingsActivity extends Activity {
                     r.put(CalendarContract.Reminders.METHOD, CalendarContract.Reminders.METHOD_ALERT);
                     cr.insert(CalendarContract.Reminders.CONTENT_URI, r);
                 }
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
         }
     }
 }

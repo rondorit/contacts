@@ -162,7 +162,7 @@ public final class AccessExport {
                         SimpleDateFormat f = new SimpleDateFormat(p, Locale.US);
                         f.setLenient(false);
                         return f.parse(v);
-                    } catch (Exception ignored) { }
+                    } catch (Exception ignored) { Err.log(ignored); }
                 }
                 throw new IllegalArgumentException("date");
             default:

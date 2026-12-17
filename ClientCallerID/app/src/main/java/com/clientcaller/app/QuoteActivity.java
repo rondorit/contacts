@@ -520,7 +520,7 @@ public class QuoteActivity extends Activity {
         org.json.JSONArray a = new org.json.JSONArray();
         try {
             for (QuoteDb.Line l : q.lines) a.put(new org.json.JSONObject().put("name", l.name).put("qty", l.qty).put("price", l.price));
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         try {
             startActivityForResult(new Intent(this, ProjectQuoteActivity.class)
                     .putExtra(ProjectQuoteActivity.EXTRA_LINES, a.toString())
@@ -547,7 +547,7 @@ public class QuoteActivity extends Activity {
                         if (price > 0 && Math.abs(q.lines.get(idx).price - price) >= 0.005) { q.lines.get(idx).price = price; n++; }
                     }
                 }
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
             showLines();
             toast(n == 0 ? T.t("\u05D4\u05DE\u05D7\u05D9\u05E8\u05D9\u05DD \u05DC\u05D0 \u05D4\u05E9\u05EA\u05E0\u05D5") : n + T.t(" \u05DE\u05D7\u05D9\u05E8\u05D9\u05DD \u05E2\u05D5\u05D3\u05DB\u05E0\u05D5 \u05D1\u05D4\u05E6\u05E2\u05D4"));
             return;
@@ -638,13 +638,13 @@ public class QuoteActivity extends Activity {
             if (q.isOpen() && q.followupAt > System.currentTimeMillis()) {
                 am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, q.followupAt, pi);
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     static void cancelReminder(Context c, long id) {
         try {
             c.getSystemService(AlarmManager.class).cancel(reminderIntent(c, id));
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     private static PendingIntent reminderIntent(Context c, long id) {

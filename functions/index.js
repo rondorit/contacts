@@ -44,6 +44,10 @@ function costAdd(org, kind, usd) {
     .catch(() => { });
 }
 
+// The calendar day in Israel (YYYY-MM-DD, summer time included): the daily limits and counters start again at midnight in
+// Israel, not at 02:00 / 03:00 (midnight UTC).
+const IL_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem", year: "numeric", month: "2-digit", day: "2-digit" });
+const ilDay = (t) => IL_DAY.format(new Date(t || Date.now()));
 const STATUS = { "Open": "\u05E4\u05EA\u05D5\u05D7\u05D4", "In progress": "\u05D1\u05D8\u05D9\u05E4\u05D5\u05DC", "Waiting for client": "\u05DE\u05DE\u05EA\u05D9\u05DF \u05DC\u05DC\u05E7\u05D5\u05D7", "Waiting for outsourcing": "\u05DE\u05DE\u05EA\u05D9\u05DF \u05DC\u05DE\u05D9\u05E7\u05D5\u05E8 \u05D7\u05D5\u05E5", "Closed": "\u05E1\u05D2\u05D5\u05E8\u05D4" };
 const he = (s) => STATUS[s] || s || "";
 
@@ -372,7 +376,7 @@ exports.quoteAnswer = onDocumentWritten("public/{k}", async (ev) => {
 // once a day per page, so a flood cannot fill the organisation with tickets or with notifications.
 const { qrDecide, planKeysOf, planMods, QR_HOUR, QR_DAY } = require("./gates");
 async function qrGate(k, text) {
-  const ref = db.doc(`qrRate/${String(k).replace(/\//g, "_")}`), now = Date.now(), day = new Date(now + 2 * 3600000).toISOString().slice(0, 10);
+  const ref = db.doc(`qrRate/${String(k).replace(/\//g, "_")}`), now = Date.now(), day = ilDay(now);
   return db.runTransaction(async (t) => {
     const s = await t.get(ref), d = qrDecide(s.exists ? s.data() : {}, text, now, day);
     t.set(ref, d.set);
@@ -602,7 +606,7 @@ async function osmPlaces(ref, d, lat, lng, radius) {
 async function googlePlaces(ref, d, org) {
   const fail = (error) => ref.update({ status: "error", error, doneAt: Date.now() });
   const key = process.env.GOOGLE_MAPS_API_KEY;
-  const day = new Date().toISOString().slice(0, 10), cnt = db.doc(`orgs/${org}/meta/gp_${day}`);
+  const day = ilDay(), cnt = db.doc(`orgs/${org}/meta/gp_${day}`);
   const ok = await db.runTransaction(async (t) => {
     const c = await t.get(cnt), n = (c.exists ? c.get("n") : 0) || 0;
     if (n >= PLACES_DAILY_LIMIT) return false;
@@ -1505,7 +1509,7 @@ async function routePlan(ref, d, org) {
   for (const i of best) { legs.push(mx[prev][i]); meters.push(0); prev = i; }
   const key = process.env.GOOGLE_MAPS_API_KEY;
   if (key) {
-    const day = new Date().toISOString().slice(0, 10), cnt = db.doc(`orgs/${org}/meta/gp_${day}`);
+    const day = ilDay(), cnt = db.doc(`orgs/${org}/meta/gp_${day}`);
     const ok = await db.runTransaction(async (t) => {
       const c = await t.get(cnt), n = (c.exists ? c.get("n") : 0) || 0;
       if (n >= PLACES_DAILY_LIMIT) return false;
@@ -1528,7 +1532,7 @@ async function routePlan(ref, d, org) {
 
 async function eta(ref, d, org) {
   const fail = (error) => ref.update({ status: "error", error, doneAt: Date.now() });
-  const day = new Date().toISOString().slice(0, 10), cnt = db.doc(`orgs/${org}/meta/gp_${day}`);
+  const day = ilDay(), cnt = db.doc(`orgs/${org}/meta/gp_${day}`);
   const ok = await db.runTransaction(async (t) => {
     const c = await t.get(cnt), n = (c.exists ? c.get("n") : 0) || 0;
     if (n >= PLACES_DAILY_LIMIT) return false;
@@ -1575,7 +1579,7 @@ async function aiTts(ref, d, org) {
   const fail = (error) => ref.update({ status: "error", error, doneAt: Date.now() });
   const text = String(d.text || "").trim().slice(0, 1000);
   if (!text) return fail("empty");
-  const day = new Date().toISOString().slice(0, 10);
+  const day = ilDay();
   const cnt = db.doc(`orgs/${org}/meta/tts_${day}`);
   const ok = await db.runTransaction(async (t) => {
     const c = await t.get(cnt), n = (c.exists ? c.get("n") : 0) || 0;
@@ -1740,7 +1744,7 @@ async function aiRequest(e) {
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) return fail("not_configured");
   // daily limit per organisation
-  const day = new Date().toISOString().slice(0, 10);
+  const day = ilDay();
   const cnt = db.doc(`orgs/${org}/meta/ai_${day}`);
   const ok = await db.runTransaction(async (t) => {
     const c = await t.get(cnt), n = (c.exists ? c.get("n") : 0) || 0;
@@ -2375,7 +2379,7 @@ exports.waWebhook = onRequest({ timeoutSeconds: 120, maxInstances: 5 }, async (r
       // (anyone who knew the address could send messages in a client's name) - the platform manager hears once a day, per bot.
       if (!cfg.appSecret) {
         console.error("waWebhook: no App Secret for bot " + pid + " - message ignored");
-        const day = new Date().toISOString().slice(0, 10);
+        const day = ilDay();
         if (cs.get("noSecretDay") !== day) {
           await cs.ref.set({ noSecretDay: day }, { merge: true }).catch(() => { });
           const own = await platformOwner().catch(() => "");
@@ -2403,10 +2407,29 @@ exports.waWebhook = onRequest({ timeoutSeconds: 120, maxInstances: 5 }, async (r
   res.sendStatus(200);
 });
 
+// 🧹 waBot/{pid}/seen/{message id} only stops a message Meta sent twice from being handled twice (minutes, at most hours):
+// marks older than a week are deleted every night, so the collection does not grow for ever.
+exports.waSeenClean = onSchedule({ schedule: "40 3 * * *", timeZone: "Asia/Jerusalem", timeoutSeconds: 300 }, async () => {
+  const before = Date.now() - 7 * 86400000;
+  let n = 0;
+  for (const b of (await db.collection("waBot").get()).docs) {
+    for (let i = 0; i < 40; i++) {   // up to 16,000 a night per bot
+      const qs = await b.ref.collection("seen").where("at", "<", before).limit(400).get();
+      if (qs.empty) break;
+      const w = db.batch();
+      qs.docs.forEach((d) => w.delete(d.ref));
+      await w.commit();
+      n += qs.size;
+      if (qs.size < 400) break;
+    }
+  }
+  if (n) console.log("waSeenClean: deleted " + n);
+});
+
 // 🧾 The plan's daily limit of bot conversations: a client counts once a day (his first message that day). Over the limit
 // the client gets one polite answer a day and no ticket is opened; the organisation's managers and the platform hear once a day.
 async function botGate(cfg, pid, waId) {
-  const org = cfg.org, day = new Date().toISOString().slice(0, 10);
+  const org = cfg.org, day = ilDay();
   let limit = BOT_DAILY_LIMIT;
   try { const v = Number((await db.doc(`orgs/${org}`).get()).get("botDailyLimit")); if (v > 0) limit = v; } catch (e) { /* default */ }
   const chatRef = db.doc(`waBot/${pid}/chats/${waId}`), cnt = db.doc(`orgs/${org}/meta/bot_${day}`);
@@ -3049,7 +3072,7 @@ exports.monIdentify = onDocumentWritten({ document: "orgs/{org}/monScans/{pc}", 
     let ai = {};
     const key = process.env.ANTHROPIC_API_KEY;
     // the org's daily AI limit (one request per scan)
-    const day = new Date().toISOString().slice(0, 10);
+    const day = ilDay();
     const cnt = db.doc(`orgs/${org}/meta/ai_${day}`);
     const limit = await aiLimitOf(org);
     const ok = key && await db.runTransaction(async (t) => {
@@ -3294,7 +3317,7 @@ exports.routerDiagRun = onDocumentWritten({ document: "orgs/{org}/routerDiag/{id
     }
     if (v.state !== "analyzing") return;
     const key = process.env.ANTHROPIC_API_KEY;
-    const day = new Date().toISOString().slice(0, 10), cnt = db.doc(`orgs/${org}/meta/ai_${day}`);
+    const day = ilDay(), cnt = db.doc(`orgs/${org}/meta/ai_${day}`);
     const limit = await aiLimitOf(org);
     const ok = key && await db.runTransaction(async (t) => {
       const c = await t.get(cnt), n = (c.exists ? c.get("n") : 0) || 0;
@@ -3716,11 +3739,16 @@ const INV_PAY = [1, 2, 3, 4, 10, 11];   // cash, check, credit card, bank transf
 const INV_VAT = 0.18;
 const mTok = new Map();
 const r2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
-const ilDate = (t) => new Date((t || Date.now()) + 2 * 3600000).toISOString().slice(0, 10);
+const ilDate = (t) => ilDay(t);
 
+const secretBox = require("./secret-box");
+const ACCT_KEY = process.env.ACCT_SECRET_KEY || "";
 async function morningKey(org) {
   const k = (await db.doc(`acctKeys/${org}`).get()).data();
   if (!k || !k.id || !k.secret) throw new Error("not_connected");
+  // 🔐 the secret is kept sealed (secret-box.js); a plain one from before is sealed now, once the server has its key
+  if (ACCT_KEY && !secretBox.isSealed(k.secret)) await db.doc(`acctKeys/${org}`).update({ secret: secretBox.seal(k.secret, ACCT_KEY) }).catch((e) => console.error("acctKeys seal", org, e.message));
+  k.secret = secretBox.open(k.secret, ACCT_KEY);
   return k;
 }
 async function morningTok(k, org, force) {
@@ -3907,7 +3935,7 @@ exports.invReq = onDocumentCreated({ document: "orgs/{org}/invReq/{id}", timeout
       await morningTok(k, org, true);   // checks the key
       let biz = {};
       try { const b = await morning(org, "GET", "/businesses/me", null, k); biz = { name: String(b.name || "").slice(0, 120), taxId: String(b.taxId || "").slice(0, 12) }; } catch (e) { /* optional */ }
-      await db.doc(`acctKeys/${org}`).set({ ...k, at: Date.now(), by: d.by });
+      await db.doc(`acctKeys/${org}`).set({ ...k, secret: secretBox.seal(k.secret, ACCT_KEY), at: Date.now(), by: d.by });
       await db.doc(`orgs/${org}/acct/cfg`).set({ provider: "morning", env: k.env, keyId: k.id, ok: true, at: Date.now(), by: d.by, biz, err: "" });
       return ref.update({ status: "done", biz, doneAt: Date.now() });
     }

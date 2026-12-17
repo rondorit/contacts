@@ -23,15 +23,15 @@ public class FollowupReceiver extends BroadcastReceiver {
             Followups.rescheduleAll(context);
             Backup.scheduleReminder(context);
             Daily.schedule(context);
-            try { Tasks.rescheduleAll(context); } catch (Exception ignored) { }
-            try { Reminders.rescheduleAll(context); } catch (Exception ignored) { }
-            try { MeetLeave.rescheduleAll(context); } catch (Exception ignored) { }
-            try { OutlookMail.schedule(context); } catch (Exception ignored) { }
-            try { Loans.rescheduleAll(context); } catch (Exception ignored) { }
-            try { Attend.schedule(context); Attend.geofence(context); } catch (Exception ignored) { }
-            try { VoiceWidget.updateAll(context); } catch (Throwable ignored) { }
-            try { TasksWidget.updateAll(context); } catch (Throwable ignored) { }
-            try { TicketsWidget.updateAll(context); } catch (Throwable ignored) { }
+            try { Tasks.rescheduleAll(context); } catch (Exception ignored) { Err.log(ignored); }
+            try { Reminders.rescheduleAll(context); } catch (Exception ignored) { Err.log(ignored); }
+            try { MeetLeave.rescheduleAll(context); } catch (Exception ignored) { Err.log(ignored); }
+            try { OutlookMail.schedule(context); } catch (Exception ignored) { Err.log(ignored); }
+            try { Loans.rescheduleAll(context); } catch (Exception ignored) { Err.log(ignored); }
+            try { Attend.schedule(context); Attend.geofence(context); } catch (Exception ignored) { Err.log(ignored); }
+            try { VoiceWidget.updateAll(context); } catch (Throwable ignored) { Err.log(ignored); }
+            try { TasksWidget.updateAll(context); } catch (Throwable ignored) { Err.log(ignored); }
+            try { TicketsWidget.updateAll(context); } catch (Throwable ignored) { Err.log(ignored); }
             return;
         }
         if (Tasks.ACTION_REMIND.equals(action) || Tasks.ACTION_DONE.equals(action) || Tasks.ACTION_SNOOZE.equals(action)) {
@@ -111,7 +111,7 @@ public class FollowupReceiver extends BroadcastReceiver {
                     .setAutoCancel(true);
             nm.notify(50000 + (int) t.id, Car.build(context, nb, 50000 + (int) t.id, T.t("\u05DE\u05E2\u05E7\u05D1 \u05E7\u05E8\u05D9\u05D0\u05D4 #") + t.id + " - " + who + t.title,
                     He.status(t.status) + (t.description.isEmpty() ? "" : ". " + t.description), "t:" + t.id));
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     private static void quoteReminder(Context c, long id) {
@@ -132,6 +132,6 @@ public class FollowupReceiver extends BroadcastReceiver {
                     .setAutoCancel(true)
                     .build();
             nm.notify(300000 + (int) id, n);
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 }

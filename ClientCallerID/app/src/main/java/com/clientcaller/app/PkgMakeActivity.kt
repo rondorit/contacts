@@ -185,7 +185,7 @@ class PkgMakeActivity : Activity() {
         when (kind) {
             "site" -> {
                 val cl = v("client"); d.put("client", cl).put("name", cl)
-                try { val s = Data.get(this); val r = (0 until s.ownRows()).firstOrNull { s.name(it) == cl }; if (r != null) d.put("clientPhone", s.firstPhone(r)) } catch (e: Exception) { }
+                try { val s = Data.get(this); val r = (0 until s.ownRows()).firstOrNull { s.name(it) == cl }; if (r != null) d.put("clientPhone", s.firstPhone(r)) } catch (e: Exception) { Err.log(e) }
                 st.put("scan", on("scan")).put("addFound", on("scan")).put("check", if (on("p80")) "both" else "ping").put("notifyClient", on("notify")).put("autostart", on("auto")).put("background", on("auto"))
             }
             else -> {

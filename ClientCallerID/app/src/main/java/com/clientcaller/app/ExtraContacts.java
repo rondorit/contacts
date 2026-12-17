@@ -68,7 +68,7 @@ final class ExtraContacts {
                 p.email = o.optString("e");
                 out.add(p);
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return out;
     }
 
@@ -76,7 +76,7 @@ final class ExtraContacts {
         JSONArray a = new JSONArray();
         try {
             for (P p : ps) a.put(new JSONObject().put("n", p.name).put("p", p.phone).put("e", p.email));
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         if (ps.isEmpty()) CallLogger.prefs(c).edit().remove(key(prefix)).apply();
         else CallLogger.prefs(c).edit().putString(key(prefix), a.toString()).apply();
     }
@@ -186,7 +186,7 @@ final class ExtraContacts {
         r.addView(txt, new LinearLayout.LayoutParams(0, -2, 1f));
         if (!p.phone.isEmpty()) {
             r.addView(icon(a, R.drawable.ic_t_phone, T.t("\u05D4\u05EA\u05E7\u05E9\u05E8"), v -> {
-                try { a.startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + p.phone))); } catch (Exception ignored) { }
+                try { a.startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + p.phone))); } catch (Exception ignored) { Err.log(ignored); }
             }));
             r.addView(icon(a, R.drawable.ic_t_chat, T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), v -> send(a, 1, p, pre.get(), msg)));
         }
@@ -325,7 +325,7 @@ final class ExtraContacts {
                 new String[]{android.provider.ContactsContract.CommonDataKinds.Email.ADDRESS},
                 android.provider.ContactsContract.CommonDataKinds.Email.DISPLAY_NAME + "=?", new String[]{name}, null)) {
             if (k != null && k.moveToFirst() && k.getString(0) != null) return k.getString(0).trim();
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return "";
     }
 

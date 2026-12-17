@@ -25,7 +25,7 @@ object OrgStop {
     @JvmStatic fun mark(c: Context, suspended: Boolean, note: String?) {
         val was = on(c)
         CallLogger.prefs(c).edit().putBoolean(K, suspended).putString(NOTE, note ?: "").apply()
-        if (suspended && !was) try { c.startActivity(Intent(c, OrgStopActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)) } catch (e: Exception) { }
+        if (suspended && !was) try { c.startActivity(Intent(c, OrgStopActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)) } catch (e: Exception) { Err.log(e) }
     }
 
     @JvmStatic fun install(app: Application) {
@@ -65,7 +65,7 @@ class OrgStopActivity : Activity() {
         box.addView(Ui.text(this, T.t("\u05D4\u05E0\u05EA\u05D5\u05E0\u05D9\u05DD \u05E0\u05E9\u05DE\u05E8\u05D9\u05DD, \u05D5\u05D9\u05D7\u05D6\u05E8\u05D5 \u05DB\u05E9\u05D4\u05D7\u05E9\u05D1\u05D5\u05DF \u05D9\u05D7\u05D5\u05D3\u05E9."), 14f, Ui.MUTED, false).apply { gravity = Gravity.CENTER; setPadding(0, p / 2, 0, 0) })
         val lp = { LinearLayout.LayoutParams(-1, -2).apply { topMargin = Ui.dp(this@OrgStopActivity, 14f) } }
         box.addView(Theme.primaryButton(this, "\uD83D\uDCAC " + T.t("\u05E4\u05E0\u05D9\u05D9\u05D4 \u05DC-On IT")).apply { setOnClickListener {
-            try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/?text=" + Uri.encode(T.t("\u05E9\u05DC\u05D5\u05DD, \u05DC\u05D2\u05D1\u05D9 \u05D7\u05D9\u05D3\u05D5\u05E9 On IT") + " \u2013 " + org)))) } catch (e: Exception) { } } }, lp())
+            try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/?text=" + Uri.encode(T.t("\u05E9\u05DC\u05D5\u05DD, \u05DC\u05D2\u05D1\u05D9 \u05D7\u05D9\u05D3\u05D5\u05E9 On IT") + " \u2013 " + org)))) } catch (e: Exception) { Err.log(e) } } }, lp())
         box.addView(Theme.secondaryButton(this, "\uD83D\uDD04 " + T.t("\u05D1\u05D3\u05D5\u05E7 \u05E9\u05D5\u05D1")).apply { setOnClickListener { check() } }, lp())
         sv.addView(box); setContentView(sv)
     }

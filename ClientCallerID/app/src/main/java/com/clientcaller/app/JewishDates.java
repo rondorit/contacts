@@ -88,7 +88,7 @@ final class JewishDates {
                 if (date(y, TISHRI, 15, n, "") == today) return "\u05D7\u05D5\u05DC \u05D4\u05DE\u05D5\u05E2\u05D3 \u05E1\u05D5\u05DB\u05D5\u05EA";
                 if (date(y, NISAN, 15, n, "") == today) return "\u05D7\u05D5\u05DC \u05D4\u05DE\u05D5\u05E2\u05D3 \u05E4\u05E1\u05D7";
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return "";
     }
 
@@ -103,7 +103,7 @@ final class JewishDates {
             int n = 0;
             String w = c.group(1);
             for (int i = 0; i < ORD.length; i++) if (w.equals(ORD[i]) || w.equals("\u05D4" + ORD[i])) n = i + 1;
-            try { if (n == 0) n = Integer.parseInt(w); } catch (Exception ignored) { }
+            try { if (n == 0) n = Integer.parseInt(w); } catch (Exception ignored) { Err.log(ignored); }
             if (n >= 1 && n <= 8) return hit(KISLEV, 24, n - 1, 17, "", "\u05E0\u05E8 " + ORD[n - 1] + " \u05E9\u05DC \u05D7\u05E0\u05D5\u05DB\u05D4", from);
         }
         for (Object[] d : DAYS) {

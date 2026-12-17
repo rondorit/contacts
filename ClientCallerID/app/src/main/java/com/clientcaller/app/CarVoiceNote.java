@@ -108,7 +108,7 @@ final class CarVoiceNote extends Screen {
                 focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
                         .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()).build();
                 am.requestAudioFocus(focus);
-            } catch (Throwable ignored) { }
+            } catch (Throwable ignored) { Err.log(ignored); }
             long t0 = System.currentTimeMillis();
             try {
                 rec.startRecording();
@@ -122,8 +122,8 @@ final class CarVoiceNote extends Screen {
                 fail(T.t("\u05D4\u05D4\u05E7\u05DC\u05D8\u05D4 \u05E0\u05DB\u05E9\u05DC\u05D4: ") + e.getMessage());
                 return;
             } finally {
-                try { rec.stopRecording(); } catch (Throwable ignored) { }
-                try { if (focus != null) am.abandonAudioFocusRequest(focus); } catch (Throwable ignored) { }
+                try { rec.stopRecording(); } catch (Throwable ignored) { Err.log(ignored); }
+                try { if (focus != null) am.abandonAudioFocusRequest(focus); } catch (Throwable ignored) { Err.log(ignored); }
             }
             if (pcm.size() < CarAudioRecord.AUDIO_CONTENT_SAMPLING_RATE) { fail(T.t("\u05D4\u05D4\u05E7\u05DC\u05D8\u05D4 \u05E7\u05E6\u05E8\u05D4 \u05DE\u05D3\u05D9")); return; }
             show("work");

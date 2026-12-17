@@ -187,7 +187,7 @@ final class Media {
         for (Uri u : uris) {
             try {
                 if (store(c, u, null, prefix)) added++;
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
         }
         if (added > 0 && prefix.startsWith("t"))
             TicketDb.get(c).addNote(Long.parseLong(prefix.substring(1)), "\uD83D\uDCF7 " + T.t("\u05E0\u05D5\u05E1\u05E4\u05D5 ") + added + T.t(" \u05EA\u05DE\u05D5\u05E0\u05D5\u05EA (\u05E9\u05D9\u05EA\u05D5\u05E3)"));
@@ -211,7 +211,7 @@ final class Media {
             int ori = new ExifInterface(in).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
             rot = ori == ExifInterface.ORIENTATION_ROTATE_90 ? 90 : ori == ExifInterface.ORIENTATION_ROTATE_180 ? 180
                     : ori == ExifInterface.ORIENTATION_ROTATE_270 ? 270 : 0;
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         float scale = Math.min(1f, MAX / (float) Math.max(b.getWidth(), b.getHeight()));
         if (scale < 1f || rot != 0) {
             Matrix m = new Matrix();
@@ -225,7 +225,7 @@ final class Media {
         try (OutputStream os = new FileOutputStream(out)) { b.compress(Bitmap.CompressFormat.JPEG, 82, os); }
         b.recycle();
         if (tid.startsWith("t")) {
-            try { Sync.photoAdded(Long.parseLong(tid.substring(1)), out); } catch (Throwable ignored) { }
+            try { Sync.photoAdded(Long.parseLong(tid.substring(1)), out); } catch (Throwable ignored) { Err.log(ignored); }
         }
         return true;
     }

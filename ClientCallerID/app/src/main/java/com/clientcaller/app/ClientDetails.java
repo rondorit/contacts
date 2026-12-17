@@ -29,7 +29,7 @@ final class ClientDetails {
             JSONObject o = new JSONObject().put("phone", phone == null ? "" : phone).put("name", name == null ? "" : name)
                     .put("items", new JSONArray(items)).put("done", new JSONArray()).put("at", System.currentTimeMillis());
             prefs(c).edit().putString("t" + ticket, o.toString()).apply();
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     // ------------------------------------------------------------------ what kind of detail

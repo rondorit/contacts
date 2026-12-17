@@ -8,7 +8,7 @@ public class UpdateJob extends JobService {
     @Override
     public boolean onStartJob(final JobParameters params) {
         new Thread(() -> {
-            try { Updater.checkInBackground(getApplicationContext()); } catch (Exception ignored) { }
+            try { Updater.checkInBackground(getApplicationContext()); } catch (Exception ignored) { Err.log(ignored); }
             jobFinished(params, false);
         }).start();
         return true;

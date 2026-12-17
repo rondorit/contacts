@@ -160,7 +160,7 @@ public class DriveActivity extends Activity implements HandsFree.Host {
     private void loadNext(final boolean say) {
         new Thread(() -> {
             JSONObject x = null;
-            try { x = CarCommands.nextStop(CarCommands.today(getApplicationContext())); } catch (Throwable ignored) { }
+            try { x = CarCommands.nextStop(CarCommands.today(getApplicationContext())); } catch (Throwable ignored) { Err.log(ignored); }
             final String line = x == null ? "\u05D0\u05D9\u05DF \u05E2\u05D5\u05D3 \u05D9\u05E2\u05D3\u05D9\u05DD \u05D4\u05D9\u05D5\u05DD" : "\u05D4\u05D1\u05D0: " + CarCommands.stopLine(x);
             h.post(() -> {
                 if (isFinishing()) return;

@@ -63,7 +63,7 @@ public class QuickTicketActivity extends Activity {
         try {
             ClientStore s = Data.get(c);
             for (String h : s.headers) if (!h.trim().isEmpty()) out.add(new String[]{"col:" + h, "\uD83D\uDDC4\uFE0F Access \u00B7 " + h});
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         for (String k : mandatory(c)) if (k.startsWith("custom:")) out.add(new String[]{k, "\u270F\uFE0F " + T.t("\u05E9\u05DC\u05D9") + " \u00B7 " + k.substring(7)});
         return out;
     }
@@ -153,7 +153,7 @@ public class QuickTicketActivity extends Activity {
         phone = String.valueOf(getIntent().getStringExtra(EXTRA_PHONE) == null ? "" : getIntent().getStringExtra(EXTRA_PHONE));
         int row = getIntent().getIntExtra(EXTRA_ROW, -1);
         ClientStore s = null;
-        try { s = Data.get(this); } catch (Exception ignored) { }
+        try { s = Data.get(this); } catch (Exception ignored) { Err.log(ignored); }
         if (s != null && row < 0 && !phone.isEmpty()) row = s.find(phone);
         if (s != null && row >= 0) {
             if (name.isEmpty()) name = s.name(row);
@@ -482,7 +482,7 @@ public class QuickTicketActivity extends Activity {
                 int r = phone.isEmpty() ? -1 : cs.find(phone);
                 if (r < 0 && !name.isEmpty()) for (int i = 0; i < cs.rows.size(); i++) if (cs.name(i).equalsIgnoreCase(name)) { r = i; break; }
                 if (r >= 0) { if (name.isEmpty()) name = cs.name(r); if (phone.isEmpty()) phone = cs.firstPhone(r); }
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
         }
         if (topic < 0) { Toast.makeText(this, T.t("\u05D1\u05D7\u05E8 \u05D1\u05DE\u05D4 \u05DE\u05D3\u05D5\u05D1\u05E8"), Toast.LENGTH_SHORT).show(); return; }
         String d = desc.getText().toString().trim();
@@ -576,7 +576,7 @@ public class QuickTicketActivity extends Activity {
             }
             Data.saveEdits(this);
             Toast.makeText(this, "\uD83D\uDDC4\uFE0F " + (r >= 0 ? T.t("\u05DB\u05E8\u05D8\u05D9\u05E1 \u05D4\u05DC\u05E7\u05D5\u05D7 \u05E2\u05D5\u05D3\u05DB\u05DF") : T.t("\u05E0\u05D5\u05E1\u05E3 \u05DC\u05E7\u05D5\u05D7 \u05D7\u05D3\u05E9 \u05DC\u05E8\u05E9\u05D9\u05DE\u05D4")) + T.t(" \u2013 \u05D9\u05E2\u05D1\u05D5\u05E8 \u05DC-Access \u05D1\u05D9\u05D9\u05E6\u05D5\u05D0"), Toast.LENGTH_LONG).show();
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     private void openTicket(long id) {
@@ -633,7 +633,7 @@ public class QuickTicketActivity extends Activity {
                 boolean cloud = Sync.on() && Cloud.user() != null;
                 if (cloud) {
                     TicketDb.Ticket t = TicketDb.get(c).load(id);
-                    if (t != null) try { Sync.ticketChanged(t); } catch (Throwable ignored) { }   // make sure it is in the cloud
+                    if (t != null) try { Sync.ticketChanged(t); } catch (Throwable ignored) { Err.log(ignored); }   // make sure it is in the cloud
                     doc = Sync.cloudDoc("t", id);
                     if (AskClientText.waitForCloud(true, !doc.isEmpty(), Sync.admin()))
                         for (int i = 0; i < 40 && doc.isEmpty(); i++) { Thread.sleep(1500); doc = Sync.cloudDoc("t", id); }
@@ -667,7 +667,7 @@ public class QuickTicketActivity extends Activity {
             TicketDb.Ticket t = TicketDb.get(c).load(id);
             String phone = t == null ? "" : t.clientPhone;
             boolean notif = false;
-            try { notif = c.getSystemService(android.app.NotificationManager.class).areNotificationsEnabled(); } catch (Exception ignored) { }
+            try { notif = c.getSystemService(android.app.NotificationManager.class).areNotificationsEnabled(); } catch (Exception ignored) { Err.log(ignored); }
             TicketDb.get(c).addNote(id, "\u26A0\uFE0F " + T.t("\u05D4\u05D1\u05E7\u05E9\u05D4 \u05DC\u05D4\u05E9\u05DC\u05DE\u05EA \u05E4\u05E8\u05D8\u05D9\u05DD \u05DC\u05D0 \u05E0\u05E9\u05DC\u05D7\u05D4 \u05D3\u05E8\u05DA \u05D4\u05D1\u05D5\u05D8: ") + why
                     + (phone.isEmpty() ? "" : "\n" + T.t("\u05DC\u05E9\u05DC\u05D9\u05D7\u05D4 \u05DE\u05D4\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05E9\u05DC\u05DA: \u05D1\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D4\u05D6\u05D5 (\u05E0\u05E4\u05EA\u05D7 \u05DE\u05D9\u05D3 \u05DB\u05E9\u05D4\u05D9\u05D0 \u05E4\u05EA\u05D5\u05D7\u05D4)")
                     + (notif ? T.t(" \u05D0\u05D5 \u05DE\u05D4\u05D4\u05EA\u05E8\u05D0\u05D4.") : T.t(". \u05D4\u05D4\u05EA\u05E8\u05D0\u05D5\u05EA \u05E9\u05DC \u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05DB\u05D1\u05D5\u05D9\u05D5\u05EA \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF."))));
@@ -704,6 +704,6 @@ public class QuickTicketActivity extends Activity {
                     .setStyle(new android.app.Notification.BigTextStyle().bigText(why + "\n\n" + text))
                     .setContentIntent(pi).setAutoCancel(true)
                     .addAction(0, T.t("\uD83D\uDCE4 \u05E9\u05DC\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), pi).build());
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 }

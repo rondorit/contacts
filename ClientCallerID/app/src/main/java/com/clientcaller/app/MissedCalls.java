@@ -53,7 +53,7 @@ final class MissedCalls {
             if (row < 0 && contact == null && mode(c) != 2) return;
             String who = row >= 0 ? s.name(row) : contact != null ? contact : number;
             add(c, who, number, "\uD83D\uDCDE", date);
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     /** WhatsApp "missed voice/video call" notification. */
@@ -75,7 +75,7 @@ final class MissedCalls {
                 try {
                     List<String> nums = PhoneContacts.numbersForName(c, n);
                     if (!nums.isEmpty()) { who = n; phone = nums.get(0); break; }
-                } catch (Exception ignored) { }
+                } catch (Exception ignored) { Err.log(ignored); }
             }
         }
         if (who == null && mode(c) != 2) return T.t("\u05E9\u05D9\u05D7\u05EA \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05E9\u05DC\u05D0 \u05E0\u05E2\u05E0\u05EA\u05D4 \u05DE\u05DE\u05E1\u05E4\u05E8 \u05DC\u05D0 \u05DE\u05D5\u05DB\u05E8 \u2013 \u05DC\u05D0 \u05E0\u05D5\u05E6\u05E8\u05D4 \u05DE\u05E9\u05D9\u05DE\u05D4");
@@ -154,7 +154,7 @@ final class MissedCalls {
         d.put("name", name.length() > 80 ? name.substring(0, 80) : name);
         d.put("by", Cloud.user().getUid());
         d.put("at", System.currentTimeMillis());
-        try { Cloud.col("missed").add(d); } catch (Exception ignored) { }
+        try { Cloud.col("missed").add(d); } catch (Exception ignored) { Err.log(ignored); }
     }
 
     static void botSettings(final Activity a, final Runnable after) {

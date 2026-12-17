@@ -19,7 +19,7 @@ final class EmailFind {
         final Context c = c0.getApplicationContext();
         new Thread(() -> {
             String[] r = null;
-            try { r = findNow(c, name == null ? "" : name.trim(), phone == null ? "" : phone.trim()); } catch (Exception ignored) { }
+            try { r = findNow(c, name == null ? "" : name.trim(), phone == null ? "" : phone.trim()); } catch (Exception ignored) { Err.log(ignored); }
             final String[] out = r;
             new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> done.found(out == null ? "" : out[0], out == null ? "" : out[1]));
         }).start();
@@ -46,7 +46,7 @@ final class EmailFind {
                 if (sameName(name, mm.getJSONObject(a).optString("n"))) { if (hit != null && !hit.equals(a)) { hit = null; break; } hit = a; }
             }
             if (hit != null) return new String[]{hit, "\u05DE\u05D9\u05D9\u05DC\u05D9\u05DD \u05E7\u05D5\u05D3\u05DE\u05D9\u05DD"};
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         String[] o = OutlookMail.emailOfName(c, name);
         if (o != null) return new String[]{o[1], "Outlook"};
         return null;
@@ -57,21 +57,21 @@ final class EmailFind {
         Set<Long> ids = new LinkedHashSet<>();
         try (Cursor k = c.getContentResolver().query(u, new String[]{ContactsContract.PhoneLookup._ID}, null, null, null)) {
             while (k != null && k.moveToNext()) ids.add(k.getLong(0));
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         if (ids.isEmpty()) {   // +972 vs 0 forms
             String d = digits(phone);
             String alt = d.startsWith("972") ? "0" + d.substring(3) : d.startsWith("0") ? "+972" + d.substring(1) : "";
             if (!alt.isEmpty()) try (Cursor k = c.getContentResolver().query(Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(alt)),
                     new String[]{ContactsContract.PhoneLookup._ID}, null, null, null)) {
                 while (k != null && k.moveToNext()) ids.add(k.getLong(0));
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
         }
         for (long id : ids) {
             try (Cursor k = c.getContentResolver().query(ContactsContract.CommonDataKinds.Email.CONTENT_URI,
                     new String[]{ContactsContract.CommonDataKinds.Email.ADDRESS},
                     ContactsContract.CommonDataKinds.Email.CONTACT_ID + "=?", new String[]{String.valueOf(id)}, null)) {
                 while (k != null && k.moveToNext()) { String a = k.getString(0); if (a != null && a.contains("@")) return a.trim(); }
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
         }
         return "";
     }
@@ -87,7 +87,7 @@ final class EmailFind {
                 if (!hit.isEmpty() && !hit.equalsIgnoreCase(a.trim())) return "";
                 hit = a.trim();
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return hit;
     }
 

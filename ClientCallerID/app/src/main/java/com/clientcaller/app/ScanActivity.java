@@ -176,7 +176,7 @@ public class ScanActivity extends Activity implements SurfaceHolder.Callback, Ca
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        try { scanner.close(); } catch (Exception ignored) { }
+        try { scanner.close(); } catch (Exception ignored) { Err.log(ignored); }
         if (!done) Scanner.cancel();
     }
 
@@ -245,14 +245,14 @@ public class ScanActivity extends Activity implements SurfaceHolder.Callback, Ca
             cam.setPreviewCallback(null);
             cam.stopPreview();
             cam.release();
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         cam = null;
     }
 
     private void focus() {
         try {
             if (cam != null) cam.autoFocus((ok, c) -> { });
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     private void toggleTorch() {
@@ -267,7 +267,7 @@ public class ScanActivity extends Activity implements SurfaceHolder.Callback, Ca
             if (f == null || !f.contains(Camera.Parameters.FLASH_MODE_TORCH)) return;
             p.setFlashMode(on ? Camera.Parameters.FLASH_MODE_TORCH : Camera.Parameters.FLASH_MODE_OFF);
             cam.setParameters(p);
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     // ------------------------------------------------------------------ frames
@@ -311,7 +311,7 @@ public class ScanActivity extends Activity implements SurfaceHolder.Callback, Ca
                         scanning = false;
                         try {
                             ((android.os.Vibrator) getSystemService(VIBRATOR_SERVICE)).vibrate(60);
-                        } catch (Exception ignored) { }
+                        } catch (Exception ignored) { Err.log(ignored); }
                         Scanner.deliver(pick.getRawValue().trim());
                         finish();
                     }

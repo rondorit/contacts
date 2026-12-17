@@ -90,7 +90,7 @@ final class Place {
         if (!old.isEmpty() && !isCoords(old) && p.has() && note.isEmpty() && cell(s, r, dc).isEmpty()) note = old;
         s.setCell(r, ac, p.has() ? p.coords() : (isCoords(old) ? "" : old));
         if (!note.equals(cell(s, r, dc))) s.setCell(r, dc, note);
-        try { Data.saveEdits(c); } catch (Exception ignored) { }
+        try { Data.saveEdits(c); } catch (Exception ignored) { Err.log(ignored); }
         CallLogger.prefs(c).edit().putLong("place_changed", System.currentTimeMillis()).apply();
     }
 
@@ -137,7 +137,7 @@ final class Place {
                 String n = k.getString(k.getColumnIndexOrThrow("note"));
                 p.note = n == null ? "" : n;
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return p;
     }
 
@@ -160,7 +160,7 @@ final class Place {
         if (r >= 0) {
             ClientStore s = Data.get(c);
             int ac = Nav.column(c, s);
-            if (ac >= 0 && isCoords(cell(s, r, ac))) { s.setCell(r, ac, ""); try { Data.saveEdits(c); } catch (Exception ignored) { } }
+            if (ac >= 0 && isCoords(cell(s, r, ac))) { s.setCell(r, ac, ""); try { Data.saveEdits(c); } catch (Exception ignored) { Err.log(ignored); } }
         }
     }
 
@@ -313,7 +313,7 @@ final class Place {
             byte[] bytes = android.util.Base64.decode(b64, android.util.Base64.DEFAULT);
             java.io.File f = new java.io.File(Media.dir(c), photoPrefix(client) + "_" + at + "_c.jpg");
             try (java.io.FileOutputStream os = new java.io.FileOutputStream(f)) { os.write(bytes); }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     private static void share(Activity a, P p) {
@@ -412,7 +412,7 @@ final class Place {
                 CharSequence t = cm.getPrimaryClip().getItemAt(0).coerceToText(a);
                 if (t != null && (t.toString().contains("http") || isCoords(t.toString()))) e.setText(t);
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         Ui.styleField(e);
         LinearLayout lay = new LinearLayout(a);
         int pd = Ui.dp(a, 20);

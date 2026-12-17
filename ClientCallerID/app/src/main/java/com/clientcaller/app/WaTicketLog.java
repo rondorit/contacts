@@ -33,7 +33,7 @@ final class WaTicketLog {
             String jid = WaApp.phoneOfShortcut(sid);   // "" for a private id (@lid) - not a phone number
             if (jid.length() >= 8) keys.add(ClientStore.key(jid));
             if (name.replaceAll("[^0-9]", "").length() >= 8) keys.add(ClientStore.key(name));
-            try { for (String p : PhoneContacts.numbersForName(c, name)) keys.add(ClientStore.key(p)); } catch (Exception ignored) { }
+            try { for (String p : PhoneContacts.numbersForName(c, name)) keys.add(ClientStore.key(p)); } catch (Exception ignored) { Err.log(ignored); }
             if (keys.isEmpty()) return;
             TicketDb.Ticket hit = null;
             for (TicketDb.Ticket t : TicketDb.get(c).all()) {
@@ -72,6 +72,6 @@ final class WaTicketLog {
                 if (seen.size() > 400) { List<String> l = new ArrayList<>(seen); seen = new HashSet<>(l.subList(l.size() - 300, l.size())); }
                 sp.edit().putStringSet(KEY, seen).apply();
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 }

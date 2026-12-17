@@ -119,6 +119,6 @@ public class PlanWidget extends AppWidgetProvider {
             for (int r = k; r < ROW.length; r++) v.setViewVisibility(ROW[r], View.GONE);
             v.setViewVisibility(R.id.wp_empty, k == 0 ? View.VISIBLE : View.GONE);
             m.updateAppWidget(ids, v);
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 }

@@ -76,17 +76,17 @@ public final class CarService extends CarAppService {
         public Template onGetTemplate() {
             CarContext c = getCarContext();
             int open = 0, urgent = 0, tasks = 0, rems = 0;
-            try { for (TicketDb.Ticket t : TicketDb.get(c).all()) if (t.isOpen()) { open++; if ("Urgent".equals(t.priority)) urgent++; } } catch (Throwable ignored) { }
+            try { for (TicketDb.Ticket t : TicketDb.get(c).all()) if (t.isOpen()) { open++; if ("Urgent".equals(t.priority)) urgent++; } } catch (Throwable ignored) { Err.log(ignored); }
             long end = endOfToday();
-            try { for (Tasks.Task t : Tasks.all(c)) if (!t.isDone() && (t.dueAt == 0 || t.dueAt <= end)) tasks++; } catch (Throwable ignored) { }
-            try { rems = RemindersScreen.today(c).size(); } catch (Throwable ignored) { }
+            try { for (Tasks.Task t : Tasks.all(c)) if (!t.isDone() && (t.dueAt == 0 || t.dueAt <= end)) tasks++; } catch (Throwable ignored) { Err.log(ignored); }
+            try { rems = RemindersScreen.today(c).size(); } catch (Throwable ignored) { Err.log(ignored); }
             String next = "";
             try {
                 JSONObject r = RouteDay.load(c, RouteDay.dayStart(System.currentTimeMillis()));
                 RouteDay.timeline(r);
                 JSONObject nx = CarCommands.nextStop(r);
                 if (nx != null) next = CarCommands.name(nx) + (nx.optLong("fix") > 0 ? " \u00B7 " + RouteDay.hm(nx.optLong("fix")) : "");
-            } catch (Throwable ignored) { }
+            } catch (Throwable ignored) { Err.log(ignored); }
             ItemList.Builder l = new ItemList.Builder();
             l.addItem(row("\uD83C\uDFA4 \u05E4\u05E7\u05D5\u05D3\u05D4 \u05E7\u05D5\u05DC\u05D9\u05EA", "\u05E0\u05E4\u05EA\u05D7\u05EA \u05E9\u05D9\u05D7\u05EA On IT \u2013 \u05DC\u05D5\u05D7\u05E6\u05D9\u05DD \u05EA\u05E9\u05D5\u05D1\u05D4 \u05D5\u05D0\u05D5\u05DE\u05E8\u05D9\u05DD \u05E4\u05E7\u05D5\u05D3\u05D4", () -> {
                 Car.console(getCarContext(), null, null);
@@ -137,7 +137,7 @@ public final class CarService extends CarAppService {
                             .setOnClickListener(() -> getScreenManager().push(new TicketScreen(getCarContext(), id)))
                             .build());
                 }
-            } catch (Throwable ignored) { }
+            } catch (Throwable ignored) { Err.log(ignored); }
             return new ListTemplate.Builder().setTitle(T.t("\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05E4\u05EA\u05D5\u05D7\u05D5\u05EA")).setHeaderAction(Action.BACK).setSingleList(tickets.build()).build();
         }
     }
@@ -176,7 +176,7 @@ public final class CarService extends CarAppService {
                             .setOnClickListener(() -> getScreenManager().push(new TaskScreen(getCarContext(), id)))
                             .build());
                 }
-            } catch (Throwable ignored) { }
+            } catch (Throwable ignored) { Err.log(ignored); }
             return new ListTemplate.Builder().setTitle(T.t("\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA \u05DC\u05D4\u05D9\u05D5\u05DD")).setHeaderAction(Action.BACK).setSingleList(tasks.build()).build();
         }
     }
@@ -207,7 +207,7 @@ public final class CarService extends CarAppService {
                             .setOnClickListener(() -> getScreenManager().push(new StopScreen(getCarContext(), id)))
                             .build());
                 }
-            } catch (Throwable ignored) { }
+            } catch (Throwable ignored) { Err.log(ignored); }
             return new ListTemplate.Builder().setTitle(T.t("\u05DE\u05E1\u05DC\u05D5\u05DC \u05D4\u05D9\u05D5\u05DD")).setHeaderAction(Action.BACK).setSingleList(l.build())
                     .setActionStrip(new ActionStrip.Builder().addAction(new Action.Builder().setTitle(T.t("\u05E8\u05E2\u05E0\u05DF")).setOnClickListener(this::invalidate).build()).build())
                     .build();
@@ -255,7 +255,7 @@ public final class CarService extends CarAppService {
             p.addAction(new Action.Builder().setTitle(T.t("\u2714 \u05E1\u05D9\u05D9\u05DE\u05EA\u05D9")).setOnClickListener(() -> {
                 JSONObject[] g = find();
                 if (g != null) {
-                    try { g[1].put("done", true); if (g[1].optLong("here") == 0) g[1].put("here", System.currentTimeMillis()); } catch (Exception ignored) { }
+                    try { g[1].put("done", true); if (g[1].optLong("here") == 0) g[1].put("here", System.currentTimeMillis()); } catch (Exception ignored) { Err.log(ignored); }
                     RouteDay.markSource(getCarContext(), g[1], true);
                     RouteDay.save(getCarContext(), g[0]);
                     RouteActivity.refresh(getCarContext());

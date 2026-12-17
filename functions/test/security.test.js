@@ -56,3 +56,22 @@ test("plan: only known modules, and only 'closed', are kept", () => {
   assert.deepEqual(planMods({ tickets: false, ai: true, hack: false, acct: false, quotes: 0 }), { tickets: false, acct: false });
   assert.deepEqual(planMods(null), {});
 });
+
+// ---- the secret box (customers' invoicing keys)
+const box = require("../secret-box");
+test("secret box: sealed with the key, opened only with the same key", () => {
+  const s = box.seal("morning-secret-123", "k1");
+  assert.ok(box.isSealed(s)); assert.ok(!s.includes("morning-secret"));
+  assert.equal(box.open(s, "k1"), "morning-secret-123");
+  assert.notEqual(box.seal("morning-secret-123", "k1"), s);   // a new iv every time
+  assert.throws(() => box.open(s, "k2"), /secret_key_wrong/);
+  assert.throws(() => box.open(s, ""), /secret_key_missing/);
+  assert.throws(() => box.open(s.slice(0, -4) + "AAAA", "k1"), /secret_key_wrong/);   // changed data is refused
+});
+test("secret box: without a key nothing changes; a plain value stays readable", () => {
+  assert.equal(box.seal("abc", ""), "abc");
+  assert.equal(box.open("abc", "k1"), "abc");
+  assert.equal(box.open("abc", ""), "abc");
+  const s = box.seal("abc", "k1");
+  assert.equal(box.seal(s, "k1"), s);   // never sealed twice
+});

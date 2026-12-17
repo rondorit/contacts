@@ -125,7 +125,7 @@ public class VoiceActivity extends Activity {
         try {
             int r = CallPopup.findClientRow(c, def);
             if (r >= 0 && r < st.rows.size()) { def = st.name(r); ph = st.firstPhone(r); }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return new String[]{def, ph == null ? "" : ph, said, "\uD83D\uDC64 " + def + " " + T.t("(\u05D1\u05E8\u05D9\u05E8\u05EA \u05DE\u05D7\u05D3\u05DC)")};
     }
 }

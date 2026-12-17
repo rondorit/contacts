@@ -171,13 +171,13 @@ final class CallLogger {
     /** Handles the Save / No buttons of the notification. */
     static void onAction(Context c, android.content.Intent i) {
         int nid = i.getIntExtra("nid", 0);
-        try { c.getSystemService(android.app.NotificationManager.class).cancel(nid); } catch (Exception ignored) { }
+        try { c.getSystemService(android.app.NotificationManager.class).cancel(nid); } catch (Exception ignored) { Err.log(ignored); }
         if (!ACTION_SAVE.equals(i.getAction())) return;
         try {
             insertEvent(c, i.getLongExtra("cal", 0), i.getStringExtra("title"), i.getStringExtra("desc"),
                     i.getLongExtra("start", 0), i.getLongExtra("end", 0));
             android.widget.Toast.makeText(c, T.t("\u05D4\u05E9\u05D9\u05D7\u05D4 \u05E0\u05E9\u05DE\u05E8\u05D4 \u05D1\u05D9\u05D5\u05DE\u05DF"), android.widget.Toast.LENGTH_SHORT).show();
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     /** Writable calendars on the phone: ids and "Name (account)" labels. */

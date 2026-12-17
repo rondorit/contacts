@@ -53,7 +53,7 @@ final class Reminders {
     private static synchronized void write(Context c) {
         try (FileOutputStream o = new FileOutputStream(file(c))) {
             o.write(map(c).toString().getBytes(StandardCharsets.UTF_8));
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     static synchronized JSONArray all(Context c) {
@@ -75,7 +75,7 @@ final class Reminders {
     }
 
     static synchronized void save(Context c, String json) {
-        try { put(c, new JSONObject(json), true); } catch (Exception ignored) { }
+        try { put(c, new JSONObject(json), true); } catch (Exception ignored) { Err.log(ignored); }
     }
 
     static synchronized void put(Context c, JSONObject r, boolean push) {
@@ -85,7 +85,7 @@ final class Reminders {
             if (push) push(r);
             schedule(c, r);
             PlanWidget.updateAll(c);
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     static synchronized void remove(Context c, String id) {
@@ -94,14 +94,14 @@ final class Reminders {
             JSONObject old = map(c).optJSONObject(id);
             if (old != null) { r.put("for", old.optString("for")); r.put("by", old.optString("by")); }
             put(c, r, true);
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     private static boolean cloud() { return Cloud.user() != null && !Cloud.org().isEmpty(); }
 
     private static void push(JSONObject r) {
         if (!cloud()) return;
-        try { Cloud.col("reminders").document(r.getString("id")).set(ProjectsActivity.Store.toMap(r)); } catch (Throwable ignored) { }
+        try { Cloud.col("reminders").document(r.getString("id")).set(ProjectsActivity.Store.toMap(r)); } catch (Throwable ignored) { Err.log(ignored); }
     }
 
     /** Mine (for me) and the ones I sent: the newer copy wins on each side. */
@@ -172,20 +172,20 @@ final class Reminders {
                                 .addOnSuccessListener(v -> Geo.status(ac, "ok"))
                                 .addOnFailureListener(e -> Geo.status(ac, e instanceof com.google.android.gms.common.api.ApiException
                                         ? "error_" + ((com.google.android.gms.common.api.ApiException) e).getStatusCode() : "error: " + e.getMessage()));
-                    } catch (SecurityException ignored) { }
+                    } catch (SecurityException ignored) { Err.log(ignored); }
                 });
             }
             Geo.watch(c);
             if (!r.optString("trig").isEmpty()) Triggers.ensure(c);
         } catch (SecurityException ignored) {
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     static void rescheduleAll(Context c) {
         try {
             JSONArray a = all(c);
             for (int i = 0; i < a.length(); i++) schedule(c, a.getJSONObject(i));
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     static int nid(String id) { return 600000 + Math.abs(id.hashCode() % 100000); }
@@ -200,7 +200,7 @@ final class Reminders {
             // linked to a ticket / task: the notification opens it
             JSONObject lk = r.optJSONObject("link");
             long llid = 0;
-            if (lk != null) try { llid = Long.parseLong(lk.optString("lid")); } catch (Exception ignored) { }
+            if (lk != null) try { llid = Long.parseLong(lk.optString("lid")); } catch (Exception ignored) { Err.log(ignored); }
             if (lk != null && "ticket".equals(lk.optString("kind"))) {
                 if (llid <= 0 && !lk.optString("cid").isEmpty()) llid = Sync.localTicket(lk.optString("cid"));
                 if (llid > 0 && TicketDb.get(c).load(llid) != null)
@@ -238,7 +238,7 @@ final class Reminders {
             b.addAction(new Notification.Action.Builder(null, "\uD83D\uDCA4 " + T.t("\u05DE\u05D7\u05E8 9:00"),
                             PendingIntent.getBroadcast(c, n + 3, new Intent(c, Receiver.class).setAction(ACTION_TOMORROW).putExtra("id", id), flags)).build());
             nm.notify(n, b.build());
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     /** A list (a reminder with items): what is still to get / do, one per line. */
@@ -310,7 +310,7 @@ final class Reminders {
             else { x.put("done", true); x.put("doneAt", System.currentTimeMillis()); }
             x.put("updated", System.currentTimeMillis());
             put(c, x, true);
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     public static class Receiver extends BroadcastReceiver {
@@ -348,7 +348,7 @@ final class Reminders {
                 }
                 x.put("updated", System.currentTimeMillis());
                 put(c, x, true);
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
         }
     }
 }

@@ -53,7 +53,7 @@ final class Team {
                 m.phone = o.optString("phone");
                 out.add(m);
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return out;
     }
 
@@ -61,7 +61,7 @@ final class Team {
         JSONArray a = new JSONArray();
         try {
             for (Member m : list) a.put(new JSONObject().put("name", m.name).put("phone", m.phone));
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         CallLogger.prefs(c).edit().putString(KEY, a.toString()).apply();
     }
 
@@ -176,7 +176,7 @@ final class Team {
                 for (int r = 0; r < s.rows.size(); r++) if (s.name(r).equalsIgnoreCase(t.clientName)) { row = r; break; }
             if (row >= 0) addr = Nav.address(c, s, row);
             if (addr.isEmpty()) { Place.P p0 = Place.get(c, t.clientName); if (p0.has()) addr = p0.coords(); }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         if (!addr.isEmpty()) {
             Place.P pin = Place.get(c, t.clientName);
             sb.append(Place.isCoords(addr) ? T.t("\uD83D\uDCCD \u05DE\u05D9\u05E7\u05D5\u05DD: \u05E0\u05E7\u05D5\u05D3\u05EA GPS") : T.t("\u05DB\u05EA\u05D5\u05D1\u05EA: ") + addr).append("\n");
@@ -228,7 +228,7 @@ final class Team {
         if (name.replaceAll("[^0-9]", "").length() >= 8) keys.add(ClientStore.key(name));
         try {
             for (String n : PhoneContacts.numbersForName(c, name)) keys.add(ClientStore.key(n));
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         for (Member m : all) {
             String k = ClientStore.key(m.phone);
             if (k.length() >= 7 && keys.contains(k)) return m;
@@ -287,8 +287,8 @@ final class Team {
             t.status = to;
             db.save(t);
             db.addNote(t.id, T.t("\u05E1\u05D8\u05D8\u05D5\u05E1: ") + He.status(prev) + " \u2190 " + He.status(to) + T.t(" (\u05DC\u05E4\u05D9 ") + m.name + ")");
-            try { Followups.schedule(c, t); } catch (Exception ignored) { }
-            try { Followups.syncCalendar(c, t); } catch (Exception ignored) { }
+            try { Followups.schedule(c, t); } catch (Exception ignored) { Err.log(ignored); }
+            try { Followups.syncCalendar(c, t); } catch (Exception ignored) { Err.log(ignored); }
         } else {
             to = null;
         }
@@ -335,7 +335,7 @@ final class Team {
                             PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT))
                     .setAutoCancel(true)
                     .build());
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return T.t("\u05D0\u05D9\u05E9 \u05E6\u05D5\u05D5\u05EA ") + m.name + T.t(" \u2192 \u05DE\u05E9\u05D9\u05DE\u05D4 #") + k.id + (done ? T.t(": \u05D1\u05D5\u05E6\u05E2\u05D4") : working ? T.t(": \u05D1\u05D8\u05D9\u05E4\u05D5\u05DC") : T.t(": \u05D4\u05E2\u05E8\u05D4"));
     }
 
@@ -380,8 +380,8 @@ final class Team {
         t.status = status;
         db.save(t);
         db.addNote(id, T.t("\u05E1\u05D8\u05D8\u05D5\u05E1: ") + He.status(prev) + " \u2190 " + He.status(status) + T.t(" (\u05D1\u05D5\u05D8\u05DC)"));
-        try { Followups.schedule(c, t); } catch (Exception ignored) { }
-        try { c.getSystemService(NotificationManager.class).cancel(500000 + (int) id); } catch (Exception ignored) { }
+        try { Followups.schedule(c, t); } catch (Exception ignored) { Err.log(ignored); }
+        try { c.getSystemService(NotificationManager.class).cancel(500000 + (int) id); } catch (Exception ignored) { Err.log(ignored); }
         Toast.makeText(c, T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 #") + id + ": " + He.status(status), Toast.LENGTH_SHORT).show();
     }
 }

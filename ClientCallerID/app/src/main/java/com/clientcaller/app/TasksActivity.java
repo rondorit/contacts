@@ -526,7 +526,7 @@ public class TasksActivity extends Activity {
                 org.json.JSONObject r = ra.getJSONObject(i), l = r.optJSONObject("link");
                 if (!r.optBoolean("deleted") && l != null && "task".equals(l.optString("kind")) && String.valueOf(t.id).equals(l.optString("lid"))) rems.add(r);
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         final java.util.List<org.json.JSONObject> lists = new java.util.ArrayList<>();
         for (java.util.Iterator<org.json.JSONObject> it = rems.iterator(); it.hasNext(); ) { org.json.JSONObject r = it.next(); if (r.optJSONArray("items") != null) { lists.add(r); it.remove(); } }
         for (org.json.JSONObject r : rems) {
@@ -980,7 +980,7 @@ public class TasksActivity extends Activity {
         try (android.database.Cursor k = getContentResolver().query(android.provider.ContactsContract.CommonDataKinds.Email.CONTENT_URI,
                 new String[]{android.provider.ContactsContract.CommonDataKinds.Email.ADDRESS}, where, new String[]{arg}, null)) {
             if (k != null && k.moveToFirst() && k.getString(0) != null) return k.getString(0).trim();
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return "";
     }
 
@@ -996,7 +996,7 @@ public class TasksActivity extends Activity {
                 String m = contactEmail(android.provider.ContactsContract.CommonDataKinds.Email.CONTACT_ID + "=?", String.valueOf(k.getLong(2)));
                 if (!m.isEmpty()) pendingMail.setText(m);
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     /** 0 call, 1 WhatsApp, 2 e-mail, about this task. */
@@ -1148,7 +1148,7 @@ public class TasksActivity extends Activity {
             }
             t.dueAt = c.getTimeInMillis();
             Tasks.save(this, t);
-            try { getSystemService(android.app.NotificationManager.class).cancel(800000 + (int) t.id); } catch (Exception ignored) { }
+            try { getSystemService(android.app.NotificationManager.class).cancel(800000 + (int) t.id); } catch (Exception ignored) { Err.log(ignored); }
             android.widget.Toast.makeText(this, T.t("\u05E0\u05D3\u05D7\u05D4 \u05DC-") + TicketDb.fmt(t.dueAt), android.widget.Toast.LENGTH_SHORT).show();
             refresh();
         }).show();

@@ -56,7 +56,7 @@ final class Car {
             c.getPackageManager().setComponentEnabledSetting(new ComponentName(c, CarService.class),
                     screenOn(c) ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED : PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
                     PackageManager.DONT_KILL_APP);
-        } catch (Throwable ignored) { }
+        } catch (Throwable ignored) { Err.log(ignored); }
     }
 
     static void choose(final Activity a, final Runnable after) {
@@ -214,7 +214,7 @@ final class Car {
                             .setShowsUserInterface(false)
                             .build());
             androidx.core.app.NotificationManagerCompat.from(c).notify(CMD_NID, nb.build());
-        } catch (Throwable ignored) { }
+        } catch (Throwable ignored) { Err.log(ignored); }
     }
 
     /** A command said in the car (off the UI thread): run it and answer in the conversation. */
@@ -243,7 +243,7 @@ final class Car {
                 }
             }
         }
-        try { c.getSystemService(NotificationManager.class).cancel(nid); } catch (Exception ignored) { }
+        try { c.getSystemService(NotificationManager.class).cancel(nid); } catch (Exception ignored) { Err.log(ignored); }
     }
 
     static boolean isDoneWord(String s) {
@@ -267,7 +267,7 @@ final class Car {
                     }
                 }
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     // ------------------------------------------------------------------ helpers for the car screen
@@ -285,6 +285,6 @@ final class Car {
     }
 
     static void toast(Context c, String s) {
-        try { Toast.makeText(c, s, Toast.LENGTH_SHORT).show(); } catch (Throwable ignored) { }
+        try { Toast.makeText(c, s, Toast.LENGTH_SHORT).show(); } catch (Throwable ignored) { Err.log(ignored); }
     }
 }

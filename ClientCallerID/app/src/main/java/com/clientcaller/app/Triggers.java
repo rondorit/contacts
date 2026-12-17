@@ -81,7 +81,7 @@ final class Triggers {
                 String n = dv.getName();
                 if (n != null && !n.trim().isEmpty() && !names.contains(n.trim())) names.add(n.trim());
             }
-        } catch (SecurityException ignored) { }
+        } catch (SecurityException ignored) { Err.log(ignored); }
         if (names.isEmpty()) {
             typeName(a, T.t("\u05E9\u05DD \u05DE\u05DB\u05E9\u05D9\u05E8 \u05D4\u05D1\u05DC\u05D5\u05D8\u05D5\u05EA'"), n -> done.set("bt|" + dir + "|" + n));
             return;
@@ -141,7 +141,7 @@ final class Triggers {
                         try {
                             a.startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                                     android.net.Uri.fromParts("package", a.getPackageName(), null)));
-                        } catch (Exception ignored) { }
+                        } catch (Exception ignored) { Err.log(ignored); }
                     })
                     .setNegativeButton(T.t("\u05D0\u05D7\u05E8 \u05DB\u05DA"), null)
                     .show();
@@ -256,7 +256,7 @@ final class Triggers {
                 String v = ci < row.size() && row.get(ci) != null ? row.get(ci).trim() : "";
                 for (String one : v.split("\\s*[,;/\\n]\\s*")) if (!one.isEmpty() && !out.contains(one)) out.add(one);
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return out;
     }
 
@@ -340,7 +340,7 @@ final class Triggers {
                 if (r.optBoolean("done") || r.optBoolean("deleted") || !Reminders.mine(r) || r.optString("trig").isEmpty()) continue;
                 out.add(r);
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return out;
     }
 
@@ -370,14 +370,14 @@ final class Triggers {
             am.cancel(chk);
             if (out) am.setAndAllowWhileIdle(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP,
                     android.os.SystemClock.elapsedRealtime() + CHECK_MS, chk);
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         try {
             ConnectivityManager cm = c.getSystemService(ConnectivityManager.class);
             PendingIntent pi = PendingIntent.getBroadcast(c, 7701, new Intent(c, FollowupReceiver.class).setAction(ACTION_WIFI),
                     PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0));
-            try { cm.unregisterNetworkCallback(pi); } catch (Exception ignored) { }
+            try { cm.unregisterNetworkCallback(pi); } catch (Exception ignored) { Err.log(ignored); }
             if (wifi) cm.registerNetworkCallback(new NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), pi);
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     /** Bluetooth connected / disconnected, or a Wi-Fi network came up. */
@@ -395,7 +395,7 @@ final class Triggers {
         try {
             BluetoothDevice d = i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
             if (d != null && d.getName() != null) name = d.getName().trim();
-        } catch (SecurityException ignored) { }
+        } catch (SecurityException ignored) { Err.log(ignored); }
         if (!name.isEmpty()) fire(c, in ? "bt|in|" : "bt|out|", name);
         if (!name.isEmpty()) Modes.onBluetooth(c, in, name);   // the car: driving mode
     }
@@ -448,7 +448,7 @@ final class Triggers {
         try {
             WifiManager wm = c.getApplicationContext().getSystemService(WifiManager.class);
             if (wm == null) return out;
-            try { wm.startScan(); } catch (Exception ignored) { }   // limited by Android; results come from the last scan
+            try { wm.startScan(); } catch (Exception ignored) { Err.log(ignored); }   // limited by Android; results come from the last scan
             long nowUs = android.os.SystemClock.elapsedRealtime() * 1000L;
             for (android.net.wifi.ScanResult r : wm.getScanResults()) {
                 String n = r.SSID == null ? "" : r.SSID.trim();
@@ -457,7 +457,7 @@ final class Triggers {
                 out.add(n);
             }
         } catch (SecurityException ignored) {
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         String cur = currentSsid(c);
         if (!cur.isEmpty() && !out.contains(cur)) out.add(0, cur);
         return out;
@@ -524,7 +524,7 @@ final class Triggers {
                 Reminders.put(c, x, true);
                 Reminders.show(c, r, "\u26A1 " + describe(tg));
                 any = true;
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
         }
         if (any && kind.startsWith("wifi")) ensure(c);
     }

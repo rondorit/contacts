@@ -271,7 +271,7 @@ public class ProjectQuoteActivity extends Activity {
             }
             plan = Store.obj(doc.getString("planJson") == null ? "{}" : doc.getString("planJson"));
             Long mu = doc.getLong("memUsed");
-            try { plan.put("_cost", new JSONObject().put("ils", Math.round(costIls * 100) / 100.0).put("usd", Math.round(costUsd * 10000) / 10000.0).put("searches", searches).put("mem", mu == null ? 0 : mu)); } catch (Exception ignored) { }
+            try { plan.put("_cost", new JSONObject().put("ils", Math.round(costIls * 100) / 100.0).put("usd", Math.round(costUsd * 10000) / 10000.0).put("searches", searches).put("mem", mu == null ? 0 : mu)); } catch (Exception ignored) { Err.log(ignored); }
             if (title.isEmpty()) title = plan.optString("title");
             if (at == 0) at = System.currentTimeMillis();
             persist();
@@ -286,7 +286,7 @@ public class ProjectQuoteActivity extends Activity {
         if (a != null) for (int i = 0; i < a.length(); i++) {
             Object o = a.opt(i);
             if (o instanceof JSONObject) out.put(o);
-            else if (o != null && !String.valueOf(o).trim().isEmpty()) try { out.put(new JSONObject().put("q", String.valueOf(o))); } catch (Exception ignored) { }
+            else if (o != null && !String.valueOf(o).trim().isEmpty()) try { out.put(new JSONObject().put("q", String.valueOf(o))); } catch (Exception ignored) { Err.log(ignored); }
         }
         return out;
     }
@@ -646,7 +646,7 @@ public class ProjectQuoteActivity extends Activity {
                             a.put(x);
                         }
                         if (toCat.isChecked()) { catalogPut(x); x.put("cat", 1); }
-                    } catch (Exception ignored) { }
+                    } catch (Exception ignored) { Err.log(ignored); }
                     persist();
                     show();
                 }).setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null);
@@ -688,7 +688,7 @@ public class ProjectQuoteActivity extends Activity {
                     int n = 0;
                     for (int i = 0; i < fresh.size(); i++) if (on[i]) {
                         catalogPut(fresh.get(i));
-                        try { fresh.get(i).put("cat", 1); } catch (Exception ignored) { }
+                        try { fresh.get(i).put("cat", 1); } catch (Exception ignored) { Err.log(ignored); }
                         n++;
                     }
                     persist();
@@ -786,7 +786,7 @@ public class ProjectQuoteActivity extends Activity {
         if (on) g.setColor(Theme.MINT); else { g.setColor(Theme.SURFACE_RAISED); g.setStroke(Ui.dp(this, 1), Theme.HAIRLINE); }
         t.setBackground(g);
         t.setOnClickListener(x -> {
-            try { l.put("price", QuoteDb.round(v)); } catch (Exception ignored) { }
+            try { l.put("price", QuoteDb.round(v)); } catch (Exception ignored) { Err.log(ignored); }
             persist();
             show();
         });
@@ -803,7 +803,7 @@ public class ProjectQuoteActivity extends Activity {
             if (a != null) for (int i = 0; i < a.length(); i++) {
                 JSONObject l = a.optJSONObject(i);
                 double x = l == null ? 0 : l.optDouble(key, 0);
-                if (x > 0) { try { l.put("price", QuoteDb.round(x)); n++; } catch (Exception ignored) { } }
+                if (x > 0) { try { l.put("price", QuoteDb.round(x)); n++; } catch (Exception ignored) { Err.log(ignored); } }
             }
             persist();
             show();
@@ -828,7 +828,7 @@ public class ProjectQuoteActivity extends Activity {
         if (a != null) for (int i = 0; i < a.length(); i++) {
             JSONObject l = a.optJSONObject(i);
             if (l == null) continue;
-            try { out.put(new JSONObject().put("i", l.has("i") ? l.optInt("i") : -1).put("name", l.optString("name")).put("qty", l.optDouble("qty", 1)).put("price", price(l))); } catch (Exception ignored) { }
+            try { out.put(new JSONObject().put("i", l.has("i") ? l.optInt("i") : -1).put("name", l.optString("name")).put("qty", l.optDouble("qty", 1)).put("price", price(l))); } catch (Exception ignored) { Err.log(ignored); }
         }
         setResult(RESULT_OK, new Intent().putExtra(EXTRA_RESULT, out.toString()));
         finish();
@@ -854,7 +854,7 @@ public class ProjectQuoteActivity extends Activity {
         try {
             JSONObject h = find(this, at);
             if (h != null) { h.put("quoteId", q.id); saveHistory(this, replace(history(this), h)); }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         Toast.makeText(this, "\uD83D\uDCB0 " + T.t("\u05E0\u05D5\u05E6\u05E8\u05D4 \u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 \u2013 \u05D1\u05D3\u05D5\u05E7 \u05D0\u05EA \u05D4\u05DC\u05E7\u05D5\u05D7 \u05D5\u05E9\u05DC\u05D7"), Toast.LENGTH_LONG).show();
         startActivity(new Intent(this, QuoteActivity.class).putExtra(QuoteActivity.EXTRA_QUOTE, q.id));
     }
@@ -954,7 +954,7 @@ public class ProjectQuoteActivity extends Activity {
             if (h == null) h = new JSONObject().put("at", at);
             h.put("title", title).put("client", client).put("desc", desc).put("extra", extra).put("margin", margin).put("json", plan.toString());
             saveHistory(this, replace(history(this), h));
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     /** JSON helper. */

@@ -69,7 +69,7 @@ public class LocationShare extends Service {
                 m.put("at", System.currentTimeMillis());
                 Cloud.col("locations").document(Cloud.user().getUid()).set(m, SetOptions.merge());
             }
-        } catch (Throwable ignored) { }
+        } catch (Throwable ignored) { Err.log(ignored); }
     }
 
     @Override
@@ -132,7 +132,7 @@ public class LocationShare extends Service {
             m.put("active", true);
             m.put("name", Cloud.user().getDisplayName() == null ? Cloud.email() : Cloud.user().getDisplayName());
             Cloud.col("locations").document(Cloud.user().getUid()).set(m, SetOptions.merge());
-        } catch (Throwable ignored) { }
+        } catch (Throwable ignored) { Err.log(ignored); }
         final double lat = l.getLatitude(), lng = l.getLongitude();
         new Thread(() -> checkArrival(lat, lng)).start();
     }
@@ -157,7 +157,7 @@ public class LocationShare extends Service {
                 TicketDb.get(this).addNote(t.id, T.t("\uD83D\uDCCD \u05D4\u05D2\u05E2\u05D4 \u05DC\u05DC\u05E7\u05D5\u05D7 ") + hm);
                 Sync.arrived(t.id);
             }
-        } catch (Throwable ignored) { }
+        } catch (Throwable ignored) { Err.log(ignored); }
     }
 
     private double[] place(TicketDb.Ticket t) {

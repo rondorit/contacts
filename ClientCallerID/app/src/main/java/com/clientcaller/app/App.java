@@ -9,7 +9,7 @@ public class App extends Application {
         super.onCreate();
         WaApp.app = getApplicationContext();
         Sync.ensure(this);   // the cloud is known in every process start (field screen, notifications, voice), not only after the main screen
-        try { Sync.start(this); } catch (Throwable ignored) { }
+        try { Sync.start(this); } catch (Throwable ignored) { Err.log(ignored); }
         T.init(this);
         AppLock.install(this);
         OrgStop.install(this);   // \u26D4 the platform stopped the organisation

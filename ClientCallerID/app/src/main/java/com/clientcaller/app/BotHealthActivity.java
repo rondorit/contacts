@@ -208,7 +208,7 @@ public class BotHealthActivity extends Activity {
             dt.setEllipsize(android.text.TextUtils.TruncateAt.END);
             tile.addView(dt);
             final Intent fix = Watchdog.fixIntent(this, i.key);
-            if (fix != null && i.level > 0) tile.setOnClickListener(v -> { try { startActivity(fix); } catch (Exception ignored) { } });
+            if (fix != null && i.level > 0) tile.setOnClickListener(v -> { try { startActivity(fix); } catch (Exception ignored) { Err.log(ignored); } });
             LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, -1, 1f);
             if (n % 2 == 0) tp.setMarginEnd(Ui.dp(this, 8));
             line.addView(tile, tp);
@@ -244,7 +244,7 @@ public class BotHealthActivity extends Activity {
         row(listen && conn ? "\u2705" : "\u26A0\uFE0F", "\u05E7\u05E8\u05D9\u05D0\u05EA \u05D4\u05D4\u05EA\u05E8\u05D0\u05D5\u05EA \u05D1\u05E4\u05D5\u05E2\u05DC",
                 (conn ? "\u05DE\u05D7\u05D5\u05D1\u05E8" : "\u05DE\u05E0\u05D5\u05EA\u05E7 \u05DE\u05D0\u05D6 " + ago(sp.getLong("wa_disconnected", 0))) + " \u00B7 \u05D4\u05EA\u05E8\u05D0\u05D4 \u05D0\u05D7\u05E8\u05D5\u05E0\u05D4 \u05DE-Business: " + ago(seenB) + " \u00B7 \u05DE\u05D4\u05E4\u05E8\u05D8\u05D9: " + ago(seenP),
                 "\u05D7\u05D1\u05E8 \u05DE\u05D7\u05D3\u05E9", v -> {
-                    try { android.service.notification.NotificationListenerService.requestRebind(new android.content.ComponentName(this, WaCallListener.class)); } catch (Throwable ignored) { }
+                    try { android.service.notification.NotificationListenerService.requestRebind(new android.content.ComponentName(this, WaCallListener.class)); } catch (Throwable ignored) { Err.log(ignored); }
                     android.widget.Toast.makeText(this, "\uD83D\uDD04 \u05E0\u05E9\u05DC\u05D7\u05D4 \u05D1\u05E7\u05E9\u05EA \u05D7\u05D9\u05D1\u05D5\u05E8 \u05DE\u05D7\u05D3\u05E9. \u05D0\u05DD \u05E2\u05D3\u05D9\u05D9\u05DF \u05DC\u05D0 \u05DE\u05D2\u05D9\u05E2: \u05DB\u05D1\u05D4 \u05D5\u05D4\u05D3\u05DC\u05E7 \u05D0\u05EA \"\u05D2\u05D9\u05E9\u05D4 \u05DC\u05D4\u05EA\u05E8\u05D0\u05D5\u05EA\" \u05DC-On IT", android.widget.Toast.LENGTH_LONG).show();
                     startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"));
                 });

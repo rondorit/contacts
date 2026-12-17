@@ -283,7 +283,7 @@ async function orgsView() {
     let members = [];
     try { members = (await getDocs(collection(db, "orgs", o.id, "members"))).docs.map(m => ({ id: m.id, ...m.data() })); } catch (e) { }
     const ow = members.find(m => m.id === d.owner) || {};
-    const day = new Date().toISOString().slice(0, 10), use = { ai: 0, bot: 0, blocked: 0 };
+    const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()), use = { ai: 0, bot: 0, blocked: 0 };   // the counters' day is Israel's
     try { const a = await getDoc(doc(db, "orgs", o.id, "meta", "ai_" + day)); use.ai = (a.exists() && a.data().n) || 0; } catch (e) { }
     try { const b = await getDoc(doc(db, "orgs", o.id, "meta", "bot_" + day)); if (b.exists()) { use.bot = b.data().n || 0; use.blocked = b.data().blocked || 0; } } catch (e) { }
     list.push({ id: o.id, use, name: d.name || o.id, d, people: members.filter(m => m.role !== "agent").length, agents: members.filter(m => m.role === "agent").length,

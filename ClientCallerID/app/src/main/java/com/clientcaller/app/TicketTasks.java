@@ -441,7 +441,7 @@ final class TicketTasks {
         private void share(String text) {
             try {
                 a.startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), T.t("\u05E9\u05DC\u05D9\u05D7\u05EA \u05D4\u05DE\u05E9\u05D9\u05DE\u05D4")));
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
         }
     }
 
@@ -504,7 +504,7 @@ final class TicketTasks {
                 b.addAction(new Notification.Action.Builder(null, T.t("\u2714 \u05E1\u05D2\u05D5\u05E8 \u05E7\u05E8\u05D9\u05D0\u05D4"), PendingIntent.getBroadcast(c, nid + 1, close, flags)).build());
             }
             nm.notify(nid, b.build());
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return p.name + T.t(" \u2192 \u05DE\u05E9\u05D9\u05DE\u05D4 #") + k.id + (to == null ? T.t(": \u05E0\u05D5\u05E1\u05E4\u05D4 \u05D4\u05E2\u05E8\u05D4") : ": " + Outsource.label(to));
     }
 }

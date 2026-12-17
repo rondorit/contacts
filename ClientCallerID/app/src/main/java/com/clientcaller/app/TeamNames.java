@@ -83,11 +83,11 @@ final class TeamNames {
                         all.put(d.getId(), new JSONObject().put("n", String.valueOf(d.getString("name"))).put("note", d.getString("note") == null ? "" : d.getString("note"))
                                 .put("byName", d.getString("byName") == null ? "" : d.getString("byName")).put("by", d.getString("by") == null ? "" : d.getString("by"))
                                 .put("num", d.getString("num") == null ? "" : d.getString("num")).put("at", d.getLong("at") == null ? 0 : d.getLong("at")));
-                    } catch (Exception ignored) { }
+                    } catch (Exception ignored) { Err.log(ignored); }
                 }
                 CallLogger.prefs(app).edit().putString(CACHE, all.toString()).apply();
             });
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     /** Saves a name for a number: in the team cloud when there is one, and always on this phone. */
@@ -100,7 +100,7 @@ final class TeamNames {
             if (name == null || name.trim().isEmpty()) all.remove(k);
             else all.put(k, new JSONObject().put("n", name.trim()).put("note", note == null ? "" : note.trim()).put("byName", Sync.myName())
                     .put("num", number).put("at", System.currentTimeMillis()));
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         p.edit().putString(CACHE, all.toString()).apply();
         if (!cloud()) return;
         try {
@@ -113,7 +113,7 @@ final class TeamNames {
             d.put("byName", Sync.myName());
             d.put("at", System.currentTimeMillis());
             Cloud.col("names").document(k).set(d);
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     /** Recent calls (up to 15) from numbers that are not clients, contacts or named by the team. */
@@ -134,7 +134,7 @@ final class TeamNames {
                 String ic = t == CallLog.Calls.MISSED_TYPE ? "\uD83D\uDCF5" : t == CallLog.Calls.OUTGOING_TYPE ? "\u2197\uFE0F" : "\uD83D\uDCDE";
                 seen.put(k, new String[]{num, ic, new SimpleDateFormat("dd/MM HH:mm", Locale.ROOT).format(new Date(cur.getLong(2)))});
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         for (String[] v : seen.values()) if (v != null) out.add(v);
         return out;
     }
@@ -175,7 +175,7 @@ final class TeamNames {
                         .addAction(new Notification.Action.Builder(null, "\u270F\uFE0F " + T.t("\u05EA\u05DF \u05E9\u05DD / \u05D7\u05E4\u05E9"), pi).build());
             }
             nm.notify(("who" + ClientStore.key(num)).hashCode(), b.build());
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     // ------------------------------------------------------------------ searching a number
@@ -202,17 +202,17 @@ final class TeamNames {
     static void google(Activity a, String num) {
         String p = ClientStore.pretty(num), k = "0" + ClientStore.key(num);
         String q = "\"" + p + "\" OR \"" + k + "\"";
-        try { a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(q)))); } catch (Exception ignored) { }
+        try { a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(q)))); } catch (Exception ignored) { Err.log(ignored); }
     }
 
     static void whatsapp(Activity a, String num) {
-        try { a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/972" + ClientStore.key(num)))); } catch (Exception ignored) { }
+        try { a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/972" + ClientStore.key(num)))); } catch (Exception ignored) { Err.log(ignored); }
     }
 
     private static void copy(Context c, String num) {
         try {
             ((ClipboardManager) c.getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("num", "0" + ClientStore.key(num)));
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     // ------------------------------------------------------------------ the "who is this?" screen
@@ -352,7 +352,7 @@ final class TeamNames {
                 Intent i = new Intent(ContactsContract.Intents.Insert.ACTION).setType(ContactsContract.RawContacts.CONTENT_TYPE)
                         .putExtra(ContactsContract.Intents.Insert.PHONE, num).putExtra(ContactsContract.Intents.Insert.NAME, nm.getText().toString().trim())
                         .putExtra(ContactsContract.Intents.Insert.NOTES, note.getText().toString().trim());
-                try { startActivity(i); } catch (Exception ignored) { }
+                try { startActivity(i); } catch (Exception ignored) { Err.log(ignored); }
             });
             page.addView(pc, gap(6));
             if (t != null) {

@@ -108,7 +108,7 @@ public class VoiceReplyActivity extends Activity {
         try {
             for (Notification.Action a : new Notification.WearableExtender(n).getActions())
                 if (a.getRemoteInputs() != null && a.getRemoteInputs().length > 0) return a;
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return null;
     }
 
@@ -232,7 +232,7 @@ public class VoiceReplyActivity extends Activity {
             try {
                 TicketDb.Ticket t = TicketDb.get(this).load(Long.parseLong(target.substring(2)));
                 if (t != null && !t.clientPhone.isEmpty() && (k.isEmpty() || ClientStore.key(t.clientPhone).equals(k))) return t.clientPhone;
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
         }
         return k.isEmpty() ? "" : (k.length() == 9 ? "0" + k : k);
     }
@@ -280,7 +280,7 @@ public class VoiceReplyActivity extends Activity {
             saidSend = false;
             heardSoFar.setLength(0);
             listenStart = lastSpeech = System.currentTimeMillis();
-            try { ((android.os.Vibrator) getSystemService(VIBRATOR_SERVICE)).vibrate(android.os.VibrationEffect.createOneShot(60, 120)); } catch (Exception ignored) { }
+            try { ((android.os.Vibrator) getSystemService(VIBRATOR_SERVICE)).vibrate(android.os.VibrationEffect.createOneShot(60, 120)); } catch (Exception ignored) { Err.log(ignored); }
             h.postDelayed(this::startRec, 450);   // the phone's voice has really stopped \u2013 the mic does not hear it
             return;
         }
@@ -347,7 +347,7 @@ public class VoiceReplyActivity extends Activity {
     private void finishListening() {
         int req = listeningFor;
         listeningFor = -1;
-        try { if (rec != null) rec.cancel(); } catch (Exception ignored) { }
+        try { if (rec != null) rec.cancel(); } catch (Exception ignored) { Err.log(ignored); }
         if (req < 0) return;
         heard(req, heardSoFar.toString().trim());
     }
@@ -452,10 +452,10 @@ public class VoiceReplyActivity extends Activity {
                 RemoteInput.addResultsToIntent(waReply.getRemoteInputs(), fill, res);
                 waReply.actionIntent.send(this, 0, fill);
                 direct = true;
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
         }
         if (!direct && !phone.isEmpty()) {
-            try { startActivity(WaApp.view(Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(phone) + "?text=" + Uri.encode(text)))); } catch (Exception ignored) { }
+            try { startActivity(WaApp.view(Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(phone) + "?text=" + Uri.encode(text)))); } catch (Exception ignored) { Err.log(ignored); }
         }
         return direct;
     }
@@ -540,7 +540,7 @@ public class VoiceReplyActivity extends Activity {
     /** \u26A1 Tap one to send it now; "\u270F\uFE0F \u05E2\u05E8\u05D5\u05DA" \u2013 the words and the texts (one per line: "\u05DE\u05D9\u05DC\u05D9\u05DD = \u05D4\u05D5\u05D3\u05E2\u05D4"). */
     private void quickMenu() {
         Speak.stop();
-        if (listeningFor >= 0) { listeningFor = -1; try { rec.cancel(); } catch (Exception ignored) { } }
+        if (listeningFor >= 0) { listeningFor = -1; try { rec.cancel(); } catch (Exception ignored) { Err.log(ignored); } }
         final java.util.List<String[]> q = quick(this);
         String[] items = new String[q.size() + 1];
         for (int i = 0; i < q.size(); i++) items[i] = "\uD83D\uDDE3\uFE0F \"" + q.get(i)[0].split("\\|")[0] + "\" \u2013 " + q.get(i)[1];
@@ -599,12 +599,12 @@ public class VoiceReplyActivity extends Activity {
     private void done() {
         if (lastViaWhatsApp) { finish(); return; }
         if (Modes.driving(this)) {   // back to the driving screen
-            try { startActivity(Modes.intent(this, Modes.DRIVE)); } catch (Exception ignored) { }
+            try { startActivity(Modes.intent(this, Modes.DRIVE)); } catch (Exception ignored) { Err.log(ignored); }
             finish();
             return;
         }   // WhatsApp is on top: the service presses send and returns to the field screen
         if (CallLogger.prefs(this).getBoolean(WorkModeActivity.ON, false))
-            try { startActivity(new Intent(this, WorkModeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)); } catch (Exception ignored) { }
+            try { startActivity(new Intent(this, WorkModeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)); } catch (Exception ignored) { Err.log(ignored); }
         finish();
     }
 
@@ -634,7 +634,7 @@ public class VoiceReplyActivity extends Activity {
             boolean auto = WaSendService.enabled(c);
             lastViaWhatsApp = auto;
             if (auto) WaSendService.arm(text, true);   // the accessibility service presses "send" in WhatsApp
-            try { c.startActivity(WaApp.view(Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(phone) + "?text=" + Uri.encode(text))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception ignored) { }
+            try { c.startActivity(WaApp.view(Uri.parse("https://wa.me/" + DetailActivity.whatsAppNumber(phone) + "?text=" + Uri.encode(text))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception ignored) { Err.log(ignored); }
             return auto;
         }
         return direct;
@@ -652,7 +652,7 @@ public class VoiceReplyActivity extends Activity {
                         .put("time", new java.text.SimpleDateFormat("HH:mm", java.util.Locale.ROOT).format(new java.util.Date(at)))
                         .put("who", who).put("phone", phone).put("target", target).put("src", q[1]);
                 pendingAs = "remind";
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
         }
         send();
     }
@@ -660,7 +660,7 @@ public class VoiceReplyActivity extends Activity {
     @Override
     protected void onDestroy() {
         listeningFor = -1;
-        try { if (rec != null) rec.destroy(); } catch (Exception ignored) { }
+        try { if (rec != null) rec.destroy(); } catch (Exception ignored) { Err.log(ignored); }
         h.removeCallbacksAndMessages(null);
         super.onDestroy();
     }

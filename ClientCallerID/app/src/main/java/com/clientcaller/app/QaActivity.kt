@@ -143,7 +143,8 @@ class QaActivity : ComponentActivity() {
     private fun save(t: Test, res: String, note: String) {
         val u = Cloud.user() ?: return
         val m = hashMapOf<String, Any>("result" to res, "note" to note.trim().take(1900), "by" to u.uid, "byName" to Sync.myName(), "at" to System.currentTimeMillis(),
-            "ver" to ver(), "device" to (Build.MANUFACTURER + " " + Build.MODEL + " \u00B7 Android " + Build.VERSION.RELEASE),
+            "ver" to ver(), "device" to (Build.MANUFACTURER + " " + Build.MODEL + " \u00B7 Android " + Build.VERSION.RELEASE
+                + Err.brief(4).let { if (it.isEmpty()) "" else " \u00B7 \u05E9\u05D2\u05D9\u05D0\u05D5\u05EA \u05E9\u05E7\u05D8\u05D5\u05EA: $it" }),   // quiet errors of this run: places and counts only
             "module" to t.module, "what" to t.what, "how" to t.how, "expect" to t.expect, "priority" to t.priority)
         Cloud.col("qa").document(t.id).set(m, com.google.firebase.firestore.SetOptions.merge())
             .addOnSuccessListener { if (res == "fail" || res == "partial") toast(T.t("\uD83D\uDCE8 \u05E0\u05E9\u05DC\u05D7 \u05DC\u05EA\u05D9\u05E7\u05D5\u05DF")) }

@@ -30,7 +30,7 @@ public class GuideActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();
                 if ("file".equals(u.getScheme())) return false;
-                try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception ignored) { }
+                try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception ignored) { Err.log(ignored); }
                 return true;
             }
         });

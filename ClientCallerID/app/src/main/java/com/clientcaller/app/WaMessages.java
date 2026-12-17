@@ -137,7 +137,7 @@ final class WaMessages {
         t.dueAt = System.currentTimeMillis() + 60 * 60 * 1000L;
         t.remind = true;
         Tasks.save(c, t);
-        try { c.getSystemService(NotificationManager.class).cancel(i.getIntExtra("nid", 0)); } catch (Exception ignored) { }
+        try { c.getSystemService(NotificationManager.class).cancel(i.getIntExtra("nid", 0)); } catch (Exception ignored) { Err.log(ignored); }
         android.widget.Toast.makeText(c, T.t("\u23F0 \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D1\u05E2\u05D5\u05D3 \u05E9\u05E2\u05D4: ") + name, android.widget.Toast.LENGTH_LONG).show();
     }
 }

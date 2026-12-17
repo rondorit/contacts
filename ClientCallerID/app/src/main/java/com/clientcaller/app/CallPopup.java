@@ -86,7 +86,7 @@ final class CallPopup {
                 if (nm != null && !nm.trim().isEmpty()) {
                     for (int i = 0; i < s.rows.size(); i++) if (s.name(i).trim().equalsIgnoreCase(nm.trim())) return i;
                 }
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
         }
         for (int r = 0; r < s.rows.size(); r++) {
             if (s.name(r).trim().equalsIgnoreCase(shown)) return r;
@@ -189,7 +189,7 @@ final class CallPopup {
         try {
             WindowManager wm = (WindowManager) overlay.getContext().getSystemService(Context.WINDOW_SERVICE);
             wm.removeView(overlay);
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         overlay = null;
     }
 
@@ -242,7 +242,7 @@ final class CallPopup {
                 tk.setPadding(0, 0, 0, (int) (8 * d));
                 box.addView(tk);
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
 
         LinearLayout buttons = new LinearLayout(app);
         Button ticket = new Button(app);
@@ -255,7 +255,7 @@ final class CallPopup {
                     .putExtra(QuickTicketActivity.EXTRA_NAME, name)
                     .putExtra(QuickTicketActivity.EXTRA_PHONE, number)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            try { app.startActivity(i); } catch (Exception ignored) { }
+            try { app.startActivity(i); } catch (Exception ignored) { Err.log(ignored); }
         };
         ticket.setOnClickListener(v -> { if (openId[0] > 0) askAnother(app, box, buttons, openId[0], openLabel[0], newTicket); else newTicket.run(); });
         Button close = new Button(app);
@@ -333,7 +333,7 @@ final class CallPopup {
                 tk.setPadding(0, 0, 0, (int) (8 * d));
                 box.addView(tk);
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
 
         LinearLayout buttons = new LinearLayout(app);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
@@ -346,7 +346,7 @@ final class CallPopup {
             Intent i = new Intent(app, QuickTicketActivity.class)
                     .putExtra(QuickTicketActivity.EXTRA_ROW, row)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            try { app.startActivity(i); } catch (Exception ignored) { }
+            try { app.startActivity(i); } catch (Exception ignored) { Err.log(ignored); }
         };
         ticket.setOnClickListener(v -> {
             if (openId[0] > 0) askAnother(app, box, buttons, openId[0], openLabel[0], newTicket); else newTicket.run();
@@ -360,7 +360,7 @@ final class CallPopup {
             Intent i = new Intent(app, DetailActivity.class)
                     .putExtra(DetailActivity.EXTRA_ROW, row)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            try { app.startActivity(i); } catch (Exception ignored) { }
+            try { app.startActivity(i); } catch (Exception ignored) { Err.log(ignored); }
         });
         Button close = new Button(app);
         close.setText(T.t("\u05E1\u05D2\u05D5\u05E8"));
@@ -407,7 +407,7 @@ final class CallPopup {
                         if (Math.abs(dy) > 12) moved = true;
                         if (moved) {
                             lp.y = Math.max(0, start + dy);
-                            try { wm.updateViewLayout(frame, lp); } catch (Exception ignored) { }
+                            try { wm.updateViewLayout(frame, lp); } catch (Exception ignored) { Err.log(ignored); }
                         }
                         return true;
                     case android.view.MotionEvent.ACTION_UP:
@@ -427,7 +427,7 @@ final class CallPopup {
                 try {
                     wm.removeViewImmediate(frame);
                     wm.addView(frame, lp);   // added last = drawn on top of the other app's window
-                } catch (Exception ignored) { }
+                } catch (Exception ignored) { Err.log(ignored); }
             }, ms);
         }
     }
@@ -454,7 +454,7 @@ final class CallPopup {
         no.setAllCaps(false);
         no.setOnClickListener(v -> {
             removeOverlay();
-            try { app.startActivity(new Intent(app, TicketActivity.class).putExtra(TicketActivity.EXTRA_TICKET, openId).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception ignored) { }
+            try { app.startActivity(new Intent(app, TicketActivity.class).putExtra(TicketActivity.EXTRA_TICKET, openId).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception ignored) { Err.log(ignored); }
         });
         Button cancel = new Button(app);
         cancel.setText(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"));
@@ -496,6 +496,6 @@ final class CallPopup {
                             PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)).build())
                     .build();
             nm.notify(1000 + row, n);
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 }

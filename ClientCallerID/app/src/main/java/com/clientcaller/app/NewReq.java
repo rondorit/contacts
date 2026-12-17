@@ -34,7 +34,7 @@ final class NewReq {
                 try {
                     org.json.JSONObject o = new org.json.JSONObject(String.valueOf(d.getString("sumJson")));
                     if (o.optBoolean("isNew")) notifyNew(c, t, name, text, o.optString("title"));
-                } catch (Exception ignored) { }
+                } catch (Exception ignored) { Err.log(ignored); }
             });
         });
     }
@@ -60,6 +60,6 @@ final class NewReq {
                 .setContentIntent(pi).setAutoCancel(true)
                 .addAction(0, "\uD83C\uDD95 \u05E4\u05EA\u05D7 \u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4", pi)
                 .addAction(0, "\u05D4\u05E9\u05D0\u05E8 \u05D1\u05E7\u05E8\u05D9\u05D0\u05D4 #" + t.id, keep);
-        try { nm.notify(id, b.build()); } catch (SecurityException ignored) { }
+        try { nm.notify(id, b.build()); } catch (SecurityException ignored) { Err.log(ignored); }
     }
 }

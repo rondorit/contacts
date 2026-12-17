@@ -207,7 +207,7 @@ public class ListenActivity extends Activity {
         if (finished) return;
         try {
             if (sr != null) sr.destroy();
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         sr = createRecognizer(this);
         sr.setRecognitionListener(new RecognitionListener() {
             @Override public void onReadyForSpeech(Bundle p) { listening = true; }
@@ -276,7 +276,7 @@ public class ListenActivity extends Activity {
             for (android.content.pm.ResolveInfo ri : c.getPackageManager().queryIntentServices(new Intent(android.speech.RecognitionService.SERVICE_INTERFACE), 0))
                 if (ri.serviceInfo != null && GOOGLE.getPackageName().equals(ri.serviceInfo.packageName) && GOOGLE.getClassName().equals(ri.serviceInfo.name))
                     return SpeechRecognizer.createSpeechRecognizer(c, GOOGLE);
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return SpeechRecognizer.createSpeechRecognizer(c);
     }
 
@@ -294,7 +294,7 @@ public class ListenActivity extends Activity {
         if (finished) return;
         finished = true;
         h.removeCallbacksAndMessages(null);
-        try { if (sr != null) { sr.cancel(); sr.destroy(); } } catch (Exception ignored) { }
+        try { if (sr != null) { sr.cancel(); sr.destroy(); } } catch (Exception ignored) { Err.log(ignored); }
         sr = null;
         String all = (said + (partial.isEmpty() ? "" : " " + partial)).trim();
         if (ok && !all.isEmpty()) {
@@ -311,7 +311,7 @@ public class ListenActivity extends Activity {
     private void system() {
         if (finished) return;
         h.removeCallbacksAndMessages(null);
-        try { if (sr != null) sr.destroy(); } catch (Exception ignored) { }
+        try { if (sr != null) sr.destroy(); } catch (Exception ignored) { Err.log(ignored); }
         sr = null;
         try {
             Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
@@ -349,7 +349,7 @@ public class ListenActivity extends Activity {
     @Override
     protected void onDestroy() {
         h.removeCallbacksAndMessages(null);
-        try { if (sr != null) sr.destroy(); } catch (Exception ignored) { }
+        try { if (sr != null) sr.destroy(); } catch (Exception ignored) { Err.log(ignored); }
         super.onDestroy();
     }
 }

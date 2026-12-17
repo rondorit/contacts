@@ -41,7 +41,7 @@ final class Sync {
 
     static boolean on() {
         if (app == null) {
-            try { app = (Context) Class.forName("android.app.ActivityThread").getMethod("currentApplication").invoke(null); } catch (Throwable ignored) { }
+            try { app = (Context) Class.forName("android.app.ActivityThread").getMethod("currentApplication").invoke(null); } catch (Throwable ignored) { Err.log(ignored); }
         }
         if (app == null) return false;
         try {
@@ -121,7 +121,7 @@ final class Sync {
         JSONArray a = new JSONArray();
         try {
             for (String[] u : users) a.put(new JSONObject().put("uid", u[0]).put("name", u[1]).put("email", u[2]));
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         p().edit().putString("cloud_users", a.toString()).apply();
     }
 
@@ -134,7 +134,7 @@ final class Sync {
                 JSONObject o = a.getJSONObject(i);
                 out.add(new String[]{o.optString("uid"), o.optString("name"), o.optString("email")});
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return out;
     }
 
@@ -246,7 +246,7 @@ final class Sync {
                 bump.put("updatedBy", uid());
                 bump.put("lastNote", T.t("\uD83D\uDCF7 \u05EA\u05DE\u05D5\u05E0\u05D4"));
                 Cloud.col("tickets").document(doc).set(bump, SetOptions.merge());
-            } catch (Throwable ignored) { }
+            } catch (Throwable ignored) { Err.log(ignored); }
         }).start();
     }
 
@@ -576,7 +576,7 @@ final class Sync {
                         p().edit().putLong("lans_" + d.getId(), at).apply();
                         long taskId = num(d, "task");
                         if (taskId > 0) {
-                            try { taskLocation(taskId, str(d, "client"), d.getDouble("lat"), d.getDouble("lng"), str(d, "note"), d.getString("img"), at); } catch (Exception ignored) { }
+                            try { taskLocation(taskId, str(d, "client"), d.getDouble("lat"), d.getDouble("lng"), str(d, "note"), d.getString("img"), at); } catch (Exception ignored) { Err.log(ignored); }
                             if (str(d, "client").isEmpty()) continue;
                         }
                         try {
@@ -588,7 +588,7 @@ final class Sync {
                             String img = d.getString("img");
                             if (img != null && !img.isEmpty()) Place.savePhoto(app, pl.client, img, at);
                             if (pl.has()) Place.savedFromOutside(app, pl, T.t("\u05D4\u05DC\u05E7\u05D5\u05D7 \u05E9\u05DC\u05D7 \u05D0\u05EA \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D1\u05E7\u05D9\u05E9\u05D5\u05E8"));
-                        } catch (Exception ignored) { }
+                        } catch (Exception ignored) { Err.log(ignored); }
                     }
                 }));
         regs.add(Cloud.db().collection("public").whereEqualTo("by", uid()).whereEqualTo("type", "scanreq")
@@ -598,7 +598,7 @@ final class Sync {
                         long at = num(d, "at");
                         if (at == 0 || p().getLong("sans_" + d.getId(), 0) == at) continue;
                         p().edit().putLong("sans_" + d.getId(), at).apply();
-                        try { ScanRequest.answered(app, d, at); } catch (Exception ignored) { }
+                        try { ScanRequest.answered(app, d, at); } catch (Exception ignored) { Err.log(ignored); }
                     }
                 }));
         regs.add(Cloud.db().collection("public").whereEqualTo("by", uid()).whereEqualTo("type", "quote")
@@ -610,7 +610,7 @@ final class Sync {
                         long ans = num(d, "answeredAt");
                         if (p().getLong("qans_" + d.getId(), 0) == ans) continue;
                         p().edit().putLong("qans_" + d.getId(), ans).apply();
-                        try { QuoteApprovals.fromPortal(app, num(d, "quoteId"), st, str(d, "reply")); } catch (Exception ignored) { }
+                        try { QuoteApprovals.fromPortal(app, num(d, "quoteId"), st, str(d, "reply")); } catch (Exception ignored) { Err.log(ignored); }
                     }
                 }));
         // A technician keeps on this phone only the tickets assigned to him: a ticket that left his list
@@ -623,7 +623,7 @@ final class Sync {
                     if (techOnly) dropLocalTicket(ch.getDocument().getId());
                     continue;
                 }
-                try { applyTicket(ch.getDocument()); } catch (Exception ignored) { }
+                try { applyTicket(ch.getDocument()); } catch (Exception ignored) { Err.log(ignored); }
             }
             if (techOnly && !snap.getMetadata().isFromCache()) {
                 java.util.Set<String> mine = new java.util.HashSet<>();
@@ -639,7 +639,7 @@ final class Sync {
             av.put("appVer", Updater.myName(app)); av.put("appVerAt", System.currentTimeMillis());
             av.put("appDevice", android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL);
             Cloud.db().collection("users").document(uid()).set(av, com.google.firebase.firestore.SetOptions.merge());
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         // My role as the manager set it (it was read only when joining): a change restarts the sync with the right list.
         final String roleNow = p().getString("cloud_role", "");
         regs.add(Cloud.col("members").document(uid()).addSnapshotListener((d, err) -> {
@@ -658,7 +658,7 @@ final class Sync {
             if (snap == null) return;
             for (DocumentChange ch : snap.getDocumentChanges()) {
                 if (ch.getType() == DocumentChange.Type.REMOVED) continue;
-                try { applyTask(ch.getDocument()); } catch (Exception ignored) { }
+                try { applyTask(ch.getDocument()); } catch (Exception ignored) { Err.log(ignored); }
             }
         }));
     }
@@ -668,8 +668,8 @@ final class Sync {
         long local = localOf("t", doc);
         if (local <= 0) return;
         applying = true;
-        try { TicketDb.get(app).delete(local); } catch (Exception ignored) { } finally { applying = false; }
-        try { TicketAlert.cancel(app, local); } catch (Throwable ignored) { }
+        try { TicketDb.get(app).delete(local); } catch (Exception ignored) { Err.log(ignored); } finally { applying = false; }
+        try { TicketAlert.cancel(app, local); } catch (Throwable ignored) { Err.log(ignored); }
         p().edit().remove("c2l_t" + doc).remove("l2c_t" + local).remove("tseen_" + doc).apply();
     }
 
@@ -690,7 +690,7 @@ final class Sync {
                 byte[] b = android.util.Base64.decode(img.contains(",") ? img.substring(img.indexOf(',') + 1) : img, android.util.Base64.DEFAULT);
                 java.io.File f = new java.io.File(Media.dir(app), "k" + id + "_" + at + ".jpg");
                 try (java.io.FileOutputStream os = new java.io.FileOutputStream(f)) { os.write(b); }
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
         }
         Tasks.Task shown = Tasks.load(app, id);
         if (shown != null) {
@@ -756,7 +756,7 @@ final class Sync {
                     Place.savedFromOutside(app, p, T.t("\u05E0\u05E9\u05DE\u05E8 \u05DE\u05D4\u05E9\u05D8\u05D7 \u05E2\"\u05D9 ") + str(d, "assigneeName"));
                 }
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         t.equipment = str(d, "equipment");
         t.mac = str(d, "mac");
         t.provider = str(d, "provider");
@@ -780,7 +780,7 @@ final class Sync {
                 if (!uid().equals(str(d, "updatedBy"))) TicketAlert.update(app, t.id, "\u2601\uFE0F " + (str(d, "updatedByName").isEmpty() ? T.t("\u05E2\u05D3\u05DB\u05D5\u05DF \u05DE\u05D4\u05E6\u05D5\u05D5\u05EA") : str(d, "updatedByName")),
                         T.t("\u05E1\u05D8\u05D8\u05D5\u05E1: ") + He.status(prevStatus) + " \u2190 " + He.status(t.status));
             }
-            try { Followups.schedule(app, t); } catch (Exception ignored) { }
+            try { Followups.schedule(app, t); } catch (Exception ignored) { Err.log(ignored); }
         } finally {
             applying = false;
         }
@@ -794,7 +794,7 @@ final class Sync {
         if (!on() || local <= 0) return;
         String doc = docOf("t", local);
         if (doc == null || doc.isEmpty()) return;
-        try { pullNotes(doc, local, onNew); } catch (Exception ignored) { }
+        try { pullNotes(doc, local, onNew); } catch (Exception ignored) { Err.log(ignored); }
     }
 
     /** \uD83D\uDCF7 While a ticket is open on the screen: listens to its cloud notes, so a picture / message the client sends
@@ -807,7 +807,7 @@ final class Sync {
             return Cloud.col("tickets").document(doc).collection("notes").whereGreaterThan("time", p().getLong("nseen_" + doc, 0))
                     .addSnapshotListener((snap, err) -> {
                         if (snap == null || snap.isEmpty() || snap.getMetadata().hasPendingWrites()) return;
-                        try { pullNotes(doc, local, null); } catch (Exception ignored) { }
+                        try { pullNotes(doc, local, null); } catch (Exception ignored) { Err.log(ignored); }
                     });
         } catch (Exception e) { return null; }
     }
@@ -840,7 +840,7 @@ final class Sync {
                                     java.io.File f = new java.io.File(Media.dir(app), "t" + local + "_" + time + "_" + (nid.length() > 8 ? nid.substring(0, 8) : nid) + "_c.jpg");
                                     try (java.io.FileOutputStream os = new java.io.FileOutputStream(f)) { os.write(bytes); }
                                     pic = f;
-                                } catch (Exception ignored) { }
+                                } catch (Exception ignored) { Err.log(ignored); }
                             }
                             TicketDb.get(app).addNote(local, "\u2601\uFE0F " + str(n, "byName") + ": " + str(n, "text"));
                             if (since > 0) {   // not the first download

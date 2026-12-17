@@ -106,7 +106,7 @@ final class Leads {
         try {
             if ("new".equals(l.optString("stage")) && !"new".equals(st) && l.optLong("contactAt") == 0) l.put("contactAt", System.currentTimeMillis());
             l.put("stage", st).put("updated", System.currentTimeMillis());
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         put(c, l);
     }
 
@@ -171,7 +171,7 @@ final class Leads {
                 stage(c, l, "contact");
                 c.getSystemService(NotificationManager.class).cancel(("lead" + l.optString("id")).hashCode());
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     // ------------------------------------------------------------------ new lead / lead screen
@@ -363,7 +363,7 @@ final class Leads {
             try {
                 l.put("id", Long.toString(System.currentTimeMillis(), 36)).put("at", System.currentTimeMillis()).put("phone", phone)
                         .put("stage", "new").put("kind", "quote").put("src", CallLogger.prefs(this).getString(LAST_SRC, ""));
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
             edit(l, true);
         }
 
@@ -412,7 +412,7 @@ final class Leads {
                     l.put("phone", ph.getText().toString().trim()).put("name", nm.getText().toString().trim()).put("city", city.getText().toString().trim())
                             .put("what", what.getText().toString().trim()).put("kind", kind[0]).put("src", src[0]).put("notes", note.getText().toString().trim())
                             .put("updated", System.currentTimeMillis());
-                } catch (Exception ignored) { }
+                } catch (Exception ignored) { Err.log(ignored); }
                 if (!src[0].isEmpty()) CallLogger.prefs(this).edit().putString(LAST_SRC, src[0]).apply();
                 put(this, l);
                 schedule(this, l);
@@ -446,7 +446,7 @@ final class Leads {
             page.addView(Ui.text(this, T.t("\u05E9\u05DC\u05D1: ") + stageHe(l.optString("stage")), 16, open(l) ? Theme.WARNING : Theme.MINT, true));
 
             Button call = Theme.secondaryButton(this, "\uD83D\uDCDE " + T.t("\u05D7\u05D9\u05D9\u05D2"));
-            call.setOnClickListener(v -> { try { startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + l.optString("phone")))); } catch (Exception ignored) { } });
+            call.setOnClickListener(v -> { try { startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + l.optString("phone")))); } catch (Exception ignored) { Err.log(ignored); } });
             Button wa = Theme.secondaryButton(this, "\uD83D\uDCAC " + T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"));
             wa.setOnClickListener(v -> TeamNames.whatsapp(this, l.optString("phone")));
             Button ed = Theme.secondaryButton(this, "\u270F\uFE0F " + T.t("\u05E2\u05E8\u05D9\u05DB\u05D4"));
@@ -472,7 +472,7 @@ final class Leads {
                     String[] it = new String[LOST.length];
                     for (int i = 0; i < LOST.length; i++) it[i] = T.t(LOST[i]);
                     new AlertDialog.Builder(this).setTitle(T.t("\u05DC\u05DE\u05D4 \u05DC\u05D0 \u05E0\u05E1\u05D2\u05E8?")).setItems(it, (dd, w) -> {
-                        try { l.put("why", it[w]); } catch (Exception ignored) { }
+                        try { l.put("why", it[w]); } catch (Exception ignored) { Err.log(ignored); }
                         stage(this, l, "lost");
                         schedule(this, l);
                         one(l);
@@ -481,7 +481,7 @@ final class Leads {
                 page.addView(lost, gap(6));
             } else {
                 Button re = Theme.secondaryButton(this, "\u21A9\uFE0F " + T.t("\u05E4\u05EA\u05D7 \u05DE\u05D7\u05D3\u05E9"));
-                re.setOnClickListener(v -> { try { l.remove("why"); } catch (Exception ignored) { } stage(this, l, "contact"); one(l); });
+                re.setOnClickListener(v -> { try { l.remove("why"); } catch (Exception ignored) { Err.log(ignored); } stage(this, l, "contact"); one(l); });
                 page.addView(re, gap(10));
                 if ("won".equals(l.optString("stage"))) {
                     Button cl = Theme.secondaryButton(this, "\uD83D\uDC64 " + T.t("\u05DB\u05E8\u05D8\u05D9\u05E1 \u05D4\u05DC\u05E7\u05D5\u05D7"));

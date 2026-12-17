@@ -327,7 +327,7 @@ public class TicketsActivity extends Activity {
         TicketDb db = TicketDb.get(this);
         TicketDb.Ticket t = db.load(id);
         Followups.cancel(this, id);
-        if (t != null) try { Followups.removeEvent(this, t); } catch (Throwable ignored) { }
+        if (t != null) try { Followups.removeEvent(this, t); } catch (Throwable ignored) { Err.log(ignored); }
         db.delete(id);
     }
 

@@ -103,7 +103,7 @@ public class ProjectsActivity extends Activity {
                     for (int i = 0; i < it.length(); i++) if (!it.optJSONObject(i).optBoolean("d")) left++;
                     a.put(new JSONObject().put("id", r.optString("id")).put("text", r.optString("text")).put("done", r.optBoolean("done")).put("total", it.length()).put("left", left));
                 }
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
             return a.toString();
         }
         @JavascriptInterface public void listFor(String pid, String name, String client) {
@@ -136,7 +136,7 @@ public class ProjectsActivity extends Activity {
                 java.util.TreeSet<String> names = new java.util.TreeSet<>();
                 for (int r = 0; r < s.rows.size(); r++) { String n = s.name(r); if (n != null && !n.trim().isEmpty()) names.add(n.trim()); }
                 for (String n : names) a.put(n);
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
             return a.toString();
         }
 
@@ -149,13 +149,13 @@ public class ProjectsActivity extends Activity {
                     all.put(o);
                     if (!client.isEmpty() && client.equalsIgnoreCase(k.clientName.trim())) mine.put(o);
                 }
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
             return (mine.length() > 0 ? mine : all).toString();
         }
 
         @JavascriptInterface public void openTicket(String lid, String cid) {
             long id = 0;
-            try { id = Long.parseLong(lid); } catch (Exception ignored) { }
+            try { id = Long.parseLong(lid); } catch (Exception ignored) { Err.log(ignored); }
             if (id <= 0 && !cid.isEmpty()) id = Sync.localTicket(cid);
             if (id > 0 && TicketDb.get(ProjectsActivity.this).load(id) != null)
                 startActivity(new Intent(ProjectsActivity.this, TicketActivity.class).putExtra(TicketActivity.EXTRA_TICKET, id));
@@ -190,7 +190,7 @@ public class ProjectsActivity extends Activity {
         private static synchronized void write(Context c) {
             try (FileOutputStream o = new FileOutputStream(file(c))) {
                 o.write(map(c).toString().getBytes(StandardCharsets.UTF_8));
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
         }
 
         /** Live projects (deleted ones are kept as markers so the deletion syncs). */
@@ -210,7 +210,7 @@ public class ProjectsActivity extends Activity {
                 map(c).put(p.getString("id"), p);
                 write(c);
                 push(p);
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
         }
 
         static synchronized void remove(Context c, String id) {
@@ -219,7 +219,7 @@ public class ProjectsActivity extends Activity {
                 map(c).put(id, p);
                 write(c);
                 push(p);
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
         }
 
         private static boolean cloud() {
@@ -230,7 +230,7 @@ public class ProjectsActivity extends Activity {
             if (!cloud()) return;
             try {
                 Cloud.col("projects").document(p.getString("id")).set(toMap(p));
-            } catch (Throwable ignored) { }
+            } catch (Throwable ignored) { Err.log(ignored); }
         }
 
         /** Keeps the newer copy of each project on both sides; calls changed when the phone's copy changed. */
@@ -252,7 +252,7 @@ public class ProjectsActivity extends Activity {
                             JSONObject local = m.optJSONObject(d.getId());
                             long ru = remote.optLong("updated"), lu = local == null ? -1 : local.optLong("updated");
                             if (ru > lu) {
-                                try { m.put(d.getId(), remote); any = true; } catch (Exception ignored) { }
+                                try { m.put(d.getId(), remote); any = true; } catch (Exception ignored) { Err.log(ignored); }
                             } else if (lu > ru) push(local);
                         }
                         // made on this phone before joining / while offline

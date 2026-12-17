@@ -133,16 +133,16 @@ public class DashActivity extends Activity {
     /** The live map views of the "map" panel (Google lite maps): their lifecycle follows the screen. */
     private final List<com.google.android.gms.maps.MapView> maps = new ArrayList<>();
 
-    private void dropMaps() { for (com.google.android.gms.maps.MapView m : maps) try { m.onPause(); m.onDestroy(); } catch (Exception ignored) { } maps.clear(); }
+    private void dropMaps() { for (com.google.android.gms.maps.MapView m : maps) try { m.onPause(); m.onDestroy(); } catch (Exception ignored) { Err.log(ignored); } maps.clear(); }
 
-    @Override protected void onPause() { for (com.google.android.gms.maps.MapView m : maps) try { m.onPause(); } catch (Exception ignored) { } super.onPause(); }
+    @Override protected void onPause() { for (com.google.android.gms.maps.MapView m : maps) try { m.onPause(); } catch (Exception ignored) { Err.log(ignored); } super.onPause(); }
     @Override protected void onDestroy() { dropMaps(); super.onDestroy(); }
-    @Override public void onLowMemory() { super.onLowMemory(); for (com.google.android.gms.maps.MapView m : maps) try { m.onLowMemory(); } catch (Exception ignored) { } }
+    @Override public void onLowMemory() { super.onLowMemory(); for (com.google.android.gms.maps.MapView m : maps) try { m.onLowMemory(); } catch (Exception ignored) { Err.log(ignored); } }
 
     @Override
     protected void onResume() {
         super.onResume();
-        for (com.google.android.gms.maps.MapView m : maps) try { m.onResume(); } catch (Exception ignored) { }
+        for (com.google.android.gms.maps.MapView m : maps) try { m.onResume(); } catch (Exception ignored) { Err.log(ignored); }
         if (getIntent().getBooleanExtra("edit", false) && !editing) { getIntent().removeExtra("edit"); edit(); return; }
         if (!editing) draw();
     }
@@ -185,7 +185,7 @@ public class DashActivity extends Activity {
         for (String[] p : PANELS) if (!have.contains(p[0])) try {
             boolean on = first && !"quick".equals(p[0]);
             a.put(new JSONObject().put("id", p[0]).put("on", on).put("w", "stats".equals(p[0]) || "day".equals(p[0]) || "route".equals(p[0]) ? 2 : 1));
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return a;
     }
 
@@ -255,7 +255,7 @@ public class DashActivity extends Activity {
         final boolean folded = x.optBoolean("fold");
         String name = x.optString("t").isEmpty() ? T.t(p[2]) : x.optString("t");
         TextView head = Ui.text(this, (folded ? "\u25B8 " : "\u25BE ") + p[1] + " " + name, x.optBoolean("big") ? 18 : 15, col != 0 ? col : Theme.CALL_FG, true);
-        head.setOnClickListener(v -> { try { x.put("fold", !folded); } catch (Exception ignored) { } saveLayout(); draw(); });   // fold / unfold
+        head.setOnClickListener(v -> { try { x.put("fold", !folded); } catch (Exception ignored) { Err.log(ignored); } saveLayout(); draw(); });   // fold / unfold
         c.addView(head);
         if (!folded) try { fill(p[0], c); } catch (Exception e) { c.addView(line("\u26A0\uFE0F " + e.getMessage(), null)); }
         return c;
@@ -382,7 +382,7 @@ public class DashActivity extends Activity {
                                 if (!any) m.moveCamera(com.google.android.gms.maps.CameraUpdateFactory.newLatLngZoom(new com.google.android.gms.maps.model.LatLng(32.25, 34.95), 8f));
                                 else if (pins.size() == 1) m.moveCamera(com.google.android.gms.maps.CameraUpdateFactory.newLatLngZoom(bb.getCenter(), 14f));
                                 else m.moveCamera(com.google.android.gms.maps.CameraUpdateFactory.newLatLngBounds(bb, Ui.dp(this, 36)));
-                            } catch (Exception ignored) { }
+                            } catch (Exception ignored) { Err.log(ignored); }
                         });
                     });
                 } else {
@@ -390,7 +390,7 @@ public class DashActivity extends Activity {
                     android.webkit.WebView w = new android.webkit.WebView(this);
                     w.getSettings().setJavaScriptEnabled(true);
                     JSONArray pj = new JSONArray();
-                    try { for (Object[] o : pins) { double[] q = (double[]) o[0]; pj.put(new JSONArray().put(q[0]).put(q[1]).put(o[1]).put(String.format("#%06X", 0xFFFFFF & (Integer) o[2]))); } } catch (Exception ignored) { }
+                    try { for (Object[] o : pins) { double[] q = (double[]) o[0]; pj.put(new JSONArray().put(q[0]).put(q[1]).put(o[1]).put(String.format("#%06X", 0xFFFFFF & (Integer) o[2]))); } } catch (Exception ignored) { Err.log(ignored); }
                     String pg = "<!DOCTYPE html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'>"
                             + "<link rel='stylesheet' href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'><script src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'></script>"
                             + "<style>html,body,#m{height:100%;margin:0}.p{color:#fff;border:2px solid #fff;border-radius:50%;width:26px;height:26px;line-height:26px;text-align:center;font:bold 13px sans-serif;box-shadow:0 1px 4px #0009}</style></head>"
@@ -618,7 +618,7 @@ public class DashActivity extends Activity {
                 .setPositiveButton(T.t("\u05E9\u05DE\u05D5\u05E8"), (d, w) -> {
                     JSONArray out = new JSONArray();
                     for (int i = 0; i < SHORTS.length; i++) if (on[i]) out.put(SHORTS[i][0]);
-                    try { x.put("s", out); } catch (Exception ignored) { }
+                    try { x.put("s", out); } catch (Exception ignored) { Err.log(ignored); }
                     saveLayout();
                     draw();
                 }).setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
@@ -661,7 +661,7 @@ public class DashActivity extends Activity {
         f.addView(big);
         new android.app.AlertDialog.Builder(this).setTitle("\uD83C\uDFA8 " + p[1] + " " + T.t(p[2])).setView(f)
                 .setPositiveButton(T.t("\u05E9\u05DE\u05D5\u05E8"), (d, w) -> {
-                    try { x.put("t", name.getText().toString().trim()).put("c", pick[0]).put("n", ns[n.getSelectedItemPosition()]).put("big", big.isChecked()); } catch (Exception ignored) { }
+                    try { x.put("t", name.getText().toString().trim()).put("c", pick[0]).put("n", ns[n.getSelectedItemPosition()]).put("big", big.isChecked()); } catch (Exception ignored) { Err.log(ignored); }
                     after.run();
                 }).setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
     }
@@ -741,13 +741,13 @@ public class DashActivity extends Activity {
         cb.setChecked(x.optBoolean("on"));
         cb.setText(p[1] + " " + T.t(p[2]));
         cb.setTextColor(Theme.TEXT_PRIMARY);
-        cb.setOnCheckedChangeListener((v, on) -> { try { x.put("on", on); } catch (Exception ignored) { } });
+        cb.setOnCheckedChangeListener((v, on) -> { try { x.put("on", on); } catch (Exception ignored) { Err.log(ignored); } });
         r.addView(cb, new LinearLayout.LayoutParams(0, -2, 1f));
         final TextView w = Ui.text(this, "", 13, Theme.CALL_FG, true);
         w.setPadding(Ui.dp(this, 10), Ui.dp(this, 8), Ui.dp(this, 10), Ui.dp(this, 8));
         Runnable lbl = () -> w.setText(x.optInt("w", 1) == 2 ? T.t("\u25AD \u05DE\u05DC\u05D0") : x.optInt("w", 1) == 3 ? T.t("\u25AF \u05E9\u05DC\u05D9\u05E9") : T.t("\u25E7 \u05D7\u05E6\u05D9"));
         lbl.run();
-        w.setOnClickListener(v -> { int k = x.optInt("w", 1); try { x.put("w", k == 1 ? 2 : k == 2 ? 3 : 1); } catch (Exception ignored) { } lbl.run(); });
+        w.setOnClickListener(v -> { int k = x.optInt("w", 1); try { x.put("w", k == 1 ? 2 : k == 2 ? 3 : 1); } catch (Exception ignored) { Err.log(ignored); } lbl.run(); });
         r.addView(w);
         TextView des = Ui.text(this, "\uD83C\uDFA8", 20, Theme.TEXT_PRIMARY, false);
         des.setPadding(Ui.dp(this, 6), Ui.dp(this, 6), Ui.dp(this, 6), Ui.dp(this, 6));

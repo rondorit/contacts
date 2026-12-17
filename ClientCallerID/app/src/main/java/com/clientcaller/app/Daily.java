@@ -39,18 +39,18 @@ final class Daily {
             PendingIntent pi = PendingIntent.getBroadcast(c, 9990, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             c.getSystemService(AlarmManager.class).setInexactRepeating(AlarmManager.RTC_WAKEUP, cal.getTimeInMillis(),
                     AlarmManager.INTERVAL_DAY, pi);
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     /** Called by the alarm. Heavy work runs off the main thread. */
     static void run(final Context c) {
         final android.content.BroadcastReceiver.PendingResult pr = null;
         new Thread(() -> {
-            try { Recurring.runDue(c); } catch (Throwable ignored) { }
-            try { if (CallLogger.prefs(c).getBoolean(KEY_SUMMARY, true)) summary(c); } catch (Throwable ignored) { }
-            try { autoBackupIfDue(c); } catch (Throwable ignored) { }
-            try { TicketsWidget.updateAll(c); } catch (Throwable ignored) { }
-            try { TasksWidget.updateAll(c); } catch (Throwable ignored) { }
+            try { Recurring.runDue(c); } catch (Throwable ignored) { Err.log(ignored); }
+            try { if (CallLogger.prefs(c).getBoolean(KEY_SUMMARY, true)) summary(c); } catch (Throwable ignored) { Err.log(ignored); }
+            try { autoBackupIfDue(c); } catch (Throwable ignored) { Err.log(ignored); }
+            try { TicketsWidget.updateAll(c); } catch (Throwable ignored) { Err.log(ignored); }
+            try { TasksWidget.updateAll(c); } catch (Throwable ignored) { Err.log(ignored); }
         }).start();
     }
 
@@ -99,7 +99,7 @@ final class Daily {
                 if (!ln.isOverdue() && !ln.isDueToday()) continue;
                 if (++lateLoans <= 3) more.append(ln.isOverdue() ? "\uD83D\uDCE6\u23F0 " : "\uD83D\uDCE6 ").append(ln.item).append(" \u2013 ").append(ln.borrower).append('\n');
             }
-        } catch (Throwable ignored) { }
+        } catch (Throwable ignored) { Err.log(ignored); }
         if (quotes > 0) more.append("\uD83E\uDDFE ").append(quotes).append(T.t(" \u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8 \u05DE\u05DE\u05EA\u05D9\u05E0\u05D5\u05EA \u05DC\u05EA\u05E9\u05D5\u05D1\u05D4\n"));
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel("daily", T.t("\u05E1\u05D9\u05DB\u05D5\u05DD \u05D1\u05D5\u05E7\u05E8"), NotificationManager.IMPORTANCE_DEFAULT));
@@ -157,7 +157,7 @@ final class Daily {
                     .setContentText(msg)
                     .setAutoCancel(true)
                     .build());
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return msg;
     }
 
@@ -239,7 +239,7 @@ final class Daily {
         try {
             a.getContentResolver().takePersistableUriPermission(u,
                     Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         SharedPreferences p = CallLogger.prefs(a);
         p.edit().putString(KEY_AUTO_URI, u.toString()).apply();
         if (p.getInt(KEY_AUTO_DAYS, 0) == 0) p.edit().putInt(KEY_AUTO_DAYS, 1).apply();

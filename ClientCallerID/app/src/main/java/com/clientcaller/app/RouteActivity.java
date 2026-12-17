@@ -118,7 +118,7 @@ public class RouteActivity extends Activity {
                 if (me != null) try {
                     copy.put("slat", me.getLatitude()).put("slng", me.getLongitude()).put("sfixed", false).remove("sdef");
                     copy.put("sname", "\uD83D\uDCCD \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05E9\u05DC\u05D9 \u05E2\u05DB\u05E9\u05D9\u05D5 (" + RouteDay.hm(System.currentTimeMillis()) + ")");
-                } catch (Exception ignored) { }
+                } catch (Exception ignored) { Err.log(ignored); }
             }
             final int n = RouteDay.importMeetings(this, copy);
             RouteDay.save(this, copy);
@@ -286,7 +286,7 @@ public class RouteActivity extends Activity {
                 m.getUiSettings().setCompassEnabled(true);
                 if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
                         || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
-                    try { m.setMyLocationEnabled(true); } catch (SecurityException ignored) { }
+                    try { m.setMyLocationEnabled(true); } catch (SecurityException ignored) { Err.log(ignored); }
                 }
                 m.moveCamera(com.google.android.gms.maps.CameraUpdateFactory.newLatLngZoom(new com.google.android.gms.maps.model.LatLng(32.25, 34.95), 9f));
                 m.setOnMarkerClickListener(mk -> {
@@ -361,7 +361,7 @@ public class RouteActivity extends Activity {
                 pts.put(new JSONObject().put("id", x.optString("id")).put("n", i + 1).put("st", state)
                         .put("lat", x.optDouble("lat")).put("lng", x.optDouble("lng"))
                         .put("t", html((tm > 0 && !done ? RouteDay.hm(tm) + " \u00B7 " : done ? "\u2714 " : "") + stopName(x))));
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
         }
         mapHead.setText("\uD83D\uDDFA\uFE0F " + (today() ? T.t("\u05DE\u05E1\u05DC\u05D5\u05DC \u05D4\u05D9\u05D5\u05DD") : T.t("\u05DE\u05E1\u05DC\u05D5\u05DC") + " " + new java.text.SimpleDateFormat("d/M", java.util.Locale.ROOT).format(new java.util.Date(day))) + "  \u00B7  " + st.length() + T.t(" \u05EA\u05D7\u05E0\u05D5\u05EA")
                 + "  \u00B7  \uD83D\uDE97 " + total + T.t(" \u05D3\u05E7'") + (noLoc > 0 ? "\n\u26A0\uFE0F " + noLoc + T.t(" \u05DC\u05DC\u05D0 \u05DE\u05D9\u05E7\u05D5\u05DD \u2013 \u05D1\u05E8\u05E9\u05D9\u05DE\u05D4 \u270F\uFE0F") : ""));
@@ -382,7 +382,7 @@ public class RouteActivity extends Activity {
                 d.put("s", new JSONObject().put("lat", r.optDouble("slat")).put("lng", r.optDouble("slng")).put("n", html(T.t("\u05D9\u05E6\u05D9\u05D0\u05D4") + (sn.isEmpty() ? "" : ": " + sn))));
             }
             web.evaluateJavascript("show(" + d + ")", null);
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     /** The route on the Google map: \uD83D\uDEA9 the start, numbered pins with the time and the name, the order line. */
@@ -455,7 +455,7 @@ public class RouteActivity extends Activity {
                     while ((n = in.read(buf)) > 0) sb.append(new String(buf, 0, n, "UTF-8"));
                 }
                 enc = new JSONObject(sb.toString()).getJSONArray("routes").getJSONObject(0).getString("geometry");
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
             final String e = enc;
             runOnUiThread(() -> {
                 if (!key.equals(roadBusy)) return;
@@ -497,7 +497,7 @@ public class RouteActivity extends Activity {
                 lng += (res & 1) != 0 ? ~(res >> 1) : (res >> 1);
                 out.add(new double[]{lat / 1e5, lng / 1e5});
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return out;
     }
 
@@ -510,7 +510,7 @@ public class RouteActivity extends Activity {
             for (com.google.android.gms.maps.model.LatLng l : gBounds) b.include(l);
             u = com.google.android.gms.maps.CameraUpdateFactory.newLatLngBounds(b.build(), Ui.dp(this, 60));
         }
-        try { if (animate) gm.animateCamera(u); else gm.moveCamera(u); } catch (Exception ignored) { }
+        try { if (animate) gm.animateCamera(u); else gm.moveCamera(u); } catch (Exception ignored) { Err.log(ignored); }
     }
 
     private float pinAnchorY = 0.5f;
@@ -602,14 +602,14 @@ public class RouteActivity extends Activity {
         labels.add("\uD83E\uDDED " + T.t("\u05E0\u05D5\u05D5\u05D8")); acts.add(() -> nav(x));
         if (!x.optString("phone").isEmpty()) {
             labels.add("\uD83D\uDCDE " + T.t("\u05D4\u05EA\u05E7\u05E9\u05E8"));
-            acts.add(() -> { try { startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + x.optString("phone")))); } catch (Exception ignored) { } });
+            acts.add(() -> { try { startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + x.optString("phone")))); } catch (Exception ignored) { Err.log(ignored); } });
             labels.add("\uD83D\uDCF2 " + T.t("\u05E9\u05DC\u05D7 \u05E9\u05E2\u05EA \u05D4\u05D2\u05E2\u05D4")); acts.add(() -> sendEta(x));
             if (x.optLong("late") > 0 || x.optLong("delay") > 0) { labels.add("\uD83D\uDCAC " + T.t("\u05D4\u05D5\u05D3\u05E2\u05EA \u05D0\u05D9\u05D7\u05D5\u05E8")); acts.add(() -> sendLate(x)); }
         }
         if (can) {
             labels.add(done ? "\u21A9 " + T.t("\u05D1\u05D8\u05DC \u05E1\u05D9\u05DE\u05D5\u05DF \u05D1\u05D5\u05E6\u05E2") : "\u2714 " + T.t("\u05E1\u05DE\u05DF \u05D1\u05D5\u05E6\u05E2"));
             acts.add(() -> {
-                try { x.put("done", !done); if (!done && x.optLong("here") == 0) x.put("here", System.currentTimeMillis()); } catch (Exception ignored) { }
+                try { x.put("done", !done); if (!done && x.optLong("here") == 0) x.put("here", System.currentTimeMillis()); } catch (Exception ignored) { Err.log(ignored); }
                 RouteDay.markSource(this, x, !done);
                 save();
             });
@@ -712,7 +712,7 @@ public class RouteActivity extends Activity {
                 String s0 = ad.getAddressLine(0);
                 if (s0 != null && !s0.isEmpty()) return s0.replace(", \u05D9\u05E9\u05E8\u05D0\u05DC", "").replace(", Israel", "");
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return String.format(java.util.Locale.US, "%.5f,%.5f", la, lo);
     }
 
@@ -769,7 +769,7 @@ public class RouteActivity extends Activity {
                             }
                         }
                         r.remove("planned");
-                    } catch (Exception ignored) { }
+                    } catch (Exception ignored) { Err.log(ignored); }
                     save();
                     toast(T.t("\u05DC\u05D7\u05E5 \"\u05E1\u05D3\u05E8 \u05DC\u05E4\u05D9 \u05D4\u05EA\u05E0\u05D5\u05E2\u05D4\" \u05DB\u05D3\u05D9 \u05DC\u05EA\u05DB\u05E0\u05DF \u05DE\u05D7\u05D3\u05E9 \u05DE\u05E0\u05E7\u05D5\u05D3\u05EA \u05D4\u05D9\u05E6\u05D9\u05D0\u05D4"));
                 })
@@ -941,7 +941,7 @@ public class RouteActivity extends Activity {
                 default:
                     break;
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         if (i == null) { edit(x); return; }
         try { startActivity(i); back = true; } catch (Exception e) { toast(T.t("\u05DC\u05D0 \u05E0\u05D9\u05EA\u05DF \u05DC\u05E4\u05EA\u05D5\u05D7: ") + e.getMessage()); }
     }
@@ -1033,12 +1033,12 @@ public class RouteActivity extends Activity {
         LinearLayout a = new LinearLayout(this);
         chip(a, "\uD83E\uDDED", v -> nav(x));
         if (!x.optString("phone").isEmpty()) {
-            chip(a, "\uD83D\uDCDE", v -> { try { startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + x.optString("phone")))); } catch (Exception ignored) { } });
+            chip(a, "\uD83D\uDCDE", v -> { try { startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + x.optString("phone")))); } catch (Exception ignored) { Err.log(ignored); } });
             chip(a, "\uD83D\uDCF2 " + T.t("\u05E9\u05E2\u05EA \u05D4\u05D2\u05E2\u05D4"), v -> sendEta(x));
             if (late > 0 || x.optLong("delay") > 0) chip(a, "\uD83D\uDCAC " + T.t("\u05D0\u05D9\u05D7\u05D5\u05E8"), v -> sendLate(x));
         }
         chip(a, done ? "\u21A9" : "\u2714", v -> {
-            try { x.put("done", !done); if (!done && x.optLong("here") == 0) x.put("here", System.currentTimeMillis()); } catch (Exception ignored) { }
+            try { x.put("done", !done); if (!done && x.optLong("here") == 0) x.put("here", System.currentTimeMillis()); } catch (Exception ignored) { Err.log(ignored); }
             RouteDay.markSource(this, x, !done);
             save();
         });
@@ -1118,7 +1118,7 @@ public class RouteActivity extends Activity {
                         if (x != null && x.optString("id").equals(tag)) { out.put(x); break; }
                     }
                 }
-                if (out.length() == old.length()) try { r.put("stops", out); } catch (Exception ignored) { }
+                if (out.length() == old.length()) try { r.put("stops", out); } catch (Exception ignored) { Err.log(ignored); }
                 list.post(this::save);
                 return true;
             }
@@ -1141,10 +1141,10 @@ public class RouteActivity extends Activity {
                 if (r.optBoolean("tfixed") && r.optLong("startAt") > RouteDay.dayStart(day)) start = today() ? Math.max(System.currentTimeMillis(), r.optLong("startAt")) : r.optLong("startAt");
                 else if (!today() && r.optLong("startAt") > RouteDay.dayStart(day)) start = r.optLong("startAt");
                 r.put("startAt", start);
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
             String err = me == null && r.optDouble("slat", 0) == 0 ? "no_location" : RouteDay.plan(this, r);
             runOnUiThread(() -> {
-                try { wait.dismiss(); } catch (Exception ignored) { }
+                try { wait.dismiss(); } catch (Exception ignored) { Err.log(ignored); }
                 RouteDay.save(this, r);
                 show();
                 if (err != null) toast("no_location".equals(err) ? T.t("\u05D0\u05D9\u05DF \u05DE\u05D9\u05E7\u05D5\u05DD \u05E0\u05D5\u05DB\u05D7\u05D9 \u2013 \u05D4\u05E4\u05E2\u05DC \u05DE\u05D9\u05E7\u05D5\u05DD \u05D5\u05E0\u05E1\u05D4 \u05E9\u05D5\u05D1") : "empty".equals(err) ? T.t("\u05D0\u05D9\u05DF \u05EA\u05D7\u05E0\u05D5\u05EA \u05E2\u05DD \u05DE\u05D9\u05E7\u05D5\u05DD") : T.t("\u05D4\u05EA\u05DB\u05E0\u05D5\u05DF \u05E0\u05DB\u05E9\u05DC: ") + err);
@@ -1178,7 +1178,7 @@ public class RouteActivity extends Activity {
     /** Tells the client the planned arrival time; from now on this is the time a delay is measured against. */
     private void sendEta(JSONObject x) {
         long arr = x.optLong("fix") > 0 ? x.optLong("fix") : x.optLong("arr");
-        try { x.put("promised", arr).put("warned", 0); } catch (Exception ignored) { }
+        try { x.put("promised", arr).put("warned", 0); } catch (Exception ignored) { Err.log(ignored); }
         RouteDay.save(this, r);
         try { startActivity(RouteDay.whatsApp(x.optString("phone"), RouteDay.etaText(x, arr))); } catch (Exception e) { toast(String.valueOf(e.getMessage())); }
         show();
@@ -1263,7 +1263,7 @@ public class RouteActivity extends Activity {
                     try {
                         x.put("manual", true);
                         if (RouteDay.dayStart(x.optLong("fix")) != day) x.put("fix", 0).put("promised", 0);   // another day's time does not bind today
-                    } catch (Exception ignored) { }
+                    } catch (Exception ignored) { Err.log(ignored); }
                     new Thread(() -> { RouteDay.locate(this, r); runOnUiThread(this::save); }).start();
                     toast(T.t("\u05E0\u05D5\u05E1\u05E3 \u2013 \u05DC\u05D7\u05E5 \"\u05E1\u05D3\u05E8 \u05DC\u05E4\u05D9 \u05D4\u05EA\u05E0\u05D5\u05E2\u05D4\" \u05DC\u05E9\u05D9\u05D1\u05D5\u05E5 \u05D1\u05E1\u05D3\u05E8 \u05D4\u05E0\u05DB\u05D5\u05DF"));
                 }).setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
@@ -1275,7 +1275,7 @@ public class RouteActivity extends Activity {
     }
 
     private void addStop(JSONObject x) {
-        try { x.put("manual", true); } catch (Exception ignored) { }
+        try { x.put("manual", true); } catch (Exception ignored) { Err.log(ignored); }
         RouteDay.stops(r).put(x);
         save();
         toast(T.t("\u05E0\u05D5\u05E1\u05E3 \u2013 \u05DC\u05D7\u05E5 \"\u05E1\u05D3\u05E8 \u05DC\u05E4\u05D9 \u05D4\u05EA\u05E0\u05D5\u05E2\u05D4\" \u05DC\u05E9\u05D9\u05D1\u05D5\u05E5 \u05D1\u05E1\u05D3\u05E8 \u05D4\u05E0\u05DB\u05D5\u05DF"));
@@ -1344,7 +1344,7 @@ public class RouteActivity extends Activity {
                         long fx = time(fix.getText().toString().trim());
                         x.put("fix", fx);
                         if (fx > 0) x.put("promised", fx);
-                    } catch (Exception ignored) { }
+                    } catch (Exception ignored) { Err.log(ignored); }
                     if (isNew) {
                         if (x.optString("title").isEmpty() && x.optString("addr").isEmpty()) return;
                         RouteDay.stops(r).put(x);

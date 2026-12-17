@@ -46,7 +46,7 @@ final class NotifCheck {
                 nm.createNotificationChannel(new NotificationChannel("app_update", "\u05E2\u05D3\u05DB\u05D5\u05E0\u05D9 \u05D2\u05E8\u05E1\u05D4 \u05E9\u05DC On IT", NotificationManager.IMPORTANCE_HIGH));
             if (nm.getNotificationChannel("cloud") == null)
                 nm.createNotificationChannel(new NotificationChannel("cloud", T.t("\u05E2\u05D3\u05DB\u05D5\u05E0\u05D9 \u05E6\u05D5\u05D5\u05EA (\u05E2\u05E0\u05DF)"), NotificationManager.IMPORTANCE_HIGH));
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     /** Each problem: {text, what fixes it}. */

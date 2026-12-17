@@ -51,7 +51,7 @@ final class TplSuggest {
         final Context c = c0.getApplicationContext();
         new Thread(() -> {
             boolean ok = false;
-            try { ok = run(c, tid, notify); } catch (Exception ignored) { }
+            try { ok = run(c, tid, notify); } catch (Exception ignored) { Err.log(ignored); }
             if (done != null) done.accept(ok);
         }).start();
     }

@@ -875,7 +875,7 @@ function renderMe() {
   }).catch(() => { $("links").textContent = "לא נטען"; });
   supportWire();
   if (!isAdmin()) return;
-  const day = new Date().toISOString().slice(0, 10);
+  const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());   // the counters' day is Israel's
   getDoc(doc(db, "orgs", ORG, "meta", "ai_" + day)).then(d => {
     if ($("aiuse")) $("aiuse").textContent = `בשימוש היום: ${(d.exists() && d.data().n) || 0} מתוך ${aiLimit || AI_DEFAULT}`;
   }).catch(() => { if ($("aiuse")) $("aiuse").textContent = ""; });

@@ -27,7 +27,7 @@ final class MailClient {
             String d = addr.substring(addr.indexOf('@') + 1).toLowerCase(Locale.ROOT);
             if (!d.matches("(?i)(" + FREE + ")")) m.put("@" + d, new org.json.JSONObject().put("n", name).put("p", phone == null ? "" : phone));
             CallLogger.prefs(c).edit().putString("mail_map", m.toString()).apply();
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     private static org.json.JSONObject learned(Context c, String addr) {
@@ -117,7 +117,7 @@ final class MailClient {
             int r = st == null ? -1 : CallPopup.findClientRow(c, n);
             if (r >= 0) return fill(h, st, r, T.t("\u05DC\u05E4\u05D9 \u05D0\u05E0\u05E9\u05D9 \u05D4\u05E7\u05E9\u05E8 \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF"));
             h.name = n;
-            try { List<String> ns = PhoneContacts.numbersForName(c, n); if (!ns.isEmpty()) h.phone = ns.get(0); } catch (Exception ignored) { }
+            try { List<String> ns = PhoneContacts.numbersForName(c, n); if (!ns.isEmpty()) h.phone = ns.get(0); } catch (Exception ignored) { Err.log(ignored); }
             h.how = T.t("\u05DC\u05E4\u05D9 \u05D0\u05E0\u05E9\u05D9 \u05D4\u05E7\u05E9\u05E8 \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF");
             return h;
         }
@@ -166,7 +166,7 @@ final class MailClient {
                 new String[]{android.provider.ContactsContract.CommonDataKinds.Email.DISPLAY_NAME},
                 android.provider.ContactsContract.CommonDataKinds.Email.ADDRESS + " = ? COLLATE NOCASE", new String[]{addr}, null)) {
             if (k != null && k.moveToFirst() && k.getString(0) != null) return k.getString(0).trim();
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return "";
     }
 }

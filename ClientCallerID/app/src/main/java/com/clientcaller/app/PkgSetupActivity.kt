@@ -161,7 +161,7 @@ class PkgSetupActivity : Activity() {
             1 -> { permStep = 2; if (!overlayOk() && screen(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))) return; nextPerm() }
             2 -> { permStep = 3
                 if (!screeningOk() && Build.VERSION.SDK_INT >= 29) { val rm = getSystemService(android.app.role.RoleManager::class.java)
-                    try { startActivityForResult(rm.createRequestRoleIntent(android.app.role.RoleManager.ROLE_CALL_SCREENING), REQ_ROLE); return } catch (e: Exception) { } }
+                    try { startActivityForResult(rm.createRequestRoleIntent(android.app.role.RoleManager.ROLE_CALL_SCREENING), REQ_ROLE); return } catch (e: Exception) { Err.log(e) } }
                 nextPerm() }
             3 -> { permStep = 4; if (!batteryOk() && screen(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))) return; nextPerm() }
             4 -> { permStep = 5; if (!notifOk() && screen(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))) { toast(t("\u05DC\u05D1\u05D7\u05D5\u05E8 \u05D0\u05EA On IT \u05D5\u05DC\u05D4\u05E4\u05E2\u05D9\u05DC")); return }; nextPerm() }

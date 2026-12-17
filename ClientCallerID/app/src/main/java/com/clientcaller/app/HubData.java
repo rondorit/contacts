@@ -49,7 +49,7 @@ final class HubData {
                 if (search && !match(it.hay, t.clientPhone, q, qd)) continue;
                 out.add(it);
             }
-        } catch (Throwable ignored) { }
+        } catch (Throwable ignored) { Err.log(ignored); }
         if (on(kind, TASK) && Modules.on(c, Modules.TASKS)) try {
             for (Tasks.Task t : Tasks.all(c)) {
                 if (t.isDone()) continue;
@@ -70,7 +70,7 @@ final class HubData {
                 if (search && !match(it.hay, t.phone, q, qd)) continue;
                 out.add(it);
             }
-        } catch (Throwable ignored) { }
+        } catch (Throwable ignored) { Err.log(ignored); }
         if ((on(kind, REM) || on(kind, LIST)) && Modules.on(c, Modules.REMINDERS)) try {
             JSONArray rs = Reminders.all(c);
             for (int i = 0; i < rs.length(); i++) {
@@ -105,7 +105,7 @@ final class HubData {
                 if (search && !match(it.hay, r.optString("phone"), q, qd)) continue;
                 out.add(it);
             }
-        } catch (Throwable ignored) { }
+        } catch (Throwable ignored) { Err.log(ignored); }
         if (on(kind, MEET) && Modules.on(c, Modules.CALENDAR)) try {
             JSONArray ms = MeetingsActivity.Store.all(c);
             for (int i = 0; i < ms.length(); i++) {
@@ -124,7 +124,7 @@ final class HubData {
                 if (search && !match(it.hay, "", q, qd)) continue;
                 out.add(it);
             }
-        } catch (Throwable ignored) { }
+        } catch (Throwable ignored) { Err.log(ignored); }
         Collections.sort(out, (x, y) -> x.order != y.order ? Long.compare(x.order, y.order) : Long.compare(x.at, y.at));
         return out;
     }

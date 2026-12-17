@@ -60,14 +60,14 @@ final class CalendarInvites {
                     .setTriggerContentMaxDelay(120000)
                     .build();
             js.schedule(ji);
-        } catch (Throwable ignored) { }
+        } catch (Throwable ignored) { Err.log(ignored); }
     }
 
     public static class Job extends JobService {
         @Override
         public boolean onStartJob(final JobParameters p) {
             new Thread(() -> {
-                try { scan(getApplicationContext()); } catch (Throwable ignored) { }
+                try { scan(getApplicationContext()); } catch (Throwable ignored) { Err.log(ignored); }
                 jobFinished(p, false);
                 schedule(getApplicationContext());
             }).start();
@@ -123,7 +123,7 @@ final class CalendarInvites {
                 m.put("notes", k).put("updated", System.currentTimeMillis());
                 MeetingsActivity.Store.save(c, m.toString());
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     private static String link(String text) {
@@ -166,23 +166,23 @@ final class CalendarInvites {
                 boolean declined = q.getInt(12) == CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED;
                 JSONObject known = seen.optJSONObject(key);
                 if (first) {   // the invitations already in the calendar when this starts: not opened, only remembered
-                    try { seen.put(key, new JSONObject().put("ev", ev).put("st", start).put("en", end).put("loc", loc).put("x", cancelled)); } catch (Exception ignored) { }
+                    try { seen.put(key, new JSONObject().put("ev", ev).put("st", start).put("en", end).put("loc", loc).put("x", cancelled)); } catch (Exception ignored) { Err.log(ignored); }
                     changed = true;
                     continue;
                 }
                 if (known == null) {
                     if (cancelled || declined) continue;
                     String mid = open(c, ev, title, start, end, loc, q.getString(5), org, source(q.getString(9), q.getString(10)) + (acc.contains("@") ? " \u00B7 " + acc : ""));
-                    try { seen.put(key, new JSONObject().put("ev", ev).put("m", mid).put("st", start).put("en", end).put("loc", loc).put("x", false)); } catch (Exception ignored) { }
+                    try { seen.put(key, new JSONObject().put("ev", ev).put("m", mid).put("st", start).put("en", end).put("loc", loc).put("x", false)); } catch (Exception ignored) { Err.log(ignored); }
                     changed = true;
                 } else if (!known.optString("m").isEmpty() && (known.optLong("st") != start || known.optLong("en") != end
                         || !known.optString("loc").equals(loc) || known.optBoolean("x") != cancelled)) {
                     update(c, known.optString("m"), title, start, end, loc, cancelled);
-                    try { known.put("st", start).put("en", end).put("loc", loc).put("x", cancelled); } catch (Exception ignored) { }
+                    try { known.put("st", start).put("en", end).put("loc", loc).put("x", cancelled); } catch (Exception ignored) { Err.log(ignored); }
                     changed = true;
                 }
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         if (changed || first) pr.edit().putString(SEEN, seen.toString()).putBoolean(INIT, true).apply();
     }
 
@@ -199,7 +199,7 @@ final class CalendarInvites {
                 keep.put(k, x);
             }
             pr.edit().putString(SEEN, keep.toString()).putBoolean(INIT, true).apply();
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         scan(c);
     }
 
@@ -213,7 +213,7 @@ final class CalendarInvites {
                 if (who.isEmpty()) continue;
                 s.append(s.length() == 0 ? "" : ", ").append(who);
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return s.toString();
     }
 
@@ -236,7 +236,7 @@ final class CalendarInvites {
                     .put("priv", !CallLogger.prefs(c).getBoolean(SHARE, false))
                     .put("by", Cloud.user() == null ? "" : Cloud.user().getUid()).put("created", System.currentTimeMillis()).put("updated", System.currentTimeMillis());
             MeetingsActivity.Store.save(c, m.toString());
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         notify(c, id, "\uD83D\uDCE8 " + T.t("\u05D6\u05D9\u05DE\u05D5\u05DF \u05D7\u05D3\u05E9 \u05E0\u05E4\u05EA\u05D7 \u05DB\u05E4\u05D2\u05D9\u05E9\u05D4"), title + " \u00B7 " + new SimpleDateFormat("EEE dd/MM HH:mm", Locale.getDefault()).format(new Date(start)) + " \u00B7 " + src);
         return id;
     }
@@ -254,7 +254,7 @@ final class CalendarInvites {
                         t + " \u00B7 " + new SimpleDateFormat("EEE dd/MM HH:mm", Locale.getDefault()).format(new Date(start)));
                 return;
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     private static void notify(Context c, String mid, String title, String text) {
@@ -267,7 +267,7 @@ final class CalendarInvites {
                     .setContentTitle(title).setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text)).setAutoCancel(true)
                     .setContentIntent(PendingIntent.getActivity(c, mid.hashCode(), i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)).build();
             nm.notify(mid.hashCode(), n);
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     /** Settings: on / off, share with the team, and the calendar permission. */

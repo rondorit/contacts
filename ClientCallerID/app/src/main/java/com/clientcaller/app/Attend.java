@@ -306,7 +306,7 @@ final class Attend {
 
     /** Arriving at / leaving the workplace suggests a punch. Needs location "all the time". */
     static void geofence(Context c) {
-        try { LocationServices.getGeofencingClient(c).removeGeofences(geoPi(c)); } catch (Exception ignored) { }
+        try { LocationServices.getGeofencingClient(c).removeGeofences(geoPi(c)); } catch (Exception ignored) { Err.log(ignored); }
         if (!hasWork(c) || !ready() || !Modules.on(c, Modules.ATTEND) || !Geo.fineGranted(c) || !Geo.backgroundGranted(c)) return;
         Geofence g = new Geofence.Builder().setRequestId("attend_work")
                 .setCircularRegion(Double.longBitsToDouble(p(c).getLong("w_lat", 0)), Double.longBitsToDouble(p(c).getLong("w_lng", 0)), p(c).getInt("w_r", 300))
@@ -315,7 +315,7 @@ final class Attend {
                 .setLoiteringDelay(60000).build();
         try {
             LocationServices.getGeofencingClient(c).addGeofences(new GeofencingRequest.Builder().setInitialTrigger(0).addGeofence(g).build(), geoPi(c));
-        } catch (SecurityException ignored) { }
+        } catch (SecurityException ignored) { Err.log(ignored); }
     }
 
     static void setWork(Context c, double lat, double lng, int r) {
@@ -358,7 +358,7 @@ final class Attend {
             PendingIntent now = PendingIntent.getBroadcast(c, 77306, new Intent(c, Receiver.class).setAction(ACTION_IN), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             b.addAction(0, "\u05DE\u05E2\u05DB\u05E9\u05D9\u05D5", now);
         }
-        try { nm.notify(N_ID, b.build()); } catch (SecurityException ignored) { }
+        try { nm.notify(N_ID, b.build()); } catch (SecurityException ignored) { Err.log(ignored); }
     }
 
     private static void cancelNote(Context c) {

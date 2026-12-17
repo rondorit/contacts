@@ -58,12 +58,12 @@ final class LeaveAlert {
             JSONObject o = new JSONObject().put("at", at).put("lat", lat).put("lng", lng).put("place", place == null ? "" : place)
                     .put("addr", address == null ? "" : address).put("title", title == null ? "" : title);
             JSONObject old = null;
-            try { old = new JSONObject(sp(c).getString("lv_" + key, "")); } catch (Exception ignored) { }
+            try { old = new JSONObject(sp(c).getString("lv_" + key, "")); } catch (Exception ignored) { Err.log(ignored); }
             if (old != null && old.optLong("at") == at && old.optDouble("lat") == lat && old.optDouble("lng") == lng && old.has("eta")) {
                 o.put("eta", old.optLong("eta")).put("src", old.optString("src"));   // same trip: keep the last estimate
             }
             sp(c).edit().putString("lv_" + key, o.toString()).apply();
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         long check = Math.max(System.currentTimeMillis() + 15_000L, at - FIRST);
         alarm(c, check, pi(c, key, CHECK));
     }
@@ -89,13 +89,13 @@ final class LeaveAlert {
             if (ll == null) ll = geocode(c, o.optString("addr"));
             if (ll == null) return;
             tl = ll[0]; tg = ll[1];
-            try { o.put("lat", tl).put("lng", tg); } catch (Exception ignored) { }
+            try { o.put("lat", tl).put("lng", tg); } catch (Exception ignored) { Err.log(ignored); }
         }
         Location me = where(c);
         if (me == null) {
             // no location now: close to the time, warn with the last estimate (or half an hour)
             if (at - System.currentTimeMillis() <= 45 * 60_000L) {
-                try { if (!o.has("eta")) o.put("eta", 30 * 60).put("src", "est"); } catch (Exception ignored) { }
+                try { if (!o.has("eta")) o.put("eta", 30 * 60).put("src", "est"); } catch (Exception ignored) { Err.log(ignored); }
                 sp(c).edit().putString("lv_" + key, o.toString()).apply();
                 fire(c, key);
             } else alarm(c, System.currentTimeMillis() + 15 * 60_000L, pi(c, key, CHECK));
@@ -106,7 +106,7 @@ final class LeaveAlert {
         if (d[0] < 400) { sp(c).edit().remove("lv_" + key).apply(); return; }   // already there
         long[] eta = eta(c, me.getLatitude(), me.getLongitude(), tl, tg, d[0]);
         long leave = at - eta[0] * 1000 - MARGIN;
-        try { o.put("eta", eta[0]).put("src", eta[1] == 2 ? "google" : eta[1] == 1 ? "osrm" : "est").put("km", d[0] / 1000.0).put("leave", leave); } catch (Exception ignored) { }
+        try { o.put("eta", eta[0]).put("src", eta[1] == 2 ? "google" : eta[1] == 1 ? "osrm" : "est").put("km", d[0] / 1000.0).put("leave", leave); } catch (Exception ignored) { Err.log(ignored); }
         sp(c).edit().putString("lv_" + key, o.toString()).apply();
         long now = System.currentTimeMillis();
         if (leave - now > 50 * 60_000L) alarm(c, leave - 40 * 60_000L, pi(c, key, CHECK));       // far: check again closer, with the traffic then
@@ -144,7 +144,7 @@ final class LeaveAlert {
                     }
                     if ("error".equals(d.getString("status"))) break;
                 }
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
         }
         try {
             HttpURLConnection h = (HttpURLConnection) new URL("https://router.project-osrm.org/route/v1/driving/" + lo + "," + la + ";" + tg + "," + tl + "?overview=false").openConnection();
@@ -159,7 +159,7 @@ final class LeaveAlert {
             }
             JSONObject r = new JSONObject(sb.toString()).getJSONArray("routes").getJSONObject(0);
             return new long[]{Math.round(r.getDouble("duration") * 1.25), 1};   // no traffic: +25%
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         double km = meters / 1000.0 * 1.35;
         return new long[]{Math.round(km / 45 * 3600) + 180, 0};
     }
@@ -170,7 +170,7 @@ final class LeaveAlert {
         try {
             Location l = Tasks.await(LocationServices.getFusedLocationProviderClient(c).getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, null), 15, TimeUnit.SECONDS);
             if (l != null) return l;
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         try {
             return Tasks.await(LocationServices.getFusedLocationProviderClient(c).getLastLocation(), 5, TimeUnit.SECONDS);
         } catch (Exception e) { return null; }
@@ -181,7 +181,7 @@ final class LeaveAlert {
         try {
             java.util.List<android.location.Address> r = new android.location.Geocoder(c, new java.util.Locale("he", "IL")).getFromLocationName(a, 1);
             if (r != null && !r.isEmpty()) return new double[]{r.get(0).getLatitude(), r.get(0).getLongitude()};
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return null;
     }
 
@@ -230,7 +230,7 @@ final class LeaveAlert {
             final Context ac = c.getApplicationContext();
             if (FIRE.equals(i.getAction())) { fire(ac, key); return; }
             final PendingResult pr = goAsync();
-            new Thread(() -> { try { check(ac, key); } catch (Throwable ignored) { } finally { pr.finish(); } }).start();
+            new Thread(() -> { try { check(ac, key); } catch (Throwable ignored) { Err.log(ignored); } finally { pr.finish(); } }).start();
         }
     }
 }

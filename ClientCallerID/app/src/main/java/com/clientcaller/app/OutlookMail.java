@@ -285,7 +285,7 @@ final class OutlookMail {
                 line.append("\n\uD83D\uDCCE ").append(name);
                 n++;
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return n;
     }
 
@@ -323,7 +323,7 @@ final class OutlookMail {
                 if (e == null || e.optString("address").equalsIgnoreCase(me)) continue;
                 return new String[]{e.optString("name"), e.optString("address")};
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return null;
     }
 
@@ -356,7 +356,7 @@ final class OutlookMail {
                     }
                 }
                 if (found != null) return new String[]{fname, found};
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
         }
         return null;
     }
@@ -424,7 +424,7 @@ final class OutlookMail {
             }
             JSONObject co = loc == null ? null : loc.optJSONObject("coordinates");
             long s0 = 0, s1 = 0;
-            try { s0 = p.parse(x.getJSONObject("start").getString("dateTime")).getTime(); s1 = p.parse(x.getJSONObject("end").getString("dateTime")).getTime(); } catch (Exception ignored) { }
+            try { s0 = p.parse(x.getJSONObject("start").getString("dateTime")).getTime(); s1 = p.parse(x.getJSONObject("end").getString("dateTime")).getTime(); } catch (Exception ignored) { Err.log(ignored); }
             if (s0 == 0) continue;
             out.put(new JSONObject().put("id", x.optString("id")).put("title", x.optString("subject")).put("start", s0).put("end", s1).put("loc", where.trim()).put("link", x.optString("webLink"))
                     .put("lat", co == null ? 0 : co.optDouble("latitude", 0)).put("lng", co == null ? 0 : co.optDouble("longitude", 0)));

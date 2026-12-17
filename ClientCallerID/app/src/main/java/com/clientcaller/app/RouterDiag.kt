@@ -239,7 +239,7 @@ object RouterDiag {
                         val msg = r.s("clientMsg"); val ph = x.s("clientPhone").filter { it.isDigit() }
                         if (msg.isNotEmpty() && ph.isNotEmpty()) Button(onClick = {
                             val n = if (ph.startsWith("0")) "972" + ph.substring(1) else ph
-                            try { a.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + n + "?text=" + Uri.encode(msg)))) } catch (e: Exception) { }
+                            try { a.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + n + "?text=" + Uri.encode(msg)))) } catch (e: Exception) { Err.log(e) }
                         }, Modifier.fillMaxWidth().heightIn(min = 50.dp)) { Text("\uD83D\uDCF2 " + T.t("\u05E9\u05DC\u05D7 \u05DC\u05DC\u05E7\u05D5\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), fontSize = 16.sp) }
                         OutlinedButton(onClick = {
                             a.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text(x)), "\uD83E\uDE7A"))

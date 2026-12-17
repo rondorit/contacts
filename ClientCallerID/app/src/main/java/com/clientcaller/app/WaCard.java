@@ -83,7 +83,7 @@ final class WaCard {
 
     static void close() {
         H.removeCallbacks(AUTO_CLOSE);
-        try { if (view != null && wm != null) wm.removeView(view); } catch (Exception ignored) { }
+        try { if (view != null && wm != null) wm.removeView(view); } catch (Exception ignored) { Err.log(ignored); }
         view = null;
     }
 
@@ -109,7 +109,7 @@ final class WaCard {
         String ph = cur.optString("phone");
         if (ph.replaceAll("[^0-9]", "").length() < 8 && !wh.isEmpty()) {   // who I am talking to: the chat's number, kept with the offer
             ph = ChatCommit.phoneFor(who.getContext(), wh);
-            try { if (!ph.isEmpty()) cur.put("phone", ph); } catch (Exception ignored) { }
+            try { if (!ph.isEmpty()) cur.put("phone", ph); } catch (Exception ignored) { Err.log(ignored); }
         }
         who.setVisibility(wh.isEmpty() ? View.GONE : View.VISIBLE);
         who.setText("\uD83D\uDC64 \u05E2\u05DD: " + wh + (ph.isEmpty() ? "" : "  \u00B7  " + ph + (meet ? "\n" + "\uD83D\uDCE8 \u00AB\u05E4\u05D2\u05D9\u05E9\u05D4 + \u05D9\u05D5\u05DE\u05DF\u00BB \u2013 \u05D4\u05D6\u05D9\u05DE\u05D5\u05DF \u05D9\u05D9\u05E9\u05DC\u05D7 \u05D0\u05DC\u05D9\u05D5 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4" : ""))
@@ -132,7 +132,7 @@ final class WaCard {
         ChatCommit.markSeen(c, text);
         close();
         if ("edit".equals(as)) {
-            try { c.startActivity(new Intent(c, OfferActivity.class).putExtra("id", id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception ignored) { }
+            try { c.startActivity(new Intent(c, OfferActivity.class).putExtra("id", id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception ignored) { Err.log(ignored); }
             return;
         }
         c.sendBroadcast(new Intent(c, ChatCommit.Receiver.class).setAction(ChatCommit.ACTION).putExtra("id", id).putExtra("as", as));

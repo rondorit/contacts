@@ -148,13 +148,13 @@ public class ShareActivity extends Activity {
                 try {
                     java.util.List<String> ns = PhoneContacts.numbersForName(this, waName);
                     if (!ns.isEmpty()) waPhone = ns.get(0);
-                } catch (Exception ignored) { }
+                } catch (Exception ignored) { Err.log(ignored); }
             }
         }
         // An e-mail (Gmail / Outlook / Samsung Email): the client by the sender, the subject as the title.
         String mailHow = "";
         String refPkg = "";
-        try { android.net.Uri ref = getReferrer(); refPkg = ref == null ? "" : String.valueOf(ref.getHost()); } catch (Exception ignored) { }
+        try { android.net.Uri ref = getReferrer(); refPkg = ref == null ? "" : String.valueOf(ref.getHost()); } catch (Exception ignored) { Err.log(ignored); }
         boolean mailApp = refPkg.startsWith("com.microsoft.office.outlook") || refPkg.startsWith("com.google.android.gm") || refPkg.contains("email");
         final String shareSubject = subject == null ? "" : subject;
         if (wa == null && (mailApp || MailClient.looksLikeMail(text, subject))) {
@@ -374,7 +374,7 @@ public class ShareActivity extends Activity {
         String hint = String.valueOf(in.getStringExtra(Intent.EXTRA_SUBJECT)) + " " + String.valueOf(in.getCharSequenceExtra(Intent.EXTRA_TEXT));
         String tg0 = MailReplies.target(hint);
         boolean fromWa = false;
-        try { android.net.Uri ref = getReferrer(); fromWa = ref != null && String.valueOf(ref.getHost()).startsWith("com.whatsapp"); } catch (Exception ignored) { }
+        try { android.net.Uri ref = getReferrer(); fromWa = ref != null && String.valueOf(ref.getHost()).startsWith("com.whatsapp"); } catch (Exception ignored) { Err.log(ignored); }
         if (tg0 == null && fromWa) tg0 = Ask.recentChat(this);
         final String tg = tg0;
         if (tg != null) {

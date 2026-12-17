@@ -93,7 +93,7 @@ final class Templates {
                 t.body = o.optString("body");
                 out.add(t);
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return out;
     }
 
@@ -107,7 +107,7 @@ final class Templates {
                 o.put("body", t.body);
                 a.put(o);
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         CallLogger.prefs(c).edit().putString(KEY, a.toString()).apply();
     }
 

@@ -72,7 +72,7 @@ final class CallRec {
         int row = s.find(number);
         String name = row >= 0 ? s.name(row) : "";
         if (name.isEmpty()) {
-            try { name = PhoneContacts.name(c, number); } catch (Throwable ignored) { }
+            try { name = PhoneContacts.name(c, number); } catch (Throwable ignored) { Err.log(ignored); }
         }
         if (mode == 1 && row < 0) return;
         String who = name == null || name.isEmpty() ? number : name;
@@ -105,7 +105,7 @@ final class CallRec {
         try (Cursor cur = c.getContentResolver().query(base, new String[]{MediaStore.Audio.Media._ID}, where, args.toArray(new String[0]),
                 MediaStore.Audio.Media.DATE_ADDED + " DESC")) {
             if (cur != null && cur.moveToFirst()) return ContentUris.withAppendedId(base, cur.getLong(0));
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return null;
     }
 
@@ -176,7 +176,7 @@ final class CallRec {
             if ("ticket".equals(kind)) return new JSONObject().put("kind", "ticket").put("lid", id).put("cid", Sync.cloudDoc("t", Long.parseLong(id))).put("title", title);
             if ("task".equals(kind)) return new JSONObject().put("kind", "task").put("lid", id).put("cid", Sync.cloudDoc("k", Long.parseLong(id))).put("title", title);
             if ("project".equals(kind)) return new JSONObject().put("kind", "project").put("id", id).put("title", title);
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return null;
     }
 
@@ -245,7 +245,7 @@ final class CallRec {
                     Reminders.put(c, r, true);
                 }
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     /** Finds the recording, keeps the call as a meeting, and transcribes + summarizes it (foreground). */

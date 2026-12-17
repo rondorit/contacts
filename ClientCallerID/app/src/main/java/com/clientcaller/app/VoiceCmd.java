@@ -41,7 +41,7 @@ final class VoiceCmd {
             return;
         }
         if (n.matches(".*\\s(\u05D4\u05E9\u05D1|\u05EA\u05E9\u05D9\u05D1|\u05DC\u05E2\u05E0\u05D5\u05EA|\u05EA\u05E2\u05E0\u05D4|\u05DC\u05D4\u05E9\u05D9\u05D1|\u05EA\u05D2\u05D9\u05D1)\\s.*")) {
-            try { a.startActivity(VoiceReplyActivity.intent(a)); } catch (Exception ignored) { }
+            try { a.startActivity(VoiceReplyActivity.intent(a)); } catch (Exception ignored) { Err.log(ignored); }
             return;
         }
         new Thread(() -> {
@@ -80,7 +80,7 @@ final class VoiceCmd {
                 reg[0] = ref.addSnapshotListener((d, err) -> {
                     if (d == null || d.getString("status") == null) return;
                     if (reg[0] != null) reg[0].remove();
-                    try { ref.delete(); } catch (Exception ignored) { }
+                    try { ref.delete(); } catch (Exception ignored) { Err.log(ignored); }
                     if (over[0]) return;
                     over[0] = true;
                     h.removeCallbacks(timeout);
@@ -98,7 +98,7 @@ final class VoiceCmd {
         final Handler h = new Handler(Looper.getMainLooper());
         new Thread(() -> {
             JSONObject x = null;
-            try { x = CarCommands.nextStop(CarCommands.today(a.getApplicationContext())); } catch (Throwable ignored) { }
+            try { x = CarCommands.nextStop(CarCommands.today(a.getApplicationContext())); } catch (Throwable ignored) { Err.log(ignored); }
             final JSONObject nx = x;
             h.post(() -> {
                 String addr = nx == null ? "" : nx.optString("addr");
@@ -106,7 +106,7 @@ final class VoiceCmd {
                 String q = addr.replace(" ", "");
                 Uri u = Place.isCoords(q) ? Uri.parse("https://waze.com/ul?ll=" + q + "&navigate=yes") : Uri.parse("https://waze.com/ul?q=" + Uri.encode(addr) + "&navigate=yes");
                 Speak.say(a, "\u05DE\u05E0\u05D5\u05D5\u05D8 \u05DC" + CarCommands.name(nx), () -> {
-                    try { a.startActivity(new Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception ignored) { }
+                    try { a.startActivity(new Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception ignored) { Err.log(ignored); }
                     done.run();
                 });
             });

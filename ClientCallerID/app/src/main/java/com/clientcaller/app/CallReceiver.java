@@ -24,10 +24,10 @@ public class CallReceiver extends BroadcastReceiver {
             final Context app = context.getApplicationContext();
             new Handler(Looper.getMainLooper()).postDelayed(() -> new Thread(() -> {
                 try {
-                    try { MissedCalls.check(app); } catch (Throwable ignored) { }
-                    try { Leads.afterCall(app); } catch (Throwable ignored) { }
-                    try { TeamNames.afterCall(app); } catch (Throwable ignored) { }
-                    try { CallRec.afterCall(app); } catch (Throwable ignored) { }
+                    try { MissedCalls.check(app); } catch (Throwable ignored) { Err.log(ignored); }
+                    try { Leads.afterCall(app); } catch (Throwable ignored) { Err.log(ignored); }
+                    try { TeamNames.afterCall(app); } catch (Throwable ignored) { Err.log(ignored); }
+                    try { CallRec.afterCall(app); } catch (Throwable ignored) { Err.log(ignored); }
                     CallLogger.logLatestCall(app);
                 } finally {
                     pending.finish();

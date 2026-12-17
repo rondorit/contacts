@@ -29,7 +29,7 @@ public class Push extends FirebaseMessagingService {
         try {
             if (Cloud.user() == null) return;
             FirebaseMessaging.getInstance().getToken().addOnSuccessListener(Push::save);
-        } catch (Throwable ignored) { }
+        } catch (Throwable ignored) { Err.log(ignored); }
     }
 
     /** On sign-out: stop pushes to this phone for the old account. */
@@ -42,7 +42,7 @@ public class Push extends FirebaseMessagingService {
                 m.put("fcmTokens", FieldValue.arrayRemove(t));
                 Cloud.db().collection("users").document(uid).set(m, SetOptions.merge());
             });
-        } catch (Throwable ignored) { }
+        } catch (Throwable ignored) { Err.log(ignored); }
     }
 
     private static void save(String token) {
@@ -76,7 +76,7 @@ public class Push extends FirebaseMessagingService {
         Context c = getApplicationContext();
         String kind = String.valueOf(d.get("kind")), doc = String.valueOf(d.get("doc"));
         // Pull the change into the phone right away.
-        try { Sync.start(c); } catch (Throwable ignored) { }
+        try { Sync.start(c); } catch (Throwable ignored) { Err.log(ignored); }
         // A client's location: the sync saves it and shows its own notification (with the client card).
         if ("place".equals(kind)) return;
         // a ticket that is on this phone: the same pop-up as its other updates (one notification per ticket)
@@ -85,7 +85,7 @@ public class Push extends FirebaseMessagingService {
             if (local > 0) {
                 TicketAlert.update(c, local, title, body == null ? "" : body);
                 // pull its notes now: a picture shows in the notification and, if the ticket is open, on the screen at once
-                try { Sync.refreshNotes(local, null); } catch (Throwable ignored) { }
+                try { Sync.refreshNotes(local, null); } catch (Throwable ignored) { Err.log(ignored); }
                 return;
             }
         }

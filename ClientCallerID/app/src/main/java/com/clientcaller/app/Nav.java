@@ -107,7 +107,7 @@ final class Nav {
     /** A Google Maps link in the Google Maps app (big, with navigation), not in the browser; the browser only without the app. */
     static void mapsApp(Activity a, Uri u) {
         Intent i = new Intent(Intent.ACTION_VIEW, u).setPackage("com.google.android.apps.maps");
-        try { a.startActivity(i); return; } catch (Exception ignored) { }
+        try { a.startActivity(i); return; } catch (Exception ignored) { Err.log(ignored); }
         open(a, new Intent(Intent.ACTION_VIEW, u));
     }
 

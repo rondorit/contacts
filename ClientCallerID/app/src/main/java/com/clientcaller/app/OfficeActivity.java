@@ -138,7 +138,7 @@ public class OfficeActivity extends Activity {
                 JSONObject m = a.optJSONObject(i);
                 if (m != null && m.optLong("start") >= d0 && m.optLong("start") < d1) meets.add(m);
             }
-        } catch (Throwable ignored) { }
+        } catch (Throwable ignored) { Err.log(ignored); }
         meets.sort((x, y) -> Long.compare(x.optLong("start"), y.optLong("start")));
         int rem = 0;
         try {
@@ -149,7 +149,7 @@ public class OfficeActivity extends Activity {
                 long n = Reminders.next(x);
                 if (n >= d0 && n < d1) rem++;
             }
-        } catch (Throwable ignored) { }
+        } catch (Throwable ignored) { Err.log(ignored); }
         SimpleDateFormat hm = new SimpleDateFormat("HH:mm", Locale.ROOT);
         if (meets.isEmpty()) page.addView(Ui.text(this, "\u05D0\u05D9\u05DF \u05E4\u05D2\u05D9\u05E9\u05D5\u05EA \u05D4\u05D9\u05D5\u05DD", 14, Theme.TEXT_SECONDARY, false));
         for (int i = 0; i < Math.min(5, meets.size()); i++) {

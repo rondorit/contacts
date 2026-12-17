@@ -243,7 +243,7 @@ final class QuoteApprovals {
             o.put("status", status);
             o.put("said", said);
             c.getSharedPreferences(PREFS_REPLIES, Context.MODE_PRIVATE).edit().putString("r_" + id, o.toString()).apply();
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     /** The stored reply of a quote, or null. */
@@ -297,7 +297,7 @@ final class QuoteApprovals {
         if (q.ticketId > 0) TicketDb.get(c).addNote(q.ticketId, T.t("\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 ") + id + ": " + QuoteDb.statusHe(status)
                 + (manual ? "" : T.t(" (\u05DC\u05E4\u05D9 \u05EA\u05E9\u05D5\u05D1\u05EA \u05D4\u05DC\u05E7\u05D5\u05D7)")));
         if (!manual) return;
-        try { c.getSystemService(NotificationManager.class).cancel(400000 + (int) id); } catch (Exception ignored) { }
+        try { c.getSystemService(NotificationManager.class).cancel(400000 + (int) id); } catch (Exception ignored) { Err.log(ignored); }
         android.widget.Toast.makeText(c, T.t("\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8 ") + id + ": " + QuoteDb.statusHe(status), android.widget.Toast.LENGTH_SHORT).show();
     }
 }

@@ -32,7 +32,7 @@ final class Related {
         final String tid = String.valueOf(t.id);
         try {
             for (final Tasks.Task k : Tasks.all(a)) if (k.ticketId == t.id) out.add(task(a, k));
-        } catch (Throwable ignored) { }
+        } catch (Throwable ignored) { Err.log(ignored); }
         try {
             JSONArray ms = MeetingsActivity.Store.all(a);
             for (int i = 0; i < ms.length(); i++) {
@@ -41,7 +41,7 @@ final class Related {
                 if (m.optBoolean("deleted") || l == null) continue;
                 if ("ticket".equals(l.optString("kind")) && tid.equals(l.optString("lid"))) out.add(meeting(a, m));
             }
-        } catch (Throwable ignored) { }
+        } catch (Throwable ignored) { Err.log(ignored); }
         String tag = "#" + t.id;
         try {
             JSONArray rs = Reminders.all(a);
@@ -52,7 +52,7 @@ final class Related {
                 boolean linked = l != null && "ticket".equals(l.optString("kind")) && tid.equals(l.optString("lid"));
                 if (linked || mentions(r.optString("text") + " " + r.optString("notes"), tag)) out.add(reminder(a, r));
             }
-        } catch (Throwable ignored) { }
+        } catch (Throwable ignored) { Err.log(ignored); }
         try {
             for (final File f : TaskFiles.list(a, "t" + t.id)) {
                 Item it = new Item();
@@ -63,7 +63,7 @@ final class Related {
                 it.open = () -> TaskFiles.open(a, f);
                 out.add(it);
             }
-        } catch (Throwable ignored) { }
+        } catch (Throwable ignored) { Err.log(ignored); }
         sort(out);
         return out;
     }
@@ -96,17 +96,17 @@ final class Related {
                 it.open = () -> a.startActivity(new Intent(a, TicketActivity.class).putExtra(TicketActivity.EXTRA_TICKET, t.id));
                 out.add(it);
             }
-        } catch (Throwable ignored) { }
+        } catch (Throwable ignored) { Err.log(ignored); }
         try {
             for (Tasks.Task k : Tasks.all(a)) if (n.equals(norm(k.client))) out.add(task(a, k));
-        } catch (Throwable ignored) { }
+        } catch (Throwable ignored) { Err.log(ignored); }
         try {
             JSONArray ms = MeetingsActivity.Store.all(a);
             for (int i = 0; i < ms.length(); i++) {
                 JSONObject m = ms.getJSONObject(i);
                 if (!m.optBoolean("deleted") && n.equals(norm(m.optString("client")))) out.add(meeting(a, m));
             }
-        } catch (Throwable ignored) { }
+        } catch (Throwable ignored) { Err.log(ignored); }
         try {
             JSONArray rs = Reminders.all(a);
             for (int i = 0; i < rs.length(); i++) {
@@ -114,7 +114,7 @@ final class Related {
                 if (r.optBoolean("deleted")) continue;
                 if (n.equals(norm(r.optString("client"))) || (n.length() > 2 && norm(r.optString("text")).contains(n))) out.add(reminder(a, r));
             }
-        } catch (Throwable ignored) { }
+        } catch (Throwable ignored) { Err.log(ignored); }
         try {
             JSONArray ps = ProjectsActivity.Store.all(a);
             for (int i = 0; i < ps.length(); i++) {
@@ -128,7 +128,7 @@ final class Related {
                 it.open = () -> a.startActivity(new Intent(a, ProjectsActivity.class));
                 out.add(it);
             }
-        } catch (Throwable ignored) { }
+        } catch (Throwable ignored) { Err.log(ignored); }
         sort(out);
         return out;
     }

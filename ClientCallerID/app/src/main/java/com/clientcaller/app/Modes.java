@@ -77,7 +77,7 @@ final class Modes {
         }
         set(c, m);
         if (FIELD.equals(m)) { WorkModeActivity.start(c); return; }
-        try { c.startActivity(intent(c, m)); } catch (Exception ignored) { }
+        try { c.startActivity(intent(c, m)); } catch (Exception ignored) { Err.log(ignored); }
     }
 
     /**
@@ -162,7 +162,7 @@ final class Modes {
     /** Opens the screen right away (driving), or offers it (a notification). */
     private static void show(Context c, String m, String title, String text) {
         Intent i = intent(c, m);
-        if (DRIVE.equals(m)) try { c.startActivity(i); } catch (Exception ignored) { }
+        if (DRIVE.equals(m)) try { c.startActivity(i); } catch (Exception ignored) { Err.log(ignored); }
         try {
             NotificationManager nm = c.getSystemService(NotificationManager.class);
             nm.createNotificationChannel(new NotificationChannel(CH, "\u05DE\u05E6\u05D1\u05D9 \u05E2\u05D1\u05D5\u05D3\u05D4 (\u05E0\u05D4\u05D9\u05D2\u05D4 / \u05DE\u05E9\u05E8\u05D3)", NotificationManager.IMPORTANCE_HIGH));
@@ -172,7 +172,7 @@ final class Modes {
                     .setTimeoutAfter(30 * 60_000L);
             if (DRIVE.equals(m)) b.setFullScreenIntent(pi, true).setCategory(Notification.CATEGORY_NAVIGATION);
             nm.notify(NID + (DRIVE.equals(m) ? 1 : 2), b.build());
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     // ------------------------------------------------------------------ settings
@@ -206,7 +206,7 @@ final class Modes {
             android.bluetooth.BluetoothAdapter ad = a.getSystemService(android.bluetooth.BluetoothManager.class).getAdapter();
             if (ad != null) for (android.bluetooth.BluetoothDevice dv : ad.getBondedDevices())
                 if (dv.getName() != null && !dv.getName().trim().isEmpty() && !names.contains(dv.getName().trim())) names.add(dv.getName().trim());
-        } catch (SecurityException ignored) { }
+        } catch (SecurityException ignored) { Err.log(ignored); }
         if (names.isEmpty()) { android.widget.Toast.makeText(a, "\u05D0\u05D9\u05DF \u05DE\u05DB\u05E9\u05D9\u05E8\u05D9 \u05D1\u05DC\u05D5\u05D8\u05D5\u05EA' \u05DE\u05E6\u05D5\u05DE\u05D3\u05D9\u05DD \u2013 \u05E6\u05DE\u05D3 \u05E7\u05D5\u05D3\u05DD \u05D0\u05EA \u05D4\u05E8\u05DB\u05D1", android.widget.Toast.LENGTH_LONG).show(); return; }
         final List<String> cur = carDevices(a);
         final boolean[] on = new boolean[names.size()];

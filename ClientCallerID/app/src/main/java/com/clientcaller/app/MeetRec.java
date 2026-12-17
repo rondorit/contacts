@@ -78,14 +78,14 @@ final class MeetRec {
                     || at > System.currentTimeMillis() + 60L * 86400000L) return;
             if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarm(c, id));
             else am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarm(c, id));
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     static JSONObject meeting(Context c, String id) {
         try {
             JSONArray a = MeetingsActivity.Store.all(c);
             for (int i = 0; i < a.length(); i++) if (id.equals(a.getJSONObject(i).optString("id"))) return a.getJSONObject(i);
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return null;
     }
 
@@ -161,7 +161,7 @@ final class MeetRec {
         try {
             JSONObject now = new JSONObject(p.getString(NOW, "{}"));
             if (id.equals(now.optString("id"))) return now.optBoolean("busy") ? "busy" : "rec";
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return p.contains(FAIL + id) ? "fail" : "";
     }
 
@@ -220,7 +220,7 @@ final class MeetRec {
                     segs.clear();
                     if (s != null) for (int i = 0; i < s.length(); i++) segs.add(s.getString(i));
                     started = f.optLong("at", System.currentTimeMillis());
-                } catch (Exception ignored) { }
+                } catch (Exception ignored) { Err.log(ignored); }
                 Notification n = note(T.t("\u05DE\u05EA\u05DE\u05DC\u05DC \u05D0\u05EA \u05D4\u05E4\u05D2\u05D9\u05E9\u05D4\u2026"), false);
                 if (Build.VERSION.SDK_INT >= 29) startForeground(8100, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
                 else startForeground(8100, n);
@@ -264,8 +264,8 @@ final class MeetRec {
         }
 
         private void close() {
-            try { rec.stop(); } catch (Exception ignored) { }
-            try { rec.release(); } catch (Exception ignored) { }
+            try { rec.stop(); } catch (Exception ignored) { Err.log(ignored); }
+            try { rec.release(); } catch (Exception ignored) { Err.log(ignored); }
             rec = null;
         }
 
@@ -273,7 +273,7 @@ final class MeetRec {
             try {
                 CallLogger.prefs(this).edit().putString(NOW, new JSONObject().put("id", id).put("at", started).put("busy", busy)
                         .put("segs", new JSONArray(segs)).toString()).apply();
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
         }
 
         private void finishRecording() {
@@ -395,7 +395,7 @@ final class MeetRec {
                 if ("done".equals(d.getString("status")) && d.getString("summaryJson") != null) sum = new JSONObject(d.getString("summaryJson"));
                 Double ci = d.getDouble("costIls");
                 if (ci != null) ils += ci;
-            } catch (Exception ignored) { }   // the transcript is kept even without a summary
+            } catch (Exception ignored) { Err.log(ignored); }   // the transcript is kept even without a summary
 
             m = meeting(c, id);
             if (m == null) return null;
@@ -413,7 +413,7 @@ final class MeetRec {
         } catch (Exception e) {
             try {
                 CallLogger.prefs(c).edit().putString(FAIL + id, new JSONObject().put("segs", new JSONArray(segs)).put("at", at).put("err", String.valueOf(e.getMessage())).toString()).apply();
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
             return String.valueOf(e.getMessage());
         }
     }
