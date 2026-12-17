@@ -399,24 +399,35 @@ class MonitorActivity : ComponentActivity() {
                             Text((if (whyF == w) "\u25B6 " else "") + MacDelta.whyHe(w) + " \u2013 " + n, color = text1, fontSize = 13.sp,
                                 fontWeight = if (whyF == w) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.fillMaxWidth().clickable { whyF = if (whyF == w) "" else w }.padding(vertical = 4.dp))
                         }
+                        // \uD83D\uDCE1 one card per table MAC: the owner, the table's MAC (+ its IP), why not seen, and the seen MAC to compare with
                         unseen.filter { whyF.isEmpty() || deltaWhy[MacDelta.key(it.first)] == whyF }.take(400).forEach { (m, o) ->
-                            Column(Modifier.padding(vertical = 3.dp)) {
-                                Text("\u200E$m\u200F  \u00B7  $o", color = text1, fontSize = 14.sp)
-                                deltaWhy[MacDelta.key(m)]?.let { Text(MacDelta.whyHe(it), color = text2, fontSize = 12.sp) }
-                                val nk = deltaNear[MacDelta.key(m)]
-                                if (nk != null && deltaWhy[MacDelta.key(m)] == MacDelta.W_NEAR) {
-                                    // the seen MAC to compare with: its address, IP, name, maker and where it was seen
-                                    val sr = rows?.firstOrNull { it.key == nk }
-                                    Text("\uD83D\uDD0E \u05E0\u05E8\u05D0\u05EA\u05D4: \u200E" + MacDelta.pretty(nk) + "\u200F" + (sr?.ips?.firstOrNull()?.let { "  \u00B7  \u200E$it\u200F" } ?: ""),
-                                        color = text1, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                    if (sr != null) {
-                                        val det = listOf(sr.names.joinToString(", "), sr.vendor.let { if (it.isEmpty()) "" else "\uD83C\uDFF7\uFE0F $it" },
-                                            if (sr.identified) "\uD83D\uDC64 " + sr.who else "").filter { it.isNotEmpty() }
-                                        if (det.isNotEmpty()) Text(det.joinToString("  \u00B7  "), color = text2, fontSize = 12.sp)
-                                        if (sr.wheres.isNotEmpty()) Text(sr.wheres.joinToString("  |  ") + (if (sr.at > 0) "  \u00B7  " + hm(sr.at) else ""), color = text2, fontSize = 12.sp)
+                            val k = MacDelta.key(m); val w = deltaWhy[k]
+                            val who = o.substringBefore(" \u00B7 \uD83D\uDD0E").trim()
+                            val ip = nrOf(k)?.let { recIp(it) } ?: ""
+                            Card(Modifier.fillMaxWidth().padding(vertical = 5.dp), shape = RoundedCornerShape(12.dp),
+                                colors = CardDefaults.cardColors(containerColor = surface),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, if (w == MacDelta.W_NEAR) mint else text2.copy(alpha = 0.35f))) {
+                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text("\uD83D\uDC64 " + who.ifEmpty { "?" }, color = text1, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                    Text(T.t("\u05D1\u05D8\u05D1\u05DC\u05D4") + ":  \u200E" + m + (if (ip.isNotEmpty()) "  \u00B7  $ip" else "") + "\u200F",
+                                        color = text1, fontSize = 15.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                                    if (w != null) Text(MacDelta.whyHe(w), color = when (w) { MacDelta.W_DOWN, MacDelta.W_SWITCH -> danger; MacDelta.W_INSCAN, MacDelta.W_OUT -> warning; MacDelta.W_UP, MacDelta.W_NEAR -> mint; else -> text2 }, fontSize = 13.sp)
+                                    val nk = deltaNear[k]
+                                    if (nk != null && w == MacDelta.W_NEAR) {
+                                        // the seen MAC to compare with: its address, IP, name, maker and where it was seen
+                                        val sr = rows?.firstOrNull { it.key == nk }
+                                        androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 4.dp), color = text2.copy(alpha = 0.35f))
+                                        Text(T.t("\u05E0\u05E8\u05D0\u05EA\u05D4") + ":  \u200E" + MacDelta.pretty(nk) + (sr?.ips?.firstOrNull()?.let { "  \u00B7  $it" } ?: "") + "\u200F",
+                                            color = mint, fontSize = 15.sp, fontWeight = FontWeight.Bold, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                                        if (sr != null) {
+                                            val det = listOf(sr.names.joinToString(", "), sr.vendor.let { if (it.isEmpty()) "" else "\uD83C\uDFF7\uFE0F $it" },
+                                                if (sr.identified) "\uD83D\uDC64 " + sr.who else "").filter { it.isNotEmpty() }
+                                            if (det.isNotEmpty()) Text(det.joinToString("  \u00B7  "), color = text2, fontSize = 12.sp)
+                                            if (sr.wheres.isNotEmpty()) Text(sr.wheres.joinToString("  |  ") + (if (sr.at > 0) "  \u00B7  " + hm(sr.at) else ""), color = text2, fontSize = 12.sp)
+                                        }
+                                        OutlinedButton(onClick = { aliasSave(nk, k, who) }, Modifier.fillMaxWidth().height(48.dp)) {
+                                            Text("\u2714 " + T.t("\u05D6\u05D4 \u05D0\u05D5\u05EA\u05D5 \u05E0\u05EA\u05D1"), color = mint, fontSize = 15.sp, maxLines = 1) }
                                     }
-                                    OutlinedButton(onClick = { aliasSave(nk, MacDelta.key(m), o.substringBefore(" \u00B7 \uD83D\uDD0E")) }, Modifier.fillMaxWidth().height(48.dp)) {
-                                        Text("\u2714 " + T.t("\u05D6\u05D4 \u05D0\u05D5\u05EA\u05D5 \u05E0\u05EA\u05D1"), color = mint, fontSize = 15.sp, maxLines = 1) }
                                 }
                             }
                         }
