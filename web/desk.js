@@ -1467,7 +1467,13 @@ function fdbDialog() {
     try { await setDoc(ref, { swHost, swComm, ask, by: H.me().uid, ...(ssh && pass ? { sshPass: pass } : {}) }, { merge: true }); } catch (e) { H.toast("נכשל: " + (e.code || e.message)); return; }
     if (fdbUn) fdbUn();
     fdbUn = onSnapshot(ref, sn => { const v = sn.data(); if (v && v.at >= ask) { fdbUn(); fdbUn = null; show(v.rows, v.err); } });
-    setTimeout(() => { if (fdbUn && $("fdOut") && $("fdOut").textContent.includes("⏳")) $("fdOut").innerHTML = `<div class="field">המחשב ${H.esc(pc)} לא ענה – On IT ל-Windows (1.7 ומעלה) צריך לרוץ עליו.</div>`; }, 45000);
+    // no answer yet: say what the agent last reported (version / heartbeat) and keep waiting up to 3 minutes (an SSH read can take a minute)
+    const agentNote = async () => { try { const a = (await getDoc(doc(H.db, "orgs", H.org(), "monAgents", pc))).data() || {};
+      const ago = a.at ? Math.round((Date.now() - a.at) / 60000) : -1;
+      return `סוכן ${H.esc(pc)}: גרסה ${H.esc(a.ver || "?")}${ago >= 0 ? ` · דיווח לפני ${ago} דק'` : " · לא דיווח מעולם"}`
+        + (ssh && a.ver && a.ver < "1.8.5" ? ` – <b>צריך לעדכן ל-1.8.5 ומעלה</b> (ניטור ← הסוכן ← עדכון)` : "") + (ago > 5 ? ` – <b>On IT לא רץ שם כרגע</b>` : ""); } catch (e) { return ""; } };
+    setTimeout(async () => { if (fdbUn && $("fdOut") && $("fdOut").textContent.includes("⏳")) $("fdOut").innerHTML = `<div class="field">⏳ עדיין מחכה לתשובה מ-${H.esc(pc)} (עד 3 דקות)…<br>${await agentNote()}</div>`; }, 45000);
+    setTimeout(async () => { if (fdbUn && $("fdOut") && $("fdOut").textContent.includes("⏳")) { fdbUn(); fdbUn = null; $("fdOut").innerHTML = `<div class="field">המחשב ${H.esc(pc)} לא ענה תוך 3 דקות.<br>${await agentNote()}</div>`; } }, 180000);
   };
 }
 function fdbPick(pc, swHost, swComm, rows, err) {
