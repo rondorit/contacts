@@ -259,7 +259,7 @@
     var h = "<h3>🔔 " + esc(r.text) + '</h3><div class="pm-sub">' + (r.when ? "⏰ " + fmt(r.snooze || r.when) : tr("ללא זמן")) + (r.repeat ? " · 🔁 " + repName(r.repeat) : "")
       + (r.trig ? " · ⚡ " + esc(trigText(r.trig)) : "")
       + (r.place && r.place.name ? " · " + esc(placeLabel(r)) + (r.place.address ? '<br><span style="opacity:.8">' + esc(r.place.address) + "</span>" : "") : "")
-      + (r.client ? "<br>👤 " + esc(r.client) + (r.phone ? ' · <a href="tel:' + esc(String(r.phone).replace(/[^\d+]/g, "")) + '">📞 ' + esc(r.phone) + "</a>" : "") : "")
+      + (r.client ? "<br>👤 " + esc(r.client) + (r.phone ? ' · <a href="tel:' + esc(String(r.phone).replace(/[^\d+]/g, "")) + '">📞 ' + esc(r.phone) + "</a>" + srcTag(r.src) : "") : "")
       + (r.notes ? "<br>" + esc(r.notes) : "") + "</div>"
       + (r.link && r.link.title ? '<div class="pm-bar" style="margin:8px 0 0"><button class="pm-btn" data-lk="1">' + (r.link.kind === "task" ? "✅ " : "🎫 ") + esc(r.link.title) + " ›</button></div>" : "")
       + (r.place && (r.place.lat || r.place.address) ? '<div class="pm-bar" style="margin:8px 0 0;flex-wrap:wrap">' + placeBtns() + "</div>" : "")
@@ -302,6 +302,7 @@
       r = { id: uid(), text: pre.text || "", notes: pre.notes || "", when: w, heb: pre.heb || "", repeat: "",
         place: pre.place ? { name: pre.place.name, address: pre.place.address || "", lat: pre.place.lat, lng: pre.place.lng, r: 200 } : null, done: false, by: S.meId || "", byName: S.me || "", for: S.meId || "", forName: S.me || "", created: Date.now(),
         client: pre.client && pre.client.name ? pre.client.name : "", phone: pre.client && pre.client.phone ? pre.client.phone : "",
+        src: pre.client && pre.client.phone && pre.client.src ? pre.client.src : "",
         act: pre.act || "", msg: pre.msg || "", link: pre.link || null };
     }
     var d = r.when ? new Date(r.when) : null;
@@ -427,8 +428,10 @@
       if (!t) { $("#rt", ov).focus(); return; }
       r.text = t; r.notes = $("#rn", ov).value.trim(); r.repeat = $("#rr", ov).value;
       var cv = $("#rc", ov).value.trim();
+      var ph = $("#rph", ov).value.trim();
+      if (ph !== (r.phone || "") || cv !== (r.client || "")) r.src = ph ? "hand" : "";   // typed by hand: not from the card / contacts
       r.client = cv;
-      r.phone = $("#rph", ov).value.trim();
+      r.phone = ph;
       r.act = $("#ra", ov).value; r.msg = $("#rm", ov).value.trim();
       r.link = link;
       if (r.act && !r.phone) { alert(tr("להתקשר / לשלוח וואטסאפ – צריך מספר טלפון")); $("#rph", ov).focus(); return; }
@@ -528,6 +531,12 @@
       }
       if (r.client) {
         var c = null; try { c = S.client ? S.client(r.client) : null; } catch (e) { }
+        // several matches (a client card and a phone contact, two clients…): ask which one, never guess
+        if (c && c.opts && c.opts.length) {
+          done = true; if (timer) clearTimeout(timer); close(ov);
+          pick(c.opts, function (h) { done = false; pre.client = h || { name: r.client, phone: "" }; finish(pre); });
+          return;
+        }
         pre.client = c && c.name && !c.opts && !c.dflt ? c : { name: r.client, phone: "" };
       }
       finish(pre);
@@ -630,10 +639,17 @@
     return "";
   }
 
+  /** Where the reminder's phone came from: 📇 the client card, 📱 the phone's contacts, ✏️ typed by hand. */
+  function srcTag(src) {
+    return src === "card" ? ' <span class="pm-sub">· 📇 ' + tr("מכרטיס הלקוח") + "</span>"
+      : src === "contacts" ? ' <span class="pm-sub">· 📱 ' + tr("מאנשי הקשר בטלפון") + "</span>"
+      : src === "hand" ? ' <span class="pm-sub">· ✏️ ' + tr("הוזן ידנית") + "</span>" : "";
+  }
+
   /** Several people match the name: which one? ("none of them" -> null) */
   function pick(opts, then) {
     var ov = sheet("<h3>👤 " + tr("למי הכוונה?") + '</h3><div class="pm-list">' + opts.map(function (o, i) {
-      return '<div class="r" data-i="' + i + '"><div class="n"><b>' + esc(o.name) + '</b><div class="pm-sub">' + esc(o.phone || "") + "</div></div></div>";
+      return '<div class="r" data-i="' + i + '"><div class="n"><b>' + esc(o.name) + '</b><div class="pm-sub">' + esc(o.phone || "") + srcTag(o.src) + "</div></div></div>";
     }).join("") + '</div><div class="pm-acts"><button class="pm-btn" data-i="-1">✖ ' + tr("אף אחד מהם") + "</button></div>");
     var fired = false;
     ov.onclick = function (e) {
