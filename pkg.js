@@ -44,7 +44,14 @@ export function mount(el, h) {
          <div class="sub">מה פתוח לכל הארגון, כולל המנהל שלו. משנים בכל רגע בפאנל הפלטפורמה ← לקוחות ← ⚙️ מסלול.</div>
          ${PLAN.map(([m, t]) => `<label class="check"><input type="checkbox" class="pkPlan" value="${m}" checked> ${t}</label>`).join("")}
          <div class="row"><label style="flex:0 0 auto;align-self:center">🤖 פניות לבוט ביום</label><input id="pkBot" type="number" min="1" max="10000" placeholder="200" style="max-width:100px">
-           <label style="flex:0 0 auto;align-self:center">✨ AI ביום</label><input id="pkAi" type="number" min="1" max="5000" placeholder="200" style="max-width:100px"></div></details>` : ""}
+           <label style="flex:0 0 auto;align-self:center">✨ AI ביום</label><input id="pkAi" type="number" min="1" max="5000" placeholder="200" style="max-width:100px"></div></details>
+         <details style="margin-top:6px"><summary>🤖 בוט וואטסאפ משלו (לא חובה)</summary>
+         <div class="sub">מספר וואטסאפ נפרד ל${kind === "biz" ? "עסק" : "לקוח"}. מוסיפים את המספר ב-Meta (האפליקציה של הבוט ← WhatsApp ← API Setup ← Add phone number) ומדביקים כאן את ה-Phone number ID שלו.
+           הבוט נרשם עכשיו כבוי, ונדלק לבד ומתחבר לארגון ברגע שהחבילה מותקנת.</div>
+         <input id="pkBotPid" inputmode="numeric" placeholder="Phone number ID של המספר החדש" style="margin-top:6px;direction:ltr">
+         <input id="pkBotName" placeholder="שם שיופיע בברכה של הבוט (ריק = שם העסק)" style="margin-top:6px">
+         <input id="pkBotTok" placeholder="Access token (ריק = כמו בבוט שלי – כשהמספר באותה אפליקציה ב-Meta)" style="margin-top:6px;direction:ltr" autocomplete="off">
+         <input id="pkBotSec" placeholder="App secret (ריק = כמו בבוט שלי)" style="margin-top:6px;direction:ltr" autocomplete="off"></details>` : ""}
       ${kind !== "site" ? `<details style="margin-top:6px"><summary>🧩 מודולים${kind === "tech" ? " לאיש הצוות הזה" : kind === "biz" ? " לטכנאים" : ""} (ברירת מחדל: הכל)</summary>
          ${MODS.map(([m, t]) => `<label class="check"><input type="checkbox" class="pkMod" value="${m}" checked> ${t}</label>`).join("")}</details>
          <label class="check"><input type="checkbox" id="pkContacts" checked> 📇 אנשי הקשר של הטלפון כלקוחות</label>` : ""}
@@ -53,7 +60,8 @@ export function mount(el, h) {
          <div style="font-size:26px;letter-spacing:4px;direction:ltr;text-align:center;margin:8px 0;font-weight:bold">${made.code.slice(0, 4)}-${made.code.slice(4)}</div>
          <div class="sub" style="direction:ltr;text-align:center;word-break:break-all">${esc(made.link)}</div>
          <div class="row"><button class="btn small" id="pkCopy">📋 העתק קישור</button><a class="btn small ghost" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent("התקנת On IT – פותחים את הקישור במכשיר שעליו מתקינים, והכל מוגדר לבד:\n" + made.link + "\nקוד: " + made.code)}">💬 וואטסאפ</a></div>
-         <div class="sub">בתוקף עד ${fmt(made.exp)} · לשימוש אחד.</div></div>` : ""}
+         <div class="sub">בתוקף עד ${fmt(made.exp)} · לשימוש אחד.</div>
+         ${made.bot ? `<div class="sub">🤖 הבוט במספר <span style="direction:ltr;unicode-bidi:embed">${esc(made.bot.phone || made.bot.pid)}</span> נרשם ומחכה – יידלק כשהחבילה תותקן.</div>` : ""}</div>` : ""}
       <div id="pkList" class="sub" style="margin-top:8px">${list.length ? "<b>חבילות שנוצרו</b><br>" + list.map(c => `${KINDS[c.kind] ? KINDS[c.kind][0] : "📦"} <span style="direction:ltr;unicode-bidi:embed">${c.id}</span> · ${esc(c.name || c.client || KINDS[c.kind][1])} · ${c.usedAt ? "✅ הותקן " + fmt(c.usedAt) : c.exp < Date.now() ? "⌛ פג תוקף" : "⏳ ממתין עד " + fmt(c.exp)}
          ${c.usedAt ? "" : `<button class="btn small ghost" data-pkcp="${c.id}" style="padding:2px 8px">📋</button>`}<button class="btn small ghost" data-pkdel="${c.id}" style="padding:2px 8px">🗑️</button>`).join("<br>") : ""}</div>`;
     el.querySelectorAll("[data-pk]").forEach(b => b.onclick = () => { kind = b.dataset.pk; made = null; draw(); });
@@ -80,6 +88,8 @@ export function mount(el, h) {
       if (kind === "biz" || kind === "solo") {
         const al = {}; el.querySelectorAll(".pkPlan").forEach(x => { if (!x.checked) al[x.value] = false; });
         data.allowed = al; data.settings.botLimit = Number(v("pkBot")) || 0; data.settings.aiLimit = Number(v("pkAi")) || 0;
+        const bp = String(v("pkBotPid") || "").replace(/\D/g, "");
+        if (bp) data.bot = { pid: bp, name: v("pkBotName") || "", token: v("pkBotTok") || "", appSecret: v("pkBotSec") || "" };
       }
       if (kind === "biz") data.team = String(v("pkTeam") || "").split("\n").map(l => l.split(/[,;\t]/).map(x => x.trim())).filter(p => p.join("")).map(p => ({ name: p[0] || "", email: p.find(x => x.includes("@")) || "" }));
     }
@@ -88,7 +98,14 @@ export function mount(el, h) {
       const r = (await fn("setupMake")(data)).data;
       made = { ...r, title: KINDS[kind][1] + (data.name ? " – " + data.name : "") };
       h.toast("📦 החבילה מוכנה");
-    } catch (e) { h.toast("נכשל: " + (String(e.message || "").includes("platform") ? "רק מנהל הפלטפורמה יוצר חבילה לעסק / לקוח פרטי" : e.code || e.message)); }
+    } catch (e) {
+      const m = String(e.message || "");
+      h.toast("נכשל: " + (m.includes("platform") ? "רק מנהל הפלטפורמה יוצר חבילה לעסק / לקוח פרטי"
+        : m.includes("bot-in-use") ? "ה-Phone number ID הזה כבר שייך לבוט אחר"
+        : m.includes("bot-token") ? "חסר Access token לבוט (אין בוט משלך להעתיק ממנו)"
+        : m.includes("bot-secret") ? "חסר App secret לבוט, או שהוא לא 32 תווים"
+        : m.startsWith("meta:") ? "Meta לא מאשרת את המספר עם ה-token הזה – " + m.slice(5) : e.code || e.message));
+    }
     draw();
   }
   // the codes this manager made + those of the organisation
