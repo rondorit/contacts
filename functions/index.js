@@ -415,6 +415,29 @@ async function orgOff(org) {
   orgOffCache.set(org, { v, t: Date.now() });
   return v;
 }
+// 🔒 Who gets the paid services (AI, Google Maps, speech): anyone with a Google account can open an organisation, so the
+// default limit is only for organisations the platform knows - its own (beki), one marked "pilot" or given a limit in the
+// platform panel, or one opened with a setup package (biz / solo) the platform made. Any other organisation gets 0 until
+// the platform manager marks it. (The owner cannot write aiDailyLimit / pilot - the rules keep them for the platform.)
+const aiKnown = new Map();
+async function aiLimitOf(org) {
+  let o;
+  try { o = await db.doc(`orgs/${org}`).get(); } catch (e) { return AI_DAILY_LIMIT; }   // a read that failed never blocks a known customer
+  if (!o.exists || o.get("suspended") === true) return 0;
+  const v = Number(o.get("aiDailyLimit"));
+  if (v > 0) return v;
+  if (org === "beki" || o.get("pilot") === true) return AI_DAILY_LIMIT;
+  const c = aiKnown.get(org);
+  if (c && c.t > Date.now() - 600000) return c.v;
+  let ok = false;
+  const code = String(o.get("bySetup") || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (code.length === 8) {
+    try { const sc = await db.doc(`setupCodes/${code}`).get(); ok = sc.exists && ["biz", "solo"].includes(sc.get("kind")) && sc.get("usedBy") === o.get("owner") && (!sc.get("madeOrg") || sc.get("madeOrg") === org); } catch (e) { ok = false; }
+  }
+  const lim = ok ? AI_DAILY_LIMIT : 0;
+  aiKnown.set(org, { v: lim, t: Date.now() });
+  return lim;
+}
 const AI_MODEL = "claude-sonnet-5-5";
 
 // What one AI call cost: Claude Sonnet 5.5 = $2 / $10 per million input / output tokens; web search = $10 per 1,000 searches.
@@ -1674,21 +1697,21 @@ function countReq(org, kind) {
 }
 async function aiRequest(e) {
   const ref = e.data.ref, d = e.data.data() || {}, org = e.params.org;
+  if (d.kind === "ttseval" && d.by === "tts-check") return ttsEval(ref, d);
+  const limit = await aiLimitOf(org);
+  if (!(limit > 0)) return ref.update({ status: "error", error: "daily_limit", why: "not_enabled", doneAt: Date.now() });   // 🔒 not a known customer
   if (d.kind === "places") return googlePlaces(ref, d, org);
   if (d.kind === "maplink") return mapLink(ref, d);
   if (d.kind === "eta") return eta(ref, d, org);
   if (d.kind === "route") return routePlan(ref, d, org);
   if (d.kind === "tts") return aiTts(ref, d, org);
   if (d.kind === "bothealth" || d.kind === "bottoggle") return botHealth(ref, d, org);
-  if (d.kind === "ttseval" && d.by === "tts-check") return ttsEval(ref, d);
   const fail = (error) => ref.update({ status: "error", error, doneAt: Date.now() });
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) return fail("not_configured");
   // daily limit per organisation
   const day = new Date().toISOString().slice(0, 10);
   const cnt = db.doc(`orgs/${org}/meta/ai_${day}`);
-  let limit = AI_DAILY_LIMIT;
-  try { const o = await db.doc(`orgs/${org}`).get(); const v = Number(o.get("aiDailyLimit")); if (v > 0) limit = v; if (o.get("suspended") === true) limit = 0; } catch (err) { /* default */ }
   const ok = await db.runTransaction(async (t) => {
     const c = await t.get(cnt), n = (c.exists ? c.get("n") : 0) || 0;
     if (n >= limit) return false;
@@ -2316,10 +2339,23 @@ exports.waWebhook = onRequest({ timeoutSeconds: 120, maxInstances: 5 }, async (r
       if (!cs.exists || cs.get("on") === false) continue;
       const cfg = cs.data();
       if (await orgOff(cfg.org)) continue;   // ⛔ the organisation was stopped: the bot does not answer
-      if (cfg.appSecret) {   // the message really comes from Meta
-        const sig = String(req.get("x-hub-signature-256") || "");
-        const mine = "sha256=" + require("crypto").createHmac("sha256", cfg.appSecret).update(req.rawBody).digest("hex");
-        if (sig !== mine) { console.error("waWebhook: bad signature"); continue; }
+      // 🔒 the message must really come from Meta: signed with the bot's App Secret. A bot without one answers nothing
+      // (anyone who knew the address could send messages in a client's name) - the platform manager hears once a day.
+      if (!cfg.appSecret) {
+        console.error("waWebhook: no App Secret for bot " + pid + " - message ignored");
+        const day = new Date().toISOString().slice(0, 10);
+        if (cs.get("noSecretDay") !== day) {
+          await cs.ref.set({ noSecretDay: day }, { merge: true }).catch(() => { });
+          const own = await platformOwner().catch(() => "");
+          if (own) await send([own], "🔒 הבוט לא עונה: חסר App Secret", `הבוט ${cfg.name || pid} קיבל הודעה ולא ענה, כי לא הוגדר לו App Secret. מגדירים במסך הבוט (מ-Meta ← App settings ← Basic).`, { kind: "bot", org: cfg.org || "" }).catch(() => { });
+        }
+        continue;
+      }
+      {
+        const crypto = require("crypto");
+        const sig = Buffer.from(String(req.get("x-hub-signature-256") || ""));
+        const mine = Buffer.from("sha256=" + crypto.createHmac("sha256", cfg.appSecret).update(req.rawBody).digest("hex"));
+        if (sig.length !== mine.length || !crypto.timingSafeEqual(sig, mine)) { console.error("waWebhook: bad signature"); continue; }
       }
       const names = {};
       for (const c of v.contacts || []) names[c.wa_id] = (c.profile || {}).name || "";
@@ -2981,8 +3017,7 @@ exports.monIdentify = onDocumentWritten({ document: "orgs/{org}/monScans/{pc}", 
     // the org's daily AI limit (one request per scan)
     const day = new Date().toISOString().slice(0, 10);
     const cnt = db.doc(`orgs/${org}/meta/ai_${day}`);
-    let limit = AI_DAILY_LIMIT;
-    try { const o = await db.doc(`orgs/${org}`).get(); const v = Number(o.get("aiDailyLimit")); if (v > 0) limit = v; if (o.get("suspended") === true) limit = 0; } catch (err) { /* default */ }
+    const limit = await aiLimitOf(org);
     const ok = key && await db.runTransaction(async (t) => {
       const c = await t.get(cnt), n = (c.exists ? c.get("n") : 0) || 0;
       if (n >= limit) return false;
@@ -3226,8 +3261,7 @@ exports.routerDiagRun = onDocumentWritten({ document: "orgs/{org}/routerDiag/{id
     if (v.state !== "analyzing") return;
     const key = process.env.ANTHROPIC_API_KEY;
     const day = new Date().toISOString().slice(0, 10), cnt = db.doc(`orgs/${org}/meta/ai_${day}`);
-    let limit = AI_DAILY_LIMIT;
-    try { const o = await db.doc(`orgs/${org}`).get(); const n = Number(o.get("aiDailyLimit")); if (n > 0) limit = n; } catch (e) { /* default */ }
+    const limit = await aiLimitOf(org);
     const ok = key && await db.runTransaction(async (t) => {
       const c = await t.get(cnt), n = (c.exists ? c.get("n") : 0) || 0;
       if (n >= limit) return false;
@@ -3574,6 +3608,7 @@ exports.setupRedeem = onCall({ maxInstances: 5 }, async (req) => {
   if (Object.keys(v.allowed || {}).length) o.allowed = v.allowed;   // 🧾 the plan: modules closed for the whole organisation
   await oref.set(o);
   await oref.collection("members").doc(uid).set({ email, name: myName, role: "admin", joined: FV.serverTimestamp(), bySetup: code });
+  await ref.update({ madeOrg: oref.id }).catch(() => { });   // the one organisation this code opened (aiLimitOf)
   await db.doc(`users/${uid}`).set({ currentOrg: oref.id, orgs: FV.arrayUnion(oref.id), email }, { merge: true });
   for (const t of v.team || []) {   // the team from the preset: invitations (they join when they sign in)
     if (t.email === email) continue;
@@ -3773,6 +3808,14 @@ exports.invReq = onDocumentCreated({ document: "orgs/{org}/invReq/{id}", timeout
   const ref = ev.data.ref, d = ev.data.data() || {}, org = ev.params.org;
   const fail = (e) => ref.update({ status: "error", error: String(e && e.message || e).slice(0, 300), secret: admin.firestore.FieldValue.delete(),
     img: admin.firestore.FieldValue.delete(), doneAt: Date.now() }).catch(() => { });
+  // 🔒 once only: Firestore may deliver the same event twice, and a second run would issue a second tax invoice
+  const mine = await db.runTransaction(async (t) => {
+    const cur = await t.get(ref);
+    if (!cur.exists || cur.get("claimedAt") || cur.get("status")) return false;
+    t.update(ref, { claimedAt: Date.now() });
+    return true;
+  }).catch((e) => { console.error("invReq claim", e.message); return false; });
+  if (!mine) return;
   try {
     const rights = await acctRights(org, d.by);
     if (d.op === "connect") {

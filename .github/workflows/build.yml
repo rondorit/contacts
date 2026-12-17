@@ -35,7 +35,16 @@ jobs:
       - name: Build
         env:
           MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
+          # the private signing key (optional until set): ONIT_KEYSTORE_B64 = base64 of the .jks file
+          ONIT_KEYSTORE_B64: ${{ secrets.ONIT_KEYSTORE_B64 }}
+          ONIT_KEYSTORE_PASS: ${{ secrets.ONIT_KEYSTORE_PASS }}
+          ONIT_KEY_ALIAS: ${{ secrets.ONIT_KEY_ALIAS }}
+          ONIT_KEY_PASS: ${{ secrets.ONIT_KEY_PASS }}
         run: |
+          if [ -n "$ONIT_KEYSTORE_B64" ]; then
+            echo "$ONIT_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/onit.jks"; export ONIT_KEYSTORE="$RUNNER_TEMP/onit.jks"
+            echo "::notice::Signing: private key"
+          else echo "::warning::Signing: the public debug key (set the ONIT_KEYSTORE_* secrets)"; fi
           gradle assembleDebug --no-daemon > build.log 2>&1 || { grep -E "error:|e: |FAILED|What went wrong" -A3 build.log | head -40 | sed 's/^/::error::/'; exit 1; }
       - name: Publish APK
         env:
