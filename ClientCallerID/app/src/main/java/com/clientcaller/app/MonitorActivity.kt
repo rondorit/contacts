@@ -168,9 +168,11 @@ class MonitorActivity : ComponentActivity() {
         fun inf(id: String) = info.getOrPut(id) { AgInfo() }
         if (pc.isNotEmpty()) inf(pc)
         fun finish() {
+            // \uD83D\uDEAB ignored MACs (orgs/{org}/macIgnore, set from the switch read on Windows / the web): not in the report at all
+            seen.removeAll { MacDelta.key(it.mac) in macIgn }
             // the devices in the monitoring of this agent are seen too (their last check)
             devs.forEach { d -> if (d.s("mac").isNotEmpty() && d.s("site").startsWith("pc:") && (pc.isEmpty() || d.s("site") == "pc:" + pc)) inf(d.s("site").removePrefix("pc:")).monN++ }
-            devs.forEach { d -> if (d.s("mac").isNotEmpty() && (pc.isEmpty() || d.s("site") == "pc:" + pc))
+            devs.forEach { d -> if (d.s("mac").isNotEmpty() && (pc.isEmpty() || d.s("site") == "pc:" + pc) && macK(d.s("mac")) !in macIgn)
                 seen += MacDelta.Seen(d.s("mac"), if (d.s("check") == "fdb") "" else d.s("host"), d.title(), where = "\uD83D\uDEF0\uFE0F " + d.s("site").removePrefix("pc:"), at = d.n("at")) }
             // what identifies a MAC: the network table (owner, house), a client's card, a monitored device
             val net = HashMap<String, String>()
@@ -190,7 +192,7 @@ class MonitorActivity : ComponentActivity() {
             deltaInfo = info.toSortedMap()
             // a confirmed other MAC of a router: seen = the router is seen; never listed itself as "not seen"
             val seenAliasTo = rows.mapNotNull { alias[it.key] }.toHashSet()
-            val unseen = MacDelta.notSeen(net, rows).filter { (m, _) -> val k = MacDelta.key(m); k !in seenAliasTo && k !in alias }
+            val unseen = MacDelta.notSeen(net, rows).filter { (m, _) -> val k = MacDelta.key(m); k !in seenAliasTo && k !in alias && k !in macIgn }
             // why each one was not seen: another MAC of its router seen / its ping check / the switch read / inside or outside the scanned networks
             val seenKeys = rows.map { it.key }
             val fdbRead = info.values.any { it.fdbAt > 0 && it.fdbErr.isEmpty() && it.fdbN > 0 }
@@ -226,6 +228,7 @@ class MonitorActivity : ComponentActivity() {
                 finish()
             }.addOnFailureListener { finish() }
         }
+        if (macIgnReg == null) macIgnReg = Cloud.col("macIgnore").addSnapshotListener { q, _ -> if (q != null) { val n = q.documents.map { it.id }.toHashSet(); if (n != macIgn) { macIgn = n; deltaReload++ } } }
         Cloud.col("monScans").get().addOnSuccessListener { sc ->
             for (d in sc.documents) {
                 if (pc.isNotEmpty() && d.id != pc) continue   // one agent: its own scan only
@@ -281,6 +284,9 @@ class MonitorActivity : ComponentActivity() {
     class AgInfo { var scanAt = 0L; var scanN = 0; var scanMac = 0; var fdbAt = 0L; var fdbN = 0; var swHost = ""; var fdbErr = ""; var monN = 0 }
     private var deltaInfo by mutableStateOf<Map<String, AgInfo>>(emptyMap())
     private var deltaReload by mutableStateOf(0)
+    /** \uD83D\uDEAB The ignored MAC keys (orgs/{org}/macIgnore), kept live. */
+    private var macIgn: Set<String> = emptySet()
+    private var macIgnReg: com.google.firebase.firestore.ListenerRegistration? = null
 
     /** Asks an agent PC to scan now / read its switch now (it may be far away); the report reloads when the answer arrives (20 minutes at most). */
     private fun deltaAsk(id: String, fdb: Boolean) {
