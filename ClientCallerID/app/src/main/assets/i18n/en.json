@@ -4366,5 +4366,13 @@
 "עדיין במצב עבודה?": "Still in work mode?",
 "בלי תשובה – יוצא בעוד 5 דקות": "No answer – exiting in 5 minutes",
 "המשך 30 דק'": "Continue 30 min",
-"צא": "Exit"
+"צא": "Exit",
+"2. ⚙️ ניהול ← ☁️ החשבון והארגון ← כניסה עם Google.\n\n": "2. ⚙️ Management ← ☁️ Account & organization ← Sign in with Google.\n\n",
+"מצבי עבודה": "Work modes",
+"שטח, נהיגה, מנהלה": "Field, driving, admin",
+"השימוש היום והתקרה": "Today's usage and the limit",
+"ברירת מחדל לכניסה לנתבים": "Default login for routers",
+"הפעלה ומי מאשר": "Activation and who approves",
+"פתיחה, סגירה ויומן": "Open, close, and log",
+"כניסה לארגון של לקוח": "Sign in to a client's organization"
 }
