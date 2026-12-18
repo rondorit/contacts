@@ -58,7 +58,7 @@ final class Tasks {
             org.json.JSONArray a = new org.json.JSONArray();
             try {
                 for (Check k : items) a.put(new org.json.JSONObject().put("t", k.text).put("d", k.done));
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
             return a.toString();
         }
 
@@ -71,7 +71,7 @@ final class Tasks {
                     org.json.JSONObject o = a.getJSONObject(i);
                     items.add(new Check(o.optString("t"), o.optBoolean("d")));
                 }
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
         }
 
         boolean hasPlace() {
@@ -257,18 +257,18 @@ final class Tasks {
         else TicketDb.get(c).getWritableDatabase().update("tasks", v, "_id=?", new String[]{String.valueOf(t.id)});
         schedule(c, t);
         Geo.sync(c, t);
-        if (t.isDone()) try { c.getSystemService(NotificationManager.class).cancel(800000 + (int) t.id); } catch (Exception ignored) { }
-        try { Sync.taskChanged(t); } catch (Throwable ignored) { }
+        if (t.isDone()) try { c.getSystemService(NotificationManager.class).cancel(800000 + (int) t.id); } catch (Exception ignored) { Err.log(ignored); }
+        try { Sync.taskChanged(t); } catch (Throwable ignored) { Err.log(ignored); }
         TicketsWidget.updateAll(c);
         TasksWidget.updateAll(c);
     }
 
     static void delete(Context c, long id) {
         cancel(c, id);
-        try { c.getSystemService(NotificationManager.class).cancel(800000 + (int) id); } catch (Exception ignored) { }
+        try { c.getSystemService(NotificationManager.class).cancel(800000 + (int) id); } catch (Exception ignored) { Err.log(ignored); }
         Geo.remove(c, id);
         TicketDb.get(c).getWritableDatabase().delete("tasks", "_id=?", new String[]{String.valueOf(id)});
-        try { Sync.taskDeleted(id); } catch (Throwable ignored) { }
+        try { Sync.taskDeleted(id); } catch (Throwable ignored) { Err.log(ignored); }
     }
 
     static final String[] REPEAT_KEYS = {"", "d", "wd", "w", "w2", "m", "y"};
@@ -321,7 +321,7 @@ final class Tasks {
             t.repeat = "";
             save(c, t);
         }
-        try { c.getSystemService(NotificationManager.class).cancel(800000 + (int) id); } catch (Exception ignored) { }
+        try { c.getSystemService(NotificationManager.class).cancel(800000 + (int) id); } catch (Exception ignored) { Err.log(ignored); }
     }
 
     /**
@@ -345,7 +345,7 @@ final class Tasks {
                 }
                 if (drop) nm.cancel(sb.getTag(), id);
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     static int openCount(Context c) {
@@ -368,11 +368,11 @@ final class Tasks {
             am.cancel(pi);
             if (!t.isDone() && t.remind && t.dueAt > System.currentTimeMillis())
                 am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, t.dueAt, pi);
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     static void cancel(Context c, long id) {
-        try { c.getSystemService(AlarmManager.class).cancel(remindIntent(c, id)); } catch (Exception ignored) { }
+        try { c.getSystemService(AlarmManager.class).cancel(remindIntent(c, id)); } catch (Exception ignored) { Err.log(ignored); }
     }
 
     static void rescheduleAll(Context c) {
@@ -396,7 +396,7 @@ final class Tasks {
             long ms = intent.getLongExtra("ms", AlarmManager.INTERVAL_HOUR);
             t.dueAt = System.currentTimeMillis() + ms;
             save(c, t);
-            try { c.getSystemService(NotificationManager.class).cancel(800000 + (int) id); } catch (Exception ignored) { }
+            try { c.getSystemService(NotificationManager.class).cancel(800000 + (int) id); } catch (Exception ignored) { Err.log(ignored); }
             return;
         }
         notify(c, t);
@@ -405,7 +405,7 @@ final class Tasks {
             try {
                 c.getSystemService(AlarmManager.class).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,
                         System.currentTimeMillis() + AlarmManager.INTERVAL_HOUR, remindIntent(c, t.id));
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
         }
     }
 

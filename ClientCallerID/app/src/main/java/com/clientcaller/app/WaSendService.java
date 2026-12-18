@@ -46,7 +46,7 @@ public class WaSendService extends AccessibilityService {
                         + "On IT \u05DC\u05D5\u05D7\u05E5 \u05E8\u05E7 \u05E2\u05DC \"\u05E9\u05DC\u05D7\" \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4, \u05E8\u05E7 \u05D1\u05E9\u05E0\u05D9\u05D5\u05EA \u05D0\u05D7\u05E8\u05D9 \u05E9\u05D4\u05D5\u05D0 \u05E2\u05E6\u05DE\u05D5 \u05E4\u05EA\u05D7 \u05D0\u05EA \u05D4\u05E6'\u05D0\u05D8 \u05E2\u05DD \u05D4\u05D4\u05D5\u05D3\u05E2\u05D4.\n\n"
                         + "\u05D0\u05D5\u05EA\u05D5 \u05E9\u05D9\u05E8\u05D5\u05EA \u05D2\u05DD \u05D1\u05D5\u05D3\u05E7 \u05D0\u05EA \u05DE\u05D4 \u05E9\u05D0\u05EA\u05D4 \u05DE\u05E7\u05DC\u05D9\u05D3 \u05D0\u05D5 \u05DE\u05DB\u05EA\u05D9\u05D1 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u2013 \u05E8\u05E7 \u05DB\u05D3\u05D9 \u05DC\u05D4\u05E6\u05D9\u05E2 \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D0\u05D5 \u05E4\u05D2\u05D9\u05E9\u05D4 (\"\u05D0\u05EA\u05E7\u05E9\u05E8 \u05D0\u05DC\u05D9\u05DA \u05D1\u05E2\u05D5\u05D3 \u05E9\u05E2\u05EA\u05D9\u05D9\u05DD\", \"\u05E0\u05E7\u05D1\u05E2 \u05DE\u05D7\u05E8 \u05D1-11\"). \u05D4\u05D1\u05D3\u05D9\u05E7\u05D4 \u05E0\u05E2\u05E9\u05D9\u05EA \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF, \u05D5\u05E9\u05D5\u05DD \u05D8\u05E7\u05E1\u05D8 \u05DC\u05D0 \u05E0\u05E9\u05DE\u05E8. \u05D0\u05E4\u05E9\u05E8 \u05DC\u05DB\u05D1\u05D5\u05EA \u05D0\u05EA \u05D6\u05D4 \u05D1\u05DE\u05E1\u05DA \u05DE\u05E6\u05D1 \u05D4\u05D1\u05D5\u05D8\u05D9\u05DD.")
                 .setPositiveButton("\u05E4\u05EA\u05D7 \u05D4\u05D2\u05D3\u05E8\u05D5\u05EA", (d, w) -> {
-                    try { a.startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)); } catch (Exception ignored) { }
+                    try { a.startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)); } catch (Exception ignored) { Err.log(ignored); }
                 })
                 .setNegativeButton("\u05DC\u05D0 \u05E2\u05DB\u05E9\u05D9\u05D5", null).show();
     }
@@ -98,7 +98,7 @@ public class WaSendService extends AccessibilityService {
     public void onAccessibilityEvent(AccessibilityEvent e) {
         if (e.getEventType() == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) {
             CharSequence pk = e.getPackageName();
-            if (pk != null && pk.toString().startsWith("com.whatsapp")) try { typing(e); } catch (Exception ignored) { }
+            if (pk != null && pk.toString().startsWith("com.whatsapp")) try { typing(e); } catch (Exception ignored) { Err.log(ignored); }
             return;
         }
         if (armedText == null || System.currentTimeMillis() > armedUntil) { armedText = null; return; }
@@ -125,13 +125,13 @@ public class WaSendService extends AccessibilityService {
             final Class<?> to = backTo;
             backTo = null;
             new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
-                try { startActivity(new Intent(this, to).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)); } catch (Exception ignored) { }
+                try { startActivity(new Intent(this, to).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)); } catch (Exception ignored) { Err.log(ignored); }
             }, 900);
             return;
         }
         if (backToWork && CallLogger.prefs(this).getBoolean(WorkModeActivity.ON, false)) {
             new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
-                try { startActivity(new Intent(this, WorkModeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)); } catch (Exception ignored) { }
+                try { startActivity(new Intent(this, WorkModeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)); } catch (Exception ignored) { Err.log(ignored); }
             }, 700);
         }
     }

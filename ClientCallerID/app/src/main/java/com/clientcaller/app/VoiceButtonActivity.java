@@ -16,7 +16,7 @@ public class VoiceButtonActivity extends Activity {
         try {
             startActivity(new Intent(this, DriveActivity.class).putExtra("listen", true)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         finish();
     }
 }

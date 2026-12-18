@@ -160,7 +160,7 @@ final class Classify {
                     score.put(name, score.getOrDefault(name, 0.0) + w);
                 }
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     private static String best(Map<String, Double> score, double min) {
@@ -198,6 +198,6 @@ final class Classify {
                 for (int i = 0; i < ks.size() - 2500; i++) all.remove(ks.get(i));
             }
             CallLogger.prefs(c).edit().putString(key, all.toString()).apply();
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 }

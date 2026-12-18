@@ -52,7 +52,7 @@ final class QuoteTr {
             JSONObject o = new JSONObject(CallLogger.prefs(c).getString(key(q, lang), "{}"));
             JSONArray a = o.optJSONArray("t");
             if (a != null && hash(src).equals(o.optString("h")) && a.length() == src.size()) return a;
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return null;
     }
 
@@ -87,7 +87,7 @@ final class QuoteTr {
             Cloud.col("aiReq").add(m).addOnSuccessListener(ref -> reg[0] = ref.addSnapshotListener((d, e) -> {
                 if (d == null || d.getString("status") == null) return;
                 if (reg[0] != null) reg[0].remove();
-                try { pd.dismiss(); } catch (Exception ignored) { }
+                try { pd.dismiss(); } catch (Exception ignored) { Err.log(ignored); }
                 String json = d.getString("translatedJson");
                 try {
                     JSONArray t = json == null ? null : new JSONArray(json);
@@ -103,12 +103,12 @@ final class QuoteTr {
                 }
                 then.run();
             })).addOnFailureListener(e -> {
-                try { pd.dismiss(); } catch (Exception ignored) { }
+                try { pd.dismiss(); } catch (Exception ignored) { Err.log(ignored); }
                 Toast.makeText(a, T.t("\u05D4\u05EA\u05E8\u05D2\u05D5\u05DD \u05E0\u05DB\u05E9\u05DC \u2013 \u05E0\u05E9\u05DC\u05D7 \u05DB\u05E4\u05D9 \u05E9\u05E0\u05DB\u05EA\u05D1"), Toast.LENGTH_LONG).show();
                 then.run();
             });
         } catch (Exception e) {
-            try { pd.dismiss(); } catch (Exception ignored) { }
+            try { pd.dismiss(); } catch (Exception ignored) { Err.log(ignored); }
             then.run();
         }
     }

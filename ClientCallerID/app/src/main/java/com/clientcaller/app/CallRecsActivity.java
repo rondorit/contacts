@@ -109,7 +109,7 @@ public class CallRecsActivity extends Activity {
                 mr.setDataSource(sf);
                 r.dur = Long.parseLong(String.valueOf(mr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)));
                 mr.release();
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
             r.who = T.t("\uD83C\uDFA4 \u05D4\u05D5\u05D3\u05E2\u05D4 \u05E7\u05D5\u05DC\u05D9\u05EA");
             act(r);
         }
@@ -145,7 +145,7 @@ public class CallRecsActivity extends Activity {
                 org.json.JSONObject m = a.getJSONObject(i);
                 if (m.optString("id").startsWith("call") && m.optString("transcript").length() > 0) doneIds.add(m.optString("id"));
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         try (Cursor c = getContentResolver().query(base, new String[]{MediaStore.Audio.Media._ID, MediaStore.Audio.Media.DISPLAY_NAME,
                 MediaStore.Audio.Media.DATE_ADDED, MediaStore.Audio.Media.DURATION}, where, args.toArray(new String[0]), MediaStore.Audio.Media.DATE_ADDED + " DESC")) {
             while (c != null && c.moveToNext() && recs.size() < 400) {
@@ -160,14 +160,14 @@ public class CallRecsActivity extends Activity {
                 if (row >= 0) r.client = cs.name(row);
                 else {
                     TicketDb.Provider pv = null;
-                    try { pv = Outsource.sender(this, !r.number.isEmpty() ? r.number : r.who); } catch (Exception ignored) { }
-                    if (pv == null && !r.who.isEmpty()) try { pv = Outsource.sender(this, r.who); } catch (Exception ignored) { }
+                    try { pv = Outsource.sender(this, !r.number.isEmpty() ? r.number : r.who); } catch (Exception ignored) { Err.log(ignored); }
+                    if (pv == null && !r.who.isEmpty()) try { pv = Outsource.sender(this, r.who); } catch (Exception ignored) { Err.log(ignored); }
                     if (pv != null) r.supplier = pv.name;
                 }
                 r.done = doneIds.contains("call" + r.date) || doneIds.contains(doneIdFor(r));
                 recs.add(r);
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     private static String doneIdFor(Rec r) { return "call" + (r.date / 60000) * 60000; }
@@ -219,7 +219,7 @@ public class CallRecsActivity extends Activity {
             if (!recs.isEmpty()) list.addView(Ui.rowCard(this, "\uD83D\uDCC2 " + T.t("\u05D4\u05E6\u05D2 \u05D0\u05EA \u05DB\u05DC \u05D4\u05D4\u05E7\u05DC\u05D8\u05D5\u05EA") + " (" + recs.size() + ")",
                     T.t("\u05D5\u05D1\u05D7\u05E8 \u05D1\u05E2\u05E6\u05DE\u05DA \u05D0\u05EA \u05D4\u05E9\u05D9\u05D7\u05D4 \u2013 \u05D4\u05D9\u05D0 \u05EA\u05E6\u05D5\u05E8\u05E3 \u05DC:") + " " + (lTitle == null ? "" : lTitle), "", 0, v -> { forName = ""; forPhone = ""; draw(); }), Ui.cardParams(this));
             list.addView(Ui.rowCard(this, "\uD83D\uDCCE " + T.t("\u05D1\u05D7\u05E8 \u05E7\u05D5\u05D1\u05E5 \u05D4\u05E7\u05DC\u05D8\u05D4 \u05DE\u05D4\u05D8\u05DC\u05E4\u05D5\u05DF"), T.t("\u05D4\u05E7\u05DC\u05D8\u05D4 \u05DE\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05D0\u05D7\u05E8\u05EA, \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05D0\u05D5 \u05DE\u05D4\u05DE\u05D7\u05E9\u05D1"), "", 0, v -> {
-                try { startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*"), 79); } catch (Exception ignored) { }
+                try { startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*"), 79); } catch (Exception ignored) { Err.log(ignored); }
             }), Ui.cardParams(this));
             callLog();
             if (recs.isEmpty()) list.addView(Ui.text(this, T.t("\u05DB\u05D3\u05D9 \u05E9\u05D4\u05E9\u05D9\u05D7\u05D5\u05EA \u05D9\u05D5\u05E7\u05DC\u05D8\u05D5: \u05D1\u05D7\u05D9\u05D9\u05D2\u05DF \u05E9\u05DC Samsung \u2190 \u22EE \u2190 \u05D4\u05D2\u05D3\u05E8\u05D5\u05EA \u2190 \u05D4\u05E7\u05DC\u05D8\u05EA \u05E9\u05D9\u05D7\u05D5\u05EA \u2190 \u05D4\u05E7\u05DC\u05D8\u05D4 \u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9\u05EA \u2190 \u05DB\u05DC \u05D4\u05E9\u05D9\u05D7\u05D5\u05EA."), 13, Ui.MUTED, false));
@@ -251,7 +251,7 @@ public class CallRecsActivity extends Activity {
                     callNoRec(fd, fsec, out);
                 }), Ui.cardParams(this));
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     /** A call with no recording: pick its file, or log it (date, length) in the linked item. */
@@ -262,7 +262,7 @@ public class CallRecsActivity extends Activity {
         if (lKind != null && lId != null) L.add("\uD83D\uDCDD " + T.t("\u05EA\u05E2\u05D3 \u05D0\u05EA \u05D4\u05E9\u05D9\u05D7\u05D4 \u05D1-") + lTitle + " " + T.t("(\u05EA\u05D0\u05E8\u05D9\u05DA \u05D5\u05DE\u05E9\u05DA, \u05D1\u05DC\u05D9 \u05EA\u05DE\u05DC\u05D5\u05DC)"));
         new AlertDialog.Builder(this).setTitle(T.t("\u05D4\u05E9\u05D9\u05D7\u05D4 \u05DC\u05D0 \u05D4\u05D5\u05E7\u05DC\u05D8\u05D4") + " \u00B7 " + when).setItems(L.toArray(new String[0]), (dd, w) -> {
             if (w == 0) {
-                try { startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*"), 79); } catch (Exception ignored) { }
+                try { startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*"), 79); } catch (Exception ignored) { Err.log(ignored); }
                 return;
             }
             final String note = "\uD83D\uDCDE " + (out ? T.t("\u05E9\u05D9\u05D7\u05D4 \u05D9\u05D5\u05E6\u05D0\u05EA") : T.t("\u05E9\u05D9\u05D7\u05D4 \u05E0\u05DB\u05E0\u05E1\u05EA")) + " " + T.t("\u05E2\u05DD") + " " + (forName.isEmpty() ? forPhone : forName)
@@ -282,7 +282,7 @@ public class CallRecsActivity extends Activity {
                         }
                     }
                     runOnUiThread(() -> android.widget.Toast.makeText(this, T.t("\u05EA\u05D5\u05E2\u05D3 \u2713"), android.widget.Toast.LENGTH_SHORT).show());
-                } catch (Exception ignored) { }
+                } catch (Exception ignored) { Err.log(ignored); }
             }).start();
         }).setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
     }
@@ -292,11 +292,11 @@ public class CallRecsActivity extends Activity {
         super.onActivityResult(rq, rc, data);
         if (rq != 79 || rc != RESULT_OK || data == null || data.getData() == null) return;
         Uri u = data.getData();
-        try { getContentResolver().takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Exception ignored) { }
+        try { getContentResolver().takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Exception ignored) { Err.log(ignored); }
         Rec r = new Rec();
         r.uri = u;
         r.file = String.valueOf(u.getLastPathSegment());
-        try (Cursor c = getContentResolver().query(u, new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) { if (c != null && c.moveToFirst()) r.file = c.getString(0); } catch (Exception ignored) { }
+        try (Cursor c = getContentResolver().query(u, new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) { if (c != null && c.moveToFirst()) r.file = c.getString(0); } catch (Exception ignored) { Err.log(ignored); }
         r.mime = String.valueOf(getContentResolver().getType(u));
         r.date = System.currentTimeMillis();
         try {
@@ -304,7 +304,7 @@ public class CallRecsActivity extends Activity {
             mr.setDataSource(this, u);
             r.dur = Long.parseLong(String.valueOf(mr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)));
             mr.release();
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         parse(r);
         if (r.who.isEmpty()) r.who = r.file;
         if (r.client.isEmpty() && r.supplier.isEmpty()) r.client = forName;
@@ -330,7 +330,7 @@ public class CallRecsActivity extends Activity {
                         }).start();
                     } else go(r, r.client.isEmpty() && r.supplier.isEmpty() ? forName : r.client, r.supplier, lKind, lId, lTitle);
                 } else if (w == 1) {
-                    try { startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(r.uri, "audio/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)); } catch (Exception ignored) { }
+                    try { startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(r.uri, "audio/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)); } catch (Exception ignored) { Err.log(ignored); }
                 } else actAll(r);
             }).setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
             return;
@@ -364,7 +364,7 @@ public class CallRecsActivity extends Activity {
         labels.add(T.t("\uD83C\uDF99\uFE0F \u05EA\u05DE\u05DC\u05DC \u05D1\u05DC\u05D9 \u05E9\u05D9\u05D5\u05DA"));
         runs.add(() -> go(r, "", ""));
         labels.add(T.t("\u25B6\uFE0F \u05D4\u05E9\u05DE\u05E2"));
-        runs.add(() -> { try { startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(r.uri, "audio/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)); } catch (Exception ignored) { } });
+        runs.add(() -> { try { startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(r.uri, "audio/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)); } catch (Exception ignored) { Err.log(ignored); } });
         new AlertDialog.Builder(this).setTitle(r.who).setItems(labels.toArray(new String[0]), (d, w) -> runs.get(w).run())
                 .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
     }
@@ -448,7 +448,7 @@ public class CallRecsActivity extends Activity {
                     org.json.JSONArray ps = ProjectsActivity.Store.all(this);
                     for (int i = 0; i < ps.length(); i++) { org.json.JSONObject p = ps.getJSONObject(i); ids.add(p.optString("id")); titles.add(p.optString("name")); }
                 }
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
             if (ids.isEmpty()) { android.widget.Toast.makeText(this, T.t("\u05D0\u05D9\u05DF \u05E4\u05E8\u05D9\u05D8\u05D9\u05DD \u05DE\u05D4\u05E1\u05D5\u05D2 \u05D4\u05D6\u05D4"), android.widget.Toast.LENGTH_SHORT).show(); return; }
             final EditText fl = new EditText(this);
             fl.setHint(T.t("\u05D7\u05D9\u05E4\u05D5\u05E9"));

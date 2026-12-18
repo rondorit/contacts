@@ -51,7 +51,7 @@ final class Ask {
         try {
             JSONArray a = new JSONArray(CallLogger.prefs(c).getString("prov_people_" + provider.trim(), "[]"));
             for (int i = 0; i < a.length(); i++) out.add(new String[]{a.getJSONArray(i).getString(0), a.getJSONArray(i).getString(1)});
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return out;
     }
 
@@ -201,7 +201,7 @@ final class Ask {
             o.put("t", target).put("n", name).put("k", ClientStore.key(phone)).put("at", System.currentTimeMillis()).put("r", 0)
                     .put("seen", new JSONArray());
             a.put(o);
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         save(c, a);
     }
 
@@ -218,7 +218,7 @@ final class Ask {
                 t.notes = (t.notes.isEmpty() ? "" : t.notes + "\n") + stamp + "  " + line;
                 Tasks.save(c, t);
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     // ------------------------------------------------------------------ the answer
@@ -248,7 +248,7 @@ final class Ask {
         if (name.replaceAll("[^0-9]", "").length() >= 8) keys.add(ClientStore.key(name));
         try {
             for (String p : PhoneContacts.numbersForName(c, name)) keys.add(ClientStore.key(p));
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
 
         long now = System.currentTimeMillis();
         JSONObject hit = null;
@@ -271,7 +271,7 @@ final class Ask {
         try {
             hit.put("seen", seen);
             if (hit.optLong("r", 0) == 0) hit.put("r", now);
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         save(c, all);
 
         String target = hit.optString("t");

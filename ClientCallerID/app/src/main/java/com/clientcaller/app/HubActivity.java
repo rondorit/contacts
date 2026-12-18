@@ -122,20 +122,20 @@ public class HubActivity extends Activity {
         Ui.keepAligned(getWindow().getDecorView());
 
         Intent i = getIntent();
-        if (i.hasExtra("open_kind")) { try { startActivity(HubData.open(this, i.getStringExtra("open_kind"), i.getStringExtra("open_id"))); } catch (Exception ignored) { } }
+        if (i.hasExtra("open_kind")) { try { startActivity(HubData.open(this, i.getStringExtra("open_kind"), i.getStringExtra("open_id"))); } catch (Exception ignored) { Err.log(ignored); } }
         if (i.getBooleanExtra("focus_search", false)) focusSearch();
     }
 
     @Override
     protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
-        if (i.hasExtra("open_kind")) { try { startActivity(HubData.open(this, i.getStringExtra("open_kind"), i.getStringExtra("open_id"))); } catch (Exception ignored) { } }
+        if (i.hasExtra("open_kind")) { try { startActivity(HubData.open(this, i.getStringExtra("open_kind"), i.getStringExtra("open_id"))); } catch (Exception ignored) { Err.log(ignored); } }
         if (i.getBooleanExtra("focus_search", false)) focusSearch();
     }
 
     private void focusSearch() {
         search.requestFocus();
-        h.postDelayed(() -> { try { ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(search, 0); } catch (Exception ignored) { } }, 250);
+        h.postDelayed(() -> { try { ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(search, 0); } catch (Exception ignored) { Err.log(ignored); } }, 250);
     }
 
     @Override
@@ -276,7 +276,7 @@ public class HubActivity extends Activity {
             String js = b.toString("UTF-8");
             java.util.regex.Matcher m = java.util.regex.Pattern.compile("n: \"([^\"]+)\", k: \\[([^\\]]*)\\]").matcher(js);
             while (m.find()) recipeIdx.add(new String[]{m.group(1), m.group(2).replace("\"", " ")});
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return recipeIdx;
     }
 

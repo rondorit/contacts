@@ -185,7 +185,7 @@ final class ScreenShots {
             v.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/" + folder);
             Uri u = c.getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
             if (u != null) try (OutputStream o = c.getContentResolver().openOutputStream(u)) { b.compress(Bitmap.CompressFormat.PNG, 100, o); }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     private static void finish() {
@@ -199,7 +199,7 @@ final class ScreenShots {
                 try (java.io.FileInputStream in = new java.io.FileInputStream(f)) { byte[] buf = new byte[65536]; int k; while ((k = in.read(buf)) > 0) z.write(buf, 0, k); }
                 z.closeEntry();
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         for (File f : files) f.delete();
         final int n = files.size();
         files.clear();

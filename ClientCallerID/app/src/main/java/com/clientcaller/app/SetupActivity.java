@@ -54,7 +54,7 @@ public class SetupActivity extends Activity {
             if (s == null) return;
             JSONArray a = new JSONArray();
             for (DocumentSnapshot d : s.getDocuments()) {
-                try { JSONObject o = toJson(d.getData()); o.put("id", d.getId()); a.put(o); } catch (Exception ignored) { }
+                try { JSONObject o = toJson(d.getData()); o.put("id", d.getId()); a.put(o); } catch (Exception ignored) { Err.log(ignored); }
             }
             js("SETUP.setData(" + a + ")");
         });
@@ -110,7 +110,7 @@ public class SetupActivity extends Activity {
                 for (int i = 0; i < a.length(); i++) if (!r.getString("id").equals(a.getJSONObject(i).optString("id"))) out.put(a.getJSONObject(i));
                 out.put(r);
                 sp().edit().putString("all", out.toString()).apply();
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
         }
         @JavascriptInterface public void remove(String id) {
             if (cloud) { Cloud.col("setup").document(id).delete(); return; }
@@ -118,7 +118,7 @@ public class SetupActivity extends Activity {
                 JSONArray a = new JSONArray(sp().getString("all", "[]")), out = new JSONArray();
                 for (int i = 0; i < a.length(); i++) if (!id.equals(a.getJSONObject(i).optString("id"))) out.put(a.getJSONObject(i));
                 sp().edit().putString("all", out.toString()).apply();
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
         }
         /** Suggestions for a new list: clients (the client list), team members, monitoring agents. */
         @JavascriptInterface public String names(String kind) {
@@ -130,7 +130,7 @@ public class SetupActivity extends Activity {
                 } else if ("tech".equals(kind) && Sync.on()) {
                     for (String[] u : Sync.users(SetupActivity.this)) a.put(u[1].isEmpty() ? u[2] : u[1]);
                 }
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
             return a.toString();
         }
         @JavascriptInterface public void share(String text) { runOnUiThread(() -> WebLinks.share(SetupActivity.this, text)); }

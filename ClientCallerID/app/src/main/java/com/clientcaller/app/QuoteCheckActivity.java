@@ -182,7 +182,7 @@ public class QuoteCheckActivity extends Activity {
     private String name(Uri u) {
         try (Cursor c = getContentResolver().query(u, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
             if (c != null && c.moveToFirst() && c.getString(0) != null) return c.getString(0);
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         String n = u.getLastPathSegment();
         return n == null ? T.t("\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8") : n;
     }
@@ -268,7 +268,7 @@ public class QuoteCheckActivity extends Activity {
                     return xml.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").trim();
                 }
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return null;
     }
 
@@ -288,7 +288,7 @@ public class QuoteCheckActivity extends Activity {
                 Double ci = d.getDouble("costIls"), cu = d.getDouble("costUsd");
                 Long sr = d.getLong("searches");
                 if (ci != null) r.put("_cost", new JSONObject().put("ils", ci).put("usd", cu == null ? 0 : cu).put("searches", sr == null ? 0 : sr));
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
             remember(this, fname, r);
             show(fname, r);
         });
@@ -445,7 +445,7 @@ public class QuoteCheckActivity extends Activity {
                 names.add("\uD83C\uDFAB #" + t.id + " " + t.title + (t.clientName.isEmpty() ? "" : " \u00B7 " + t.clientName));
                 targets.add(t.id);
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         JSONArray ps = ProjectsActivity.Store.all(a);
         for (int i = 0; i < ps.length(); i++) {
             JSONObject p = ps.optJSONObject(i);
@@ -543,7 +543,7 @@ public class QuoteCheckActivity extends Activity {
         try {
             out.put(new JSONObject().put("name", name).put("at", System.currentTimeMillis()).put("json", r.toString()));
             for (int i = 0; i < old.length() && out.length() < 30; i++) out.put(old.get(i));
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         CallLogger.prefs(c).edit().putString("quote_checks", out.toString()).apply();
     }
 

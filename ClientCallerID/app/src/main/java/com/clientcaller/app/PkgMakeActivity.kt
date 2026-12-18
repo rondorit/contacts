@@ -100,13 +100,13 @@ class PkgMakeActivity : Activity() {
             }
             "tech" -> {
                 field("name", t("\u05E9\u05DD \u05D0\u05D9\u05E9 \u05D4\u05E6\u05D5\u05D5\u05EA"))
-                field("mail", t("Gmail \u05E9\u05DC\u05D5 (\u05DC\u05D0 \u05D7\u05D5\u05D1\u05D4 \u2013 \u05E8\u05E7 \u05D4\u05D5\u05D0 \u05D9\u05D5\u05DB\u05DC \u05DC\u05D4\u05E9\u05EA\u05DE\u05E9 \u05D1\u05E7\u05D5\u05D3)"), InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS or InputType.TYPE_CLASS_TEXT)
+                field("mail", t("Gmail \u05E9\u05DC\u05D5 (\u05D7\u05D5\u05D1\u05D4 \u05DC\u05DE\u05E0\u05D4\u05DC \u2013 \u05E8\u05E7 \u05D4\u05D5\u05D0 \u05D9\u05D5\u05DB\u05DC \u05DC\u05D4\u05E9\u05EA\u05DE\u05E9 \u05D1\u05E7\u05D5\u05D3)"), InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS or InputType.TYPE_CLASS_TEXT)
                 if (Cloud.isOwner()) check("admin", "\u2B50 " + t("\u05DE\u05E0\u05D4\u05DC"), false)
                 check("contacts", "\uD83D\uDCC7 " + t("\u05D0\u05E0\u05E9\u05D9 \u05D4\u05E7\u05E9\u05E8 \u05E9\u05DC \u05D4\u05D8\u05DC\u05E4\u05D5\u05DF \u05DB\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA"), true)
             }
             else -> {
                 field("name", if (kind == "biz") t("\u05E9\u05DD \u05D4\u05E2\u05E1\u05E7") else t("\u05E9\u05DD"))
-                field("mail", t("Gmail \u05E9\u05DC \u05D4\u05DC\u05E7\u05D5\u05D7 (\u05DC\u05D0 \u05D7\u05D5\u05D1\u05D4)"), InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS or InputType.TYPE_CLASS_TEXT)
+                field("mail", t("Gmail \u05E9\u05DC \u05D4\u05DC\u05E7\u05D5\u05D7 (\u05D7\u05D5\u05D1\u05D4 \u2013 \u05E8\u05E7 \u05D4\u05D5\u05D0 \u05D9\u05D5\u05DB\u05DC \u05DC\u05D4\u05E9\u05EA\u05DE\u05E9 \u05D1\u05E7\u05D5\u05D3)"), InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS or InputType.TYPE_CLASS_TEXT)
                 if (kind == "biz") field("team", t("\u05D0\u05E0\u05E9\u05D9 \u05E6\u05D5\u05D5\u05EA \u2013 \u05E9\u05D5\u05E8\u05D4 \u05DC\u05DB\u05DC \u05D0\u05D7\u05D3: \u05E9\u05DD, Gmail"), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE)
                 check("contacts", "\uD83D\uDCC7 " + t("\u05D0\u05E0\u05E9\u05D9 \u05D4\u05E7\u05E9\u05E8 \u05E9\u05DC \u05D4\u05D8\u05DC\u05E4\u05D5\u05DF \u05DB\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA"), true)
                 // \uD83E\uDDFE the plan: modules the whole organisation may use (its owner too) and its daily limits
@@ -185,13 +185,16 @@ class PkgMakeActivity : Activity() {
         when (kind) {
             "site" -> {
                 val cl = v("client"); d.put("client", cl).put("name", cl)
-                try { val s = Data.get(this); val r = (0 until s.ownRows()).firstOrNull { s.name(it) == cl }; if (r != null) d.put("clientPhone", s.firstPhone(r)) } catch (e: Exception) { }
+                try { val s = Data.get(this); val r = (0 until s.ownRows()).firstOrNull { s.name(it) == cl }; if (r != null) d.put("clientPhone", s.firstPhone(r)) } catch (e: Exception) { Err.log(e) }
                 st.put("scan", on("scan")).put("addFound", on("scan")).put("check", if (on("p80")) "both" else "ping").put("notifyClient", on("notify")).put("autostart", on("auto")).put("background", on("auto"))
             }
             else -> {
                 d.put("name", v("name")).put("email", v("mail"))
                 if ((kind == "biz" || kind == "solo") && v("name").isEmpty()) { Toast.makeText(this, t("\u05E9\u05DD \u05D4\u05E2\u05E1\u05E7 / \u05D4\u05DC\u05E7\u05D5\u05D7"), Toast.LENGTH_LONG).show(); return }
                 if (kind == "tech") d.put("role", if (on("admin")) "admin" else "tech")
+                // a package that makes an owner / a manager is for one named Google account
+                if ((kind == "biz" || kind == "solo" || d.optString("role") == "admin") && !Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$").matches(v("mail"))) {
+                    Toast.makeText(this, t("\u05D7\u05D5\u05D1\u05D4 \u05DC\u05DE\u05DC\u05D0 \u05D0\u05EA \u05D4-Gmail \u05E9\u05DC \u05DE\u05D9 \u05E9\u05DE\u05E7\u05D1\u05DC \u05D0\u05EA \u05D4\u05D7\u05D1\u05D9\u05DC\u05D4 \u2013 \u05E8\u05E7 \u05D4\u05D5\u05D0 \u05D9\u05D5\u05DB\u05DC \u05DC\u05D4\u05E9\u05EA\u05DE\u05E9 \u05D1\u05E7\u05D9\u05E9\u05D5\u05E8"), Toast.LENGTH_LONG).show(); return }
                 if (kind == "biz") d.put("team", JSONArray(v("team").lines().filter { it.isNotBlank() }.map { l ->
                     val p = l.split(Regex("[,;\\t]")).map { it.trim() }; JSONObject().put("name", p.firstOrNull { !it.contains("@") } ?: "").put("email", p.firstOrNull { it.contains("@") } ?: "") }))
                 st.put("contactsAsClients", on("contacts"))
@@ -219,6 +222,7 @@ class PkgMakeActivity : Activity() {
                     val ok = c.responseCode in 200..299
                     val j = JSONObject(((if (ok) c.inputStream else c.errorStream)?.bufferedReader()?.readText() ?: "").ifEmpty { "{}" })
                     if (j.has("error")) { val m = j.getJSONObject("error").optString("message"); err = if (m.contains("platform")) t("\u05E8\u05E7 \u05DE\u05E0\u05D4\u05DC \u05D4\u05E4\u05DC\u05D8\u05E4\u05D5\u05E8\u05DE\u05D4 \u05D9\u05D5\u05E6\u05E8 \u05D7\u05D1\u05D9\u05DC\u05D4 \u05DC\u05E2\u05E1\u05E7 / \u05DC\u05E7\u05D5\u05D7 \u05E4\u05E8\u05D8\u05D9") else if (m.contains("admin")) t("\u05E8\u05E7 \u05DE\u05E0\u05D4\u05DC \u05D1\u05D0\u05E8\u05D2\u05D5\u05DF")
+                        else if (m.contains("need-email")) t("\u05D7\u05D5\u05D1\u05D4 \u05DC\u05DE\u05DC\u05D0 \u05D0\u05EA \u05D4-Gmail \u05E9\u05DC \u05DE\u05D9 \u05E9\u05DE\u05E7\u05D1\u05DC \u05D0\u05EA \u05D4\u05D7\u05D1\u05D9\u05DC\u05D4")
                         else if (m.contains("bot-in-use")) t("\u05D4-Phone number ID \u05D4\u05D6\u05D4 \u05DB\u05D1\u05E8 \u05E9\u05D9\u05D9\u05DA \u05DC\u05D1\u05D5\u05D8 \u05D0\u05D7\u05E8")
                         else if (m.contains("bot-token")) t("\u05D7\u05E1\u05E8 Access token \u05DC\u05D1\u05D5\u05D8")
                         else if (m.contains("bot-secret")) t("\u05D7\u05E1\u05E8 App secret \u05DC\u05D1\u05D5\u05D8, \u05D0\u05D5 \u05E9\u05D4\u05D5\u05D0 \u05DC\u05D0 32 \u05EA\u05D5\u05D5\u05D9\u05DD")

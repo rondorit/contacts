@@ -1,0 +1,29 @@
+// Pure decisions of the server (no database), kept apart so they can be tested: node --test test/
+// - the QR page's limit of tickets per client page
+// - the plan: which modules can be closed, and which AI requests a closed module blocks
+
+const QR_HOUR = 5, QR_DAY = 20;
+function qrDecide(v, text, now, day) {
+  v = v || {};
+  const hits = (Array.isArray(v.hits) ? v.hits : []).filter((x) => x > now - 3600000);
+  const same = v.day === day, n = same ? v.n || 0 : 0, blocked = same ? v.blocked || 0 : 0;
+  const h = require("crypto").createHash("sha1").update(String(text).trim().toLowerCase()).digest("hex").slice(0, 16);
+  if (v.last === h && v.lastAt > now - 3600000) return { r: "dup", set: { hits, day, n, blocked, last: h, lastAt: v.lastAt, toldDay: v.toldDay || "" } };
+  if (hits.length >= QR_HOUR || n >= QR_DAY) return { r: v.toldDay === day ? "full" : "first", set: { hits, day, n, blocked: blocked + 1, last: v.last || "", lastAt: v.lastAt || 0, toldDay: day } };
+  hits.push(now);
+  return { r: "ok", set: { hits, day, n: n + 1, blocked, last: h, lastAt: now, toldDay: v.toldDay || "" } };
+}
+
+// 🧾 The modules a plan can close for a whole organisation (orgs/{org}.allowed = {key: false}); only "false" is kept.
+const PLAN_MODS = ["tickets", "tasks", "projects", "quotes", "maint", "reports", "clients", "ai", "calendar", "reminders", "attend", "acct"];
+function planMods(m) {
+  const out = {};
+  for (const k of PLAN_MODS) if (m && m[k] === false) out[k] = false;
+  return out;
+}
+
+// the AI requests each module's screens send (the same split as Modules.AI / modOn("ai") in the apps); no kind = the supplier search
+const PLAN_AI = { ai: ["search", "venue", "meeting", "remind", "recipe", "translate", "quote", "projplan", "transcribe", "meetsum", "findsetting"], quotes: ["quote", "projplan"] };
+const planKeysOf = (kind) => Object.keys(PLAN_AI).filter((k) => PLAN_AI[k].includes(kind || "search"));
+
+module.exports = { qrDecide, planKeysOf, planMods, QR_HOUR, QR_DAY, PLAN_MODS };

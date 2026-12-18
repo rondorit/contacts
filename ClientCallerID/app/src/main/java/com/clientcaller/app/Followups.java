@@ -35,13 +35,13 @@ final class Followups {
             if (t.isOpen() && t.followupAt > System.currentTimeMillis()) {
                 am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, t.followupAt, pi);
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     static void cancel(Context c, long ticketId) {
         try {
             c.getSystemService(AlarmManager.class).cancel(alarmIntent(c, ticketId));
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     /** After a reboot alarms are lost: set them again for all open tickets. */
@@ -81,7 +81,7 @@ final class Followups {
             v.put(CalendarContract.Events.CALENDAR_ID, calId);
             Uri created = cr.insert(CalendarContract.Events.CONTENT_URI, v);
             if (created != null) t.eventId = ContentUris.parseId(created);
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     static final class CalEvent {
@@ -106,7 +106,7 @@ final class Followups {
                 e.description = cur.getString(3) == null ? "" : cur.getString(3);
                 out.add(e);
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return out;
     }
 
@@ -125,7 +125,7 @@ final class Followups {
                 c.getContentResolver().delete(
                         ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, t.eventId), null, null);
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         t.eventId = 0;
     }
 }

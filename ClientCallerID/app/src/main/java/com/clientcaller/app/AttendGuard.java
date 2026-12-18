@@ -94,7 +94,7 @@ final class AttendGuard {
                 try {
                     a.put(new JSONObject().put("n", String.valueOf(m.get("n"))).put("lat", num(m.get("lat"))).put("lng", num(m.get("lng")))
                             .put("r", num(m.get("r")) > 0 ? num(m.get("r")) : 200));
-                } catch (Exception ignored) { }
+                } catch (Exception ignored) { Err.log(ignored); }
             }
         }
         p(c).edit().putString("places", a.toString()).apply();
@@ -134,7 +134,7 @@ final class AttendGuard {
                 Location.distanceBetween(l.getLatitude(), l.getLongitude(), pin[0], pin[1], d);
                 if (d[0] <= 300) return "\u05E7\u05E8\u05D9\u05D0\u05D4 #" + t.id + (t.clientName.isEmpty() ? "" : " \u2013 " + t.clientName);
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return null;
     }
 

@@ -49,14 +49,14 @@ final class MeetLeave {
             long at = p.optLong("start") - lead;
             if (at <= System.currentTimeMillis()) return;
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarm(c, id));
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     static void rescheduleAll(Context c) {
         try {
             JSONArray a = MeetingsActivity.Store.all(c);
             for (int i = 0; i < a.length(); i++) schedule(c, a.getJSONObject(i));
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     static Intent open(Context c, String id) {

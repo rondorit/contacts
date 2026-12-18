@@ -135,7 +135,7 @@ public class PlacePickerActivity extends Activity {
             m.getUiSettings().setCompassEnabled(true);
             if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
                     || checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                try { m.setMyLocationEnabled(true); } catch (SecurityException ignored) { }
+                try { m.setMyLocationEnabled(true); } catch (SecurityException ignored) { Err.log(ignored); }
             }
             com.google.android.gms.maps.model.LatLng start = has ? new com.google.android.gms.maps.model.LatLng(lat, lng) : new com.google.android.gms.maps.model.LatLng(32.25, 34.95);
             m.moveCamera(com.google.android.gms.maps.CameraUpdateFactory.newLatLngZoom(start, has ? 18f : 9f));

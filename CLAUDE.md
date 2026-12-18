@@ -22,8 +22,14 @@ Every push to `main` builds the APK and replaces release `latest`; other branche
 Bump `versionCode` / `versionName` in `ClientCallerID/app/build.gradle` for each release.
 
 ## Web app (GitHub Pages)
-The site https://rondorit.github.io/contacts is served from the `gh-pages` branch (a copy of `web/`), not built automatically:
-after changing anything in `web/`, copy the changed files to `gh-pages` and push it (the Windows app loads `desk.js` from there too).
+The site https://rondorit.github.io/contacts is served from the `gh-pages` branch (a copy of `web/`; the Windows app loads `desk.js` from there too).
+The workflow `.github/workflows/pages.yml` copies `web/` to `gh-pages` after every push to `cloud` that changes `web/` - do not copy by hand.
+(A change on another branch reaches the site when it is merged into `cloud`.)
+
+## Security tests
+`cloud/test/rules.test.mjs` tests the database rules on the Firestore emulator; `functions/test/security.test.js` tests the server's
+pure decisions (`functions/gates.js`). Both run in the workflow `security-tests.yml` on every push that touches `cloud/` or `functions/`.
+When a rule or a limit changes, add / update its test there.
 
 ## Privacy
 Client data files (Excel/Access with names and ID numbers) must never be committed — the repo is public.
@@ -35,3 +41,16 @@ After every change that needs an install or a file, give the user direct links:
 - Web app (iPhone / computer): https://rondorit.github.io/contacts
 - User guide: https://github.com/rondorit/contacts/releases/download/preview/user-guide.pdf
 - Any edited file: its GitHub link, e.g. https://github.com/rondorit/contacts/blob/cloud/<path>
+
+## Caught errors
+Never leave a `catch` empty: call `Err.log(e)` in it (Java and Kotlin). `Err` counts swallowed errors per place in the code; the
+crash dialog and a failed pre-pilot test show them. An error that is truly expected (e.g. `InterruptedException` in a sleep) gets a comment instead.
+
+## Translations
+Texts are written in Hebrew in the code (`T.t("…")` / `t("…")`) and translated from `assets/i18n/<code>.json`.
+After adding texts, run the workflow "Translate app texts (AI)" with `en,ru,ar` (`tools/i18n-fill.mjs`): `en` first picks up the new
+Hebrew texts from the code, then the other languages. `SCAN_ONLY=1 node tools/i18n-fill.mjs ru` only counts what is missing.
+
+## Customers' secrets
+The Morning API secret of each organisation (`acctKeys/{org}.secret`) is sealed with `functions/secret-box.js` when the GitHub secret
+`ACCT_SECRET_KEY` is set (written to `functions/.env` at deploy). Never change that key once set - every customer would have to connect again.

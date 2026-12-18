@@ -70,7 +70,7 @@ final class Outsource {
                 for (int r = 0; r < s.rows.size(); r++) if (s.name(r).equalsIgnoreCase(t.clientName)) { row = r; break; }
             if (row >= 0) addr = Nav.address(c, s, row);
             if (addr.isEmpty()) { Place.P p0 = Place.get(c, t.clientName); if (p0.has()) addr = p0.coords(); }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         if (!addr.isEmpty()) {
             Place.P pin = Place.get(c, t.clientName);
             sb.append(Place.isCoords(addr) ? T.t("\uD83D\uDCCD \u05DE\u05D9\u05E7\u05D5\u05DD: \u05E0\u05E7\u05D5\u05D3\u05EA GPS") : T.t("\u05DB\u05EA\u05D5\u05D1\u05EA: ") + addr).append("\n");
@@ -108,7 +108,7 @@ final class Outsource {
         if (name.replaceAll("[^0-9]", "").length() >= 8) keys.add(ClientStore.key(name));
         try {
             for (String n : PhoneContacts.numbersForName(c, name)) keys.add(ClientStore.key(n));
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         if (keys.isEmpty()) return null;
         for (TicketDb.Provider p : all) {
             String k = ClientStore.key(p.phone);
@@ -220,7 +220,7 @@ final class Outsource {
         t.outStatus = status == null ? "" : status;
         db.save(t);
         db.addNote(id, T.t("\u05DE\u05D9\u05E7\u05D5\u05E8 \u05D7\u05D5\u05E5: ") + label(prev) + " \u2190 " + label(t.outStatus) + T.t(" (\u05D1\u05D5\u05D8\u05DC)"));
-        try { c.getSystemService(NotificationManager.class).cancel(600000 + (int) id); } catch (Exception ignored) { }
+        try { c.getSystemService(NotificationManager.class).cancel(600000 + (int) id); } catch (Exception ignored) { Err.log(ignored); }
         Toast.makeText(c, T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 #") + id + ": " + label(t.outStatus), Toast.LENGTH_SHORT).show();
     }
 }

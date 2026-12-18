@@ -68,7 +68,7 @@ public class HubWidget extends AppWidgetProvider {
                 m.updateAppWidget(id, v);
             }
             m.notifyAppWidgetViewDataChanged(ids, R.id.wh_list);
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     public static class Service extends RemoteViewsService {

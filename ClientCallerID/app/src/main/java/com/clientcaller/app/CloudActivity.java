@@ -278,7 +278,7 @@ public class CloudActivity extends Activity {
     static final int AI_DEFAULT = 200;   // same as AI_DAILY_LIMIT in functions/index.js
     private void aiLimitDialog() {
         final boolean plat = "beki".equals(Cloud.org()) && Cloud.isOwner();   // the AI is paid by the platform
-        final String day = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT) {{ setTimeZone(java.util.TimeZone.getTimeZone("UTC")); }}.format(new java.util.Date());
+        final String day = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT) {{ setTimeZone(java.util.TimeZone.getTimeZone("Asia/Jerusalem")); }}.format(new java.util.Date());   // the server counts by Israel's day
         Cloud.db().collection("orgs").document(Cloud.org()).get().addOnCompleteListener(t0 -> {
             Long l = t0.isSuccessful() && t0.getResult() != null ? t0.getResult().getLong("aiDailyLimit") : null;
             final int limit = l != null && l > 0 ? l.intValue() : AI_DEFAULT;

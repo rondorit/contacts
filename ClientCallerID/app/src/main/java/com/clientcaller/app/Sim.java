@@ -105,7 +105,7 @@ final class Sim {
             lp.topMargin = Ui.dp(a, 56);
             lp.setMarginStart(Ui.dp(a, 12));
             if (root instanceof android.widget.FrameLayout) root.addView(b, lp);
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     private static void save(Context c, EditText ph, EditText nm, boolean turnOn) {

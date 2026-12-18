@@ -711,7 +711,7 @@ public class ClientStore {
     private static Document parse(byte[] xml) throws Exception {
         DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();
         f.setNamespaceAware(true);
-        try { f.setExpandEntityReferences(false); } catch (Exception ignored) { }
+        try { f.setExpandEntityReferences(false); } catch (Exception ignored) { Err.log(ignored); }
         DocumentBuilder b = f.newDocumentBuilder();
         return b.parse(new ByteArrayInputStream(xml));
     }
@@ -773,7 +773,7 @@ public class ClientStore {
                 String plain = new BigDecimal(v).stripTrailingZeros().toPlainString();
                 return plain;
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return v;
     }
 }

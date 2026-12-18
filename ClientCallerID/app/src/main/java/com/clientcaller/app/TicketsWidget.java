@@ -43,6 +43,6 @@ public class TicketsWidget extends AppWidgetProvider {
             Intent add = new Intent(c, TicketActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
             v.setOnClickPendingIntent(R.id.w_new, PendingIntent.getActivity(c, 9982, add, flags));
             m.updateAppWidget(ids, v);
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 }

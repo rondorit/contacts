@@ -13,7 +13,7 @@ public class CarActionService extends Service {
         new Thread(() -> {
             try {
                 if (intent != null) Car.onReceive(ac, intent);
-            } catch (Throwable ignored) { }
+            } catch (Throwable ignored) { Err.log(ignored); }
             stopSelf(startId);
         }).start();
         return START_NOT_STICKY;

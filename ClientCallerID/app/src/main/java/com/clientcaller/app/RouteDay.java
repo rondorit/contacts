@@ -84,14 +84,14 @@ final class RouteDay {
             for (MyPlaces.P p : MyPlaces.list(c))
                 if (p.name.equals(MyPlaces.HOME) || p.name.replaceAll("[^\\p{L} ]", "").trim().equals("\u05D1\u05D9\u05EA"))
                     return new JSONObject().put("n", p.name).put("la", p.lat).put("lo", p.lng);
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return null;
     }
 
     static void setDefaultStart(Context c, String name, double lat, double lng) {
         try {
             CallLogger.prefs(c).edit().putString(DEF_START, name == null ? "" : new JSONObject().put("n", name).put("la", lat).put("lo", lng).toString()).apply();
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     /** A day whose start was never chosen starts from the default (home). Each next stop starts from the stop before it. */
@@ -99,7 +99,7 @@ final class RouteDay {
         if (r.has("sfixed")) return;   // chosen for this day (a place, or "my location now")
         JSONObject d = defaultStart(c);
         if (d == null) return;
-        try { r.put("sfixed", true).put("sdef", true).put("sname", d.optString("n")).put("slat", d.optDouble("la")).put("slng", d.optDouble("lo")); } catch (Exception ignored) { }
+        try { r.put("sfixed", true).put("sdef", true).put("sname", d.optString("n")).put("slat", d.optDouble("la")).put("slng", d.optDouble("lo")); } catch (Exception ignored) { Err.log(ignored); }
     }
 
     static void save(Context c, JSONObject r) {
@@ -127,14 +127,14 @@ final class RouteDay {
             if (h == null) { h = new JSONArray(); r.put("hidden", h); }
             String k = x.optString("kind") + "|" + x.optString("ref");
             if (!hidden(r).contains(k)) h.put(k);
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     static JSONArray stops(JSONObject r) {
         JSONArray a = r.optJSONArray("stops");
         if (a == null) {
             a = new JSONArray();
-            try { r.put("stops", a); } catch (Exception ignored) { }
+            try { r.put("stops", a); } catch (Exception ignored) { Err.log(ignored); }
         }
         return a;
     }
@@ -171,7 +171,7 @@ final class RouteDay {
                     x.put("src", m.optString("from").isEmpty() ? "On IT" : "On IT \u00B7 " + m.optString("from"));
                     x.put("lat", m.optDouble("lat", 0)).put("lng", m.optDouble("lng", 0)).put("fix", s).put("promised", s)
                             .put("dur", e > s ? (int) ((e - s) / 60_000L) : DEFAULT_DUR);
-                } catch (Exception ignored) { }
+                } catch (Exception ignored) { Err.log(ignored); }
                 if (upsert(st, x, seen)) n++;
             }
         }
@@ -197,10 +197,10 @@ final class RouteDay {
                     try {
                         x.put("fix", s).put("promised", s).put("dur", e > s ? (int) ((e - s) / 60_000L) : DEFAULT_DUR).put("calId", cal)
                                 .put("src", labels.containsKey(cal) ? labels.get(cal) : "\u05D9\u05D5\u05DE\u05DF");
-                    } catch (Exception ignored) { }
+                    } catch (Exception ignored) { Err.log(ignored); }
                     if (upsert(st, x, seen)) n++;
                 }
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
         }
         // Outlook directly (Microsoft account connected with calendar permission) - network, so off the UI thread
         if (src(c, SRC_OUTLOOK, true) && OutlookMail.calendarOn(c) && android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
@@ -249,7 +249,7 @@ final class RouteDay {
                 try {
                     x.put("lat", pl == null ? 0 : pl.optDouble("lat", 0)).put("lng", pl == null ? 0 : pl.optDouble("lng", 0))
                             .put("fix", w).put("promised", w).put("dur", 15).put("src", "\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA");
-                } catch (Exception ignored) { }
+                } catch (Exception ignored) { Err.log(ignored); }
                 if (upsert(st, x, seen)) n++;
             }
         }
@@ -274,7 +274,7 @@ final class RouteDay {
             out = new JSONArray();
             for (JSONObject x : l) out.put(x);
         }
-        try { r.put("stops", out); } catch (Exception ignored) { }
+        try { r.put("stops", out); } catch (Exception ignored) { Err.log(ignored); }
         return n;
     }
 
@@ -299,7 +299,7 @@ final class RouteDay {
                 if (series && !x.optString("title").trim().isEmpty()) m.put(titleKey(x), v); else m.remove(titleKey(x));
             }
             CallLogger.prefs(c).edit().putString(PLACES, m.toString()).apply();
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     static boolean remembersSeries(Context c, JSONObject x) {
@@ -316,7 +316,7 @@ final class RouteDay {
             if (v == null) return;
             x.put("addr", v.optString("a")).put("lat", v.optDouble("la", 0)).put("lng", v.optDouble("lo", 0)).put("addrUser", true).remove("mi");
             x.remove("leg");
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     /** Online meetings (Teams / Zoom / a link) are not a place to drive to. */
@@ -347,7 +347,7 @@ final class RouteDay {
                     o.put("addr", x.optString("addr")).put("lat", x.optDouble("lat", 0)).put("lng", x.optDouble("lng", 0)).remove("mi");
                     o.remove("leg");
                 } else if (x.optDouble("lat", 0) != 0) o.put("lat", x.optDouble("lat")).put("lng", x.optDouble("lng"));
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
             return false;
         }
         if (same(st, x.optString("title"), x.optLong("fix"))) return false;   // the same meeting from another calendar
@@ -368,7 +368,7 @@ final class RouteDay {
             Calendar k = Calendar.getInstance();
             k.setTimeInMillis(t.dueAt);
             if (t.dueAt > 0 && (k.get(Calendar.HOUR_OF_DAY) != 0 || k.get(Calendar.MINUTE) != 0)) x.put("fix", t.dueAt).put("promised", t.dueAt);
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return x;
     }
 
@@ -399,7 +399,7 @@ final class RouteDay {
     private static void askDur(final android.app.Activity a, final JSONObject x, final long day0, final int[] durs, final String[] durNames) {
         final long day = dayStart(day0);
         new android.app.AlertDialog.Builder(a).setTitle("⏱️ " + T.t("\u05DB\u05DE\u05D4 \u05D6\u05DE\u05DF \u05D6\u05D4 \u05D3\u05D5\u05E8\u05E9?")).setItems(durNames, (d, w) -> {
-            try { x.put("dur", durs[w]); } catch (Exception ignored) { }
+            try { x.put("dur", durs[w]); } catch (Exception ignored) { Err.log(ignored); }
             android.widget.Toast.makeText(a, T.t("\u05DE\u05E9\u05D1\u05E5 \u05D1\u05DC\u05D5\"\u05D6\u2026"), android.widget.Toast.LENGTH_SHORT).show();
             new Thread(() -> {
                 final int[] res = schedule(a, day, x);
@@ -426,9 +426,9 @@ final class RouteDay {
         JSONObject r = load(c, day);
         JSONArray st = stops(r);
         if (has(st, x.optString("kind"), x.optString("ref"))) return new int[]{-1};
-        try { x.put("manual", true); } catch (Exception ignored) { }   // chosen by hand: a refresh from the sources keeps it
+        try { x.put("manual", true); } catch (Exception ignored) { Err.log(ignored); }   // chosen by hand: a refresh from the sources keeps it
         JSONObject one = new JSONObject();
-        try { one.put("stops", new JSONArray().put(x)); } catch (Exception ignored) { }
+        try { one.put("stops", new JSONArray().put(x)); } catch (Exception ignored) { Err.log(ignored); }
         locate(c, one);
         boolean noPlace = x.optDouble("lat", 0) == 0 && x.optDouble("lng", 0) == 0;
         int first = 0;
@@ -450,13 +450,13 @@ final class RouteDay {
                     JSONObject last = ns.getJSONObject(ns.length() - 1);
                     if (last.optLong("dep") > dayStart(day) + 20 * 3600_000L) cost += 600;   // past 20:00
                     if (cost < bestCost) { bestCost = cost; best = pos; }
-                } catch (Exception ignored) { }
+                } catch (Exception ignored) { Err.log(ignored); }
             }
         }
         JSONArray ns = new JSONArray();
         for (int i = 0; i < st.length(); i++) { if (i == best) ns.put(x); ns.put(st.opt(i)); }
         if (best >= st.length()) ns.put(x);
-        try { r.put("stops", ns); r.remove("mx"); } catch (Exception ignored) { }
+        try { r.put("stops", ns); r.remove("mx"); } catch (Exception ignored) { Err.log(ignored); }
         timeline(r);
         save(c, r);
         return new int[]{best, ns.length(), noPlace ? 1 : 0};
@@ -468,7 +468,7 @@ final class RouteDay {
         String[] cols = {CalendarContract.Calendars._ID, CalendarContract.Calendars.CALENDAR_DISPLAY_NAME, CalendarContract.Calendars.ACCOUNT_NAME, CalendarContract.Calendars.ACCOUNT_TYPE};
         try (Cursor q = c.getContentResolver().query(CalendarContract.Calendars.CONTENT_URI, cols, null, null, null)) {
             while (q != null && q.moveToNext()) m.put(String.valueOf(q.getLong(0)), calLabel(q.getString(3), q.getString(2), q.getString(1)));
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return m;
     }
 
@@ -488,7 +488,7 @@ final class RouteDay {
         try {
             if ("task".equals(x.optString("kind"))) com.clientcaller.app.Tasks.setDone(c, Long.parseLong(x.optString("ref")), done);
             else if ("rem".equals(x.optString("kind")) && done) Reminders.markDone(c, x.optString("ref"));
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     // ------------------------------------------------------------------ which calendars feed the route
@@ -518,7 +518,7 @@ final class RouteDay {
                     || ("task".equals(k) && !tasks && !x.optBoolean("manual")) || ("rem".equals(k) && !rem));
             if (!drop) out.put(x);
         }
-        try { if (out.length() != st.length()) r.put("stops", out); } catch (Exception ignored) { }
+        try { if (out.length() != st.length()) r.put("stops", out); } catch (Exception ignored) { Err.log(ignored); }
     }
 
     /** The same meeting from another calendar (e.g. Outlook synced to the phone as well): same start, similar title. */
@@ -560,7 +560,7 @@ final class RouteDay {
             x.put("id", Long.toString(System.nanoTime(), 36)).put("kind", kind).put("ref", ref).put("title", title == null ? "" : title)
                     .put("client", client == null ? "" : client).put("phone", phone == null ? "" : phone).put("addr", addr == null ? "" : addr)
                     .put("dur", DEFAULT_DUR);
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return x;
     }
 
@@ -576,7 +576,7 @@ final class RouteDay {
             double[] ll = Geo.findCoords(a);
             if (ll == null) ll = LeaveAlert.geocode(c, a);
             if (ll == null) { missing++; continue; }
-            try { x.put("lat", ll[0]).put("lng", ll[1]); if (x.optString("addr").isEmpty()) x.put("addr", a); } catch (Exception ignored) { }
+            try { x.put("lat", ll[0]).put("lng", ll[1]); if (x.optString("addr").isEmpty()) x.put("addr", a); } catch (Exception ignored) { Err.log(ignored); }
         }
         return missing;
     }
@@ -606,7 +606,7 @@ final class RouteDay {
             }
             if (today) t = Math.max(now, t);
             else if (t < day0) t = day0;
-            try { r.put("startAt", t).put("sauto", true); } catch (Exception ignored) { }
+            try { r.put("startAt", t).put("sauto", true); } catch (Exception ignored) { Err.log(ignored); }
         }
         pass(r, r.optLong("startAt"));
     }
@@ -616,7 +616,7 @@ final class RouteDay {
         JSONArray st = stops(r);
         if (t == 0) t = Math.max(System.currentTimeMillis(), dayStart(r.optLong("day")) + 8 * 3600_000L);
         JSONArray mx = null;
-        try { mx = new JSONArray(r.optString("mx", "")); } catch (Exception ignored) { }
+        try { mx = new JSONArray(r.optString("mx", "")); } catch (Exception ignored) { Err.log(ignored); }
         double sl = r.optDouble("slat", 0), sg = r.optDouble("slng", 0);
         String prevId = "";
         int prevMi = 0;
@@ -635,14 +635,14 @@ final class RouteDay {
                 drive = Math.round(mx.optJSONArray(prevMi).optDouble(mi, 0) * r.optDouble("traffic", 1));
             else drive = crow(pl, pg, x.optDouble("lat", 0), x.optDouble("lng", 0));
             boolean unknown = (pl == 0 && pg == 0) || (x.optDouble("lat", 0) == 0 && x.optDouble("lng", 0) == 0);
-            try { x.put("unknown", unknown && !x.has("leg")); } catch (Exception ignored) { }
+            try { x.put("unknown", unknown && !x.has("leg")); } catch (Exception ignored) { Err.log(ignored); }
             if (x.optBoolean("done") && x.optLong("here") > 0) t = Math.max(t, x.optLong("here"));
             long arr = t + drive * 1000;
             long fix = x.optLong("fix");
             long late = fix > 0 && arr > fix ? (arr - fix) / 60_000L : 0;
             long begin = fix > 0 ? Math.max(arr, fix) : arr;
             long dep = begin + x.optInt("dur", DEFAULT_DUR) * 60_000L;
-            try { x.put("arr", arr).put("dep", dep).put("drive", drive / 60).put("late", late); } catch (Exception ignored) { }
+            try { x.put("arr", arr).put("dep", dep).put("drive", drive / 60).put("late", late); } catch (Exception ignored) { Err.log(ignored); }
             t = dep;
             prevId = x.optString("id");
             prevMi = mi;
@@ -669,7 +669,7 @@ final class RouteDay {
             if (x.optBoolean("done")) continue;
             if (x.optDouble("lat", 0) == 0 && x.optDouble("lng", 0) == 0) { without.put(x); continue; }
             with.put(x);
-            try { req.put(new JSONObject().put("lat", x.optDouble("lat")).put("lng", x.optDouble("lng")).put("fix", x.optLong("fix")).put("dur", x.optInt("dur", DEFAULT_DUR))); } catch (Exception ignored) { }
+            try { req.put(new JSONObject().put("lat", x.optDouble("lat")).put("lng", x.optDouble("lng")).put("fix", x.optLong("fix")).put("dur", x.optInt("dur", DEFAULT_DUR))); } catch (Exception ignored) { Err.log(ignored); }
         }
         if (with.length() == 0) return "empty";
         try {
@@ -740,14 +740,14 @@ final class RouteDay {
     // ------------------------------------------------------------------ the watch while the day runs
 
     static void startWatch(Context c, JSONObject r) {
-        try { r.put("active", true); } catch (Exception ignored) { }
+        try { r.put("active", true); } catch (Exception ignored) { Err.log(ignored); }
         save(c, r);
         CallLogger.prefs(c).edit().putLong("route_active", r.optLong("day")).apply();
         alarm(c, System.currentTimeMillis() + 20_000L);
     }
 
     static void stopWatch(Context c, JSONObject r) {
-        try { r.put("active", false); } catch (Exception ignored) { }
+        try { r.put("active", false); } catch (Exception ignored) { Err.log(ignored); }
         save(c, r);
         CallLogger.prefs(c).edit().remove("route_active").apply();
         c.getSystemService(AlarmManager.class).cancel(pi(c));
@@ -782,7 +782,7 @@ final class RouteDay {
                 try {
                     if (x.optLong("here") == 0 && d[0] < 300) x.put("here", now);
                     else if (x.optLong("here") > 0 && d[0] > 700) { x.put("done", true).put("left", now); left = true; }
-                } catch (Exception ignored) { }
+                } catch (Exception ignored) { Err.log(ignored); }
             }
         }
         // the next stop: the first not done; if I am at one, the one after it, leaving when its time is up
@@ -811,9 +811,9 @@ final class RouteDay {
             else wait = Math.min(30, Math.max(10, slack - SLACK_MIN)) * 60_000L;   // plenty of time: check again later
             long expected = depart + eta[0] * 1000;
             long delay = (expected - next.optLong("promised")) / 60_000L;
-            try { next.put("expect", expected).put("delay", delay); } catch (Exception ignored) { }
+            try { next.put("expect", expected).put("delay", delay); } catch (Exception ignored) { Err.log(ignored); }
             if (delay >= LATE_MIN && delay - next.optLong("warned", 0) >= (next.optLong("warned", 0) == 0 ? 0 : AGAIN_MIN)) {
-                try { next.put("warned", delay); } catch (Exception ignored) { }
+                try { next.put("warned", delay); } catch (Exception ignored) { Err.log(ignored); }
                 notifyLate(c, next, delay, expected);
             }
         }
@@ -851,7 +851,7 @@ final class RouteDay {
         public void onReceive(Context c, Intent i) {
             final Context ac = c.getApplicationContext();
             final PendingResult pr = goAsync();
-            new Thread(() -> { try { check(ac); } catch (Throwable ignored) { } finally { pr.finish(); } }).start();
+            new Thread(() -> { try { check(ac); } catch (Throwable ignored) { Err.log(ignored); } finally { pr.finish(); } }).start();
         }
     }
 }

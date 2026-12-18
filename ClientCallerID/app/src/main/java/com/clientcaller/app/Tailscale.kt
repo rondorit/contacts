@@ -50,12 +50,12 @@ object Tailscale {
     } catch (e: Exception) { false }
 
     fun open(c: Context) {
-        try { c.packageManager.getLaunchIntentForPackage(PKG)?.let { c.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return } } catch (e: Exception) { }
+        try { c.packageManager.getLaunchIntentForPackage(PKG)?.let { c.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return } } catch (e: Exception) { Err.log(e) }
         install(c)
     }
     fun install(c: Context) {
         try { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$PKG")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-        catch (e: Exception) { try { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$PKG")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (x: Exception) { } }
+        catch (e: Exception) { try { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$PKG")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (x: Exception) { Err.log(x) } }
     }
 
     /** follows VPNs coming up / going down; cb(on) on any change. Returns the unregister. */
@@ -67,7 +67,7 @@ object Tailscale {
             override fun onAvailable(n: Network) { cb(true) }
             override fun onLost(n: Network) { cb(vpnOn(c)) }
         }
-        val stop: () -> Unit = { try { cm.unregisterNetworkCallback(call) } catch (e: Exception) { } }
+        val stop: () -> Unit = { try { cm.unregisterNetworkCallback(call) } catch (e: Exception) { Err.log(e) } }
         return try { cm.registerNetworkCallback(req, call); stop } catch (e: Exception) { {} }
     }
 }

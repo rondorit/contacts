@@ -40,7 +40,7 @@ final class OutSum {
         try {
             JSONObject o = new JSONObject(p(c).getString("t" + t.id, "{}"));
             if (hash(t, log(c, t)).equals(o.optString("h"))) return o.optString("text");
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return "";
     }
 
@@ -70,7 +70,7 @@ final class OutSum {
         final Runnable finish = () -> {
             if (over[0]) return;
             over[0] = true;
-            try { pd.dismiss(); } catch (Exception ignored) { }
+            try { pd.dismiss(); } catch (Exception ignored) { Err.log(ignored); }
             if (!a.isFinishing()) done.accept(text(a, t));
         };
         hd.postDelayed(finish, 20000);
@@ -82,7 +82,7 @@ final class OutSum {
                 if ("done".equals(d.getString("status"))) try {
                     String tx = new JSONObject(String.valueOf(d.getString("sumJson"))).optString("text").trim();
                     if (!tx.isEmpty()) p(a).edit().putString("t" + t.id, new JSONObject().put("h", h).put("text", tx).toString()).apply();
-                } catch (Exception ignored) { }
+                } catch (Exception ignored) { Err.log(ignored); }
                 hd.post(finish);
             });
         }).addOnFailureListener(x -> hd.post(finish));

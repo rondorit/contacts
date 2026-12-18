@@ -199,7 +199,7 @@ public class ProvidersActivity extends Activity {
                 ph = k.getString(1) == null ? "" : k.getString(1);
                 mail = contactEmail(k.getLong(2));
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         if (nm.isEmpty() && ph.isEmpty()) return;
         if (pName != null) {
             pName.setText(nm);
@@ -229,7 +229,7 @@ public class ProvidersActivity extends Activity {
                 new String[]{android.provider.ContactsContract.CommonDataKinds.Email.ADDRESS},
                 android.provider.ContactsContract.CommonDataKinds.Email.CONTACT_ID + "=?", new String[]{String.valueOf(contactId)}, null)) {
             if (k != null && k.moveToFirst() && k.getString(0) != null) return k.getString(0).trim();
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return "";
     }
 

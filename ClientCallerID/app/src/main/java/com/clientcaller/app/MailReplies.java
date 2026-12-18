@@ -60,7 +60,7 @@ final class MailReplies {
             out.put(new JSONObject().put("t", t).put("n", name == null ? "" : name.trim())
                     .put("e", email == null ? "" : email.trim().toLowerCase(Locale.ROOT)).put("at", now));
             CallLogger.prefs(c).edit().putString(K_SENT, out.toString()).apply();
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     /** "t:12" / "k:5" from a "[#T12]" / "[#K5]" tag (or "\u05E7\u05E8\u05D9\u05D0\u05D4 #12") in the text; null when none. */
@@ -104,7 +104,7 @@ final class MailReplies {
             JSONArray keep = new JSONArray();
             for (int i = Math.max(0, seen.length() - 300); i < seen.length(); i++) keep.put(seen.optString(i));
             CallLogger.prefs(c).edit().putString(K_SEEN, keep.toString()).apply();
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
 
         Ask.log(c, target, "\u2709\uFE0F " + sender + T.t(" \u05E2\u05E0\u05D4 \u05D1\u05DE\u05D9\u05D9\u05DC: ") + reply);
         notifyReply(c, target, sender, reply);
@@ -122,7 +122,7 @@ final class MailReplies {
                 String n = o.optString("n").toLowerCase(Locale.ROOT), e = o.optString("e");
                 if ((!n.isEmpty() && (n.equals(s) || s.contains(n) || n.contains(s))) || (!e.isEmpty() && s.contains(e))) return o.optString("t");
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return null;
     }
 
@@ -150,7 +150,7 @@ final class MailReplies {
     static void notifyReply(Context c, String target, String who, String text) {
         Speak.reply(c, target, who, text);
         if (target.startsWith("t:")) {   // a ticket: the pop-up of ticket updates
-            try { TicketAlert.update(c, Long.parseLong(target.substring(2)), "\u2709\uFE0F " + who + " " + T.t("\u05D1\u05DE\u05D9\u05D9\u05DC"), text); return; } catch (Exception ignored) { }
+            try { TicketAlert.update(c, Long.parseLong(target.substring(2)), "\u2709\uFE0F " + who + " " + T.t("\u05D1\u05DE\u05D9\u05D9\u05DC"), text); return; } catch (Exception ignored) { Err.log(ignored); }
         }
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel(CHANNEL, T.t("\u05EA\u05E9\u05D5\u05D1\u05D5\u05EA \u05DC\u05E9\u05D0\u05DC\u05D5\u05EA"), NotificationManager.IMPORTANCE_DEFAULT));

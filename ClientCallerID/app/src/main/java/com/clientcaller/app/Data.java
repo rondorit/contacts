@@ -20,7 +20,7 @@ final class Data {
             cache = new ClientStore();
             File f = new File(ctx.getApplicationContext().getFilesDir(), FILE);
             if (f.exists()) {
-                try { cache.loadFile(f); } catch (Exception ignored) { }
+                try { cache.loadFile(f); } catch (Exception ignored) { Err.log(ignored); }
             }
             applyPhoneColumns(ctx, cache);
             mergeContacts(ctx, cache);
@@ -145,7 +145,7 @@ final class Data {
                     java.util.List<String> l = mails.get(id); if (l == null) { l = new ArrayList<>(); mails.put(id, l); }
                     l.add(m.trim());
                 }
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
         }
         s.reindex();
         int start = s.rows.size(); java.util.HashSet<String> taken = new java.util.HashSet<>();
@@ -204,7 +204,7 @@ final class Data {
             // Reload so automatic detection doesn't mix with the new choice.
             ClientStore s = new ClientStore();
             File f = new File(ctx.getApplicationContext().getFilesDir(), FILE);
-            try { if (f.exists()) s.loadFile(f); } catch (Exception ignored) { }
+            try { if (f.exists()) s.loadFile(f); } catch (Exception ignored) { Err.log(ignored); }
             applyPhoneColumns(ctx, s);
             mergeContacts(ctx, s);
             cache = s;

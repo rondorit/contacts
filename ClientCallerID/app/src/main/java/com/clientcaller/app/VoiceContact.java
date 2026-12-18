@@ -314,7 +314,7 @@ final class VoiceContact {
                 String em = TasksActivity.emailOf(st, r);
                 h.email = em == null ? "" : em;
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         if (h.phone.isEmpty()) {
             for (Hit p : people(c).values()) if (norm(p.name).equals(norm(h.name))) { h.phone = p.phone; break; }
         }
@@ -438,7 +438,7 @@ final class VoiceContact {
                 new String[]{android.provider.ContactsContract.CommonDataKinds.Email.ADDRESS},
                 android.provider.ContactsContract.CommonDataKinds.Email.DISPLAY_NAME + "=?", new String[]{name}, null)) {
             if (k != null && k.moveToFirst() && k.getString(0) != null) return k.getString(0).trim();
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return "";
     }
 }

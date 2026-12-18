@@ -29,7 +29,7 @@ final class PhoneContacts {
                 String n = cur.getString(0);
                 if (n != null && !out.contains(n)) out.add(n);
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return out;
     }
 
@@ -43,7 +43,7 @@ final class PhoneContacts {
                 String n = cur.getString(0);
                 return n == null || n.trim().isEmpty() ? null : n.trim();
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return null;
     }
 }

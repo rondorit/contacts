@@ -45,9 +45,9 @@ final class HandsFree {
         try {
             android.media.AudioManager am = (android.media.AudioManager) a.getSystemService(Context.AUDIO_SERVICE);
             for (int s : BEEP_STREAMS)
-                try { am.adjustStreamVolume(s, on ? android.media.AudioManager.ADJUST_MUTE : android.media.AudioManager.ADJUST_UNMUTE, 0); } catch (Exception ignored) { }
+                try { am.adjustStreamVolume(s, on ? android.media.AudioManager.ADJUST_MUTE : android.media.AudioManager.ADJUST_UNMUTE, 0); } catch (Exception ignored) { Err.log(ignored); }
             muted = on;
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     private static final Pattern WAKE = Pattern.compile("(?:\u05D4\u05D9\u05D9|\u05D4\u05D9|hey|hi)?\\s*(?:\u05D0\u05D5\u05DF\\s*-?\\s*\u05D0\u05D9+\\s*\u05D8\u05D9|\u05D0\u05D5\u05E0\\s*\u05D0\u05D9\u05D8\u05D9|\u05D0\u05D5\u05E0\u05D9\u05D8\u05D9|\u05D0\u05D5\u05DF\\s*\u05D0\u05D9\u05D8|\u05D0\u05D5\u05E0\u05D9\u05EA|\u05D0\u05D5\u05E0\u05D0\u05D9\u05D8\u05D9|\u05D4\u05D5\u05DF\\s*\u05D0\u05D9\u05D8\u05D9|on\\s*-?\\s*it|onit)[\\s,.!?]*(.*)$",
@@ -79,7 +79,7 @@ final class HandsFree {
             if (partial.isEmpty() && now - startedAt >= 7000) {
                 stopRec();
                 command = false;
-                try { if (sr != null) sr.destroy(); } catch (Exception ignored) { }
+                try { if (sr != null) sr.destroy(); } catch (Exception ignored) { Err.log(ignored); }
                 sr = null;
                 host.onState("\uD83C\uDF99\uFE0F \u05DE\u05E7\u05E9\u05D9\u05D1 \u05D3\u05E8\u05DA Google", true);
                 listenGoogle();
@@ -141,7 +141,7 @@ final class HandsFree {
         mute(false);
         stopRec();
         host.onState("\uD83C\uDF99\uFE0F \u05DE\u05E7\u05E9\u05D9\u05D1 \u2013 \u05D0\u05DE\u05D5\u05E8 \u05E4\u05E7\u05D5\u05D3\u05D4", true);
-        try { ((android.os.Vibrator) a.getSystemService(Context.VIBRATOR_SERVICE)).vibrate(android.os.VibrationEffect.createOneShot(60, 120)); } catch (Exception ignored) { }
+        try { ((android.os.Vibrator) a.getSystemService(Context.VIBRATOR_SERVICE)).vibrate(android.os.VibrationEffect.createOneShot(60, 120)); } catch (Exception ignored) { Err.log(ignored); }
         h.postDelayed(this::startRec, 350);
     }
 
@@ -192,14 +192,14 @@ final class HandsFree {
 
     private void stopRec() {
         listening = false;
-        try { if (sr != null) sr.cancel(); } catch (Exception ignored) { }
+        try { if (sr != null) sr.cancel(); } catch (Exception ignored) { Err.log(ignored); }
     }
 
     void destroy() {
         pause();
-        try { if (sr != null) sr.destroy(); } catch (Exception ignored) { }
+        try { if (sr != null) sr.destroy(); } catch (Exception ignored) { Err.log(ignored); }
         sr = null;
-        try { if (ms != null) ms.release(); } catch (Exception ignored) { }
+        try { if (ms != null) ms.release(); } catch (Exception ignored) { Err.log(ignored); }
         ms = null;
     }
 
@@ -209,7 +209,7 @@ final class HandsFree {
             a.startActivityForResult(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                     .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                     .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "he-IL"), 7301);
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     /** From the screen's onActivityResult (the Google dialog). */
@@ -284,7 +284,7 @@ final class HandsFree {
             if (command && (e == 12 || e == 13 || errors >= 3)) {
                 errors = 0;
                 command = false;
-                try { if (sr != null) sr.destroy(); } catch (Exception ignored) { }
+                try { if (sr != null) sr.destroy(); } catch (Exception ignored) { Err.log(ignored); }
                 sr = null;
                 host.onState("\uD83C\uDF99\uFE0F \u05DE\u05E7\u05E9\u05D9\u05D1 \u05D3\u05E8\u05DA Google", true);
                 listenGoogle();
@@ -292,7 +292,7 @@ final class HandsFree {
             }
             long wait = e == SpeechRecognizer.ERROR_RECOGNIZER_BUSY || e == SpeechRecognizer.ERROR_CLIENT ? 1200 : errors > 5 ? 4000 : 300;
             if (e == SpeechRecognizer.ERROR_RECOGNIZER_BUSY || e == SpeechRecognizer.ERROR_CLIENT) {
-                try { if (sr != null) sr.destroy(); } catch (Exception ignored) { }
+                try { if (sr != null) sr.destroy(); } catch (Exception ignored) { Err.log(ignored); }
                 sr = null;
             }
             h.postDelayed(HandsFree.this::startRec, wait);
@@ -325,7 +325,7 @@ final class HandsFree {
                     .setState(active ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_STOPPED, 0, 1f).build());
             ms.setActive(active);
             if (active) claim();
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     /** The phone gives the media button to the app that played sound last: a moment of silence makes it ours. */
@@ -343,7 +343,7 @@ final class HandsFree {
                 t.play();
                 Thread.sleep(300);
                 t.release();
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
         }).start();
     }
 }

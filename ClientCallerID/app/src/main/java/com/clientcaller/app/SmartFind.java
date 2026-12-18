@@ -192,7 +192,7 @@ final class SmartFind {
                 JSONArray x = a.getJSONArray(i);
                 out.add(new String[]{x.optString(0), x.optString(1), x.optString(2)});
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return out;
     }
 

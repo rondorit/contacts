@@ -75,7 +75,7 @@ final class Loans {
 
     /** v15: work / personal. */
     static void addKind(SQLiteDatabase db) {
-        try { db.execSQL("ALTER TABLE loans ADD COLUMN kind TEXT DEFAULT 'work'"); } catch (Exception ignored) { }
+        try { db.execSQL("ALTER TABLE loans ADD COLUMN kind TEXT DEFAULT 'work'"); } catch (Exception ignored) { Err.log(ignored); }
     }
 
     private static SQLiteDatabase db(Context c) { return TicketDb.get(c).getWritableDatabase(); }
@@ -160,7 +160,7 @@ final class Loans {
     }
 
     private static void cancel(Context c, long id) {
-        try { c.getSystemService(AlarmManager.class).cancel(remindIntent(c, id)); } catch (Exception ignored) { }
+        try { c.getSystemService(AlarmManager.class).cancel(remindIntent(c, id)); } catch (Exception ignored) { Err.log(ignored); }
     }
 
     private static PendingIntent remindIntent(Context c, long id) {
@@ -403,7 +403,7 @@ final class Loans {
 
     /** Right-to-left for a whole dialog (title, list, buttons, fields). */
     static void rtl(AlertDialog d) {
-        try { d.getWindow().getDecorView().setLayoutDirection(T.dir()); } catch (Exception ignored) { }
+        try { d.getWindow().getDecorView().setLayoutDirection(T.dir()); } catch (Exception ignored) { Err.log(ignored); }
     }
 
     // ------------------------------------------------------------------ borrower from the phone's contacts
@@ -428,7 +428,7 @@ final class Loans {
                 String[] cur = by.get(n);
                 if (cur == null || (mob && !ClientStore.mobile(cur[1]))) by.put(n, new String[]{n, num});
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         out.addAll(by.values());
         return out;
     }
@@ -444,7 +444,7 @@ final class Loans {
                     pendingWho.dismissDropDown();
                     if (pendingPhone != null) pendingPhone.setText(k.getString(1));
                 }
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
         }
         return true;
     }

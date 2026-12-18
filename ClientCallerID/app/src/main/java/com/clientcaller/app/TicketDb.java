@@ -246,8 +246,8 @@ final class TicketDb extends SQLiteOpenHelper {
         } else {
             db.update("tickets", v, "_id=?", new String[]{String.valueOf(t.id)});
         }
-        try { Sync.ticketChanged(t); } catch (Throwable ignored) { }
-        try { if (Sync.app != null) HubWidget.updateAll(Sync.app); } catch (Throwable ignored) { }
+        try { Sync.ticketChanged(t); } catch (Throwable ignored) { Err.log(ignored); }
+        try { if (Sync.app != null) HubWidget.updateAll(Sync.app); } catch (Throwable ignored) { Err.log(ignored); }
         return t.id;
     }
 
@@ -271,7 +271,7 @@ final class TicketDb extends SQLiteOpenHelper {
         SQLiteDatabase db = getWritableDatabase();
         db.delete("notes", "ticket_id=?", new String[]{String.valueOf(id)});
         db.delete("tickets", "_id=?", new String[]{String.valueOf(id)});
-        try { Sync.ticketDeleted(id); } catch (Throwable ignored) { }
+        try { Sync.ticketDeleted(id); } catch (Throwable ignored) { Err.log(ignored); }
     }
 
     void deleteNote(long noteId) {
@@ -284,7 +284,7 @@ final class TicketDb extends SQLiteOpenHelper {
         v.put("time", System.currentTimeMillis());
         v.put("text", text);
         getWritableDatabase().insert("notes", null, v);
-        try { Sync.noteAdded(ticketId, text, v.getAsLong("time")); } catch (Throwable ignored) { }
+        try { Sync.noteAdded(ticketId, text, v.getAsLong("time")); } catch (Throwable ignored) { Err.log(ignored); }
     }
 
     /** Search: ticket id -> the first note that contains the text. */
@@ -293,7 +293,7 @@ final class TicketDb extends SQLiteOpenHelper {
         try (Cursor c = getReadableDatabase().rawQuery("SELECT ticket_id, text FROM notes WHERE text LIKE ? ORDER BY time DESC LIMIT 400",
                 new String[]{"%" + q.replace("%", "").replace("_", "") + "%"})) {
             while (c.moveToNext()) if (!out.containsKey(c.getLong(0))) out.put(c.getLong(0), c.getString(1));
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return out;
     }
 
@@ -302,7 +302,7 @@ final class TicketDb extends SQLiteOpenHelper {
         try (Cursor c = getReadableDatabase().rawQuery("SELECT MIN(time), MAX(time), COUNT(*) FROM notes WHERE time>=? AND time<?",
                 new String[]{String.valueOf(from), String.valueOf(to)})) {
             if (c.moveToFirst() && c.getInt(2) > 0) return new long[]{c.getLong(0), c.getLong(1)};
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return null;
     }
 
@@ -312,7 +312,7 @@ final class TicketDb extends SQLiteOpenHelper {
         try (Cursor c = getReadableDatabase().rawQuery("SELECT time FROM notes WHERE time>=? AND time<? ORDER BY time",
                 new String[]{String.valueOf(from), String.valueOf(to)})) {
             while (c.moveToNext()) out.add(c.getLong(0));
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return out;
     }
 

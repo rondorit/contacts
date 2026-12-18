@@ -87,7 +87,7 @@ final class WaBot {
         if (row < 0) {
             if (!"all".equals(sp(c).getString("bot_who", "clients"))) { why = "\u05DC\u05D0 \u05D1\u05E8\u05E9\u05D9\u05DE\u05EA \u05D4\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA (\u05D4\u05D2\u05D3\u05E8\u05D4: \u05E8\u05E7 \u05DC\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA)"; return null; }
             if (sender.replaceAll("[^0-9]", "").length() >= 8) phone = sender;
-            else try { java.util.List<String> ns = PhoneContacts.numbersForName(c, sender); if (!ns.isEmpty()) phone = ns.get(0); } catch (Exception ignored) { }
+            else try { java.util.List<String> ns = PhoneContacts.numbersForName(c, sender); if (!ns.isEmpty()) phone = ns.get(0); } catch (Exception ignored) { Err.log(ignored); }
         }
         String key = "bot_" + Integer.toHexString(sender.toLowerCase(Locale.ROOT).hashCode());
         long now = System.currentTimeMillis();
@@ -141,7 +141,7 @@ final class WaBot {
             long tid = open(c, name, phone, text, row);
             sp(c).edit().putString(key + "_step", "done").putLong(key + "_at", now).putLong(key + "_tid", tid).putBoolean(key + "_added", false).apply();
             String link = null;
-            try { link = Sync.on() ? Sync.portalLink(tid) : null; } catch (Exception ignored) { }
+            try { link = Sync.on() ? Sync.portalLink(tid) : null; } catch (Exception ignored) { Err.log(ignored); }
             reply(c, n, "\u2705 " + T.t("\u05E0\u05E4\u05EA\u05D7\u05D4 \u05E7\u05E8\u05D9\u05D0\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA #") + tid + ".\n" + owner(c) + T.t(" \u05D9\u05D7\u05D6\u05D5\u05E8 \u05D0\u05DC\u05D9\u05DA \u05D1\u05D4\u05E7\u05D3\u05DD.")
                     + (link == null ? "" : "\n" + T.t("\u05DE\u05E2\u05E7\u05D1 \u05D0\u05D7\u05E8\u05D9 \u05D4\u05E7\u05E8\u05D9\u05D0\u05D4: ") + link)
                     + "\n" + T.t("\u05E8\u05D5\u05E6\u05D4 \u05DC\u05D4\u05D5\u05E1\u05D9\u05E3 \u05E4\u05E8\u05D8\u05D9\u05DD \u05D0\u05D5 \u05EA\u05DE\u05D5\u05E0\u05D4? \u05E4\u05E9\u05D5\u05D8 \u05E9\u05DC\u05D7 \u05DB\u05D0\u05DF.")
@@ -191,7 +191,7 @@ final class WaBot {
             if (g.category != null) t.category = g.category;
             if (g.priority != null) t.priority = g.priority;
             if (g.provider != null) t.provider = g.provider;
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         long id = TicketDb.get(c).save(t);
         TplSuggest.check(c, id, true, null);
         notifyMe(c, "\uD83E\uDD16 " + T.t("\u05D4\u05D1\u05D5\u05D8 \u05E4\u05EA\u05D7 \u05E7\u05E8\u05D9\u05D0\u05D4 #") + id + " \u2013 " + name, text, id, row, name, phone);

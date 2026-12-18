@@ -60,7 +60,7 @@ final class Drive {
             String missed = sp(c).getString("drive_missed", "");
             if (!missed.contains("|" + who + "|")) sp(c).edit().putString("drive_missed", missed + "|" + who + "|").apply();
             if (!read) Speak.reply(c, "", who, text);
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     private static boolean answer(Context c, Notification n, String text) {
@@ -94,6 +94,6 @@ final class Drive {
                     .setContentTitle("\uD83D\uDE97 \u05E1\u05D9\u05D9\u05DE\u05EA \u05DC\u05E0\u05E1\u05D5\u05E2 \u2013 \u05DC\u05D7\u05D6\u05D5\u05E8 \u05D0\u05DC:").setContentText(b.toString())
                     .setStyle(new Notification.BigTextStyle().bigText("\u05DB\u05EA\u05D1\u05D5 \u05DC\u05DA \u05D1\u05D6\u05DE\u05DF \u05D4\u05E0\u05D4\u05D9\u05D2\u05D4: " + b + (replyOn(c) ? "\n\u05DB\u05D5\u05DC\u05DD \u05E7\u05D9\u05D1\u05DC\u05D5 \u05EA\u05E9\u05D5\u05D1\u05D4 \u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9\u05EA \u05E9\u05EA\u05D7\u05D6\u05D5\u05E8 \u05D0\u05DC\u05D9\u05D4\u05DD." : "")))
                     .setAutoCancel(true).build());
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 }

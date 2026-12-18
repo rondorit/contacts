@@ -63,7 +63,7 @@ public class Watchdog {
             JobInfo cur = js.getPendingJob(JOB);
             if (cur != null && cur.getIntervalMillis() == ms) return;
             js.schedule(new JobInfo.Builder(JOB, new ComponentName(c, Job.class)).setPeriodic(ms).setPersisted(true).build());
-        } catch (Throwable ignored) { }
+        } catch (Throwable ignored) { Err.log(ignored); }
     }
 
     static String ago(long t) {
@@ -127,7 +127,7 @@ public class Watchdog {
             android.net.ConnectivityManager cm = c.getSystemService(android.net.ConnectivityManager.class);
             android.net.NetworkCapabilities nc = cm.getNetworkCapabilities(cm.getActiveNetwork());
             net = nc != null && nc.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED);
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         l.add(new Item("net", "\u2699\uFE0F \u05D4\u05D8\u05DC\u05E4\u05D5\u05DF", "\uD83C\uDF10 \u05D0\u05D9\u05E0\u05D8\u05E8\u05E0\u05D8", net ? 0 : 1, net ? "\u05DE\u05D7\u05D5\u05D1\u05E8" : "\u05D0\u05D9\u05DF \u05D7\u05D9\u05D1\u05D5\u05E8 \u05EA\u05E7\u05D9\u05DF"));
 
         // the cloud
@@ -145,7 +145,7 @@ public class Watchdog {
                         (b.optString("phone").isEmpty() ? "" : b.optString("phone") + " \u00B7 ") + (!on ? "\u05DB\u05D1\u05D5\u05D9" : tok ? "\u05DE\u05D7\u05D5\u05D1\u05E8 \u05DC-Meta" : "\u05D4\u05D7\u05D9\u05D1\u05D5\u05E8 \u05DC-Meta \u05E0\u05DB\u05E9\u05DC: " + b.optString("err"))
                                 + " \u00B7 \u05D4\u05D5\u05D3\u05E2\u05D4 \u05D0\u05D7\u05E8\u05D5\u05E0\u05D4 " + ago(b.optLong("lastIn")) + " \u00B7 \u05E0\u05D1\u05D3\u05E7 " + ago(p.getLong("wd_cloud_at", 0))));
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return l;
     }
 
@@ -161,8 +161,8 @@ public class Watchdog {
             sp(c).edit().putLong("wd_selftest_at", System.currentTimeMillis()).apply();
             nm.notify(889001, new Notification.Builder(c, "selftest").setSmallIcon(android.R.drawable.ic_popup_sync)
                     .setContentTitle("\uD83E\uDDEA \u05D1\u05D3\u05D9\u05E7\u05EA \u05E7\u05DC\u05D9\u05D8\u05D4 \u05E9\u05DC On IT").setContentText("\u05E0\u05DE\u05D7\u05E7\u05EA \u05DC\u05D1\u05D3").addExtras(ex).setAutoCancel(true).build());
-            new Handler(Looper.getMainLooper()).postDelayed(() -> { try { nm.cancel(889001); } catch (Exception ignored) { } }, 4000);
-        } catch (Throwable ignored) { }
+            new Handler(Looper.getMainLooper()).postDelayed(() -> { try { nm.cancel(889001); } catch (Exception ignored) { Err.log(ignored); } }, 4000);
+        } catch (Throwable ignored) { Err.log(ignored); }
     }
 
     /** The Meta service bot, from the server (about once an hour). */
@@ -185,7 +185,7 @@ public class Watchdog {
                     if ("done".equals(d.getString("status"))) saveCloud(c, d.getString("healthJson"));
                 });
             });
-        } catch (Throwable ignored) { }
+        } catch (Throwable ignored) { Err.log(ignored); }
     }
 
     static void saveCloud(Context c, String json) {
@@ -200,7 +200,7 @@ public class Watchdog {
         if (nl != null && nl.contains(c.getPackageName())) selfTest(c);
         cloudCheck(c, false);
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
-            try { judge(c); } catch (Throwable ignored) { }
+            try { judge(c); } catch (Throwable ignored) { Err.log(ignored); }
             if (done != null) done.run();
         }, 9000);
     }
@@ -242,7 +242,7 @@ public class Watchdog {
             Cloud.col("heartbeat").document(Cloud.user().getUid()).set(m, com.google.firebase.firestore.SetOptions.merge())
                     .addOnSuccessListener(x -> p.edit().putLong("wd_beat_ok", System.currentTimeMillis()).apply())
                     .addOnFailureListener(e -> p.edit().putString("wd_beat_err", String.valueOf(e.getMessage())).apply());
-        } catch (Throwable ignored) { }
+        } catch (Throwable ignored) { Err.log(ignored); }
     }
 
     /** The verdict: saves it and alerts when something broke (again every 3 hours while it stays broken). */
@@ -268,7 +268,7 @@ public class Watchdog {
                 nm.notify(NID + 1, new Notification.Builder(c, CH).setSmallIcon(android.R.drawable.ic_dialog_info)
                         .setContentTitle("\u2705 \u05D4\u05D1\u05D5\u05D8\u05D9\u05DD \u05D5\u05D4\u05D0\u05D5\u05D8\u05D5\u05DE\u05E6\u05D9\u05D5\u05EA \u05D7\u05D6\u05E8\u05D5 \u05DC\u05E2\u05D1\u05D5\u05D3").setContentIntent(open).setAutoCancel(true)
                         .setTimeoutAfter(30 * 60_000L).setOnlyAlertOnce(true).build());
-            } catch (SecurityException ignored) { }
+            } catch (SecurityException ignored) { Err.log(ignored); }
             return;
         }
         if (!fresh && now - p.getLong("wd_alerted", 0) < 3 * 3600_000L) return;
@@ -285,7 +285,7 @@ public class Watchdog {
                 .addAction(0, "\uD83C\uDF9B\uFE0F \u05DC\u05D5\u05D7 \u05D1\u05E7\u05E8\u05D4", open);
         if (fix != null) n.addAction(0, "\uD83D\uDD27 \u05EA\u05E7\u05DF", PendingIntent.getActivity(c, NID + 2, fix.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
-        try { nm.notify(NID, n.build()); } catch (SecurityException ignored) { }
+        try { nm.notify(NID, n.build()); } catch (SecurityException ignored) { Err.log(ignored); }
     }
 
     /** Where the fix for an item is. */

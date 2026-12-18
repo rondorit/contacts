@@ -182,8 +182,8 @@ public class MainActivity extends Activity {
         }
         Backup.scheduleReminder(this);
         Daily.schedule(this);
-        try { Sync.start(this); } catch (Throwable ignored) { }
-        new Thread(() -> { try { Recurring.runDue(this); } catch (Throwable ignored) { } }).start();
+        try { Sync.start(this); } catch (Throwable ignored) { Err.log(ignored); }
+        new Thread(() -> { try { Recurring.runDue(this); } catch (Throwable ignored) { Err.log(ignored); } }).start();
         showTab(Math.max(0, Math.min(3, getIntent().getIntExtra("tab", 0))));
         if (getIntent().getBooleanExtra(Backup.EXTRA_BACKUP, false)) startBackup();
     }
@@ -827,7 +827,7 @@ public class MainActivity extends Activity {
             su.add(Ui.tile(this, "\uD83D\uDCF8", T.t("\u05E6\u05D9\u05DC\u05D5\u05DD \u05DB\u05DC \u05D4\u05DE\u05E1\u05DB\u05D9\u05DD"), T.t("\u05EA\u05DE\u05D5\u05E0\u05D5\u05EA PNG + ZIP \u05DC\u05E9\u05D9\u05EA\u05D5\u05E3"), 0, v -> ScreenShots.ask(this)));
             su.add(Ui.tile(this, "\uD83D\uDCCA", T.t("\u05DE\u05D5\u05E0\u05D9\u05DD"), T.t("\u05E2\u05DC\u05D5\u05D9\u05D5\u05EA, \u05E4\u05D9\u05EA\u05D5\u05D7, \u05E4\u05E0\u05D9\u05D5\u05EA \u05D5\u05D2\u05E8\u05E1\u05D4"), 0, v -> {
                 String ver = "";
-                try { ver = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignored) { }
+                try { ver = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignored) { Err.log(ignored); }
                 WebLinks.open(this, "https://rondorit.github.io/contacts/a.html?tab=counters&v=" + Uri.encode(ver));
             }));
             su.add(Ui.tile(this, "\uD83E\uDDF0", T.t("\u05E1\u05E4\u05E7\u05D9\u05DD \u05D5\u05D0\u05E0\u05E9\u05D9 \u05DE\u05E7\u05E6\u05D5\u05E2"), T.t("\u05D0\u05D9\u05E9\u05D5\u05E8, \u05DE\u05D5\u05DE\u05DC\u05E6\u05D9\u05DD, \u05E4\u05E0\u05D9\u05D5\u05EA"), 0, v -> WebLinks.open(this, "https://rondorit.github.io/contacts/s.html")));
@@ -1293,7 +1293,7 @@ public class MainActivity extends Activity {
                         } catch (Exception e1) {
                             try {
                                 getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                            } catch (Exception ignored) { }
+                            } catch (Exception ignored) { Err.log(ignored); }
                         }
                         CallLogger.prefs(this).edit().putString(Data.KEY_ACC_URI, uri.toString()).apply();
                         final List<String> tables = AccessImport.tables(f);
@@ -1528,7 +1528,7 @@ public class MainActivity extends Activity {
                 try {
                     getContentResolver().takePersistableUriPermission(uri,
                             Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-                } catch (Exception ignored) { }
+                } catch (Exception ignored) { Err.log(ignored); }
                 CallLogger.prefs(this).edit().putString(Data.KEY_ACC_URI, uri.toString()).apply();
                 final List<String> tables = AccessImport.tables(copy);
                 String table = CallLogger.prefs(this).getString(Data.KEY_ACC_TABLE, "");
@@ -1600,7 +1600,7 @@ public class MainActivity extends Activity {
                 try (java.io.FileOutputStream os = new java.io.FileOutputStream(pfd.getFileDescriptor())) {
                     os.write(out);
                     os.flush();
-                    try { os.getFD().sync(); } catch (Exception ignored) { }
+                    try { os.getFD().sync(); } catch (Exception ignored) { Err.log(ignored); }
                 }
             } catch (Exception e) {
                 lastErr = e;
@@ -1786,7 +1786,7 @@ public class MainActivity extends Activity {
         try (android.database.Cursor c = getContentResolver().query(u,
                 new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
             if (c != null && c.moveToFirst() && c.getString(0) != null) name = c.getString(0);
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         String auth = u.getAuthority() == null ? "" : u.getAuthority();
         String place = auth.contains("com.google.android.apps.docs") ? "Google Drive"
                 : auth.contains("externalstorage") || auth.contains("media") || auth.contains("downloads") ? T.t("\u05D6\u05D9\u05DB\u05E8\u05D5\u05DF \u05D4\u05D8\u05DC\u05E4\u05D5\u05DF")
@@ -1812,8 +1812,10 @@ public class MainActivity extends Activity {
         @Override
         public void uncaughtException(Thread t, Throwable e) {
             try {
-                CallLogger.prefs(ctx).edit().putString("last_crash", errorText(e)).commit();
-            } catch (Throwable ignored) { }
+                String quiet = Err.summary(6);   // what went wrong quietly before the crash
+                CallLogger.prefs(ctx).edit().putString("last_crash", errorText(e)
+                        + (quiet.isEmpty() ? "" : "\n\n\u05E9\u05D2\u05D9\u05D0\u05D5\u05EA \u05E9\u05E7\u05D8\u05D5\u05EA \u05DC\u05E4\u05E0\u05D9 \u05DB\u05DF (" + Err.total() + "):\n" + quiet)).commit();
+            } catch (Throwable ignored) { /* the crash itself is passed on below */ }
             if (prev != null) prev.uncaughtException(t, e);
         }
     }

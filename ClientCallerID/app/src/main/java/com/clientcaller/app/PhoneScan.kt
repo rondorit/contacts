@@ -76,7 +76,7 @@ object PhoneScan {
     fun ownNet(): Pair<LongRange, String>? {
         val w = wifi() ?: return null
         var bits = 24
-        try { for (ia in w.second.interfaceAddresses) if (ia.address is Inet4Address && ia.address.hostAddress == w.first) bits = ia.networkPrefixLength.toInt() } catch (e: Exception) { }
+        try { for (ia in w.second.interfaceAddresses) if (ia.address is Inet4Address && ia.address.hostAddress == w.first) bits = ia.networkPrefixLength.toInt() } catch (e: Exception) { Err.log(e) }
         if (bits !in 8..30) bits = 24
         if (bits < 16) bits = 16
         val r = Ranges.cidr(w.first + "/" + bits) ?: return null
@@ -149,7 +149,7 @@ object PhoneScan {
         } catch (e: Exception) {
             -1
         } finally {
-            try { s.close() } catch (e: Exception) { }
+            try { s.close() } catch (e: Exception) { Err.log(e) }
         }
     }
 
@@ -165,7 +165,7 @@ object PhoneScan {
             val ins = s.getInputStream()
             try {
                 while (n < buf.size) { val r = ins.read(buf, n, buf.size - n); if (r <= 0) break; n += r }
-            } catch (e: Exception) { }
+            } catch (e: Exception) { Err.log(e) }
             if (n <= 0) return null
             val txt = String(buf, 0, n, Charsets.UTF_8)
             val head = txt.substringBefore("\r\n\r\n")
@@ -178,7 +178,7 @@ object PhoneScan {
         } catch (e: Exception) {
             null
         } finally {
-            try { s.close() } catch (e: Exception) { }
+            try { s.close() } catch (e: Exception) { Err.log(e) }
         }
     }
 
@@ -193,7 +193,7 @@ object PhoneScan {
                     sock = if (port < 20000) MulticastSocket(null as java.net.SocketAddress?).also {
                         it.reuseAddress = true
                         it.bind(InetSocketAddress(port))
-                        try { it.joinGroup(InetSocketAddress(InetAddress.getByName(SW_GROUP), port), ni) } catch (e: Exception) { }
+                        try { it.joinGroup(InetSocketAddress(InetAddress.getByName(SW_GROUP), port), ni) } catch (e: Exception) { Err.log(e) }
                     } else DatagramSocket(null as java.net.SocketAddress?).also { it.reuseAddress = true; it.bind(InetSocketAddress(port)) }
                     sock.soTimeout = 1000
                     val buf = ByteArray(1024)
@@ -208,7 +208,7 @@ object PhoneScan {
                     }
                 } catch (e: Exception) {
                 } finally {
-                    try { sock?.close() } catch (e: Exception) { }
+                    try { sock?.close() } catch (e: Exception) { Err.log(e) }
                 }
             }.also { it.isDaemon = true; it.start() }
         }
@@ -247,7 +247,7 @@ object PhoneScan {
                     val n = cnt.incrementAndGet()
                     if (n % (if (big) 128 else 16) == 0) progress("ping", n, ips.size, alive.size)
                 })
-            }.forEach { try { it.get(if (big) 600L else 30L, TimeUnit.SECONDS) } catch (e: Exception) { } }
+            }.forEach { try { it.get(if (big) 600L else 30L, TimeUnit.SECONDS) } catch (e: Exception) { Err.log(e) } }
             for (ip in sw.keys) if (inRange(ip) && !alive.containsKey(ip)) { alive[ip] = 0L; noPing.add(ip) }
             // 2. each one's open ports, name and web page
             val list = alive.keys.sortedBy { Ranges.ip2n(it) }
@@ -269,7 +269,7 @@ object PhoneScan {
                     hosts[ip] = m
                     progress("ports", k.incrementAndGet(), list.size, list.size)
                 })
-            }.forEach { try { it.get(60, TimeUnit.SECONDS) } catch (e: Exception) { } }
+            }.forEach { try { it.get(60, TimeUnit.SECONDS) } catch (e: Exception) { Err.log(e) } }
             names.shutdownNow()
             return Result(hashMapOf("at" to System.currentTimeMillis(), "pc" to pc, "phone" to true, "nets" to ranges.map { it.second },
                 "hosts" to list.mapNotNull { hosts[it] }, "ports" to PORTS), null)
@@ -278,7 +278,7 @@ object PhoneScan {
         } finally {
             done.set(true)
             pool.shutdownNow()
-            try { lock?.release() } catch (e: Exception) { }
+            try { lock?.release() } catch (e: Exception) { Err.log(e) }
             running = false
         }
     }

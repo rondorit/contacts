@@ -118,7 +118,7 @@ class AdminWebActivity : Activity() {
         val user = intent.getStringExtra("user") ?: ""
         val pass = intent.getStringExtra("pass") ?: ""
         fill = try { assets.open("admin-fill.js").bufferedReader().readText().lines().filter { !it.startsWith("//") }.joinToString("\n").trim() } catch (e: Exception) { "" }
-        try { val a = org.json.JSONArray(intent.getStringExtra("logins") ?: "[]"); for (i in 0 until a.length()) { val o = a.getJSONObject(i); if (o.optString("p").isNotEmpty()) logins.add(o.optString("u") to o.optString("p")) } } catch (e: Exception) { }
+        try { val a = org.json.JSONArray(intent.getStringExtra("logins") ?: "[]"); for (i in 0 until a.length()) { val o = a.getJSONObject(i); if (o.optString("p").isNotEmpty()) logins.add(o.optString("u") to o.optString("p")) } } catch (e: Exception) { Err.log(e) }
         if (logins.isEmpty() && pass.isNotEmpty()) logins.add(user to pass)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Theme.CANVAS) }
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(Ui.dp(this@AdminWebActivity, 8f), Ui.dp(this@AdminWebActivity, 6f), Ui.dp(this@AdminWebActivity, 8f), Ui.dp(this@AdminWebActivity, 6f)) }
@@ -140,7 +140,7 @@ class AdminWebActivity : Activity() {
             true
         }
         btn("\uD83D\uDD04") { started = false; idx = -1; authTries = 0; check?.let { h.removeCallbacks(it) }; web.reload() }
-        btn("\uD83C\uDF0D") { try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(web.url ?: url))) } catch (e: Exception) { } }
+        btn("\uD83C\uDF0D") { try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(web.url ?: url))) } catch (e: Exception) { Err.log(e) } }
         root.addView(bar)
         web = WebView(this)
         root.addView(web, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))

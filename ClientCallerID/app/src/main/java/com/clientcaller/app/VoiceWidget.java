@@ -37,6 +37,6 @@ public class VoiceWidget extends AppWidgetProvider {
                     new Intent(c, RemindersActivity.class).putExtra("voice", true)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK), flags));
             m.updateAppWidget(ids, v);
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 }

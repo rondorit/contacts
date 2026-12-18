@@ -100,7 +100,7 @@ final class CarCommands {
     static JSONObject today(Context c) {
         long d = RouteDay.dayStart(System.currentTimeMillis());
         JSONObject r = RouteDay.load(c, d);
-        try { RouteDay.importMeetings(c, r); RouteDay.locate(c, r); RouteDay.timeline(r); RouteDay.save(c, r); } catch (Throwable ignored) { }
+        try { RouteDay.importMeetings(c, r); RouteDay.locate(c, r); RouteDay.timeline(r); RouteDay.save(c, r); } catch (Throwable ignored) { Err.log(ignored); }
         return r;
     }
 
@@ -141,7 +141,7 @@ final class CarCommands {
         }
         if (cur == null) cur = nextStop(r);
         if (cur == null) return "\u05D0\u05D9\u05DF \u05EA\u05D7\u05E0\u05D4 \u05E4\u05EA\u05D5\u05D7\u05D4 \u05D1\u05DE\u05E1\u05DC\u05D5\u05DC \u05E9\u05DC \u05D4\u05D9\u05D5\u05DD.";
-        try { cur.put("done", true); if (cur.optLong("here") == 0) cur.put("here", System.currentTimeMillis()); } catch (Exception ignored) { }
+        try { cur.put("done", true); if (cur.optLong("here") == 0) cur.put("here", System.currentTimeMillis()); } catch (Exception ignored) { Err.log(ignored); }
         RouteDay.markSource(c, cur, true);
         RouteDay.timeline(r);
         RouteDay.save(c, r);
@@ -211,7 +211,7 @@ final class CarCommands {
             Location.distanceBetween(me.getLatitude(), me.getLongitude(), nx.optDouble("lat"), nx.optDouble("lng"), d);
             arr = System.currentTimeMillis() + LeaveAlert.eta(c, me.getLatitude(), me.getLongitude(), nx.optDouble("lat"), nx.optDouble("lng"), d[0])[0] * 1000;
         }
-        try { nx.put("promised", arr).put("warned", 0); } catch (Exception ignored) { }
+        try { nx.put("promised", arr).put("warned", 0); } catch (Exception ignored) { Err.log(ignored); }
         RouteDay.save(c, r);
         if (nx.optString("phone").isEmpty()) return "\u05D1\u05D3\u05E8\u05DA \u05DC" + name(nx) + ", \u05D4\u05D2\u05E2\u05D4 \u05DE\u05E9\u05D5\u05E2\u05E8\u05EA " + RouteDay.hm(arr) + ". \u05D0\u05D9\u05DF \u05D8\u05DC\u05E4\u05D5\u05DF \u05DC\u05D4\u05D5\u05D3\u05E2\u05D4.";
         waNotice(c, name(nx), nx.optString("phone"), RouteDay.etaText(nx, arr));

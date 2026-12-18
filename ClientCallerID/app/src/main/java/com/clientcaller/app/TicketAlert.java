@@ -68,7 +68,7 @@ final class TicketAlert {
         TicketDb.Ticket t = TicketDb.get(c).load(id);
         if (t == null) return;
         android.graphics.Bitmap bm = null;
-        try { bm = Media.thumb(f, 720); } catch (Throwable ignored) { }
+        try { bm = Media.thumb(f, 720); } catch (Throwable ignored) { Err.log(ignored); }
         post(c, t, head, text, bm);
     }
 
@@ -99,6 +99,6 @@ final class TicketAlert {
                     .setContentIntent(PendingIntent.getActivity(c, nid, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT))
                     .setAutoCancel(true);
             c.getSystemService(NotificationManager.class).notify(nid, Car.build(c, b, nid, title, body, "t:" + t.id));
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 }

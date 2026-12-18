@@ -213,7 +213,7 @@ final class T {
         }
         int i = code == null ? -1 : java.util.Arrays.asList(CODES).indexOf(code);
         s.setCell(r, col, i < 0 ? "" : NAMES[i]);
-        try { Data.saveEdits(c); } catch (Exception ignored) { }
+        try { Data.saveEdits(c); } catch (Exception ignored) { Err.log(ignored); }
     }
 
     /** Picker on the client card. */

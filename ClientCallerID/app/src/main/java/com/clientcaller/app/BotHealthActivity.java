@@ -208,7 +208,7 @@ public class BotHealthActivity extends Activity {
             dt.setEllipsize(android.text.TextUtils.TruncateAt.END);
             tile.addView(dt);
             final Intent fix = Watchdog.fixIntent(this, i.key);
-            if (fix != null && i.level > 0) tile.setOnClickListener(v -> { try { startActivity(fix); } catch (Exception ignored) { } });
+            if (fix != null && i.level > 0) tile.setOnClickListener(v -> { try { startActivity(fix); } catch (Exception ignored) { Err.log(ignored); } });
             LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, -1, 1f);
             if (n % 2 == 0) tp.setMarginEnd(Ui.dp(this, 8));
             line.addView(tile, tp);
@@ -244,7 +244,7 @@ public class BotHealthActivity extends Activity {
         row(listen && conn ? "\u2705" : "\u26A0\uFE0F", "\u05E7\u05E8\u05D9\u05D0\u05EA \u05D4\u05D4\u05EA\u05E8\u05D0\u05D5\u05EA \u05D1\u05E4\u05D5\u05E2\u05DC",
                 (conn ? "\u05DE\u05D7\u05D5\u05D1\u05E8" : "\u05DE\u05E0\u05D5\u05EA\u05E7 \u05DE\u05D0\u05D6 " + ago(sp.getLong("wa_disconnected", 0))) + " \u00B7 \u05D4\u05EA\u05E8\u05D0\u05D4 \u05D0\u05D7\u05E8\u05D5\u05E0\u05D4 \u05DE-Business: " + ago(seenB) + " \u00B7 \u05DE\u05D4\u05E4\u05E8\u05D8\u05D9: " + ago(seenP),
                 "\u05D7\u05D1\u05E8 \u05DE\u05D7\u05D3\u05E9", v -> {
-                    try { android.service.notification.NotificationListenerService.requestRebind(new android.content.ComponentName(this, WaCallListener.class)); } catch (Throwable ignored) { }
+                    try { android.service.notification.NotificationListenerService.requestRebind(new android.content.ComponentName(this, WaCallListener.class)); } catch (Throwable ignored) { Err.log(ignored); }
                     android.widget.Toast.makeText(this, "\uD83D\uDD04 \u05E0\u05E9\u05DC\u05D7\u05D4 \u05D1\u05E7\u05E9\u05EA \u05D7\u05D9\u05D1\u05D5\u05E8 \u05DE\u05D7\u05D3\u05E9. \u05D0\u05DD \u05E2\u05D3\u05D9\u05D9\u05DF \u05DC\u05D0 \u05DE\u05D2\u05D9\u05E2: \u05DB\u05D1\u05D4 \u05D5\u05D4\u05D3\u05DC\u05E7 \u05D0\u05EA \"\u05D2\u05D9\u05E9\u05D4 \u05DC\u05D4\u05EA\u05E8\u05D0\u05D5\u05EA\" \u05DC-On IT", android.widget.Toast.LENGTH_LONG).show();
                     startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"));
                 });
@@ -358,8 +358,10 @@ public class BotHealthActivity extends Activity {
                         + " \u00B7 \u05D4\u05D5\u05D3\u05E2\u05D4 \u05D0\u05D7\u05E8\u05D5\u05E0\u05D4 \u05E0\u05DB\u05E0\u05E1\u05D4: " + ago(b.optLong("lastIn"));
                 final String pid = b.optString("pid");
                 final boolean isOn = b.optBoolean("on");
-                row(ok ? "\u2705" : "\u26D4", "\uD83E\uDD16 " + (b.optString("name").isEmpty() ? "\u05D1\u05D5\u05D8 \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA" : b.optString("name")), detail, isOn ? "\u05DB\u05D1\u05D4" : "\u05D4\u05E4\u05E2\u05DC",
-                        v -> { row("\u23F3", "\u05DE\u05E2\u05D3\u05DB\u05DF\u2026", "", null, null); cloud(pid, !isOn, list.getChildCount() - 1); });
+                final boolean locked = b.optBoolean("locked");   // switched off by the platform: only the platform switches it back on
+                if (locked) detail = "\uD83D\uDD12 \u05DB\u05D5\u05D1\u05D4 \u05E2\u05DC \u05D9\u05D3\u05D9 On IT \u2013 \u05DC\u05D4\u05E4\u05E2\u05DC\u05D4 \u05DE\u05D7\u05D3\u05E9 \u05E4\u05D5\u05E0\u05D9\u05DD \u05DC-On IT \u00B7 " + detail;
+                row(ok ? "\u2705" : "\u26D4", "\uD83E\uDD16 " + (b.optString("name").isEmpty() ? "\u05D1\u05D5\u05D8 \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA" : b.optString("name")), detail, locked ? null : isOn ? "\u05DB\u05D1\u05D4" : "\u05D4\u05E4\u05E2\u05DC",
+                        locked ? null : v -> { row("\u23F3", "\u05DE\u05E2\u05D3\u05DB\u05DF\u2026", "", null, null); cloud(pid, !isOn, list.getChildCount() - 1); });
             }
         } catch (Exception e) { row("\u26A0\uFE0F", "\u05D1\u05D5\u05D8 \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA \u05D1\u05E2\u05E0\u05DF", "\u05EA\u05E9\u05D5\u05D1\u05D4 \u05DC\u05D0 \u05DE\u05D5\u05D1\u05E0\u05EA", null, null); }
         for (int i = before; i < list.getChildCount(); i++) rows.add(list.getChildAt(i));

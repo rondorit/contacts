@@ -72,7 +72,7 @@ final class Geo {
                 s.r = o.optInt("r", 200);
                 out.add(s);
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return out;
     }
 
@@ -80,7 +80,7 @@ final class Geo {
         org.json.JSONArray a = new org.json.JSONArray();
         try {
             for (Spot s : ss) a.put(new org.json.JSONObject().put("n", s.name).put("la", s.lat).put("lo", s.lng).put("r", s.r));
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return ss.isEmpty() ? "" : a.toString();
     }
 
@@ -133,7 +133,7 @@ final class Geo {
     }
 
     static void syncAll(final Context c) {
-        new Thread(() -> { try { for (Tasks.Task t : Tasks.all(c)) if (!t.isDone() && t.hasPlace()) sync(c, t); } catch (Throwable ignored) { } watch(c); }).start();
+        new Thread(() -> { try { for (Tasks.Task t : Tasks.all(c)) if (!t.isDone() && t.hasPlace()) sync(c, t); } catch (Throwable ignored) { Err.log(ignored); } watch(c); }).start();
     }
 
     // ------------------------------------------------------------------ check: why a place reminder does not come
@@ -212,7 +212,7 @@ final class Geo {
     static void remove(Context c, long taskId) {
         try {
             LocationServices.getGeofencingClient(c).removeGeofences(ids(taskId));
-        } catch (Throwable ignored) { }
+        } catch (Throwable ignored) { Err.log(ignored); }
     }
 
     // ------------------------------------------------------------------ second path: periodic location check
@@ -246,7 +246,7 @@ final class Geo {
                     if (s.lat != 0 || s.lng != 0) out.add(target("task_" + t.id + "_" + i, s.name, s.lat, s.lng, s.r, t.placeOut));
                 }
             }
-        } catch (Throwable ignored) { }
+        } catch (Throwable ignored) { Err.log(ignored); }
         try {
             org.json.JSONArray a = Reminders.all(c);
             for (int i = 0; i < a.length(); i++) {
@@ -255,7 +255,7 @@ final class Geo {
                 if (p == null || r.optBoolean("done") || !Reminders.mine(r) || (p.optDouble("lat") == 0 && p.optDouble("lng") == 0)) continue;
                 out.add(target("rem_" + r.optString("id"), p.optString("name"), p.optDouble("lat"), p.optDouble("lng"), p.optInt("r", 200), "out".equals(p.optString("dir"))));
             }
-        } catch (Throwable ignored) { }
+        } catch (Throwable ignored) { Err.log(ignored); }
         return out;
     }
 
@@ -279,7 +279,7 @@ final class Geo {
             f.requestLocationUpdates(lr, locIntent(c));
         } catch (SecurityException e) {
             status(c, "no_permission");
-        } catch (Throwable ignored) { }
+        } catch (Throwable ignored) { Err.log(ignored); }
     }
 
     /** A new location: fire the places entered since the last check. */
@@ -360,7 +360,7 @@ final class Geo {
                     shown.notes = (t.placeOut ? T.t("\uD83D\uDEAA \u05D9\u05E6\u05D0\u05EA \u05DE") : T.t("\uD83D\uDCCD \u05D4\u05D2\u05E2\u05EA \u05DC")) + where + (t.notes.isEmpty() ? "" : "\n" + t.notes);
                     Tasks.notify(c, shown);
                     CallLogger.prefs(c).edit().putLong("geo_fired_at", System.currentTimeMillis()).apply();
-                } catch (Exception ignored) { }
+                } catch (Exception ignored) { Err.log(ignored); }
     }
 
     // ------------------------------------------------------------------ picking a place
@@ -597,7 +597,7 @@ final class Geo {
                 CharSequence t = cm.getPrimaryClip().getItemAt(0).coerceToText(a);
                 if (t != null) clip = t.toString();
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         if (isMapsText(clip)) { deliver(a, clip, cb, pc); return; }
         final EditText e = new EditText(a);
         e.setHint(T.t("\u05D4\u05D3\u05D1\u05E7 \u05DB\u05D0\u05DF \u05D0\u05EA \u05D4\u05E7\u05D9\u05E9\u05D5\u05E8 \u05DE-Google Maps"));
@@ -637,7 +637,7 @@ final class Geo {
                 try {
                     List<Address> r = new Geocoder(a, new Locale("he", "IL")).getFromLocationName(android.text.TextUtils.join(", ", lines), 1);
                     if (r != null && !r.isEmpty()) ll = new double[]{r.get(0).getLatitude(), r.get(0).getLongitude()};
-                } catch (Exception ignored) { }
+                } catch (Exception ignored) { Err.log(ignored); }
             }
             final double[] f = ll;
             a.runOnUiThread(() -> {
@@ -693,7 +693,7 @@ final class Geo {
         try {
             ClientStore s = Data.get(c);
             for (int r = 0; r < s.rows.size(); r++) if (s.name(r).equalsIgnoreCase(client)) return Nav.address(c, s, r);
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return "";
     }
 }

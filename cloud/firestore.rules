@@ -27,6 +27,11 @@ service cloud.firestore {
     // Super user = the organisation's owner: above the managers.
     function realOwner(o) { return signedIn() && get(/databases/$(database)/documents/orgs/$(o)).data.owner == request.auth.uid && !susp(o); }
     function owner(o) { return realOwner(o) || sup(o); }
+    // 🧾 The plan: a module the platform closed for the whole organisation (orgs/{o}.allowed.{k} == false) cannot be written
+    // to from anywhere - not only hidden on the screens. Reading and deleting stay open, so nothing gets stuck. Support passes.
+    function inPlan(o, k) {
+      return sup(o) || get(/databases/$(database)/documents/orgs/$(o)).data.get('allowed', {}).get(k, true) != false;
+    }
     function ownerUid(o) { return get(/databases/$(database)/documents/orgs/$(o)).data.owner; }
     function legacyAdmin() {
       return signedIn() && exists(/databases/$(database)/documents/org/main)
@@ -278,21 +283,21 @@ service cloud.firestore {
 
       match /tickets/{id} {
         allow read: if admin(o) || (mem(o) && resource.data.assigneeUid == request.auth.uid);
-        allow create: if mem(o) && request.resource.data.updatedBy == request.auth.uid
+        allow create: if inPlan(o, 'tickets') && mem(o) && request.resource.data.updatedBy == request.auth.uid
           && (admin(o) || request.resource.data.assigneeUid == request.auth.uid);
-        allow update: if admin(o) || (mem(o) && resource.data.assigneeUid == request.auth.uid
-          && request.resource.data.assigneeUid == request.auth.uid);
+        allow update: if inPlan(o, 'tickets') && (admin(o) || (mem(o) && resource.data.assigneeUid == request.auth.uid
+          && request.resource.data.assigneeUid == request.auth.uid));
         allow delete: if admin(o);
         match /notes/{n} {
           function mine() { return get(/databases/$(database)/documents/orgs/$(o)/tickets/$(id)).data.assigneeUid == request.auth.uid; }
           allow read: if admin(o) || (mem(o) && mine());
-          allow create: if mem(o) && (request.resource.data.by == request.auth.uid || admin(o)) && (admin(o) || mine());
+          allow create: if inPlan(o, 'tickets') && mem(o) && (request.resource.data.by == request.auth.uid || admin(o)) && (admin(o) || mine());
         }
         // A message to the client through the WhatsApp bot (the server sends it and writes the status back).
         match /waOut/{w} {
           function mine2() { return get(/databases/$(database)/documents/orgs/$(o)/tickets/$(id)).data.assigneeUid == request.auth.uid; }
           allow read: if admin(o) || (mem(o) && mine2());
-          allow create: if mem(o) && request.resource.data.by == request.auth.uid && (admin(o) || mine2())
+          allow create: if inPlan(o, 'tickets') && mem(o) && request.resource.data.by == request.auth.uid && (admin(o) || mine2())
             && request.resource.data.text is string && request.resource.data.text.size() <= 1500;
         }
       }
@@ -316,7 +321,8 @@ service cloud.firestore {
 
       match /clients/{id} {
         allow read: if admin(o) || (mem(o) && get(/databases/$(database)/documents/orgs/$(o)).data.get('clients', {}).get('who', 'all') == 'all');
-        allow write: if owner(o);
+        allow create, update: if inPlan(o, 'clients') && owner(o);
+        allow delete: if owner(o);
       }
 
       // AI supplier search requests: the server function answers in the same document.
@@ -393,10 +399,10 @@ service cloud.firestore {
                 || (a.inAt == b.inAt && (a.outAt == b.outAt || b.outAt == 0)));
         }
         allow read: if mem(o) && (resource.data.uid == request.auth.uid || boss());
-        allow create: if mem(o) && request.resource.data.uid == request.auth.uid && okAttend(request.resource.data)
+        allow create: if inPlan(o, 'attend') && mem(o) && request.resource.data.uid == request.auth.uid && okAttend(request.resource.data)
           && (boss() || (request.resource.data.get('approvedBy', '') == '' && request.resource.data.get('checked', false) == false
               && request.resource.data.get('locked', false) == false));
-        allow update: if mem(o) && request.resource.data.uid == resource.data.uid && okAttend(request.resource.data)
+        allow update: if inPlan(o, 'attend') && mem(o) && request.resource.data.uid == resource.data.uid && okAttend(request.resource.data)
           && ((admin(o) && resource.data.uid != request.auth.uid && memberRole(o, resource.data.uid) != 'admin') || owner(o)
               || (resource.data.uid == request.auth.uid && selfUpdateOk(resource.data, request.resource.data)));
         allow delete: if mem(o) && ((admin(o) && resource.data.uid != request.auth.uid && memberRole(o, resource.data.uid) != 'admin') || owner(o)
@@ -415,14 +421,15 @@ service cloud.firestore {
       // Reminders: mine (for me) and the ones I sent; nobody else sees them.
       match /reminders/{id} {
         allow read: if mem(o) && (resource.data.get('for', '') == request.auth.uid || resource.data.get('by', '') == request.auth.uid);
-        allow create: if mem(o) && request.resource.data.by == request.auth.uid;
-        allow update: if mem(o) && (resource.data.get('for', '') == request.auth.uid || resource.data.get('by', '') == request.auth.uid);
+        allow create: if inPlan(o, 'reminders') && mem(o) && request.resource.data.by == request.auth.uid;
+        allow update: if inPlan(o, 'reminders') && mem(o) && (resource.data.get('for', '') == request.auth.uid || resource.data.get('by', '') == request.auth.uid);
         allow delete: if mem(o) && resource.data.get('by', '') == request.auth.uid;
       }
 
       // Calendar meetings: the team sees and edits them; the creator or a manager deletes.
       match /meetings/{id} {
-        allow read, create, update: if mem(o);
+        allow read: if mem(o);
+        allow create, update: if inPlan(o, 'calendar') && mem(o);
         allow delete: if admin(o) || (mem(o) && resource.data.by == request.auth.uid);
       }
 
@@ -459,16 +466,16 @@ service cloud.firestore {
       // Projects (Gantt): the whole team sees and edits them; only managers delete.
       match /projects/{id} {
         allow read: if mem(o);
-        allow create, update: if mem(o);
+        allow create, update: if inPlan(o, 'projects') && mem(o);
         allow delete: if admin(o);
       }
 
       match /tasks/{id} {
         allow read: if admin(o) || (mem(o) && resource.data.assigneeUid == request.auth.uid);
-        allow create: if mem(o) && request.resource.data.updatedBy == request.auth.uid
+        allow create: if inPlan(o, 'tasks') && mem(o) && request.resource.data.updatedBy == request.auth.uid
           && (admin(o) || request.resource.data.assigneeUid == request.auth.uid);
-        allow update: if admin(o) || (mem(o) && resource.data.assigneeUid == request.auth.uid
-          && request.resource.data.assigneeUid == request.auth.uid);
+        allow update: if inPlan(o, 'tasks') && (admin(o) || (mem(o) && resource.data.assigneeUid == request.auth.uid
+          && request.resource.data.assigneeUid == request.auth.uid));
         allow delete: if admin(o);
       }
     }
@@ -479,7 +486,8 @@ service cloud.firestore {
       allow get: if true;
       allow list: if signedIn() && resource.data.by == request.auth.uid;
       allow create: if signedIn() && request.resource.data.by == request.auth.uid
-        && request.resource.data.type in ['quote', 'client', 'locreq', 'scanreq'] && mem(request.resource.data.org);
+        && request.resource.data.type in ['quote', 'client', 'locreq', 'scanreq'] && mem(request.resource.data.org)
+        && (request.resource.data.type != 'quote' || inPlan(request.resource.data.org, 'quotes'));   // 🧾 quotes closed in the plan
       allow delete: if signedIn() && resource.data.by == request.auth.uid;
       allow update: if (signedIn() && resource.data.by == request.auth.uid && request.resource.data.by == request.auth.uid)
         || (resource.data.type == 'quote' && resource.data.status == 'Sent'

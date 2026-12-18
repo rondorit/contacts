@@ -65,7 +65,7 @@ public class TeamMapActivity extends Activity {
                     if (lat == null || lng == null || at == null || at < cut) continue;
                     a.put(new JSONObject().put("lat", lat).put("lng", lng).put("at", at)
                             .put("name", d.getString("name") == null ? "" : d.getString("name")));
-                } catch (Exception ignored) { }
+                } catch (Exception ignored) { Err.log(ignored); }
             }
             push(a.toString());
         });

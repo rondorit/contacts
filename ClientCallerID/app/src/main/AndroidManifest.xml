@@ -607,8 +607,14 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+        <!-- Reminders and their notification buttons: the app's own alarms / buttons only - closed to other apps
+             (an open receiver let any app on the phone e.g. mark a task as done). -->
         <receiver
             android:name=".FollowupReceiver"
+            android:exported="false" />
+        <!-- The system's broadcasts come in here and are handed to FollowupReceiver; anything else is dropped. -->
+        <receiver
+            android:name=".SystemReceiver"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

@@ -83,11 +83,11 @@ final class Survey {
         if (name.replaceAll("[^0-9]", "").length() >= 8) keys.add(ClientStore.key(name));
         try {
             for (String num : PhoneContacts.numbersForName(c, name)) keys.add(ClientStore.key(num));
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         try {
             int row = CallPopup.findClientRow(c, name);
             if (row >= 0) keys.addAll(Data.get(c).keysForRow(row));
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         SharedPreferences p = CallLogger.prefs(c);
         for (String k : keys) {
             String v = p.getString(PENDING + k, null);
@@ -121,6 +121,6 @@ final class Survey {
                     .setContentIntent(pi)
                     .setAutoCancel(true)
                     .build());
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 }

@@ -139,7 +139,7 @@ final class ClientPick {
                 if (x.name.isEmpty() || !seen.add(key)) continue;
                 l.add(x);
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return l;
     }
 
@@ -166,7 +166,7 @@ final class ClientPick {
                     new String[]{String.valueOf(id)}, null)) {
                 if (k != null && k.moveToFirst() && k.getString(0) != null) return k.getString(0).trim();
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return "";
     }
 }

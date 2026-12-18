@@ -265,7 +265,7 @@ final class VoiceDial {
                     a.getSystemService(TelecomManager.class).placeCall(Uri.fromParts("tel", num, null), null);
                 else a.startActivity(new Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", num, null)));
             } catch (Throwable e) {
-                try { a.startActivity(new Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", num, null))); } catch (Exception ignored) { }
+                try { a.startActivity(new Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", num, null))); } catch (Exception ignored) { Err.log(ignored); }
             }
             ui.over();
         });
@@ -352,7 +352,7 @@ final class VoiceDial {
             out = VoiceContact.find(a, w.split(" "));
             if (out.isEmpty()) out = VoiceContact.anywhere(a, name).hits;
             if (out.isEmpty()) out = close(w);
-        } catch (Throwable ignored) { }
+        } catch (Throwable ignored) { Err.log(ignored); }
         return new ArrayList<>(out);
     }
 

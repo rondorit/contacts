@@ -59,7 +59,7 @@ final class WaMedia {
                 .setNegativeButton(granted(a) ? T.t("\u05E0\u05EA\u05E7") : T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), (d, w) -> {
                     if (!granted(a)) return;
                     for (String s : sp(a).getStringSet(TREES, new HashSet<>())) {
-                        try { a.getContentResolver().releasePersistableUriPermission(Uri.parse(s), Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Exception ignored) { }
+                        try { a.getContentResolver().releasePersistableUriPermission(Uri.parse(s), Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Exception ignored) { Err.log(ignored); }
                     }
                     sp(a).edit().remove(TREES).apply();
                     if (changed != null) changed.run();
@@ -69,7 +69,7 @@ final class WaMedia {
     private static void pick(Activity a, boolean biz) {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
         String path = biz ? "primary:Android/media/com.whatsapp.w4b/WhatsApp Business/Media" : "primary:Android/media/com.whatsapp/WhatsApp/Media";
-        try { i.putExtra(DocumentsContract.EXTRA_INITIAL_URI, DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", path)); } catch (Exception ignored) { }
+        try { i.putExtra(DocumentsContract.EXTRA_INITIAL_URI, DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", path)); } catch (Exception ignored) { Err.log(ignored); }
         i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         try { a.startActivityForResult(i, biz ? REQ_BIZ : REQ_PERSONAL); }
         catch (Exception e) { android.widget.Toast.makeText(a, T.t("\u05DC\u05D0 \u05E0\u05E4\u05EA\u05D7 \u05D1\u05D5\u05E8\u05E8 \u05D4\u05EA\u05D9\u05E7\u05D9\u05D5\u05EA"), android.widget.Toast.LENGTH_LONG).show(); }
@@ -107,7 +107,7 @@ final class WaMedia {
                 if ("img".equals(kind) || "video".equals(kind))
                     TicketDb.get(c).addNote(ticketId, "\uD83D\uDCF7 " + who + T.t(" \u05E9\u05DC\u05D7 ") + ("img".equals(kind) ? T.t("\u05EA\u05DE\u05D5\u05E0\u05D4") : T.t("\u05E1\u05E8\u05D8\u05D5\u05DF"))
                             + T.t(" \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u2013 \u05D4\u05E7\u05D5\u05D1\u05E5 \u05DC\u05D0 \u05D4\u05D5\u05E8\u05D3 \u05DC\u05D8\u05DC\u05E4\u05D5\u05DF (\u05D4\u05D5\u05E8\u05D3\u05D4 \u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9\u05EA \u05DB\u05D1\u05D5\u05D9\u05D4?). \u05DC\u05E6\u05D9\u05E8\u05D5\u05E3: \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u2190 \u05E9\u05EA\u05E3 \u2190 On IT."));
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
         }).start();
     }
 
@@ -163,7 +163,7 @@ final class WaMedia {
                             }
                         }
                     }
-                } catch (Exception ignored) { }
+                } catch (Exception ignored) { Err.log(ignored); }
             }
         }
         if (best != null) {
@@ -196,7 +196,7 @@ final class WaMedia {
                     tr = CarVoiceNote.transcribe(c, b.toByteArray(), mime);
                 }
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         if (tr.startsWith("[")) tr = "";
         TicketDb.get(c).addNote(tid, "\uD83C\uDFA4 " + who + T.t(" (\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4, \u05D4\u05D5\u05D3\u05E2\u05D4 \u05E7\u05D5\u05DC\u05D9\u05EA)") + (tr.isEmpty() ? (ok ? T.t(" \u2013 \u05D4\u05D4\u05E7\u05DC\u05D8\u05D4 \u05E6\u05D5\u05E8\u05E4\u05D4 \u05DC\u05E7\u05E8\u05D9\u05D0\u05D4") : "") : ":\n" + tr)
                 + (ok && !tr.isEmpty() ? "\n" + T.t("\uD83D\uDCCE \u05D4\u05D4\u05E7\u05DC\u05D8\u05D4 \u05E6\u05D5\u05E8\u05E4\u05D4 \u05DC\u05E7\u05E8\u05D9\u05D0\u05D4") : ""));

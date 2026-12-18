@@ -139,7 +139,7 @@ final class TaskFiles {
                     while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
                 }
                 out.add(FilesProvider.uriFor(dst));
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
         }
         return out;
     }

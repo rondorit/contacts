@@ -98,7 +98,7 @@ final class Referrals {
             s.setCell(r, a, src);
             s.setCell(r, b, DMY.format(new Date(at)));
         }
-        try { Data.recordEdit(c, Data.identity(s, r)); Data.saveEdits(c); } catch (Exception ignored) { }
+        try { Data.recordEdit(c, Data.identity(s, r)); Data.saveEdits(c); } catch (Exception ignored) { Err.log(ignored); }
     }
 
     private static long parse(String d) {
@@ -180,7 +180,7 @@ final class Referrals {
                         o.put("name", n).put("pct", dbl(pct)).put("deal", dbl(deal)).put("lead", dbl(lead)).put("month", dbl(month))
                                 .put("note", note.getText().toString().trim()).put("on", true);
                         if (!o.has("since")) o.put("since", System.currentTimeMillis());
-                    } catch (Exception ignored) { }
+                    } catch (Exception ignored) { Err.log(ignored); }
                     saveSources(a, all);
                     if (cur != null && !old.equals(n)) rename(a, old, n);
                     if (done != null) done.done(n);
@@ -204,7 +204,7 @@ final class Referrals {
         int a = col(s, COL);
         if (a < 0) return;
         for (int r = 0; r < s.rows.size(); r++) if (cell(s, r, a).equals(from)) { s.setCell(r, a, to); Data.recordEdit(c, Data.identity(s, r)); }
-        try { Data.saveEdits(c); } catch (Exception ignored) { }
+        try { Data.saveEdits(c); } catch (Exception ignored) { Err.log(ignored); }
     }
 
     // ------------------------------------------------------------------ deals added by hand
@@ -215,7 +215,7 @@ final class Referrals {
 
     private static Set<String> paid(Context c) {
         Set<String> s = new HashSet<>();
-        try { JSONArray a = new JSONArray(CallLogger.prefs(c).getString(PAID, "[]")); for (int i = 0; i < a.length(); i++) s.add(a.getString(i)); } catch (Exception ignored) { }
+        try { JSONArray a = new JSONArray(CallLogger.prefs(c).getString(PAID, "[]")); for (int i = 0; i < a.length(); i++) s.add(a.getString(i)); } catch (Exception ignored) { Err.log(ignored); }
         return s;
     }
 
@@ -471,7 +471,7 @@ final class Referrals {
                     try {
                         all.put(new JSONObject().put("id", Long.toString(System.currentTimeMillis(), 36)).put("src", s.optString("name")).put("client", clients.get(w))
                                 .put("what", what.getText().toString().trim()).put("net", v).put("at", System.currentTimeMillis()));
-                    } catch (Exception ignored) { }
+                    } catch (Exception ignored) { Err.log(ignored); }
                     CallLogger.prefs(this).edit().putString(DEALS, all.toString()).apply();
                     draw();
                 }).setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();

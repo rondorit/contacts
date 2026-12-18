@@ -110,6 +110,6 @@ final class MeetingInvites {
                     .setAutoCancel(true)
                     .build();
             nm.notify(id, nb);
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 }

@@ -185,7 +185,7 @@ class MonitorActivity : ComponentActivity() {
                 val cs = Data.get(this)
                 for (r in cs.rows.indices) { val n = cs.name(r); if (n.isBlank()) continue
                     for (k in MacDelta.macsIn(cs.rows[r].joinToString(" "))) cards.putIfAbsent(k, n) }
-            } catch (e: Exception) { }
+            } catch (e: Exception) { Err.log(e) }
             val mon = HashMap<String, String>()
             devs.forEach { d -> val k = macK(d.s("mac")); if (k.length == 12) mon.putIfAbsent(k, listOf(d.title(), d.s("client")).filter { it.isNotBlank() }.distinct().joinToString(" \u00B7 ")) }
             val rows = MacDelta.build(seen, net, cards, mon)
@@ -563,21 +563,21 @@ class MonitorActivity : ComponentActivity() {
         super.onActivityResult(req, res, data)
         if (req == REQ_NETT && res == RESULT_OK && data?.data != null) {   // \uD83D\uDCE1 the network table's file
             val u = data.data!!
-            try { contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (e: Exception) { }
+            try { contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (e: Exception) { Err.log(e) }
             netFileChosen?.invoke(u.toString()) ?: NetTablePhone.set(this, u.toString(), "", "")
             return
         }
         if (req == REQ_RMAP && res == RESULT_OK && data != null) {
             val us = ArrayList<android.net.Uri>()
             data.clipData?.let { cd -> for (i in 0 until cd.itemCount) us += cd.getItemAt(i).uri } ?: data.data?.let { us += it }
-            us.forEach { try { contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (e: Exception) { } }
+            us.forEach { try { contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (e: Exception) { Err.log(e) } }
             RouterMapPhone.setFiles(this, RouterMapPhone.files(this) + us.map { it.toString() })
             rmapFilesChanged?.invoke() ?: RouterMapPhone.sync(this, true) { m -> runOnUiThread { if (m.isNotEmpty()) toast(m) } }
             return
         }
         if (req != REQ_ACC || res != RESULT_OK) return
         val u = data?.data ?: return
-        try { contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (e: Exception) { }
+        try { contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (e: Exception) { Err.log(e) }
         getSharedPreferences("mon", MODE_PRIVATE).edit().putString("acc_uri", u.toString()).apply()
         accWrite(u)
     }
@@ -663,7 +663,7 @@ class MonitorActivity : ComponentActivity() {
         val k = macK(mac); if (k.length != 12) return ""
         nrOf(k)?.let { return whoOf(it) }
         devs.firstOrNull { macK(it.s("mac")) == k }?.let { d -> return listOf(d.title(), d.s("client")).filter { it.isNotBlank() }.distinct().joinToString(" \u00B7 ") }
-        try { val cs = Data.get(this); for (r in cs.rows.indices) if (k in MacDelta.macsIn(cs.rows[r].joinToString(" "))) return cs.name(r) } catch (e: Exception) { }
+        try { val cs = Data.get(this); for (r in cs.rows.indices) if (k in MacDelta.macsIn(cs.rows[r].joinToString(" "))) return cs.name(r) } catch (e: Exception) { Err.log(e) }
         return ""
     }
     private fun macK(m: String) = m.uppercase().filter { it in "0123456789ABCDEF" }

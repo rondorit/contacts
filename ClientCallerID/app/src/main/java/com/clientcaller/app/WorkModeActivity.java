@@ -182,7 +182,7 @@ public class WorkModeActivity extends Activity implements HandsFree.Host {
                     + "   \u00B7   " + T.t("\u05E9\u05D0\u05DC\u05EA \u05D4\u05DE\u05E9\u05DA \u05D1\u05E2\u05D5\u05D3 ") + left + T.t(" \u05D3\u05E7'"));
             if (el % 5 == 0) refreshTicket();
             boolean ringing = false;
-            try { ringing = ((TelephonyManager) getSystemService(TELEPHONY_SERVICE)).getCallState() == TelephonyManager.CALL_STATE_RINGING; } catch (Exception ignored) { }
+            try { ringing = ((TelephonyManager) getSystemService(TELEPHONY_SERVICE)).getCallState() == TelephonyManager.CALL_STATE_RINGING; } catch (Exception ignored) { Err.log(ignored); }
             answer.setText(ringing ? "\uD83D\uDCDE " + T.t("\u05E2\u05E0\u05D4 \u05DC\u05E9\u05D9\u05D7\u05D4") : "\uD83D\uDCDE " + T.t("\u05D7\u05D6\u05D5\u05E8 \u05DC\u05E9\u05D9\u05D7\u05D4 \u05D4\u05D0\u05D7\u05E8\u05D5\u05E0\u05D4"));
             long la = Speak.lastAt(WorkModeActivity.this);
             boolean fresh = la > 0 && now - la < 30 * 60_000L;
@@ -205,7 +205,7 @@ public class WorkModeActivity extends Activity implements HandsFree.Host {
         card.setText(T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D0\u05D7\u05E8\u05D5\u05E0\u05D4 \u00B7 \u05DC\u05E4\u05E0\u05D9 ") + (ago < 60 ? ago + T.t(" \u05D3\u05E7'") : ago / 60 + T.t(" \u05E9\u05E2'")) + "\n#" + best.id + " " + best.title
                 + (best.clientName.isEmpty() ? "" : "\n\uD83D\uDC64 " + best.clientName) + ("Urgent".equals(best.priority) ? " \u00B7 \uD83D\uDD34 " + T.t("\u05D3\u05D7\u05D5\u05E4\u05D4") : ""));
         if (lastSeenId >= 0 && best.id != lastSeenId) {
-            try { ((android.os.Vibrator) getSystemService(VIBRATOR_SERVICE)).vibrate(android.os.VibrationEffect.createWaveform(new long[]{0, 300, 150, 300}, -1)); } catch (Exception ignored) { }
+            try { ((android.os.Vibrator) getSystemService(VIBRATOR_SERVICE)).vibrate(android.os.VibrationEffect.createWaveform(new long[]{0, 300, 150, 300}, -1)); } catch (Exception ignored) { Err.log(ignored); }
         }
         lastSeenId = best.id;
     }
@@ -269,7 +269,7 @@ public class WorkModeActivity extends Activity implements HandsFree.Host {
 
     private void answerOrCall() {
         boolean ringing = false;
-        try { ringing = ((TelephonyManager) getSystemService(TELEPHONY_SERVICE)).getCallState() == TelephonyManager.CALL_STATE_RINGING; } catch (Exception ignored) { }
+        try { ringing = ((TelephonyManager) getSystemService(TELEPHONY_SERVICE)).getCallState() == TelephonyManager.CALL_STATE_RINGING; } catch (Exception ignored) { Err.log(ignored); }
         if (ringing) {
             if (checkSelfPermission(Manifest.permission.ANSWER_PHONE_CALLS) != PackageManager.PERMISSION_GRANTED) {
                 requestPermissions(new String[]{Manifest.permission.ANSWER_PHONE_CALLS}, REQ_ANSWER);
@@ -283,7 +283,7 @@ public class WorkModeActivity extends Activity implements HandsFree.Host {
         String num = null;
         try (Cursor q = getContentResolver().query(CallLog.Calls.CONTENT_URI, new String[]{CallLog.Calls.NUMBER}, null, null, CallLog.Calls.DATE + " DESC")) {
             if (q != null && q.moveToFirst()) num = q.getString(0);
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         if (num == null || num.isEmpty()) { Toast.makeText(this, T.t("\u05D0\u05D9\u05DF \u05E9\u05D9\u05D7\u05D4 \u05D0\u05D7\u05E8\u05D5\u05E0\u05D4"), Toast.LENGTH_SHORT).show(); return; }
         Uri u = Uri.parse("tel:" + num);
         try {

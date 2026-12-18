@@ -43,7 +43,7 @@ final class CalSync {
     /** The calendars On IT's meetings are copied into (empty = the one calendar of the older setting). */
     static List<Long> pushTargets(Context c) {
         List<Long> out = new ArrayList<>();
-        for (String x : set(c, PUSH)) try { out.add(Long.parseLong(x)); } catch (Exception ignored) { }
+        for (String x : set(c, PUSH)) try { out.add(Long.parseLong(x)); } catch (Exception ignored) { Err.log(ignored); }
         return out;
     }
 
@@ -84,7 +84,7 @@ final class CalSync {
                     out.put(new JSONObject().put("k", "cal").put("id", "c" + ev + "_" + s).put("ev", ev).put("start", s).put("end", e).put("allDay", q.getInt(6) == 1)
                             .put("title", title).put("loc", q.getString(4) == null ? "" : q.getString(4)).put("src", labels.containsKey(cal) ? labels.get(cal) : "יומן"));
                 }
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
         }
         if (CallLogger.prefs(c).getBoolean(SHOW_OL, true) && OutlookMail.calendarOn(c) && android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
             try {
@@ -97,7 +97,7 @@ final class CalSync {
                             .put("title", o.optString("title")).put("loc", o.optString("loc")).put("link", o.optString("link"))
                             .put("src", "Outlook · " + CallLogger.prefs(c).getString("ol_user", "")));
                 }
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
         }
         return out;
     }
@@ -143,7 +143,7 @@ final class CalSync {
                 names.add(RouteDay.calLabel(q.getString(3), q.getString(2), q.getString(1)));
                 writable.add(q.getInt(4) >= CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR);
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         Set<String> off = set(a, SHOW_OFF), push = set(a, PUSH);
         long legacy = CallLogger.prefs(a).getLong(CallLogger.KEY_CAL_ID, 0);
         if (push.isEmpty() && legacy > 0) push.add(String.valueOf(legacy));

@@ -100,11 +100,11 @@ final class Speak {
                             PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT))
                     .build();
             nm.notify(889998, n);
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     private static void hideStop() {
-        try { if (app != null) app.getSystemService(android.app.NotificationManager.class).cancel(889998); } catch (Exception ignored) { }
+        try { if (app != null) app.getSystemService(android.app.NotificationManager.class).cancel(889998); } catch (Exception ignored) { Err.log(ignored); }
     }
 
     private static synchronized void finish() {
@@ -246,7 +246,7 @@ final class Speak {
     }
 
     private static void stopPlayer() {
-        try { if (mp != null) { mp.stop(); mp.release(); } } catch (Exception ignored) { }
+        try { if (mp != null) { mp.stop(); mp.release(); } } catch (Exception ignored) { Err.log(ignored); }
         mp = null;
     }
 
@@ -258,7 +258,7 @@ final class Speak {
                 afr = new android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).build();
                 am.requestAudioFocus(afr);
             } else if (afr != null) { am.abandonAudioFocusRequest(afr); afr = null; }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     /** Without emoji, links and symbols the voice would spell out. */
@@ -284,7 +284,7 @@ final class Speak {
             if (inCall(c)) return;
             if (work) {   // work mode is on the screen: read it and offer to answer by voice
                 p(c).edit().putBoolean("vr_pending", true).apply();
-                try { c.startActivity(VoiceReplyActivity.intent(c)); } catch (Exception ignored) { }
+                try { c.startActivity(VoiceReplyActivity.intent(c)); } catch (Exception ignored) { Err.log(ignored); }
                 final Context ac = c.getApplicationContext();
                 new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
                     if (p(ac).getBoolean("vr_pending", false)) { p(ac).edit().putBoolean("vr_pending", false).apply(); say(ac, line); }
@@ -331,7 +331,7 @@ final class Speak {
             if (!ACTION.equals(i.getAction())) return;
             final PendingResult pr = goAsync();
             final boolean[] once = {false};
-            final Runnable end = () -> { synchronized (once) { if (once[0]) return; once[0] = true; } try { pr.finish(); } catch (Exception ignored) { } };
+            final Runnable end = () -> { synchronized (once) { if (once[0]) return; once[0] = true; } try { pr.finish(); } catch (Exception ignored) { Err.log(ignored); } };
             new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(end, 55_000);
             String t = i.getStringExtra("text");
             say(c, t == null || t.isEmpty() ? (last(c).isEmpty() ? "\u05D0\u05D9\u05DF \u05EA\u05D2\u05D5\u05D1\u05D5\u05EA \u05D7\u05D3\u05E9\u05D5\u05EA \u05DE\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA" : last(c)) : t, end);

@@ -138,7 +138,7 @@ final class Backup {
                     PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             c.getSystemService(AlarmManager.class).setInexactRepeating(AlarmManager.RTC,
                     System.currentTimeMillis() + AlarmManager.INTERVAL_HOUR, AlarmManager.INTERVAL_DAY, pi);
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     static void remindIfNeeded(Context c) {
@@ -162,6 +162,6 @@ final class Backup {
                     .setAutoCancel(true)
                     .build();
             nm.notify(9997, n);
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 }

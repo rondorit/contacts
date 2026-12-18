@@ -485,7 +485,7 @@ public class AttendActivity extends Activity {
                             a.put(new org.json.JSONObject().put("n", n.isEmpty() ? "\u05DE\u05E7\u05D5\u05DD " + (a.length() + 1) : n).put("lat", l.getLatitude()).put("lng", l.getLongitude())
                                     .put("r", r == 0 ? 100 : r == 1 ? 200 : 500));
                             savePlaces(a);
-                        } catch (Exception ignored) { }
+                        } catch (Exception ignored) { Err.log(ignored); }
                     })).setNegativeButton("\u05D1\u05D9\u05D8\u05D5\u05DC", null).show();
         }).setNegativeButton("\u05E1\u05D2\u05D5\u05E8", null).show();
     }

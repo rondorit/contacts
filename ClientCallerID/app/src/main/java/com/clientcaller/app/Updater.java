@@ -56,7 +56,7 @@ final class Updater {
                     .setPeriodic(3 * 3600_000L)
                     .setPersisted(true)
                     .build());
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     /** Off the UI thread: a new version \u2192 "\uD83D\uDD04 \u05D2\u05E8\u05E1\u05D4 \u05D7\u05D3\u05E9\u05D4" in the status bar and as a pop-up; a tap downloads and installs. */
@@ -122,7 +122,7 @@ final class Updater {
         if (manual) Toast.makeText(a, "\u05D1\u05D5\u05D3\u05E7 \u05E2\u05D3\u05DB\u05D5\u05E0\u05D9\u05DD\u2026", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             JSONObject v = null;
-            try { v = new JSONObject(read(BASE + tag(a) + "/version.json")); } catch (Exception ignored) { }
+            try { v = new JSONObject(read(BASE + tag(a) + "/version.json")); } catch (Exception ignored) { Err.log(ignored); }
             final JSONObject ver = v;
             a.runOnUiThread(() -> {
                 if (a.isFinishing()) return;
@@ -184,7 +184,7 @@ final class Updater {
             } catch (Exception e) { err = e.getMessage(); }
             final String e2 = err;
             a.runOnUiThread(() -> {
-                try { pd.dismiss(); } catch (Exception ignored) { }
+                try { pd.dismiss(); } catch (Exception ignored) { Err.log(ignored); }
                 if (e2 != null) { Toast.makeText(a, "\u05D4\u05D4\u05D5\u05E8\u05D3\u05D4 \u05E0\u05DB\u05E9\u05DC\u05D4: " + e2, Toast.LENGTH_LONG).show(); return; }
                 Uri u = FilesProvider.uriFor(f);
                 Intent i = new Intent(Intent.ACTION_VIEW).setDataAndType(u, "application/vnd.android.package-archive")

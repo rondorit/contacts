@@ -186,7 +186,7 @@ public class SearchActivity extends Activity {
                 final int row = r;
                 g.add(s.name(r), s.firstPhone(r), () -> startActivity(new Intent(this, DetailActivity.class).putExtra(DetailActivity.EXTRA_ROW, row)));
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         gs.add(g);
 
         // tickets and their notes
@@ -203,7 +203,7 @@ public class SearchActivity extends Activity {
                 final long id = t.id;
                 g.add((t.isOpen() ? "\uD83D\uDFE2 " : "\u26AA ") + "#" + t.id + " " + t.title, sub, () -> startActivity(new Intent(this, TicketActivity.class).putExtra(TicketActivity.EXTRA_TICKET, id)));
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         gs.add(g);
 
         // tasks
@@ -217,7 +217,7 @@ public class SearchActivity extends Activity {
                 final long id = k.id;
                 g.add((k.doneAt > 0 ? "\u2714\uFE0F " : "") + k.title, sub, () -> startActivity(new Intent(this, TasksActivity.class).putExtra(Tasks.EXTRA_ID, id)));
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         gs.add(g);
 
         // meetings
@@ -233,7 +233,7 @@ public class SearchActivity extends Activity {
                 g.add(m.optString("title"), f.format(new java.util.Date(m.optLong("start"))) + (m.optString("client").isEmpty() ? "" : " \u00B7 " + m.optString("client")),
                         () -> startActivity(new Intent(this, MeetingsActivity.class).putExtra("show", id)));
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         gs.add(g);
 
         // projects
@@ -262,7 +262,7 @@ public class SearchActivity extends Activity {
                 final String id = p.optString("id");
                 g.add(("done".equals(p.optString("status")) ? "\u26AA " : "\uD83D\uDFE2 ") + p.optString("name"), sub, () -> startActivity(new Intent(this, ProjectsActivity.class).putExtra("id", id)));
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         gs.add(g);
 
         // quotes
@@ -273,7 +273,7 @@ public class SearchActivity extends Activity {
                 final long id = x.id;
                 g.add(x.title.isEmpty() ? x.clientName : x.title, x.clientName, () -> startActivity(new Intent(this, QuoteActivity.class).putExtra(QuoteActivity.EXTRA_QUOTE, id)));
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         gs.add(g);
 
         // reminders and lists
@@ -290,7 +290,7 @@ public class SearchActivity extends Activity {
                 final String id = r.optString("id");
                 g.add((r.optBoolean("done") ? "\u2714\uFE0F " : "") + r.optString("text"), its != null ? T.t("\u05E8\u05E9\u05D9\u05DE\u05D4") : "", () -> RemindersActivity.openId(this, id));
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         gs.add(g);
 
         // providers
@@ -300,7 +300,7 @@ public class SearchActivity extends Activity {
                 if (!hit(pv.name, pv.phone, pv.email)) continue;
                 g.add(pv.name, pv.phone, () -> startActivity(new Intent(this, ProvidersActivity.class)));
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         gs.add(g);
 
         // the groups whose name fits the query come right after the screens ("\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA" -> the reminders found), then the rest in order
@@ -343,7 +343,7 @@ public class SearchActivity extends Activity {
                 if ("h2".equals(m.group(1))) { sec = txt; continue; }
                 if (txt.length() > 6 && !sec.contains("\u05DE\u05D4 \u05D7\u05D3\u05E9")) out.add(new String[]{sec, txt});
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         guide = out;
         return out;
     }

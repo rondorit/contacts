@@ -67,7 +67,7 @@ public class RemindersActivity extends Activity {
             org.json.JSONObject l = new org.json.JSONObject().put("kind", kind).put("id", id == null ? "" : id).put("lid", lid > 0 ? String.valueOf(lid) : "")
                     .put("cid", cid == null ? "" : cid).put("title", title == null ? "" : title).put("client", client == null ? "" : client);
             a.startActivity(new Intent(a, RemindersActivity.class).putExtra("list_for", l.toString()));
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     /** Opens one reminder / list. */
@@ -86,7 +86,7 @@ public class RemindersActivity extends Activity {
                 for (String id : ids)
                     if (id != null && !id.isEmpty() && (id.equals(l.optString("id")) || id.equals(l.optString("lid")) || id.equals(l.optString("cid")))) { out.add(r); break; }
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return out;
     }
 
@@ -102,7 +102,7 @@ public class RemindersActivity extends Activity {
                     .put("title", title).put("client", client == null ? "" : client);
             org.json.JSONObject pre = new org.json.JSONObject().put("text", text == null ? "" : text).put("link", l).put("client", client == null ? "" : client).put("phone", phone == null ? "" : phone);
             a.startActivity(new Intent(a, RemindersActivity.class).putExtra("rem_new", pre.toString()));
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     private static String css(int c) { return String.format("#%06X", c & 0xFFFFFF); }
@@ -138,7 +138,7 @@ public class RemindersActivity extends Activity {
                 String v = "null";
                 try {
                     if (la != 0 || lo != 0) v = new JSONObject().put("name", n).put("lat", la).put("lng", lo).put("r", rad > 0 ? rad : 200).toString();
-                } catch (Exception ignored) { }
+                } catch (Exception ignored) { Err.log(ignored); }
                 js("window.__pp&&__pp(" + v + ")");
             }));
         }
@@ -174,7 +174,7 @@ public class RemindersActivity extends Activity {
                     for (Tasks.Task k : Tasks.all(RemindersActivity.this))
                         if (!k.isDone()) a.put(new org.json.JSONObject().put("lid", String.valueOf(k.id)).put("cid", Sync.cloudDoc("k", k.id)).put("title", k.title).put("client", k.client));
                 }
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
             return a.toString();
         }
 
@@ -186,14 +186,14 @@ public class RemindersActivity extends Activity {
                     return;
                 }
                 long lid = 0;
-                try { lid = Long.parseLong(l.optString("lid")); } catch (Exception ignored) { }
+                try { lid = Long.parseLong(l.optString("lid")); } catch (Exception ignored) { Err.log(ignored); }
                 if ("ticket".equals(l.optString("kind"))) {
                     if (lid <= 0 && !l.optString("cid").isEmpty()) lid = Sync.localTicket(l.optString("cid"));
                     if (lid > 0 && TicketDb.get(RemindersActivity.this).load(lid) != null)
                         startActivity(new Intent(RemindersActivity.this, TicketActivity.class).putExtra(TicketActivity.EXTRA_TICKET, lid));
                 } else if (lid > 0 && Tasks.load(RemindersActivity.this, lid) != null)
                     startActivity(new Intent(RemindersActivity.this, TasksActivity.class).putExtra(Tasks.EXTRA_ID, lid));
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
         }
 
         /** A task's checklist, for a voice list ("add to the task X ..."): [{t, d}], or null when the task is not on this phone. */
@@ -214,7 +214,7 @@ public class RemindersActivity extends Activity {
             try {
                 org.json.JSONObject l = new org.json.JSONObject(link);
                 long lid = 0;
-                try { lid = Long.parseLong(l.optString("lid")); } catch (Exception ignored) { }
+                try { lid = Long.parseLong(l.optString("lid")); } catch (Exception ignored) { Err.log(ignored); }
                 return lid > 0 ? Tasks.load(RemindersActivity.this, lid) : null;
             } catch (Exception e) {
                 return null;
@@ -296,7 +296,7 @@ public class RemindersActivity extends Activity {
             try {
                 if (Sync.on()) for (String[] u : Sync.users(RemindersActivity.this))
                     a.put(new JSONObject().put("id", u[0]).put("name", u[1].isEmpty() ? u[2] : u[1]));
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
             return a.toString();
         }
 
@@ -352,7 +352,7 @@ public class RemindersActivity extends Activity {
             try {
                 for (MyPlaces.P p : MyPlaces.list(RemindersActivity.this))
                     a.put(new JSONObject().put("name", p.name).put("address", p.address).put("lat", p.lat).put("lng", p.lng));
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
             return a.toString();
         }
 
@@ -377,7 +377,7 @@ public class RemindersActivity extends Activity {
                             a.put(new JSONObject().put("kind", "meeting").put("id", m.optString("id")).put("title", m.optString("title")).put("when", m.optLong("start")).put("sub", m.optString("place")));
                     }
                 }
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
             return a.toString();
         }
 
@@ -387,7 +387,7 @@ public class RemindersActivity extends Activity {
                     if ("ticket".equals(kind)) startActivity(new Intent(RemindersActivity.this, TicketActivity.class).putExtra(TicketActivity.EXTRA_TICKET, Long.parseLong(id)));
                     else if ("task".equals(kind)) startActivity(new Intent(RemindersActivity.this, TasksActivity.class).putExtra(Tasks.EXTRA_ID, Long.parseLong(id)));
                     else if ("meeting".equals(kind)) startActivity(new Intent(RemindersActivity.this, MeetingsActivity.class));
-                } catch (Exception ignored) { }
+                } catch (Exception ignored) { Err.log(ignored); }
             });
         }
 

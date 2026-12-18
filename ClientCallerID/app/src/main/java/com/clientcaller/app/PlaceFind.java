@@ -70,13 +70,13 @@ final class PlaceFind {
                         try {
                             Object ps = JSONObject.wrap(d.get("places"));
                             if (ps instanceof JSONArray) best = nearest((JSONArray) ps, me);
-                        } catch (Exception ignored) { }
+                        } catch (Exception ignored) { Err.log(ignored); }
                         if (best != null) done.on(best);
                         else new Thread(() -> done.on(local(c, q, me))).start();
                     });
                 }).addOnFailureListener(e -> new Thread(() -> done.on(local(c, q, me))).start());
                 return;
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
         }
         new Thread(() -> done.on(local(c, q, me))).start();
     }
@@ -117,7 +117,7 @@ final class PlaceFind {
                 JSONObject b = nearest(a, me);
                 if (b != null) return b;
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         try {
             String box = me == null ? "" : "&viewbox=" + (me.getLongitude() - 0.3) + "," + (me.getLatitude() + 0.3) + "," + (me.getLongitude() + 0.3) + "," + (me.getLatitude() - 0.3) + "&bounded=1";
             HttpURLConnection h = (HttpURLConnection) new URL("https://nominatim.openstreetmap.org/search?format=json&limit=8&countrycodes=il&accept-language=" + T.lang()

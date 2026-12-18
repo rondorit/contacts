@@ -143,7 +143,7 @@ final class ChatCommit {
                 if (n == null) return;
                 n.put("lat", r.get(0).getLatitude()).put("lng", r.get(0).getLongitude()).put("updated", System.currentTimeMillis());
                 MeetingsActivity.Store.save(c, n.toString());
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
         }).start();
     }
 
@@ -182,7 +182,7 @@ final class ChatCommit {
             inv.put(new JSONObject().put("name", name).put("phone", phone).put("st", "sent").put("at", System.currentTimeMillis()));
             m.put("inv", inv).put("updated", System.currentTimeMillis());
             MeetingsActivity.Store.save(c, m.toString());
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     /** Already handled on the screen: no notification for this text. */
@@ -273,7 +273,7 @@ final class ChatCommit {
                     } catch (Exception e) { if (always) offer(c, null, text, who, phone, target); }
                 });
             });
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     /** When, from the AI's date and time. */
@@ -327,7 +327,7 @@ final class ChatCommit {
                 .addAction(0, "\uD83D\uDCC5 \u05E4\u05D2\u05D9\u05E9\u05D4", mt)
                 .addAction(0, "\uD83D\uDCC5 \u05E4\u05D2\u05D9\u05E9\u05D4 + \u05D9\u05D5\u05DE\u05DF", mc)
                 .build();
-        try { nm.notify(nid, n); } catch (SecurityException ignored) { }
+        try { nm.notify(nid, n); } catch (SecurityException ignored) { Err.log(ignored); }
     }
 
     // ------------------------------------------------------------------ making it
@@ -340,7 +340,7 @@ final class ChatCommit {
             if (as != null && as.startsWith("meet")) o.put("type", "meeting").put("noCal", "meet".equals(as));
             if (as != null && as.startsWith("meet") && !o.optString("title").startsWith("\u05E4\u05D2\u05D9\u05E9\u05D4"))
                 o.put("title", "\u05E4\u05D2\u05D9\u05E9\u05D4" + (o.optString("who").isEmpty() ? "" : " \u05E2\u05DD " + o.optString("who")));
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return make(c, o);
     }
 
@@ -423,7 +423,7 @@ final class ChatCommit {
                 android.widget.Toast.makeText(c, made == null ? "\u05DC\u05D0 \u05E0\u05D5\u05E6\u05E8" : made.startsWith("m") ? ("meetcal".equals(i.getStringExtra("as")) ? "\uD83D\uDCC5 \u05D4\u05E4\u05D2\u05D9\u05E9\u05D4 \u05E0\u05E7\u05D1\u05E2\u05D4 \u05D5\u05E0\u05DB\u05E0\u05E1\u05D4 \u05DC\u05D9\u05D5\u05DE\u05DF" : "\uD83D\uDCC5 \u05D4\u05E4\u05D2\u05D9\u05E9\u05D4 \u05E0\u05E7\u05D1\u05E2\u05D4") : "\u23F0 \u05D4\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05E0\u05D5\u05E6\u05E8\u05D4",
                         android.widget.Toast.LENGTH_LONG).show();
                 if (made != null && made.startsWith("m")) afterMeeting(c, made, "meetcal".equals(i.getStringExtra("as")));
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) { Err.log(ignored); }
         }
     }
 
@@ -444,7 +444,7 @@ final class ChatCommit {
                     .setStyle(new Notification.BigTextStyle().bigText(text))
                     .setContentIntent(wa).setAutoCancel(true)
                     .addAction(0, "\uD83D\uDCE8 \u05E9\u05DC\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4", wa).build());
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 
     // ------------------------------------------------------------------ who the chat is with, and the invitation
@@ -491,7 +491,7 @@ final class ChatCommit {
         try {
             for (TicketDb.Ticket t : TicketDb.get(c).all())
                 if (!t.clientPhone.isEmpty() && nameKey(t.clientName).equals(k)) return t.clientPhone;
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
         return "";
     }
 
@@ -554,6 +554,6 @@ final class ChatCommit {
                 boolean mine = m.getCharSequence("sender") == null && m.getParcelable("sender_person") == null;
                 check(c, tx.toString(), name, jid.length() >= 8 ? "0" + ClientStore.key(jid) : "", target, mine);
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { Err.log(ignored); }
     }
 }
