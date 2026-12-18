@@ -773,7 +773,7 @@ class MonitorActivity : ComponentActivity() {
             if (Sync.admin() && NetTablePhone.file(this).isNotEmpty()) NetTablePhone.sync(this, false) { m -> if (m.isNotEmpty() && m != "\u2026") runOnUiThread { toast(m) } }
         }
         // \uD83D\uDD0E opened from the general search: straight to the action
-        if (Sync.admin()) when (intent?.getStringExtra("open")) { "net" -> netSetup = true; "map" -> mapping = true; "scan" -> scanning = true; "delta" -> delta = true; "code" -> coding = true }
+        if (Sync.admin()) when (intent?.getStringExtra("open")) { "net" -> netSetup = true; "map" -> mapping = true; "scan" -> scanning = true; "delta" -> delta = true; "code" -> coding = true; "pass" -> devPassDialog(); "diag" -> diagApproveDialog() }
         // \uD83D\uDD10 Tailscale: connect on opening (when it is not on already)
         if (Tailscale.installed(this)) {
             tsOn = Tailscale.vpnOn(this)

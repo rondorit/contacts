@@ -109,7 +109,11 @@ public class CloudActivity extends Activity {
     }
 
     private void adminSection() {
-        box.addView(Ui.sectionTitle(this, T.t("\uD83D\uDC65 \u05D0\u05E0\u05E9\u05D9 \u05D4\u05E6\u05D5\u05D5\u05EA \u05D1\u05E2\u05E0\u05DF")));
+        final android.view.View teamHead = Ui.sectionTitle(this, T.t("\uD83D\uDC65 \u05D0\u05E0\u05E9\u05D9 \u05D4\u05E6\u05D5\u05D5\u05EA \u05D1\u05E2\u05E0\u05DF"));
+        box.addView(teamHead);
+        // \u2699\uFE0F opened from "\u05E6\u05D5\u05D5\u05EA \u05D5\u05D4\u05D6\u05DE\u05E0\u05D5\u05EA" in the settings tree: straight to the team
+        if ("team".equals(getIntent().getStringExtra("open")) && box.getParent() instanceof ScrollView)
+            box.postDelayed(() -> ((ScrollView) box.getParent()).smoothScrollTo(0, teamHead.getTop()), 400);
         final LinearLayout users = Ui.card(this);
         box.addView(users);
         Cloud.col("members").get().addOnSuccessListener(q -> {
@@ -148,10 +152,8 @@ public class CloudActivity extends Activity {
             }
         });
         box.addView(button(T.t("\u2795 \u05D4\u05D6\u05DE\u05DF \u05D0\u05D9\u05E9 \u05E6\u05D5\u05D5\u05EA"), v -> inviteDialog()));
-        box.addView(button("\uD83E\uDD16 " + T.t("\u05EA\u05E7\u05E8\u05EA AI \u05D9\u05D5\u05DE\u05D9\u05EA"), v -> aiLimitDialog()));
-        if (Cloud.isOwner()) box.addView(button("\uD83D\uDC65 " + T.t("\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u05D1\u05E2\u05E0\u05DF") + " \u2013 " + (ClientCloud.on(this) ? T.t("\u05E4\u05E2\u05D9\u05DC") : T.t("\u05DB\u05D1\u05D5\u05D9")), v -> ClientCloud.manage(this)));
-        if (Cloud.isOwner()) box.addView(button("\uD83D\uDEDF " + T.t("\u05D2\u05D9\u05E9\u05EA \u05EA\u05DE\u05D9\u05DB\u05D4 \u05DC\u05DE\u05E4\u05E2\u05D9\u05DC On IT"), v -> SupportAccess.ownerDialog(this)));
-        if (Cloud.isOwner() && Cloud.LEGACY_ORG.equals(Cloud.org())) box.addView(button("\uD83D\uDEDF " + T.t("\u05EA\u05DE\u05D9\u05DB\u05D4 \u05D1\u05D0\u05E8\u05D2\u05D5\u05E0\u05D9\u05DD"), v -> SupportAccess.platformDialog(this)));
+        // the AI limit, the clients in the cloud and the support access each have one tile in the settings tree (not here too)
+        if ("ai".equals(getIntent().getStringExtra("open"))) { getIntent().removeExtra("open"); aiLimitDialog(); }
     }
 
     private void userOptions(final String uid, final String name, final String role) {
@@ -220,7 +222,7 @@ public class CloudActivity extends Activity {
                         String msg = T.t("\u05D4\u05D9\u05D9 ") + n + T.t(", \u05D4\u05D5\u05D6\u05DE\u05E0\u05EA \u05DC\u05E6\u05D5\u05D5\u05EA \u05E9\u05DC ") + CallLogger.prefs(this).getString("cloud_org_name", "") + T.t(" \u05D1\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 On IT.\n")
                                 + T.t("\u05DB\u05E0\u05D9\u05E1\u05D4 \u05E2\u05DD \u05D7\u05E9\u05D1\u05D5\u05DF Google: ") + e + "\n\n"
                                 + T.t("\uD83D\uDCF1 \u05D0\u05E0\u05D3\u05E8\u05D5\u05D0\u05D9\u05D3:\n1. \u05D4\u05EA\u05E7\u05E0\u05D4: https://github.com/rondorit/contacts/releases/tag/preview\n")
-                                + T.t("2. \u05D1\u05DE\u05E1\u05DA \u05D4\u05E8\u05D0\u05E9\u05D9 \u2190 \u2601\uFE0F \u05E2\u05E0\u05DF \u2013 \u05E6\u05D5\u05D5\u05EA \u2190 \u05DB\u05E0\u05D9\u05E1\u05D4 \u05E2\u05DD Google.\n\n")
+                                + T.t("2. \u2699\uFE0F \u05E0\u05D9\u05D4\u05D5\u05DC \u2190 \u2601\uFE0F \u05D4\u05D7\u05E9\u05D1\u05D5\u05DF \u05D5\u05D4\u05D0\u05E8\u05D2\u05D5\u05DF \u2190 \u05DB\u05E0\u05D9\u05E1\u05D4 \u05E2\u05DD Google.\n\n")
                                 + T.t("\uD83C\uDF4E \u05D0\u05D9\u05D9\u05E4\u05D5\u05DF:\n1. \u05DC\u05E4\u05EA\u05D5\u05D7 \u05D1\u05E1\u05E4\u05D0\u05E8\u05D9: https://rondorit.github.io/contacts\n")
                                 + T.t("2. \u05DC\u05DC\u05D7\u05D5\u05E5 \"\u05DB\u05E0\u05D9\u05E1\u05D4 \u05E2\u05DD Google\" \u05D5\u05DC\u05D1\u05D7\u05D5\u05E8 \u05D0\u05EA ") + e + ".\n"
                                 + T.t("3. \u05DB\u05E4\u05EA\u05D5\u05E8 \u05D4\u05E9\u05D9\u05EA\u05D5\u05E3 (\u05E8\u05D9\u05D1\u05D5\u05E2 \u05E2\u05DD \u05D7\u05E5) \u2190 \"\u05D4\u05D5\u05E1\u05E3 \u05DC\u05DE\u05E1\u05DA \u05D4\u05D1\u05D9\u05EA\" \u2190 \u05D4\u05D5\u05E1\u05E3.\n")
