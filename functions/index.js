@@ -44,10 +44,7 @@ function costAdd(org, kind, usd) {
     .catch(() => { });
 }
 
-// The calendar day in Israel (YYYY-MM-DD, summer time included): the daily limits and counters start again at midnight in
-// Israel, not at 02:00 / 03:00 (midnight UTC).
-const IL_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem", year: "numeric", month: "2-digit", day: "2-digit" });
-const ilDay = (t) => IL_DAY.format(new Date(t || Date.now()));
+const { ilDay, aiLimitFirst, setupKnown, pkgEmailOk, botLocked, qaReports } = require("./gates");   // the calendar day in Israel, and the pure decisions (tested)
 const STATUS = { "Open": "\u05E4\u05EA\u05D5\u05D7\u05D4", "In progress": "\u05D1\u05D8\u05D9\u05E4\u05D5\u05DC", "Waiting for client": "\u05DE\u05DE\u05EA\u05D9\u05DF \u05DC\u05DC\u05E7\u05D5\u05D7", "Waiting for outsourcing": "\u05DE\u05DE\u05EA\u05D9\u05DF \u05DC\u05DE\u05D9\u05E7\u05D5\u05E8 \u05D7\u05D5\u05E5", "Closed": "\u05E1\u05D2\u05D5\u05E8\u05D4" };
 const he = (s) => STATUS[s] || s || "";
 
@@ -454,16 +451,14 @@ const aiKnown = new Map();
 async function aiLimitOf(org) {
   let o;
   try { o = await db.doc(`orgs/${org}`).get(); } catch (e) { return AI_DAILY_LIMIT; }   // a read that failed never blocks a known customer
-  if (!o.exists || o.get("suspended") === true) return 0;
-  const v = Number(o.get("aiDailyLimit"));
-  if (v > 0) return v;
-  if (org === "beki" || o.get("pilot") === true) return AI_DAILY_LIMIT;
+  const first = aiLimitFirst(org, o.exists ? o.data() : null, AI_DAILY_LIMIT);
+  if (first !== null) return first;
   const c = aiKnown.get(org);
   if (c && c.t > Date.now() - 600000) return c.v;
   let ok = false;
   const code = String(o.get("bySetup") || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
   if (code.length === 8) {
-    try { const sc = await db.doc(`setupCodes/${code}`).get(); ok = sc.exists && ["biz", "solo"].includes(sc.get("kind")) && sc.get("usedBy") === o.get("owner") && (!sc.get("madeOrg") || sc.get("madeOrg") === org); } catch (e) { ok = false; }
+    try { const sc = await db.doc(`setupCodes/${code}`).get(); ok = sc.exists && setupKnown(sc.data(), org, o.get("owner")); } catch (e) { ok = false; }
   }
   const lim = ok ? AI_DAILY_LIMIT : 0;
   aiKnown.set(org, { v: lim, t: Date.now() });
@@ -1698,7 +1693,7 @@ async function botHealth(ref, d, org) {
     const doc = qs.docs.find((x) => x.id === pid);
     if (!doc) return ref.update({ status: "error", error: "no bot", doneAt: Date.now() });
     // 🔒 switched off by the platform (the customer did not pay / left): only the platform switches it back on
-    const locked = doc.get("on") === false && doc.get("offBy") === "platform" && d.by !== await platformOwner().catch(() => "");
+    const locked = botLocked(doc.data(), d.by, await platformOwner().catch(() => ""));
     if (!locked) await doc.ref.set({ on: d.type === "on", at: Date.now(), offBy: admin.firestore.FieldValue.delete() }, { merge: true });
   }
   const out = [];
@@ -3407,7 +3402,7 @@ exports.qaIssue = onDocumentWritten("orgs/{org}/qa/{test}", async (ev) => {
   // (any Google account can open an organisation and mark tests in it)
   if (ev.params.org !== "beki") {
     const o = await db.doc(`orgs/${ev.params.org}`).get();
-    if (!o.exists || o.get("pilot") !== true || o.get("suspended") === true) {
+    if (!qaReports(ev.params.org, o.exists ? o.data() : null)) {
       if (after.issueErr !== "not_pilot") await ev.data.after.ref.set({ issueErr: "not_pilot" }, { merge: true });
       return;
     }
@@ -3517,7 +3512,7 @@ exports.setupMake = onCall({ maxInstances: 5 }, async (req) => {
   }
   // 🔒 a package that makes an owner (biz / solo) or a manager is for one named Google account: without an e-mail, whoever
   // opened the link first got the organisation / the manager's rights
-  if ((kind === "biz" || kind === "solo" || (kind === "tech" && d.role === "admin")) && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(setupClean(d.email, 120))) throw new HttpsError("invalid-argument", "need-email");
+  if (!pkgEmailOk(kind, d.role, setupClean(d.email, 120))) throw new HttpsError("invalid-argument", "need-email");
   const mods = {};
   for (const [k, v] of Object.entries(d.mods || {})) if (/^[a-z]{2,20}$/.test(k) && typeof v === "boolean") mods[k] = v;
   const team = (Array.isArray(d.team) ? d.team : []).slice(0, 30).map((t) => ({

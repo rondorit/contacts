@@ -2,7 +2,7 @@ name: Security tests (rules + server)
 # Automatic tests of the database rules (on the Firestore emulator) and of the server's pure decisions.
 on:
   push:
-    paths: ['cloud/**', 'functions/**', '.github/workflows/security-tests.yml']
+    paths: ['cloud/**', 'functions/**', 'web/**', 'ClientCallerID/app/src/main/java/com/clientcaller/app/Modules.java', '.github/workflows/security-tests.yml']
   workflow_dispatch:
 permissions:
   contents: read
