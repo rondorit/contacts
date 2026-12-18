@@ -56,3 +56,9 @@ Hebrew texts from the code, then the other languages. `SCAN_ONLY=1 node tools/i1
 ## Customers' secrets
 The Morning API secret of each organisation (`acctKeys/{org}.secret`) is sealed with `functions/secret-box.js` when the GitHub secret
 `ACCT_SECRET_KEY` is set (written to `functions/.env` at deploy). Never change that key once set - every customer would have to connect again.
+
+## Modules
+A part of the app that a customer can go without is a module: its key is in `Modules.java` (phone), `MODS` / `PLAN_MODS` in `web/index.html`,
+`web/a.html`, `web/pkg.js`, and `PLAN_MODS` in `functions/gates.js`. A module closed in the plan (`orgs/{org}.allowed.{key} == false`) must be
+closed in three places: the screens (`Modules.gate` / `modOn`), the database rules (`inPlan(o, key)` on create / update) and the server
+(`planOff(org, key)`). The monitoring (`monitor`) is such a module - new monitoring screens, collections and functions follow the same three.

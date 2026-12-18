@@ -97,6 +97,7 @@ function statusBar() {
 }
 
 function status() {
+  const mb = document.querySelector('#deskBar [data-c="mon"]'); if (mb) mb.style.display = monModOn() ? "" : "none";   // 🧩 the monitoring module
   const pb = document.getElementById("dkPlat");   // the platform owner (owner of Beki Projects) only
   if (pb && H) pb.style.display = H.isRealOwner() && H.org() === "beki" && D.openPlatform ? "" : "none";
   const el = document.getElementById("deskStatus"); if (!el || !H) return;
@@ -1014,7 +1015,7 @@ async function monApply(r) {
 }
 
 function monSummary() {
-  if (!monDevs.length) return "";
+  if (!monDevs.length || !monModOn()) return "";
   const down = monDevs.filter(d => d.on !== false && d.st === "down").length, up = monDevs.filter(d => d.on !== false && d.st === "up").length,
     slow = monDevs.filter(d => d.on !== false && d.st === "slow").length;
   return `<span class="ag" id="dsMon" title="ניטור">🛰️ ניטור: 🟢 <b>${up}</b>${slow ? ` · 🟠 <b style="color:#fb3">${slow}</b>` : ""}${down ? ` · 🔴 <b style="color:var(--late,#f55)">${down}</b>` : ""}</span>`;
@@ -1065,8 +1066,11 @@ export async function siteSetup() {
   setTimeout(() => D.mon.now(), 1500);
 }
 
+// 🧩 the monitoring is a module: closed in the organisation's plan, or by the manager for this role / person
+const monModOn = () => !H || H.agent || !H.modOn || H.modOn("monitor");
 function monDialog(refresh) {
   if (!H) return;
+  if (!monModOn()) { H.toast("🛰️ ניטור – לא פתוח עבורך (המסלול של הארגון או הרשאות מנהל הצוות)"); return; }
   netListen();
   if (!D.mon) { H.sheet("🛰️ ניטור", `<div class="field">צריך לעדכן את On IT ל-Windows לגרסה 1.4 ומעלה כדי שהמחשב יבדוק את הציוד.</div>`); return; }
   monOpen = true;

@@ -174,16 +174,18 @@ service cloud.firestore {
       // 🛰️ Monitoring: devices (managers add / edit), checked by the PC agent or the cloud; any member's agent writes the status only.
       match /monDevices/{d} {
         allow read: if monAll(o) || monSite(o, resource.data.site);
-        allow create, delete: if admin(o);
-        allow update: if admin(o) || ((monAll(o) || monSite(o, resource.data.site))
+        allow create: if inPlan(o, 'monitor') && admin(o);   // 🧾 the monitoring is a module of the plan: closed = nothing is added or updated
+        allow delete: if admin(o);
+        allow update: if inPlan(o, 'monitor') && (admin(o) || ((monAll(o) || monSite(o, resource.data.site))
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['st', 'ms', 'at', 'since', 'checker', 'err', 'base', 'mac', 'macPrev', 'macAt']))
           // an agent PC (connected with a code) names its own devices
           || (monSite(o, resource.data.site) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'kind', 'model'])
-              && request.resource.data.name is string && request.resource.data.name.size() <= 100);
+              && request.resource.data.name is string && request.resource.data.name.size() <= 100));
       }
       // 📡 the network table (MAC -> owner, house, extension, Wi-Fi, passwords): managers only
       match /netRecs/{m} {
-        allow read, write: if admin(o);
+        allow read, delete: if admin(o);
+        allow create, update: if inPlan(o, 'monitor') && admin(o);
       }
       // ✔ another MAC of a router in the network table, confirmed by a manager ("it is the same router"): {to, who, by, at}; managers only
       match /macAlias/{m} {
@@ -200,7 +202,8 @@ service cloud.firestore {
       // 🗺️ the router maps (MAC -> the apartments / residents sharing that router): written by the chosen source
       // (the Windows agent, the phone, or the server from Google Drive); managers only
       match /routerMap/{m} {
-        allow read, write: if admin(o);
+        allow read, delete: if admin(o);
+        allow create, update: if inPlan(o, 'monitor') && admin(o);
       }
       // 🧭 the setup guide's ticks (organization / agent PC / client / technician): managers
       match /setup/{id} {
@@ -214,27 +217,30 @@ service cloud.firestore {
       // one-time codes that connect an agent PC without a Google account (the server fills code / exp / usedAt)
       match /agentCodes/{c} {
         allow read, delete: if admin(o);
-        allow create: if admin(o) && request.resource.data.by == request.auth.uid
+        allow create: if inPlan(o, 'monitor') && admin(o) && request.resource.data.by == request.auth.uid
           && request.resource.data.keys().hasOnly(['by', 'client', 'clientPhone', 'at']);
       }
       // the PCs that run the monitoring agent (heartbeat)
       match /monAgents/{a} {
-        allow read, write: if monAll(o) || monPc(o, a);
+        allow read, delete: if monAll(o) || monPc(o, a);
+        allow create, update: if inPlan(o, 'monitor') && (monAll(o) || monPc(o, a));
       }
       // the last network scan of each PC (the phone shows it and adds devices from it)
       // the MAC table an agent PC read from a managed switch (asked for by a manager: swHost / swComm / ask)
       match /monFdb/{pc} {
         allow read: if monAll(o) || monPc(o, pc);
-        allow write: if admin(o) || monPc(o, pc);
+        allow create, update: if inPlan(o, 'monitor') && (admin(o) || monPc(o, pc));
+        allow delete: if admin(o) || monPc(o, pc);
       }
       match /monScans/{pc} {
-        allow read, write: if monAll(o) || monPc(o, pc);
+        allow read, delete: if monAll(o) || monPc(o, pc);
+        allow create, update: if inPlan(o, 'monitor') && (monAll(o) || monPc(o, pc));
       }
       // 🩺 router diagnosis: a manager asks; the server adds the logins (ready); the agent PC of that site removes them and writes the data;
       // the server writes the AI's result. Passwords pass only between the server and that PC.
       match /routerDiag/{r} {
         allow read: if admin(o) || monPc(o, resource.data.pc);
-        allow create: if admin(o) && request.resource.data.by == request.auth.uid && request.resource.data.state == 'ask'
+        allow create: if inPlan(o, 'monitor') && admin(o) && request.resource.data.by == request.auth.uid && request.resource.data.state == 'ask'
           && !('logins' in request.resource.data) && !('result' in request.resource.data);
         allow update: if (admin(o) || monPc(o, resource.data.pc)) && resource.data.state in ['ready', 'collecting']
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state', 'logins', 'agentAt', 'data', 'err'])
@@ -249,7 +255,7 @@ service cloud.firestore {
       // "check now" requests (from the phone / web / PC); agents and the cloud mark them done
       match /monReq/{r} {
         allow read: if monMem(o);
-        allow create: if monMem(o) && request.resource.data.by == request.auth.uid;
+        allow create: if inPlan(o, 'monitor') && monMem(o) && request.resource.data.by == request.auth.uid;
         allow update: if monMem(o) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['agentAt', 'agentBy']);
       }
 

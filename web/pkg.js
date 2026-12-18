@@ -11,7 +11,7 @@ const KINDS = {
   solo: ["👤", "אדם פרטי שקונה On IT", "ארגון של משתמש אחד, בלי צוות."]
 };
 const MODS = [["tickets", "🎫 קריאות"], ["tasks", "✅ משימות"], ["projects", "📐 פרויקטים"], ["quotes", "💰 הצעות מחיר"], ["maint", "🔧 תחזוקה וציוד"],
-  ["reports", "📊 דוחות"], ["clients", "👥 לקוחות בענן"], ["ai", "🤖 AI"], ["calendar", "📅 יומן"], ["reminders", "🔔 תזכורות"], ["attend", "⏱️ נוכחות"]];
+  ["reports", "📊 דוחות"], ["clients", "👥 לקוחות בענן"], ["ai", "🤖 AI"], ["calendar", "📅 יומן"], ["reminders", "🔔 תזכורות"], ["attend", "⏱️ נוכחות"], ["monitor", "🛰️ ניטור"]];
 // 🧾 the plan of a new business / private customer: the modules its whole organisation may use (the owner too)
 const PLAN = [...MODS, ["acct", "🧾 חשבוניות"]];
 const fmt = t => new Date(t).toLocaleString("he-IL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
