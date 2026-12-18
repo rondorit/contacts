@@ -49,6 +49,9 @@
     border-radius: 10px; padding: 11px 12px; font-size: 16px; font-family: inherit; }
   textarea { min-height: 80px; resize: vertical; }
   .field { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 6px 0; }
+  .mg { margin: 8px 0; }
+  .mg > summary { background: var(--surface2); border: 1px solid var(--line); border-radius: 12px; padding: 13px 14px; font-weight: 700; font-size: 16px; cursor: pointer; }
+  .mgl { margin: 16px 4px 2px; color: var(--muted); font-weight: 700; font-size: 14px; }
   .field b { color: var(--muted); font-weight: 600; font-size: 13px; display: block; }
   a { color: var(--blue); }
   .note { border-right: 3px solid var(--line); padding: 4px 10px; margin: 8px 0; }
@@ -828,39 +831,64 @@ function agentsWire() {
   };
 }
 
+/** ⚙️ A folding group of the account page; open / closed is remembered per group on this device. */
+function mg(k, title, html, open) {
+  if (!String(html).trim()) return "";
+  let o = !!open;
+  try { const v = localStorage.getItem("mg_" + k); if (v !== null) o = v === "1"; } catch (e) { /* private mode */ }
+  return `<details class="mg" data-mg="${k}"${o ? " open" : ""}><summary>${title}</summary>${html}</details>`;
+}
+const mgLevel = t => `<div class="mgl">${t}</div>`;
 function renderMe() {
-  $("main").innerHTML = pushBox() + `<div class="field"><b>🧭 מדריך הקמה וצ'קליסטים</b><div class="sub">איך מקימים ארגון, מחשב סוכן ניטור, לקוח חדש וטכנאי חדש – שלב אחרי שלב, עם קישורי התקנה וסימון מה בוצע.</div>
-      <button class="btn small" id="openSetup" style="margin-top:6px">🧭 פתח את המדריך</button></div>
+  // ⚙️ one place for every setting, in folding groups by topic and by who uses it (the same order as the phone's settings tree)
+  const sup = supportBox();
+  $("main").innerHTML = mgLevel("👤 שלי")
+    + mg("acct", "👤 החשבון וההתראות", pushBox() + `
     <div class="field"><b>מחובר</b>${esc(myName())}<br>${esc(me.email)}</div>
     <div class="field"><b>תפקיד</b>${SUPPORT ? "🛟 מצב תמיכה – הרשאות מנהל-על בארגון הזה. כל שינוי נרשם ביומן התמיכה שמנהל-העל של הארגון רואה." : isOwner() ? "👑 מנהל-על – כל ההרשאות, מעל המנהלים" : isAdmin() ? "מנהל – רואה את כל הקריאות והמשימות" : "טכנאי – רואה מה ששויך אליך"}</div>
+    <div class="field"><b>📍 שיתוף מיקום עם המנהל</b>${watchId !== null ? "פועל – כל עוד האפליקציה פתוחה" : "כבוי"}
+      <div class="row"><button class="btn small ${watchId !== null ? "ghost" : ""}" id="loc">${watchId !== null ? "⏹ הפסק שיתוף" : "▶️ שתף מיקום"}</button></div>
+      <div class="sub">באייפון המיקום נשלח רק כשהאפליקציה פתוחה על המסך. נשמר רק המיקום האחרון.</div></div>
+    <p class="sub">באייפון: בספארי ← שתף ← "הוסף למסך הבית".</p>
+`, true)
+    + mg("tools", "📐 תוכניות וסקיצות", `
+    <div class="field"><b>📐 תוכנית תקשורת מסקיצה</b>מצלמים סקיצה בכתב יד – ה-AI מסרטט תוכנית עם נקודות, ארון ותוואי כבלים; עריכה, PDF, DXF, רשימת ציוד ותמחור, ופרויקט.
+      <div class="row"><a class="btn small" href="plan.html" target="_blank" rel="noopener">פתח</a></div></div>
+    <div class="field"><b>📏 סקיצות אלומיניום</b>שרטוט חלונות קיפ, דרי-קיפ, הזזה, ויטרינות, מסגורים, תריסים חשמליים, דלת וחלון ממ"ד – עם קווי מידה, רשימת פריטים ושליחה כתמונה.
+      <div class="row"><a class="btn small" href="alu.html" target="_blank" rel="noopener">פתח</a></div></div>
+`)
+    + mg("help", "📖 עזרה ושותפים", `<div class="field"><b>🧭 מדריך הקמה וצ'קליסטים</b><div class="sub">איך מקימים ארגון, מחשב סוכן ניטור, לקוח חדש וטכנאי חדש – שלב אחרי שלב, עם קישורי התקנה וסימון מה בוצע.</div>
+      <button class="btn small" id="openSetup" style="margin-top:6px">🧭 פתח את המדריך</button></div>
+    <div class="field"><b>🤝 שותפי On IT</b>ממליצים על On IT, מעבירים לידים ושולחים הצעות לשיפור.<div class="row"><a class="btn small" href="a.html" target="_blank" rel="noopener">${isOwner() && ORG === "beki" ? "ניהול השותפים והלידים" : "לאזור השותפים"}</a></div></div>
+`)
+    + (isAdmin() ? mgLevel("🛡️ ניהול הארגון") : "")
+    + mg("team", isAdmin() ? "👥 צוות והרשאות" : "👥 צוות", `
     <div class="field"><b>צוות</b>${users.map(u => `${u.uid === orgOwner ? "👑" : u.role === "admin" ? "⭐" : "👷"} ${esc(u.name)}${u.uid === orgOwner ? ' <span class="sub">מנהל-על</span>' : ""}`).join("<br>")}</div>
     ${isAdmin() ? `<div class="field"><b>➕ הזמנת איש צוות</b>
       <input id="iname" placeholder="שם" style="margin-top:6px"><input id="imail" type="email" placeholder="כתובת Gmail" style="margin-top:6px">
       ${isOwner() ? `<label class="check"><input type="checkbox" id="iadm"> מנהל</label>` : ""}<label class="check"><input type="checkbox" id="iag"> 🛰️ סוכן ניטור (מחשב אצל לקוח – רואה רק ניטור)</label><button class="btn small" id="inv">שלח הזמנה</button>
       <div id="pend" class="sub" style="margin-top:8px"></div></div>` : ""}
     ${isAdmin() ? `<div class="field" id="pkgBox"></div>` : ""}
+    ${isAdmin() ? modsBox() : ""}
+`, !isAdmin())
+    + (isAdmin() ? mg("mon", "🛰️ ניטור", `
     ${isAdmin() ? `<div class="field"><b>🛰️ סוכני ניטור בקוד (בלי חשבון Google)</b>מחשב באתר של לקוח מתחבר עם קוד חד-פעמי, ורואה ובודק רק את הציוד של המחשב שלו.
       <div class="row" style="margin-top:6px"><input id="agClient" placeholder="לקוח / אתר (לא חובה)"><button class="btn small" id="agNew">➕ הפק קוד</button></div>
       <div id="agList" class="sub" style="margin-top:8px"></div></div>` : ""}
-    ${isAdmin() ? modsBox() : ""}
+`) + mg("use", "📊 דוחות ושימוש", `
     ${isAdmin() ? `<div class="field"><b>🤖 תקרת AI יומית</b>תמלולים, סיכומי פגישות, הצעות מחיר וחיפושי AI – לכל הארגון ביחד.
       <div class="sub" id="aiuse" style="margin-top:4px">בשימוש היום: …</div>
       ${isOwner() && ORG === "beki" ? `<div class="row" style="margin-top:6px"><input id="ailim" type="number" min="1" max="5000" value="${aiLimit || AI_DEFAULT}" style="width:110px">
       <button class="btn small" id="aisave">שמור</button></div><div class="sub">ברירת מחדל ${AI_DEFAULT}. העלות בפועל מופיעה ב-Claude Console.</div>` : `<div class="sub">התקרה: ${aiLimit || AI_DEFAULT} ביום (נקבעת על ידי מפעיל הפלטפורמה)</div>`}</div>` : ""}
-    <div class="field"><b>🤝 שותפי On IT</b>ממליצים על On IT, מעבירים לידים ושולחים הצעות לשיפור.<div class="row"><a class="btn small" href="a.html" target="_blank" rel="noopener">${isOwner() && ORG === "beki" ? "ניהול השותפים והלידים" : "לאזור השותפים"}</a></div></div>
-    <div class="field"><b>📐 תוכנית תקשורת מסקיצה</b>מצלמים סקיצה בכתב יד – ה-AI מסרטט תוכנית עם נקודות, ארון ותוואי כבלים; עריכה, PDF, DXF, רשימת ציוד ותמחור, ופרויקט.
-      <div class="row"><a class="btn small" href="plan.html" target="_blank" rel="noopener">פתח</a></div></div>
-    <div class="field"><b>📏 סקיצות אלומיניום</b>שרטוט חלונות קיפ, דרי-קיפ, הזזה, ויטרינות, מסגורים, תריסים חשמליים, דלת וחלון ממ"ד – עם קווי מידה, רשימת פריטים ושליחה כתמונה.
-      <div class="row"><a class="btn small" href="alu.html" target="_blank" rel="noopener">פתח</a></div></div>
     ${isAdmin() ? `<div class="field"><b>🖥️ מסך פיקוד</b>כל הצוות על מסך אחד: קריאות לפי טכנאי (גרירה = שיוך), דורש תשומת לב, מפת צוות ומונים. מומלץ למסך גדול.
       <div class="row"><a class="btn small" href="cmd.html" target="_blank" rel="noopener">פתח מסך פיקוד</a></div></div>` : ""}
-    ${supportBox()}
+`) : "")
+    + (sup || isOwner() ? mgLevel("👑 מנהל-על") + mg("owner", "👑 הארגון", `${sup}
     ${isOwner() ? `<div class="field"><b>🔗 קישורים חשובים – תחזוקת המערכת</b><div id="links" class="sub">טוען…</div></div>` : ""}
-    <div class="field"><b>📍 שיתוף מיקום עם המנהל</b>${watchId !== null ? "פועל – כל עוד האפליקציה פתוחה" : "כבוי"}
-      <div class="row"><button class="btn small ${watchId !== null ? "ghost" : ""}" id="loc">${watchId !== null ? "⏹ הפסק שיתוף" : "▶️ שתף מיקום"}</button></div>
-      <div class="sub">באייפון המיקום נשלח רק כשהאפליקציה פתוחה על המסך. נשמר רק המיקום האחרון.</div></div>
-    <p class="sub">באייפון: בספארי ← שתף ← "הוסף למסך הבית".</p>
+`, SUPPORT) : "")
+    + `
     <button class="btn ghost" id="out" style="width:100%">🚪 התנתקות</button>`;
+  document.querySelectorAll("details.mg").forEach(d => d.ontoggle = () => { try { localStorage.setItem("mg_" + d.dataset.mg, d.open ? "1" : "0"); } catch (e) { /* private mode: not remembered */ } });
   $("out").onclick = async () => {
     if (pushToken) await setDoc(doc(db, "users", me.uid), { fcmTokens: arrayRemove(pushToken) }, { merge: true }).catch(() => {});
     if (watchId !== null) await stopShare();
