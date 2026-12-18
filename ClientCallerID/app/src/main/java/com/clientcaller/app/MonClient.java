@@ -19,7 +19,7 @@ final class MonClient {
     private MonClient() { }
 
     static boolean on() {
-        return Sync.on() && Cloud.user() != null && !Cloud.org().isEmpty();
+        return Sync.on() && Cloud.user() != null && !Cloud.org().isEmpty() && Modules.on(Modules.MONITOR);
     }
 
     static void show(final Activity a, final LinearLayout box, final String name, final String phone) {

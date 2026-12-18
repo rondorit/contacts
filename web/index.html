@@ -165,7 +165,7 @@ const addDoc = (c, d) => fsAdd(c, d).then(ref => { supLog("add", ref, d); return
 const deleteDoc = r => { supLog("delete", r); return fsDelete(r); };
 // Modules the manager opens per role ("role_admin" / "role_tech") and per member ("u_<uid>", wins over the role).
 const MODS = [["tickets", "🎫 קריאות שירות"], ["tasks", "✅ משימות"], ["projects", "📐 פרויקטים וגאנט"], ["quotes", "💰 הצעות מחיר ומחירון"],
-  ["maint", "🔧 תחזוקה, ציוד והשאלות"], ["reports", "📊 דוחות, נתונים ומפת צוות"], ["clients", "👥 לקוחות בענן (מחשב / אייפון)"], ["ai", "🤖 חיפוש ספקים עם AI"], ["calendar", "📅 יומן פגישות"], ["reminders", "🔔 תזכורות"], ["attend", "⏱️ שעון נוכחות"]];
+  ["maint", "🔧 תחזוקה, ציוד והשאלות"], ["reports", "📊 דוחות, נתונים ומפת צוות"], ["clients", "👥 לקוחות בענן (מחשב / אייפון)"], ["ai", "🤖 חיפוש ספקים עם AI"], ["calendar", "📅 יומן פגישות"], ["reminders", "🔔 תזכורות"], ["attend", "⏱️ שעון נוכחות"], ["monitor", "🛰️ ניטור רשת וציוד"]];
 const TAB_MOD = { tickets: "tickets", tasks: "tasks", projects: "projects", dash: "reports", clients: "clients", calendar: "calendar", reminders: "reminders", attend: "attend" };
 const clientsReadable = () => !!clientsCfg.on && (isAdmin() || (clientsCfg.who || "all") === "all");
 function modOn(k) {
@@ -353,7 +353,7 @@ onAuthStateChanged(auth, async user => {
   // inside On IT for Windows: toolbar, status bar, shortcuts, notifications and the client agent
   if (window.onitDesktop) import("./desk.js?t=" + Math.floor(Date.now() / 600000)).then(m => m.init({
     db, org: () => ORG, orgName: () => orgName, me: () => me, isAdmin, isRealOwner, newTicket: () => newTicket(), newTask: () => newTask(),
-    goTab, openTicket, toast, esc, sheet, tickets: () => tickets, clients: () => (clientsReadable() ? clients : []),
+    goTab, openTicket, toast, esc, sheet, modOn, tickets: () => tickets, clients: () => (clientsReadable() ? clients : []),
     searchActs: list => { DESK_ACTS = list; }
   })).catch(e => console.warn("desk", e));
 });

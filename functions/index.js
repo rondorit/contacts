@@ -44,10 +44,7 @@ function costAdd(org, kind, usd) {
     .catch(() => { });
 }
 
-// The calendar day in Israel (YYYY-MM-DD, summer time included): the daily limits and counters start again at midnight in
-// Israel, not at 02:00 / 03:00 (midnight UTC).
-const IL_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem", year: "numeric", month: "2-digit", day: "2-digit" });
-const ilDay = (t) => IL_DAY.format(new Date(t || Date.now()));
+const { ilDay, aiLimitFirst, setupKnown, pkgEmailOk, botLocked, qaReports } = require("./gates");   // the calendar day in Israel, and the pure decisions (tested)
 const STATUS = { "Open": "\u05E4\u05EA\u05D5\u05D7\u05D4", "In progress": "\u05D1\u05D8\u05D9\u05E4\u05D5\u05DC", "Waiting for client": "\u05DE\u05DE\u05EA\u05D9\u05DF \u05DC\u05DC\u05E7\u05D5\u05D7", "Waiting for outsourcing": "\u05DE\u05DE\u05EA\u05D9\u05DF \u05DC\u05DE\u05D9\u05E7\u05D5\u05E8 \u05D7\u05D5\u05E5", "Closed": "\u05E1\u05D2\u05D5\u05E8\u05D4" };
 const he = (s) => STATUS[s] || s || "";
 
@@ -454,16 +451,14 @@ const aiKnown = new Map();
 async function aiLimitOf(org) {
   let o;
   try { o = await db.doc(`orgs/${org}`).get(); } catch (e) { return AI_DAILY_LIMIT; }   // a read that failed never blocks a known customer
-  if (!o.exists || o.get("suspended") === true) return 0;
-  const v = Number(o.get("aiDailyLimit"));
-  if (v > 0) return v;
-  if (org === "beki" || o.get("pilot") === true) return AI_DAILY_LIMIT;
+  const first = aiLimitFirst(org, o.exists ? o.data() : null, AI_DAILY_LIMIT);
+  if (first !== null) return first;
   const c = aiKnown.get(org);
   if (c && c.t > Date.now() - 600000) return c.v;
   let ok = false;
   const code = String(o.get("bySetup") || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
   if (code.length === 8) {
-    try { const sc = await db.doc(`setupCodes/${code}`).get(); ok = sc.exists && ["biz", "solo"].includes(sc.get("kind")) && sc.get("usedBy") === o.get("owner") && (!sc.get("madeOrg") || sc.get("madeOrg") === org); } catch (e) { ok = false; }
+    try { const sc = await db.doc(`setupCodes/${code}`).get(); ok = sc.exists && setupKnown(sc.data(), org, o.get("owner")); } catch (e) { ok = false; }
   }
   const lim = ok ? AI_DAILY_LIMIT : 0;
   aiKnown.set(org, { v: lim, t: Date.now() });
@@ -1698,7 +1693,7 @@ async function botHealth(ref, d, org) {
     const doc = qs.docs.find((x) => x.id === pid);
     if (!doc) return ref.update({ status: "error", error: "no bot", doneAt: Date.now() });
     // 🔒 switched off by the platform (the customer did not pay / left): only the platform switches it back on
-    const locked = doc.get("on") === false && doc.get("offBy") === "platform" && d.by !== await platformOwner().catch(() => "");
+    const locked = botLocked(doc.data(), d.by, await platformOwner().catch(() => ""));
     if (!locked) await doc.ref.set({ on: d.type === "on", at: Date.now(), offBy: admin.firestore.FieldValue.delete() }, { merge: true });
   }
   const out = [];
@@ -2796,6 +2791,7 @@ exports.monMacNames = onSchedule({ schedule: "every 15 minutes", timeZone: "Asia
 
 exports.monWatch = onDocumentWritten("orgs/{org}/monDevices/{id}", async (ev) => {
   if (await orgOff(ev.params.org)) return;   // ⛔
+  if (await planOff(ev.params.org, "monitor")) return;   // 🧾 the monitoring module is closed in the plan: no tickets, no messages
   const before = ev.data.before.exists ? ev.data.before.data() : null;
   const after = ev.data.after.exists ? ev.data.after.data() : null;
   // 🏷️ a MAC learned later (the agent PC fills it from its ARP table): name it by the client card with that MAC
@@ -2954,6 +2950,7 @@ async function monCloudCheck(org, ids, need) {
 // "check now" from any screen: the cloud checks its devices at once (the PC agent answers the same request by itself)
 exports.monReqRun = onDocumentCreated("orgs/{org}/monReq/{id}", async (ev) => {
   const r = ev.data.data() || {};
+  if (await planOff(ev.params.org, "monitor")) return;   // 🧾
   await monCloudCheck(ev.params.org, r.dev && r.dev !== "all" ? [r.dev] : null, 1);
   await ev.data.ref.set({ cloudAt: Date.now() }, { merge: true });
 });
@@ -2964,6 +2961,7 @@ exports.monTick = onSchedule({ schedule: "every 5 minutes", timeZone: "Asia/Jeru
   const orgs = await db.collection("orgs").get();
   for (const o of orgs.docs) {
     if (o.get("suspended") === true) continue;   // ⛔ stopped by the platform
+    if ((o.get("allowed") || {}).monitor === false) continue;   // 🧾 the monitoring module is closed in the plan
     const any = await o.ref.collection("monDevices").limit(1).get();
     if (any.empty) continue;
     await monCloudCheck(o.id, null, 2).catch((e) => console.error("monCloud", o.id, e.message));
@@ -3063,6 +3061,7 @@ exports.monIdentify = onDocumentWritten({ document: "orgs/{org}/monScans/{pc}", 
     const after = ev.data.after.exists ? ev.data.after.data() : null;
     if (!after || !Array.isArray(after.hosts) || !after.hosts.length || (after.identAt || 0) >= (after.at || 0)) return;
     const org = ev.params.org;
+    if (await planOff(org, "monitor")) return;   // 🧾
     const oui = await ouiMap();
     const hosts = after.hosts.map((h) => {
       const mac = String(h.mac || "").toUpperCase();
@@ -3183,6 +3182,7 @@ Do not invent models: only when the data shows them. Return only JSON in <json><
 // 🩺 the bot: a known client complains about the internet / Wi-Fi -> a router diagnosis of the client's monitored router
 const BOT_NET = /אינטרנט|איטי|גלישה|גולש|ווי.?פי|וויפי|wi-?fi|wifi|נתב|ראוטר|router|רשת|אין חיבור|לא מתחבר|מתנתק|ניתוק|נופל|קליטה|internet|network/i;
 async function botDiag(org, ticket, title, client, phone) {
+  if (await planOff(org, "monitor")) return false;   // 🧾 no monitoring module: the bot opens the ticket without a router diagnosis
   const set = ((await db.doc(`orgs/${org}`).get()).get("diagApprove")) || {};
   if (set.on === false) return false;   // the automatic diagnosis from the bot is off
   const devs = (await db.collection(`orgs/${org}/monDevices`).where("client", "==", client.name).get()).docs.filter((d) => d.get("on") !== false && String(d.get("site") || "").startsWith("pc:"));
@@ -3287,6 +3287,7 @@ exports.routerDiagRun = onDocumentWritten({ document: "orgs/{org}/routerDiag/{id
     const was = ev.data.before.exists ? ev.data.before.data().state : "";
     if (!v || v.state === was) return;
     const org = ev.params.org, ref = ev.data.after.ref;
+    if (await planOff(org, "monitor")) return;   // 🧾 the monitoring module (router diagnosis is part of it) is closed in the plan
     if (v.state === "err" && v.src === "whatsapp" && v.ticket && !v.errTold) {   // the bot promised an answer: the ticket + the client hear
       await ref.update({ errTold: true });
       await db.collection(`orgs/${org}/tickets/${v.ticket}/notes`).add({ text: "🩺 האבחון האוטומטי לנתב לא הצליח: " + (v.err || ""), time: Date.now(), by: "monitor", byName: "אבחון AI" });
@@ -3401,7 +3402,7 @@ exports.qaIssue = onDocumentWritten("orgs/{org}/qa/{test}", async (ev) => {
   // (any Google account can open an organisation and mark tests in it)
   if (ev.params.org !== "beki") {
     const o = await db.doc(`orgs/${ev.params.org}`).get();
-    if (!o.exists || o.get("pilot") !== true || o.get("suspended") === true) {
+    if (!qaReports(ev.params.org, o.exists ? o.data() : null)) {
       if (after.issueErr !== "not_pilot") await ev.data.after.ref.set({ issueErr: "not_pilot" }, { merge: true });
       return;
     }
@@ -3511,7 +3512,7 @@ exports.setupMake = onCall({ maxInstances: 5 }, async (req) => {
   }
   // 🔒 a package that makes an owner (biz / solo) or a manager is for one named Google account: without an e-mail, whoever
   // opened the link first got the organisation / the manager's rights
-  if ((kind === "biz" || kind === "solo" || (kind === "tech" && d.role === "admin")) && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(setupClean(d.email, 120))) throw new HttpsError("invalid-argument", "need-email");
+  if (!pkgEmailOk(kind, d.role, setupClean(d.email, 120))) throw new HttpsError("invalid-argument", "need-email");
   const mods = {};
   for (const [k, v] of Object.entries(d.mods || {})) if (/^[a-z]{2,20}$/.test(k) && typeof v === "boolean") mods[k] = v;
   const team = (Array.isArray(d.team) ? d.team : []).slice(0, 30).map((t) => ({
@@ -4073,7 +4074,7 @@ async function rmapWrite(org, docs, src) {
 }
 exports.routerMapSync = onSchedule({ schedule: "every 5 minutes", timeZone: "Asia/Jerusalem", timeoutSeconds: 300, memory: "512MiB" }, async () => {
   const qs = await db.collection("orgs").where("clients.mapSrc", "==", "cloud").get();
-  for (const o of qs.docs) if (o.get("suspended") !== true) await rmapCloudSync(o.id, false).catch((e) => console.error("routerMapSync", o.id, e.message));
+  for (const o of qs.docs) if (o.get("suspended") !== true && (o.get("allowed") || {}).monitor !== false) await rmapCloudSync(o.id, false).catch((e) => console.error("routerMapSync", o.id, e.message));
 });
 // ---------------------------------------------------------------- 📡 the network table from Google Drive (source "cloud")
 // One Excel / Google Sheets / CSV file shared with the service account (Viewer): every 5 minutes its modified time is
@@ -4123,7 +4124,7 @@ async function netWrite(org, docs) {
 }
 exports.netTableSync = onSchedule({ schedule: "every 5 minutes", timeZone: "Asia/Jerusalem", timeoutSeconds: 300, memory: "512MiB" }, async () => {
   const qs = await db.collection("orgs").where("clients.netSrc", "==", "cloud").get();
-  for (const o of qs.docs) if (o.get("suspended") !== true) await netCloudSync(o.id, false).catch((e) => console.error("netTableSync", o.id, e.message));
+  for (const o of qs.docs) if (o.get("suspended") !== true && (o.get("allowed") || {}).monitor !== false) await netCloudSync(o.id, false).catch((e) => console.error("netTableSync", o.id, e.message));
 });
 
 /** "Check now" / the service account's address to share with. Managers only. */

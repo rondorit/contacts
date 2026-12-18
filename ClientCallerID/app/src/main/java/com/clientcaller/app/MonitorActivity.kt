@@ -720,6 +720,7 @@ class MonitorActivity : ComponentActivity() {
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        if (!Modules.gate(this, Modules.MONITOR)) return   // the monitoring is a module: closed in the plan / by the manager / on this phone
         Theme.applyWindow(this)
         siteF = getSharedPreferences("mon", MODE_PRIVATE).getString("site", "") ?: ""
         intent.getStringExtra(EXTRA_CLIENT)?.takeIf { it.isNotBlank() }?.let { filter = MonLogic.Who(it, intent.getStringExtra(EXTRA_PHONE) ?: "", 0) }

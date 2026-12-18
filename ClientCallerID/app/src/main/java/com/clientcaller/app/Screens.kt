@@ -54,7 +54,9 @@ object Screens {
         if (terms.isEmpty()) return emptyList()
         val norm = { s: String -> s.replace(Regex("[^\\p{L}\\p{N} ]"), " ").trim().replace(Regex("\\s+"), " ").lowercase() }
         val nq = norm(q)
+        val mon = Modules.on(Modules.MONITOR)
         return ALL.mapNotNull { (k, l, w) ->
+            if (!mon && (k == "monitor" || k.startsWith("mon_"))) return@mapNotNull null   // the monitoring module is off
             val label = T.t(l)
             var sc = SmartFind.score(terms, label, w + " " + T.t(w), "")
             if (sc <= 0) return@mapNotNull null
