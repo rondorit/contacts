@@ -80,6 +80,33 @@ test("the plan: a closed module can still be read and cleaned up; the other modu
   await assertSucceeds(setDoc(doc(db(OWNER), "public/c1"), { type: "client", org: "acme", by: OWNER }));
 });
 
+test("the monitoring module: closed in the plan = nothing is added or reported; reading and cleaning up stay", async () => {
+  const dev = { name: "router", host: "10.0.0.1", site: "cloud", on: true };
+  await assertSucceeds(setDoc(doc(db(ADMIN), "orgs/acme/monDevices/d1"), dev));   // open plan: as before
+  await assertSucceeds(updateDoc(doc(db(ADMIN), "orgs/acme/monDevices/d1"), { st: "up", at: 1 }));
+  await assertSucceeds(setDoc(doc(db(ADMIN), "orgs/acme/monAgents/pc1"), { at: 1 }));
+  await assertSucceeds(setDoc(doc(db(ADMIN), "orgs/acme/netRecs/aabbccddeeff"), { who: "Dana" }));
+  await assertSucceeds(addDoc(collection(db(ADMIN), "orgs/acme/monReq"), { by: ADMIN, dev: "all" }));
+  await assertFails(setDoc(doc(db(TECH), "orgs/acme/monDevices/d2"), dev));   // managers add devices
+  await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore(), "orgs/acme"), { allowed: { monitor: false } }));
+  for (const u of [ADMIN, OWNER]) {
+    await assertFails(setDoc(doc(db(u), "orgs/acme/monDevices/n-" + u), dev));
+    await assertFails(updateDoc(doc(db(u), "orgs/acme/monDevices/d1"), { st: "down", at: 2 }));
+    await assertFails(setDoc(doc(db(u), "orgs/acme/monAgents/pc2"), { at: 2 }));
+    await assertFails(setDoc(doc(db(u), "orgs/acme/monScans/pc1"), { at: 2, hosts: [] }));
+    await assertFails(setDoc(doc(db(u), "orgs/acme/monFdb/pc1"), { at: 2 }));
+    await assertFails(setDoc(doc(db(u), "orgs/acme/netRecs/001122334455"), { who: "x" }));
+    await assertFails(setDoc(doc(db(u), "orgs/acme/routerMap/001122334455"), { who: "x" }));
+    await assertFails(addDoc(collection(db(u), "orgs/acme/monReq"), { by: u, dev: "all" }));
+    await assertFails(addDoc(collection(db(u), "orgs/acme/agentCodes"), { by: u, client: "", clientPhone: "", at: 1 }));
+    await assertFails(addDoc(collection(db(u), "orgs/acme/routerDiag"), { by: u, state: "ask", dev: "d1" }));
+  }
+  await assertSucceeds(getDoc(doc(db(ADMIN), "orgs/acme/monDevices/d1")));
+  await assertSucceeds(setDoc(doc(db(TECH), "orgs/acme/tickets/n1"), ticket(TECH)));   // the other modules stay open
+  await assertSucceeds(deleteDoc(doc(db(ADMIN), "orgs/acme/monDevices/d1")));
+  await assertSucceeds(deleteDoc(doc(db(ADMIN), "orgs/acme/netRecs/aabbccddeeff")));
+});
+
 test("the plan, the limits, pilot and stop are the platform's: the owner and managers cannot change them", async () => {
   await seed({ allowed: { tickets: false }, aiDailyLimit: 50, botDailyLimit: 50 });
   for (const u of [OWNER, ADMIN, TECH]) {

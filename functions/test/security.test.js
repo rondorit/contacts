@@ -55,6 +55,7 @@ test("plan: which closed module blocks which AI request", () => {
 test("plan: only known modules, and only 'closed', are kept", () => {
   assert.deepEqual(planMods({ tickets: false, ai: true, hack: false, acct: false, quotes: 0 }), { tickets: false, acct: false });
   assert.deepEqual(planMods(null), {});
+  assert.deepEqual(planMods({ monitor: false, acct: true }), { monitor: false });   // the monitoring is a module of the plan
 });
 
 // ---- the secret box (customers' invoicing keys)

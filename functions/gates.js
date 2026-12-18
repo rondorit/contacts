@@ -15,7 +15,7 @@ function qrDecide(v, text, now, day) {
 }
 
 // 🧾 The modules a plan can close for a whole organisation (orgs/{org}.allowed = {key: false}); only "false" is kept.
-const PLAN_MODS = ["tickets", "tasks", "projects", "quotes", "maint", "reports", "clients", "ai", "calendar", "reminders", "attend", "acct"];
+const PLAN_MODS = ["tickets", "tasks", "projects", "quotes", "maint", "reports", "clients", "ai", "calendar", "reminders", "attend", "acct", "monitor"];
 function planMods(m) {
   const out = {};
   for (const k of PLAN_MODS) if (m && m[k] === false) out[k] = false;

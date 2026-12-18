@@ -2796,6 +2796,7 @@ exports.monMacNames = onSchedule({ schedule: "every 15 minutes", timeZone: "Asia
 
 exports.monWatch = onDocumentWritten("orgs/{org}/monDevices/{id}", async (ev) => {
   if (await orgOff(ev.params.org)) return;   // ⛔
+  if (await planOff(ev.params.org, "monitor")) return;   // 🧾 the monitoring module is closed in the plan: no tickets, no messages
   const before = ev.data.before.exists ? ev.data.before.data() : null;
   const after = ev.data.after.exists ? ev.data.after.data() : null;
   // 🏷️ a MAC learned later (the agent PC fills it from its ARP table): name it by the client card with that MAC
@@ -2954,6 +2955,7 @@ async function monCloudCheck(org, ids, need) {
 // "check now" from any screen: the cloud checks its devices at once (the PC agent answers the same request by itself)
 exports.monReqRun = onDocumentCreated("orgs/{org}/monReq/{id}", async (ev) => {
   const r = ev.data.data() || {};
+  if (await planOff(ev.params.org, "monitor")) return;   // 🧾
   await monCloudCheck(ev.params.org, r.dev && r.dev !== "all" ? [r.dev] : null, 1);
   await ev.data.ref.set({ cloudAt: Date.now() }, { merge: true });
 });
@@ -2964,6 +2966,7 @@ exports.monTick = onSchedule({ schedule: "every 5 minutes", timeZone: "Asia/Jeru
   const orgs = await db.collection("orgs").get();
   for (const o of orgs.docs) {
     if (o.get("suspended") === true) continue;   // ⛔ stopped by the platform
+    if ((o.get("allowed") || {}).monitor === false) continue;   // 🧾 the monitoring module is closed in the plan
     const any = await o.ref.collection("monDevices").limit(1).get();
     if (any.empty) continue;
     await monCloudCheck(o.id, null, 2).catch((e) => console.error("monCloud", o.id, e.message));
@@ -3063,6 +3066,7 @@ exports.monIdentify = onDocumentWritten({ document: "orgs/{org}/monScans/{pc}", 
     const after = ev.data.after.exists ? ev.data.after.data() : null;
     if (!after || !Array.isArray(after.hosts) || !after.hosts.length || (after.identAt || 0) >= (after.at || 0)) return;
     const org = ev.params.org;
+    if (await planOff(org, "monitor")) return;   // 🧾
     const oui = await ouiMap();
     const hosts = after.hosts.map((h) => {
       const mac = String(h.mac || "").toUpperCase();
@@ -3183,6 +3187,7 @@ Do not invent models: only when the data shows them. Return only JSON in <json><
 // 🩺 the bot: a known client complains about the internet / Wi-Fi -> a router diagnosis of the client's monitored router
 const BOT_NET = /אינטרנט|איטי|גלישה|גולש|ווי.?פי|וויפי|wi-?fi|wifi|נתב|ראוטר|router|רשת|אין חיבור|לא מתחבר|מתנתק|ניתוק|נופל|קליטה|internet|network/i;
 async function botDiag(org, ticket, title, client, phone) {
+  if (await planOff(org, "monitor")) return false;   // 🧾 no monitoring module: the bot opens the ticket without a router diagnosis
   const set = ((await db.doc(`orgs/${org}`).get()).get("diagApprove")) || {};
   if (set.on === false) return false;   // the automatic diagnosis from the bot is off
   const devs = (await db.collection(`orgs/${org}/monDevices`).where("client", "==", client.name).get()).docs.filter((d) => d.get("on") !== false && String(d.get("site") || "").startsWith("pc:"));
@@ -3287,6 +3292,7 @@ exports.routerDiagRun = onDocumentWritten({ document: "orgs/{org}/routerDiag/{id
     const was = ev.data.before.exists ? ev.data.before.data().state : "";
     if (!v || v.state === was) return;
     const org = ev.params.org, ref = ev.data.after.ref;
+    if (await planOff(org, "monitor")) return;   // 🧾 the monitoring module (router diagnosis is part of it) is closed in the plan
     if (v.state === "err" && v.src === "whatsapp" && v.ticket && !v.errTold) {   // the bot promised an answer: the ticket + the client hear
       await ref.update({ errTold: true });
       await db.collection(`orgs/${org}/tickets/${v.ticket}/notes`).add({ text: "🩺 האבחון האוטומטי לנתב לא הצליח: " + (v.err || ""), time: Date.now(), by: "monitor", byName: "אבחון AI" });
@@ -4073,7 +4079,7 @@ async function rmapWrite(org, docs, src) {
 }
 exports.routerMapSync = onSchedule({ schedule: "every 5 minutes", timeZone: "Asia/Jerusalem", timeoutSeconds: 300, memory: "512MiB" }, async () => {
   const qs = await db.collection("orgs").where("clients.mapSrc", "==", "cloud").get();
-  for (const o of qs.docs) if (o.get("suspended") !== true) await rmapCloudSync(o.id, false).catch((e) => console.error("routerMapSync", o.id, e.message));
+  for (const o of qs.docs) if (o.get("suspended") !== true && (o.get("allowed") || {}).monitor !== false) await rmapCloudSync(o.id, false).catch((e) => console.error("routerMapSync", o.id, e.message));
 });
 // ---------------------------------------------------------------- 📡 the network table from Google Drive (source "cloud")
 // One Excel / Google Sheets / CSV file shared with the service account (Viewer): every 5 minutes its modified time is
@@ -4123,7 +4129,7 @@ async function netWrite(org, docs) {
 }
 exports.netTableSync = onSchedule({ schedule: "every 5 minutes", timeZone: "Asia/Jerusalem", timeoutSeconds: 300, memory: "512MiB" }, async () => {
   const qs = await db.collection("orgs").where("clients.netSrc", "==", "cloud").get();
-  for (const o of qs.docs) if (o.get("suspended") !== true) await netCloudSync(o.id, false).catch((e) => console.error("netTableSync", o.id, e.message));
+  for (const o of qs.docs) if (o.get("suspended") !== true && (o.get("allowed") || {}).monitor !== false) await netCloudSync(o.id, false).catch((e) => console.error("netTableSync", o.id, e.message));
 });
 
 /** "Check now" / the service account's address to share with. Managers only. */
