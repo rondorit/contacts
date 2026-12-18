@@ -32,6 +32,8 @@ The workflow `.github/workflows/pages.yml` copies `web/` to `gh-pages` after eve
 `cloud/test/rules.test.mjs` tests the database rules on the Firestore emulator; `functions/test/security.test.js` tests the server's
 pure decisions (`functions/gates.js`). Both run in the workflow `security-tests.yml` on every push that touches `cloud/` or `functions/`.
 When a rule or a limit changes, add / update its test there.
+A test named `[checklist-id] …` covers the cloud side of that pre-pilot check; such a check is marked 🤖 in `docs/qa/checklist.json`
+(its `how` says what is tested automatically and what is left for the screen). Keep the two in step.
 
 ## Privacy
 Client data files (Excel/Access with names and ID numbers) must never be committed — the repo is public.
