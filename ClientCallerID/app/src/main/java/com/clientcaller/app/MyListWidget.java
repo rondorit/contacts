@@ -81,6 +81,7 @@ public class MyListWidget extends AppWidgetProvider {
     static final class Factory implements RemoteViewsService.RemoteViewsFactory {
         private final Context c;
         private List<HubData.Item> items = new ArrayList<>();
+        private java.util.Map<String, String> stops = new java.util.HashMap<>();
 
         Factory(Context c) { this.c = c; }
 
@@ -88,6 +89,7 @@ public class MyListWidget extends AppWidgetProvider {
         @Override public void onDataSetChanged() {
             try { items = MyList.items(c); } catch (Throwable e) { Err.log(e); items = new ArrayList<>(); }
             if (items.size() > 60) items = items.subList(0, 60);
+            stops = MyList.routeTimes(c);
         }
         @Override public void onDestroy() { }
         @Override public int getCount() { return items.size(); }
@@ -98,9 +100,11 @@ public class MyListWidget extends AppWidgetProvider {
             if (pos >= items.size()) return r;
             HubData.Item it = items.get(pos);
             r.setTextViewText(R.id.wmi_title, it.title);
-            r.setTextViewText(R.id.wmi_sub, (it.late ? "\u23F0 " : "") + it.sub);
+            String stop = stops.get(MyList.key(it.kind, it.id));
+            String under = it.sub + (stop == null ? "" : (it.sub.isEmpty() ? "" : " \u00B7 ") + "\uD83D\uDE97" + (stop.isEmpty() ? "" : " " + stop));
+            r.setTextViewText(R.id.wmi_sub, (it.late ? "\u23F0 " : "") + under);
             r.setTextColor(R.id.wmi_sub, it.late || it.urgent ? 0xFFFF6B6B : 0xFF8B949E);
-            r.setViewVisibility(R.id.wmi_sub, it.sub.isEmpty() ? View.GONE : View.VISIBLE);
+            r.setViewVisibility(R.id.wmi_sub, under.isEmpty() ? View.GONE : View.VISIBLE);
             r.setViewVisibility(R.id.wmi_up, pos == 0 ? View.INVISIBLE : View.VISIBLE);
             r.setOnClickFillInIntent(R.id.wmi_open, fill(MyListGo.OPEN, it));
             r.setOnClickFillInIntent(R.id.wmi_done, fill(MyListGo.DONE, it));

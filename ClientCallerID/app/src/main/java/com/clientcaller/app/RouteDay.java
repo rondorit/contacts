@@ -104,6 +104,7 @@ final class RouteDay {
 
     static void save(Context c, JSONObject r) {
         CallLogger.prefs(c).edit().putString(key(r.optLong("day")), r.toString()).apply();
+        MyList.fromRoute(c, r);   // "My list" keeps the same order as today's stops
     }
 
     /** Stops removed by hand from this day ("kind|ref"): a refresh from the calendars / tasks does not bring them back. */

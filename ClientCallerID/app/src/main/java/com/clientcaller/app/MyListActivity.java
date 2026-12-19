@@ -174,10 +174,12 @@ public class MyListActivity extends Activity {
             list.addView(e);
             return;
         }
-        for (HubData.Item it : items) list.addView(row(it));
+        Map<String, String> stops = MyList.routeTimes(this);   // items that are stops on today's route
+        for (HubData.Item it : items) list.addView(row(it, stops.get(MyList.key(it.kind, it.id))));
     }
 
-    private View row(final HubData.Item it) {
+    /** stop = the arrival time by today's route when the item is a stop there ("" = no time yet), null = not a stop. */
+    private View row(final HubData.Item it, String stop) {
         final String key = MyList.key(it.kind, it.id);
         final LinearLayout c = new LinearLayout(this);
         c.setGravity(Gravity.CENTER_VERTICAL);
@@ -206,8 +208,9 @@ public class MyListActivity extends Activity {
         title.setMaxLines(2);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         txt.addView(title);
-        if (!it.sub.isEmpty()) {
-            TextView sub = Ui.text(this, (it.late ? "\u23F0 " : "") + it.sub, 12, it.late || it.urgent ? Theme.DANGER : Theme.TEXT_SECONDARY, false);
+        final String under = it.sub + (stop == null ? "" : (it.sub.isEmpty() ? "" : " \u00B7 ") + "\uD83D\uDE97" + (stop.isEmpty() ? "" : " " + stop));
+        if (!under.isEmpty()) {
+            TextView sub = Ui.text(this, (it.late ? "\u23F0 " : "") + under, 12, it.late || it.urgent ? Theme.DANGER : Theme.TEXT_SECONDARY, false);
             sub.setMaxLines(1);
             sub.setEllipsize(android.text.TextUtils.TruncateAt.END);
             txt.addView(sub);

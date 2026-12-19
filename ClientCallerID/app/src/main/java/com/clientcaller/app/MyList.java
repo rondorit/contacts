@@ -56,7 +56,108 @@ final class MyList {
         if (order != null) e.putString(KEY_ORDER, new JSONArray(order).toString());
         if (hidden != null) e.putString(KEY_HIDDEN, new JSONArray(hidden).toString());
         e.apply();
+        if (order != null) toRoute(c, order);
         MyListWidget.updateAll(c);
+    }
+
+    // ------------------------------------------------------------------ one order with the day's route (schedule, map, car)
+
+    /** The list key of a route stop (a ticket / task / reminder that is on the list), or null. */
+    private static String stopKey(JSONObject x, java.util.Collection<String> keys) {
+        if (x == null || x.optBoolean("done") || x.optString("ref").isEmpty()) return null;
+        String kind = x.optString("kind"), ref = x.optString("ref");
+        String[] tries = "ticket".equals(kind) ? new String[]{HubData.TICKET} : "task".equals(kind) ? new String[]{HubData.TASK}
+                : "rem".equals(kind) ? new String[]{HubData.REM, HubData.LIST} : new String[0];
+        for (String k : tries) if (keys.contains(key(k, ref))) return key(k, ref);
+        return null;
+    }
+
+    /**
+     * The list was reordered: today's route stops that are on the list take the same order among themselves. They
+     * trade places only with each other - meetings and other stops stay where they are - and the times are worked
+     * out again, so the schedule, the map and the car follow.
+     */
+    private static void toRoute(Context c, List<String> order) {
+        try {
+            JSONObject r = RouteDay.load(c, RouteDay.dayStart(System.currentTimeMillis()));
+            JSONArray out = routeOrder(RouteDay.stops(r), order);
+            if (out == null) return;
+            r.put("stops", out);
+            RouteDay.timeline(r);
+            RouteDay.save(c, r);
+            RouteActivity.refresh(c);
+        } catch (Throwable e) { Err.log(e); }
+    }
+
+    /** The stops in the list's order (only stops that are on the list move, within their own places); null = no change. */
+    static JSONArray routeOrder(JSONArray st, List<String> order) {
+        List<Integer> slots = new ArrayList<>();
+        List<JSONObject> mine = new ArrayList<>();
+        final Map<JSONObject, Integer> rank = new java.util.IdentityHashMap<>();
+        for (int i = 0; i < st.length(); i++) {
+            String k = stopKey(st.optJSONObject(i), order);
+            if (k == null) continue;
+            slots.add(i);
+            mine.add(st.optJSONObject(i));
+            rank.put(st.optJSONObject(i), order.indexOf(k));
+        }
+        if (mine.size() < 2) return null;
+        List<JSONObject> sorted = new ArrayList<>(mine);
+        java.util.Collections.sort(sorted, (a, b) -> rank.get(a) - rank.get(b));   // stable: equal ranks keep their route order
+        boolean same = true;
+        for (int i = 0; i < mine.size(); i++) if (mine.get(i) != sorted.get(i)) same = false;
+        if (same) return null;
+        JSONArray out = new JSONArray();
+        int n = 0;
+        for (int i = 0; i < st.length(); i++) {
+            if (n < slots.size() && slots.get(n) == i) out.put(sorted.get(n++)); else out.put(st.opt(i));
+        }
+        return out;
+    }
+
+    /** Today's route was saved (dragged, planned by the traffic): the list items that are stops follow its order. */
+    static synchronized void fromRoute(Context c, JSONObject r) {
+        try {
+            if (r == null || r.optLong("day") != RouteDay.dayStart(System.currentTimeMillis())) return;
+            List<String> out = listOrder(order(c), RouteDay.stops(r));
+            if (out == null) return;
+            prefs(c).edit().putString(KEY_ORDER, new JSONArray(out).toString()).apply();
+            MyListWidget.updateAll(c);
+        } catch (Throwable e) { Err.log(e); }
+    }
+
+    /** The list in the route's order (only items that are stops move, within their own places); null = no change. */
+    static List<String> listOrder(List<String> order, JSONArray st) {
+        List<String> inRoute = new ArrayList<>();
+        for (int i = 0; i < st.length(); i++) {
+            String k = stopKey(st.optJSONObject(i), order);
+            if (k != null && !inRoute.contains(k)) inRoute.add(k);
+        }
+        if (inRoute.size() < 2) return null;
+        List<String> out = new ArrayList<>(order);
+        int n = 0;
+        boolean changed = false;
+        for (int i = 0; i < out.size(); i++) {
+            if (!inRoute.contains(order.get(i))) continue;
+            if (!order.get(i).equals(inRoute.get(n))) changed = true;
+            out.set(i, inRoute.get(n++));
+        }
+        return changed ? out : null;
+    }
+
+    /** For the rows: list key -> the arrival time by today's route ("10:40"), for items that are stops. */
+    static Map<String, String> routeTimes(Context c) {
+        Map<String, String> m = new java.util.HashMap<>();
+        try {
+            JSONArray st = RouteDay.stops(RouteDay.load(c, RouteDay.dayStart(System.currentTimeMillis())));
+            List<String> order = order(c);
+            for (int i = 0; i < st.length(); i++) {
+                JSONObject x = st.optJSONObject(i);
+                String k = stopKey(x, order);
+                if (k != null) m.put(k, x.optLong("arr") > 0 ? RouteDay.hm(x.optLong("arr")) : "");
+            }
+        } catch (Throwable e) { Err.log(e); }
+        return m;
     }
 
     /** Everything that is open and can be on the list (tickets, tasks, reminders, lists), by key. */
