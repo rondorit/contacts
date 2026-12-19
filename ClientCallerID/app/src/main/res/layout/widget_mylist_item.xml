@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/widget_row"
+    android:gravity="center_vertical"
+    android:layoutDirection="rtl"
+    android:orientation="horizontal"
+    android:paddingStart="6dp"
+    android:paddingEnd="2dp">
+    <FrameLayout
+        android:id="@+id/wmi_done"
+        android:layout_width="44dp"
+        android:layout_height="48dp">
+        <TextView
+            android:layout_width="26dp"
+            android:layout_height="26dp"
+            android:layout_gravity="center"
+            android:background="@drawable/widget_box" />
+    </FrameLayout>
+    <LinearLayout
+        android:id="@+id/wmi_open"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:minHeight="48dp"
+        android:gravity="center_vertical"
+        android:orientation="vertical"
+        android:paddingStart="6dp"
+        android:paddingTop="5dp"
+        android:paddingEnd="6dp"
+        android:paddingBottom="5dp">
+        <TextView
+            android:id="@+id/wmi_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="#E6EDF3"
+            android:textSize="14sp" />
+        <TextView
+            android:id="@+id/wmi_sub"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="#8B949E"
+            android:textSize="11sp" />
+    </LinearLayout>
+    <TextView
+        android:id="@+id/wmi_up"
+        android:layout_width="40dp"
+        android:layout_height="48dp"
+        android:gravity="center"
+        android:text="▲"
+        android:textColor="#8B949E"
+        android:textSize="15sp" />
+</LinearLayout>

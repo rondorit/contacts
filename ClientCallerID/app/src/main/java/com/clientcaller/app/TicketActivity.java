@@ -35,6 +35,7 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
     static final String EXTRA_EQUIP = "equipment";
     static final String EXTRA_MAC = "mac";
     static final String EXTRA_FROM_QUICK = "from_quick";
+    static final String EXTRA_CLOSE = "close_now";   // from "My list": tick = close this ticket, by the usual way
 
     private TicketDb db;
     private TicketDb.Ticket t;
@@ -521,6 +522,10 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
         if (getIntent().getBooleanExtra(EXTRA_SUMMARY, false) && t.id > 0) {
             getIntent().removeExtra(EXTRA_SUMMARY);
             sendClientSummary();
+        }
+        if (getIntent().getBooleanExtra(EXTRA_CLOSE, false) && t.id > 0 && t.isOpen()) {
+            getIntent().removeExtra(EXTRA_CLOSE);
+            sStatus.post(this::closeTicket);
         }
     }
 

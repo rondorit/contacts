@@ -26,6 +26,7 @@ public class HubWidget extends AppWidgetProvider {
     }
 
     static void updateAll(Context c) {
+        MyListWidget.updateAll(c);
         try {
             AppWidgetManager m = AppWidgetManager.getInstance(c);
             int[] ids = m.getAppWidgetIds(new ComponentName(c, HubWidget.class));

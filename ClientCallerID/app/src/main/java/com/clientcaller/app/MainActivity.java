@@ -318,6 +318,7 @@ public class MainActivity extends Activity {
         quick.add(Ui.tile(this, "\uD83D\uDC64", T.t("\u05DC\u05E7\u05D5\u05D7 \u05D7\u05D3\u05E9"), "", 0, v -> startActivity(new Intent(this, ClientEditActivity.class))));
         if (Modules.on(this, Modules.QUOTES)) quick.add(Ui.tile(this, "\uD83D\uDCB0", T.t("\u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8"), "", 0, v -> startActivity(new Intent(this, QuotesActivity.class))));
         if (Acct.available(this)) quick.add(Ui.tile(this, "\uD83E\uDDFE", T.t("\u05D7\u05E9\u05D1\u05D5\u05E0\u05D9\u05D5\u05EA"), "", 0, v -> startActivity(new Intent(this, AcctActivity.class))));
+        quick.add(Ui.tile(this, "\uD83D\uDDD2\uFE0F", T.t("\u05D4\u05E8\u05E9\u05D9\u05DE\u05D4 \u05E9\u05DC\u05D9"), "", 0, v -> startActivity(new Intent(this, MyListActivity.class))));
         quick.add(Ui.tile(this, "\uD83D\uDCC5", T.t("\u05D4\u05D9\u05D5\u05DD \u05E9\u05DC\u05D9"), "", 0, v -> startActivity(new Intent(this, TodayActivity.class))));
         quick.add(Ui.tile(this, "\uD83E\uDDE9", T.t("\u05D4\u05DC\u05D5\u05D7 \u05E9\u05DC\u05D9"), "", 0, v -> startActivity(new Intent(this, DashActivity.class))));
         quick.add(Ui.tile(this, "\uD83E\uDDE9", DashActivity.boardName(2), "", 0, v -> startActivity(new Intent(this, DashActivity.class).putExtra("board", 2))));
