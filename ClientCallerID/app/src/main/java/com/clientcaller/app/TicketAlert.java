@@ -98,6 +98,7 @@ final class TicketAlert {
                     .addAction(0, "\uD83D\uDD0A " + T.t("\u05D4\u05E7\u05E8\u05D0"), Speak.action(c, 50000 + (int) (t.id % 30000), T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 ") + t.id + ". " + body))
                     .setContentIntent(PendingIntent.getActivity(c, nid, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT))
                     .setAutoCancel(true);
+            TicketQuick.add(c, b, t, nid, 2);   // background buttons (also on a watch): in progress / close, in an hour
             c.getSystemService(NotificationManager.class).notify(nid, Car.build(c, b, nid, title, body, "t:" + t.id));
         } catch (Exception ignored) { Err.log(ignored); }
     }

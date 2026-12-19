@@ -75,6 +75,10 @@ public class FollowupReceiver extends BroadcastReceiver {
             WaTask.onUndo(context, intent);
             return;
         }
+        if (TicketQuick.ACTION.equals(action)) {
+            TicketQuick.onReceive(context, intent);
+            return;
+        }
         if (Team.ACTION_STATUS.equals(action)) {
             Team.setStatus(context, intent.getLongExtra(TicketActivity.EXTRA_TICKET, 0), intent.getStringExtra("status"));
             return;
@@ -109,6 +113,7 @@ public class FollowupReceiver extends BroadcastReceiver {
                             He.status(t.status) + " | " + He.priority(t.priority) + (t.description.isEmpty() ? "" : "\n" + t.description)))
                     .setContentIntent(pi)
                     .setAutoCancel(true);
+            TicketQuick.add(context, nb, t, 50000 + (int) t.id, 3);   // background buttons (also on a watch)
             nm.notify(50000 + (int) t.id, Car.build(context, nb, 50000 + (int) t.id, T.t("\u05DE\u05E2\u05E7\u05D1 \u05E7\u05E8\u05D9\u05D0\u05D4 #") + t.id + " - " + who + t.title,
                     He.status(t.status) + (t.description.isEmpty() ? "" : ". " + t.description), "t:" + t.id));
         } catch (Exception ignored) { Err.log(ignored); }

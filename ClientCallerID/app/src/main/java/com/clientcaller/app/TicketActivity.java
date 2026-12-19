@@ -2442,22 +2442,18 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
 
     /** Closing: a short summary to the client through the WhatsApp bot (with the bot's link for new requests). */
     private boolean botSummary() {
-        if (!Sync.on() || Cloud.user() == null || !ClientStore.mobile(t.clientPhone)) return false;
-        String doc = Sync.cloudDoc("t", t.id);
-        if (doc.isEmpty()) return false;
-        String text;
-        String prevLang = T.begin(T.ofClient(this, t.clientName, t.clientPhone));
-        try { text = Templates.fill(this, t, Templates.summaryTemplate(this).body); } finally { T.end(prevLang); }
-        if (text.length() > 1100) text = text.substring(0, 1100) + "\u2026";
-        text += "\n\n" + T.t("\u05DC\u05E4\u05E0\u05D9\u05D9\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05D0\u05D5 \u05E9\u05D0\u05DC\u05D4 \u2013 \u05DB\u05EA\u05D1\u05D5 \u05DC\u05D1\u05D5\u05D8 \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA: ") + "https://wa.me/" + WaBot.botIntl(this);
-        java.util.Map<String, Object> m = new java.util.HashMap<>();
-        m.put("text", text.length() > 1500 ? text.substring(0, 1500) : text);
-        m.put("by", Cloud.user().getUid());
-        m.put("byName", Sync.myName());
-        m.put("time", System.currentTimeMillis());
-        Cloud.col("tickets").document(doc).collection("waOut").add(m);
+        if (!TicketQuick.botSend(t, summaryText(this, t))) return false;
         toast("\uD83D\uDCAC " + T.t("\u05E1\u05D9\u05DB\u05D5\u05DD \u05E0\u05E9\u05DC\u05D7 \u05DC\u05DC\u05E7\u05D5\u05D7 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 (\u05D1\u05D5\u05D8)"));
         return true;
+    }
+
+    /** The closing summary the bot sends: the summary template in the client's language + the bot's link for new requests. */
+    static String summaryText(android.content.Context c, TicketDb.Ticket t) {
+        String text;
+        String prevLang = T.begin(T.ofClient(c, t.clientName, t.clientPhone));
+        try { text = Templates.fill(c, t, Templates.summaryTemplate(c).body); } finally { T.end(prevLang); }
+        if (text.length() > 1100) text = text.substring(0, 1100) + "\u2026";
+        return text + "\n\n" + T.t("\u05DC\u05E4\u05E0\u05D9\u05D9\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05D0\u05D5 \u05E9\u05D0\u05DC\u05D4 \u2013 \u05DB\u05EA\u05D1\u05D5 \u05DC\u05D1\u05D5\u05D8 \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA: ") + "https://wa.me/" + WaBot.botIntl(c);
     }
 
     /** WhatsApp to the client with a short summary of the ticket (from the editable template). */

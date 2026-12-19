@@ -838,6 +838,9 @@ final class RouteDay {
                 .setStyle(new Notification.BigTextStyle().bigText(text))
                 .setContentIntent(open)
                 .setAutoCancel(true);
+        // a stop that is a ticket: the bot tells the client, in the background (works from a watch too)
+        Notification.Action bot = "ticket".equals(x.optString("kind")) ? TicketQuick.late(c, x.optString("ref"), nid, lateText(x, delay, expected)) : null;
+        if (bot != null) b.addAction(bot);
         if (!x.optString("phone").isEmpty()) {
             PendingIntent wa = PendingIntent.getActivity(c, nid + 1, whatsApp(x.optString("phone"), lateText(x, delay, expected)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), fl);
             b.addAction(new Notification.Action.Builder(null, "\uD83D\uDCAC " + T.t("\u05E9\u05DC\u05D7 \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05E2\u05DC \u05D4\u05D0\u05D9\u05D7\u05D5\u05E8"), wa).build());
