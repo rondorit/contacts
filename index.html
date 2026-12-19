@@ -113,7 +113,8 @@
 <script src="pm/setup.js"></script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut, signInWithCustomToken }
+import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut, signInWithCustomToken,
+  createUserWithEmailAndPassword, signInWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, updateProfile, reload }
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-functions.js";
 import { getFirestore, doc, getDoc, setDoc as fsSet, updateDoc as fsUpdate, deleteDoc as fsDelete, collection, query, where, onSnapshot, addDoc as fsAdd, getDocs, orderBy, limit, serverTimestamp, arrayUnion, arrayRemove }
@@ -195,6 +196,56 @@ async function signIn() {
   catch (e) { if (String(e.code).includes("popup")) await signInWithRedirect(auth, p); else toast("הכניסה נכשלה: " + e.message); }
 }
 getRedirectResult(auth).catch(() => {});
+
+// ✉️ Sign-in by e-mail and password, for someone without a Google account (and for test users: name+test1@gmail.com is
+// a user of its own whose mail reaches name@gmail.com). The address counts only after its verification link was opened.
+const MAIL_ERR = e => { const c = String(e.code || "");
+  return c.includes("operation-not-allowed") ? "כניסה במייל וסיסמה עוד לא הופעלה בפרויקט (Firebase ← Authentication ← Sign-in method)"
+    : c.includes("email-already-in-use") ? "יש כבר חשבון עם המייל הזה – לחצו \"כניסה\" (או \"שכחתי סיסמה\"). חשבון Google נכנס בכפתור Google"
+    : c.includes("invalid-credential") || c.includes("wrong-password") || c.includes("user-not-found") ? "המייל או הסיסמה לא נכונים"
+    : c.includes("weak-password") ? "הסיסמה קצרה מדי – לפחות 6 תווים"
+    : c.includes("invalid-email") ? "כתובת המייל לא תקינה"
+    : c.includes("too-many-requests") ? "יותר מדי ניסיונות – נסו שוב בעוד כמה דקות"
+    : c.includes("network") ? "אין חיבור לרשת" : "הכניסה נכשלה: " + (e.message || c); };
+const needsVerify = u => !!u && !!u.email && !u.emailVerified && u.providerData.some(p => p.providerId === "password");
+function mailScreen(back) {
+  $("main").innerHTML = `<div class="center" style="max-width:380px;margin:0 auto"><div style="font-size:48px">✉️</div><h2 style="color:var(--text)">כניסה במייל וסיסמה</h2>
+    <input id="mlE" type="email" placeholder="מייל" autocomplete="username" style="direction:ltr;text-align:left"><br><br>
+    <input id="mlP" type="password" placeholder="סיסמה (לפחות 6 תווים)" autocomplete="current-password" style="direction:ltr;text-align:left"><br><br>
+    <input id="mlN" placeholder="שם מלא (רק להרשמה)" autocomplete="name"><br><br>
+    <button class="btn" id="mlIn">🔑 כניסה</button> <button class="btn ghost" id="mlNew">🆕 הרשמה</button>
+    <br><br><button class="btn ghost small" id="mlFg">שכחתי סיסמה</button> <button class="btn ghost small" id="mlBk">חזרה</button>
+    <p class="sub" style="margin-top:18px">בהרשמה נשלח מייל אימות – פותחים את הקישור שבו וממשיכים.</p></div>`;
+  const val = () => ({ e: $("mlE").value.trim().toLowerCase(), p: $("mlP").value });
+  $("mlBk").onclick = back || loginScreen;
+  $("mlIn").onclick = async () => { const v = val(); if (!v.e || !v.p) { toast("מקלידים מייל וסיסמה"); return; }
+    try { await signInWithEmailAndPassword(auth, v.e, v.p); } catch (e) { toast(MAIL_ERR(e)); } };
+  $("mlNew").onclick = async () => { const v = val(), n = $("mlN").value.trim(); if (!v.e || !v.p) { toast("מקלידים מייל וסיסמה"); return; }
+    try {
+      const c = await createUserWithEmailAndPassword(auth, v.e, v.p);
+      if (n) await updateProfile(c.user, { displayName: n }).catch(() => {});
+      await sendEmailVerification(c.user).catch(() => {});
+      if (auth.currentUser && needsVerify(auth.currentUser)) verifyScreen(auth.currentUser);   // the name is set by now
+    } catch (e) { toast(MAIL_ERR(e)); } };
+  $("mlFg").onclick = async () => { const v = val(); if (!v.e) { toast("מקלידים את המייל ולוחצים שוב"); return; }
+    try { await sendPasswordResetEmail(auth, v.e); toast("אם יש חשבון במייל הזה – נשלח אליו קישור לסיסמה חדשה"); } catch (e) { toast(MAIL_ERR(e)); } };
+  $("mlP").onkeydown = e => { if (e.key === "Enter") $("mlIn").click(); };
+}
+function verifyScreen(u) {
+  $("tabs").style.display = "none"; $("fab").style.display = "none"; $("who").textContent = "On IT";
+  $("main").innerHTML = `<div class="center"><div style="font-size:56px">📬</div><h2 style="color:var(--text)">מאמתים את המייל</h2>
+    <p>שלחנו מייל אימות ל-<b style="direction:ltr;unicode-bidi:embed">${esc(u.email)}</b>.<br>פותחים את הקישור שבמייל (אולי בספאם), ואז לוחצים כאן:</p>
+    <button class="btn" id="vfOk">✅ אימתתי – המשך</button>
+    <br><br><button class="btn ghost small" id="vfAgain">שלח שוב</button> <button class="btn ghost small" id="out">התנתקות</button></div>`;
+  $("vfOk").onclick = async () => {
+    try { await reload(u); } catch (e) { toast(MAIL_ERR(e)); return; }
+    if (!u.emailVerified) { toast("המייל עוד לא אומת – פותחים את הקישור שבמייל"); return; }
+    await u.getIdToken(true).catch(() => {});   // the new sign-in token says "verified": the server and the database go by it
+    location.reload();
+  };
+  $("vfAgain").onclick = async () => { try { await sendEmailVerification(u); toast("נשלח שוב"); } catch (e) { toast(MAIL_ERR(e)); } };
+  $("out").onclick = () => signOut(auth);
+}
 
 // ---------------------------------------------------------------- 📦 a setup code (setup.html?c= / ?setup= / the clipboard on the first run of On IT for Windows)
 const SETUP_K = "onit-setup";
@@ -283,6 +334,7 @@ onAuthStateChanged(auth, async user => {
   unsub.forEach(f => f()); unsub = [];
   me = user;
   if (!user) { loginScreen(); return; }
+  if (needsVerify(user)) { verifyScreen(user); return; }   // ✉️ an e-mail + password account: the address is verified first
   if (setupGet() && user.email && await setupRedeemGoogle()) return;   // switched to the agent account: the next call goes on
   $("main").innerHTML = '<div class="center">מתחבר לצוות…</div>';
   let err = "";
@@ -367,14 +419,16 @@ async function loginScreen() {
   if (!setupGet() && window.onitDesktop && window.onitDesktop.setup) { try { const c = await window.onitDesktop.setup.clip(); if (c) setupSet(c); } catch (e) { } }
   if (setupGet()) { setupScreen(); return; }
   $("main").innerHTML = `<div class="center"><div style="font-size:56px">🛠️</div><h2 style="color:var(--text)">On IT</h2>
-    <p>קריאות שירות ומשימות של הצוות.<br>נכנסים עם חשבון Google שהוזמן.</p><br>
+    <p>קריאות שירות ומשימות של הצוות.<br>נכנסים עם החשבון שהוזמן – Google, או מייל וסיסמה.</p><br>
     <button class="btn" id="login">🔑 כניסה עם Google</button>
+    <br><br><button class="btn ghost" id="mailIn">✉️ כניסה במייל וסיסמה</button>
     ${window.onitDesktop && window.onitDesktop.mon ? `<br><br><hr style="border-color:var(--line)"><br><b style="color:var(--text)">🛰️ מחשב סוכן ניטור</b>
       <p style="font-size:13px">בלי חשבון Google: מקלידים את הקוד שהמנהל הפיק (🛰️ סוכני ניטור בקוד).</p>
       <input id="agCode" placeholder="XXXX-XXXX" maxlength="12" autocomplete="off" style="max-width:220px;text-align:center;direction:ltr;letter-spacing:3px;text-transform:uppercase">
       <br><br><button class="btn ghost" id="agJoin">🛰️ חבר את המחשב הזה כסוכן</button>` : ""}
     <p style="margin-top:30px;font-size:13px">באייפון: שתף ← "הוסף למסך הבית" כדי שזה ייפתח כמו אפליקציה.</p></div>`;
   $("login").onclick = signIn;
+  $("mailIn").onclick = () => mailScreen();
   // 🛰️ a monitoring agent PC joins with a one-time code: the server opens an account that sees this PC's devices only
   if ($("agJoin")) $("agJoin").onclick = async () => {
     const code = $("agCode").value.toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -411,9 +465,11 @@ async function setupScreen() {
         <button class="btn" id="stGo">🛰️ התקן את המחשב הזה</button>` : `<p>חבילה של מחשב סוכן – פותחים את הקישור במחשב Windows שברשת של הלקוח.</p>`)
       : `<p>${info.kind === "tech" ? "נכנסים עם חשבון Google – ההצטרפות לצוות, התפקיד וההרשאות מוגדרים לבד." : "נכנסים עם חשבון Google – הארגון נפתח עם כל ההגדרות, ואתה מנהל-העל."}
         ${info.email ? `<br>חשבון: <b style="direction:ltr;unicode-bidi:embed">${esc(info.email)}</b>` : ""}</p>
-        <button class="btn" id="stGo">🔑 כניסה עם Google והתקנה</button>`}
+        <button class="btn" id="stGo">🔑 כניסה עם Google והתקנה</button>
+        <br><br><button class="btn ghost" id="stMail">✉️ במייל וסיסמה (בלי חשבון Google)</button>`}
     <br><br><button class="btn ghost small" id="stNo">לא עכשיו</button></div>`;
   $("stNo").onclick = () => { setupSet(""); loginScreen(); };
+  if ($("stMail")) $("stMail").onclick = () => mailScreen(setupScreen);
   if (!$("stGo")) return;
   $("stGo").onclick = async () => {
     if (!site) { signIn(); return; }
