@@ -9,7 +9,9 @@ import { doc, getDoc, setDoc, updateDoc, deleteDoc, addDoc, collection } from "f
 
 let env;
 const PLATFORM = "u-platform", OWNER = "u-owner", ADMIN = "u-admin", TECH = "u-tech", OTHER = "u-other";
-const db = (uid, email) => env.authenticatedContext(uid, { email: email || uid + "@example.com" }).firestore();
+const db = (uid, email) => env.authenticatedContext(uid, { email: email || uid + "@example.com", email_verified: true }).firestore();
+// an e-mail + password account whose address was not verified yet
+const unverified = (uid, email) => env.authenticatedContext(uid, { email, email_verified: false }).firestore();
 const anon = () => env.unauthenticatedContext().firestore();
 
 before(async () => {
@@ -145,4 +147,24 @@ test("the test checklist and the daily counters: managers mark tests, nobody wri
   await assertFails(setDoc(doc(db(TECH), "orgs/acme/qa/t2"), { result: "fail", note: "n", by: TECH }));
   await assertFails(updateDoc(doc(db(ADMIN), "orgs/acme/qa/t"), { issue: 7, by: ADMIN }));
   await assertFails(setDoc(doc(db(OWNER), "orgs/acme/meta/ai_2026-12-17"), { n: 0 }));
+});
+
+test("an invitation by e-mail: only a verified address takes it (e-mail + password accounts verify first)", async () => {
+  await seed();
+  await env.withSecurityRulesDisabled(async (c) => {
+    await setDoc(doc(c.firestore(), "invites/new@example.com"), { orgId: "acme", role: "tech", name: "New" });
+  });
+  const member = { email: "new@example.com", name: "New", role: "tech" };
+  // someone signed up with the invited address and a password, and did not open the verification mail
+  await assertFails(getDoc(doc(unverified("u-fake", "new@example.com"), "invites/new@example.com")));
+  await assertFails(setDoc(doc(unverified("u-fake", "new@example.com"), "orgs/acme/members/u-fake"), member));
+  await assertFails(deleteDoc(doc(unverified("u-fake", "new@example.com"), "invites/new@example.com")));
+  // an address the invitation is not for
+  await assertFails(setDoc(doc(db("u-else", "else@example.com"), "orgs/acme/members/u-else"), member));
+  // the invited person, verified (Google, or after the verification link): reads it, joins with the invited role only, removes it
+  const me = db("u-new", "new@example.com");
+  await assertSucceeds(getDoc(doc(me, "invites/new@example.com")));
+  await assertFails(setDoc(doc(me, "orgs/acme/members/u-new"), { ...member, role: "admin" }));
+  await assertSucceeds(setDoc(doc(me, "orgs/acme/members/u-new"), member));
+  await assertSucceeds(deleteDoc(doc(me, "invites/new@example.com")));
 });

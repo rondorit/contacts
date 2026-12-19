@@ -374,7 +374,7 @@ exports.quoteAnswer = onDocumentWritten("public/{k}", async (ev) => {
 // 🔒 The QR page needs no sign-in, so each client page (its unguessable key) may open only a few tickets: QR_HOUR an hour,
 // QR_DAY a day, and the same text only once an hour. More than that is dropped (qrRate/{k} - server only); the managers hear
 // once a day per page, so a flood cannot fill the organisation with tickets or with notifications.
-const { qrDecide, planKeysOf, planMods, QR_HOUR, QR_DAY } = require("./gates");
+const { qrDecide, planKeysOf, planMods, verifiedEmail, QR_HOUR, QR_DAY } = require("./gates");
 async function qrGate(k, text) {
   const ref = db.doc(`qrRate/${String(k).replace(/\//g, "_")}`), now = Date.now(), day = ilDay(now);
   return db.runTransaction(async (t) => {
@@ -3667,7 +3667,9 @@ exports.setupRedeem = onCall({ maxInstances: 5 }, async (req) => {
   }
 
   if (!req.auth || !req.auth.token.email) throw new HttpsError("unauthenticated", "google");
-  const uid = req.auth.uid, email = String(req.auth.token.email).toLowerCase(), myName = setupClean(req.auth.token.name || email, 80);
+  // an e-mail + password account must have opened its verification link: the package may be tied to this address
+  if (!verifiedEmail(req.auth.token)) throw new HttpsError("failed-precondition", "verify-email");
+  const uid = req.auth.uid, email = verifiedEmail(req.auth.token), myName = setupClean(req.auth.token.name || email, 80);
   if (v.email && v.email !== email) throw new HttpsError("permission-denied", "email:" + v.email.replace(/^(.).*@/, "$1…@"));
 
   if (v.kind === "re") {   // 🔁 a reinstall (support): the same member comes back with his role and the organisation's settings

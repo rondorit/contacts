@@ -26,4 +26,11 @@ function planMods(m) {
 const PLAN_AI = { ai: ["search", "venue", "meeting", "remind", "recipe", "translate", "quote", "projplan", "transcribe", "meetsum", "findsetting"], quotes: ["quote", "projplan"] };
 const planKeysOf = (kind) => Object.keys(PLAN_AI).filter((k) => PLAN_AI[k].includes(kind || "search"));
 
-module.exports = { qrDecide, planKeysOf, planMods, QR_HOUR, QR_DAY, PLAN_MODS };
+// The signed-in e-mail, lower case - only when it is verified. Google accounts always are; an e-mail + password account
+// is after its verification link was opened. "" otherwise: an unverified address proves nothing about who signed up with it.
+function verifiedEmail(token) {
+  if (!token || !token.email || token.email_verified !== true) return "";
+  return String(token.email).toLowerCase();
+}
+
+module.exports = { qrDecide, planKeysOf, planMods, verifiedEmail, QR_HOUR, QR_DAY, PLAN_MODS };

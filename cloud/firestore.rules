@@ -2,7 +2,9 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
-    function myEmail() { return request.auth.token.email.lower(); }
+    // The e-mail counts only when it is verified (Google accounts always are; an e-mail + password account after the
+    // link in the verification mail was opened) - otherwise anyone could sign up with an invited address and take the invitation.
+    function myEmail() { return request.auth.token.get('email_verified', false) == true ? request.auth.token.email.lower() : '!unverified'; }
     function memberPath(o) { return /databases/$(database)/documents/orgs/$(o)/members/$(request.auth.uid); }
     // ⛔ the platform stopped the organisation (did not pay / left the pilot): its members can do nothing in it
     function susp(o) { return get(/databases/$(database)/documents/orgs/$(o)).data.get('suspended', false) == true; }

@@ -1,7 +1,7 @@
 // Tests of the server's pure decisions (no database): node --test test/
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { qrDecide, planKeysOf, planMods, QR_HOUR, QR_DAY } = require("../gates");
+const { qrDecide, planKeysOf, planMods, verifiedEmail, QR_HOUR, QR_DAY } = require("../gates");
 
 const DAY = "2026-12-17", T0 = Date.UTC(2026, 11, 17, 10, 0, 0);
 
@@ -74,4 +74,12 @@ test("secret box: without a key nothing changes; a plain value stays readable", 
   assert.equal(box.open("abc", ""), "abc");
   const s = box.seal("abc", "k1");
   assert.equal(box.seal(s, "k1"), s);   // never sealed twice
+});
+
+test("the signed-in e-mail counts only when verified (a setup package is tied to an address)", () => {
+  assert.equal(verifiedEmail({ email: "Ron@Example.com", email_verified: true }), "ron@example.com");
+  assert.equal(verifiedEmail({ email: "ron@example.com", email_verified: false }), "");   // e-mail + password, link not opened yet
+  assert.equal(verifiedEmail({ email: "ron@example.com" }), "");
+  assert.equal(verifiedEmail({ email_verified: true }), "");   // a code agent has no address
+  assert.equal(verifiedEmail(null), "");
 });

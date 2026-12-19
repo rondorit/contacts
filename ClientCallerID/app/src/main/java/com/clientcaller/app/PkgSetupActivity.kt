@@ -24,7 +24,7 @@ import org.json.JSONObject
  * Google sign-in -> the server does the setup (a new organisation / joins the team, role and modules) -> the phone's settings
  * from the package -> every permission from one screen (one button walks through them) -> home.
  */
-class PkgSetupActivity : Activity() {
+class PkgSetupActivity : Activity(), Cloud.SignedIn {
     private var code = ""
     private var info: JSONObject? = null
     private var stage = 0          // 0 the package, 1 installing, 2 permissions
@@ -100,7 +100,8 @@ class PkgSetupActivity : Activity() {
 
     private fun go() {
         val u = Cloud.user()
-        if (u == null || u.email.isNullOrEmpty()) { Cloud.startSignIn(this); return }
+        if (u != null && Cloud.needsVerify()) { Cloud.verifyDialog(this, false); return }   // e-mail + password: the address is verified first
+        if (u == null || u.email.isNullOrEmpty()) { Cloud.chooseSignIn(this); return }
         stage = 1; draw()
         call("setupRedeem", JSONObject().put("code", code), true) { r, err ->
             if (err != null) { stage = 0; draw(); toast("\uD83D\uDCE6 " + err); return@call }
@@ -115,6 +116,11 @@ class PkgSetupActivity : Activity() {
                 }
             }
         }
+    }
+
+    /** An e-mail + password sign-in ended. */
+    override fun onSignedIn(error: String?) {
+        runOnUiThread { if (error != null) toast(error) else go() }
     }
 
     override fun onActivityResult(req: Int, res: Int, data: Intent?) {
