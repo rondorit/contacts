@@ -95,4 +95,15 @@ class MonLogicTest {
         assertTrue(MonLogic.find(t, "175.16.3.1", "einat"))
         assertFalse(MonLogic.find(t, "175.16.3.1", "dani"))
     }
+
+    @Test fun macSearchIsEasy() {
+        val texts = listOf("Router", "BC:0F:9A:DD:5A:53")
+        assertTrue(MonLogic.find(texts, "", "5a53"))            // the last bytes only
+        assertTrue(MonLogic.find(texts, "", "bc0f9add5a53"))    // no separators
+        assertTrue(MonLogic.find(texts, "", "BC-0F-9A"))        // other separators
+        assertTrue(MonLogic.find(texts, "", "5\u05E953"))   // hebrew keyboard: 5 \u05E9 53 = 5a53
+        assertTrue(MonLogic.find(texts, "", "\u05E0\u05D10\u05DB"))   // bc0f typed on a hebrew keyboard
+        assertEquals(null, MonLogic.macQuery("\u05E8\u05D5\u05DF"))   // a hebrew name is not a MAC
+        assertEquals("5a53", MonLogic.macQuery("5A:53"))
+    }
 }

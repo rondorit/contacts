@@ -177,12 +177,24 @@ object MonLogic {
 
     /** The monitoring list's search: a full IP = that address only; otherwise any of the texts contains it (MAC / IP without separators, any case). */
     @JvmStatic
+    /**
+     * A MAC (or part of one) typed in a search, as 12-or-fewer hex digits, or null when the text is not MAC-like.
+     * Separators (: - . space) are dropped, and a Hebrew keyboard's letters on the hex keys count as those letters
+     * (\u05E9=a \u05E0=b \u05D1=c \u05D2=d \u05E7=e \u05DB=f), so a MAC typed without switching the keyboard is still found.
+     */
+    fun macQuery(q: String): String? {
+        val heb = mapOf('\u05E9' to 'a', '\u05E0' to 'b', '\u05D1' to 'c', '\u05D2' to 'd', '\u05E7' to 'e', '\u05DB' to 'f')
+        val t = q.trim().lowercase().filter { it !in ":-. " }.map { heb[it] ?: it }.joinToString("")
+        if (t.length < 2 || t.length > 12 || t.any { it !in "0123456789abcdef" } || t.none { it.isDigit() } && t.length < 4) return null
+        return t
+    }
+
     fun find(texts: List<String>, host: String, q: String): Boolean {
         val t = q.trim()
         if (t.isEmpty()) return true
         if (Regex("^\\d{1,3}(\\.\\d{1,3}){3}$").matches(t)) return host.trim() == t
         fun key(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
-        val k = key(t)
-        return k.isNotEmpty() && texts.any { key(it).contains(k) }
+        val k = key(t); val m = macQuery(t)
+        return k.isNotEmpty() && texts.any { val x = key(it); x.contains(k) || (m != null && x.contains(m)) }
     }
 }

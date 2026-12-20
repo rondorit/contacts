@@ -1092,7 +1092,7 @@ function monDialog(refresh) {
     <div class="row"><label>👤 לקוח</label><select id="monFil"><option value="">כל הלקוחות (${monDevs.length})</option>${[...new Set(monDevs.map(d => String(d.client || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "he"))
       .map(n => `<option value="${H.esc(n)}" ${n === monFilter ? "selected" : ""}>${H.esc(n)} (${monDevs.filter(d => String(d.client || "").trim() === n).length})</option>`).join("")}<option value="-" ${monFilter === "-" ? "selected" : ""}>ציוד בלי לקוח</option></select>
       <label>🖥️ סוכן</label><select id="monSiteF"><option value="">כל הסוכנים (${monDevs.length})</option>${[...new Set(monDevs.map(d => d.site || ""))].sort().map(x => `<option value="${H.esc(x)}" ${x === monSiteF ? "selected" : ""}>${x === "cloud" ? "☁️ ענן" : "🖥️ " + H.esc(x.replace(/^pc:/, "") || "❔")}${x === "pc:" + monPc ? " (המחשב הזה)" : ""} (${monDevs.filter(d => (d.site || "") === x).length})</option>`).join("")}</select>
-      <input id="monQ" list="monQL" value="${H.esc(monFind)}" placeholder="🔎 חיפוש: MAC / IP / שם / לקוח" style="min-width:220px" autocomplete="off">
+      <input id="monQ" list="monQL" value="${H.esc(monFind)}" placeholder="🔎 חיפוש: MAC (גם 4 תווים אחרונים) / IP / שם / לקוח" style="min-width:220px" autocomplete="off">
       <datalist id="monQL">${[...new Set(monDevs.filter(d => !monSiteF || (d.site || "") === monSiteF).flatMap(d => [d.name || "", d.client || "", (netRecs[macK(d.mac)] || {}).owner || ""]).map(x => String(x).trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "he")).map(n => `<option value="${H.esc(n)}">`).join("")}</datalist>${admin ? `<button class="btn ghost" id="monAssign">👤 שיוך ללקוח</button>` : ""}</div>
     <table id="monList" style="width:100%;border-collapse:collapse;margin-top:8px">${monDevs.filter(d => (!monSiteF || (d.site || "") === monSiteF) && (!monFilter ? true : monFilter === "-" ? !String(d.client || "").trim() : String(d.client || "").trim() === monFilter)).map(row).join("") || `<tr><td class="sub">עוד אין ציוד בניטור${admin ? " – \"➕ הוסף ציוד\"" : ""}.</td></tr>`}</table>`;
   if (refresh && document.getElementById("monList")) { const f = document.getElementById("monForm"); if (f && f.innerHTML) return; if (document.activeElement && document.activeElement.id === "monQ") return; }   // keep a form being filled
@@ -1408,7 +1408,16 @@ export function monFindOk(d, q) {
   if (/^\d{1,3}(\.\d{1,3}){3}$/.test(t)) return String(d.host || "").trim() === t;
   const key = x => String(x || "").toLowerCase().replace(/[^0-9a-z\u0590-\u05ff]/g, ""), k = key(t);
   const nr = typeof netRecs !== "undefined" ? netRecs[String(d.mac || "").toUpperCase().replace(/[^0-9A-F]/g, "")] : null;
-  return !!k && [d.name, d.client, d.mac, d.host, d.model, nr && nr.owner, nr && nr.house].some(x => key(x).includes(k));
+  const m = macQuery(t);   // a MAC or its last characters, also typed on a Hebrew keyboard
+  return !!k && [d.name, d.client, d.mac, d.host, d.model, nr && nr.owner, nr && nr.house].some(x => key(x).includes(k) || (m && key(x).includes(m)));
+}
+/** A MAC (or part of one) typed in a search -> its hex digits (lowercase), or null. Separators dropped; a Hebrew keyboard's
+ *  letters on the hex keys count as those letters (ש=a נ=b ב=c ג=d ק=e כ=f). Mirrors MonLogic.macQuery on the phone. */
+export function macQuery(q) {
+  const heb = { "ש": "a", "נ": "b", "ב": "c", "ג": "d", "ק": "e", "כ": "f" };
+  const t = [...String(q || "").trim().toLowerCase().replace(/[:\-. ]/g, "")].map(c => heb[c] || c).join("");
+  if (t.length < 2 || t.length > 12 || /[^0-9a-f]/.test(t) || (!/\d/.test(t) && t.length < 4)) return null;
+  return t;
 }
 
 const parsePorts = t => [...new Set(String(t || "").split(/[^0-9]+/).map(Number).filter(p => p > 0 && p < 65536))].slice(0, 12);

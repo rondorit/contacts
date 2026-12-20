@@ -354,7 +354,7 @@ class MonitorActivity : ComponentActivity() {
         val un = all?.filter { !it.identified } ?: emptyList()
         val unRnd = un.count { it.random }; val byNear = all?.count { it.how == MacDelta.NEAR } ?: 0; val byPort = all?.count { it.how == MacDelta.PORT } ?: 0
         val idd = all?.filter { it.identified } ?: emptyList()
-        val ql = q.trim().lowercase(); val qk = macK(q)
+        val ql = q.trim().lowercase(); val qk = MonLogic.macQuery(q)?.uppercase() ?: macK(q)
         fun ok(r: MacDelta.Row) = (!noRandom || !r.random) && (ql.isEmpty() || (qk.length >= 4 && r.key.contains(qk)) ||
             (listOf(r.vendor, r.ai, r.who) + r.ips + r.names + r.wheres).any { it.lowercase().contains(ql) })
         val list = (if (tab == 0) un else idd).filter { ok(it) }
@@ -1199,8 +1199,14 @@ class MonitorActivity : ComponentActivity() {
                 }
             }
             OutlinedTextField(find, { find = it; picked = false }, Modifier.fillMaxWidth(), singleLine = true,
-                placeholder = { Text("\uD83D\uDD0E " + T.t("\u05D7\u05D9\u05E4\u05D5\u05E9: MAC / IP / \u05E9\u05DD / \u05DC\u05E7\u05D5\u05D7"), color = text2) },
-                trailingIcon = { if (find.isNotEmpty()) TextButton(onClick = { find = ""; picked = false }) { Text("\u2715", color = text1) } })
+                placeholder = { Text("\uD83D\uDD0E " + T.t("\u05D7\u05D9\u05E4\u05D5\u05E9: MAC (\u05D2\u05DD 4 \u05EA\u05D5\u05D5\u05D9\u05DD \u05D0\u05D7\u05E8\u05D5\u05E0\u05D9\u05DD) / IP / \u05E9\u05DD / \u05DC\u05E7\u05D5\u05D7"), color = text2) },
+                trailingIcon = { if (find.isNotEmpty()) TextButton(onClick = { find = ""; picked = false }) { Text("\u2715", color = text1) }
+                    // \uD83D\uDCCB paste a MAC copied anywhere (a report, WhatsApp, a sticker photo's text): the MAC out of the copied text
+                    else TextButton(onClick = {
+                        val c = (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).primaryClip?.getItemAt(0)?.coerceToText(this@MonitorActivity)?.toString() ?: ""
+                        val m = MacDelta.macsIn(c).firstOrNull()
+                        if (m != null) { find = MacDelta.pretty(m); picked = true } else if (c.isNotBlank()) { find = c.trim().take(40); picked = false } else toast(T.t("\u05D0\u05D9\u05DF \u05DE\u05D4 \u05DC\u05D4\u05D3\u05D1\u05D9\u05E7"))
+                    }) { Text("\uD83D\uDCCB", fontSize = 18.sp) } })
             // as in the app's other searches: while typing, the matching names of this agent's devices (device / owner / client) - a tap picks one
             val q = find.trim()
             if (q.isNotEmpty() && !picked) {
@@ -1210,6 +1216,12 @@ class MonitorActivity : ComponentActivity() {
                 names.forEach { n ->
                     Text("\u25B8 " + n + " (" + pool.count { d -> MonLogic.find(searchTexts(d), d.s("host"), n) } + ")", color = mint, fontSize = 16.sp,
                         modifier = Modifier.fillMaxWidth().clickable { find = n; picked = true }.padding(vertical = 8.dp, horizontal = 4.dp))
+                }
+                // a MAC (or its last characters, typed on any keyboard): the devices whose MAC holds it, with their name - a tap picks one
+                val mq = MonLogic.macQuery(q)
+                if (mq != null && mq.length >= 3) pool.filter { macK(it.s("mac")).lowercase().contains(mq) }.take(8).forEach { d ->
+                    Text("\u25B8 \u200E" + MacDelta.pretty(macK(d.s("mac"))) + "\u200F  \u00B7  " + d.title(), color = mint, fontSize = 16.sp,
+                        modifier = Modifier.fillMaxWidth().clickable { find = MacDelta.pretty(macK(d.s("mac"))); picked = true }.padding(vertical = 8.dp, horizontal = 4.dp))
                 }
             }
         }
