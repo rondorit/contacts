@@ -11,7 +11,7 @@ const callFn = (name, data) => httpsCallable(getFunctions(getApp(), "europe-west
 const driveId = s => { const t = String(s || "").trim(); const m = t.match(/\/(?:d|folders)\/([\w-]{20,})/) || t.match(/[?&]id=([\w-]{20,})/) || t.match(/^([\w-]{20,})$/); return m ? m[1] : ""; };
 
 const D = window.onitDesktop;
-const DESK_VER = "21.12-2";   // shown in the monitoring screen: which version of the screens is loaded
+const DESK_VER = "21.12-3";   // shown in the monitoring screen: which version of the screens is loaded
 let H = null, agentState = { status: "off", text: "כבוי" }, ver = "";
 
 export function init(hooks) {
@@ -1037,7 +1037,17 @@ const notifyLbl = d => (NOTIFY.find(x => x[0] === notifyOf(d)) || NOTIFY[0])[1];
 const ago = t => { if (!t) return ""; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "עכשיו" : m < 60 ? `לפני ${m} דק'` : m < 1440 ? `לפני ${Math.floor(m / 60)} ש'` : new Date(t).toLocaleDateString("he-IL"); };
 let monOpen = false;
 const monSel = new Set();   // devices ticked in the list (kept while the list refreshes itself)
-function monRefreshDialog() { if (monOpen && document.getElementById("monList")) monDialog(true); }
+// The open monitoring screen follows the data, calmly: the checks of a few hundred devices arrive as a stream of small updates,
+// and drawing the whole screen again for each one makes it flicker. So: at most one redraw every 5 seconds, none while the mouse
+// is busy on the list, and none at all when what would be drawn is what is already on the screen (monDialog).
+let monRefT = 0, monRefLast = 0, monBusyAt = 0, monHtml = "";
+document.addEventListener("mousedown", e => { if (e.target.closest && e.target.closest("#monList")) monBusyAt = Date.now(); }, true);
+function monRefreshDialog() {
+  if (!(monOpen && document.getElementById("monList"))) return;
+  clearTimeout(monRefT);
+  const wait = Math.max(300, 5000 - (Date.now() - monRefLast), 2500 - (Date.now() - monBusyAt));
+  monRefT = setTimeout(() => { monRefLast = Date.now(); if (monOpen && document.getElementById("monList")) monDialog(true); }, wait);
+}
 
 export function openMon() { monDialog(); }
 
@@ -1119,7 +1129,12 @@ function monDialog(refresh) {
       <datalist id="monQL">${[...new Set(monDevs.filter(d => !monSiteF || (d.site || "") === monSiteF).flatMap(d => [d.name || "", d.client || "", (netRecs[macK(d.mac)] || {}).owner || ""]).map(x => String(x).trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "he")).map(n => `<option value="${H.esc(n)}">`).join("")}</datalist>${admin ? `<button class="btn ghost" id="monAssign">👤 שיוך ללקוח</button>` : ""}</div>
     <table id="monList" style="width:100%;border-collapse:collapse;margin-top:8px">${shown.map(row).join("") || `<tr><td class="sub">${base.length ? "אין מכשירים במצב הזה" : "עוד אין ציוד בניטור" + (admin ? " – \"➕ הוסף ציוד\"" : "")}.</td></tr>`}</table></div>`;
   if (refresh && document.getElementById("monList")) { const f = document.getElementById("monForm"); if (f && f.innerHTML) return; if (document.activeElement && document.activeElement.id === "monQ") return; }   // keep a form being filled
+  // a redraw that would change nothing is skipped (the times "checked X minutes ago" still move it once a minute)
+  if (refresh && html === monHtml && document.getElementById("monList")) return;
+  monHtml = html;
+  const shEl = document.getElementById("sheet"), keepTop = refresh && shEl ? shEl.scrollTop : 0, keepY = refresh ? window.scrollY : 0;
   H.sheet("🛰️ ניטור", html);
+  if (refresh) { if (shEl) shEl.scrollTop = keepTop; window.scrollTo(0, keepY); }   // the list stays where the eyes are
   const $ = id => document.getElementById(id);
   document.querySelectorAll("[data-agup]").forEach(b => b.onclick = () => addDoc(monCol("monReq"), { by: H.me().uid, at: Date.now(), dev: "update", kind: "update", pc: b.dataset.agup })
     .then(() => H.toast("⬆️ בקשת העדכון נשלחה ל-" + b.dataset.agup + " – הוא יתעדכן ויעלה מחדש תוך כמה דקות")).catch(e => H.toast("נכשל: " + e.code)));
