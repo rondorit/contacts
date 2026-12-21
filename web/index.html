@@ -723,7 +723,13 @@ document.querySelectorAll(".tab").forEach(b => b.onclick = () => {
   document.querySelectorAll(".tab").forEach(x => x.classList.remove("on")); b.classList.add("on"); view = b.dataset.v; render();
 });
 
+// The screen the user is on is remembered for this window: the Windows app loads the page again by itself when the site was
+// updated, and the web page can be refreshed - neither should throw the user back to the first screen.
+const VIEWS = ["tickets", "tasks", "projects", "calendar", "reminders", "closed", "clients", "dash", "attend", "search", "me", "setup"];
+try { const v0 = sessionStorage.getItem("onit_view"); if (VIEWS.includes(v0)) view = v0; } catch (e) { }
 function render() {
+  try { sessionStorage.setItem("onit_view", view); } catch (e) { }
+  document.querySelectorAll("#tabs .tab").forEach(x => x.classList.toggle("on", x.dataset.v === view));
   document.querySelectorAll("#tabs .tab").forEach(b => {
     const m = TAB_MOD[b.dataset.v];
     if (m) b.style.display = modOn(m) && (b.dataset.v !== "dash" || isAdmin()) && (b.dataset.v !== "clients" || clientsReadable()) ? "" : "none";
