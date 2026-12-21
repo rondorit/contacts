@@ -11,7 +11,7 @@ const callFn = (name, data) => httpsCallable(getFunctions(getApp(), "europe-west
 const driveId = s => { const t = String(s || "").trim(); const m = t.match(/\/(?:d|folders)\/([\w-]{20,})/) || t.match(/[?&]id=([\w-]{20,})/) || t.match(/^([\w-]{20,})$/); return m ? m[1] : ""; };
 
 const D = window.onitDesktop;
-const DESK_VER = "15.12-11";   // shown in the monitoring screen: which version of the screens is loaded
+const DESK_VER = "21.12-1";   // shown in the monitoring screen: which version of the screens is loaded
 let H = null, agentState = { status: "off", text: "כבוי" }, ver = "";
 
 export function init(hooks) {
@@ -1089,10 +1089,17 @@ function monDialog(refresh) {
       <td class="sub">${where}</td>
       <td style="white-space:nowrap"><button class="btn small ghost" data-now="${H.esc(d.id)}">🔄</button><button class="btn small ghost" data-rep="${H.esc(d.id)}" title="דוח ניתוקים">📊</button>${d.ticket ? `<button class="btn small ghost" data-tk="${H.esc(d.ticket)}">🎫</button>` : ""}${admin ? `<button class="btn small ghost" data-ed="${H.esc(d.id)}">✏️</button>` : d.site === "pc:" + monPc ? `<button class="btn small ghost" data-nm="${H.esc(d.id)}" title="שם וסוג">✏️</button>` : ""}</td></tr>`;
   };
-  const html = `
-    <div class="field"><b>מה זה</b>המחשב הזה בודק כל דקה את הציוד ברשת (ping, או פורט מסוים) ומעדכן את הצוות. ציוד שלא מגיב 3 בדיקות ברצף ⇠ נפתחת קריאה דחופה אוטומטית
-      והמנהלים מקבלים התראה; כשהוא חוזר ⇠ הערה בקריאה והתראה "חזר לפעול". כתובות ציבוריות אפשר לבדוק גם מהענן.
-      <div class="sub" style="margin-top:6px">המחשב: <b>${H.esc(monPc)}</b> · בודק ${monDevs.filter(mineDev).length} מכשירים · מסכים ${DESK_VER} · On IT צריך לרוץ (גם ברקע, ליד השעון).</div></div>
+  // 🖥️ the list: what needs attention first (not responding, slow), then the rest; the tiles above count each state and filter by it
+  const base = monDevs.filter(d => (!monSiteF || (d.site || "") === monSiteF) && (!monFilter ? true : monFilter === "-" ? !String(d.client || "").trim() : String(d.client || "").trim() === monFilter));
+  const stOf = d => d.on === false ? "off" : d.st === "down" ? "down" : d.st === "slow" ? "slow" : d.st === "up" ? "up" : "new";
+  const ORD = { down: 0, slow: 1, new: 2, up: 3, off: 4 }, cnt = st => base.filter(d => stOf(d) === st).length;
+  const shown = base.filter(d => !monStF || stOf(d) === monStF).sort((a, b) => ORD[stOf(a)] - ORD[stOf(b)]);
+  const tile = (st, ic, lbl, col, n) => `<div class="stat monSt${monStF === st ? " on" : ""}" data-monst="${st}" title="לחיצה מסננת את הרשימה"><div class="n" style="color:${col}">${ic} ${n}</div><div class="sub">${lbl}</div></div>`;
+  const html = `<div class="monWrap">
+    <div class="stats monStats">${tile("down", "🔴", "לא מגיב", "var(--red)", cnt("down"))}${tile("slow", "🟠", "איטי", "var(--orange)", cnt("slow"))}${tile("up", "🟢", "תקין", "var(--mint)", cnt("up"))}${cnt("off") ? tile("off", "⏸️", "מושהה", "var(--muted)", cnt("off")) : ""}${tile("", "🛰️", "כל המכשירים", "var(--text)", base.length)}</div>
+    <div class="sub" style="margin:2px 2px 8px">המחשב: <b>${H.esc(monPc)}</b> · בודק ${monDevs.filter(mineDev).length} מכשירים · מסכים ${DESK_VER} · On IT צריך לרוץ (גם ברקע, ליד השעון).</div>
+    <details class="mg"><summary style="padding:8px 12px;font-size:14px;font-weight:600">ℹ️ מה זה ואיך זה עובד</summary><div class="field">המחשב הזה בודק כל דקה את הציוד ברשת ומעדכן את הצוות. מכשיר נחשב באוויר כשמשהו עונה: הבדיקות שנבחרו לו, ואם אף אחת לא ענתה – גם פינג, פורט 80 ופורט 443, ואז ה-MAC שלו ב-Forti. ציוד שלא מגיב 3 בדיקות ברצף ⇠ נפתחת קריאה דחופה אוטומטית
+      והמנהלים מקבלים התראה; כשהוא חוזר ⇠ הערה בקריאה והתראה "חזר לפעול". כתובות ציבוריות אפשר לבדוק גם מהענן.</div></details>
     <div class="row"><button class="btn" id="monAll">🔄 בדוק הכול עכשיו</button><button class="btn ghost" id="monRep">📊 דוח ניתוקים</button>${H.isAdmin() ? `<button class="btn ghost" id="monNet">📡 טבלת רשת</button><button class="btn ghost" id="monPw">🔑 סיסמאות נתבים</button>` : ""}${admin ? `<button class="btn ghost" id="monScan">🔍 סרוק את הרשת</button><button class="btn ghost" id="monFdb">🔌 MAC בסוויץ'</button><button class="btn ghost" id="monDelta">❓ MAC לא מזוהים</button><button class="btn ghost" id="monAdd">➕ הוסף ציוד</button><button class="btn ghost" id="monSelAll">☑️ בחר הכל</button><button class="btn" id="monRm" style="background:#c33;display:none"></button><button class="btn ghost" id="monP80" style="display:none">🔌 פורט 80 במקום ping</button><select id="monNt" style="display:none"><option value="">📲 הודעות למסומנים…</option>${NOTIFY.map(x => `<option value="${x[0]}">${x[1]}</option>`).join("")}</select><button class="btn ghost" id="monRmX" style="display:none">בטל סימון</button>` : ""}</div>
     <div id="monForm"></div>
     <div class="row"><label>👤 לקוח</label><select id="monFil"><option value="">כל הלקוחות (${monDevs.length})</option>${[...new Set(monDevs.map(d => String(d.client || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "he"))
@@ -1100,10 +1107,11 @@ function monDialog(refresh) {
       <label>🖥️ סוכן</label><select id="monSiteF"><option value="">כל הסוכנים (${monDevs.length})</option>${[...new Set(monDevs.map(d => d.site || ""))].sort().map(x => `<option value="${H.esc(x)}" ${x === monSiteF ? "selected" : ""}>${x === "cloud" ? "☁️ ענן" : "🖥️ " + H.esc(x.replace(/^pc:/, "") || "❔")}${x === "pc:" + monPc ? " (המחשב הזה)" : ""} (${monDevs.filter(d => (d.site || "") === x).length})</option>`).join("")}</select>
       <input id="monQ" list="monQL" value="${H.esc(monFind)}" placeholder="🔎 חיפוש: MAC (גם 4 תווים אחרונים) / IP / שם / לקוח" style="min-width:220px" autocomplete="off">
       <datalist id="monQL">${[...new Set(monDevs.filter(d => !monSiteF || (d.site || "") === monSiteF).flatMap(d => [d.name || "", d.client || "", (netRecs[macK(d.mac)] || {}).owner || ""]).map(x => String(x).trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "he")).map(n => `<option value="${H.esc(n)}">`).join("")}</datalist>${admin ? `<button class="btn ghost" id="monAssign">👤 שיוך ללקוח</button>` : ""}</div>
-    <table id="monList" style="width:100%;border-collapse:collapse;margin-top:8px">${monDevs.filter(d => (!monSiteF || (d.site || "") === monSiteF) && (!monFilter ? true : monFilter === "-" ? !String(d.client || "").trim() : String(d.client || "").trim() === monFilter)).map(row).join("") || `<tr><td class="sub">עוד אין ציוד בניטור${admin ? " – \"➕ הוסף ציוד\"" : ""}.</td></tr>`}</table>`;
+    <table id="monList" style="width:100%;border-collapse:collapse;margin-top:8px">${shown.map(row).join("") || `<tr><td class="sub">${base.length ? "אין מכשירים במצב הזה" : "עוד אין ציוד בניטור" + (admin ? " – \"➕ הוסף ציוד\"" : "")}.</td></tr>`}</table></div>`;
   if (refresh && document.getElementById("monList")) { const f = document.getElementById("monForm"); if (f && f.innerHTML) return; if (document.activeElement && document.activeElement.id === "monQ") return; }   // keep a form being filled
   H.sheet("🛰️ ניטור", html);
   const $ = id => document.getElementById(id);
+  document.querySelectorAll("[data-monst]").forEach(b => b.onclick = () => { monStF = monStF === b.dataset.monst ? "" : b.dataset.monst; monSel.clear(); monDialog(); });
   const ask = dev => addDoc(monCol("monReq"), { by: H.me().uid, at: Date.now(), dev: dev || "all" }).then(() => H.toast("🔄 בודק…")).catch(e => H.toast("נכשל: " + e.code));
   $("monAll").onclick = () => ask("all");
   $("monRep").onclick = () => repDialog();
@@ -1406,6 +1414,7 @@ function clientPhoneOf(name, keep) {
   return c && c.ph ? String(c.ph) : keep && keep.client === n ? keep.clientPhone || "" : "";
 }
 let monFilter = "";   // "" = all, "-" = no client, else a client name
+let monStF = "";      // "" = every state, else down / slow / up / off (the tiles above the list)
 // 🖥️ the checking group shown ("" = all, "pc:<name>" = one agent PC, "cloud"; kept on this computer) and 🔎 a search: MAC / IP / name / client
 let monSiteF = (() => { try { return localStorage.getItem("monSiteF") || ""; } catch (e) { return ""; } })(), monFind = "";
 /** The search: a full IP = that address only; otherwise any of name / client / MAC / IP / model contains it (MAC without separators, any case). */
