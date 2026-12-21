@@ -62,6 +62,7 @@
   .fab { position: fixed; left: 18px; bottom: calc(env(safe-area-inset-bottom) + 20px); width: 58px; height: 58px; border-radius: 50%;
     background: var(--mint); color: #0D1117; font-size: 32px; border: none; box-shadow: 0 6px 18px rgba(0,0,0,.4); cursor: pointer; z-index: 6; }
   .chip { display: inline-block; padding: 2px 9px; border-radius: 10px; font-size: 12px; font-weight: 700; }
+  .more { display: block; width: 100%; margin: 8px 0; background: none; border: 1px dashed var(--line); color: var(--muted); border-radius: 12px; padding: 7px; font-size: 13px; cursor: pointer; }
   .toast { position: fixed; bottom: 100px; left: 50%; transform: translateX(-50%); background: var(--surface2); border: 1px solid var(--line);
     padding: 10px 16px; border-radius: 12px; z-index: 20; display: none; }
   .note img { max-width: 100%; border-radius: 10px; margin-top: 6px; display: block; cursor: zoom-in; }
@@ -714,6 +715,7 @@ function render() {
   }
   $("fab").style.display = (view === "tickets" && isAdmin()) || view === "tasks" ? "block" : "none";
   $("main").classList.toggle("wide", view === "dash" || view === "projects" || view === "calendar" || view === "reminders");
+  if (tSel && view !== "tickets" && view !== "tasks") tSel = null;
   $("main").classList.toggle("cwide", view === "clients");
   $("main").classList.toggle("kwide", view === "tickets" || view === "tasks");
   if (sideKey && (sideKey[0] === "c") !== (view === "clients")) sideOff();
@@ -749,8 +751,8 @@ function renderTickets() {
   const card = t => {
     const [sl, sc] = STATUS[t.status] || [t.status, "var(--blue)"];
     const late = t.status !== "Closed" && t.followupAt && t.followupAt < now;
-    return `<div class="card" data-t="${esc(t.id)}"><div class="stripe" style="background:${late ? "var(--red)" : sc}"></div><div style="flex:1;min-width:0">
-      <h3>${esc(t.title || "(ללא נושא)")}</h3>
+    return `<div class="card" data-t="${esc(t.id)}"${tSel && tSel.has(t.id) ? ' style="border-color:var(--mint)"' : ""}><div class="stripe" style="background:${late ? "var(--red)" : sc}"></div><div style="flex:1;min-width:0">
+      <h3>${tSel ? (tSel.has(t.id) ? "☑️ " : "⬜ ") : ""}${esc(t.title || "(ללא נושא)")}</h3>
       <div class="sub"><span class="chip" style="background:${sc}22;color:${sc}">${sl}</span>
         ${t.priority === "Urgent" || t.priority === "High" ? " 🔴" : ""} ${esc(t.clientName || "")}
         ${t.assigneeName ? " • 👷 " + esc(t.assigneeName) : ""}<br>
@@ -764,12 +766,14 @@ function renderTickets() {
     <button class="tab ${tFilter === "open" ? "on" : ""}" data-f="open">פתוחות (${open.length})</button>
     <button class="tab ${tFilter === "late" ? "on" : ""}" data-f="late">באיחור (${open.filter(t => t.followupAt && t.followupAt < now).length})</button>
     <button class="tab ${tFilter === "closed" ? "on" : ""}" data-f="closed">סגורות</button></div>`;
+    h += selBarHtml(list.map(t => t.id));
     if (!list.length) h += `<div class="center">${isAdmin() ? "אין קריאות כאן" : "אין קריאות ששויכו אליך 🎉"}</div>`;
     h += list.map(card).join("");
   }
   $("main").innerHTML = h;
   document.querySelectorAll("[data-f]").forEach(b => b.onclick = () => { tFilter = b.dataset.f; render(); });
-  document.querySelectorAll("[data-t]").forEach(c => c.onclick = () => openTicket(c.dataset.t));
+  selBind(render);
+  document.querySelectorAll("[data-t]").forEach(c => c.onclick = () => { if (tSel) { tSel.has(c.dataset.t) ? tSel.delete(c.dataset.t) : tSel.add(c.dataset.t); render(); } else openTicket(c.dataset.t); });
 }
 
 // Recently closed: tickets closed and tasks done (today / 7 / 30 days), newest first; open one, or reopen it.
@@ -867,6 +871,30 @@ function renderTasks() {
 
 // 🖥️ wide screen: one board for the day's work - tickets | tasks | reminders side by side, and what is clicked opens in a fourth
 // column (the side panel), so the lists stay in front of the eyes. Closed tickets / done tasks are folded at the end of their column.
+var tSel = null;   // 🗑️ a Set of ticket ids while several tickets are being chosen for deletion (managers); null = off
+// the line of the choosing mode: how many are chosen, choose all (of what is shown), delete, cancel
+function selBarHtml(shown) {
+  if (!isAdmin()) return "";
+  if (!tSel) return `<button class="more selb" data-selon="1" style="border-style:solid">☑️ בחירת קריאות למחיקה</button>`;
+  return `<div class="row selb" style="position:sticky;top:${Math.round(document.querySelector("header").getBoundingClientRect().bottom) + 4}px;z-index:3;background:var(--bg);padding:6px 0;margin:0">
+    <button class="btn small" data-seldel="1" style="background:var(--red);color:#fff" ${tSel.size ? "" : "disabled"}>🗑️ מחק ${tSel.size || ""}</button>
+    <button class="btn ghost small" data-selall="${shown.map(esc).join(",")}">בחר הכול (${shown.length})</button><button class="btn ghost small" data-seloff="1">ביטול</button></div>`;
+}
+function selBind(again) {
+  document.querySelectorAll("[data-selon]").forEach(b => b.onclick = () => { tSel = new Set(); sideOff(); again(); });
+  document.querySelectorAll("[data-seloff]").forEach(b => b.onclick = () => { tSel = null; again(); });
+  document.querySelectorAll("[data-selall]").forEach(b => b.onclick = () => { const ids = b.dataset.selall.split(",").filter(Boolean); const all = ids.every(i => tSel.has(i)); ids.forEach(i => all ? tSel.delete(i) : tSel.add(i)); again(); });
+  document.querySelectorAll("[data-seldel]").forEach(b => b.onclick = async () => {
+    const ids = [...tSel].filter(i => tickets.some(t => t.id === i)); if (!ids.length) return;
+    const open = ids.filter(i => (tickets.find(t => t.id === i) || {}).status !== "Closed").length;
+    if (!confirm(`למחוק ${ids.length} קריאות${open ? ` (${open} מהן פתוחות)` : ""}?\nהמחיקה היא מהענן ומכל המכשירים, ואי אפשר לשחזר.`)) return;
+    b.disabled = true;
+    const res = await Promise.all(ids.map(i => deleteDoc(dref("tickets", i)).then(() => true, () => false)));
+    const ok = res.filter(Boolean).length;
+    toast(ok === ids.length ? `🗑️ נמחקו ${ok} קריאות` : `נמחקו ${ok} מתוך ${ids.length} – אין הרשאה או אין חיבור`);
+    tSel = null; again();
+  });
+}
 var boardMore = { t: false, k: false };   // var: render() may run before this line
 function renderBoard() {
   const now = Date.now(), y = window.scrollY;
@@ -876,8 +904,8 @@ function renderBoard() {
   const tCard = t => {
     const [sl, sc] = STATUS[t.status] || [t.status, "var(--blue)"];
     const late = t.status !== "Closed" && t.followupAt && t.followupAt < now;
-    return `<div class="card${sel("t:" + t.id)}" data-side="t:${esc(t.id)}"><div class="stripe" style="background:${late ? "var(--red)" : sc}"></div><div style="flex:1;min-width:0">
-      <h3>${esc(t.title || "(ללא נושא)")}</h3>
+    return `<div class="card${tSel ? (tSel.has(t.id) ? " sel" : "") : sel("t:" + t.id)}" data-side="t:${esc(t.id)}"><div class="stripe" style="background:${late ? "var(--red)" : sc}"></div><div style="flex:1;min-width:0">
+      <h3>${tSel ? (tSel.has(t.id) ? "☑️ " : "⬜ ") : ""}${esc(t.title || "(ללא נושא)")}</h3>
       <div class="sub"><span class="chip" style="background:${sc}22;color:${sc}">${sl}</span>${t.priority === "Urgent" || t.priority === "High" ? " 🔴" : ""} ${esc(t.clientName || "")}${t.assigneeName ? " • 👷 " + esc(t.assigneeName) : ""}
         ${t.followupAt ? ` • <span class="${late ? "late" : ""}">📅 ${fmt(t.followupAt)}</span>` : ""}</div></div></div>`;
   };
@@ -899,7 +927,9 @@ function renderBoard() {
   const col = (title, n, body, none) => `<section><h4>${title} <b>${n}</b></h4>${body || `<div class="none">${none}</div>`}`;
   const fold = (k, arr, fn, name) => arr.length ? (boardMore[k] ? `<div class="gone">${arr.map(fn).join("")}</div>` : "") + `<button class="more" data-more="${k}">${boardMore[k] ? "▲ הסתר" : "▼ " + name + " (" + arr.length + ")"}</button>` : "";
   const cols = [], slot = () => { if (!cols.includes(SLOT)) cols.push(SLOT); }, SLOT = `<section class="slot" id="boardSlot"></section>`;
-  if (modOn("tickets")) cols.push(col("🎫 קריאות", tOpen.length, tOpen.map(tCard).join(""), isAdmin() ? "אין קריאות פתוחות 🎉" : "אין קריאות ששויכו אליך 🎉") + fold("t", tClosed.slice(0, 40), tCard, "סגורות") + "</section>");
+  if (tSel) boardMore.t = true;   // choosing: the closed ones are in front of the eyes too
+  const tShown = tOpen.concat(boardMore.t ? tClosed.slice(0, 40) : []).map(t => t.id);
+  if (modOn("tickets")) cols.push(col("🎫 קריאות", tOpen.length, selBarHtml(tShown) + tOpen.map(tCard).join(""), isAdmin() ? "אין קריאות פתוחות 🎉" : "אין קריאות ששויכו אליך 🎉") + fold("t", tClosed.slice(0, 40), tCard, "סגורות") + "</section>");
   if (sideKey[0] === "t") slot();
   if (modOn("tasks")) cols.push(col("✅ משימות", kOpen.length, kOpen.map(kCard).join(""), "אין משימות פתוחות 🎉") + fold("k", kDone, kCard, "בוצעו") + "</section>");
   if (sideKey[0] === "k") slot();
@@ -908,9 +938,15 @@ function renderBoard() {
   $("main").innerHTML = `<div class="cols3 board" style="grid-template-columns:repeat(${cols.length || 1},minmax(0,1fr))">${cols.join("")}</div>`;
   document.querySelectorAll(".board [data-more]").forEach(b => b.onclick = () => { boardMore[b.dataset.more] = !boardMore[b.dataset.more]; renderBoard(); });
   document.querySelectorAll(".board [data-kdone]").forEach(c => c.onchange = () => saveTask(c.dataset.kdone, { doneAt: c.checked ? Date.now() : 0, stage: 0 }));
-  document.querySelectorAll(".board [data-side]").forEach(c => c.onclick = e => { if (e.target.closest("input")) return; boardOpen(c.dataset.side); if (sideKey) renderBoard(); });
+  selBind(renderBoard);
+  document.querySelectorAll(".board [data-side]").forEach(c => c.onclick = e => {
+    if (e.target.closest("input")) return;
+    if (tSel && c.dataset.side[0] === "t") { const i = c.dataset.side.slice(2); tSel.has(i) ? tSel.delete(i) : tSel.add(i); renderBoard(); return; }
+    boardOpen(c.dataset.side); if (sideKey) renderBoard();
+  });
   // the panel follows the data: a task / reminder open in it is drawn again, one that is gone closes it
   if (/^[kr]:/.test(sideKey)) boardOpen(sideKey, true);
+  if (sideKey[0] === "t" && !tickets.some(t => t.id === sideKey.slice(2))) sideOff();   // the open ticket was deleted
   placeSide();
   window.scrollTo(0, y);
 }
@@ -1639,11 +1675,14 @@ function openTicket(id) {
   const t = tickets.find(x => x.id === id); if (!t) return;
   const [sl] = STATUS[t.status] || [t.status];
   const addr = t.clientAddress || "";
+  // the contact's phone: the ticket's own, else the one on the client's card (a ticket the bot / the phone opened without it)
+  const ph = t.clientPhone || ((clients.find(c => (c.n || "").trim() && (c.n || "").trim() === (t.clientName || "").trim()) || {}).ph) || "";
+  const waNum = String(ph).replace(/\D/g, "").replace(/^0/, "972");
   let h = `<h2 style="margin:4px 0">${esc(t.title || "(ללא נושא)")}</h2>
     <div class="sub">${sl} • ${PRIO[t.priority] || ""} ${t.followupAt ? "• 📅 " + fmt(t.followupAt) : ""}</div>
     <div class="tk2"><div>
     <div class="field"><b>לקוח</b>${esc(t.clientName || "-")}
-      ${t.clientPhone ? `<br><a href="tel:${esc(t.clientPhone)}">📞 ${esc(t.clientPhone)}</a> · <a href="https://wa.me/972${esc(String(t.clientPhone).replace(/\D/g, "").replace(/^0/, ""))}">💬 וואטסאפ</a> · <a href="https://t.me/+972${esc(String(t.clientPhone).replace(/\D/g, "").replace(/^0/, ""))}">✈️ טלגרם</a>` : ""}
+      ${ph ? `<br><a href="tel:${esc(ph)}">📞 ${esc(ph)}</a> · <a href="https://wa.me/972${esc(String(ph).replace(/\D/g, "").replace(/^0/, ""))}">💬 וואטסאפ</a> · <a href="https://t.me/+972${esc(String(ph).replace(/\D/g, "").replace(/^0/, ""))}">✈️ טלגרם</a>` : ""}
       ${addr ? `<br>${isPin(addr) ? "📌 נקודת GPS" : "📍 " + esc(addr)}${t.placeNote ? `<br>🧭 ${esc(t.placeNote)}` : ""}<br><a href="${isPin(addr) ? `https://waze.com/ul?ll=${addr.replace(/\s/g, "")}&navigate=yes` : `https://waze.com/ul?q=${encodeURIComponent(addr)}&navigate=yes`}">🧭 ניווט ב-Waze</a> · <a href="https://maps.google.com/?q=${encodeURIComponent(addr.replace(/\s/g, ""))}">Google Maps</a>` : ""}
       <br><a href="#" id="pinHere">📍 אני אצל הלקוח – שמור את המיקום</a></div>
     ${t.description ? `<div class="field"><b>תיאור</b>${esc(t.description).replace(/\n/g, "<br>")}</div>` : ""}
@@ -1656,7 +1695,11 @@ function openTicket(id) {
     <div class="row"><button class="btn" id="save">💾 שמור</button></div>
     <div class="row"><button class="btn ghost" id="working">🔧 בטיפול</button><button class="btn ghost" id="done">✅ בוצע וסגור</button></div>
     <div class="row"><button class="btn ghost" id="mk" style="flex:1">🔍 איש מקצוע / רכש</button>${modOn("calendar") ? `<button class="btn ghost" id="meet" style="flex:1">📅 קבע פגישה</button>` : ""}</div>
-    ${t.clientPhone ? `<div class="row"><button class="btn ghost" id="waMsg" style="flex:1">💬 הודעה ללקוח (בוט וואטסאפ)</button></div>` : ""}
+    <label>קשר עם ${esc(t.clientName || "איש הקשר")}</label>
+    ${ph ? `<div class="row"><button class="btn ghost" id="waPc" style="flex:1" title="נפתח ב-WhatsApp במחשב (האפליקציה או WhatsApp Web), מהמספר שלך">💬 וואטסאפ מהמחשב</button>
+      <button class="btn ghost" id="waMsg" style="flex:1" title="נשלח מהמספר של הבוט; התשובות נכנסות להערות הקריאה">🤖 הודעה דרך הבוט</button>
+      <a class="btn ghost" href="tel:${esc(String(ph).replace(/[^\d+]/g, ""))}" style="flex:1">📞 ${esc(ph)}</a></div>`
+      : `<div class="row"><input id="tph" inputmode="tel" placeholder="אין טלפון בקריאה – הקלד את הטלפון של איש הקשר" style="flex:3;direction:ltr;text-align:right"><button class="btn ghost" id="tphSave" style="flex:1">💾 שמור טלפון</button></div>`}
     </div><div class="tkn">
     <label>הערות</label><div id="notes"><div class="sub">טוען…</div></div>
     <textarea id="nt" placeholder="הוסף הערה…"></textarea>
@@ -1705,12 +1748,18 @@ function openTicket(id) {
       toast(`📌 נשמר (דיוק כ-${Math.round(p.coords.accuracy)} מ')`);
     }, err => toast("אין הרשאת מיקום: " + err.message), { enableHighAccuracy: true, timeout: 20000 });
   };
+  // 💬 from the computer, from his own number: WhatsApp's own app / WhatsApp Web opens on the chat with the contact
+  if ($("waPc")) $("waPc").onclick = () => { window.open("https://wa.me/" + waNum + "?text=" + encodeURIComponent("שלום" + (t.clientName ? " " + t.clientName : "") + ", בקשר ל" + (t.title ? "\"" + t.title + "\"" : "קריאת השירות") + ": "), "_blank"); addNote(id, "💬 נפתחה שיחת וואטסאפ מהמחשב"); };
+  if ($("tphSave")) $("tphSave").onclick = async () => {
+    const v = $("tph").value.trim(); if (v.replace(/\D/g, "").length < 9) { toast("מספר הטלפון קצר מדי"); return; }
+    await save({ clientPhone: v.slice(0, 30) }); t.clientPhone = v.slice(0, 30); if (sideKey === "t:" + id) sideNext = sideKey; openTicket(id);
+  };
   if ($("waMsg")) $("waMsg").onclick = () => {
     const q = ["🚗 אני בדרך אליך, אגיע בעוד כ-20 דקות.", "📞 אתקשר אליך בקרוב.", "📷 אפשר לשלוח לי כאן תמונה של התקלה?", "✅ התקלה טופלה. אם משהו עדיין לא תקין – כתבו לי כאן."];
     const ov = document.createElement("div");
     ov.style.cssText = "position:fixed;inset:0;background:#0009;z-index:99;display:flex;align-items:flex-end;justify-content:center";
     ov.innerHTML = `<div style="background:var(--card,#1c2426);color:inherit;width:100%;max-width:520px;border-radius:16px 16px 0 0;padding:16px">
-      <b>💬 ${esc(t.clientName || t.clientPhone)}</b>
+      <b>💬 ${esc(t.clientName || ph)}</b>
       ${q.map((x, i) => `<div data-q="${i}" style="margin-top:6px;padding:8px 10px;border-radius:12px;background:#ffffff14;cursor:pointer">${esc(x)}</div>`).join("")}
       <textarea id="waTxt" placeholder="ההודעה ללקוח…" style="margin-top:8px;min-height:80px"></textarea>
       <div class="sub">נשלח מהמספר של הבוט. התשובות של הלקוח ייכנסו להערות הקריאה.</div>
@@ -1722,11 +1771,13 @@ function openTicket(id) {
       const msg = ov.querySelector("#waTxt").value.trim(); if (!msg) return;
       ov.remove(); toast("שולח…");
       try {
+        // the phone came from the client's card: the ticket gets it, so the bot knows whom to write to
+        if (!t.clientPhone && ph) { await setDoc(dref("tickets", id), { clientPhone: String(ph).slice(0, 30), updated: Date.now(), updatedBy: me.uid }, { merge: true }); t.clientPhone = String(ph).slice(0, 30); }
         const r = await addDoc(col("tickets", id, "waOut"), { text: msg.slice(0, 1500), by: me.uid, byName: myName(), time: Date.now() });
         const un = onSnapshot(r, s => {
           const st = s.exists() ? s.get("status") : null; if (!st) return; un();
           if (st === "sent") toast("✓ נשלח ללקוח");
-          else if (st === "window") { if (confirm("הלקוח לא כתב לבוט ב-24 השעות האחרונות, ותבנית ההודעה עוד לא אושרה ב-Meta. לשלוח מהוואטסאפ הרגיל?")) window.open("https://wa.me/" + String(t.clientPhone).replace(/\D/g, "").replace(/^0/, "972") + "?text=" + encodeURIComponent(msg)); }
+          else if (st === "window") { if (confirm("הלקוח לא כתב לבוט ב-24 השעות האחרונות, ותבנית ההודעה עוד לא אושרה ב-Meta. לשלוח מהוואטסאפ הרגיל?")) window.open("https://wa.me/" + String(ph).replace(/\D/g, "").replace(/^0/, "972") + "?text=" + encodeURIComponent(msg)); }
           else toast(st === "nobot" ? "אין בוט וואטסאפ מחובר לארגון" : st === "nophone" ? "הטלפון של הלקוח אינו נייד" : "לא נשלח: " + st);
         });
       } catch (e) { toast("לא נשלח: " + e.code); }
