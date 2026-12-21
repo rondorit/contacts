@@ -134,6 +134,19 @@ function toMain(cmd, arg) { showMain(); if (win) win.webContents.send("onit-cmd"
 // the self-signed certificate of a device on the local network accepted (that window only).
 const FILL = (() => { try { return fs.readFileSync(path.join(__dirname, "admin-fill.js"), "utf8").replace(/^\/\/.*\n/gm, ""); } catch (e) { return ""; } })();
 const adminWins = new Set();
+// 🔐 Tailscale, as on the phone: switched on when a device's admin page is out of reach, and off again when the last admin
+// window is closed - only when this app switched it on (a Tailscale the user keeps on stays on).
+const TS = require("./tailscale");
+const adminHost = new Map();   // the device each admin window was opened for: its certificate is accepted (175.16.x is not a "private" range)
+let tsByUs = false;
+function tsDone() { if (tsByUs && !adminWins.size) { tsByUs = false; TS.down().catch(() => { }); } }
+const TS_MSG = {
+  "no-tailscale": "Tailscale לא מותקן במחשב הזה. מתקינים אותו פעם אחת מ-tailscale.com/download ומתחברים עם אותו חשבון שבטלפון.",
+  "ts-login": "Tailscale מותקן אבל לא מחובר לחשבון. פותחים את Tailscale (ליד השעון) ומתחברים פעם אחת עם אותו חשבון שבטלפון.",
+  "ts-up": "Tailscale לא הצליח להתחבר.",
+  "ts-unreachable": "Tailscale מחובר, אבל הכתובת לא עונה: המכשיר כבוי, או שמחשב הסוכן באתר לא משתף את הרשת (subnet route) כרגע."
+};
+const tsPage = (title, text) => "data:text/html;charset=utf-8," + encodeURIComponent(`<html dir="rtl"><body style="font-family:Segoe UI,Arial;background:#0D1117;color:#E6EDF3;display:flex;align-items:center;justify-content:center;height:100vh;margin:0"><div style="max-width:560px;text-align:center;line-height:1.7"><div style="font-size:44px">🔐</div><h2>${title}</h2><div style="color:#8B949E">${text}</div></div></body></html>`);
 const privHost = h => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.|169\.254\.)/.test(h) || !h.includes(".");
 // 🔑 Several logins (the network table's, then the organisation's default passwords): each is filled and submitted once; a login
 // form still on screen 5 s later = wrong, the next one is tried. None fits -> a bar in the page to pick one again or type another.
@@ -151,14 +164,16 @@ function pickBar(logins, tried) {
     "g.onclick=function(){var i=+s.value,U=i<0?(u.value||'admin'):(L[i].u||'admin'),P=i<0?p.value:L[i].p;if(!P)return;FILL(U,P,true)};x.onclick=function(){b.remove()};" +
     "[s,u,p,g,x].forEach(function(e){b.appendChild(e)});document.body.appendChild(b)})(" + JSON.stringify(logins) + "," + FILL.trim() + ")";
 }
-ipcMain.handle("admin-open", (e, o) => {
+ipcMain.handle("admin-open", async (e, o) => {
   const url = String((o && o.url) || "");
   if (!/^https?:\/\//i.test(url)) return false;
+  let host = "", port = 80;
+  try { const u = new URL(url); host = u.hostname; port = Number(u.port) || (u.protocol === "https:" ? 443 : 80); } catch (x) { return false; }
   const logins = (Array.isArray(o && o.logins) && o.logins.length ? o.logins : [{ u: String((o && o.user) || ""), p: String((o && o.pass) || "") }])
     .filter(x => x && x.p).map(x => ({ u: String(x.u || "admin"), p: String(x.p) }));
   const w = new BrowserWindow({ width: 1240, height: 880, title: "🌐 " + String((o && o.title) || url), icon: ICON, autoHideMenuBar: true, backgroundColor: "#ffffff",
     webPreferences: { partition: "persist:devadmin", contextIsolation: true, sandbox: true, nodeIntegration: false } });
-  const wid = w.webContents.id; adminWins.add(wid);
+  const wid = w.webContents.id; adminWins.add(wid); adminHost.set(wid, host);
   let idx = -1, started = false, authTries = 0, timer = null;
   const frames = () => w.isDestroyed() ? [] : w.webContents.mainFrame.framesInSubtree;
   const run = js => Promise.all(frames().map(f => f.executeJavaScript(js).catch(() => null)));
@@ -191,13 +206,23 @@ ipcMain.handle("admin-open", (e, o) => {
   // HTTP basic auth: each login once, in order
   w.webContents.on("login", (ev, det, auth, cb) => { ev.preventDefault(); const L = logins[authTries++]; if (L) cb(L.u, L.p); else cb(); });
   w.webContents.setWindowOpenHandler(({ url: u }) => { w.loadURL(u); return { action: "deny" }; });
-  w.on("closed", () => { clearTimeout(timer); adminWins.delete(wid); });
+  w.on("closed", () => { clearTimeout(timer); adminWins.delete(wid); adminHost.delete(wid); tsDone(); });
+  // out of reach from here (this PC is outside the client's network): Tailscale is switched on, then the page opens
+  const reach = () => monTcp(host, port).then(r => !!r.ok, () => false);
+  let ts = { ok: true, ts: false };
+  if (!(await reach())) {
+    w.loadURL(tsPage("מתחבר דרך Tailscale…", "הכתובת " + host + " לא נגישה מהמחשב הזה. מפעיל את Tailscale ופותח את ממשק הניהול.")).catch(() => { });
+    ts = await TS.ensure({ reach });
+    if (ts.started) tsByUs = true;
+    if (w.isDestroyed()) { tsDone(); return { ok: false, err: "closed" }; }
+    if (!ts.ok) { w.loadURL(tsPage("לא ניתן להגיע ל-" + host, (TS_MSG[ts.err] || ts.err) + (ts.detail ? "<br><span dir=ltr>" + String(ts.detail).replace(/[<>&]/g, "") + "</span>" : ""))).catch(() => { }); return { ok: false, err: ts.err, msg: TS_MSG[ts.err] || "" }; }
+  }
   w.loadURL(url).catch(() => { });
-  return true;
+  return { ok: true, ts: !!ts.ts, started: !!ts.started };
 });
 app.on("certificate-error", (ev, wc, url, err, cert, cb) => {
   let h = ""; try { h = new URL(url).hostname; } catch (x) { }
-  if (adminWins.has(wc.id) && privHost(h)) { ev.preventDefault(); cb(true); } else cb(false);
+  if (adminWins.has(wc.id) && (privHost(h) || adminHost.get(wc.id) === h)) { ev.preventDefault(); cb(true); } else cb(false);
 });
 
 // ------------------------------------------------------------------ local agent: the client list file on this PC
@@ -923,7 +948,7 @@ function buildMenu() {
 
 app.on("second-instance", showMain);
 app.on("web-contents-created", (e, wc) => wc.setUserAgent(UA()));
-app.on("before-quit", () => { quitting = true; });
+app.on("before-quit", () => { quitting = true; if (tsByUs) { tsByUs = false; TS.down().catch(() => { }); } });
 app.whenReady().then(() => {
   app.setAppUserModelId("il.org.kmetzer.onit");
   // microphone / location / notifications for the app's own site

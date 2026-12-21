@@ -511,7 +511,11 @@ async function adminOpen(d) {
     const add = (u, p) => { if (p && !logins.some(x => x.p === p && x.u === u)) logins.push({ u, p }); };
     if (lg.pass) add(lg.user, lg.pass);
     defs.forEach(x => add(x.u || (lg.user && !lg.userGuess ? lg.user : "admin"), x.p));
-    D.admin.open({ url, user: (logins[0] || {}).u || lg.user, pass: (logins[0] || {}).p || "", logins, title: d.name || host });
+    // Windows 1.9.8: an address out of reach from this PC -> Tailscale is switched on first (and off when the window is closed)
+    Promise.resolve(D.admin.open({ url, user: (logins[0] || {}).u || lg.user, pass: (logins[0] || {}).p || "", logins, title: d.name || host })).then(r => {
+      if (r && r.err && r.err !== "closed") H.toast("🔐 " + (r.msg || "לא ניתן להגיע ל-" + host));
+      else if (r && r.started) H.toast("🔐 Tailscale הופעל לצורך הכניסה, וייכבה כשתסגור את החלון");
+    }).catch(() => { });
     if (!lg.pass && logins.length) { H.toast(`🌐 נכנס ל-${host} עם סיסמאות ברירת המחדל (${logins.length})`); return; }
     H.toast(lg.pass ? `🌐 נכנס ל-${host} כ-${lg.user}${lg.userGuess ? " (ברירת מחדל)" : ""} · סיסמה מ"${lg.passCol}"` : r ? "🌐 נפתח – אין סיסמת ניהול בטבלת הרשת לכתובת הזו" : "🌐 נפתח – ה-MAC לא בטבלת הרשת, אין סיסמה למילוי");
     return;
