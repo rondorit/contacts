@@ -1498,7 +1498,11 @@ async function fdbPick(pc, swHost, swComm, rows, err) {
   const out = document.getElementById("fdOut"); if (!out) return;
   if (err || !rows.length) {
     out.innerHTML = `<div class="field"><b style="color:#f55">הסוויץ' לא החזיר טבלת MAC</b>${err ? " (" + H.esc(err) + ")" : ""}.<br>${String(swComm).startsWith("ssh:")
-      ? (/ssh-auth|https-auth/.test(err || "") ? "שם המשתמש או הסיסמה של ה-Forti שגויים." : /no-pass/.test(err || "") ? "אין סיסמה שמורה במחשב הסוכן – מקלידים אותה שוב ולוחצים קרא."
+      ? (/session-401/.test(err || "") ? "ה-Forti קיבל את הכניסה אבל דוחה את הקריאות – בודקים אצל מנהל ה-Forti: Trusted Hosts של המשתמש (כתובת מחשב הסוכן), אימות דו-שלבי ובאנר אחרי כניסה."
+        : /המשתמש נעול/.test(err || "") ? "המשתמש נעול ב-Forti אחרי ניסיונות כניסה שגויים – מחכים לשחרור הנעילה ובודקים את הסיסמה לפני קריאה נוספת."
+        : /דו-שלבי/.test(err || "") ? "למשתמש מוגדר אימות דו-שלבי – הסוכן לא יכול להיכנס איתו; צריך משתמש קריאה-בלבד בלי אימות דו-שלבי."
+        : /no-macs: Forti/.test(err || "") ? "ה-Forti ענה, אבל בלי כתובות. לפי מה שכתוב ליד כל מקור: <b>403</b> – לפרופיל המשתמש חסרה הרשאת קריאה (Network / WiFi &amp; Switch); <b>404</b> – הקריאה לא קיימת בגרסת ה-Forti הזו; <b>0 רשומות</b> – הטבלה ריקה ב-VDOM של המשתמש (למשל ה-DHCP לא מנוהל ב-Forti)."
+        : /ssh-auth|https-auth/.test(err || "") ? "שם המשתמש או הסיסמה של ה-Forti שגויים." : /no-pass/.test(err || "") ? "אין סיסמה שמורה במחשב הסוכן – מקלידים אותה שוב ולוחצים קרא."
         : /ECONNREFUSED|ETIMEDOUT|EHOSTUNREACH|Timed out/i.test(err || "") ? `ה-Forti לא מקבל SSH מהמחשב ${H.esc(pc)} – בודקים שהכתובת נכונה ושגישת SSH פתוחה בממשק שהסוכן מחובר אליו.`
         : /vdom/i.test(err || "") ? "ב-Forti מופעלים VDOM-ים – צריך משתמש של ה-VDOM (למשל root)." : "בודקים את הכתובת, המשתמש והסיסמה.")
       : `בודקים: SNMP v2c מופעל בסוויץ', ה-community נכון, ולמחשב ${H.esc(pc)} מותר לתשאל (UDP 161).`}${!D.mon.fdb && pc === monPc ? "<br>צריך On IT ל-Windows 1.7 ומעלה." : ""}</div>`;

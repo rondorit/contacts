@@ -88,7 +88,9 @@ function hostPort(h) {
 }
 // 🌐 The same read over HTTPS, as the Forti's own web admin does (session login with the user / password, then the read-only
 // monitor API): for a Forti whose admin is reached in the browser (e.g. :7443) and has no SSH. Self-signed certificate accepted
-// (the Forti on the local network). Endpoints: monitor/system/arp, monitor/system/dhcp, monitor/switch-controller/detected-device.
+// (the Forti on the local network). Endpoints: monitor/network/arp (system/arp before 6.4), monitor/system/dhcp,
+// monitor/switch-controller/detected-device; monitor/user/device/query when the first two are empty. Every read keeps the HTTP
+// status the Forti answered, so an empty result says why (403 no permission / 404 not in this version / 0 rows).
 function req(host, port, method, path, body, headers, ms = 8000) {
   return new Promise((res, rej) => {
     const r = require("https").request({ host, port, method, path, rejectUnauthorized: false, timeout: ms,
@@ -99,30 +101,88 @@ function req(host, port, method, path, body, headers, ms = 8000) {
     if (body) r.write(body); r.end();
   });
 }
-async function fortiHttpsRead(host, port, user, pass) {
+/** A monitor answer -> its rows. One VDOM: { results: [...] }; "vdom=*": [{ vdom, results: [...] }, ...]. */
+function resultsOf(j) {
+  if (Array.isArray(j)) return j.reduce((all, x) => all.concat(x && Array.isArray(x.results) ? x.results : []), []);
+  return j && Array.isArray(j.results) ? j.results : [];
+}
+/** What one source answered, for the message shown to the user: the HTTP status as the Forti gave it - never a guess. */
+function sourceNote(s) {
+  if (!s) return "לא נשאל";
+  if (s.err) return s.err;
+  if (s.status === 200) return s.json ? s.n + " רשומות" : "תשובה שאינה JSON";
+  if (s.status === 401) return "401 לא מחובר";
+  if (s.status === 403) return "403 אין הרשאה";
+  if (s.status === 404) return "404 לא קיים בגרסה";
+  if (s.status === 424) return "424 VDOM / תלות חסרה";
+  if (s.status >= 300 && s.status < 400) return s.status + " הפניה לדף הכניסה";
+  return String(s.status);
+}
+/** "no-macs: Forti v7.2.8 (vdom root) · ARP: 404 לא קיים בגרסה · DHCP: 0 רשומות · סוויץ': 403 אין הרשאה" */
+function explain(info, src) {
+  const head = "Forti" + (info.version ? " " + info.version : "") + (info.vdom ? " (vdom " + info.vdom + ")" : "");
+  return "no-macs: " + head + " · ARP: " + sourceNote(src.arp) + " · DHCP: " + sourceNote(src.dhcp) + " · סוויץ': " + sourceNote(src.sw) + (src.dev ? " · מכשירים: " + sourceNote(src.dev) : "");
+}
+async function fortiHttpsRead(host, port, user, pass, reqFn) {
+  const rq = reqFn || req;
   const jar = {};
   const keep = rs => [].concat(rs.headers["set-cookie"] || []).forEach(c => { const m = c.match(/^([^=;]+)=([^;]*)/); if (m) jar[m[1]] = m[2]; });
   const cookie = () => Object.entries(jar).map(([k, v]) => k + "=" + v).join("; ");
   const authed = () => Object.keys(jar).some(k => /^(APSCOOKIE|session_key)/i.test(k));
+  const parse = b => { try { return JSON.parse(b); } catch (e) { return null; } };
   // FortiOS 7.6.3+: /api/v2/authentication; older: /logincheck
-  let r = await req(host, port, "POST", "/api/v2/authentication", JSON.stringify({ username: user, secretkey: pass, ajax: 1 }), { "Content-Type": "application/json" });
+  let r = await rq(host, port, "POST", "/api/v2/authentication", JSON.stringify({ username: user, secretkey: pass, ajax: 1 }), { "Content-Type": "application/json" });
   keep(r);
+  let said = String((parse(r.body) || {}).status_message || "");   // what the Forti said about the login, for the error
   if (!authed()) {
-    r = await req(host, port, "POST", "/logincheck", "username=" + encodeURIComponent(user) + "&secretkey=" + encodeURIComponent(pass) + "&ajax=1", { "Content-Type": "application/x-www-form-urlencoded" });
+    r = await rq(host, port, "POST", "/logincheck", "username=" + encodeURIComponent(user) + "&secretkey=" + encodeURIComponent(pass) + "&ajax=1", { "Content-Type": "application/x-www-form-urlencoded" });
     keep(r);
+    // /logincheck answers with one digit first: 1 = in, 0 = wrong user / password, 2 = locked out, 3 = a second factor is asked
+    const d = String(r.body || "").trim().charAt(0);
+    if (!authed() && /^[0-9]$/.test(d)) said = "logincheck ענה " + d + ({ "0": " (שם משתמש / סיסמה נדחו)", "2": " (המשתמש נעול)", "3": " (נדרש אימות דו-שלבי)" }[d] || "") + (said ? ", " + said : "");
   }
-  if (!authed()) throw new Error("https-auth");
-  const csrf = (Object.entries(jar).find(([k]) => /^ccsrftoken/i.test(k)) || [, ""])[1].replace(/"/g, "");
-  const get = async path => { try { const x = await req(host, port, "GET", path, null, { Cookie: cookie(), "X-CSRFTOKEN": csrf }, 20000); return x.status === 200 ? (JSON.parse(x.body).results || []) : []; } catch (e) { return []; } };
+  if (!authed()) throw new Error("https-auth" + (said ? ": " + said : ""));
+  // the CSRF cookie: "ccsrftoken" (older) / "ccsrf_token_<port>_<hash>" (7.6.3+)
+  const csrf = (Object.entries(jar).find(([k]) => /^ccsrf_?token/i.test(k)) || [, ""])[1].replace(/"/g, "");
+  // one read: the status and the rows as the Forti answered them (an error is kept, not turned into an empty list)
+  const get = async path => {
+    try {
+      const x = await rq(host, port, "GET", path, null, { Cookie: cookie(), "X-CSRFTOKEN": csrf }, 20000);
+      const j = parse(x.body), rows = x.status === 200 ? resultsOf(j) : [];
+      return { status: x.status, json: !!j, rows, n: rows.length, j };
+    } catch (e) { return { status: 0, json: false, rows: [], n: 0, err: String(e.code || e.message || e).slice(0, 30) }; }
+  };
+  const first = async paths => { let s; for (const p of paths) { s = await get(p); if (![400, 404, 405].includes(s.status)) break; } return s; };
   try {
-    const arp = await get("/api/v2/monitor/system/arp"), dhcp = await get("/api/v2/monitor/system/dhcp"), sw = await get("/api/v2/monitor/switch-controller/detected-device");
-    const A = (Array.isArray(arp) ? arp : []).filter(x => x && x.mac).map(x => ({ mac: macF(x.mac), ip: x.ip || "", iface: x.interface || "" }));
-    const D = (Array.isArray(dhcp) ? dhcp : []).filter(x => x && x.mac).map(x => ({ mac: macF(x.mac), ip: x.ip || "", iface: x.interface || "", name: x.hostname || "" }));
-    const T = (Array.isArray(sw) ? sw : []).filter(x => x && x.mac).map(x => ({ mac: macF(x.mac), port: x.port_name || x.port || "", vlan: Number(x.vlan_id || 0), sw: x.switch_id || "" }));
-    const rows = merge(A, D, T);
-    if (!rows.length) throw new Error("no-macs: https " + port + ": arp " + A.length + ", dhcp " + D.length + ", switch " + T.length + " (" + "permissions?)");
+    // is the session really open? A cookie alone does not say so: a Forti can hand one out and still refuse every read.
+    const st = await get("/api/v2/monitor/system/status");
+    const info = { version: String((st.j && st.j.version) || ""), vdom: String((st.j && !Array.isArray(st.j) && st.j.vdom) || "") };
+    if (st.status === 401) throw new Error("https-auth: session-401 – ה-Forti נתן עוגיית כניסה אבל דוחה את הקריאות" + (said ? " (" + said + ")" : ""));
+    const read = async q => {
+      const src = {};
+      src.arp = await first(["/api/v2/monitor/network/arp" + q, "/api/v2/monitor/system/arp" + q]);   // network/arp: FortiOS 6.4+; system/arp: older
+      src.dhcp = await get("/api/v2/monitor/system/dhcp" + q);
+      src.sw = await get("/api/v2/monitor/switch-controller/detected-device" + q);
+      // no ARP and no DHCP: the Forti's own device list (Users & Devices) also has a MAC and an address per device
+      if (!src.arp.n && !src.dhcp.n) src.dev = await get("/api/v2/monitor/user/device/query" + q);
+      return src;
+    };
+    const rowsOf = src => {
+      const A = src.arp.rows.filter(x => x && x.mac).map(x => ({ mac: macF(x.mac), ip: x.ip || "", iface: x.interface || "" }));
+      const D = src.dhcp.rows.concat(src.dev ? src.dev.rows.map(x => x && ({ mac: x.mac, ip: x.ipv4_address || x.ip, interface: x.detected_interface || x.interface, hostname: x.hostname })) : [])
+        .filter(x => x && x.mac).map(x => ({ mac: macF(x.mac), ip: x.ip || "", iface: x.interface || "", name: x.hostname || "" }));
+      const T = src.sw.rows.filter(x => x && x.mac).map(x => ({ mac: macF(x.mac), port: x.port_name || x.port || "", vlan: Number(x.vlan_id || 0), sw: x.switch_id || "" }));
+      return merge(A, D, T);
+    };
+    let src = await read(""), rows = rowsOf(src);
+    // answered, and empty: the networks may live in another VDOM than this admin's default one -> the same reads over all VDOMs
+    if (!rows.length && [src.arp, src.dhcp, src.sw].some(s => s.status === 200)) {
+      const all = await read("?vdom=*"), more = rowsOf(all);
+      if (more.length) { src = all; rows = more; }
+    }
+    if (!rows.length) throw new Error(explain(info, src));
     return rows;
-  } finally { req(host, port, "POST", "/logout", "", { Cookie: cookie(), "X-CSRFTOKEN": csrf }, 4000).catch(() => { }); }
+  } finally { rq(host, port, "POST", "/logout", "", { Cookie: cookie(), "X-CSRFTOKEN": csrf }, 4000).catch(() => { }); }
 }
 
 /** HTTPS first (the port written in the address, else 443 then 7443), SSH when no web admin answers. */
@@ -189,4 +249,4 @@ function shell(conn, cmds, ms = 45000) {
   });
 }
 
-module.exports = { fortiRead, fortiHttpsRead, hostPort, parseArp, parseDhcp, parseMacTable, merge };
+module.exports = { fortiRead, fortiHttpsRead, hostPort, parseArp, parseDhcp, parseMacTable, merge, resultsOf, sourceNote, explain };
