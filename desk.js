@@ -11,7 +11,7 @@ const callFn = (name, data) => httpsCallable(getFunctions(getApp(), "europe-west
 const driveId = s => { const t = String(s || "").trim(); const m = t.match(/\/(?:d|folders)\/([\w-]{20,})/) || t.match(/[?&]id=([\w-]{20,})/) || t.match(/^([\w-]{20,})$/); return m ? m[1] : ""; };
 
 const D = window.onitDesktop;
-const DESK_VER = "21.12-4";   // shown in the monitoring screen: which version of the screens is loaded
+const DESK_VER = "21.12-5";   // shown in the monitoring screen: which version of the screens is loaded
 let H = null, agentState = { status: "off", text: "כבוי" }, ver = "";
 
 export function init(hooks) {
@@ -1053,11 +1053,19 @@ const monSel = new Set();   // devices ticked in the list (kept while the list r
 // is busy on the list, and none at all when what would be drawn is what is already on the screen (monDialog).
 let monRefT = 0, monRefLast = 0, monBusyAt = 0, monHtml = "";
 document.addEventListener("mousedown", e => { if (e.target.closest && e.target.closest("#monList")) monBusyAt = Date.now(); }, true);
+// Is the monitoring screen really in front of the user now? Its list stays in the page after "back" (the sheet is only hidden),
+// so the list being there is not enough: a redraw then would open the monitoring screen again over whatever the user moved to.
+function monShown() {
+  const sh = document.getElementById("sheet");
+  const on = !!(monOpen && sh && sh.classList.contains("open") && sh.querySelector("#monList"));
+  if (!on) monOpen = false;
+  return on;
+}
 function monRefreshDialog() {
-  if (!(monOpen && document.getElementById("monList"))) return;
+  if (!monShown()) return;
   clearTimeout(monRefT);
   const wait = Math.max(300, 5000 - (Date.now() - monRefLast), 2500 - (Date.now() - monBusyAt));
-  monRefT = setTimeout(() => { monRefLast = Date.now(); if (monOpen && document.getElementById("monList")) monDialog(true); }, wait);
+  monRefT = setTimeout(() => { monRefLast = Date.now(); if (monShown()) monDialog(true); }, wait);
 }
 
 export function openMon() { monDialog(); }
@@ -1139,6 +1147,7 @@ function monDialog(refresh) {
       <input id="monQ" list="monQL" value="${H.esc(monFind)}" placeholder="🔎 חיפוש: MAC (גם 4 תווים אחרונים) / IP / שם / לקוח" style="min-width:220px" autocomplete="off">
       <datalist id="monQL">${[...new Set(monDevs.filter(d => !monSiteF || (d.site || "") === monSiteF).flatMap(d => [d.name || "", d.client || "", (netRecs[macK(d.mac)] || {}).owner || ""]).map(x => String(x).trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "he")).map(n => `<option value="${H.esc(n)}">`).join("")}</datalist>${admin ? `<button class="btn ghost" id="monAssign">👤 שיוך ללקוח</button>` : ""}</div>
     <table id="monList" style="width:100%;border-collapse:collapse;margin-top:8px">${shown.map(row).join("") || `<tr><td class="sub">${base.length ? "אין מכשירים במצב הזה" : "עוד אין ציוד בניטור" + (admin ? " – \"➕ הוסף ציוד\"" : "")}.</td></tr>`}</table></div>`;
+  if (refresh && !monShown()) return;   // the user left the monitoring screen: nothing is drawn (and nothing pops back)
   if (refresh && document.getElementById("monList")) { const f = document.getElementById("monForm"); if (f && f.innerHTML) return; if (document.activeElement && document.activeElement.id === "monQ") return; }   // keep a form being filled
   // a redraw that would change nothing is skipped (the times "checked X minutes ago" still move it once a minute)
   if (refresh && html === monHtml && document.getElementById("monList")) return;
