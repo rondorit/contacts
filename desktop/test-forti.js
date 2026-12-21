@@ -93,18 +93,46 @@ const fails = async (p, re) => { try { await p; } catch (e) { assert.match(Strin
   for (const [digit, re] of [["0", /logincheck ענה 0/], ["2", /המשתמש נעול/], ["3", /דו-שלבי/]])
     await fails(F.fortiHttpsRead("f", 7443, "u", "p", forti({ "POST /logincheck": { status: 200, body: digit } })), new RegExp("^https-auth: .*" + re.source));
 
-  // 10. FortiOS 7.6.3+: /api/v2/authentication gives session_key_* and ccsrf_token_* ; the CSRF value is sent on the logout
-  calls = []; let sent = "";
+  // 10. FortiOS 7.6.3+ (as 7.6.9): /api/v2/authentication with request_key -> session_key, sent as "Authorization: Bearer" on
+  //     every read; the cookie of /logincheck is not used; logout = DELETE /api/v2/authentication
+  calls = []; let sentBody = null, bearerSeen = "", outAuth = "";
+  const need = h => h.Authorization === "Bearer KEY76";
+  rows = await F.fortiHttpsRead("f", 7443, "u", "p", forti({
+    "POST /api/v2/authentication": x => { sentBody = JSON.parse(x.body); return { status: 200, body: { status_code: 5, status_message: "LOGIN_SUCCESS", session_key: "KEY76", session_key_timeout: "30" } }; },
+    "GET /api/v2/monitor/system/status": x => need(x.headers) ? { status: 200, body: { version: "v7.6.9", vdom: "root", results: {} } } : { status: 401, body: "" },
+    "GET /api/v2/monitor/network/arp": x => need(x.headers) ? ok([{ ip: "1.1.1.1", mac: "aa:bb:cc:00:00:05", interface: "Lan" }]) : { status: 401, body: "" },
+    "GET /api/v2/monitor/system/dhcp": x => { bearerSeen = x.headers.Authorization; return need(x.headers) ? ok([{ ip: "175.16.2.201", mac: "bc:0f:9a:dd:4d:4b", interface: "Lan", hostname: "DVG_5402GF" }]) : { status: 401, body: "" }; },
+    "GET /api/v2/monitor/switch-controller/detected-device": ok([]),
+    "DELETE /api/v2/authentication": x => { outAuth = x.headers.Authorization; return { status: 200, body: "{}" }; },
+  }, calls));
+  assert.strictEqual(rows.length, 2);
+  assert.deepStrictEqual([sentBody.username, sentBody.secretkey, sentBody.password, sentBody.request_key, sentBody.ack_post_disclaimer, sentBody.ack_pre_disclaimer], ["u", "p", "p", true, true, true]);
+  assert.strictEqual(bearerSeen, "Bearer KEY76");
+  assert.ok(!calls.includes("POST /logincheck"), "the new login worked: the old one is not tried");
+  await new Promise(r => setTimeout(r, 20));
+  assert.strictEqual(outAuth, "Bearer KEY76");
+  assert.ok(calls.includes("DELETE /api/v2/authentication") && !calls.includes("POST /logout"));
+
+  // 10b. the same login with cookies only (no session_key in the answer): the cookies and the CSRF value are sent
+  let sent = "";
   rows = await F.fortiHttpsRead("f", 443, "u", "p", forti(Object.assign({}, STATUS, {
     "POST /api/v2/authentication": { status: 200, body: { status_message: "LOGIN_SUCCESS", error: 0 }, cookies: ["session_key_443_ab=\"S\"; path=/", "ccsrf_token_443_ab=\"C76\"; path=/"] },
     "GET /api/v2/monitor/network/arp": ok([{ ip: "1.1.1.1", mac: "aa:bb:cc:00:00:05", interface: "lan" }]),
     "GET /api/v2/monitor/system/dhcp": ok([]), "GET /api/v2/monitor/switch-controller/detected-device": ok([]),
-    "POST /logout": x => { sent = x.headers["X-CSRFTOKEN"]; return { status: 200, body: "" }; },
-  }), calls));
+    "DELETE /api/v2/authentication": x => { sent = x.headers["X-CSRFTOKEN"]; return { status: 200, body: "" }; },
+  })));
   assert.strictEqual(rows.length, 1);
-  assert.ok(!calls.includes("POST /logincheck"), "the new login worked: the old one is not tried (no second login attempt)");
   await new Promise(r => setTimeout(r, 20));
   assert.strictEqual(sent, "C76");
+
+  // 10c. the Forti answers the new login and refuses it: reported with its own words, and /logincheck is NOT tried
+  //      (a second attempt with the same password only brings the lock-out closer)
+  calls = [];
+  await fails(F.fortiHttpsRead("f", 7443, "u", "bad", forti({
+    "POST /api/v2/authentication": { status: 401, body: { status_code: 0, status_message: "LOGIN_FAILED" } },
+    "POST /logincheck": { status: 200, body: "0" },
+  }, calls)), /^https-auth: LOGIN_FAILED$/);
+  assert.deepStrictEqual(calls, ["POST /api/v2/authentication"]);
 
   // 11. a source that does not answer at all keeps its network error
   msg = await fails(F.fortiHttpsRead("f", 7443, "u", "p", forti(Object.assign({}, LOGIN_OLD, STATUS, {

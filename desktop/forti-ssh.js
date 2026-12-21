@@ -130,24 +130,32 @@ async function fortiHttpsRead(host, port, user, pass, reqFn) {
   const cookie = () => Object.entries(jar).map(([k, v]) => k + "=" + v).join("; ");
   const authed = () => Object.keys(jar).some(k => /^(APSCOOKIE|session_key)/i.test(k));
   const parse = b => { try { return JSON.parse(b); } catch (e) { return null; } };
-  // FortiOS 7.6.3+: /api/v2/authentication; older: /logincheck
-  let r = await rq(host, port, "POST", "/api/v2/authentication", JSON.stringify({ username: user, secretkey: pass, ajax: 1 }), { "Content-Type": "application/json" });
+  // The login, as Fortinet's own tools do it. FortiOS 7.x: POST /api/v2/authentication with request_key -> the answer carries
+  // "LOGIN_SUCCESS" and a session_key, sent on every read as "Authorization: Bearer" (from 7.6.3 the cookie of /logincheck no
+  // longer opens the API). The login banners, when the Forti has them, are acknowledged in the same request - without that the
+  // session stays closed. An older Forti does not know this address (no status_message in its answer): /logincheck, cookie session.
+  let r = await rq(host, port, "POST", "/api/v2/authentication", JSON.stringify({ username: user, secretkey: pass, password: pass, ack_pre_disclaimer: true, ack_post_disclaimer: true, request_key: true }), { "Content-Type": "application/json" });
   keep(r);
-  let said = String((parse(r.body) || {}).status_message || "");   // what the Forti said about the login, for the error
-  if (!authed()) {
+  const j0 = parse(r.body) || {};
+  let said = String(j0.status_message || ""), api = false, bearer = "";   // said: what the Forti answered about the login, for the error
+  if (/LOGIN_SUCCESS/.test(String(r.body || ""))) { api = true; bearer = String(j0.session_key || ""); }
+  else if (said) throw new Error("https-auth: " + said);   // the Forti answered the login and refused it: no second attempt (lock-out)
+  else {
+    for (const k of Object.keys(jar)) delete jar[k];
     r = await rq(host, port, "POST", "/logincheck", "username=" + encodeURIComponent(user) + "&secretkey=" + encodeURIComponent(pass) + "&ajax=1", { "Content-Type": "application/x-www-form-urlencoded" });
     keep(r);
     // /logincheck answers with one digit first: 1 = in, 0 = wrong user / password, 2 = locked out, 3 = a second factor is asked
     const d = String(r.body || "").trim().charAt(0);
-    if (!authed() && /^[0-9]$/.test(d)) said = "logincheck ענה " + d + ({ "0": " (שם משתמש / סיסמה נדחו)", "2": " (המשתמש נעול)", "3": " (נדרש אימות דו-שלבי)" }[d] || "") + (said ? ", " + said : "");
+    if (/^[023]$/.test(d) || !authed()) throw new Error("https-auth" + (/^[0-9]$/.test(d) ? ": logincheck ענה " + d + ({ "0": " (שם משתמש / סיסמה נדחו)", "2": " (המשתמש נעול)", "3": " (נדרש אימות דו-שלבי)" }[d] || "") : ""));
   }
-  if (!authed()) throw new Error("https-auth" + (said ? ": " + said : ""));
+  if (!bearer && !authed()) throw new Error("https-auth: " + (said || "no-session") + " – בלי מפתח חיבור");
   // the CSRF cookie: "ccsrftoken" (older) / "ccsrf_token_<port>_<hash>" (7.6.3+)
   const csrf = (Object.entries(jar).find(([k]) => /^ccsrf_?token/i.test(k)) || [, ""])[1].replace(/"/g, "");
+  const auth = () => Object.assign({ "X-CSRFTOKEN": csrf }, cookie() ? { Cookie: cookie() } : {}, bearer ? { Authorization: "Bearer " + bearer } : {});
   // one read: the status and the rows as the Forti answered them (an error is kept, not turned into an empty list)
   const get = async path => {
     try {
-      const x = await rq(host, port, "GET", path, null, { Cookie: cookie(), "X-CSRFTOKEN": csrf }, 20000);
+      const x = await rq(host, port, "GET", path, null, auth(), 20000);
       const j = parse(x.body), rows = x.status === 200 ? resultsOf(j) : [];
       return { status: x.status, json: !!j, rows, n: rows.length, j };
     } catch (e) { return { status: 0, json: false, rows: [], n: 0, err: String(e.code || e.message || e).slice(0, 30) }; }
@@ -182,7 +190,7 @@ async function fortiHttpsRead(host, port, user, pass, reqFn) {
     }
     if (!rows.length) throw new Error(explain(info, src));
     return rows;
-  } finally { rq(host, port, "POST", "/logout", "", { Cookie: cookie(), "X-CSRFTOKEN": csrf }, 4000).catch(() => { }); }
+  } finally { (api ? rq(host, port, "DELETE", "/api/v2/authentication", null, auth(), 4000) : rq(host, port, "POST", "/logout", "", auth(), 4000)).catch(() => { }); }
 }
 
 /** HTTPS first (the port written in the address, else 443 then 7443), SSH when no web admin answers. */
