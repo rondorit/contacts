@@ -11,7 +11,7 @@ const callFn = (name, data) => httpsCallable(getFunctions(getApp(), "europe-west
 const driveId = s => { const t = String(s || "").trim(); const m = t.match(/\/(?:d|folders)\/([\w-]{20,})/) || t.match(/[?&]id=([\w-]{20,})/) || t.match(/^([\w-]{20,})$/); return m ? m[1] : ""; };
 
 const D = window.onitDesktop;
-const DESK_VER = "21.12-3";   // shown in the monitoring screen: which version of the screens is loaded
+const DESK_VER = "21.12-4";   // shown in the monitoring screen: which version of the screens is loaded
 let H = null, agentState = { status: "off", text: "כבוי" }, ver = "";
 
 export function init(hooks) {
@@ -980,6 +980,7 @@ function monInit() {
 // 🟠 slowness: each device's usual response time (the median of its last good checks) is its baseline; a check counts as slow
 // above 4× the baseline and +150ms (or above the device's own limit, slowMs); 3 slow checks in a row → "slow", 3 normal → back to "up".
 const monHist = {}, monSlowRun = {}, monFastRun = {};
+let monNoExtra = false;   // the database refused the notes beside the status once: this session writes the status alone
 const median = a => { const v = [...a].sort((x, y) => x - y); return v.length ? v[Math.floor(v.length / 2)] : 0; };
 export function slowCheck(ms, base, slowMs) {
   if (slowMs > 0) return ms > slowMs;
@@ -1011,14 +1012,24 @@ async function monApply(r) {
     // 🛰️ Windows 1.9.7: part = its own checks that did not answer while it is up (a dropped ping); via "mac" = up by the Forti's word;
     // ip = the Forti sees its MAC at another address of the same network (DHCP moved it) - the device follows it
     const part = x.ok ? String(x.part || "") : "", via = x.ok ? String(x.via || "") : "";
-    const hostNew = d.check !== "fdb" && x.ok && x.ip && x.ip !== d.host && /^\d{1,3}(\.\d{1,3}){3}$/.test(x.ip) ? x.ip : "";
-    const noteNew = part !== (d.part || "") || via !== (d.via || "");
+    const ipSeen = d.check !== "fdb" && x.ok && x.ip && x.ip !== d.host && /^\d{1,3}(\.\d{1,3}){3}$/.test(x.ip) ? x.ip : "";
+    // the address itself is moved only by a manager's own PC: an agent PC connected with a code may write the status and these
+    // notes, never where a device "is" (the admin page and its passwords follow that address). It reports where it answers now (ipNow).
+    const hostNew = ipSeen && H.isAdmin() ? ipSeen : "", ipNow = hostNew ? "" : ipSeen;
+    const noteNew = part !== (d.part || "") || via !== (d.via || "") || ipNow !== (d.ipNow || "");
     if (!changed && !macNew && !hostNew && !noteNew && !r.manual && d.at && r.at - d.at < 15 * 60000) continue;
-    const upd = { st, ms: x.ms || 0, at: r.at, checker: monPc, err: x.err || "", base: h.length >= 5 ? median(h) : (d.base || 0), part, via };
-    if (hostNew) { upd.host = hostNew; upd.hostPrev = d.host; upd.hostAt = r.at; }
+    // 1. the status - the fields every agent has always been allowed to write. It must never be lost because of a note beside it.
+    const upd = { st, ms: x.ms || 0, at: r.at, checker: monPc, err: x.err || "", base: h.length >= 5 ? median(h) : (d.base || 0) };
     if (macNew) { upd.mac = macNew.toUpperCase(); if (d.mac) { upd.macPrev = d.mac; upd.macAt = r.at; } }
     if (changed) upd.since = r.at;
-    try { await updateDoc(doc(H.db, "orgs", H.org(), "monDevices", x.id), upd); Object.assign(d, upd); } catch (e) { }
+    // 2. the notes (Windows 1.9.7): what did not answer while it is up, up by the Forti's word, where it answers now
+    const extra = { part, via, ipNow };
+    if (hostNew) { extra.host = hostNew; extra.hostPrev = d.host; extra.hostAt = r.at; }
+    const ref = doc(H.db, "orgs", H.org(), "monDevices", x.id);
+    let done = false;
+    if (!monNoExtra) { try { await updateDoc(ref, { ...upd, ...extra }); Object.assign(d, upd, extra); done = true; } catch (e) { if (e && e.code === "permission-denied") monNoExtra = true; } }
+    // the database does not take the notes from this PC (rules not updated yet): the status alone - the notes stay on this screen only
+    if (!done) { try { await updateDoc(ref, upd); Object.assign(d, upd, { part, via, ipNow }); } catch (e) { } }
   }
   status(); monRefreshDialog();
 }
@@ -1099,7 +1110,7 @@ function monDialog(refresh) {
     return `<tr data-id="${H.esc(d.id)}" ${monFindOk(d, monFind) ? "" : 'style="display:none"'}>${admin ? `<td><input type="checkbox" class="monTick" value="${H.esc(d.id)}" ${monSel.has(d.id) ? "checked" : ""} title="סימון להסרה מהניטור"></td>` : ""}<td style="font-size:18px">${dot}</td>
       <td><b>${H.esc(d.name || d.host)}</b><div class="sub">${kindLabel(d.kind)}${d.model ? " · " + H.esc(d.model) : ""}${d.client ? " · 👤 " + H.esc(d.client) + (d.clientPhone ? " 🔗" : "") : ""} · ${notifyLbl(d)}</div>${netRecs[macK(d.mac)] ? `<div class="sub" style="cursor:pointer" data-net="${H.esc(macK(d.mac))}">📡 <b>${H.esc(netRecs[macK(d.mac)].owner || "")}</b>${netRecs[macK(d.mac)].house ? " · בית " + H.esc(netRecs[macK(d.mac)].house) : ""}${netRecs[macK(d.mac)].share ? " · 🗺️ " + H.esc(netRecs[macK(d.mac)].share) : ""} <span class="sub">(פרטים)</span></div>` : d.macNote && (!d.name || d.name === d.host) ? `<div class="sub">🏷️ ${H.esc(d.macNote)}</div>` : ""}</td>
       <td style="direction:ltr;text-align:right">${d.check === "fdb" ? `${H.esc(d.mac || "")}<div class="sub">🔌 ${H.esc(d.host)}${d.swPort ? " · " + H.esc(d.swPort) : ""}</div>` : `<a href="#" data-adm="${H.esc(d.id)}" title="🌐 כניסה לממשק הניהול (עם הסיסמה מטבלת הרשת)">${H.esc(d.host)}</a><div class="sub">${H.esc(checksOf(d))}</div><div class="sub" title="כתובת MAC (מטבלת ה-ARP של מחשב הסוכן)">${d.mac ? `🏷️ <a href="#" data-adm="${H.esc(d.id)}" title="🌐 כניסה לממשק הניהול">${H.esc(d.mac)}</a>` : "🏷️ MAC: עוד לא ידוע"}${d.macPrev && d.macAt && Date.now() - d.macAt < 7 * 864e5 ? `<br><b style="color:#fb3">⚠️ MAC התחלף ${ago(d.macAt)} (היה ${H.esc(d.macPrev)})</b>` : ""}</div>`}</td>
-      <td class="sub">${d.st === "down" ? "<b style='color:#f55'>לא מגיב " + ago(d.since).replace("לפני ", "") + (d.err ? " (" + H.esc(d.err) + ")" : "") + "</b>" : d.st === "slow" ? "<b style='color:#fb3'>איטי · " + d.ms + "ms" + (d.base ? " (רגיל " + d.base + "ms)" : "") + "</b>" : d.st === "up" ? (d.ms ? d.ms + "ms · " : "") + "נבדק " + ago(d.at) + (d.via === "mac" ? `<div class="sub" title="לא עונה בכתובת שלו, אבל ה-Forti רואה את ה-MAC שלו מחובר עכשיו">🔌 מחובר לפי ה-Forti (MAC)</div>` : "") + (d.part ? `<div class="sub" title="המכשיר באוויר; הבדיקות האלה לא ענו">⚠️ לא עונה ל: ${H.esc(d.part)}</div>` : "") + (d.hostPrev && d.hostAt && Date.now() - d.hostAt < 7 * 86400000 ? `<div class="sub">🔀 הכתובת עברה מ-${H.esc(d.hostPrev)}</div>` : "") : "עוד לא נבדק"}</td>
+      <td class="sub">${d.st === "down" ? "<b style='color:#f55'>לא מגיב " + ago(d.since).replace("לפני ", "") + (d.err ? " (" + H.esc(d.err) + ")" : "") + "</b>" : d.st === "slow" ? "<b style='color:#fb3'>איטי · " + d.ms + "ms" + (d.base ? " (רגיל " + d.base + "ms)" : "") + "</b>" : d.st === "up" ? (d.ms ? d.ms + "ms · " : "") + "נבדק " + ago(d.at) + (d.via === "mac" ? `<div class="sub" title="לא עונה בכתובת שלו, אבל ה-Forti רואה את ה-MAC שלו מחובר עכשיו">🔌 מחובר לפי ה-Forti (MAC)</div>` : "") + (d.part ? `<div class="sub" title="המכשיר באוויר; הבדיקות האלה לא ענו">⚠️ לא עונה ל: ${H.esc(d.part)}</div>` : "") + (d.hostPrev && d.hostAt && Date.now() - d.hostAt < 7 * 86400000 ? `<div class="sub">🔀 הכתובת עברה מ-${H.esc(d.hostPrev)}</div>` : "") + (d.ipNow && d.ipNow !== d.host ? `<div class="sub" title="ה-MAC של המכשיר נמצא עכשיו בכתובת הזו (DHCP). מנהל יכול לעדכן את הכתובת בעריכת המכשיר">🔀 עונה עכשיו בכתובת ${H.esc(d.ipNow)}</div>` : "") : "עוד לא נבדק"}</td>
       <td class="sub">${where}</td>
       <td style="white-space:nowrap"><button class="btn small ghost" data-now="${H.esc(d.id)}">🔄</button><button class="btn small ghost" data-rep="${H.esc(d.id)}" title="דוח ניתוקים">📊</button>${d.ticket ? `<button class="btn small ghost" data-tk="${H.esc(d.ticket)}">🎫</button>` : ""}${admin ? `<button class="btn small ghost" data-ed="${H.esc(d.id)}">✏️</button>` : d.site === "pc:" + monPc ? `<button class="btn small ghost" data-nm="${H.esc(d.id)}" title="שם וסוג">✏️</button>` : ""}</td></tr>`;
   };

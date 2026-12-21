@@ -178,7 +178,10 @@ service cloud.firestore {
         allow read: if monAll(o) || monSite(o, resource.data.site);
         allow create, delete: if admin(o);
         allow update: if admin(o) || ((monAll(o) || monSite(o, resource.data.site))
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['st', 'ms', 'at', 'since', 'checker', 'err', 'base', 'mac', 'macPrev', 'macAt']))
+          // part / via / ipNow: notes beside the status (what did not answer while it is up, up by the Forti's word, the address it
+          // answers on now). The address itself (host) stays the managers' only - the admin page and its passwords follow it.
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['st', 'ms', 'at', 'since', 'checker', 'err', 'base', 'mac', 'macPrev', 'macAt', 'part', 'via', 'ipNow'])
+          && shortStr(request.resource.data.get('part', ''), 120) && shortStr(request.resource.data.get('via', ''), 20) && shortStr(request.resource.data.get('ipNow', ''), 45))
           // an agent PC (connected with a code) names its own devices
           || (monSite(o, resource.data.site) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'kind', 'model'])
               && request.resource.data.name is string && request.resource.data.name.size() <= 100);

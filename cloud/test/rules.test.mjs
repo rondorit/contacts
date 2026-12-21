@@ -168,3 +168,23 @@ test("an invitation by e-mail: only a verified address takes it (e-mail + passwo
   await assertSucceeds(setDoc(doc(me, "orgs/acme/members/u-new"), member));
   await assertSucceeds(deleteDoc(doc(me, "invites/new@example.com")));
 });
+
+test("monitoring: an agent PC writes the status and its notes on its own devices - never the address, never another PC's devices", async () => {
+  await seed();
+  await env.withSecurityRulesDisabled(async (c) => {
+    const d = c.firestore();
+    await setDoc(doc(d, "orgs/acme/members", "u-agent"), { role: "agent", pc: "PC1" });
+    await setDoc(doc(d, "orgs/acme/monDevices/d1"), { name: "router", host: "10.0.0.5", site: "pc:PC1", st: "down" });
+    await setDoc(doc(d, "orgs/acme/monDevices/d2"), { name: "other", host: "10.0.0.6", site: "pc:PC2", st: "up" });
+  });
+  const a = db("u-agent");
+  // the status, as always
+  await assertSucceeds(updateDoc(doc(a, "orgs/acme/monDevices/d1"), { st: "up", ms: 3, at: 1, since: 1, checker: "PC1", err: "", base: 0 }));
+  // with the notes beside it (Windows 1.9.7): what did not answer, up by the Forti's word, the address it answers on now
+  await assertSucceeds(updateDoc(doc(a, "orgs/acme/monDevices/d1"), { st: "up", at: 2, part: "ping", via: "mac", ipNow: "10.0.0.9" }));
+  // the address itself is the managers' (the admin page and its passwords follow it)
+  await assertFails(updateDoc(doc(a, "orgs/acme/monDevices/d1"), { st: "up", at: 3, host: "203.0.113.6" }));
+  await assertFails(updateDoc(doc(a, "orgs/acme/monDevices/d1"), { part: "x".repeat(200) }));
+  await assertFails(updateDoc(doc(a, "orgs/acme/monDevices/d2"), { st: "down", at: 3 }));
+  await assertSucceeds(updateDoc(doc(db(ADMIN), "orgs/acme/monDevices/d1"), { host: "10.0.0.9", hostPrev: "10.0.0.5", hostAt: 5 }));
+});
