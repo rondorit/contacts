@@ -435,7 +435,27 @@ async function fortiSshRead(host, user) {
   const rows = await require("./forti-ssh").fortiRead(String(host), String(user), pass);
   const arp = await arpTable().catch(() => ({})), ipOf = {};
   for (const ip of Object.keys(arp)) ipOf[macKey(arp[ip])] = ip;
-  return rows.map(r => ({ mac: r.mac, port: r.port || "forti", vlan: r.vlan || 0, ip: r.ip || ipOf[macKey(r.mac)] || "" })).slice(0, 4000);
+  // live: in the Forti's ARP table / on a FortiSwitch port now (a DHCP lease alone is not). When the Forti gave no ARP at all
+  // (no permission for it), a lease is all there is and counts as before.
+  const anyArp = rows.some(r => r.arp || r.sw);
+  return rows.map(r => ({ mac: r.mac, port: r.port || "forti", vlan: r.vlan || 0, ip: r.ip || ipOf[macKey(r.mac)] || "", live: anyArp ? !!(r.arp || r.sw) : true, proof: anyArp })).slice(0, 4000);
+}
+// 🔌 the Forti this PC last read with a user and password: asked by MAC when a device answers nothing on its address.
+// One read serves every device for 5 minutes (a login on the Forti each time - not one per device, not one per minute).
+let fortiLast = readJson("forti-last.json", null), fortiTbl = { at: 0, p: null };
+function fortiKnown() {
+  if (fortiLast && fortiLast.host && fortiLast.user) return fortiLast;
+  const k = Object.keys(readJson("forti.json", {}))[0] || "", i = k.indexOf("|");   // a password kept before 1.9.7: that Forti
+  return i > 0 ? { host: k.slice(0, i), user: k.slice(i + 1) } : null;
+}
+function fortiSeen(mac) {
+  const f = fortiKnown();
+  if (!f) return Promise.resolve(undefined);
+  if (!fortiTbl.p || Date.now() - fortiTbl.at > 5 * 60000) {
+    fortiTbl = { at: Date.now(), p: fortiSshRead(f.host, f.user).then(rows => { const m = {}; for (const r of rows) m[macKey(r.mac)] = r; return m; }).catch(() => null) };
+  }
+  // a lease-only table (no ARP from the Forti) cannot prove a device is connected: it still gives its address
+  return fortiTbl.p.then(t => { if (!t) return undefined; const r = t[macKey(mac)]; return r ? { ip: r.ip, live: !!(r.live && r.proof) } : null; });
 }
 async function fdbRead(host, community) {
   if (!HOST_OK.test(String(host || "")) || !community) throw new Error("bad-args");
@@ -460,7 +480,14 @@ async function fdbRead(host, community) {
 ipcMain.handle("mon-fdb", async (e, host, community, pass) => {
   // a password typed now (here, or sent once from another screen) is kept on this PC and used for every later read
   if (pass && String(community).startsWith("ssh:") && HOST_OK.test(String(host || ""))) fortiPass(host, String(community).slice(4), pass);
-  try { return { rows: await fdbRead(host, community) }; } catch (err) { return { err: String(err && err.message || err).slice(0, 200) }; }
+  try {
+    const rows = await fdbRead(host, community);
+    if (String(community).startsWith("ssh:") && rows.length) {   // this Forti answers: it is the one asked by MAC from now on
+      fortiLast = { host: String(host), user: String(community).slice(4) }; writeJson("forti-last.json", fortiLast);
+      const m = {}; for (const r of rows) m[macKey(r.mac)] = r; fortiTbl = { at: Date.now(), p: Promise.resolve(m) };
+    }
+    return { rows: rows.map(r => ({ mac: r.mac, port: r.port, vlan: r.vlan, ip: r.ip })) };
+  } catch (err) { return { err: String(err && err.message || err).slice(0, 200) }; }
 });
 /** A device followed by its MAC: on the switch's table = up (and a ping to its address, when this PC knows it, gives the response time). */
 async function monCheckMac(d, cache) {
@@ -470,18 +497,21 @@ async function monCheckMac(d, cache) {
   if (!tbl) return { skip: true };   // the switch itself did not answer: says nothing about the client's line (no result, no ticket)
   const r = tbl[macKey(d.mac)];
   if (!r) return { ok: false, ms: 0, err: "MAC" };
-  let ms = 0;
-  if (r.ip) { const p = await monPing(r.ip); if (p.ok) ms = p.ms; }
+  let ms = 0, answers = false;
+  if (r.ip) { const p = await monPing(r.ip); if (p.ok) { ms = p.ms; answers = true; } }
+  // a Forti row that is only a DHCP lease (not in ARP, not on a switch port): connected only if its address answers something
+  if (r.live === false && !answers) {
+    const q = r.ip ? await MC.probe(r.ip, { ping: false, ports: MC.EXTRA_PORTS }, { ping: monPing, tcp: monTcp }) : { ok: false };
+    if (!q.ok) return { ok: false, ms: 0, err: "MAC (DHCP בלבד)" };
+    ms = q.ms;
+  }
   return { ok: true, ms, err: "" };
 }
-/** One device: ping (if asked) and every chosen port; down when any of them fails (err says which). */
+/** One device, by its address: on the air when anything answers - its own checks, then ping / 80 / 443, then its MAC on the Forti (mon-check.js). */
+const MC = require("./mon-check");
 async function monCheck(d, cache) {
   if (d.swHost) return monCheckMac(d, cache || {});
-  const fails = [];
-  let ms = 0;
-  if (d.ping) { const r = await monPing(d.host); if (r.ok) ms = r.ms; else fails.push("ping"); }
-  for (const p of d.ports) { const r = await monTcp(d.host, p); if (r.ok) ms = ms || r.ms; else fails.push(String(p)); }
-  return { ok: !fails.length, ms, err: fails.join(", ") };
+  return MC.check(d, { ping: monPing, tcp: monTcp, seen: fortiSeen });
 }
 async function monRun(ids) {
   const list = ids ? monList.filter(d => ids.includes(d.id)) : monList;
@@ -733,7 +763,7 @@ ipcMain.handle("mon-set", (e, list) => {
     const ports = [...new Set((Array.isArray(d.ports) ? d.ports : d.port ? [d.port] : []).map(Number).filter(p => p > 0 && p < 65536))].slice(0, 12);
     const mac = macKey(d.mac), sw = mac.length === 12 && d.swHost && d.swComm && HOST_OK.test(String(d.swHost));   // followed by its MAC on a switch
     return { id: String(d.id || ""), host: String(d.host || "").trim(), ports, ping: d.ping === undefined ? !ports.length : !!d.ping || !ports.length,
-      ...(sw ? { mac, swHost: String(d.swHost), swComm: String(d.swComm) } : {}) };
+      ...(sw ? { mac, swHost: String(d.swHost), swComm: String(d.swComm) } : mac.length === 12 ? { mac } : {}) };
   }).filter(d => d.id && HOST_OK.test(d.host));
   if (!monTimer) monTimer = setInterval(() => { if (monBusy) return; monBusy = true; monRun().finally(() => { monBusy = false; }); }, 60000);
   return monList.length;

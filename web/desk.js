@@ -928,7 +928,7 @@ function monInit() {
       monDevs = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.st === "down" ? 0 : 1) - (b.st === "down" ? 0 : 1) || String(a.name).localeCompare(String(b.name), "he"));
       monDevs.forEach(d => { if (!(d.id in monFails)) monFails[d.id] = d.st === "down" ? 3 : 0; });
       D.mon.set(monDevs.filter(mineDev).map(d => ({ id: d.id, host: d.host, port: d.port || 0, ports: d.ports || null, ping: d.ping,
-        ...(d.check === "fdb" ? { mac: d.mac, swHost: d.swHost, swComm: d.swComm } : {}) })));
+        ...(d.check === "fdb" ? { mac: d.mac, swHost: d.swHost, swComm: d.swComm } : d.mac ? { mac: d.mac } : {}) })));   // the MAC: the Forti is asked about it when the address answers nothing (Windows 1.9.7)
       status(); monRefreshDialog();
     }, () => { });
     if (!own) onSnapshot(monCol("monAgents"), s => { monAgents = s.docs.map(d => ({ id: d.id, ...d.data() })); monRefreshDialog(); }, () => { });
@@ -1004,8 +1004,14 @@ async function monApply(r) {
     // and when another MAC now answers on that address (the device was replaced, or the IP moved to another device) - keep the old one
     const macNew = d.check !== "fdb" && x.mac && macKey(x.mac).length === 12 && macKey(x.mac) !== macKey(d.mac) ? x.mac : "";
     // the cloud is written only on a change (or a manual check / every 15 min) - not 60 writes an hour per device
-    if (!changed && !macNew && !r.manual && d.at && r.at - d.at < 15 * 60000) continue;
-    const upd = { st, ms: x.ms || 0, at: r.at, checker: monPc, err: x.err || "", base: h.length >= 5 ? median(h) : (d.base || 0) };
+    // 🛰️ Windows 1.9.7: part = its own checks that did not answer while it is up (a dropped ping); via "mac" = up by the Forti's word;
+    // ip = the Forti sees its MAC at another address of the same network (DHCP moved it) - the device follows it
+    const part = x.ok ? String(x.part || "") : "", via = x.ok ? String(x.via || "") : "";
+    const hostNew = d.check !== "fdb" && x.ok && x.ip && x.ip !== d.host && /^\d{1,3}(\.\d{1,3}){3}$/.test(x.ip) ? x.ip : "";
+    const noteNew = part !== (d.part || "") || via !== (d.via || "");
+    if (!changed && !macNew && !hostNew && !noteNew && !r.manual && d.at && r.at - d.at < 15 * 60000) continue;
+    const upd = { st, ms: x.ms || 0, at: r.at, checker: monPc, err: x.err || "", base: h.length >= 5 ? median(h) : (d.base || 0), part, via };
+    if (hostNew) { upd.host = hostNew; upd.hostPrev = d.host; upd.hostAt = r.at; }
     if (macNew) { upd.mac = macNew.toUpperCase(); if (d.mac) { upd.macPrev = d.mac; upd.macAt = r.at; } }
     if (changed) upd.since = r.at;
     try { await updateDoc(doc(H.db, "orgs", H.org(), "monDevices", x.id), upd); Object.assign(d, upd); } catch (e) { }
@@ -1079,7 +1085,7 @@ function monDialog(refresh) {
     return `<tr data-id="${H.esc(d.id)}" ${monFindOk(d, monFind) ? "" : 'style="display:none"'}>${admin ? `<td><input type="checkbox" class="monTick" value="${H.esc(d.id)}" ${monSel.has(d.id) ? "checked" : ""} title="סימון להסרה מהניטור"></td>` : ""}<td style="font-size:18px">${dot}</td>
       <td><b>${H.esc(d.name || d.host)}</b><div class="sub">${kindLabel(d.kind)}${d.model ? " · " + H.esc(d.model) : ""}${d.client ? " · 👤 " + H.esc(d.client) + (d.clientPhone ? " 🔗" : "") : ""} · ${notifyLbl(d)}</div>${netRecs[macK(d.mac)] ? `<div class="sub" style="cursor:pointer" data-net="${H.esc(macK(d.mac))}">📡 <b>${H.esc(netRecs[macK(d.mac)].owner || "")}</b>${netRecs[macK(d.mac)].house ? " · בית " + H.esc(netRecs[macK(d.mac)].house) : ""}${netRecs[macK(d.mac)].share ? " · 🗺️ " + H.esc(netRecs[macK(d.mac)].share) : ""} <span class="sub">(פרטים)</span></div>` : d.macNote && (!d.name || d.name === d.host) ? `<div class="sub">🏷️ ${H.esc(d.macNote)}</div>` : ""}</td>
       <td style="direction:ltr;text-align:right">${d.check === "fdb" ? `${H.esc(d.mac || "")}<div class="sub">🔌 ${H.esc(d.host)}${d.swPort ? " · " + H.esc(d.swPort) : ""}</div>` : `<a href="#" data-adm="${H.esc(d.id)}" title="🌐 כניסה לממשק הניהול (עם הסיסמה מטבלת הרשת)">${H.esc(d.host)}</a><div class="sub">${H.esc(checksOf(d))}</div><div class="sub" title="כתובת MAC (מטבלת ה-ARP של מחשב הסוכן)">${d.mac ? `🏷️ <a href="#" data-adm="${H.esc(d.id)}" title="🌐 כניסה לממשק הניהול">${H.esc(d.mac)}</a>` : "🏷️ MAC: עוד לא ידוע"}${d.macPrev && d.macAt && Date.now() - d.macAt < 7 * 864e5 ? `<br><b style="color:#fb3">⚠️ MAC התחלף ${ago(d.macAt)} (היה ${H.esc(d.macPrev)})</b>` : ""}</div>`}</td>
-      <td class="sub">${d.st === "down" ? "<b style='color:#f55'>לא מגיב " + ago(d.since).replace("לפני ", "") + (d.err ? " (" + H.esc(d.err) + ")" : "") + "</b>" : d.st === "slow" ? "<b style='color:#fb3'>איטי · " + d.ms + "ms" + (d.base ? " (רגיל " + d.base + "ms)" : "") + "</b>" : d.st === "up" ? (d.ms ? d.ms + "ms · " : "") + "נבדק " + ago(d.at) : "עוד לא נבדק"}</td>
+      <td class="sub">${d.st === "down" ? "<b style='color:#f55'>לא מגיב " + ago(d.since).replace("לפני ", "") + (d.err ? " (" + H.esc(d.err) + ")" : "") + "</b>" : d.st === "slow" ? "<b style='color:#fb3'>איטי · " + d.ms + "ms" + (d.base ? " (רגיל " + d.base + "ms)" : "") + "</b>" : d.st === "up" ? (d.ms ? d.ms + "ms · " : "") + "נבדק " + ago(d.at) + (d.via === "mac" ? `<div class="sub" title="לא עונה בכתובת שלו, אבל ה-Forti רואה את ה-MAC שלו מחובר עכשיו">🔌 מחובר לפי ה-Forti (MAC)</div>` : "") + (d.part ? `<div class="sub" title="המכשיר באוויר; הבדיקות האלה לא ענו">⚠️ לא עונה ל: ${H.esc(d.part)}</div>` : "") + (d.hostPrev && d.hostAt && Date.now() - d.hostAt < 7 * 86400000 ? `<div class="sub">🔀 הכתובת עברה מ-${H.esc(d.hostPrev)}</div>` : "") : "עוד לא נבדק"}</td>
       <td class="sub">${where}</td>
       <td style="white-space:nowrap"><button class="btn small ghost" data-now="${H.esc(d.id)}">🔄</button><button class="btn small ghost" data-rep="${H.esc(d.id)}" title="דוח ניתוקים">📊</button>${d.ticket ? `<button class="btn small ghost" data-tk="${H.esc(d.ticket)}">🎫</button>` : ""}${admin ? `<button class="btn small ghost" data-ed="${H.esc(d.id)}">✏️</button>` : d.site === "pc:" + monPc ? `<button class="btn small ghost" data-nm="${H.esc(d.id)}" title="שם וסוג">✏️</button>` : ""}</td></tr>`;
   };

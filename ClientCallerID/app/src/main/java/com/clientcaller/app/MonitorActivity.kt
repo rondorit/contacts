@@ -1572,7 +1572,10 @@ class MonitorActivity : ComponentActivity() {
                         d.off() -> T.t("\u05DE\u05D5\u05E9\u05D4\u05D4")
                         st == "down" -> "\uD83D\uDD34 " + T.t("\u05DC\u05D0 \u05DE\u05D2\u05D9\u05D1 \u05DB\u05D1\u05E8") + " " + MonLogic.dur(now - d.n("since")) + (if (d.s("err").isEmpty()) "" else " (" + d.s("err") + ")")
                         st == "slow" -> "\uD83D\uDFE0 " + T.t("\u05D0\u05D9\u05D8\u05D9") + " \u00B7 " + d.n("ms") + "ms" + (if (d.n("base") > 0) " (" + T.t("\u05E8\u05D2\u05D9\u05DC") + " " + d.n("base") + "ms)" else "")
-                        st == "up" -> T.t("\u05EA\u05E7\u05D9\u05DF") + (if (d.n("ms") > 0) " \u00B7 " + d.n("ms") + "ms" else "") + " \u00B7 " + T.t("\u05E0\u05D1\u05D3\u05E7") + " " + hm(d.n("at"))
+                        st == "up" -> T.t("\u05EA\u05E7\u05D9\u05DF") + (if (d.n("ms") > 0) " \u00B7 " + d.n("ms") + "ms" else "") + " \u00B7 " + T.t("\u05E0\u05D1\u05D3\u05E7") + " " + hm(d.n("at")) +
+                            // Windows 1.9.7: up by the Forti's word (its MAC is connected) / its own checks that did not answer while it is up
+                            (if (d.s("via") == "mac") "\n" + "\uD83D\uDD0C " + T.t("\u05DE\u05D7\u05D5\u05D1\u05E8 \u05DC\u05E4\u05D9 \u05D4-Forti (MAC)") else "") +
+                            (if (d.s("part").isEmpty()) "" else "\n" + "\u26A0\uFE0F " + T.t("\u05DC\u05D0 \u05E2\u05D5\u05E0\u05D4 \u05DC:") + " " + d.s("part"))
                         else -> T.t("\u05E2\u05D5\u05D3 \u05DC\u05D0 \u05E0\u05D1\u05D3\u05E7")
                     },
                     color = if (st == "down") danger else if (st == "slow") warning else text2, fontSize = 14.sp, fontWeight = if (st == "down") FontWeight.Bold else FontWeight.Normal

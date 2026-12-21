@@ -54,13 +54,15 @@ function parseMacTable(out) {
   return rows;
 }
 
-/** One row per MAC: the switch port (FortiSwitch) when known, else the Forti's interface; the IP from ARP / DHCP. */
+/** One row per MAC: the switch port (FortiSwitch) when known, else the Forti's interface; the IP from ARP / DHCP.
+ *  arp / sw = the MAC is in the ARP table / on a FortiSwitch port right now; a row with neither is a DHCP lease only,
+ *  which stays for days after the device is gone - so it gives an address, not proof that the device is connected. */
 function merge(arp, dhcp, table) {
   const by = new Map();
-  const get = mac => { if (!by.has(mac)) by.set(mac, { mac, port: "", vlan: 0, ip: "", name: "" }); return by.get(mac); };
-  for (const r of table) { const x = get(r.mac); x.port = (r.sw ? r.sw + " " : "") + r.port; x.vlan = r.vlan; }
+  const get = mac => { if (!by.has(mac)) by.set(mac, { mac, port: "", vlan: 0, ip: "", name: "", arp: false, sw: false }); return by.get(mac); };
+  for (const r of table) { const x = get(r.mac); x.port = (r.sw ? r.sw + " " : "") + r.port; x.vlan = r.vlan; x.sw = true; }
   for (const r of dhcp) { const x = get(r.mac); x.ip = x.ip || r.ip; x.name = x.name || r.name; if (!x.port && r.iface) x.port = r.iface; }
-  for (const r of arp) { const x = get(r.mac); x.ip = r.ip || x.ip; if (!x.port && r.iface) x.port = r.iface; }   // ARP = the address now
+  for (const r of arp) { const x = get(r.mac); x.ip = r.ip || x.ip; x.arp = true; if (!x.port && r.iface) x.port = r.iface; }   // ARP = the address now
   return [...by.values()].filter(r => r.mac.replace(/[^0-9A-F]/g, "").length === 12);
 }
 

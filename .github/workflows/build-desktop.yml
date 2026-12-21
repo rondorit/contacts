@@ -32,6 +32,9 @@ jobs:
       # 🔐 the Forti read against a simulated Forti (what an empty result reports, ARP paths, login that does not hold)
       - name: Test Forti reading
         run: node test-forti.js
+      # the 'is the device on the air' decision (any answer counts; ping / 80 / 443; the MAC on the Forti)
+      - name: Test monitoring checks
+        run: node test-mon.js
       - name: Build installer
         run: |
           npm install --no-audit --no-fund
