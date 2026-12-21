@@ -621,6 +621,8 @@ final class Sync {
             for (DocumentChange ch : snap.getDocumentChanges()) {
                 if (ch.getType() == DocumentChange.Type.REMOVED) {
                     if (techOnly) dropLocalTicket(ch.getDocument().getId());
+                    // a manager: the ticket was deleted from the computer (or on another manager's phone) - it goes from here too
+                    else if (!snap.getMetadata().isFromCache()) goneInCloud(ch.getDocument().getId());
                     continue;
                 }
                 try { applyTicket(ch.getDocument()); } catch (Exception ignored) { Err.log(ignored); }
@@ -664,6 +666,20 @@ final class Sync {
     }
 
     /** Removes the local copy of cloud ticket {@code doc} from this phone only (the cloud copy stays). */
+    /**
+     * A manager's phone: a ticket left the cloud. It is removed from this phone only after the server itself confirms that the
+     * ticket no longer exists (deleted from the computer, or on another manager's phone) - never because of a listener hiccup,
+     * and never while offline (the check fails, nothing is removed).
+     */
+    private static void goneInCloud(final String doc) {
+        if (localOf("t", doc) <= 0) return;
+        try {
+            Cloud.col("tickets").document(doc).get(com.google.firebase.firestore.Source.SERVER).addOnSuccessListener(d -> {
+                try { if (d != null && !d.exists()) dropLocalTicket(doc); } catch (Exception e) { Err.log(e); }
+            });
+        } catch (Exception e) { Err.log(e); }
+    }
+
     private static void dropLocalTicket(String doc) {
         long local = localOf("t", doc);
         if (local <= 0) return;
