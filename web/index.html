@@ -103,6 +103,17 @@
     .cols3 > section.dim .card:hover { opacity: 1; }
     .cols3 > section.dim .card h3 { font-size: 14px; }
   }
+  /* 🖥️ wide screen, a full-screen card (a ticket, a form): its fields are not stretched over the whole monitor - the content sits in a
+     column in the middle; a ticket is two columns (details and actions | notes). A sheet that holds a table keeps the full width. */
+  @media (min-width: 1100px) {
+    .sheet:not(.side) > .top, .sheet:not(.side) > #sheetBody { max-width: 900px; margin-inline: auto; }
+    .sheet:not(.side):has(#sheetBody table) > .top, .sheet:not(.side):has(#sheetBody table) > #sheetBody { max-width: none; }
+    .sheet:not(.side):has(.tk2) > .top, .sheet:not(.side):has(.tk2) > #sheetBody { max-width: 1500px; }
+    .tk2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+    .tk2 > div { min-width: 0; }
+    .tk2 > .tkn { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 4px 16px 14px; }
+    .tk2 > .tkn > label:first-child { margin-top: 10px; }
+  }
   @media (min-width: 1000px) { main.wide { max-width: 1200px; } .dash { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; } #map { height: 460px; } }
 </style>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
@@ -1532,6 +1543,7 @@ function openTicket(id) {
   const addr = t.clientAddress || "";
   let h = `<h2 style="margin:4px 0">${esc(t.title || "(ללא נושא)")}</h2>
     <div class="sub">${sl} • ${PRIO[t.priority] || ""} ${t.followupAt ? "• 📅 " + fmt(t.followupAt) : ""}</div>
+    <div class="tk2"><div>
     <div class="field"><b>לקוח</b>${esc(t.clientName || "-")}
       ${t.clientPhone ? `<br><a href="tel:${esc(t.clientPhone)}">📞 ${esc(t.clientPhone)}</a> · <a href="https://wa.me/972${esc(String(t.clientPhone).replace(/\D/g, "").replace(/^0/, ""))}">💬 וואטסאפ</a> · <a href="https://t.me/+972${esc(String(t.clientPhone).replace(/\D/g, "").replace(/^0/, ""))}">✈️ טלגרם</a>` : ""}
       ${addr ? `<br>${isPin(addr) ? "📌 נקודת GPS" : "📍 " + esc(addr)}${t.placeNote ? `<br>🧭 ${esc(t.placeNote)}` : ""}<br><a href="${isPin(addr) ? `https://waze.com/ul?ll=${addr.replace(/\s/g, "")}&navigate=yes` : `https://waze.com/ul?q=${encodeURIComponent(addr)}&navigate=yes`}">🧭 ניווט ב-Waze</a> · <a href="https://maps.google.com/?q=${encodeURIComponent(addr.replace(/\s/g, ""))}">Google Maps</a>` : ""}
@@ -1547,10 +1559,11 @@ function openTicket(id) {
     <div class="row"><button class="btn ghost" id="working">🔧 בטיפול</button><button class="btn ghost" id="done">✅ בוצע וסגור</button></div>
     <div class="row"><button class="btn ghost" id="mk" style="flex:1">🔍 איש מקצוע / רכש</button>${modOn("calendar") ? `<button class="btn ghost" id="meet" style="flex:1">📅 קבע פגישה</button>` : ""}</div>
     ${t.clientPhone ? `<div class="row"><button class="btn ghost" id="waMsg" style="flex:1">💬 הודעה ללקוח (בוט וואטסאפ)</button></div>` : ""}
+    </div><div class="tkn">
     <label>הערות</label><div id="notes"><div class="sub">טוען…</div></div>
     <textarea id="nt" placeholder="הוסף הערה…"></textarea>
     <div class="row"><button class="btn" id="addn">➕ הוסף הערה</button><button class="btn ghost" id="addp">📷 תמונה</button></div>
-    <input type="file" id="pf" accept="image/*" style="display:none">`;
+    <input type="file" id="pf" accept="image/*" style="display:none"></div></div>`;
   sheet("קריאה", h);
   const save = async patch => {
     try {
