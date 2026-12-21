@@ -63,6 +63,13 @@
     background: var(--mint); color: #0D1117; font-size: 32px; border: none; box-shadow: 0 6px 18px rgba(0,0,0,.4); cursor: pointer; z-index: 6; }
   .chip { display: inline-block; padding: 2px 9px; border-radius: 10px; font-size: 12px; font-weight: 700; }
   .more { display: block; width: 100%; margin: 8px 0; background: none; border: 1px dashed var(--line); color: var(--muted); border-radius: 12px; padding: 7px; font-size: 13px; cursor: pointer; }
+  /* 🛰️ the monitoring screen: state tiles that filter the list, a tighter table with row lines */
+  .monStats { grid-template-columns: repeat(auto-fill, minmax(130px, 190px)); }
+  .stat.monSt { cursor: pointer; } .stat.monSt:hover { border-color: var(--muted); }
+  .stat.monSt.on { border-color: var(--mint); background: var(--surface2); }
+  #monList td { padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  #monList tr[data-id]:hover td { background: rgba(255,255,255,.035); }
+  @media (min-width: 1100px) { .monWrap { max-width: 1700px; margin-inline: auto; } .sheet:not(.side):has(.monWrap) > .top { max-width: 1700px; margin-inline: auto; } }
   .toast { position: fixed; bottom: 100px; left: 50%; transform: translateX(-50%); background: var(--surface2); border: 1px solid var(--line);
     padding: 10px 16px; border-radius: 12px; z-index: 20; display: none; }
   .note img { max-width: 100%; border-radius: 10px; margin-top: 6px; display: block; cursor: zoom-in; }
@@ -128,6 +135,19 @@
     .tk2 > div { min-width: 0; }
     .tk2 > .tkn { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 4px 16px 14px; }
     .tk2 > .tkn > label:first-child { margin-top: 10px; }
+  }
+  /* 🖥️ wide screen: the screens' menu is a rail along the side (the right edge, where reading starts) instead of a line of chips
+     across the top - the whole height is left for the content, and every screen is one click away, always in the same place */
+  @media (min-width: 1100px) {
+    html { --rail: 178px; }
+    body { padding-inline-start: var(--rail); }
+    header { margin-inline-start: calc(-1 * var(--rail)); }
+    #tabs { position: absolute; top: 100%; inset-inline-start: 0; width: var(--rail); height: calc(100vh - var(--hh, 96px)); margin: 0;
+      flex-direction: column; align-items: stretch; gap: 3px; padding: 10px 8px 44px; overflow: hidden auto;
+      background: var(--surface); border-inline-end: 1px solid var(--line); }
+    #tabs .tab { border-radius: 10px; border-color: transparent; background: none; text-align: start; padding: 9px 12px; font-size: 15px; flex: none; }
+    #tabs .tab:hover { background: var(--surface2); }
+    #tabs .tab.on { background: var(--mint); color: #0D1117; }
   }
   @media (min-width: 1000px) { main.wide { max-width: 1200px; } .dash { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; } #map { height: 460px; } }
 </style>
@@ -1477,6 +1497,8 @@ function sheet(title, html) {
   window.scrollTo(0, key ? y : 0);   // beside the list: the list does not jump
 }
 $("back").onclick = () => { sideOff(); $("sheet").classList.remove("open"); if (noteUnsub) { noteUnsub(); noteUnsub = null; } };
+// the side rail starts under the header: its height follows the header's (the Windows toolbar, the support bar…)
+try { new ResizeObserver(() => { document.documentElement.style.setProperty("--hh", Math.round(document.querySelector("header").getBoundingClientRect().height) + "px"); placeSide(); }).observe(document.querySelector("header")); } catch (e) { }
 // crossing the wide-screen width: the lists are laid out again (columns <-> one column)
 var wasWide = wideScreen();
 window.addEventListener("resize", () => {
