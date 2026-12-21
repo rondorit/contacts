@@ -85,8 +85,7 @@
     main.cwide #clist .card .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     main.cwide #clist .more { grid-column: 1 / -1; }
     :root { --sidew: clamp(460px, 27vw, 680px); }
-    body.cside main.cwide, body.cside main.kwide { margin-inline-end: var(--sidew); }
-    body.cside .fab { left: calc(var(--sidew) + 18px); }
+    body.cside main.cwide { margin-inline-end: var(--sidew); }
     .sheet.side { inset: auto; left: 0; bottom: 0; width: var(--sidew); border-inline-start: 1px solid var(--line); background: var(--surface);
       padding: 14px 16px 30px; z-index: 4; }
     .sheet.side .tk2 { display: block; } .sheet.side .tk2 > .tkn { margin-top: 12px; }
@@ -114,6 +113,9 @@
     .board .card .check { padding: 0; }
     .board .more { display: block; width: 100%; margin: 8px 0 0; background: none; border: 1px dashed var(--line); color: var(--muted); border-radius: 12px; padding: 7px; font-size: 13px; cursor: pointer; }
     .board .gone .card { opacity: .6; } .board .gone .card:hover { opacity: 1; }
+    /* the open item sits in the board itself, right beside (to the left of) the column it was chosen from */
+    .board > .slot { min-height: 60vh; }
+    .sheet.side.inb { border: 1px solid var(--line); border-bottom: none; border-radius: 14px 14px 0 0; }
   }
   /* 🖥️ wide screen, a full-screen card (a ticket, a form): its fields are not stretched over the whole monitor - the content sits in a
      column in the middle; a ticket is two columns (details and actions | notes). A sheet that holds a table keeps the full width. */
@@ -896,17 +898,30 @@ function renderBoard() {
   };
   const col = (title, n, body, none) => `<section><h4>${title} <b>${n}</b></h4>${body || `<div class="none">${none}</div>`}`;
   const fold = (k, arr, fn, name) => arr.length ? (boardMore[k] ? `<div class="gone">${arr.map(fn).join("")}</div>` : "") + `<button class="more" data-more="${k}">${boardMore[k] ? "▲ הסתר" : "▼ " + name + " (" + arr.length + ")"}</button>` : "";
-  const cols = [];
+  const cols = [], slot = () => { if (!cols.includes(SLOT)) cols.push(SLOT); }, SLOT = `<section class="slot" id="boardSlot"></section>`;
   if (modOn("tickets")) cols.push(col("🎫 קריאות", tOpen.length, tOpen.map(tCard).join(""), isAdmin() ? "אין קריאות פתוחות 🎉" : "אין קריאות ששויכו אליך 🎉") + fold("t", tClosed.slice(0, 40), tCard, "סגורות") + "</section>");
+  if (sideKey[0] === "t") slot();
   if (modOn("tasks")) cols.push(col("✅ משימות", kOpen.length, kOpen.map(kCard).join(""), "אין משימות פתוחות 🎉") + fold("k", kDone, kCard, "בוצעו") + "</section>");
+  if (sideKey[0] === "k") slot();
   if (modOn("reminders")) cols.push(col("🔔 תזכורות", rems.length, rems.map(rCard).join(""), "אין תזכורות פתוחות") + "</section>");
+  if (/^[tkr]:/.test(sideKey)) slot();   // a reminder (or a column that is hidden): the leftmost place
   $("main").innerHTML = `<div class="cols3 board" style="grid-template-columns:repeat(${cols.length || 1},minmax(0,1fr))">${cols.join("")}</div>`;
   document.querySelectorAll(".board [data-more]").forEach(b => b.onclick = () => { boardMore[b.dataset.more] = !boardMore[b.dataset.more]; renderBoard(); });
   document.querySelectorAll(".board [data-kdone]").forEach(c => c.onchange = () => saveTask(c.dataset.kdone, { doneAt: c.checked ? Date.now() : 0, stage: 0 }));
-  document.querySelectorAll(".board [data-side]").forEach(c => c.onclick = e => { if (e.target.closest("input")) return; boardOpen(c.dataset.side); });
+  document.querySelectorAll(".board [data-side]").forEach(c => c.onclick = e => { if (e.target.closest("input")) return; boardOpen(c.dataset.side); if (sideKey) renderBoard(); });
   // the panel follows the data: a task / reminder open in it is drawn again, one that is gone closes it
   if (/^[kr]:/.test(sideKey)) boardOpen(sideKey, true);
+  placeSide();
   window.scrollTo(0, y);
+}
+// the side panel takes the place of the board's empty slot (beside the chosen column); with no slot - the left edge, as for clients
+function placeSide() {
+  const sh = $("sheet"), sl = $("boardSlot"), on = sh.classList.contains("side");
+  if (on && sl) { const r = sl.getBoundingClientRect(); sh.style.left = Math.round(r.left) + "px"; sh.style.width = Math.round(r.width) + "px"; sh.classList.add("inb"); }
+  else { sh.style.left = ""; sh.style.width = ""; sh.classList.remove("inb"); }
+  // the round "+" button stays clear of a panel that stands at the left edge
+  const r = on ? sh.getBoundingClientRect() : null;
+  if ($("fab")) $("fab").style.left = r && r.left < 90 ? Math.round(r.right + 18) + "px" : "";
 }
 function boardRems() {
   const m = new Map(); remFor.concat(remBy).forEach(r => m.set(r.id, r));
@@ -1390,11 +1405,15 @@ function sideOff() {
   sideKey = ""; document.body.classList.remove("cside");
   if ($("sheet").classList.contains("side")) { $("sheet").classList.remove("side", "open"); $("sheet").style.top = ""; }
   document.querySelectorAll("[data-side].sel").forEach(x => x.classList.remove("sel"));
+  const sl = $("boardSlot");   // the board closes the gap the panel stood in
+  if (sl) { const b = sl.parentNode; sl.remove(); b.style.gridTemplateColumns = `repeat(${b.children.length || 1},minmax(0,1fr))`; }
+  placeSide();
 }
 function sideOn(key) {
   sideKey = key; document.body.classList.add("cside");
   $("sheet").classList.add("side"); $("sheet").style.top = Math.max(0, Math.round(document.querySelector("header").getBoundingClientRect().bottom)) + "px";
   document.querySelectorAll("[data-side]").forEach(x => x.classList.toggle("sel", x.dataset.side === key));
+  placeSide();
 }
 function openClient(c) {
   if (!c) return;
@@ -1425,7 +1444,7 @@ $("back").onclick = () => { sideOff(); $("sheet").classList.remove("open"); if (
 // crossing the wide-screen width: the lists are laid out again (columns <-> one column)
 var wasWide = wideScreen();
 window.addEventListener("resize", () => {
-  if (sideKey && !wideScreen()) sideOff();
+  if (sideKey && !wideScreen()) sideOff(); else placeSide();
   if (wideScreen() !== wasWide) { wasWide = wideScreen(); if (view === "tickets" || view === "tasks" || view === "clients") render(); }
 });
 let noteUnsub = null;
