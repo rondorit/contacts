@@ -72,6 +72,22 @@
   table.t td, table.t th { border-bottom: 1px solid var(--line); padding: 7px 6px; text-align: right; }
   table.t th { color: var(--muted); font-weight: 600; }
   #map { height: 340px; border-radius: 14px; border: 1px solid var(--line); margin: 8px 0; }
+  /* 🖥️ a wide screen (a desktop / ultra-wide monitor): the clients are a grid of compact cards over the whole width, and the
+     chosen client opens in a side panel beside the list - not one long bar per client in a narrow column */
+  @media (min-width: 1100px) {
+    main.cwide { max-width: 2200px; padding-inline: 22px; }
+    main.cwide #cq { max-width: 520px; }
+    main.cwide #clist { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; }
+    main.cwide #clist .card { margin: 0; padding: 9px 12px; display: block; min-width: 0; border-radius: 12px; }
+    main.cwide #clist .card:hover { border-color: var(--muted); }
+    main.cwide #clist .card.sel { border-color: var(--mint); background: var(--surface2); }
+    main.cwide #clist .card h3 { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    main.cwide #clist .card .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    main.cwide #clist .more { grid-column: 1 / -1; }
+    body.cside main.cwide { margin-inline-end: 480px; }
+    .sheet.side { inset: auto; left: 0; bottom: 0; width: 480px; border-inline-start: 1px solid var(--line); background: var(--surface);
+      padding: 14px 16px 30px; z-index: 4; }
+  }
   @media (min-width: 1000px) { main.wide { max-width: 1200px; } .dash { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; } #map { height: 460px; } }
 </style>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
@@ -658,6 +674,8 @@ function render() {
   }
   $("fab").style.display = (view === "tickets" && isAdmin()) || view === "tasks" ? "block" : "none";
   $("main").classList.toggle("wide", view === "dash" || view === "projects" || view === "calendar" || view === "reminders");
+  $("main").classList.toggle("cwide", view === "clients");
+  if (view !== "clients") sideOff();
   if (view !== "projects") PM.detach();
   if (view !== "calendar") CAL.detach();
   if (view !== "reminders") REM.detach();
@@ -1233,12 +1251,27 @@ function renderClientList() {
   const mk = q.replace(/[:\-. ]/g, "").toUpperCase(), mq = mk.length >= 4 && mk.length <= 12 && /^[0-9A-F]+$/.test(mk) && (/[A-F]/.test(mk) || /[0-9a-f]{2}[:\-.][0-9a-f]{2}/.test(q)) ? mk : "";
   const hit = clients.filter(c => !q || (c.k || "").includes(q) || (qd.length >= 3 && (c.k || "").includes(qd.replace(/^972/, "0"))) || (mq && (c.k || "").replace(/[:\-. ]/g, "").toUpperCase().includes(mq)));
   $("ccount").textContent = clients.length ? `${hit.length} מתוך ${clients.length} לקוחות` : "רשימת הלקוחות עדיין לא הועלתה מהטלפון";
-  $("clist").innerHTML = hit.slice(0, 80).map(c => `<div class="card" data-c="${esc(c.id)}"><h3>👤 ${esc(c.n)}</h3>
+  const max = wideScreen() ? 400 : 80;   // a grid on a wide screen shows many more at once
+  $("clist").innerHTML = hit.slice(0, max).map(c => `<div class="card${c.id === sideClient ? " sel" : ""}" data-c="${esc(c.id)}"><h3>👤 ${esc(c.n)}</h3>
     <div class="sub">${c.ph ? "📞 " + esc(c.ph) : ""}${c.ph && c.ad ? " · " : ""}${c.ad ? "📍 " + esc(c.ad) : ""}</div></div>`).join("")
-    + (hit.length > 80 ? `<div class="sub" style="text-align:center;padding:8px">מוצגים 80 – חדד את החיפוש</div>` : "");
+    + (hit.length > max ? `<div class="sub more" style="text-align:center;padding:8px">מוצגים ${max} – חדד את החיפוש</div>` : "");
   $("clist").querySelectorAll("[data-c]").forEach(el => el.onclick = () => openClient(clients.find(c => c.id === el.dataset.c)));
 }
 
+// 🖥️ wide screen: the client's card opens in a panel beside the list (the list stays, the next client is one click away)
+function wideScreen() { return window.innerWidth >= 1100; }
+var sideClient = "";   // var: the screen switcher above may run before this line
+function sideOff() {
+  if (!sideClient && !$("sheet").classList.contains("side")) return;
+  sideClient = ""; document.body.classList.remove("cside");
+  if ($("sheet").classList.contains("side")) { $("sheet").classList.remove("side", "open"); $("sheet").style.top = ""; }
+  document.querySelectorAll("#clist .card.sel").forEach(x => x.classList.remove("sel"));
+}
+function sideOn(id) {
+  sideClient = id; document.body.classList.add("cside");
+  $("sheet").classList.add("side"); $("sheet").style.top = Math.max(0, Math.round(document.querySelector("header").getBoundingClientRect().bottom)) + "px";
+  document.querySelectorAll("#clist .card").forEach(x => x.classList.toggle("sel", x.dataset.c === id));
+}
 function openClient(c) {
   if (!c) return;
   const tel = String(c.ph || "").replace(/[^\d+]/g, ""), wa = tel.replace(/\D/g, "").replace(/^0/, "972");
@@ -1250,13 +1283,19 @@ function openClient(c) {
       ${isAdmin() && modOn("tickets") ? `<button class="btn small" id="cnew">🎫 קריאה חדשה</button>` : ""}
     </div>
     ${mine.length ? `<div class="field"><b>קריאות (${mine.length})</b>${mine.slice(0, 20).map(t => `<a href="#" data-t="${esc(t.id)}">${t.status === "Closed" ? "✅" : "🎫"} ${esc(t.title || "")}</a>`).join("<br>")}</div>` : ""}`);
+  if (view === "clients" && wideScreen()) sideOn(c.id);
   if ($("cnew")) $("cnew").onclick = () => newTicket(c);
   document.querySelectorAll("#sheetBody [data-t]").forEach(a => a.onclick = e => { e.preventDefault(); openTicket(a.dataset.t); });
 }
 
 // ---------------------------------------------------------------- ticket details
-function sheet(title, html) { $("sheetTitle").textContent = title; $("sheetBody").innerHTML = html; $("sheet").classList.add("open"); window.scrollTo(0, 0); }
-$("back").onclick = () => { $("sheet").classList.remove("open"); if (noteUnsub) { noteUnsub(); noteUnsub = null; } };
+function sheet(title, html) {
+  const y = window.scrollY, keep = view === "clients" && wideScreen() && String(title).startsWith("👤");   // a client beside the list: the list does not jump
+  sideOff();   // any other sheet (a ticket opened from the panel…) is full screen, as before
+  $("sheetTitle").textContent = title; $("sheetBody").innerHTML = html; $("sheet").classList.add("open"); window.scrollTo(0, keep ? y : 0);
+}
+$("back").onclick = () => { sideOff(); $("sheet").classList.remove("open"); if (noteUnsub) { noteUnsub(); noteUnsub = null; } };
+window.addEventListener("resize", () => { if (sideClient && !wideScreen()) { sideOff(); } });
 let noteUnsub = null;
 
 const noteAsk = {};
