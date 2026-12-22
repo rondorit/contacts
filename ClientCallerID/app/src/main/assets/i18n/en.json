@@ -4473,5 +4473,7 @@
 "הגישה פתוחה עד שהתמיכה מסיימת": "Access stays open until support finishes",
 "הגישה פתוחה עד": "Access open until",
 "סגור את הגישה": "Close access",
-"מפעיל On IT כבר לא יכול להיכנס לארגון. מה שעשה רשום ביומן התמיכה.": "The On IT operator can no longer enter the organization. What they did is recorded in the support log."
+"מפעיל On IT כבר לא יכול להיכנס לארגון. מה שעשה רשום ביומן התמיכה.": "The On IT operator can no longer enter the organization. What they did is recorded in the support log.",
+"המסך הזה שייך למפעיל On IT בלבד": "This screen is for On IT operators only",
+"המסך הזה לא כלול במסלול או בהרשאות שלך": "This screen isn't included in your plan or permissions"
 }
