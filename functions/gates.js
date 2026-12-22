@@ -15,10 +15,14 @@ function qrDecide(v, text, now, day) {
 }
 
 // 🧾 The modules a plan can close for a whole organisation (orgs/{org}.allowed = {key: false}); only "false" is kept.
+// 🛰️ The monitoring is the other way round: a customer does not have it unless the platform opened it (allowed.monitor === true),
+// so only "true" is kept for it. The platform's own organisation always has it (the apps decide that).
 const PLAN_MODS = ["tickets", "tasks", "projects", "quotes", "maint", "reports", "clients", "ai", "calendar", "reminders", "attend", "acct"];
+const PLAN_OPT_IN = ["monitor"];
 function planMods(m) {
   const out = {};
   for (const k of PLAN_MODS) if (m && m[k] === false) out[k] = false;
+  for (const k of PLAN_OPT_IN) if (m && m[k] === true) out[k] = true;
   return out;
 }
 
@@ -41,4 +45,4 @@ function supportEnterNotify(log, platformUid, lastAt, now) {
   return !(Number(lastAt) > now - SUP_QUIET);
 }
 
-module.exports = { supportEnterNotify, SUP_QUIET, qrDecide, planKeysOf, planMods, verifiedEmail, QR_HOUR, QR_DAY, PLAN_MODS };
+module.exports = { supportEnterNotify, SUP_QUIET, qrDecide, planKeysOf, planMods, verifiedEmail, QR_HOUR, QR_DAY, PLAN_MODS, PLAN_OPT_IN };

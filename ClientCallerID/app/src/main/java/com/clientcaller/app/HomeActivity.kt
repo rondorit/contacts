@@ -255,7 +255,8 @@ class HomeActivity : ComponentActivity() {
     /** A tile that opens the screen chosen for it; empty - choose; long press - change. */
     @Composable
     private fun Slot(key: String, h: androidx.compose.ui.unit.Dp, empty: String = "\u2B50 " + T.t("\u05D1\u05D7\u05E8 \u05DE\u05E1\u05DA\u2026")) {
-        val k = remember(refresh) { prefs.getString(key, "") ?: "" }
+        // \uD83E\uDDFE a screen that left the plan / the permissions frees its tile
+        val k = remember(refresh) { (prefs.getString(key, "") ?: "").let { if (it.isEmpty() || Screens.allowed(this, it)) it else "" } }
         val label = PAGES.firstOrNull { it.first == k }?.let { T.t(it.second) } ?: empty
         Tile(label, -1, h, typed = { if (k.isEmpty()) choosePage(key) else openPage(k) }, voice = { choosePage(key) })
     }
@@ -287,8 +288,9 @@ class HomeActivity : ComponentActivity() {
     private fun go(i: Intent) = startActivity(i)
 
     private fun choosePage(key: String) {
+        val pages = PAGES.filter { Screens.allowed(this, it.first) }   // \uD83E\uDDFE only what the plan and the permissions open
         AlertDialog.Builder(this).setTitle("\u2B50 " + T.t("\u05D0\u05D9\u05D6\u05D4 \u05D3\u05E3 \u05D9\u05E4\u05EA\u05D7 \u05D4\u05DB\u05E4\u05EA\u05D5\u05E8? (\u05DC\u05D7\u05D9\u05E6\u05D4 \u05D0\u05E8\u05D5\u05DB\u05D4 \u2013 \u05D4\u05D7\u05DC\u05E4\u05D4)"))
-            .setItems(PAGES.map { T.t(it.second) }.toTypedArray()) { _, w -> prefs.edit().putString(key, PAGES[w].first).apply(); refresh++ }
+            .setItems(pages.map { T.t(it.second) }.toTypedArray()) { _, w -> prefs.edit().putString(key, pages[w].first).apply(); refresh++ }
             .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show()
     }
 

@@ -81,6 +81,7 @@ class QaActivity : ComponentActivity() {
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        if (!Modules.gatePlatform(this)) return   // the pre-pilot tests are the platform manager's tool, not a customer's
         Theme.applyWindow(this)
         load(false)
         if (cloudOk) reg = Cloud.col("qa").addSnapshotListener { s, _ ->

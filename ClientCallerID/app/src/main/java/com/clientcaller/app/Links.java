@@ -18,8 +18,8 @@ import org.json.JSONObject;
 final class Links {
     private Links() { }
 
-    /** Shown to the super user, or on a phone without the team cloud (the phone's owner). */
-    static boolean allowed() { return !Sync.on() || Cloud.isOwner(); }
+    /** Shown to the platform's manager, or on a phone without the team cloud (the phone's owner). */
+    static boolean allowed() { return !Sync.on() || Modules.platform(); }   // On IT's own maintenance links: not for a customer's owner
 
     static void show(final Activity a) {
         JSONObject root;

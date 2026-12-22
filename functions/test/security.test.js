@@ -57,6 +57,12 @@ test("plan: only known modules, and only 'closed', are kept", () => {
   assert.deepEqual(planMods(null), {});
 });
 
+test("plan: the monitoring is closed unless the platform opened it - only 'true' is kept", () => {
+  assert.deepEqual(planMods({ monitor: true, tickets: false }), { tickets: false, monitor: true });
+  assert.deepEqual(planMods({ monitor: false }), {});
+  assert.deepEqual(planMods({ monitor: 1, acct: true }), {});
+});
+
 // ---- the secret box (customers' invoicing keys)
 const box = require("../secret-box");
 test("secret box: sealed with the key, opened only with the same key", () => {

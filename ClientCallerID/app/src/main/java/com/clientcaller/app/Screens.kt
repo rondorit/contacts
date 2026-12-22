@@ -55,7 +55,9 @@ object Screens {
         if (terms.isEmpty()) return emptyList()
         val norm = { s: String -> s.replace(Regex("[^\\p{L}\\p{N} ]"), " ").trim().replace(Regex("\\s+"), " ").lowercase() }
         val nq = norm(q)
+        val ctx = Sync.app
         return ALL.mapNotNull { (k, l, w) ->
+            if (ctx != null && !allowed(ctx, k)) return@mapNotNull null   // \uD83E\uDDFE not in the plan / not this user's
             val label = T.t(l)
             var sc = SmartFind.score(terms, label, w + " " + T.t(w), "")
             if (sc <= 0) return@mapNotNull null
@@ -66,8 +68,40 @@ object Screens {
         }.sortedByDescending { it.third }.take(max).map { arrayOf(it.first, it.second) }
     }
 
+    /** The module a screen belongs to ("" - none), or "platform" for the tools of On IT's own manager. */
+    private fun moduleOf(k: String): String = when (k) {
+        "tickets" -> Modules.TICKETS
+        "tasks" -> Modules.TASKS
+        "meet" -> Modules.CALENDAR
+        "quotes", "plan", "alu" -> Modules.QUOTES
+        "rem", "lists", "new_rem", "new_list" -> Modules.REMINDERS
+        "attend" -> Modules.ATTEND
+        "agent_pc" -> Modules.CLIENTS
+        "monitor", "mon_net", "mon_map", "mon_scan", "mon_code", "mon_delta" -> Modules.MONITOR
+        "qa" -> "platform"
+        else -> ""
+    }
+
+    /** \uD83E\uDDFE May this user see the screen: its module is in the organisation's plan and open for him; the managers' screens
+     *  for managers; the platform's tools for the platform's manager only. The search, the home tiles and [open] all ask here. */
+    @JvmStatic
+    fun allowed(c: Context, k: String): Boolean {
+        val m = moduleOf(k)
+        if (m == "platform") return Modules.platformTeam()
+        if (m.isNotEmpty() && !Modules.on(c, m)) return false
+        val manager = !Sync.on() || Sync.admin() || Cloud.isOwner()
+        return when (k) {
+            "bots", "pkg", "mon_net", "mon_map", "mon_scan", "mon_code", "mon_delta", "agent_pc" -> manager
+            else -> true
+        }
+    }
+
     /** Opens a screen / action by its key. */
     fun open(c: Context, k: String) {
+        if (!allowed(c, k)) {   // a tile chosen before the plan changed, an old shortcut
+            android.widget.Toast.makeText(c, T.t("\u05D4\u05DE\u05E1\u05DA \u05D4\u05D6\u05D4 \u05DC\u05D0 \u05DB\u05DC\u05D5\u05DC \u05D1\u05DE\u05E1\u05DC\u05D5\u05DC \u05D0\u05D5 \u05D1\u05D4\u05E8\u05E9\u05D0\u05D5\u05EA \u05E9\u05DC\u05DA"), android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
         fun go(i: Intent) = c.startActivity(if (c is android.app.Activity) i else i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         fun go(cl: Class<*>) = go(Intent(c, cl))
         val web = { page: String -> go(Intent(Intent.ACTION_VIEW, Uri.parse("https://rondorit.github.io/contacts/$page"))) }

@@ -741,6 +741,7 @@ class MonitorActivity : ComponentActivity() {
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        if (!Modules.gate(this, Modules.MONITOR)) return   // \uD83E\uDDFE not in the plan / closed for this user - from every way in
         Theme.applyWindow(this)
         siteF = getSharedPreferences("mon", MODE_PRIVATE).getString("site", "") ?: ""
         intent.getStringExtra(EXTRA_CLIENT)?.takeIf { it.isNotBlank() }?.let { filter = MonLogic.Who(it, intent.getStringExtra(EXTRA_PHONE) ?: "", 0) }

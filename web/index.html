@@ -265,6 +265,8 @@ let me = null, role = "", ORG = "", orgName = "", view = "tickets", tickets = []
 function toast(t) { const e = $("toast"); e.textContent = t; e.style.display = "block"; setTimeout(() => e.style.display = "none", 2500); }
 function myName() { return me.displayName || me.email; }
 function isAdmin() { return role === "admin"; }
+// 🛰️ the monitoring: the platform's own organisation always; a customer only when the platform opened it in the plan
+function monOn() { return SUPPORT || ORG === "beki" || orgPlan.monitor === true; }
 
 // ---------------------------------------------------------------- sign-in and joining the team
 async function signIn() {
@@ -484,7 +486,7 @@ onAuthStateChanged(auth, async user => {
   if (tq) { history.replaceState(null, "", location.pathname); let n = 0; const w = setInterval(() => { if (tickets.some(x => x.id === tq) || ++n > 30) { clearInterval(w); if (tickets.some(x => x.id === tq)) openTicket(tq); } }, 300); }
   // inside On IT for Windows: toolbar, status bar, shortcuts, notifications and the client agent
   if (window.onitDesktop) import("./desk.js?t=" + Math.floor(Date.now() / 600000)).then(m => m.init({
-    db, org: () => ORG, orgName: () => orgName, me: () => me, isAdmin, isRealOwner, newTicket: () => newTicket(), newTask: () => newTask(),
+    db, org: () => ORG, orgName: () => orgName, me: () => me, isAdmin, isRealOwner, monOn, newTicket: () => newTicket(), newTask: () => newTask(),
     goTab, openTicket, toast, esc, sheet, tickets: () => tickets, clients: () => (clientsReadable() ? clients : []),
     searchActs: list => { DESK_ACTS = list; }
   })).catch(e => console.warn("desk", e));
@@ -1153,16 +1155,16 @@ function renderMe() {
     <div class="field"><b>צוות</b>${users.map(u => `${u.uid === orgOwner ? "👑" : u.role === "admin" ? "⭐" : "👷"} ${esc(u.name)}${u.uid === orgOwner ? ' <span class="sub">מנהל-על</span>' : ""}`).join("<br>")}</div>
     ${isAdmin() ? `<div class="field"><b>➕ הזמנת איש צוות</b>
       <input id="iname" placeholder="שם" style="margin-top:6px"><input id="imail" type="email" placeholder="כתובת Gmail" style="margin-top:6px">
-      ${isOwner() ? `<label class="check"><input type="checkbox" id="iadm"> מנהל</label>` : ""}<label class="check"><input type="checkbox" id="iag"> 🛰️ סוכן ניטור (מחשב אצל לקוח – רואה רק ניטור)</label><button class="btn small" id="inv">שלח הזמנה</button>
+      ${isOwner() ? `<label class="check"><input type="checkbox" id="iadm"> מנהל</label>` : ""}${monOn() ? `<label class="check"><input type="checkbox" id="iag"> 🛰️ סוכן ניטור (מחשב אצל לקוח – רואה רק ניטור)</label>` : ""}<button class="btn small" id="inv">שלח הזמנה</button>
       <div id="pend" class="sub" style="margin-top:8px"></div></div>` : ""}
     ${isAdmin() ? `<div class="field" id="pkgBox"></div>` : ""}
     ${isAdmin() ? modsBox() : ""}
 `, !isAdmin())
-    + (isAdmin() ? mg("mon", "🛰️ ניטור", `
+    + (isAdmin() ? (monOn() ? mg("mon", "🛰️ ניטור", `
     ${isAdmin() ? `<div class="field"><b>🛰️ סוכני ניטור בקוד (בלי חשבון Google)</b>מחשב באתר של לקוח מתחבר עם קוד חד-פעמי, ורואה ובודק רק את הציוד של המחשב שלו.
       <div class="row" style="margin-top:6px"><input id="agClient" placeholder="לקוח / אתר (לא חובה)"><button class="btn small" id="agNew">➕ הפק קוד</button></div>
       <div id="agList" class="sub" style="margin-top:8px"></div></div>` : ""}
-`) + mg("use", "📊 דוחות ושימוש", `
+`) : "") + mg("use", "📊 דוחות ושימוש", `
     ${isAdmin() ? `<div class="field"><b>🤖 תקרת AI יומית</b>תמלולים, סיכומי פגישות, הצעות מחיר וחיפושי AI – לכל הארגון ביחד.
       <div class="sub" id="aiuse" style="margin-top:4px">בשימוש היום: …</div>
       ${isOwner() && ORG === "beki" ? `<div class="row" style="margin-top:6px"><input id="ailim" type="number" min="1" max="5000" value="${aiLimit || AI_DEFAULT}" style="width:110px">
@@ -1171,7 +1173,7 @@ function renderMe() {
       <div class="row"><a class="btn small" href="cmd.html" target="_blank" rel="noopener">פתח מסך פיקוד</a></div></div>` : ""}
 `) : "")
     + (sup || isOwner() ? mgLevel("👑 מנהל-על") + mg("owner", "👑 הארגון", `${sup}
-    ${isOwner() ? `<div class="field"><b>🔗 קישורים חשובים – תחזוקת המערכת</b><div id="links" class="sub">טוען…</div></div>` : ""}
+    ${isOwner() && ORG === "beki" ? `<div class="field"><b>🔗 קישורים חשובים – תחזוקת המערכת</b><div id="links" class="sub">טוען…</div></div>` : ""}
 `, SUPPORT) : "")
     + `
     <button class="btn ghost" id="out" style="width:100%">🚪 התנתקות</button>`;
@@ -1208,7 +1210,7 @@ function renderMe() {
     try { await updateDoc(doc(db, "orgs", ORG), { modules: m }); toast("ההרשאות נשמרו"); } catch (e) { toast("השמירה נכשלה: " + e.code); renderMe(); }
   });
   agentsWire();
-  if ($("pkgBox")) import("./pkg.js?t=" + Math.floor(Date.now() / 600000)).then(m => m.mount($("pkgBox"), { app, org: () => ORG, me: () => me, isOwner, toast, esc,
+  if ($("pkgBox")) import("./pkg.js?t=" + Math.floor(Date.now() / 600000)).then(m => m.mount($("pkgBox"), { app, org: () => ORG, me: () => me, isOwner, toast, esc, monOn,
     isPlatform: () => isOwner() && ORG === "beki", clients: () => (clientsReadable() ? clients.map(c => ({ name: c.n || "", phone: c.ph || "" })) : []) })).catch(e => console.warn("pkg", e));
   getDocs(query(collection(db, "invites"), where("orgId", "==", ORG))).then(q => {
     $("pend").innerHTML = q.empty ? "אין הזמנות שממתינות" : "ממתינות: " + q.docs.map(d => esc(d.data().name) + " (" + esc(d.id) + ")").join(", ");

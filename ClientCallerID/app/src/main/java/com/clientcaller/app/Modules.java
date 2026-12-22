@@ -22,10 +22,10 @@ import java.util.Map;
  * Without the team cloud only the phone's own choice counts.
  */
 final class Modules {
-    static final String TICKETS = "tickets", TASKS = "tasks", PROJECTS = "projects", QUOTES = "quotes", MAINT = "maint", REPORTS = "reports", CLIENTS = "clients", AI = "ai", CALENDAR = "calendar", REMINDERS = "reminders", ATTEND = "attend", ACCT = "acct";
-    static final String[] KEYS = {TICKETS, TASKS, PROJECTS, QUOTES, MAINT, REPORTS, CLIENTS, AI, CALENDAR, REMINDERS, ATTEND, ACCT};
-    static final String[] ICONS = {"\uD83C\uDFAB", "\u2705", "\uD83D\uDCD0", "\uD83D\uDCB0", "\uD83D\uDD27", "\uD83D\uDCCA", "\uD83D\uDC65", "\uD83E\uDD16", "\uD83D\uDCC5", "\uD83D\uDD14", "\u23F1\uFE0F", "\uD83E\uDDFE"};
-    static final String[] NAMES = {"\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA", "\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA", "\u05E4\u05E8\u05D5\u05D9\u05E7\u05D8\u05D9\u05DD \u05D5\u05D2\u05D0\u05E0\u05D8", "\u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8 \u05D5\u05DE\u05D7\u05D9\u05E8\u05D5\u05DF", "\u05EA\u05D7\u05D6\u05D5\u05E7\u05D4, \u05E6\u05D9\u05D5\u05D3 \u05D5\u05D4\u05E9\u05D0\u05DC\u05D5\u05EA", "\u05D3\u05D5\u05D7\u05D5\u05EA, \u05E0\u05EA\u05D5\u05E0\u05D9\u05DD \u05D5\u05DE\u05E4\u05EA \u05E6\u05D5\u05D5\u05EA", "\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u05D1\u05E2\u05E0\u05DF (\u05DE\u05D7\u05E9\u05D1 / \u05D0\u05D9\u05D9\u05E4\u05D5\u05DF)", "\u05D7\u05D9\u05E4\u05D5\u05E9 \u05E1\u05E4\u05E7\u05D9\u05DD \u05E2\u05DD AI", "\u05D9\u05D5\u05DE\u05DF \u05E4\u05D2\u05D9\u05E9\u05D5\u05EA", "\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA", "\u05E9\u05E2\u05D5\u05DF \u05E0\u05D5\u05DB\u05D7\u05D5\u05EA", "\u05D7\u05E9\u05D1\u05D5\u05E0\u05D9\u05D5\u05EA\u0020\u05D5\u05D4\u05E0\u05D4\u05DC\u05EA\u0020\u05D7\u05E9\u05D1\u05D5\u05E0\u05D5\u05EA"};
+    static final String TICKETS = "tickets", TASKS = "tasks", PROJECTS = "projects", QUOTES = "quotes", MAINT = "maint", REPORTS = "reports", CLIENTS = "clients", AI = "ai", CALENDAR = "calendar", REMINDERS = "reminders", ATTEND = "attend", ACCT = "acct", MONITOR = "monitor";
+    static final String[] KEYS = {TICKETS, TASKS, PROJECTS, QUOTES, MAINT, REPORTS, CLIENTS, AI, CALENDAR, REMINDERS, ATTEND, ACCT, MONITOR};
+    static final String[] ICONS = {"\uD83C\uDFAB", "\u2705", "\uD83D\uDCD0", "\uD83D\uDCB0", "\uD83D\uDD27", "\uD83D\uDCCA", "\uD83D\uDC65", "\uD83E\uDD16", "\uD83D\uDCC5", "\uD83D\uDD14", "\u23F1\uFE0F", "\uD83E\uDDFE", "\uD83D\uDEF0\uFE0F"};
+    static final String[] NAMES = {"\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA", "\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA", "\u05E4\u05E8\u05D5\u05D9\u05E7\u05D8\u05D9\u05DD \u05D5\u05D2\u05D0\u05E0\u05D8", "\u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8 \u05D5\u05DE\u05D7\u05D9\u05E8\u05D5\u05DF", "\u05EA\u05D7\u05D6\u05D5\u05E7\u05D4, \u05E6\u05D9\u05D5\u05D3 \u05D5\u05D4\u05E9\u05D0\u05DC\u05D5\u05EA", "\u05D3\u05D5\u05D7\u05D5\u05EA, \u05E0\u05EA\u05D5\u05E0\u05D9\u05DD \u05D5\u05DE\u05E4\u05EA \u05E6\u05D5\u05D5\u05EA", "\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u05D1\u05E2\u05E0\u05DF (\u05DE\u05D7\u05E9\u05D1 / \u05D0\u05D9\u05D9\u05E4\u05D5\u05DF)", "\u05D7\u05D9\u05E4\u05D5\u05E9 \u05E1\u05E4\u05E7\u05D9\u05DD \u05E2\u05DD AI", "\u05D9\u05D5\u05DE\u05DF \u05E4\u05D2\u05D9\u05E9\u05D5\u05EA", "\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA", "\u05E9\u05E2\u05D5\u05DF \u05E0\u05D5\u05DB\u05D7\u05D5\u05EA", "\u05D7\u05E9\u05D1\u05D5\u05E0\u05D9\u05D5\u05EA\u0020\u05D5\u05D4\u05E0\u05D4\u05DC\u05EA\u0020\u05D7\u05E9\u05D1\u05D5\u05E0\u05D5\u05EA", "\u05E0\u05D9\u05D8\u05D5\u05E8 \u05E6\u05D9\u05D5\u05D3 \u05D5\u05E8\u05E9\u05EA"};
 
     private Modules() { }
 
@@ -62,7 +62,33 @@ final class Modules {
 
     static boolean inPlan(Context c, String key) {
         if (!Sync.on()) return true;
-        try { return new JSONObject(CallLogger.prefs(c).getString("org_allowed", "{}")).optBoolean(key, true); } catch (Exception e) { return true; }
+        boolean def = planDefault(key);
+        try { return new JSONObject(CallLogger.prefs(c).getString("org_allowed", "{}")).optBoolean(key, def); } catch (Exception e) { return def; }
+    }
+
+    /** A module is in the plan unless the platform closed it. The monitoring is the other way round: a customer has it
+     *  only when the platform opened it (orgs/{org}.allowed.monitor == true); the platform's own organisation always has it. */
+    static boolean planDefault(String key) {
+        return !MONITOR.equals(key) || Cloud.LEGACY_ORG.equals(Cloud.org());
+    }
+
+    /** The platform's manager (the owner of On IT's own organisation): the tools that run On IT itself - the customers'
+     *  panel, the pre-pilot tests, the counters. A customer's owner is the super user of his organisation only. */
+    static boolean platform() {
+        return Sync.on() && Cloud.isOwner() && Cloud.LEGACY_ORG.equals(Cloud.org());
+    }
+
+    /** The platform's own team (its owner and managers): the pre-pilot tests - On IT's own testing, never a customer's. */
+    static boolean platformTeam() {
+        return Sync.on() && Cloud.LEGACY_ORG.equals(Cloud.org()) && (Sync.admin() || Cloud.isOwner());
+    }
+
+    /** At the top of a platform screen: closes it for everyone else. */
+    static boolean gatePlatform(Activity a) {
+        if (platformTeam()) return true;
+        Toast.makeText(a, T.t("\u05D4\u05DE\u05E1\u05DA \u05D4\u05D6\u05D4 \u05E9\u05D9\u05D9\u05DA \u05DC\u05DE\u05E4\u05E2\u05D9\u05DC On IT \u05D1\u05DC\u05D1\u05D3"), Toast.LENGTH_LONG).show();
+        a.finish();
+        return false;
     }
 
     /** Allowed by the team manager (always true without the team cloud). */
@@ -91,10 +117,17 @@ final class Modules {
         return false;
     }
 
+    /** The modules of the organisation's plan (all of them without the team cloud). */
+    static String[] planKeys(Context c) {
+        java.util.List<String> l = new java.util.ArrayList<>();
+        for (String k : KEYS) if (inPlan(c, k)) l.add(k);
+        return l.toArray(new String[0]);
+    }
+
     static String summary(Context c) {
-        int n = 0;
-        for (String k : KEYS) if (!CLIENTS.equals(k) && on(c, k)) n++;
-        return n + "/" + (KEYS.length - 1) + T.t(" \u05E4\u05E2\u05D9\u05DC\u05D9\u05DD");
+        int n = 0, of = 0;
+        for (String k : KEYS) if (!CLIENTS.equals(k) && inPlan(c, k)) { of++; if (on(c, k)) n++; }
+        return n + "/" + of + T.t(" \u05E4\u05E2\u05D9\u05DC\u05D9\u05DD");
     }
 
     // ------------------------------------------------------------------ settings
@@ -124,7 +157,7 @@ final class Modules {
             checked[i] = !CallLogger.prefs(a).getBoolean("mod_off_" + keys.get(i), false);
         }
         StringBuilder locked = new StringBuilder();
-        for (String k : KEYS) if (!allowed(a, k) && !CLIENTS.equals(k)) locked.append(locked.length() == 0 ? "" : ", ").append(name(k));
+        for (String k : KEYS) if (inPlan(a, k) && !allowed(a, k) && !CLIENTS.equals(k)) locked.append(locked.length() == 0 ? "" : ", ").append(name(k));
         AlertDialog.Builder b = new AlertDialog.Builder(a).setTitle("\uD83D\uDE4B " + T.t("\u05DE\u05D4 \u05DC\u05D4\u05E6\u05D9\u05D2 \u05D0\u05E6\u05DC\u05D9"))
                 .setMultiChoiceItems(labels, checked, (d, w, on) -> checked[w] = on)
                 .setPositiveButton(T.t("\u05E9\u05DE\u05D5\u05E8"), (d, w) -> {
@@ -165,6 +198,7 @@ final class Modules {
         final Map<String, Object> all = current(a);
         Map<String, Object> r0 = (Map<String, Object>) all.get("role_" + role);
         final Map<String, Object> r = r0 == null ? new HashMap<>() : r0;
+        final String[] KEYS = planKeys(a);   // a module outside the organisation's plan is not offered at all
         final String[] labels = new String[KEYS.length];
         final boolean[] checked = new boolean[KEYS.length];
         for (int i = 0; i < KEYS.length; i++) {
@@ -212,7 +246,7 @@ final class Modules {
         box.setPadding(Ui.dp(a, 18), Ui.dp(a, 6), Ui.dp(a, 18), Ui.dp(a, 6));
         TextView help = Ui.text(a, T.t("\u05D4\u05E7\u05E9 \u05E2\u05DC \u05E9\u05D5\u05E8\u05D4 \u05DB\u05D3\u05D9 \u05DC\u05D4\u05D7\u05DC\u05D9\u05E3: \u05DC\u05E4\u05D9 \u05D4\u05EA\u05E4\u05E7\u05D9\u05D3 \u2190 \u05E4\u05EA\u05D5\u05D7 \u2190 \u05E1\u05D2\u05D5\u05E8"), 13, Theme.TEXT_SECONDARY, false);
         box.addView(help);
-        for (final String k : KEYS) {
+        for (final String k : planKeys(a)) {
             final TextView row = Ui.text(a, "", 16, Theme.TEXT_PRIMARY, false);
             row.setPadding(0, Ui.dp(a, 12), 0, Ui.dp(a, 12));
             row.setGravity(Gravity.CENTER_VERTICAL);

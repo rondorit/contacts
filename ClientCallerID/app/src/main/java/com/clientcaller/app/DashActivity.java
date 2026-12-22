@@ -190,8 +190,28 @@ public class DashActivity extends Activity {
     }
 
     private String[] panel(String id) {
+        if (!"stats".equals(id) && !ok(id)) return null;   // (the "stats" panel is today's numbers, not the reports) \uD83E\uDDFE its module is not in the plan / closed for this user
         for (String[] p : PANELS) if (p[0].equals(id)) return p;
         return null;
+    }
+
+    /** \uD83E\uDDFE A panel / shortcut is offered only when its module is in the organisation's plan and open for this user. */
+    private boolean ok(String id) {
+        String m;
+        switch (id) {
+            case "tnew": case "tickets": m = Modules.TICKETS; break;
+            case "knew": case "tasks": m = Modules.TASKS; break;
+            case "meet": case "week": m = Modules.CALENDAR; break;
+            case "rem": case "lists": m = Modules.REMINDERS; break;
+            case "qnew": case "qcheck": case "quotes": case "catalog": m = Modules.QUOTES; break;
+            case "proj": case "projects": m = Modules.PROJECTS; break;
+            case "loans": m = Modules.MAINT; break;
+            case "stats": case "map": m = Modules.REPORTS; break;
+            case "calls": m = Modules.AI; break;
+            case "monitor": m = Modules.MONITOR; break;
+            default: return true;
+        }
+        return Modules.on(this, m);
     }
 
     // ------------------------------------------------------------------ the board
@@ -460,7 +480,7 @@ public class DashActivity extends Activity {
                 android.widget.GridLayout g = new android.widget.GridLayout(this);
                 g.setColumnCount(cur != null && cur.optInt("w", 1) == 2 ? 4 : 2);
                 for (final String[] sh : SHORTS) {
-                    if (!on.contains(sh[0])) continue;
+                    if (!on.contains(sh[0]) || !ok(sh[0])) continue;
                     TextView b = Ui.text(this, sh[1] + "\n" + T.t(sh[2]), 12, Theme.TEXT_PRIMARY, true);
                     b.setGravity(Gravity.CENTER);
                     b.setBackground(Theme.shape(Theme.SURFACE_RAISED, 10, this));

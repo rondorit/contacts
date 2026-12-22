@@ -24,7 +24,7 @@ final class MonClient {
 
     static void show(final Activity a, final LinearLayout box, final String name, final String phone) {
         if (box == null) return;
-        if (!on() || name == null || name.trim().isEmpty()) { box.removeAllViews(); return; }
+        if (!on() || !Modules.on(a, Modules.MONITOR) || name == null || name.trim().isEmpty()) { box.removeAllViews(); return; }
         Cloud.col("monDevices").get().addOnSuccessListener(q -> {
             if (a.isFinishing()) return;
             List<DocumentSnapshot> mine = new ArrayList<>();

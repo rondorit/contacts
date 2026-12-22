@@ -31,6 +31,7 @@ public class ProjectsActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        if (!Modules.gate(this, Modules.PROJECTS)) return;   // \uD83E\uDDFE not in the plan / closed for this user
         Theme.applyWindow(this);
         web = new WebView(this);
         web.getSettings().setJavaScriptEnabled(true);

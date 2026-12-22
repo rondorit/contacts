@@ -79,8 +79,12 @@ function toolbar() {
   if (H.agent) bar.innerHTML = `<button class="main" data-c="mon">🛰️ ניטור</button><span class="sp"></span><button data-c="reload" title="F5">🔄</button>`;   // a monitoring agent: nothing else
   const tabs = document.getElementById("tabs");
   tabs.parentNode.insertBefore(bar, tabs);
+  // 🧾 the monitoring button only when the monitoring is in the organisation's plan (the plan arrives a moment after sign-in)
+  const monBtn = () => { const b = bar.querySelector('[data-c="mon"]'); if (b && !H.agent && H.monOn) b.style.display = H.monOn() ? "" : "none"; };
+  monBtn(); [1500, 5000, 15000].forEach(ms => setTimeout(monBtn, ms));
   bar.querySelectorAll("[data-c]").forEach(b => b.onclick = () => {
     const c = b.dataset.c;
+    if (c === "mon" && !H.agent && H.monOn && !H.monOn()) { H.toast("🛰️ הניטור לא כלול במסלול של הארגון"); return; }
     if (c === "cmd") D.openCommand();
     else if (c === "plat") D.openPlatform("a.html?tab=count");
     else if (c === "reload") location.reload();

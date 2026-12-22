@@ -42,6 +42,7 @@ class PkgMakeActivity : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         Theme.applyWindow(this)
+        if (!Modules.on(this, Modules.MONITOR)) kind = "tech"   // \uD83E\uDDFE no monitoring in the plan: no monitoring-site package
         val sv = ScrollView(this); sv.setBackgroundColor(Ui.BG)
         box = LinearLayout(this); box.orientation = LinearLayout.VERTICAL
         box.setPadding(dp(16), dp(16), dp(16), dp(32))
@@ -74,7 +75,7 @@ class PkgMakeActivity : Activity() {
     private fun v(key: String) = (f[key] as? EditText)?.text?.toString()?.trim() ?: ""
     private fun on(key: String) = (f[key] as? CheckBox)?.isChecked ?: false
 
-    private val KINDS get() = listOf("site" to "\uD83D\uDEF0\uFE0F " + t("\u05D0\u05EA\u05E8 \u05E0\u05D9\u05D8\u05D5\u05E8 \u05D0\u05E6\u05DC \u05DC\u05E7\u05D5\u05D7"), "tech" to "\uD83D\uDC77 " + t("\u05D8\u05DB\u05E0\u05D0\u05D9 / \u05DE\u05E0\u05D4\u05DC \u05D7\u05D3\u05E9")) +
+    private val KINDS get() = (if (Modules.on(this, Modules.MONITOR)) listOf("site" to "\uD83D\uDEF0\uFE0F " + t("\u05D0\u05EA\u05E8 \u05E0\u05D9\u05D8\u05D5\u05E8 \u05D0\u05E6\u05DC \u05DC\u05E7\u05D5\u05D7")) else emptyList()) + listOf("tech" to "\uD83D\uDC77 " + t("\u05D8\u05DB\u05E0\u05D0\u05D9 / \u05DE\u05E0\u05D4\u05DC \u05D7\u05D3\u05E9")) +
         (if (platform) listOf("biz" to "\uD83C\uDFE2 " + t("\u05E2\u05E1\u05E7 \u05E9\u05E7\u05D5\u05E0\u05D4 On IT"), "solo" to "\uD83D\uDC64 " + t("\u05D0\u05D3\u05DD \u05E4\u05E8\u05D8\u05D9")) else emptyList())
 
     private fun draw() {
@@ -112,7 +113,7 @@ class PkgMakeActivity : Activity() {
                 // \uD83E\uDDFE the plan: modules the whole organisation may use (its owner too) and its daily limits
                 box.addView(text("\uD83E\uDDFE " + t("\u05D4\u05DE\u05E1\u05DC\u05D5\u05DC \u2013 \u05DE\u05D5\u05D3\u05D5\u05DC\u05D9\u05DD \u05DE\u05D5\u05E8\u05E9\u05D9\u05DD \u05D5\u05DE\u05D2\u05D1\u05DC\u05D5\u05EA"), 17f, bold = true), lp(16))
                 box.addView(text(t("\u05DE\u05D4 \u05E4\u05EA\u05D5\u05D7 \u05DC\u05DB\u05DC \u05D4\u05D0\u05E8\u05D2\u05D5\u05DF, \u05DB\u05D5\u05DC\u05DC \u05D4\u05DE\u05E0\u05D4\u05DC \u05E9\u05DC\u05D5. \u05DE\u05E9\u05E0\u05D9\u05DD \u05D1\u05DB\u05DC \u05E8\u05D2\u05E2 \u05D1\u05E4\u05D0\u05E0\u05DC \u05D4\u05E4\u05DC\u05D8\u05E4\u05D5\u05E8\u05DE\u05D4 \u2190 \u05DE\u05E1\u05DC\u05D5\u05DC."), 13f, Ui.MUTED), lp(2))
-                Modules.KEYS.forEach { k -> check("plan_" + k, Modules.name(k), true) }
+                Modules.KEYS.forEach { k -> check("plan_" + k, Modules.name(k), k != Modules.MONITOR) }   // the monitoring: only when sold
                 field("bot", "\uD83E\uDD16 " + t("\u05E4\u05E0\u05D9\u05D5\u05EA \u05DC\u05D1\u05D5\u05D8 \u05D1\u05D9\u05D5\u05DD (\u05E8\u05D9\u05E7 = 200)"), InputType.TYPE_CLASS_NUMBER)
                 field("ai", "\u2728 " + t("\u05D1\u05E7\u05E9\u05D5\u05EA AI \u05D1\u05D9\u05D5\u05DD (\u05E8\u05D9\u05E7 = 200)"), InputType.TYPE_CLASS_NUMBER)
                 // \uD83E\uDD16 the customer's own WhatsApp bot (optional): registered off now, turned on and joined to the new organisation at install
@@ -199,7 +200,7 @@ class PkgMakeActivity : Activity() {
                     val p = l.split(Regex("[,;\\t]")).map { it.trim() }; JSONObject().put("name", p.firstOrNull { !it.contains("@") } ?: "").put("email", p.firstOrNull { it.contains("@") } ?: "") }))
                 st.put("contactsAsClients", on("contacts"))
                 if (kind == "biz" || kind == "solo") {
-                    val al = JSONObject(); Modules.KEYS.forEach { k -> if (!on("plan_" + k)) al.put(k, false) }
+                    val al = JSONObject(); Modules.KEYS.forEach { k -> if (k == Modules.MONITOR) { if (on("plan_" + k)) al.put(k, true) } else if (!on("plan_" + k)) al.put(k, false) }
                     d.put("allowed", al)
                     v("bot").toIntOrNull()?.let { if (it > 0) st.put("botLimit", it) }
                     v("ai").toIntOrNull()?.let { if (it > 0) st.put("aiLimit", it) }
