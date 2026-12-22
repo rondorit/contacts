@@ -11,7 +11,7 @@ const callFn = (name, data) => httpsCallable(getFunctions(getApp(), "europe-west
 const driveId = s => { const t = String(s || "").trim(); const m = t.match(/\/(?:d|folders)\/([\w-]{20,})/) || t.match(/[?&]id=([\w-]{20,})/) || t.match(/^([\w-]{20,})$/); return m ? m[1] : ""; };
 
 const D = window.onitDesktop;
-const DESK_VER = "21.12-5";   // shown in the monitoring screen: which version of the screens is loaded
+const DESK_VER = "22.12-1";   // shown in the monitoring screen: which version of the screens is loaded
 let H = null, agentState = { status: "off", text: "כבוי" }, ver = "";
 
 export function init(hooks) {
@@ -932,7 +932,7 @@ function monInit() {
       monDevs = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.st === "down" ? 0 : 1) - (b.st === "down" ? 0 : 1) || String(a.name).localeCompare(String(b.name), "he"));
       monDevs.forEach(d => { if (!(d.id in monFails)) monFails[d.id] = d.st === "down" ? 3 : 0; });
       D.mon.set(monDevs.filter(mineDev).map(d => ({ id: d.id, host: d.host, port: d.port || 0, ports: d.ports || null, ping: d.ping,
-        ...(d.check === "fdb" ? { mac: d.mac, swHost: d.swHost, swComm: d.swComm } : d.mac ? { mac: d.mac } : {}) })));   // the MAC: the Forti is asked about it when the address answers nothing (Windows 1.9.7)
+        ...(d.check === "fdb" ? { mac: d.mac, swHost: d.swHost, swComm: d.swComm } : d.mac ? { mac: d.mac, byMac: d.idBy === "mac" } : {}) })));   // the MAC: the Forti is asked about it when the address answers nothing (Windows 1.9.7)
       status(); monRefreshDialog();
     }, () => { });
     if (!own) onSnapshot(monCol("monAgents"), s => { monAgents = s.docs.map(d => ({ id: d.id, ...d.data() })); monRefreshDialog(); }, () => { });
@@ -1007,7 +1007,8 @@ async function monApply(r) {
     const changed = st !== d.st;
     // 🏷️ the MAC of a device checked by its IP (Windows 1.7.3: from the agent PC's ARP table): fill it when missing,
     // and when another MAC now answers on that address (the device was replaced, or the IP moved to another device) - keep the old one
-    const macNew = d.check !== "fdb" && x.mac && macKey(x.mac).length === 12 && macKey(x.mac) !== macKey(d.mac) ? x.mac : "";
+    // A device identified by its MAC (idBy "mac", 22/12): the MAC is the device - it is filled once and never replaced by whoever answers there.
+    const macNew = d.check !== "fdb" && x.mac && macKey(x.mac).length === 12 && macKey(x.mac) !== macKey(d.mac) && (d.idBy !== "mac" || !macKey(d.mac)) ? x.mac : "";
     // the cloud is written only on a change (or a manual check / every 15 min) - not 60 writes an hour per device
     // 🛰️ Windows 1.9.7: part = its own checks that did not answer while it is up (a dropped ping); via "mac" = up by the Forti's word;
     // ip = the Forti sees its MAC at another address of the same network (DHCP moved it) - the device follows it
@@ -1117,7 +1118,7 @@ function monDialog(refresh) {
     const where = d.site === "cloud" ? "☁️ ענן" : "🖥️ " + String(d.site || "").replace(/^pc:/, "");
     return `<tr data-id="${H.esc(d.id)}" ${monFindOk(d, monFind) ? "" : 'style="display:none"'}>${admin ? `<td><input type="checkbox" class="monTick" value="${H.esc(d.id)}" ${monSel.has(d.id) ? "checked" : ""} title="סימון להסרה מהניטור"></td>` : ""}<td style="font-size:18px">${dot}</td>
       <td><b>${H.esc(d.name || d.host)}</b><div class="sub">${kindLabel(d.kind)}${d.model ? " · " + H.esc(d.model) : ""}${d.client ? " · 👤 " + H.esc(d.client) + (d.clientPhone ? " 🔗" : "") : ""} · ${notifyLbl(d)}</div>${netRecs[macK(d.mac)] ? `<div class="sub" style="cursor:pointer" data-net="${H.esc(macK(d.mac))}">📡 <b>${H.esc(netRecs[macK(d.mac)].owner || "")}</b>${netRecs[macK(d.mac)].house ? " · בית " + H.esc(netRecs[macK(d.mac)].house) : ""}${netRecs[macK(d.mac)].share ? " · 🗺️ " + H.esc(netRecs[macK(d.mac)].share) : ""} <span class="sub">(פרטים)</span></div>` : d.macNote && (!d.name || d.name === d.host) ? `<div class="sub">🏷️ ${H.esc(d.macNote)}</div>` : ""}</td>
-      <td style="direction:ltr;text-align:right">${d.check === "fdb" ? `${H.esc(d.mac || "")}<div class="sub">🔌 ${H.esc(d.host)}${d.swPort ? " · " + H.esc(d.swPort) : ""}</div>` : `<a href="#" data-adm="${H.esc(d.id)}" title="🌐 כניסה לממשק הניהול (עם הסיסמה מטבלת הרשת)">${H.esc(d.host)}</a><div class="sub">${H.esc(checksOf(d))}</div><div class="sub" title="כתובת MAC (מטבלת ה-ARP של מחשב הסוכן)">${d.mac ? `🏷️ <a href="#" data-adm="${H.esc(d.id)}" title="🌐 כניסה לממשק הניהול">${H.esc(d.mac)}</a>` : "🏷️ MAC: עוד לא ידוע"}${d.macPrev && d.macAt && Date.now() - d.macAt < 7 * 864e5 ? `<br><b style="color:#fb3">⚠️ MAC התחלף ${ago(d.macAt)} (היה ${H.esc(d.macPrev)})</b>` : ""}</div>`}</td>
+      <td style="direction:ltr;text-align:right">${d.check === "fdb" ? `${H.esc(d.mac || "")}<div class="sub">🔌 ${H.esc(d.host)}${d.swPort ? " · " + H.esc(d.swPort) : ""}</div>` : `<a href="#" data-adm="${H.esc(d.id)}" title="🌐 כניסה לממשק הניהול (עם הסיסמה מטבלת הרשת)">${H.esc(d.host)}</a><div class="sub">${H.esc(checksOf(d))}${d.idBy === "mac" ? ` · <span title="המכשיר מזוהה לפי ה-MAC שלו: כתובת ה-IP יכולה להשתנות, ומכשיר אחר שעונה בכתובת שלו לא נחשב הוא">🏷️ לפי MAC</span>` : ""}</div><div class="sub" title="כתובת MAC (מטבלת ה-ARP של מחשב הסוכן)">${d.mac ? `🏷️ <a href="#" data-adm="${H.esc(d.id)}" title="🌐 כניסה לממשק הניהול">${H.esc(d.mac)}</a>` : "🏷️ MAC: עוד לא ידוע"}${d.idBy !== "mac" && d.macPrev && d.macAt && Date.now() - d.macAt < 7 * 864e5 ? `<br><b style="color:#fb3">⚠️ MAC התחלף ${ago(d.macAt)} (היה ${H.esc(d.macPrev)})</b>` : ""}</div>`}</td>
       <td class="sub">${d.st === "down" ? "<b style='color:#f55'>לא מגיב " + ago(d.since).replace("לפני ", "") + (d.err ? " (" + H.esc(d.err) + ")" : "") + "</b>" : d.st === "slow" ? "<b style='color:#fb3'>איטי · " + d.ms + "ms" + (d.base ? " (רגיל " + d.base + "ms)" : "") + "</b>" : d.st === "up" ? (d.ms ? d.ms + "ms · " : "") + "נבדק " + ago(d.at) + (d.via === "mac" ? `<div class="sub" title="לא עונה בכתובת שלו, אבל ה-Forti רואה את ה-MAC שלו מחובר עכשיו">🔌 מחובר לפי ה-Forti (MAC)</div>` : "") + (d.part ? `<div class="sub" title="המכשיר באוויר; הבדיקות האלה לא ענו">⚠️ לא עונה ל: ${H.esc(d.part)}</div>` : "") + (d.hostPrev && d.hostAt && Date.now() - d.hostAt < 7 * 86400000 ? `<div class="sub">🔀 הכתובת עברה מ-${H.esc(d.hostPrev)}</div>` : "") + (d.ipNow && d.ipNow !== d.host ? `<div class="sub" title="ה-MAC של המכשיר נמצא עכשיו בכתובת הזו (DHCP). מנהל יכול לעדכן את הכתובת בעריכת המכשיר">🔀 עונה עכשיו בכתובת ${H.esc(d.ipNow)}</div>` : "") : "עוד לא נבדק"}</td>
       <td class="sub">${where}</td>
       <td style="white-space:nowrap"><button class="btn small ghost" data-now="${H.esc(d.id)}">🔄</button><button class="btn small ghost" data-rep="${H.esc(d.id)}" title="דוח ניתוקים">📊</button>${d.ticket ? `<button class="btn small ghost" data-tk="${H.esc(d.ticket)}">🎫</button>` : ""}${admin ? `<button class="btn small ghost" data-ed="${H.esc(d.id)}">✏️</button>` : d.site === "pc:" + monPc ? `<button class="btn small ghost" data-nm="${H.esc(d.id)}" title="שם וסוג">✏️</button>` : ""}</td></tr>`;
@@ -1131,11 +1132,14 @@ function monDialog(refresh) {
   // said here, with a button that asks that PC to update itself - otherwise a red device that answers looks like a bug
   const verLt = (v, w) => { const a = String(v || "0").split(".").map(Number), b = w.split(".").map(Number); for (let i = 0; i < 3; i++) if ((a[i] || 0) !== b[i]) return (a[i] || 0) < b[i]; return false; };
   const oldAg = monAgents.filter(a => monDevs.some(d => d.site === "pc:" + a.id) && verLt(a.ver, "1.9.7"));
+  const oldMac = monAgents.filter(a => !oldAg.includes(a) && verLt(a.ver, "1.9.9") && monDevs.some(d => d.site === "pc:" + a.id && d.idBy === "mac"));
   const tile = (st, ic, lbl, col, n) => `<div class="stat monSt${monStF === st ? " on" : ""}" data-monst="${st}" title="לחיצה מסננת את הרשימה"><div class="n" style="color:${col}">${ic} ${n}</div><div class="sub">${lbl}</div></div>`;
   const html = `<div class="monWrap">
     <div class="stats monStats">${tile("down", "🔴", "לא מגיב", "var(--red)", cnt("down"))}${tile("slow", "🟠", "איטי", "var(--orange)", cnt("slow"))}${tile("up", "🟢", "תקין", "var(--mint)", cnt("up"))}${cnt("off") ? tile("off", "⏸️", "מושהה", "var(--muted)", cnt("off")) : ""}${tile("", "🛰️", "כל המכשירים", "var(--text)", base.length)}</div>
     <div class="sub" style="margin:2px 2px 8px">המחשב: <b>${H.esc(monPc)}</b> · בודק ${monDevs.filter(mineDev).length} מכשירים · מסכים ${DESK_VER} · On IT צריך לרוץ (גם ברקע, ליד השעון).</div>
     ${oldAg.map(a => `<div class="field" style="border-color:var(--orange)">⚠️ הסוכן <b>${H.esc(a.id)}</b> בגרסה ${H.esc(a.ver || "ישנה")}: אצלו מכשיר עדיין מסומן "לא מגיב" כשבדיקה אחת נכשלת (למשל פינג חסום), גם אם ממשק הניהול שלו נפתח. מגרסה 1.9.7 מכשיר נחשב תקין כשמשהו עונה (פינג / 80 / 443 / ה-MAC ב-Forti).
+      ${admin ? `<div class="row"><button class="btn small" data-agup="${H.esc(a.id)}">⬆️ עדכן את הסוכן ${H.esc(a.id)} עכשיו</button></div>` : ""}</div>`).join("")}
+    ${oldMac.map(a => `<div class="field" style="border-color:var(--orange)">⚠️ הסוכן <b>${H.esc(a.id)}</b> בגרסה ${H.esc(a.ver || "ישנה")}: זיהוי לפי MAC עובד מגרסה 1.9.9. עד שיתעדכן, המכשירים שלו שמוגדרים "לפי MAC" נבדקים לפי הכתובת בלבד.
       ${admin ? `<div class="row"><button class="btn small" data-agup="${H.esc(a.id)}">⬆️ עדכן את הסוכן ${H.esc(a.id)} עכשיו</button></div>` : ""}</div>`).join("")}
     <details class="mg"><summary style="padding:8px 12px;font-size:14px;font-weight:600">ℹ️ מה זה ואיך זה עובד</summary><div class="field">המחשב הזה בודק כל דקה את הציוד ברשת ומעדכן את הצוות. מכשיר נחשב באוויר כשמשהו עונה: הבדיקות שנבחרו לו, ואם אף אחת לא ענתה – גם פינג, פורט 80 ופורט 443, ואז ה-MAC שלו ב-Forti. ציוד שלא מגיב 3 בדיקות ברצף ⇠ נפתחת קריאה דחופה אוטומטית
       והמנהלים מקבלים התראה; כשהוא חוזר ⇠ הערה בקריאה והתראה "חזר לפעול". כתובות ציבוריות אפשר לבדוק גם מהענן.</div></details>
@@ -1215,6 +1219,8 @@ function monDialog(refresh) {
       it("🔔📲", "הודעות: לשנינו", () => upAll({ notify: "both", tellClient: true }, "מכשירים: לשנינו"), admin),
       it("🏷️", "שם לפי MAC (מכרטיס הלקוח)", () => upAll({ macNamed: "" }, "מכשירים – מחפש שם לפי MAC… (התשובה מופיעה מתחת לכל מכשיר)"), admin && ds.some(d => d.mac)),
       it("🔌", "פורט 80 במקום ping", () => { const b = $("monP80"); if (b) b.click(); }, admin),
+      it("🏷️", "זיהוי לפי MAC (ה-IP יכול להשתנות)", () => upAll({ idBy: "mac" }, "מכשירים מזוהים מעכשיו לפי MAC"), admin && ds.some(d => d.check !== "fdb" && d.idBy !== "mac")),
+      it("🌐", "זיהוי לפי כתובת IP", () => upAll({ idBy: "ip" }, "מכשירים מזוהים מעכשיו לפי כתובת IP"), admin && ds.some(d => d.idBy === "mac")),
       it("⏸️", "השהה בדיקות", () => upAll({ on: false }, "מכשירים הושהו"), admin && ds.some(d => d.on !== false)),
       it("▶️", "הפעל בדיקות", () => upAll({ on: true }, "מכשירים הופעלו"), admin && ds.some(d => d.on === false)),
       { sep: true },
@@ -1376,6 +1382,8 @@ function monDialog(refresh) {
       <label>שם</label><input id="mfName" value="${H.esc(v.name || "")}" placeholder="נתב ראשי – משרד">
       <label>סוג</label><select id="mfKind">${KINDS.map(k => `<option value="${k[0]}" ${k[0] === v.kind ? "selected" : ""}>${k[1]}</option>`).join("")}</select>
       <label>כתובת IP / שם מחשב</label><input id="mfHost" style="direction:ltr" value="${H.esc(v.host || "")}" placeholder="192.168.1.1">
+      ${v.check === "fdb" ? "" : `<label>🏷️ זיהוי המכשיר</label><select id="mfBy"><option value="ip" ${v.idBy === "mac" ? "" : "selected"}>לפי כתובת ה-IP – מי שעונה בכתובת הוא המכשיר (שרת, ציוד עם כתובת קבועה)</option><option value="mac" ${v.idBy === "mac" ? "selected" : ""}>לפי ה-MAC – ה-IP יכול להשתנות; מכשיר אחר בכתובת שלו לא נחשב הוא</option></select>
+      <label>MAC (ריק = יתמלא לבד בבדיקה הראשונה)</label><input id="mfMac" style="direction:ltr" value="${H.esc(v.mac || "")}" placeholder="AA:BB:CC:DD:EE:FF">`}
       <label class="check"><input type="checkbox" id="mfPing" ${vPing ? "checked" : ""}> ping</label>
       <label>פורטים למעקב (מופרדים בפסיק; ריק = רק ping)</label><input id="mfPort" style="direction:ltr" value="${vPorts.join(", ")}" placeholder="80, 443, 554">
       <label>התראת איטיות מעל (ms; ריק = אוטומטי לפי הרגיל של המכשיר)</label><input id="mfSlow" type="number" style="direction:ltr" value="${v.slowMs || ""}" placeholder="אוטומטי">
@@ -1391,6 +1399,12 @@ function monDialog(refresh) {
       const ports = parsePorts($("mfPort").value);
       const data = { name: $("mfName").value.trim() || host, kind: $("mfKind").value, host, port: ports[0] || 0, ports, ping: $("mfPing").checked || !ports.length, slowMs: Math.max(0, Number($("mfSlow").value) || 0),
         client: clientPick($("mfClient").value).n, clientPhone: clientPick($("mfClient").value).ph || clientPhoneOf(clientPick($("mfClient").value).n, d), site: $("mfSite").value, on: $("mfOn").checked, notify: $("mfNt").value, tellClient: $("mfNt").value !== "me" };
+      if ($("mfBy")) {
+        data.idBy = $("mfBy").value === "mac" ? "mac" : "ip";
+        const mk = macKey($("mfMac").value);
+        if (mk && mk.length !== 12) { H.toast("כתובת MAC לא תקינה (12 ספרות הקס)"); return; }
+        if (mk !== macKey(v.mac)) { data.mac = mk ? mk.match(/../g).join(":") : ""; data.macPrev = ""; data.macAt = 0; }   // typed by a manager: not "a MAC that changed"
+      }
       try {
         if (d) await updateDoc(doc(H.db, "orgs", H.org(), "monDevices", d.id), data);
         else await addDoc(monCol("monDevices"), { ...data, st: "unknown", since: Date.now(), at: 0, ms: 0, ticket: "", by: H.me().uid, created: Date.now() });

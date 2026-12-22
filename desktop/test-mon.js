@@ -67,6 +67,38 @@ const io = (answers, seen, calls) => ({
   r = await MC.check({ host: "10.0.0.9", ping: true, ports: [8080] }, { ping: async () => { throw new Error("x"); }, tcp: async (h, p) => ({ ok: p === 8080, ms: 3 }) });
   assert.deepStrictEqual(r, { ok: true, ms: 3, err: "", part: "ping" });
 
+  // ---- identified by its MAC (byMac): the address is only where it was last
+  const M = "C4:D8:D5:2C:AC:1B", X = "38:42:0B:E7:8F:66";
+  const io2 = (answers, arp, seen, calls) => ({ ...io(answers, seen, calls), macAt: async ip => arp[ip] || "" });
+  // 13. it answers on its address and the PC sees its own MAC there: up, and the Forti is not asked
+  asked = 0;
+  r = await MC.check({ host: "192.168.1.215", ping: true, ports: [], mac: M, byMac: true }, io2({ "192.168.1.215 ping": true }, { "192.168.1.215": M }, async () => { asked++; return null; }));
+  assert.deepStrictEqual(r, { ok: true, ms: 7, err: "", part: "" }); assert.strictEqual(asked, 0);
+  // 14. it answers, the PC cannot tell whose MAC (another network): trusted, up
+  r = await MC.check({ host: "192.168.1.215", ping: true, ports: [], mac: M, byMac: true }, io2({ "192.168.1.215 ping": true }, {}, async () => null));
+  assert.deepStrictEqual(r, { ok: true, ms: 7, err: "", part: "" });
+  // 15. ANOTHER device answers on its address and its MAC is nowhere: down, and the reason says so
+  r = await MC.check({ host: "192.168.1.215", ping: true, ports: [], mac: M, byMac: true }, io2({ "192.168.1.215 ping": true }, { "192.168.1.215": X }, async () => null));
+  assert.deepStrictEqual(r, { ok: false, ms: 0, err: MC.OTHER });
+  // 16. another device took its address, its MAC is now at another address that answers: up, with the new address
+  r = await MC.check({ host: "192.168.1.215", ping: true, ports: [], mac: M, byMac: true },
+    io2({ "192.168.1.215 ping": true, "192.168.1.230 ping": true }, { "192.168.1.215": X, "192.168.1.230": M }, async () => ({ ip: "192.168.1.230", live: false })));
+  assert.deepStrictEqual(r, { ok: true, ms: 7, err: "", part: "", ip: "192.168.1.230" });
+  // 17. another device took its address; the Forti sees its MAC connected at an address that answers nothing: up by the Forti's word
+  r = await MC.check({ host: "175.16.2.20", ping: true, ports: [], mac: M, byMac: true },
+    io2({ "175.16.2.20 ping": true }, { "175.16.2.20": X }, async () => ({ ip: "175.16.2.77", live: true })));
+  assert.deepStrictEqual(r, { ok: true, ms: 0, err: "", part: "", via: "mac", ip: "175.16.2.77" });
+  // 18. the table points at an address where yet another device answers: that is not it either
+  r = await MC.check({ host: "192.168.1.215", ping: true, ports: [], mac: M, byMac: true },
+    io2({ "192.168.1.230 ping": true }, { "192.168.1.230": X }, async () => ({ ip: "192.168.1.230", live: false })));
+  assert.deepStrictEqual(r, { ok: false, ms: 0, err: "ping, 80, 443, MAC" });
+  // 19. the same address and another MAC, but identified by its address (the default): up as before - the page flags the changed MAC
+  r = await MC.check({ host: "192.168.1.215", ping: true, ports: [], mac: M }, io2({ "192.168.1.215 ping": true }, { "192.168.1.215": X }, async () => null));
+  assert.deepStrictEqual(r, { ok: true, ms: 7, err: "", part: "" });
+  // 20. byMac with no MAC known yet: checked by its address until the MAC is learned
+  r = await MC.check({ host: "192.168.1.215", ping: true, ports: [], byMac: true }, io2({ "192.168.1.215 ping": true }, { "192.168.1.215": X }));
+  assert.deepStrictEqual(r, { ok: true, ms: 7, err: "", part: "" });
+
   assert.strictEqual(MC.sameNet("175.16.2.1", "175.16.3.9"), true);
   assert.strictEqual(MC.sameNet("192.116.176.194", "175.16.1.5"), false);
   console.log("mon-check: all tests passed");

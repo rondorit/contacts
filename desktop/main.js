@@ -534,8 +534,20 @@ async function monCheckMac(d, cache) {
 }
 /** One device, by its address: on the air when anything answers - its own checks, then ping / 80 / 443, then its MAC on the Forti (mon-check.js). */
 const MC = require("./mon-check");
+// this PC's own ARP table, read at most once a second: who answers on an address of its own network, and where a MAC is
+let arpC = { at: 0, p: null };
+const arpNow = () => { if (!arpC.p || Date.now() - arpC.at > 1000) arpC = { at: Date.now(), p: arpTable().catch(() => ({})) }; return arpC.p; };
+/** Where a MAC is now: the Forti's table when there is one, otherwise this PC's ARP table (an address only - it must still answer). */
+async function macWhere(mac) {
+  const f = await fortiSeen(mac);
+  if (f) return f;
+  const t = await arpNow(), k = macKey(mac), ip = Object.keys(t).find(a => macKey(t[a]) === k);
+  return ip ? { ip, live: false } : f;
+}
 async function monCheck(d, cache) {
   if (d.swHost) return monCheckMac(d, cache || {});
+  // identified by its MAC (1.9.9): whoever answers on its address must be it - this PC's ARP table says who answered
+  if (d.byMac) return MC.check(d, { ping: monPing, tcp: monTcp, seen: macWhere, macAt: ip => arpNow().then(t => t[ip] || "") });
   return MC.check(d, { ping: monPing, tcp: monTcp, seen: fortiSeen });
 }
 async function monRun(ids) {
@@ -788,7 +800,7 @@ ipcMain.handle("mon-set", (e, list) => {
     const ports = [...new Set((Array.isArray(d.ports) ? d.ports : d.port ? [d.port] : []).map(Number).filter(p => p > 0 && p < 65536))].slice(0, 12);
     const mac = macKey(d.mac), sw = mac.length === 12 && d.swHost && d.swComm && HOST_OK.test(String(d.swHost));   // followed by its MAC on a switch
     return { id: String(d.id || ""), host: String(d.host || "").trim(), ports, ping: d.ping === undefined ? !ports.length : !!d.ping || !ports.length,
-      ...(sw ? { mac, swHost: String(d.swHost), swComm: String(d.swComm) } : mac.length === 12 ? { mac } : {}) };
+      ...(sw ? { mac, swHost: String(d.swHost), swComm: String(d.swComm) } : mac.length === 12 ? { mac, ...(d.byMac ? { byMac: true } : {}) } : {}) };
   }).filter(d => d.id && HOST_OK.test(d.host));
   if (!monTimer) monTimer = setInterval(() => { if (monBusy) return; monBusy = true; monRun().finally(() => { monBusy = false; }); }, 60000);
   return monList.length;

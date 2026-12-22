@@ -6,6 +6,7 @@
 //      - at another address (DHCP moved it): the same checks on that address;
 //      - in the ARP / switch table right now: connected, even though it answers nothing (a router that drops everything).
 //        A DHCP lease alone is not proof: a lease stays for days after the device is gone.
+//   A device set to be identified by its MAC (byMac) goes through checkByMac below: whoever answers on its address must be it.
 // Down = none of these. What did not answer is still reported (part), so a blocked ping is seen without turning the device red.
 const EXTRA_PORTS = [80, 443];
 
@@ -34,6 +35,7 @@ async function probe(host, d, io) {
  * part = the device's own checks that did not answer while it is up; via "mac" = up only by the Forti's word; ip = its address now.
  */
 async function check(d, io) {
+  if (d.byMac && macKey(d.mac).length === 12) return checkByMac(d, io);
   const p = await probe(d.host, d, io);
   if (p.ok) return { ok: true, ms: p.ms, err: "", part: p.fails.join(", ") };
   // seen(mac): a row = the table knows this MAC; null = it does not; undefined = no Forti / switch to ask, or it did not answer
@@ -46,4 +48,33 @@ async function check(d, io) {
   return { ok: false, ms: 0, err: p.tried.concat(row !== undefined ? ["MAC"] : []).join(", ") };
 }
 
-module.exports = { probe, check, sameNet, EXTRA_PORTS };
+const macKey = m => String(m || "").toUpperCase().replace(/[^0-9A-F]/g, "");
+
+/**
+ * A device whose identity is its MAC (d.byMac; Windows 1.9.9): the address is only where it was last. The same result as check().
+ * io adds macAt(ip) -> the MAC this PC's own ARP table has for that address now ("" = it cannot tell: another network, no entry).
+ *   1. its address answers, and the PC does not see ANOTHER MAC there: up. The Forti is not asked - no login while all is well.
+ *   2. another MAC answers there, or nothing does: where is its MAC now (seen: the Forti, or this PC's ARP table)?
+ *      - at another address of the same network that answers (and is not another device): up, with that address;
+ *      - connected by the Forti's word (ARP / switch port): up.
+ *   3. neither: down - "another device on its address" when that is what answered.
+ */
+async function checkByMac(d, io) {
+  const mine = macKey(d.mac);
+  const who = async ip => io.macAt ? macKey(await Promise.resolve(io.macAt(ip)).catch(() => "")) : "";
+  const other = m => m.length === 12 && m !== mine;
+  const p = await probe(d.host, d, io);
+  const there = p.ok ? await who(d.host) : "";
+  if (p.ok && !other(there)) return { ok: true, ms: p.ms, err: "", part: p.fails.join(", ") };
+  const row = io.seen ? await Promise.resolve(io.seen(d.mac)).catch(() => undefined) : undefined;
+  if (row) {
+    const moved = !!row.ip && row.ip !== d.host && sameNet(row.ip, d.host);
+    if (moved) { const q = await probe(row.ip, d, io); if (q.ok && !other(await who(row.ip))) return { ok: true, ms: q.ms, err: "", part: q.fails.join(", "), ip: row.ip }; }
+    if (row.live) return { ok: true, ms: 0, err: "", part: other(there) ? "" : p.fails.join(", "), via: "mac", ...(moved ? { ip: row.ip } : {}) };
+  }
+  if (other(there)) return { ok: false, ms: 0, err: OTHER };
+  return { ok: false, ms: 0, err: p.tried.concat(row !== undefined ? ["MAC"] : []).join(", ") };
+}
+const OTHER = "MAC (\u05DE\u05DB\u05E9\u05D9\u05E8 \u05D0\u05D7\u05E8 \u05D1\u05DB\u05EA\u05D5\u05D1\u05EA)";   // "MAC (another device on the address)"
+
+module.exports = { probe, check, checkByMac, sameNet, EXTRA_PORTS, OTHER };

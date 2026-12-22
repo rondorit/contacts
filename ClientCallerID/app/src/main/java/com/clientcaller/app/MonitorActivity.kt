@@ -1565,7 +1565,8 @@ class MonitorActivity : ComponentActivity() {
                     modifier = Modifier.clickable { netOpen = nr })
                 else if (d.s("macNote").isNotEmpty() && (d.s("name").isEmpty() || d.s("name") == d.s("host")))
                     Text("\uD83C\uDFF7\uFE0F " + d.s("macNote"), color = text2, fontSize = 12.sp)
-                if (d.s("macPrev").isNotEmpty() && d.n("macAt") > 0 && now - d.n("macAt") < 7 * 86400000L)
+                if (d.s("idBy") == "mac" && d.s("check") != "fdb") Text("\uD83C\uDFF7\uFE0F " + T.t("\u05DE\u05D6\u05D5\u05D4\u05D4 \u05DC\u05E4\u05D9 MAC"), color = text2, fontSize = 12.sp)
+                if (d.s("idBy") != "mac" && d.s("macPrev").isNotEmpty() && d.n("macAt") > 0 && now - d.n("macAt") < 7 * 86400000L)
                     Text("\u26A0\uFE0F " + T.t("MAC \u05D4\u05EA\u05D7\u05DC\u05E3") + " " + hm(d.n("macAt")) + " (" + T.t("\u05D4\u05D9\u05D4") + " \u200E" + d.s("macPrev") + "\u200F)", color = warning, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Text(
                     when {
@@ -1575,7 +1576,8 @@ class MonitorActivity : ComponentActivity() {
                         st == "up" -> T.t("\u05EA\u05E7\u05D9\u05DF") + (if (d.n("ms") > 0) " \u00B7 " + d.n("ms") + "ms" else "") + " \u00B7 " + T.t("\u05E0\u05D1\u05D3\u05E7") + " " + hm(d.n("at")) +
                             // Windows 1.9.7: up by the Forti's word (its MAC is connected) / its own checks that did not answer while it is up
                             (if (d.s("via") == "mac") "\n" + "\uD83D\uDD0C " + T.t("\u05DE\u05D7\u05D5\u05D1\u05E8 \u05DC\u05E4\u05D9 \u05D4-Forti (MAC)") else "") +
-                            (if (d.s("part").isEmpty()) "" else "\n" + "\u26A0\uFE0F " + T.t("\u05DC\u05D0 \u05E2\u05D5\u05E0\u05D4 \u05DC:") + " " + d.s("part"))
+                            (if (d.s("part").isEmpty()) "" else "\n" + "\u26A0\uFE0F " + T.t("\u05DC\u05D0 \u05E2\u05D5\u05E0\u05D4 \u05DC:") + " " + d.s("part")) +
+                            (if (d.s("ipNow").isEmpty() || d.s("ipNow") == d.s("host")) "" else "\n" + "\uD83D\uDD00 " + T.t("\u05E2\u05D5\u05E0\u05D4 \u05E2\u05DB\u05E9\u05D9\u05D5 \u05D1\u05DB\u05EA\u05D5\u05D1\u05EA") + " \u200E" + d.s("ipNow") + "\u200F")
                         else -> T.t("\u05E2\u05D5\u05D3 \u05DC\u05D0 \u05E0\u05D1\u05D3\u05E7")
                     },
                     color = if (st == "down") danger else if (st == "slow") warning else text2, fontSize = 14.sp, fontWeight = if (st == "down") FontWeight.Bold else FontWeight.Normal
@@ -1910,6 +1912,8 @@ class MonitorActivity : ComponentActivity() {
         var client by remember { mutableStateOf(d?.s("client") ?: startClient().first) }
         var cphone by remember { mutableStateOf(d?.s("clientPhone") ?: startClient().second) }
         var slowMs by remember { mutableStateOf(if (d == null || d.n("slowMs") == 0L) "" else d.n("slowMs").toString()) }
+        // 10.439: what the device IS - its address (whoever answers there) or its MAC (the address may change)
+        var idBy by remember { mutableStateOf(if (d?.s("idBy") == "mac") "mac" else "ip") }
         val sites = remember {
             val l = agents.map { "pc:" + it.id to "\uD83D\uDDA5\uFE0F " + it.id + if (now - it.n("at") < FRESH) "" else " " + T.t("(\u05DC\u05D0 \u05DE\u05D3\u05D5\u05D5\u05D7)") }.toMutableList()
             val cur = d?.s("site") ?: ""
@@ -1942,6 +1946,7 @@ class MonitorActivity : ComponentActivity() {
                     if (d == null && pr != null && pr.mac.isNotEmpty()) Text("MAC: \u200E" + pr.mac + "\u200F", color = text2, fontSize = 12.sp)
                     OutlinedTextField(slowMs, { slowMs = it.filter(Char::isDigit).take(5) }, label = { Text(T.t("\u05D4\u05EA\u05E8\u05D0\u05EA \u05D0\u05D9\u05D8\u05D9\u05D5\u05EA \u05DE\u05E2\u05DC (ms; \u05E8\u05D9\u05E7 = \u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9)")) },
                         singleLine = true, textStyle = ltr, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                    if (d?.s("check") != "fdb") Picker("\uD83C\uDFF7\uFE0F " + T.t("\u05D6\u05D9\u05D4\u05D5\u05D9 \u05D4\u05DE\u05DB\u05E9\u05D9\u05E8"), listOf("ip" to T.t("\u05DC\u05E4\u05D9 \u05DB\u05EA\u05D5\u05D1\u05EA \u05D4-IP"), "mac" to T.t("\u05DC\u05E4\u05D9 \u05D4-MAC (\u05D4-IP \u05D9\u05DB\u05D5\u05DC \u05DC\u05D4\u05E9\u05EA\u05E0\u05D5\u05EA)")), idBy) { idBy = it }
                     Picker(T.t("\u05E0\u05D1\u05D3\u05E7 \u05DE"), sites, site) { site = it }
                     Picker("\uD83D\uDCF2 " + T.t("\u05D4\u05D5\u05D3\u05E2\u05D4 \u05D1\u05E0\u05D9\u05EA\u05D5\u05E7 / \u05D1\u05D7\u05D6\u05E8\u05D4"), NOTIFY, nt) { nt = it }
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { on = !on }) {
@@ -1957,6 +1962,7 @@ class MonitorActivity : ComponentActivity() {
                     val m = hashMapOf<String, Any>("name" to name.trim().ifEmpty { host }, "kind" to kind, "host" to host, "port" to (MonLogic.parsePorts(port).firstOrNull() ?: 0), "ports" to MonLogic.parsePorts(port),
                         "ping" to (ping || MonLogic.parsePorts(port).isEmpty()),
                         "site" to site, "on" to on, "slowMs" to (slowMs.toLongOrNull() ?: 0L), "notify" to nt, "tellClient" to (nt != "me"))
+                    if (d?.s("check") != "fdb") m["idBy"] = idBy
                     m += clientData(client, cphone)
                     if (d == null && pr != null && pr.mac.isNotEmpty()) m["mac"] = pr.mac
                     if (d == null) {
