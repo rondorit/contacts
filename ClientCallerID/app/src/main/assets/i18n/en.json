@@ -4467,5 +4467,11 @@
 "השרת מפעיל עכשיו את הגישה ל-Drive – לנסות שוב בעוד 2–3 דקות": "The server is now enabling Drive access – try again in 2–3 minutes",
 "הקובץ לא שותף עם כתובת השרת (או שהקישור שגוי) – לשתף בהרשאת צפייה": "The file isn't shared with the server address (or the link is wrong) – share it with view permission",
 "בטבלאות, לא בניטור": "In tables, not in monitoring",
-"ה-MAC לא ברשימת הניטור": "The MAC isn't in the monitoring list"
+"ה-MAC לא ברשימת הניטור": "The MAC isn't in the monitoring list",
+"מפעיל On IT עובד עכשיו בארגון שלך": "An On IT operator is working in your organization now",
+"מפעיל On IT נכנס לארגון בגישת התמיכה שפתחת, עם הרשאות מנהל-על. כל שינוי שלו נרשם ביומן התמיכה.": "An On IT operator has entered the organization using the support access you opened, with super admin permissions. Every change they make is recorded in the support log.",
+"הגישה פתוחה עד שהתמיכה מסיימת": "Access stays open until support finishes",
+"הגישה פתוחה עד": "Access open until",
+"סגור את הגישה": "Close access",
+"מפעיל On IT כבר לא יכול להיכנס לארגון. מה שעשה רשום ביומן התמיכה.": "The On IT operator can no longer enter the organization. What they did is recorded in the support log."
 }
