@@ -4463,5 +4463,9 @@
 "מעודכן": "Up to date",
 "המחשב בודק אם יש גרסה חדשה ומתקין אותה (כמה דקות)": "The computer checks for a new version and installs it (a few minutes)",
 "עדכן עכשיו": "Update now",
-"גרסה ישנה מדי לעדכון מרחוק: צריך להתקין בו פעם אחת את On IT ל-Windows": "Version too old for remote update: On IT for Windows must be installed on it once manually"
+"גרסה ישנה מדי לעדכון מרחוק: צריך להתקין בו פעם אחת את On IT ל-Windows": "Version too old for remote update: On IT for Windows must be installed on it once manually",
+"השרת מפעיל עכשיו את הגישה ל-Drive – לנסות שוב בעוד 2–3 דקות": "The server is now enabling Drive access – try again in 2–3 minutes",
+"הקובץ לא שותף עם כתובת השרת (או שהקישור שגוי) – לשתף בהרשאת צפייה": "The file isn't shared with the server address (or the link is wrong) – share it with view permission",
+"בטבלאות, לא בניטור": "In tables, not in monitoring",
+"ה-MAC לא ברשימת הניטור": "The MAC isn't in the monitoring list"
 }
