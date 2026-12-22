@@ -201,6 +201,48 @@ final class VoiceContact {
     }
 
     /**
+     * A word as it sounds: the vowel letters (\u05D0 \u05D4 \u05D5 \u05D9) do not count, so a dictated spelling still meets the saved one
+     * ("\u05D0\u05D5\u05E8\u05D9\u05D9\u05D6\u05DF" = "\u05D4\u05D5\u05E8\u05D9\u05D9\u05D6\u05DF"). Short skeletons (under 2 letters) are not compared - they would meet too much.
+     */
+    static String sound(String w) { return w == null ? "" : w.replaceAll("[\u05D0\u05D4\u05D5\u05D9]", ""); }
+
+    /** The said word is this name word as it sounds, also with a particle glued in front ("\u05DE\u05D0\u05D5\u05E8\u05D9\u05D9\u05D6\u05DF" = \u05DE + "\u05D4\u05D5\u05E8\u05D9\u05D9\u05D6\u05DF"). */
+    static boolean soundsLike(String said, String nameWord) {
+        String n = sound(nameWord);
+        if (said == null || n.length() < 2) return false;
+        for (String g : GLUED) if (said.length() > g.length() && said.startsWith(g) && sound(said.substring(g.length())).equals(n)) return true;
+        return false;
+    }
+
+    /** Several people answer the first name: those whose other name word is the next said word as it sounds (else all of them). */
+    static List<Hit> narrow(List<Hit> hits, String[] said) {
+        if (hits.size() < 2 || said == null || said.length < 2) return hits;
+        List<Hit> near = new ArrayList<>();
+        for (Hit h : hits) {
+            boolean ok = false;
+            for (String nw : norm(h.name).split(" ")) if (soundsLike(said[1], nw)) { ok = true; break; }
+            if (ok) near.add(h);
+        }
+        return near.isEmpty() ? hits : near;
+    }
+
+    /** The text has a "call / talk to / send to" phrase with a name after it. */
+    static boolean hasVerb(String text) { return nameWords(text) != null; }
+
+    /**
+     * A reminder like "\u05DC\u05D4\u05EA\u05E7\u05E9\u05E8 \u05DC\u05E6\u05D7\u05D9 \u05DE\u05D4\u05D5\u05E8\u05D9\u05D9\u05D6\u05DF": the person after the verb, from the client list and the phone's contacts -
+     * a first name alone is enough here (the verb says a person follows). The text is kept as is (rest = text).
+     */
+    static Lead afterVerb(Context c, String text) {
+        Lead out = new Lead();
+        out.rest = text == null ? "" : text.trim();
+        String[] w = nameWords(text);
+        if (w == null) return out;
+        out.hits.addAll(narrow(find(c, w), w));
+        return out;
+    }
+
+    /**
      * A client from the list (Excel) named anywhere in the text ("\u05DC\u05D4\u05EA\u05E7\u05D9\u05DF \u05DC\u05DE\u05D9\u05E0\u05D9\u05DE\u05E8\u05E7\u05D8 \u05D8\u05E8\u05DE\u05D9\u05E0\u05DC \u05E1\u05E8\u05D1\u05E8"), also with
      * \u05DC/\u05D1/\u05DE/\u05E9/\u05D5/\u05D4 glued to it: the full name first (longest wins), else a word (4+ letters) that is in exactly one
      * client's name. Phone contacts count only with a full name of 2+ words. The text is kept as is (rest = text).

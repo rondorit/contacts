@@ -315,6 +315,15 @@ public class RemindersActivity extends Activity {
                     for (VoiceContact.Hit h : lead.hits) a.put(new JSONObject().put("name", h.name).put("phone", h.phone).put("src", src(h)));
                     return o.put("opts", a).put("rest", lead.rest).toString();
                 }
+                // "\u05DC\u05D4\u05EA\u05E7\u05E9\u05E8 \u05DC\u05E6\u05D7\u05D9 \u05DE\u05D4\u05D5\u05E8\u05D9\u05D9\u05D6\u05DF": the person after the verb - a first name is enough, several are offered to pick from
+                VoiceContact.Lead vb = VoiceContact.afterVerb(RemindersActivity.this, text);
+                VoiceContact.Hit v = vb.sure();
+                if (v != null) return o.put("name", v.name).put("phone", v.phone).put("src", src(v)).put("rest", text).toString();
+                if (!vb.hits.isEmpty()) {
+                    JSONArray a = new JSONArray();
+                    for (VoiceContact.Hit h : vb.hits) a.put(new JSONObject().put("name", h.name).put("phone", h.phone).put("src", src(h)));
+                    return o.put("opts", a).put("rest", text).toString();
+                }
                 VoiceContact.Lead mid = VoiceContact.anywhere(RemindersActivity.this, text);
                 VoiceContact.Hit m = mid.sure();
                 if (m != null) return o.put("name", m.name).put("phone", m.phone).put("src", src(m)).put("rest", text).toString();
@@ -323,8 +332,11 @@ public class RemindersActivity extends Activity {
                     for (VoiceContact.Hit h : mid.hits) a.put(new JSONObject().put("name", h.name).put("phone", h.phone).put("src", src(h)));
                     return o.put("opts", a).put("rest", text).toString();
                 }
+                // a reminder to call someone who was not found is not about the default client: the client stays empty
+                if (VoiceContact.hasVerb(text)) return "{}";
                 return dflt();
             } catch (Exception e) {
+                Err.log(e);
                 return "{}";
             }
         }
