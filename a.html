@@ -61,6 +61,22 @@ const app = initializeApp({
 const auth = getAuth(app), db = getFirestore(app);
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+// A question with a text answer, drawn in the page: window.prompt() does not exist in On IT for Windows (Electron) and in
+// the phone's WebView - it answered "cancel" at once, so e.g. the "active" tick of a customer jumped back. null = cancelled.
+const ask = (msg, def) => new Promise(done => {
+  const d = document.createElement("dialog");
+  d.style.cssText = "max-width:440px;width:90%;border:1px solid var(--line,#444);border-radius:14px;padding:16px;background:var(--surface,#161B22);color:var(--text,#eee);direction:rtl";
+  const p = document.createElement("div"); p.style.cssText = "white-space:pre-wrap;margin-bottom:10px;font-weight:600"; p.textContent = msg;
+  const i = document.createElement("input"); i.value = def == null ? "" : String(def); i.style.width = "100%";
+  const r = document.createElement("div"); r.className = "row"; r.style.marginTop = "12px";
+  const ok = document.createElement("button"); ok.className = "btn"; ok.textContent = "אישור";
+  const no = document.createElement("button"); no.className = "btn ghost"; no.textContent = "ביטול";
+  const end = v => { d.close(); d.remove(); done(v); };
+  ok.onclick = () => end(i.value); no.onclick = () => end(null);
+  d.addEventListener("cancel", e => { e.preventDefault(); end(null); });
+  i.onkeydown = e => { if (e.key === "Enter") end(i.value); };
+  r.append(ok, no); d.append(p, i, r); document.body.appendChild(d); d.showModal(); i.focus(); i.select();
+});
 const toast = t => { const e = $("toast"); e.textContent = t; e.style.display = "block"; setTimeout(() => e.style.display = "none", 2600); };
 const day = ms => ms ? new Date(ms).toLocaleDateString("he-IL") : "";
 const BASE = "https://rondorit.github.io/contacts/";
@@ -190,7 +206,7 @@ function bindLeads() {
     try { await updateDoc(doc(db, "salesLeads", s.dataset.ls), { status: s.value, upd: Date.now() }); toast("עודכן"); } catch (e) { toast("נכשל: " + e.code); render(); }
   });
   document.querySelectorAll("[data-ln]").forEach(b => b.onclick = async () => {
-    const l = leads.find(x => x.id === b.dataset.ln), t = prompt("הערה", l.note || "");
+    const l = leads.find(x => x.id === b.dataset.ln), t = await ask("הערה", l.note || "");
     if (t === null) return;
     try { await updateDoc(doc(db, "salesLeads", l.id), { note: t.slice(0, 1500), upd: Date.now() }); } catch (e) { toast("נכשל: " + e.code); }
   });
@@ -230,7 +246,7 @@ function bindIdeas() {
   });
   document.querySelectorAll("[data-is]").forEach(s => s.onchange = () => updateDoc(doc(db, "ideas", s.dataset.is), { status: s.value }).catch(e => toast("נכשל: " + e.code)));
   document.querySelectorAll("[data-ir]").forEach(b => b.onclick = async () => {
-    const i = ideas.find(x => x.id === b.dataset.ir), t = prompt("תשובה לשותפים", i.reply || "");
+    const i = ideas.find(x => x.id === b.dataset.ir), t = await ask("תשובה לשותפים", i.reply || "");
     if (t !== null) await updateDoc(doc(db, "ideas", i.id), { reply: t.slice(0, 1500) }).catch(e => toast("נכשל: " + e.code));
   });
   document.querySelectorAll("[data-id]").forEach(b => b.onclick = async () => {
@@ -317,10 +333,10 @@ async function orgsView() {
     try { await fn("platformOrg")(data); toast(ok); } catch (e) { toast("נכשל: " + (e.message || e.code)); }
     orgsView();
   };
-  box.querySelectorAll("[data-oact]").forEach(el => el.onchange = () => {
+  box.querySelectorAll("[data-oact]").forEach(el => el.onchange = async () => {
     const o = list.find(x => x.id === el.dataset.oact);
     if (!el.checked) {
-      const note = prompt(`לעצור את "${o.name}"? המשתמשים לא יוכלו להשתמש ב-On IT עד שתסמן שוב.\nסיבה (תוצג להם):`, "החשבון מושהה – לפרטים פנו ל-On IT");
+      const note = await ask(`לעצור את "${o.name}"? המשתמשים לא יוכלו להשתמש ב-On IT עד שתסמן שוב.\nסיבה (תוצג להם):`, "החשבון מושהה – לפרטים פנו ל-On IT");
       if (note === null) { el.checked = true; return; }
       go(el, { org: o.id, suspended: true, note }, "⛔ " + o.name + " נעצר");
     } else go(el, { org: o.id, suspended: false }, "✅ " + o.name + " פעיל שוב");
@@ -482,7 +498,7 @@ async function waBot() {
         try { x = (await fn("waTemplates")({ pid: b.pid, create })).data; }
         catch (e) {
           if (!/waba/.test(e.message || "")) throw e;
-          const w = prompt("מזהה חשבון ה-WhatsApp Business (WABA ID) – ב-Meta: WhatsApp ← API Setup");
+          const w = await ask("מזהה חשבון ה-WhatsApp Business (WABA ID) – ב-Meta: WhatsApp ← API Setup");
           if (!w) throw e;
           x = (await fn("waTemplates")({ pid: b.pid, create, waba: w })).data;
         }
@@ -653,7 +669,7 @@ async function costs() {
     box.querySelectorAll("[data-cd]").forEach(b => b.onclick = () => { cdays = +b.dataset.cd; costs(); });
     // the AI is paid by the platform: only here (platform manager) the limit and the pilot mark change
     box.querySelectorAll("[data-olim]").forEach(b => b.onclick = async () => {
-      const o = orgs[b.dataset.olim], v = Math.round(Number(prompt(`תקרת AI יומית ל"${o.name}" (בקשות ביום, 1–5000):`, o.lim || 200)));
+      const o = orgs[b.dataset.olim], v = Math.round(Number(await ask(`תקרת AI יומית ל"${o.name}" (בקשות ביום, 1–5000):`, o.lim || 200)));
       if (!(v >= 1 && v <= 5000)) return;
       try { await updateDoc(doc(db, "orgs", o.id), { aiDailyLimit: v }); toast("נשמר"); costs(); } catch (e) { toast("נכשל: " + e.code); }
     });
@@ -716,7 +732,7 @@ async function codeFree(c, uid) {
 }
 function bindAffs() {
   const setCode = async (a, approve) => {
-    let c = prompt("קוד ההפניה (אותיות לועזיות וספרות)", a.code || newCode(a.email || a.name));
+    let c = await ask("קוד ההפניה (אותיות לועזיות וספרות)", a.code || newCode(a.email || a.name));
     if (c === null) return;
     c = c.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 20);
     if (c.length < 3) { toast("קוד קצר מדי"); return; }
@@ -726,7 +742,7 @@ function bindAffs() {
   document.querySelectorAll("[data-ok]").forEach(b => b.onclick = () => setCode(affs.find(x => x.id === b.dataset.ok), true));
   document.querySelectorAll("[data-cd]").forEach(b => b.onclick = () => setCode(affs.find(x => x.id === b.dataset.cd), false));
   document.querySelectorAll("[data-rt]").forEach(b => b.onclick = async () => {
-    const a = affs.find(x => x.id === b.dataset.rt), r = prompt("אחוז עמלה (לתיעוד – החישוב יתווסף עם הסליקה)", a.rate || "20");
+    const a = affs.find(x => x.id === b.dataset.rt), r = await ask("אחוז עמלה (לתיעוד – החישוב יתווסף עם הסליקה)", a.rate || "20");
     if (r !== null) await updateDoc(doc(db, "affiliates", a.id), { rate: Number(r) || 0 }).catch(e => toast("נכשל: " + e.code));
   });
   document.querySelectorAll("[data-no]").forEach(b => b.onclick = () => updateDoc(doc(db, "affiliates", b.dataset.no), { status: "rejected" }).catch(e => toast("נכשל: " + e.code)));
