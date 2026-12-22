@@ -4446,5 +4446,22 @@
 "עונה עכשיו בכתובת": "Now responding at address",
 "זיהוי המכשיר": "Device identification",
 "לפי כתובת ה-IP": "By IP address",
-"לפי ה-MAC (ה-IP יכול להשתנות)": "By MAC (the IP may change)"
+"לפי ה-MAC (ה-IP יכול להשתנות)": "By MAC (the IP may change)",
+"דוחות": "Reports",
+"עדכון גרסה לסוכנים": "Update agent version",
+"לא מעודכנים": "Not up to date",
+"מכשירים מזוהים מעכשיו לפי כתובת IP": "Devices are now identified by IP address",
+"מכשירים מזוהים מעכשיו לפי MAC": "Devices are now identified by MAC",
+"אין מכשירים מתאימים בין המסומנים": "No matching devices among the selected",
+"זיהוי לפי כתובת IP": "Identify by IP address",
+"זיהוי לפי MAC (ה-IP יכול להשתנות)": "Identify by MAC (IP may change)",
+"מחשב סוכן מתעדכן רק כש-On IT רץ בו (גם ברקע). ההתקנה לוקחת כמה דקות, ולא מתחילה בזמן סריקת רשת.": "An agent computer updates only while On IT is running on it (also in the background). Installation takes a few minutes and doesn't start during a network scan.",
+"מחשבים קיבלו בקשת עדכון": "Computers received an update request",
+"עדכן את כולם": "Update all",
+"לא מדווח כרגע": "Not reporting right now",
+"יש גרסה חדשה יותר": "A newer version is available",
+"מעודכן": "Up to date",
+"המחשב בודק אם יש גרסה חדשה ומתקין אותה (כמה דקות)": "The computer checks for a new version and installs it (a few minutes)",
+"עדכן עכשיו": "Update now",
+"גרסה ישנה מדי לעדכון מרחוק: צריך להתקין בו פעם אחת את On IT ל-Windows": "Version too old for remote update: On IT for Windows must be installed on it once manually"
 }
