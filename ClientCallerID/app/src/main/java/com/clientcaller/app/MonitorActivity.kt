@@ -669,6 +669,16 @@ class MonitorActivity : ComponentActivity() {
     private fun macK(m: String) = m.uppercase().filter { it in "0123456789ABCDEF" }
     private var editing by mutableStateOf<Edit?>(null)
     private var scanning by mutableStateOf(false)
+    // 10.440: the actions at the top are grouped by topic (one open at a time) instead of one long list; the agents' update has its own button
+    private var topic by mutableStateOf("")
+    private var agentsUpd by mutableStateOf(false)
+    private fun verN(v: String): Long = (v.split('.', '-') + listOf("0", "0", "0")).take(3).fold(0L) { a, x -> a * 1000 + (x.trim().toIntOrNull() ?: 0) }
+    /** The newest On IT for Windows any agent PC runs or has seen published. */
+    private fun newestAgentVer(): Long = agents.maxOfOrNull { maxOf(verN(it.s("ver")), verN(it.s("latest"))) } ?: 0L
+    private fun agentUpdate(pc: String) {
+        val u = Cloud.user() ?: return
+        Cloud.col("monReq").add(mapOf("by" to u.uid, "at" to System.currentTimeMillis(), "dev" to "update", "kind" to "update", "pc" to pc))
+    }
     private var assigning by mutableStateOf(false)
     private var coding by mutableStateOf(false)
     /** The disconnections report open (with a search / one device to start from). */
@@ -850,25 +860,42 @@ class MonitorActivity : ComponentActivity() {
                             Text("\uD83D\uDD0D " + T.t("\u05E1\u05E8\u05D9\u05E7\u05EA \u05E8\u05E9\u05EA"), fontSize = 16.sp, fontWeight = FontWeight.Bold)
                         }
                     }
-                    OutlinedButton(onClick = { reporting = Rep(filter?.name ?: "") }, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp)) {
+                    if (Sync.admin()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("rep" to "\uD83D\uDCCA " + T.t("\u05D3\u05D5\u05D7\u05D5\u05EA"), "net" to "\uD83D\uDCE1 " + T.t("\u05E8\u05E9\u05EA"), "dev" to "\uD83E\uDDF0 " + T.t("\u05E6\u05D9\u05D5\u05D3")).forEach { (k, lbl) ->
+                            if (topic == k) Button(onClick = { topic = "" }, Modifier.weight(1f).height(52.dp), shape = RoundedCornerShape(16.dp), contentPadding = PaddingValues(4.dp)) {
+                                Text(lbl + " \u25B4", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            }
+                            else OutlinedButton(onClick = { topic = k }, Modifier.weight(1f).height(52.dp), shape = RoundedCornerShape(16.dp), contentPadding = PaddingValues(4.dp)) {
+                                Text(lbl + " \u25BE", color = text1, fontSize = 15.sp)
+                            }
+                        }
+                    }
+                    if (Sync.admin() && agents.isNotEmpty()) {
+                        val newest = newestAgentVer()
+                        val behind = agents.count { verN(it.s("ver")) < newest }
+                        OutlinedButton(onClick = { agentsUpd = true }, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp)) {
+                            Text("\u2B06\uFE0F " + T.t("\u05E2\u05D3\u05DB\u05D5\u05DF \u05D2\u05E8\u05E1\u05D4 \u05DC\u05E1\u05D5\u05DB\u05E0\u05D9\u05DD") + (if (behind > 0) " \u00B7 $behind " + T.t("\u05DC\u05D0 \u05DE\u05E2\u05D5\u05D3\u05DB\u05E0\u05D9\u05DD") else ""), color = if (behind > 0) warning else text1, fontSize = 16.sp)
+                        }
+                    }
+                    if (topic == "rep" || !Sync.admin()) OutlinedButton(onClick = { reporting = Rep(filter?.name ?: "") }, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp)) {
                         Text("\uD83D\uDCCA " + T.t("\u05D3\u05D5\u05D7 \u05E0\u05D9\u05EA\u05D5\u05E7\u05D9\u05DD (\u05DC\u05E7\u05D5\u05D7 / MAC)"), color = text1, fontSize = 16.sp)
                     }
-                    if (Sync.admin()) OutlinedButton(onClick = { mapping = true }, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp)) {
+                    if (Sync.admin() && topic == "net") OutlinedButton(onClick = { mapping = true }, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp)) {
                         Text("\uD83D\uDDFA\uFE0F " + T.t("\u05DE\u05E4\u05D5\u05EA \u05E0\u05EA\u05D1\u05D9\u05DD (\u05DE\u05D9 \u05D7\u05D5\u05DC\u05E7 \u05D0\u05D9\u05D6\u05D4 \u05E0\u05EA\u05D1)") + (if (mapRecs.isNotEmpty()) " \u00B7 ${mapRecs.size}" else ""), color = text1, fontSize = 16.sp)
                     }
-                    if (Sync.admin()) OutlinedButton(onClick = { netSetup = true }, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp)) {
+                    if (Sync.admin() && topic == "net") OutlinedButton(onClick = { netSetup = true }, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp)) {
                         Text("\uD83D\uDCE1 " + T.t("\u05D8\u05D1\u05DC\u05EA \u05E8\u05E9\u05EA (MAC) \u2013 \u05DE\u05E7\u05D5\u05E8 \u05D5\u05D4\u05D2\u05D3\u05E8\u05D4") + (if (netRecs.isNotEmpty()) " \u00B7 ${netRecs.size}" else ""), color = text1, fontSize = 16.sp)
                     }
-                    if (Sync.admin()) OutlinedButton(onClick = { devPassDialog() }, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp)) {
+                    if (Sync.admin() && topic == "net") OutlinedButton(onClick = { devPassDialog() }, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp)) {
                         Text("\uD83D\uDD11 " + T.t("\u05E1\u05D9\u05E1\u05DE\u05D0\u05D5\u05EA \u05E0\u05EA\u05D1\u05D9\u05DD (\u05D1\u05E8\u05D9\u05E8\u05EA \u05DE\u05D7\u05D3\u05DC \u05DC\u05DB\u05E0\u05D9\u05E1\u05D4)"), color = text1, fontSize = 16.sp)
                     }
-                    if (Sync.admin()) OutlinedButton(onClick = { diagApproveDialog() }, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp)) {
+                    if (Sync.admin() && topic == "dev") OutlinedButton(onClick = { diagApproveDialog() }, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp)) {
                         Text("\uD83E\uDD16\uD83E\uDE7A " + T.t("\u05D0\u05D1\u05D7\u05D5\u05DF \u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9 \u05DE\u05D4\u05D1\u05D5\u05D8 \u2013 \u05D0\u05D9\u05E9\u05D5\u05E8"), color = text1, fontSize = 16.sp)
                     }
-                    if (Sync.admin()) OutlinedButton(onClick = { delta = true }, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp)) {
+                    if (Sync.admin() && topic == "rep") OutlinedButton(onClick = { delta = true }, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp)) {
                         Text("\u2753 " + T.t("\u05D3\u05D5\u05D7 MAC \u05DC\u05D0 \u05DE\u05D6\u05D5\u05D4\u05D9\u05DD (\u05DE\u05D5\u05DC \u05D4\u05E1\u05E8\u05D9\u05E7\u05D4)"), color = text1, fontSize = 16.sp)
                     }
-                    if (Sync.admin()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (Sync.admin() && topic == "dev") Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { assigning = true }, Modifier.weight(1f).height(56.dp), shape = RoundedCornerShape(16.dp)) {
                             Text("\uD83D\uDC64 " + T.t("\u05E9\u05D9\u05D5\u05DA \u05DC\u05DC\u05E7\u05D5\u05D7"), fontSize = 16.sp, fontWeight = FontWeight.Bold)
                         }
@@ -953,6 +980,7 @@ class MonitorActivity : ComponentActivity() {
             items(shown, key = { it.id }) { DeviceCard(it, now) }
         }
         menuFor?.let { DeviceMenu(it) }
+        if (agentsUpd) AgentsUpdDialog()
         diagHist?.let { d -> RouterDiag.History(d.id, d.title(), { diagClientsFirst = false; diagId = it }) { diagHist = null } }
         diagId?.let { id -> RouterDiag.Dialog(this, id, { diagId = null; diagClientsFirst = false }, { whoMac(it) }, diagClientsFirst) { old ->
             Cloud.db().collection("orgs").document(Cloud.org()).collection("routerDiag").document(old).get().addOnSuccessListener { o ->
@@ -1910,6 +1938,41 @@ class MonitorActivity : ComponentActivity() {
                 }
             },
             confirmButton = { TextButton(onClick = close) { Text(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC")) } }
+        )
+    }
+
+    /** 10.440: every agent PC with its version, and "update now" for one or for all of them (the PC installs the new version by itself). */
+    @Composable
+    private fun AgentsUpdDialog() {
+        val now = System.currentTimeMillis()
+        val newest = newestAgentVer()
+        val can = agents.filter { it.getBoolean("autoUpd") == true }
+        AlertDialog(
+            onDismissRequest = { agentsUpd = false },
+            title = { Text("\u2B06\uFE0F " + T.t("\u05E2\u05D3\u05DB\u05D5\u05DF \u05D2\u05E8\u05E1\u05D4 \u05DC\u05E1\u05D5\u05DB\u05E0\u05D9\u05DD")) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(T.t("\u05DE\u05D7\u05E9\u05D1 \u05E1\u05D5\u05DB\u05DF \u05DE\u05EA\u05E2\u05D3\u05DB\u05DF \u05E8\u05E7 \u05DB\u05E9-On IT \u05E8\u05E5 \u05D1\u05D5 (\u05D2\u05DD \u05D1\u05E8\u05E7\u05E2). \u05D4\u05D4\u05EA\u05E7\u05E0\u05D4 \u05DC\u05D5\u05E7\u05D7\u05EA \u05DB\u05DE\u05D4 \u05D3\u05E7\u05D5\u05EA, \u05D5\u05DC\u05D0 \u05DE\u05EA\u05D7\u05D9\u05DC\u05D4 \u05D1\u05D6\u05DE\u05DF \u05E1\u05E8\u05D9\u05E7\u05EA \u05E8\u05E9\u05EA."), color = text2, fontSize = 12.sp)
+                    if (can.size > 1) Button(onClick = { can.forEach { agentUpdate(it.id) }; toast("\u2B06\uFE0F ${can.size} " + T.t("\u05DE\u05D7\u05E9\u05D1\u05D9\u05DD \u05E7\u05D9\u05D1\u05DC\u05D5 \u05D1\u05E7\u05E9\u05EA \u05E2\u05D3\u05DB\u05D5\u05DF")) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        Text("\u2B06\uFE0F " + T.t("\u05E2\u05D3\u05DB\u05DF \u05D0\u05EA \u05DB\u05D5\u05DC\u05DD") + " (${can.size})", fontWeight = FontWeight.Bold)
+                    }
+                    agents.sortedBy { it.id }.forEach { ag ->
+                        val ver = ag.s("ver")
+                        val old = verN(ver) < newest
+                        val live = now - ag.n("at") < FRESH
+                        Text("\uD83D\uDDA5\uFE0F " + ag.id + " \u00B7 " + T.t("\u05D2\u05E8\u05E1\u05D4") + " " + ver.ifEmpty { "?" } + (if (live) "" else " \u00B7 " + T.t("\u05DC\u05D0 \u05DE\u05D3\u05D5\u05D5\u05D7 \u05DB\u05E8\u05D2\u05E2")), color = text1, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            (if (old) "\u2B06\uFE0F " + T.t("\u05D9\u05E9 \u05D2\u05E8\u05E1\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05D9\u05D5\u05EA\u05E8") else "\u2705 " + T.t("\u05DE\u05E2\u05D5\u05D3\u05DB\u05DF")) +
+                                (if (ag.s("updErr").isEmpty()) "" else " \u00B7 \u26A0\uFE0F " + ag.s("updErr")),
+                            color = if (old) warning else text2, fontSize = 13.sp)
+                        if (ag.getBoolean("autoUpd") == true) OutlinedButton(onClick = { agentUpdate(ag.id); toast(T.t("\u05D4\u05DE\u05D7\u05E9\u05D1 \u05D1\u05D5\u05D3\u05E7 \u05D0\u05DD \u05D9\u05E9 \u05D2\u05E8\u05E1\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05D5\u05DE\u05EA\u05E7\u05D9\u05DF \u05D0\u05D5\u05EA\u05D4 (\u05DB\u05DE\u05D4 \u05D3\u05E7\u05D5\u05EA)")) }, Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
+                            Text("\u2B06\uFE0F " + T.t("\u05E2\u05D3\u05DB\u05DF \u05E2\u05DB\u05E9\u05D9\u05D5"), color = text1)
+                        }
+                        else Text(T.t("\u05D2\u05E8\u05E1\u05D4 \u05D9\u05E9\u05E0\u05D4 \u05DE\u05D3\u05D9 \u05DC\u05E2\u05D3\u05DB\u05D5\u05DF \u05DE\u05E8\u05D7\u05D5\u05E7: \u05E6\u05E8\u05D9\u05DA \u05DC\u05D4\u05EA\u05E7\u05D9\u05DF \u05D1\u05D5 \u05E4\u05E2\u05DD \u05D0\u05D7\u05EA \u05D0\u05EA On IT \u05DC-Windows"), color = warning, fontSize = 12.sp)
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { agentsUpd = false }) { Text(T.t("\u05E1\u05D2\u05D5\u05E8")) } }
         )
     }
 
