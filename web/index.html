@@ -727,6 +727,11 @@ document.querySelectorAll(".tab").forEach(b => b.onclick = () => {
 // updated, and the web page can be refreshed - neither should throw the user back to the first screen.
 const VIEWS = ["tickets", "tasks", "projects", "calendar", "reminders", "closed", "clients", "dash", "attend", "search", "me", "setup"];
 try { const v0 = sessionStorage.getItem("onit_view"); if (VIEWS.includes(v0)) view = v0; } catch (e) { }
+let meLater = false;   // a redraw of the settings screen that waited for the user to leave a field
+document.addEventListener("focusout", () => { if (meLater) setTimeout(() => {
+  const a = document.activeElement;
+  if (meLater && !(a && a.matches && a.matches("input:not([type=checkbox]):not([type=radio]),textarea") && $("main").contains(a))) { meLater = false; render(); }
+}, 400); });
 function render() {
   try { sessionStorage.setItem("onit_view", view); } catch (e) { }
   document.querySelectorAll("#tabs .tab").forEach(x => x.classList.toggle("on", x.dataset.v === view));
@@ -758,7 +763,14 @@ function render() {
   if (view === "clients") { if (!$("cq")) renderClients(); return; }
   if (view === "search") { if (!$("gq")) renderSearch(); return; }
   if (view === "attend") { renderAttend(); return; }
-  if (view === "tickets") renderTickets(); else if (view === "tasks") renderTasks(); else if (view === "closed") renderClosed(); else if (view === "dash") renderDash(); else renderMe();
+  if (view === "tickets") renderTickets(); else if (view === "tasks") renderTasks(); else if (view === "closed") renderClosed(); else if (view === "dash") renderDash(); else {
+    // ⌨️ 22/12: the settings screen is not rebuilt under the user's fingers. Its data changes all the time (the team, the
+    // organisation, packages...), and every change used to redraw the whole screen - the field being typed in lost the cursor
+    // and its text ("it runs away after I type the name"). While a field of the settings is in use, the redraw waits for it.
+    const a = document.activeElement;
+    if ($("loc") && a && $("main").contains(a) && a.matches("input:not([type=checkbox]):not([type=radio]),textarea")) { meLater = true; return; }
+    meLater = false; renderMe();
+  }
   const ps = pushState();
   if (view !== "me" && view !== "dash" && (ps === "default" || ps === "home")) {
     const b = document.createElement("div");
