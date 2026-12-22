@@ -13,7 +13,8 @@ const KINDS = {
 const MODS = [["tickets", "🎫 קריאות"], ["tasks", "✅ משימות"], ["projects", "📐 פרויקטים"], ["quotes", "💰 הצעות מחיר"], ["maint", "🔧 תחזוקה וציוד"],
   ["reports", "📊 דוחות"], ["clients", "👥 לקוחות בענן"], ["ai", "🤖 AI"], ["calendar", "📅 יומן"], ["reminders", "🔔 תזכורות"], ["attend", "⏱️ נוכחות"]];
 // 🧾 the plan of a new business / private customer: the modules its whole organisation may use (the owner too)
-const PLAN = [...MODS, ["acct", "🧾 חשבוניות"]];
+const PLAN = [...MODS, ["acct", "🧾 חשבוניות"], ["monitor", "🛰️ ניטור"]];
+const PLAN_OPT_IN = ["monitor"];   // closed for a customer unless ticked (allowed.monitor = true); the rest are open unless unticked
 const fmt = t => new Date(t).toLocaleString("he-IL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 // 22/12: the settings screen is redrawn whenever its data changes (and the box with it), and the list of packages arrives a
@@ -27,9 +28,9 @@ const fieldKey = x => x.id || (x.classList.contains("pkPlan") ? "plan:" + x.valu
 export function mount(el, h) {
   if (!el) return;
   const db = getFirestore(h.app), fn = name => httpsCallable(getFunctions(h.app, "europe-west1"), name);
-  const esc = h.esc, kinds = Object.keys(KINDS).filter(k => h.isPlatform() || k === "site" || k === "tech");
+  const esc = h.esc, kinds = Object.keys(KINDS).filter(k => h.isPlatform() || (k === "site" && (!h.monOn || h.monOn())) || k === "tech");   // 🧾 a monitoring site only with the monitoring module
   unsub.forEach(u => { try { u(); } catch (e) { } }); unsub = [];   // the box was mounted again: the earlier listeners go
-  let kind = kinds.includes(keep.kind) ? keep.kind : "site", list = [], made = keep.made;
+  let kind = kinds.includes(keep.kind) ? keep.kind : kinds[0], list = [], made = keep.made;
   const remember = e => {
     const x = e.target, k = x && x.matches && x.matches("input,textarea,select") ? fieldKey(x) : "";
     if (!k) return;
@@ -77,7 +78,7 @@ export function mount(el, h) {
          ${kind === "biz" ? `<textarea id="pkTeam" rows="3" placeholder="אנשי צוות – שורה לכל אחד: שם, Gmail (לא חובה)" style="margin-top:6px"></textarea>` : ""}` : ""}
       ${kind === "biz" || kind === "solo" ? `<details open style="margin-top:6px"><summary>🧾 המסלול של ${kind === "biz" ? "העסק" : "הלקוח"} – מודולים מורשים ומגבלות</summary>
          <div class="sub">מה פתוח לכל הארגון, כולל המנהל שלו. משנים בכל רגע בפאנל הפלטפורמה ← לקוחות ← ⚙️ מסלול.</div>
-         ${PLAN.map(([m, t]) => `<label class="check"><input type="checkbox" class="pkPlan" value="${m}" checked> ${t}</label>`).join("")}
+         ${PLAN.map(([m, t]) => `<label class="check"><input type="checkbox" class="pkPlan" value="${m}" ${PLAN_OPT_IN.includes(m) ? "" : "checked"}> ${t}</label>`).join("")}
          <div class="row"><label style="flex:0 0 auto;align-self:center">🤖 פניות לבוט ביום</label><input id="pkBot" type="number" min="1" max="10000" placeholder="200" style="max-width:100px">
            <label style="flex:0 0 auto;align-self:center">✨ AI ביום</label><input id="pkAi" type="number" min="1" max="5000" placeholder="200" style="max-width:100px"></div></details>
          <details style="margin-top:6px"><summary>🤖 בוט וואטסאפ משלו (לא חובה)</summary>
@@ -121,7 +122,7 @@ export function mount(el, h) {
       data.mods = mods;
       data.settings = { contactsAsClients: v("pkContacts") };
       if (kind === "biz" || kind === "solo") {
-        const al = {}; el.querySelectorAll(".pkPlan").forEach(x => { if (!x.checked) al[x.value] = false; });
+        const al = {}; el.querySelectorAll(".pkPlan").forEach(x => { if (PLAN_OPT_IN.includes(x.value)) { if (x.checked) al[x.value] = true; } else if (!x.checked) al[x.value] = false; });
         data.allowed = al; data.settings.botLimit = Number(v("pkBot")) || 0; data.settings.aiLimit = Number(v("pkAi")) || 0;
         const bp = String(v("pkBotPid") || "").replace(/\D/g, "");
         if (bp) data.bot = { pid: bp, name: v("pkBotName") || "", token: v("pkBotTok") || "", appSecret: v("pkBotSec") || "" };

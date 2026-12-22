@@ -267,7 +267,11 @@ let cntDays = 30;
 // 🧾 The modules a customer's plan can open / close for the whole organisation (its owner too) – the same keys as the apps.
 const PLAN_MODS = [["tickets", "🎫 קריאות שירות"], ["tasks", "✅ משימות"], ["projects", "📐 פרויקטים וגאנט"], ["quotes", "💰 הצעות מחיר ומחירון"],
   ["maint", "🔧 תחזוקה, ציוד והשאלות"], ["reports", "📊 דוחות ומפת צוות"], ["clients", "👥 לקוחות בענן"], ["ai", "🤖 חיפוש ספקים עם AI"],
-  ["calendar", "📅 יומן פגישות"], ["reminders", "🔔 תזכורות"], ["attend", "⏱️ שעון נוכחות"], ["acct", "🧾 חשבוניות והנהלת חשבונות"]];
+  ["calendar", "📅 יומן פגישות"], ["reminders", "🔔 תזכורות"], ["attend", "⏱️ שעון נוכחות"], ["acct", "🧾 חשבוניות והנהלת חשבונות"], ["monitor", "🛰️ ניטור ציוד ורשת"]];
+// 🛰️ the monitoring is closed for a customer unless opened here (allowed.monitor === true); every other module is open unless closed
+const PLAN_OPT_IN = ["monitor"];
+const planHas = (al, k) => PLAN_OPT_IN.includes(k) ? (al || {})[k] === true : (al || {})[k] !== false;
+const planClosed = al => PLAN_MODS.filter(([k]) => !planHas(al, k)).length;
 let planOpen = "";
 // ---------------------------------------------------------------- 🏢 the customers of On IT (organisations): active / pilot / bot
 // ✅ active: unticking stops the organisation (did not pay / left the pilot) - its users can do nothing (a "stopped" screen),
@@ -304,7 +308,7 @@ async function orgsView() {
       <td style="text-align:center">${o.bots.length ? `<input type="checkbox" data-obot="${o.id}" ${o.bots.some(b => b.on) ? "checked" : ""} style="width:22px;height:22px"><div class="sub">${o.bots.map(b => esc(b.name || b.pid)).join(", ")}</div>` : '<span class="sub">—</span>'}</td>
       <td style="text-align:center">${o.people}${o.agents ? `<div class="sub">+${o.agents} 🛰️</div>` : ""}</td>
       <td style="text-align:center;font-size:13px">🤖 ${o.use.bot}/${Number(o.d.botDailyLimit) || 200}${o.use.blocked ? ` <span style="color:var(--red)">+${o.use.blocked} נדחו</span>` : ""}<br>AI ${o.use.ai}/${Number(o.d.aiDailyLimit) || 200}
-        ${Object.keys(o.d.allowed || {}).length ? `<div class="sub">🔒 ${Object.keys(o.d.allowed).length} מודולים סגורים</div>` : ""}
+        ${o.id !== "beki" && planClosed(o.d.allowed) ? `<div class="sub">🔒 ${planClosed(o.d.allowed)} מודולים סגורים</div>` : ""}
         ${o.id === "beki" ? "" : `<button class="btn small ghost" data-oplan="${o.id}" style="margin-top:4px">⚙️ מסלול</button>`}</td></tr>
       ${planOpen === o.id ? `<tr><td colspan="6">${planBox(o)}</td></tr>` : ""}`).join("")}
     </table></div>`;
@@ -324,7 +328,7 @@ async function orgsView() {
   box.querySelectorAll("[data-oplan]").forEach(b => b.onclick = () => { planOpen = planOpen === b.dataset.oplan ? "" : b.dataset.oplan; orgsView(); });
   const ps = box.querySelector("#planSave");
   if (ps) ps.onclick = () => {
-    const allowed = {}; box.querySelectorAll(".planMod").forEach(x => { if (!x.checked) allowed[x.value] = false; });
+    const allowed = {}; box.querySelectorAll(".planMod").forEach(x => { if (PLAN_OPT_IN.includes(x.value)) { if (x.checked) allowed[x.value] = true; } else if (!x.checked) allowed[x.value] = false; });
     const num = id => Math.max(0, Math.round(Number(box.querySelector("#" + id).value) || 0));
     planOpen = "";
     go(ps, { org: ps.dataset.org, allowed, botDailyLimit: num("planBot"), aiDailyLimit: num("planAi") }, "🧾 המסלול נשמר – מתעדכן אצל כל הצוות של הלקוח");
@@ -344,7 +348,8 @@ function planBox(o) {
     <div style="flex:1;min-width:140px"><label>✨ בקשות AI ביום</label><input id="planAi" type="number" min="0" max="5000" placeholder="200" value="${Number(o.d.aiDailyLimit) || ""}">
       <div class="sub">סיכומים, הצעות מחיר, תמלול וחיפוש. היום: ${o.use.ai}</div></div></div>
     <label>🧩 מודולים במסלול</label>
-    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:2px 10px">${PLAN_MODS.map(([k, n]) => `<label style="display:flex;gap:8px;align-items:center;color:var(--text);font-weight:500;margin:4px 0"><input type="checkbox" class="planMod" value="${k}" ${al[k] === false ? "" : "checked"} style="width:20px;height:20px">${n}</label>`).join("")}</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:2px 10px">${PLAN_MODS.map(([k, n]) => `<label style="display:flex;gap:8px;align-items:center;color:var(--text);font-weight:500;margin:4px 0"><input type="checkbox" class="planMod" value="${k}" ${planHas(al, k) ? "checked" : ""} style="width:20px;height:20px">${n}</label>`).join("")}</div>
+    <div class="sub">מודול שלא מסומן נעלם מכל המסכים של הלקוח – בטלפון, באתר וב-Windows. 🛰️ ניטור סגור עד שמסמנים אותו.</div>
     <div class="row"><button class="btn" id="planSave" data-org="${o.id}">💾 שמור מסלול</button><button class="btn ghost" data-oplan="${o.id}">ביטול</button></div></div>`;
 }
 
