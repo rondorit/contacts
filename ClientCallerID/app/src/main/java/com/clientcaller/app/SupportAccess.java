@@ -87,6 +87,38 @@ final class SupportAccess {
         });
     }
 
+    /** The owner tapped the "support entered" notification: who is inside, until when, and approve / close / log. */
+    static void enteredDialog(final Activity a) {
+        if (!Cloud.isOwner() || !Sync.on()) return;
+        final DocumentReference org = Cloud.db().collection("orgs").document(Cloud.org());
+        org.get().addOnCompleteListener(t -> {
+            if (a.isFinishing() || a.isDestroyed()) return;
+            final long u = until(t.isSuccessful() ? t.getResult() : null);
+            final boolean open = u > System.currentTimeMillis();
+            final boolean untilDone = open && "done".equals(t.getResult().getString("support.mode"));
+            AlertDialog.Builder b = new AlertDialog.Builder(a).setTitle("\uD83D\uDEDF " + (open ? T.t("\u05DE\u05E4\u05E2\u05D9\u05DC On IT \u05E2\u05D5\u05D1\u05D3 \u05E2\u05DB\u05E9\u05D9\u05D5 \u05D1\u05D0\u05E8\u05D2\u05D5\u05DF \u05E9\u05DC\u05DA") : T.t("\u05D2\u05D9\u05E9\u05EA \u05EA\u05DE\u05D9\u05DB\u05D4: \u05E1\u05D2\u05D5\u05E8\u05D4")));
+            if (open) {
+                b.setMessage(T.t("\u05DE\u05E4\u05E2\u05D9\u05DC On IT \u05E0\u05DB\u05E0\u05E1 \u05DC\u05D0\u05E8\u05D2\u05D5\u05DF \u05D1\u05D2\u05D9\u05E9\u05EA \u05D4\u05EA\u05DE\u05D9\u05DB\u05D4 \u05E9\u05E4\u05EA\u05D7\u05EA, \u05E2\u05DD \u05D4\u05E8\u05E9\u05D0\u05D5\u05EA \u05DE\u05E0\u05D4\u05DC-\u05E2\u05DC. \u05DB\u05DC \u05E9\u05D9\u05E0\u05D5\u05D9 \u05E9\u05DC\u05D5 \u05E0\u05E8\u05E9\u05DD \u05D1\u05D9\u05D5\u05DE\u05DF \u05D4\u05EA\u05DE\u05D9\u05DB\u05D4.")
+                        + "\n\n" + (untilDone ? T.t("\u05D4\u05D2\u05D9\u05E9\u05D4 \u05E4\u05EA\u05D5\u05D7\u05D4 \u05E2\u05D3 \u05E9\u05D4\u05EA\u05DE\u05D9\u05DB\u05D4 \u05DE\u05E1\u05D9\u05D9\u05DE\u05EA") : T.t("\u05D4\u05D2\u05D9\u05E9\u05D4 \u05E4\u05EA\u05D5\u05D7\u05D4 \u05E2\u05D3") + " " + when(u)) + ".");
+                b.setPositiveButton("\u2705 " + T.t("\u05DE\u05D0\u05E9\u05E8"), null);
+                b.setNegativeButton("\u26D4 " + T.t("\u05E1\u05D2\u05D5\u05E8 \u05D0\u05EA \u05D4\u05D2\u05D9\u05E9\u05D4"), (d, w) -> {
+                    Map<String, Object> s = new HashMap<>();
+                    s.put("until", 0L);
+                    s.put("by", Cloud.user().getUid());
+                    s.put("at", System.currentTimeMillis());
+                    org.update("support", s)
+                            .addOnSuccessListener(x -> Toast.makeText(a, T.t("\u05D2\u05D9\u05E9\u05EA \u05D4\u05EA\u05DE\u05D9\u05DB\u05D4 \u05E0\u05E1\u05D2\u05E8\u05D4"), Toast.LENGTH_LONG).show())
+                            .addOnFailureListener(e -> Toast.makeText(a, T.t("\u05E0\u05DB\u05E9\u05DC:") + " " + e.getMessage(), Toast.LENGTH_LONG).show());
+                });
+            } else {
+                b.setMessage(T.t("\u05DE\u05E4\u05E2\u05D9\u05DC On IT \u05DB\u05D1\u05E8 \u05DC\u05D0 \u05D9\u05DB\u05D5\u05DC \u05DC\u05D4\u05D9\u05DB\u05E0\u05E1 \u05DC\u05D0\u05E8\u05D2\u05D5\u05DF. \u05DE\u05D4 \u05E9\u05E2\u05E9\u05D4 \u05E8\u05E9\u05D5\u05DD \u05D1\u05D9\u05D5\u05DE\u05DF \u05D4\u05EA\u05DE\u05D9\u05DB\u05D4."));
+                b.setPositiveButton(T.t("\u05E1\u05D2\u05D5\u05E8"), null);
+            }
+            b.setNeutralButton("\uD83D\uDCDC " + T.t("\u05D9\u05D5\u05DE\u05DF \u05EA\u05DE\u05D9\u05DB\u05D4"), (d, w) -> logDialog(a));
+            b.show();
+        });
+    }
+
     private static final Map<String, String> OPS = new HashMap<>();
     static {
         OPS.put("set", "\u05E9\u05DE\u05D9\u05E8\u05D4"); OPS.put("update", "\u05E2\u05D3\u05DB\u05D5\u05DF"); OPS.put("add", "\u05D4\u05D5\u05E1\u05E4\u05D4");

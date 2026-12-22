@@ -1,7 +1,7 @@
 // Tests of the server's pure decisions (no database): node --test test/
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { qrDecide, planKeysOf, planMods, verifiedEmail, QR_HOUR, QR_DAY } = require("../gates");
+const { qrDecide, planKeysOf, planMods, verifiedEmail, supportEnterNotify, SUP_QUIET, QR_HOUR, QR_DAY } = require("../gates");
 
 const DAY = "2026-12-17", T0 = Date.UTC(2026, 11, 17, 10, 0, 0);
 
@@ -82,4 +82,15 @@ test("the signed-in e-mail counts only when verified (a setup package is tied to
   assert.equal(verifiedEmail({ email: "ron@example.com" }), "");
   assert.equal(verifiedEmail({ email_verified: true }), "");   // a code agent has no address
   assert.equal(verifiedEmail(null), "");
+});
+
+test("support: the owner is told when the platform manager enters, once per quiet period", () => {
+  const now = Date.UTC(2026, 11, 22, 10, 0, 0), enter = { op: "enter", by: "plat" };
+  assert.equal(supportEnterNotify(enter, "plat", 0, now), true);                       // the first entry
+  assert.equal(supportEnterNotify(enter, "plat", now - 60000, now), false);            // a reload a minute later
+  assert.equal(supportEnterNotify(enter, "plat", now - SUP_QUIET - 1, now), true);     // a new visit
+  assert.equal(supportEnterNotify({ op: "update", by: "plat" }, "plat", 0, now), false);   // only entries, not every change
+  assert.equal(supportEnterNotify({ op: "enter", by: "someone" }, "plat", 0, now), false); // only the platform manager
+  assert.equal(supportEnterNotify(enter, "", 0, now), false);
+  assert.equal(supportEnterNotify(null, "plat", 0, now), false);
 });

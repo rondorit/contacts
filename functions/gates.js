@@ -33,4 +33,12 @@ function verifiedEmail(token) {
   return String(token.email).toLowerCase();
 }
 
-module.exports = { qrDecide, planKeysOf, planMods, verifiedEmail, QR_HOUR, QR_DAY, PLAN_MODS };
+// 🛟 The owner hears when the platform manager enters his organisation in support mode. Only a real "enter" line that the
+// platform manager wrote counts, and not again within SUP_QUIET (the web app writes "enter" on every reload).
+const SUP_QUIET = 30 * 60000;
+function supportEnterNotify(log, platformUid, lastAt, now) {
+  if (!log || log.op !== "enter" || !platformUid || log.by !== platformUid) return false;
+  return !(Number(lastAt) > now - SUP_QUIET);
+}
+
+module.exports = { supportEnterNotify, SUP_QUIET, qrDecide, planKeysOf, planMods, verifiedEmail, QR_HOUR, QR_DAY, PLAN_MODS };

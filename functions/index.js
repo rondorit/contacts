@@ -374,7 +374,7 @@ exports.quoteAnswer = onDocumentWritten("public/{k}", async (ev) => {
 // 🔒 The QR page needs no sign-in, so each client page (its unguessable key) may open only a few tickets: QR_HOUR an hour,
 // QR_DAY a day, and the same text only once an hour. More than that is dropped (qrRate/{k} - server only); the managers hear
 // once a day per page, so a flood cannot fill the organisation with tickets or with notifications.
-const { qrDecide, planKeysOf, planMods, verifiedEmail, QR_HOUR, QR_DAY } = require("./gates");
+const { qrDecide, planKeysOf, planMods, verifiedEmail, supportEnterNotify, QR_HOUR, QR_DAY } = require("./gates");
 async function qrGate(k, text) {
   const ref = db.doc(`qrRate/${String(k).replace(/\//g, "_")}`), now = Date.now(), day = ilDay(now);
   return db.runTransaction(async (t) => {
@@ -3622,6 +3622,25 @@ exports.supportAct = onCall({ maxInstances: 3, timeoutSeconds: 60 }, async (req)
     return { links, invites: inv.size };
   }
   throw new HttpsError("invalid-argument", "op");
+});
+
+// 🛟 The platform manager entered the organisation (the web app wrote "enter" in supportLog): the owner is told on his
+// devices, once per SUP_QUIET (supportEnters/{org}.at - the server's own note, closed to every client).
+exports.supportEnterPush = onDocumentCreated("orgs/{org}/supportLog/{id}", async (ev) => {
+  const org = ev.params.org, x = ev.data.data() || {};
+  if (x.op !== "enter") return;
+  const note = db.doc(`supportEnters/${org}`), now = Date.now(), plat = await platformOwner();
+  const ok = await db.runTransaction(async (tx) => {
+    const n = await tx.get(note);
+    if (!supportEnterNotify(x, plat, n.exists ? n.get("at") : 0, now)) return false;
+    tx.set(note, { at: now });
+    return true;
+  });
+  if (!ok) return;
+  const o = await db.doc(`orgs/${org}`).get(), s = o.get("support") || {};
+  if (!o.exists || !(Number(s.until) > now) || !o.get("owner")) return;
+  const till = s.mode === "done" ? "עד שהתמיכה מסיימת" : "עד " + new Date(Number(s.until)).toLocaleString("he-IL", { timeZone: "Asia/Jerusalem", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  await send([o.get("owner")], "🛟 מפעיל On IT נכנס לארגון", `מפעיל On IT עובד עכשיו בארגון ${o.get("name") || ""} בגישת התמיכה שפתחת (${till}). נגיעה כאן – לאשר, לראות את היומן או לסגור את הגישה.`, { kind: "support", org, doc: "support" });
 });
 
 /** What a code installs (no secrets) - for the setup page before signing in. */

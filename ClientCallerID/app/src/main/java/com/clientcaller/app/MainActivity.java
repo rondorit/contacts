@@ -510,9 +510,14 @@ public class MainActivity extends Activity {
     private final java.util.Map<View, String> manageKeys = new java.util.HashMap<>();
     private List<View> managePool;
     static final String EXTRA_TILE = "open_tile";
+    static final String EXTRA_SUPPORT = "support_entered";
 
     /** From the general search: \u2699\uFE0F manage opens and the tile asked for is "tapped". */
     private void openPendingTile() {
+        if (getIntent() != null && getIntent().getBooleanExtra(EXTRA_SUPPORT, false)) {   // the "support entered" notification
+            getIntent().removeExtra(EXTRA_SUPPORT);
+            SupportAccess.enteredDialog(this);
+        }
         final String want = getIntent() == null ? null : getIntent().getStringExtra(EXTRA_TILE);
         if (want == null || managePool == null) return;
         getIntent().removeExtra(EXTRA_TILE);

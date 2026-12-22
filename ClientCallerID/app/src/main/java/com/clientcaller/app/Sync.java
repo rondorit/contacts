@@ -100,6 +100,8 @@ final class Sync {
     static Intent openIntent(Context c, String kind, String doc) {
         if ("attend".equals(kind)) return new Intent(c, AttendActivity.class).putExtra("issues", true);
         if ("monitor".equals(kind)) return new Intent(c, MonitorActivity.class);
+        if ("support".equals(kind))   // the operator entered / finished: the owner sees who is inside and can close the access
+            return new Intent(c, MainActivity.class).putExtra(MainActivity.EXTRA_SUPPORT, true).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         if ("task".equals(kind)) {
             long id = localOf("k", doc);
             Intent i = new Intent(c, TasksActivity.class);
