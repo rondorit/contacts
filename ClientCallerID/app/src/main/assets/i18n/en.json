@@ -4441,5 +4441,10 @@
 "אזכיר שוב ב-": "I'll remind you again at",
 "משימות עדיין פתוחות – הקריאה לא נסגרה. סוגרים ממסך הקריאה.": "Tasks are still open – the ticket wasn't closed. Close it from the ticket screen.",
 "סיכום נשלח ללקוח": "Summary sent to the client",
-"כפתורי התראה – מה לא בוצע": "Notification buttons – what wasn't done"
+"כפתורי התראה – מה לא בוצע": "Notification buttons – what wasn't done",
+"מזוהה לפי MAC": "Identified by MAC",
+"עונה עכשיו בכתובת": "Now responding at address",
+"זיהוי המכשיר": "Device identification",
+"לפי כתובת ה-IP": "By IP address",
+"לפי ה-MAC (ה-IP יכול להשתנות)": "By MAC (the IP may change)"
 }
