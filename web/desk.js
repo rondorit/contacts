@@ -11,7 +11,7 @@ const callFn = (name, data) => httpsCallable(getFunctions(getApp(), "europe-west
 const driveId = s => { const t = String(s || "").trim(); const m = t.match(/\/(?:d|folders)\/([\w-]{20,})/) || t.match(/[?&]id=([\w-]{20,})/) || t.match(/^([\w-]{20,})$/); return m ? m[1] : ""; };
 
 const D = window.onitDesktop;
-const DESK_VER = "22.12-1";   // shown in the monitoring screen: which version of the screens is loaded
+const DESK_VER = "22.12-2";   // shown in the monitoring screen: which version of the screens is loaded
 let H = null, agentState = { status: "off", text: "כבוי" }, ver = "";
 
 export function init(hooks) {
@@ -632,7 +632,7 @@ function netMerge() {
   for (const [k, m] of Object.entries(mapRecs)) {
     const t = netRaw[k] || { mac: m.mac || macF(k), owner: "", house: "", f: [] };
     const f = rmapFields(m).concat(m.f && m.f.length ? m.f : (t.f || []));
-    out[k] = { ...t, owner: m.owner || t.owner, house: m.house || t.house || "", share: m.share, area: m.area, units: m.units, names: m.names, f,
+    out[k] = { ...t, own2: t.owner || "", owner: m.owner || t.owner, house: m.house || t.house || "", share: m.share, area: m.area, units: m.units, names: m.names, f,
       k: [m.owner, t.house, m.share, macF(k), k].concat(f.filter(x => !netSecret(x.h)).map(x => x.v)).join(" ").toLowerCase() };
   }
   // ✔ another MAC of a router, confirmed by a manager: the same record under the seen MAC too
@@ -1150,7 +1150,7 @@ function monDialog(refresh) {
       <label>🖥️ סוכן</label><select id="monSiteF"><option value="">כל הסוכנים (${monDevs.length})</option>${[...new Set(monDevs.map(d => d.site || ""))].sort().map(x => `<option value="${H.esc(x)}" ${x === monSiteF ? "selected" : ""}>${x === "cloud" ? "☁️ ענן" : "🖥️ " + H.esc(x.replace(/^pc:/, "") || "❔")}${x === "pc:" + monPc ? " (המחשב הזה)" : ""} (${monDevs.filter(d => (d.site || "") === x).length})</option>`).join("")}</select>
       <input id="monQ" list="monQL" value="${H.esc(monFind)}" placeholder="🔎 חיפוש: MAC (גם 4 תווים אחרונים) / IP / שם / לקוח" style="min-width:220px" autocomplete="off">
       <datalist id="monQL">${[...new Set(monDevs.filter(d => !monSiteF || (d.site || "") === monSiteF).flatMap(d => [d.name || "", d.client || "", (netRecs[macK(d.mac)] || {}).owner || ""]).map(x => String(x).trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "he")).map(n => `<option value="${H.esc(n)}">`).join("")}</datalist>${admin ? `<button class="btn ghost" id="monAssign">👤 שיוך ללקוח</button>` : ""}</div>
-    <table id="monList" style="width:100%;border-collapse:collapse;margin-top:8px">${shown.map(row).join("") || `<tr><td class="sub">${base.length ? "אין מכשירים במצב הזה" : "עוד אין ציוד בניטור" + (admin ? " – \"➕ הוסף ציוד\"" : "")}.</td></tr>`}</table></div>`;
+    <table id="monList" style="width:100%;border-collapse:collapse;margin-top:8px">${shown.map(row).join("") || `<tr><td class="sub">${base.length ? "אין מכשירים במצב הזה" : "עוד אין ציוד בניטור" + (admin ? " – \"➕ הוסף ציוד\"" : "")}.</td></tr>`}</table><div id="monExtra"></div></div>`;
   if (refresh && !monShown()) return;   // the user left the monitoring screen: nothing is drawn (and nothing pops back)
   if (refresh && document.getElementById("monList")) { const f = document.getElementById("monForm"); if (f && f.innerHTML) return; if (document.activeElement && document.activeElement.id === "monQ") return; }   // keep a form being filled
   // a redraw that would change nothing is skipped (the times "checked X minutes ago" still move it once a minute)
@@ -1310,8 +1310,9 @@ function monDialog(refresh) {
   if ($("monDelta")) $("monDelta").onclick = () => macDeltaDialog();
   $("monFil").onchange = () => { monFilter = $("monFil").value; monDialog(); };
   $("monSiteF").onchange = () => { monSiteF = $("monSiteF").value; try { localStorage.setItem("monSiteF", monSiteF); } catch (e) { } monSel.clear(); monDialog(); };
+  monExtraPaint();
   $("monQ").oninput = () => {   // hide the rows that don't match, without redrawing (the typing goes on)
-    monFind = $("monQ").value;
+    monFind = $("monQ").value; monExtraPaint();
     document.querySelectorAll("#monList tr[data-id]").forEach(tr => { const d = monDevs.find(x => x.id === tr.dataset.id); tr.style.display = !d || monFindOk(d, monFind) ? "" : "none"; });
     rmBtn();
   };
@@ -1485,7 +1486,24 @@ export function monFindOk(d, q) {
   const key = x => String(x || "").toLowerCase().replace(/[^0-9a-z\u0590-\u05ff]/g, ""), k = key(t);
   const nr = typeof netRecs !== "undefined" ? netRecs[String(d.mac || "").toUpperCase().replace(/[^0-9A-F]/g, "")] : null;
   const m = macQuery(t);   // a MAC or its last characters, also typed on a Hebrew keyboard
-  return !!k && [d.name, d.client, d.mac, d.host, d.model, nr && nr.owner, nr && nr.house].some(x => key(x).includes(k) || (m && key(x).includes(m)));
+  return !!k && [d.name, d.client, d.mac, d.host, d.model].concat(netNames(nr)).some(x => key(x).includes(k) || (m && key(x).includes(m)));
+}
+/** Every name a table record answers to: the owner in the router map, the owner in the network table (own2 - the map's owner is
+ *  shown first and used to hide it from the search), every resident sharing the router, the house, the area and apartments. */
+function netNames(r) { return !r ? [] : [r.owner, r.own2, r.house, r.share].concat(r.names || [], (r.units || []).map(u => u.name)); }
+/** 🔎 22/12: a name that is in the tables (network table / router maps) but whose MAC is not monitored was simply "missing" from
+ *  the search. It is listed under the devices, marked "not monitored" - a click opens its record. */
+function monExtraPaint() {
+  const box = document.getElementById("monExtra"); if (!box) return;
+  const t = String(monFind || "").trim(), key = x => String(x || "").toLowerCase().replace(/[^0-9a-z\u0590-\u05ff]/g, ""), k = key(t);
+  if (!k || /^\d{1,3}(\.\d{1,3}){3}$/.test(t) || typeof netRecs === "undefined") { box.innerHTML = ""; return; }
+  const mk = x => String(x || "").toUpperCase().replace(/[^0-9A-F]/g, ""), have = new Set();
+  monDevs.forEach(d => { const a = mk(d.mac); if (a) { have.add(a); if (macAlias[a]) have.add(mk(macAlias[a].to)); } });
+  const m = macQuery(t);
+  const hits = Object.entries(netRecs).filter(([id, r]) => !r.aliasOf && !have.has(id) && netNames(r).concat([id]).some(x => key(x).includes(k) || (m && key(x).includes(m)))).slice(0, 40);
+  box.innerHTML = hits.length ? `<div class="sub" style="margin:12px 2px 4px"><b>📡 בטבלאות, לא בניטור (${hits.length})</b> – ה-MAC של הרשומות האלה לא נמצא ברשימת הניטור</div>` +
+    hits.map(([id, r]) => `<div class="field" data-nx="${H.esc(id)}" style="cursor:pointer;padding:8px 12px;margin:4px 0">📡 ${H.esc(netWho(r))}<div class="sub" style="direction:ltr;text-align:right">${H.esc(r.mac || macF(id))}</div></div>`).join("") : "";
+  box.querySelectorAll("[data-nx]").forEach(b => b.onclick = () => netShow(netRecs[b.dataset.nx]));
 }
 /** A MAC (or part of one) typed in a search -> its hex digits (lowercase), or null. Separators dropped; a Hebrew keyboard's
  *  letters on the hex keys count as those letters (ש=a נ=b ב=c ג=d ק=e כ=f). Mirrors MonLogic.macQuery on the phone. */

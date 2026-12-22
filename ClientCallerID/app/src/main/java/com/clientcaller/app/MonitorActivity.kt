@@ -697,10 +697,21 @@ class MonitorActivity : ComponentActivity() {
     private var find by mutableStateOf("")
     private var picked by mutableStateOf(false)
     /** What the list's search looks in: name, client, MAC, IP, model, and the network table's owner / house. */
-    private fun searchTexts(d: DocumentSnapshot): List<String> {
-        val nr = nrOf(macK(d.s("mac")))
-        return listOf(d.s("name"), d.s("client"), d.s("mac"), d.s("host"), d.s("model"), nr?.s("owner") ?: "", nr?.s("house") ?: "", nr?.s("share") ?: "")
+    private fun searchTexts(d: DocumentSnapshot): List<String> =
+        listOf(d.s("name"), d.s("client"), d.s("mac"), d.s("host"), d.s("model")) + recsOf(macK(d.s("mac"))).flatMap { recNames(it) }
+    /** 10.441: every table record of a MAC - the router map AND the network table (the map's owner used to hide the table's from the search). */
+    private fun mapErr(e: String): String = when {
+        e.contains("drive_api_enabling") -> T.t("\u05D4\u05E9\u05E8\u05EA \u05DE\u05E4\u05E2\u05D9\u05DC \u05E2\u05DB\u05E9\u05D9\u05D5 \u05D0\u05EA \u05D4\u05D2\u05D9\u05E9\u05D4 \u05DC-Drive \u2013 \u05DC\u05E0\u05E1\u05D5\u05EA \u05E9\u05D5\u05D1 \u05D1\u05E2\u05D5\u05D3 2\u20133 \u05D3\u05E7\u05D5\u05EA")
+        e.contains("not_shared") -> T.t("\u05D4\u05E7\u05D5\u05D1\u05E5 \u05DC\u05D0 \u05E9\u05D5\u05EA\u05E3 \u05E2\u05DD \u05DB\u05EA\u05D5\u05D1\u05EA \u05D4\u05E9\u05E8\u05EA (\u05D0\u05D5 \u05E9\u05D4\u05E7\u05D9\u05E9\u05D5\u05E8 \u05E9\u05D2\u05D5\u05D9) \u2013 \u05DC\u05E9\u05EA\u05E3 \u05D1\u05D4\u05E8\u05E9\u05D0\u05EA \u05E6\u05E4\u05D9\u05D9\u05D4")
+        else -> e
     }
+    private fun recsOf(k: String): List<DocumentSnapshot> {
+        val t = macAlias[k]
+        return listOfNotNull(mapRecs[k], netRecs[k], t?.let { mapRecs[it] }, t?.let { netRecs[it] })
+    }
+    /** Every name a table record answers to: the owner, each resident sharing the router, the house, the area and apartments. */
+    private fun recNames(r: DocumentSnapshot): List<String> =
+        listOf(r.s("owner"), r.s("house"), r.s("share")) + ((r.get("names") as? List<*>)?.map { it.toString() } ?: emptyList())
     /** Opened from an equipment item: its MAC, looked up when the devices first arrive. */
     private var pendingMac: String? = null
     private var pre: Pre? = null
@@ -978,6 +989,22 @@ class MonitorActivity : ComponentActivity() {
                 }
             }
             items(shown, key = { it.id }) { DeviceCard(it, now) }
+            // 10.441: a name that is in the tables (network table / router maps) but whose MAC is not monitored was "missing" from the
+            // search - it is listed under the devices, marked "not monitored"; a tap opens its record
+            if (find.isNotBlank() && Sync.admin()) {
+                val have = HashSet<String>()
+                devs.forEach { d -> val k = macK(d.s("mac")); if (k.isNotEmpty()) { have.add(k); macAlias[k]?.let { have.add(it) } } }
+                val extra = (mapRecs.values + netRecs.values).filter { it.id !in have && MonLogic.find(recNames(it) + it.id, "", find) }.distinctBy { it.id }.take(40)
+                if (extra.isNotEmpty()) {
+                    item { Text("\uD83D\uDCE1 " + T.t("\u05D1\u05D8\u05D1\u05DC\u05D0\u05D5\u05EA, \u05DC\u05D0 \u05D1\u05E0\u05D9\u05D8\u05D5\u05E8") + " (${extra.size})", color = text1, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+                    items(extra, key = { "tbl" + it.id }) { r ->
+                        Column(Modifier.fillMaxWidth().clickable { netOpen = r }.padding(vertical = 8.dp, horizontal = 4.dp)) {
+                            Text("\uD83D\uDCE1 " + whoOf(r), color = mint, fontSize = 16.sp)
+                            Text("\u200E" + MacDelta.pretty(r.id) + "\u200F \u00B7 " + T.t("\u05D4-MAC \u05DC\u05D0 \u05D1\u05E8\u05E9\u05D9\u05DE\u05EA \u05D4\u05E0\u05D9\u05D8\u05D5\u05E8"), color = text2, fontSize = 13.sp)
+                        }
+                    }
+                }
+            }
         }
         menuFor?.let { DeviceMenu(it) }
         if (agentsUpd) AgentsUpdDialog()
@@ -1210,7 +1237,7 @@ class MonitorActivity : ComponentActivity() {
                                 Text("\uD83D\uDD04 " + T.t("\u05D1\u05D3\u05D5\u05E7 \u05E2\u05DB\u05E9\u05D9\u05D5"), color = text1) }
                             val at = (mc["at"] as? Number)?.toLong() ?: 0L
                             if (at > 0) Text(T.t("\u05D1\u05D3\u05D9\u05E7\u05D4 \u05D0\u05D7\u05E8\u05D5\u05E0\u05D4:") + " " + hm(at) + " \u00B7 " + ((mc["files"] as? List<*>)?.mapNotNull { it as? Map<*, *> }?.joinToString(" \u00B7 ") { f -> "${f["name"]}: " + (if (f["err"] != null) "\u274C ${f["err"]}" else "${f["count"]}") } ?: "") +
-                                (if ((mc["err"] as? String).isNullOrEmpty()) "" else "\n\u26A0\uFE0F " + mc["err"]), color = if (mc["ok"] == true) text2 else warning, fontSize = 12.sp)
+                                (if ((mc["err"] as? String).isNullOrEmpty()) "" else "\n\u26A0\uFE0F " + mapErr(mc["err"] as String)), color = if (mc["ok"] == true) text2 else warning, fontSize = 12.sp)
                         }
                     }
                     if (msg.isNotEmpty()) Text(msg, color = mint, fontSize = 14.sp)
@@ -1252,7 +1279,7 @@ class MonitorActivity : ComponentActivity() {
             val q = find.trim()
             if (q.isNotEmpty() && !picked) {
                 val pool = devs.filter { siteF.isEmpty() || it.s("site") == siteF }
-                val names = pool.flatMap { d -> listOf(d.title(), d.s("client"), nrOf(macK(d.s("mac")))?.s("owner") ?: "") }
+                val names = pool.flatMap { d -> listOf(d.title(), d.s("client")) + recsOf(macK(d.s("mac"))).flatMap { r -> listOf(r.s("owner")) + ((r.get("names") as? List<*>)?.map { it.toString() } ?: emptyList()) } }
                     .map { it.trim() }.filter { it.isNotEmpty() && MonLogic.find(listOf(it), "", q) }.distinct().sortedBy { !it.startsWith(q, true) }.take(8)
                 names.forEach { n ->
                     Text("\u25B8 " + n + " (" + pool.count { d -> MonLogic.find(searchTexts(d), d.s("host"), n) } + ")", color = mint, fontSize = 16.sp,
