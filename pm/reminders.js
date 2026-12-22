@@ -259,18 +259,29 @@
     var h = "<h3>🔔 " + esc(r.text) + '</h3><div class="pm-sub">' + (r.when ? "⏰ " + fmt(r.snooze || r.when) : tr("ללא זמן")) + (r.repeat ? " · 🔁 " + repName(r.repeat) : "")
       + (r.trig ? " · ⚡ " + esc(trigText(r.trig)) : "")
       + (r.place && r.place.name ? " · " + esc(placeLabel(r)) + (r.place.address ? '<br><span style="opacity:.8">' + esc(r.place.address) + "</span>" : "") : "")
-      + (r.client ? "<br>👤 " + esc(r.client) + (r.phone ? ' · <a href="tel:' + esc(String(r.phone).replace(/[^\d+]/g, "")) + '">📞 ' + esc(r.phone) + "</a>" + srcTag(r.src) : "") : "")
+      + (r.client ? "<br>👤 " + esc(r.client) : "")
+      + (r.phone ? (r.client && !r.who ? " · " : "<br>") + '<a href="tel:' + esc(String(r.phone).replace(/[^\d+]/g, "")) + '">📞 ' + (r.who ? esc(r.who) + " · " : "") + esc(r.phone) + "</a>" + srcTag(r.src) : "")
       + (r.notes ? "<br>" + esc(r.notes) : "") + "</div>"
+      // 📝 the topics of the call: ticked off while talking; one more can be added on the spot
+      + ((r.topics || []).length || r.act || r.who ? '<div style="margin:10px 0 0"><div class="pm-sub">📝 ' + tr("נושאים לשיחה") + "</div>"
+        + (r.topics || []).map(function (x, i) { return '<label style="display:flex;gap:10px;align-items:center;padding:7px 0;font-size:16px"><input type="checkbox" data-tp="' + i + '"' + (x.d ? " checked" : "") + ' style="width:22px;height:22px"><span' + (x.d ? ' style="text-decoration:line-through;opacity:.6"' : "") + ">" + esc(x.t) + "</span></label>"; }).join("")
+        + '<div style="display:flex;gap:8px;margin-top:4px"><input id="tpn" placeholder="' + tr("נושא נוסף…") + '" style="flex:1"><button class="pm-btn" data-tpa="1">＋</button></div></div>' : "")
       + (r.link && r.link.title ? '<div class="pm-bar" style="margin:8px 0 0"><button class="pm-btn" data-lk="1">' + (r.link.kind === "task" ? "✅ " : "🎫 ") + esc(r.link.title) + " ›</button></div>" : "")
       + (r.place && (r.place.lat || r.place.address) ? '<div class="pm-bar" style="margin:8px 0 0;flex-wrap:wrap">' + placeBtns() + "</div>" : "")
-      + (r.act && r.phone ? '<div class="pm-bar" style="margin:8px 0 0;flex-wrap:wrap">' + (r.act === "call" ? '<button class="pm-btn pri" data-go="call">📞 ' + tr("התקשר ל-") + esc(r.client || r.phone) + "</button>"
-        : '<button class="pm-btn pri" data-go="wa">💬 ' + tr("שלח וואטסאפ ל-") + esc(r.client || r.phone) + "</button>") + "</div>"
+      + (r.act && r.phone ? '<div class="pm-bar" style="margin:8px 0 0;flex-wrap:wrap">' + (r.act === "call" ? '<button class="pm-btn pri" data-go="call">📞 ' + tr("התקשר ל-") + esc(r.who || r.client || r.phone) + "</button>"
+        : '<button class="pm-btn pri" data-go="wa">💬 ' + tr("שלח וואטסאפ ל-") + esc(r.who || r.client || r.phone) + "</button>") + "</div>"
         + (r.act === "wa" && r.msg ? '<div class="pm-sub">💬 "' + esc(r.msg) + '"</div>' : "") : "")
       + '<div class="pm-acts" style="flex-wrap:wrap">' + (r.done ? "" : '<button class="pm-btn pri" data-x="done">✓ ' + tr("בוצע") + "</button>")
       + (r.done ? "" : '<button class="pm-btn" data-x="10">💤 10 ' + tr("דק'") + '</button><button class="pm-btn" data-x="60">💤 ' + tr("שעה") + '</button><button class="pm-btn" data-x="tm">💤 ' + tr("מחר 9:00") + "</button>")
       + '<button class="pm-btn" data-x="edit">✏️</button><button class="pm-btn dang" data-x="del">🗑</button><button class="pm-btn" data-x="c">' + tr("סגור") + "</button></div>";
     var ov = sheet(h);
+    var addTopic = function () { var i = $("#tpn", ov), v = i ? i.value.trim() : ""; if (!v) return; r.topics = (r.topics || []).concat([{ t: v.slice(0, 200), d: false }]); save(r); close(ov); actions(r); };
+    if ($("#tpn", ov)) $("#tpn", ov).onkeydown = function (e) { if (e.key === "Enter") { e.preventDefault(); addTopic(); } };
     ov.onclick = function (e) {
+      var tp = e.target.closest("[data-tp]");
+      if (tp) { var x = (r.topics || [])[+tp.dataset.tp]; if (x) { x.d = tp.checked; save(r); var sp = tp.parentNode.querySelector("span"); if (sp) sp.style.cssText = x.d ? "text-decoration:line-through;opacity:.6" : ""; } return; }
+      if (e.target.closest("[data-tpa]")) { addTopic(); return; }
+      if (e.target.closest("label") || e.target.id === "tpn") return;
       if (e.target.closest("[data-lk]")) { if (S.openLink) S.openLink(r.link); return; }
       var pb = e.target.closest("[data-pl]");
       if (pb) { if (pb.dataset.pl === "see") seePlace(r.place); else sharePlace(r.place, "🔔 " + r.text); return; }
@@ -301,8 +312,13 @@
       var w = pre.when || 0;
       r = { id: uid(), text: pre.text || "", notes: pre.notes || "", when: w, heb: pre.heb || "", repeat: "",
         place: pre.place ? { name: pre.place.name, address: pre.place.address || "", lat: pre.place.lat, lng: pre.place.lng, r: 200 } : null, done: false, by: S.meId || "", byName: S.me || "", for: S.meId || "", forName: S.me || "", created: Date.now(),
-        client: pre.client && pre.client.name ? pre.client.name : "", phone: pre.client && pre.client.phone ? pre.client.phone : "",
-        src: pre.client && pre.client.phone && pre.client.src ? pre.client.src : "",
+        // the client is who the reminder is about / for; "who" is the person to call when that is somebody else
+        // ("להתקשר לצחי מהורייזן": the reminder is mine, the number is Tzachi's)
+        client: pre.client && pre.client.name ? pre.client.name : "",
+        phone: pre.call && pre.call.phone ? pre.call.phone : pre.client && pre.client.phone ? pre.client.phone : "",
+        who: pre.call && pre.call.name ? pre.call.name : "",
+        src: pre.call && pre.call.phone ? (pre.call.src || "contacts") : pre.client && pre.client.phone && pre.client.src ? pre.client.src : "",
+        topics: [],
         act: pre.act || "", msg: pre.msg || "", link: pre.link || null };
     }
     var d = r.when ? new Date(r.when) : null;
@@ -313,8 +329,10 @@
       + (S.links ? "<label>🔗 " + tr("שיוך לקריאה / משימה") + '</label><div class="pm-bar" style="margin:0;flex-wrap:wrap"><span id="rl" class="pm-sub" style="flex:1"></span>'
         + '<button class="pm-btn" data-lnk="ticket">🎫 ' + tr("קריאה") + '</button><button class="pm-btn" data-lnk="task">✅ ' + tr("משימה") + '</button><button class="pm-btn" data-lnk="x" id="rlx">✕</button></div>' : "")
       + "<label>👤 " + tr("לקוח") + '</label><input id="rc" value="' + esc(r.client || "") + '" placeholder="' + tr("— ללא —") + '">'
-      + '<div class="pm-two"><div><label>' + tr("בזמן התזכורת") + '</label><select id="ra"><option value="">' + tr("רק להזכיר") + '</option><option value="call"' + (r.act === "call" ? " selected" : "") + ">📞 " + tr("להתקשר") + '</option><option value="wa"' + (r.act === "wa" ? " selected" : "") + ">💬 " + tr("לשלוח וואטסאפ") + "</option></select></div>"
-      + "<div><label>📞 " + tr("טלפון") + '</label><input id="rph" type="tel" value="' + esc(r.phone || "") + '"></div></div>'
+      + '<div><label>' + tr("בזמן התזכורת") + '</label><select id="ra"><option value="">' + tr("רק להזכיר") + '</option><option value="call"' + (r.act === "call" ? " selected" : "") + ">📞 " + tr("להתקשר") + '</option><option value="wa"' + (r.act === "wa" ? " selected" : "") + ">💬 " + tr("לשלוח וואטסאפ") + "</option></select></div>"
+      + '<div class="pm-two"><div><label>📞 ' + tr("למי מתקשרים") + '</label><input id="rw" value="' + esc(r.who || "") + '" placeholder="' + tr("— הלקוח —") + '"></div>'
+      + "<div><label>" + tr("טלפון") + '</label><input id="rph" type="tel" value="' + esc(r.phone || "") + '"></div></div>'
+      + '<div id="rtw"' + (r.act || r.who || (r.topics || []).length ? "" : ' style="display:none"') + "><label>📝 " + tr("נושאים לשיחה (שורה לכל נושא)") + '</label><textarea id="rtp" rows="3" placeholder="' + tr("מה צריך לסגור בשיחה") + '">' + esc((r.topics || []).map(function (x) { return x.t; }).join("\n")) + "</textarea></div>"
       + '<div id="rmw"' + (r.act === "wa" ? "" : ' style="display:none"') + "><label>💬 " + tr("ההודעה") + '</label><textarea id="rm" rows="2">' + esc(r.msg || "") + "</textarea></div>"
       + '<div class="pm-two"><div><label>' + tr("תאריך") + '</label><input id="rd" type="date" value="' + (d ? d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) : "") + '"></div>'
       + "<div><label>" + tr("שעה") + '</label><input id="rh" type="time" value="' + (d ? pad(d.getHours()) + ":" + pad(d.getMinutes()) : "09:00") + '"></div></div>'
@@ -370,7 +388,7 @@
       $("#rlx", ov).style.display = link ? "" : "none";
     };
     drawLink();
-    $("#ra", ov).onchange = function () { $("#rmw", ov).style.display = this.value === "wa" ? "" : "none"; if (this.value === "wa" && !$("#rm", ov).value) $("#rm", ov).value = $("#rt", ov).value; };
+    $("#ra", ov).onchange = function () { $("#rmw", ov).style.display = this.value === "wa" ? "" : "none"; if (this.value) $("#rtw", ov).style.display = ""; if (this.value === "wa" && !$("#rm", ov).value) $("#rm", ov).value = $("#rt", ov).value; };
     if ($("#rp", ov)) $("#rp", ov).onchange = function () {
       if (this.value === "pick") {
         var self = this;
@@ -429,9 +447,14 @@
       r.text = t; r.notes = $("#rn", ov).value.trim(); r.repeat = $("#rr", ov).value;
       var cv = $("#rc", ov).value.trim();
       var ph = $("#rph", ov).value.trim();
-      if (ph !== (r.phone || "") || cv !== (r.client || "")) r.src = ph ? "hand" : "";   // typed by hand: not from the card / contacts
+      var wv = $("#rw", ov).value.trim();
+      if (ph !== (r.phone || "") || cv !== (r.client || "") || wv !== (r.who || "")) r.src = ph ? "hand" : "";   // typed by hand: not from the card / contacts
       r.client = cv;
       r.phone = ph;
+      r.who = wv;
+      // the topics of the call: one per line; a topic already ticked stays ticked
+      var was = {}; (r.topics || []).forEach(function (x) { if (x.d) was[x.t] = 1; });
+      r.topics = $("#rtp", ov).value.split("\n").map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 40).map(function (x) { return { t: x.slice(0, 200), d: !!was[x] }; });
       r.act = $("#ra", ov).value; r.msg = $("#rm", ov).value.trim();
       r.link = link;
       if (r.act && !r.phone) { alert(tr("להתקשר / לשלוח וואטסאפ – צריך מספר טלפון")); $("#rph", ov).focus(); return; }
@@ -466,6 +489,13 @@
         pick(c.opts, function (h) { if (h) fromVoice(strip(c.rest || t), h); else fromVoice(t, dflt()); });
         return;
       }
+      // "להתקשר לצחי מהורייזן": the person to call is not the client - the reminder stays the user's own (the default client),
+      // and the number to call is that person's. One of the client cards is the client himself, as before.
+      if (c.callOpts && c.callOpts.length) {
+        pick(c.callOpts, function (h) { if (h && h.card) fromVoice(t, h); else fromVoice(t, c.name ? c : dflt(), h || null); });
+        return;
+      }
+      if (c.call && c.call.name) { fromVoice(t, c.name ? c : dflt(), c.call); return; }
       if (c.name && !c.dflt) fromVoice(strip(c.rest || t), c);
       else fromVoice(t, c.name ? c : null);
     });
@@ -543,7 +573,7 @@
     });
   }
 
-  function fromVoice(t, cl) {
+  function fromVoice(t, cl, call) {
     var when = 0, rest = t, heb = "";
     if (S.when) { var w = S.when(t); if (w && w.when) { when = w.when; rest = w.rest || t; heb = w.holiday || ""; } }
     if (window.CAL && CAL.jewish) { var j = CAL.jewish(t); if (j) { if (!when) when = j.when; heb = heb || j.label; } }
@@ -558,11 +588,11 @@
     // "לאסוף חבילה מהדואר", "להביא מחשב למשרד של משה", "לקנות חלב בסופר" -> that place too (the text stays as said)
     if (!pl && !said) { var vp = verbPlace(rest); if (vp) said = { q: vp, rest: rest }; }
     if (said) rest = said.rest.replace(/^\s*(תזכיר(?:י)?\s+לי|להזכיר\s+לי|remind me( to)?)\s*/i, "");
-    var ac = cl && cl.phone && !cl.dflt ? action(t, cl.name) : null;
+    var ac = call && call.phone ? action(t, call.name) : cl && cl.phone && !cl.dflt ? action(t, cl.name) : null;
     // "…לקריאה 12", "קריאה מספר 57", "למשימה להחליף טונר", "לגבי הקריאה של משה" -> linked
     var vl = voiceLink(rest, cl && !cl.dflt ? cl.name : "");
     if (vl) rest = vl.rest || rest;
-    edit(null, { text: rest.charAt(0).toUpperCase() + rest.slice(1), when: when, heb: heb, place: pl ? pl.place : null, client: cl, findPlace: said ? said.q : "",
+    edit(null, { text: rest.charAt(0).toUpperCase() + rest.slice(1), when: when, heb: heb, place: pl ? pl.place : null, client: cl, call: call || null, findPlace: said ? said.q : "",
       act: ac ? ac.act : "", msg: ac ? ac.msg : "", link: vl ? vl.link : null });
     if (rep) setTimeout(function () { var s = document.querySelector("#rr"); if (s) s.value = rep; }, 30);
   }
