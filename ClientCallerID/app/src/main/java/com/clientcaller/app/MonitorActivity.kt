@@ -908,6 +908,19 @@ class MonitorActivity : ComponentActivity() {
                     Text("\uD83D\uDD0C " + T.t("\u05E4\u05D5\u05E8\u05D8 80 \u05D1\u05DE\u05E7\u05D5\u05DD ping") + " (${sel.size})", color = text1, fontSize = 15.sp)
                 }
             }
+            // 10.440: the ticked devices are identified by their MAC (the address may change) - or back by their address when all of them already are
+            if (sel.isNotEmpty()) item {
+                val ds = devs.filter { sel[it.id] == true && it.s("check") != "fdb" }
+                val toIp = ds.isNotEmpty() && ds.all { it.s("idBy") == "mac" }
+                OutlinedButton(onClick = {
+                    ds.forEach { it.reference.update(mapOf<String, Any>("idBy" to (if (toIp) "ip" else "mac"))) }
+                    sel.clear()
+                    if (ds.isNotEmpty()) toast("\uD83C\uDFF7\uFE0F ${ds.size} " + (if (toIp) T.t("\u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD \u05DE\u05D6\u05D5\u05D4\u05D9\u05DD \u05DE\u05E2\u05DB\u05E9\u05D9\u05D5 \u05DC\u05E4\u05D9 \u05DB\u05EA\u05D5\u05D1\u05EA IP") else T.t("\u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD \u05DE\u05D6\u05D5\u05D4\u05D9\u05DD \u05DE\u05E2\u05DB\u05E9\u05D9\u05D5 \u05DC\u05E4\u05D9 MAC")))
+                    else toast(T.t("\u05D0\u05D9\u05DF \u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD \u05DE\u05EA\u05D0\u05D9\u05DE\u05D9\u05DD \u05D1\u05D9\u05DF \u05D4\u05DE\u05E1\u05D5\u05DE\u05E0\u05D9\u05DD"))
+                }, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp)) {
+                    Text("\uD83C\uDFF7\uFE0F " + (if (toIp) T.t("\u05D6\u05D9\u05D4\u05D5\u05D9 \u05DC\u05E4\u05D9 \u05DB\u05EA\u05D5\u05D1\u05EA IP") else T.t("\u05D6\u05D9\u05D4\u05D5\u05D9 \u05DC\u05E4\u05D9 MAC (\u05D4-IP \u05D9\u05DB\u05D5\u05DC \u05DC\u05D4\u05E9\u05EA\u05E0\u05D5\u05EA)")) + " (${sel.size})", color = text1, fontSize = 15.sp)
+                }
+            }
             if (sel.isNotEmpty()) item {
                 OutlinedButton(onClick = { notifying = true }, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp)) {
                     Text("\uD83D\uDCF2 " + T.t("\u05D4\u05D5\u05D3\u05E2\u05D4 \u05D1\u05E0\u05D9\u05EA\u05D5\u05E7 / \u05D1\u05D7\u05D6\u05E8\u05D4 \u05DC\u05DE\u05E1\u05D5\u05DE\u05E0\u05D9\u05DD") + " (${sel.size})", color = text1, fontSize = 15.sp)
