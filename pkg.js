@@ -16,12 +16,47 @@ const MODS = [["tickets", "🎫 קריאות"], ["tasks", "✅ משימות"], [
 const PLAN = [...MODS, ["acct", "🧾 חשבוניות"]];
 const fmt = t => new Date(t).toLocaleString("he-IL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
+// 22/12: the settings screen is redrawn whenever its data changes (and the box with it), and the list of packages arrives a
+// moment after the form is shown. Both used to rebuild the form - whatever was being typed was wiped and the cursor "ran away".
+// What is typed is kept here, outside the box, and put back (with the cursor) after every redraw; the list is redrawn alone.
+const keep = { kind: "site", made: null, vals: {}, focus: "", sel: [0, 0], typedAt: 0 };
+let unsub = [];
+const fieldKey = x => x.id || (x.classList.contains("pkPlan") ? "plan:" + x.value : x.classList.contains("pkMod") ? "mod:" + x.value : "");
+
 /** Mounts the packages box in el. h: { app, org, me, isOwner, isPlatform, toast, esc, clients: () => [{name, phone}] } */
 export function mount(el, h) {
   if (!el) return;
   const db = getFirestore(h.app), fn = name => httpsCallable(getFunctions(h.app, "europe-west1"), name);
   const esc = h.esc, kinds = Object.keys(KINDS).filter(k => h.isPlatform() || k === "site" || k === "tech");
-  let kind = "site", list = [], made = null;
+  unsub.forEach(u => { try { u(); } catch (e) { } }); unsub = [];   // the box was mounted again: the earlier listeners go
+  let kind = kinds.includes(keep.kind) ? keep.kind : "site", list = [], made = keep.made;
+  const remember = e => {
+    const x = e.target, k = x && x.matches && x.matches("input,textarea,select") ? fieldKey(x) : "";
+    if (!k) return;
+    keep.vals[k] = x.type === "checkbox" ? x.checked : x.value;
+    if (x.type !== "checkbox" && x.tagName !== "SELECT") { keep.focus = k; keep.typedAt = Date.now(); try { keep.sel = [x.selectionStart, x.selectionEnd]; } catch (e2) { } }
+  };
+  el.addEventListener("input", remember); el.addEventListener("change", remember);
+  el.addEventListener("focusin", e => { const k = e.target && e.target.matches && e.target.matches("input,textarea") ? fieldKey(e.target) : ""; if (k) { keep.focus = k; keep.typedAt = Date.now(); } });
+  el.addEventListener("toggle", e => { const i = [...el.querySelectorAll("details")].indexOf(e.target); if (i >= 0) keep.vals["det:" + i] = e.target.open; }, true);
+  const restore = () => {
+    el.querySelectorAll("details").forEach((d, i) => { if (("det:" + i) in keep.vals) d.open = !!keep.vals["det:" + i]; });
+    el.querySelectorAll("input,textarea,select").forEach(x => { const k = fieldKey(x); if (!k || !(k in keep.vals)) return; if (x.type === "checkbox") x.checked = !!keep.vals[k]; else x.value = keep.vals[k]; });
+    // the cursor goes back only when the redraw took it (the user was typing here seconds ago and nothing else has the focus now)
+    const a = document.activeElement;
+    if (keep.focus && Date.now() - keep.typedAt < 15000 && (!a || a === document.body)) {
+      const x = [...el.querySelectorAll("input,textarea")].find(y => fieldKey(y) === keep.focus);
+      if (x) { x.focus(); /* also brings it back into view when the redraw scrolled the screen away */ try { x.setSelectionRange(keep.sel[0], keep.sel[1]); } catch (e) { } }
+    }
+  };
+  const listHtml = () => list.length ? "<b>חבילות שנוצרו</b><br>" + list.map(c => `${KINDS[c.kind] ? KINDS[c.kind][0] : "📦"} <span style="direction:ltr;unicode-bidi:embed">${c.id}</span> · ${esc(c.name || c.client || (KINDS[c.kind] || ["", ""])[1])} · ${c.usedAt ? "✅ הותקן " + fmt(c.usedAt) : c.exp < Date.now() ? "⌛ פג תוקף" : "⏳ ממתין עד " + fmt(c.exp)}
+         ${c.usedAt ? "" : `<button class="btn small ghost" data-pkcp="${c.id}" style="padding:2px 8px">📋</button>`}<button class="btn small ghost" data-pkdel="${c.id}" style="padding:2px 8px">🗑️</button>`).join("<br>") : "";
+  const bindList = () => {
+    el.querySelectorAll("[data-pkdel]").forEach(b => b.onclick = () => deleteDoc(doc(db, "setupCodes", b.dataset.pkdel)).catch(e => h.toast("נכשל: " + e.code)));
+    el.querySelectorAll("[data-pkcp]").forEach(b => b.onclick = () => navigator.clipboard.writeText("https://rondorit.github.io/contacts/setup.html?c=" + b.dataset.pkcp).then(() => h.toast("הקישור הועתק")));
+  };
+  /** The list of packages alone - the form above it is not touched. */
+  const drawList = () => { const b = el.querySelector("#pkList"); if (!b) { draw(); return; } b.innerHTML = listHtml(); bindList(); };
   const draw = () => {
     const k = KINDS[kind];
     el.innerHTML = `<b>📦 חבילת התקנה – קישור אחד שמתקין הכל</b>
@@ -62,11 +97,9 @@ export function mount(el, h) {
          <div class="row"><button class="btn small" id="pkCopy">📋 העתק קישור</button><a class="btn small ghost" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent("התקנת On IT – פותחים את הקישור במכשיר שעליו מתקינים, והכל מוגדר לבד:\n" + made.link + "\nקוד: " + made.code)}">💬 וואטסאפ</a></div>
          <div class="sub">בתוקף עד ${fmt(made.exp)} · לשימוש אחד.</div>
          ${made.bot ? `<div class="sub">🤖 הבוט במספר <span style="direction:ltr;unicode-bidi:embed">${esc(made.bot.phone || made.bot.pid)}</span> נרשם ומחכה – יידלק כשהחבילה תותקן.</div>` : ""}</div>` : ""}
-      <div id="pkList" class="sub" style="margin-top:8px">${list.length ? "<b>חבילות שנוצרו</b><br>" + list.map(c => `${KINDS[c.kind] ? KINDS[c.kind][0] : "📦"} <span style="direction:ltr;unicode-bidi:embed">${c.id}</span> · ${esc(c.name || c.client || KINDS[c.kind][1])} · ${c.usedAt ? "✅ הותקן " + fmt(c.usedAt) : c.exp < Date.now() ? "⌛ פג תוקף" : "⏳ ממתין עד " + fmt(c.exp)}
-         ${c.usedAt ? "" : `<button class="btn small ghost" data-pkcp="${c.id}" style="padding:2px 8px">📋</button>`}<button class="btn small ghost" data-pkdel="${c.id}" style="padding:2px 8px">🗑️</button>`).join("<br>") : ""}</div>`;
-    el.querySelectorAll("[data-pk]").forEach(b => b.onclick = () => { kind = b.dataset.pk; made = null; draw(); });
-    el.querySelectorAll("[data-pkdel]").forEach(b => b.onclick = () => deleteDoc(doc(db, "setupCodes", b.dataset.pkdel)).catch(e => h.toast("נכשל: " + e.code)));
-    el.querySelectorAll("[data-pkcp]").forEach(b => b.onclick = () => navigator.clipboard.writeText("https://rondorit.github.io/contacts/setup.html?c=" + b.dataset.pkcp).then(() => h.toast("הקישור הועתק")));
+      <div id="pkList" class="sub" style="margin-top:8px">${listHtml()}</div>`;
+    el.querySelectorAll("[data-pk]").forEach(b => b.onclick = () => { kind = keep.kind = b.dataset.pk; made = keep.made = null; keep.vals = {}; keep.focus = ""; draw(); });   // another kind = another form
+    bindList(); restore();
     if (made) el.querySelector("#pkCopy").onclick = () => navigator.clipboard.writeText(made.link).then(() => h.toast("הקישור הועתק"));
     el.querySelector("#pkMake").onclick = make;
   };
@@ -98,7 +131,8 @@ export function mount(el, h) {
     b.disabled = true; b.textContent = "⏳ יוצר…";
     try {
       const r = (await fn("setupMake")(data)).data;
-      made = { ...r, title: KINDS[kind][1] + (data.name ? " – " + data.name : "") };
+      made = keep.made = { ...r, title: KINDS[kind][1] + (data.name ? " – " + data.name : "") };
+      keep.vals = {}; keep.focus = "";   // made: the form starts clean for the next one
       h.toast("📦 החבילה מוכנה");
     } catch (e) {
       const m = String(e.message || "");
@@ -114,8 +148,8 @@ export function mount(el, h) {
   // the codes this manager made + those of the organisation
   const seen = {};
   const put = s => { s.docs.forEach(d => { seen[d.id] = { id: d.id, ...d.data() }; }); s.docChanges().forEach(ch => { if (ch.type === "removed") delete seen[ch.doc.id]; });
-    list = Object.values(seen).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 30); draw(); };
-  onSnapshot(query(collection(db, "setupCodes"), where("by", "==", h.me().uid)), put, () => { });
-  if (h.org()) onSnapshot(query(collection(db, "setupCodes"), where("org", "==", h.org())), put, () => { });
+    list = Object.values(seen).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 30); drawList(); };
+  unsub.push(onSnapshot(query(collection(db, "setupCodes"), where("by", "==", h.me().uid)), put, () => { }));
+  if (h.org()) unsub.push(onSnapshot(query(collection(db, "setupCodes"), where("org", "==", h.org())), put, () => { }));
   draw();
 }
