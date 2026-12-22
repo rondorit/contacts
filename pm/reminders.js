@@ -265,7 +265,7 @@
       // 📝 the topics of the call: ticked off while talking; one more can be added on the spot
       + ((r.topics || []).length || r.act || r.who ? '<div style="margin:10px 0 0"><div class="pm-sub">📝 ' + tr("נושאים לשיחה") + "</div>"
         + (r.topics || []).map(function (x, i) { return '<label style="display:flex;gap:10px;align-items:center;padding:7px 0;font-size:16px"><input type="checkbox" data-tp="' + i + '"' + (x.d ? " checked" : "") + ' style="width:22px;height:22px"><span' + (x.d ? ' style="text-decoration:line-through;opacity:.6"' : "") + ">" + esc(x.t) + "</span></label>"; }).join("")
-        + '<div style="display:flex;gap:8px;margin-top:4px"><input id="tpn" placeholder="' + tr("נושא נוסף…") + '" style="flex:1"><button class="pm-btn" data-tpa="1">＋</button></div></div>' : "")
+        + '<div style="display:flex;gap:8px;margin-top:4px"><input id="tpn" placeholder="' + tr("נושא נוסף…") + '" style="flex:1"><button class="pm-btn" data-tpa="1">＋</button>' + (S.listen ? '<button class="pm-btn" data-tpm="1" title="' + tr("להוסיף נושאים בהכתבה") + '">🎤</button>' : "") + "</div></div>" : "")
       + (r.link && r.link.title ? '<div class="pm-bar" style="margin:8px 0 0"><button class="pm-btn" data-lk="1">' + (r.link.kind === "task" ? "✅ " : "🎫 ") + esc(r.link.title) + " ›</button></div>" : "")
       + (r.place && (r.place.lat || r.place.address) ? '<div class="pm-bar" style="margin:8px 0 0;flex-wrap:wrap">' + placeBtns() + "</div>" : "")
       + (r.act && r.phone ? '<div class="pm-bar" style="margin:8px 0 0;flex-wrap:wrap">' + (r.act === "call" ? '<button class="pm-btn pri" data-go="call">📞 ' + tr("התקשר ל-") + esc(r.who || r.client || r.phone) + "</button>"
@@ -281,6 +281,10 @@
       var tp = e.target.closest("[data-tp]");
       if (tp) { var x = (r.topics || [])[+tp.dataset.tp]; if (x) { x.d = tp.checked; save(r); var sp = tp.parentNode.querySelector("span"); if (sp) sp.style.cssText = x.d ? "text-decoration:line-through;opacity:.6" : ""; } return; }
       if (e.target.closest("[data-tpa]")) { addTopic(); return; }
+      if (e.target.closest("[data-tpm]")) {
+        S.listen(function (text) { var a = topicsOf(text); if (!a.length) return; r.topics = (r.topics || []).concat(a.map(function (x) { return { t: x, d: false }; })).slice(0, 40); save(r); close(ov); actions(r); });
+        return;
+      }
       if (e.target.closest("label") || e.target.id === "tpn") return;
       if (e.target.closest("[data-lk]")) { if (S.openLink) S.openLink(r.link); return; }
       var pb = e.target.closest("[data-pl]");
@@ -318,7 +322,7 @@
         phone: pre.call && pre.call.phone ? pre.call.phone : pre.client && pre.client.phone ? pre.client.phone : "",
         who: pre.call && pre.call.name ? pre.call.name : "",
         src: pre.call && pre.call.phone ? (pre.call.src || "contacts") : pre.client && pre.client.phone && pre.client.src ? pre.client.src : "",
-        topics: [],
+        topics: (pre.topics || []).map(function (x) { return { t: String(x), d: false }; }),
         act: pre.act || "", msg: pre.msg || "", link: pre.link || null };
     }
     var d = r.when ? new Date(r.when) : null;
@@ -332,7 +336,7 @@
       + '<div><label>' + tr("בזמן התזכורת") + '</label><select id="ra"><option value="">' + tr("רק להזכיר") + '</option><option value="call"' + (r.act === "call" ? " selected" : "") + ">📞 " + tr("להתקשר") + '</option><option value="wa"' + (r.act === "wa" ? " selected" : "") + ">💬 " + tr("לשלוח וואטסאפ") + "</option></select></div>"
       + '<div class="pm-two"><div><label>📞 ' + tr("למי מתקשרים") + '</label><input id="rw" value="' + esc(r.who || "") + '" placeholder="' + tr("— הלקוח —") + '"></div>'
       + "<div><label>" + tr("טלפון") + '</label><input id="rph" type="tel" value="' + esc(r.phone || "") + '"></div></div>'
-      + '<div id="rtw"' + (r.act || r.who || (r.topics || []).length ? "" : ' style="display:none"') + "><label>📝 " + tr("נושאים לשיחה (שורה לכל נושא)") + '</label><textarea id="rtp" rows="3" placeholder="' + tr("מה צריך לסגור בשיחה") + '">' + esc((r.topics || []).map(function (x) { return x.t; }).join("\n")) + "</textarea></div>"
+      + '<div id="rtw"' + (r.act || r.who || (r.topics || []).length ? "" : ' style="display:none"') + '><label style="display:flex;align-items:center;gap:8px">📝 ' + tr("נושאים לשיחה (שורה לכל נושא)") + (S.listen ? '<button type="button" class="pm-btn" id="rtpv" style="margin-inline-start:auto;padding:4px 12px" title="' + tr("להוסיף נושאים בהכתבה") + '">🎤</button>' : "") + '</label><textarea id="rtp" rows="3" placeholder="' + tr("מה צריך לסגור בשיחה") + '">' + esc((r.topics || []).map(function (x) { return x.t; }).join("\n")) + "</textarea></div>"
       + '<div id="rmw"' + (r.act === "wa" ? "" : ' style="display:none"') + "><label>💬 " + tr("ההודעה") + '</label><textarea id="rm" rows="2">' + esc(r.msg || "") + "</textarea></div>"
       + '<div class="pm-two"><div><label>' + tr("תאריך") + '</label><input id="rd" type="date" value="' + (d ? d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) : "") + '"></div>'
       + "<div><label>" + tr("שעה") + '</label><input id="rh" type="time" value="' + (d ? pad(d.getHours()) + ":" + pad(d.getMinutes()) : "09:00") + '"></div></div>'
@@ -388,6 +392,11 @@
       $("#rlx", ov).style.display = link ? "" : "none";
     };
     drawLink();
+    // 🎤 topics by voice: each dictation adds its topics (several at once with a comma / "פסיק" / "וגם")
+    if ($("#rtpv", ov)) $("#rtpv", ov).onclick = function (e) {
+      e.preventDefault(); e.stopPropagation();
+      S.listen(function (text) { var a = topicsOf(text); if (!a.length) return; var b = $("#rtp", ov); if (b) b.value = (b.value.trim() ? b.value.replace(/\s+$/, "") + "\n" : "") + a.join("\n"); });
+    };
     $("#ra", ov).onchange = function () { $("#rmw", ov).style.display = this.value === "wa" ? "" : "none"; if (this.value) $("#rtw", ov).style.display = ""; if (this.value === "wa" && !$("#rm", ov).value) $("#rm", ov).value = $("#rt", ov).value; };
     if ($("#rp", ov)) $("#rp", ov).onchange = function () {
       if (this.value === "pick") {
@@ -573,7 +582,14 @@
     });
   }
 
+  /** Topics said in one breath -> one topic each: split at a comma (also the said word "פסיק"), "וגם", a new line. */
+  function topicsOf(text) {
+    return String(text || "").split(/\s*(?:[,،;\n]|\sפסיק(?=\s|$)|\sוגם\s|\sנושא (?:הבא|נוסף)\s)\s*/).map(function (x) { return x.trim(); }).filter(Boolean).map(function (x) { return x.slice(0, 200); });
+  }
   function fromVoice(t, cl, call) {
+    // "להתקשר לצחי מחר בעשר, נושאים: הצעת מחיר, מועד התקנה" -> the topics of the call are taken out of the reminder's text
+    var topics = [], tm = /^(.*?)[\s,.]+(?:ה?נושאים(?:\s+לשיחה)?|בנושאים)\s*[:\-]?\s+(.+)$/.exec(String(t));
+    if (tm && tm[1].trim()) { t = tm[1].trim(); topics = topicsOf(tm[2]); }
     var when = 0, rest = t, heb = "";
     if (S.when) { var w = S.when(t); if (w && w.when) { when = w.when; rest = w.rest || t; heb = w.holiday || ""; } }
     if (window.CAL && CAL.jewish) { var j = CAL.jewish(t); if (j) { if (!when) when = j.when; heb = heb || j.label; } }
@@ -592,7 +608,7 @@
     // "…לקריאה 12", "קריאה מספר 57", "למשימה להחליף טונר", "לגבי הקריאה של משה" -> linked
     var vl = voiceLink(rest, cl && !cl.dflt ? cl.name : "");
     if (vl) rest = vl.rest || rest;
-    edit(null, { text: rest.charAt(0).toUpperCase() + rest.slice(1), when: when, heb: heb, place: pl ? pl.place : null, client: cl, call: call || null, findPlace: said ? said.q : "",
+    edit(null, { text: rest.charAt(0).toUpperCase() + rest.slice(1), when: when, heb: heb, place: pl ? pl.place : null, client: cl, call: call || null, topics: topics, findPlace: said ? said.q : "",
       act: ac ? ac.act : "", msg: ac ? ac.msg : "", link: vl ? vl.link : null });
     if (rep) setTimeout(function () { var s = document.querySelector("#rr"); if (s) s.value = rep; }, 30);
   }
