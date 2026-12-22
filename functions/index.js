@@ -374,7 +374,7 @@ exports.quoteAnswer = onDocumentWritten("public/{k}", async (ev) => {
 // 🔒 The QR page needs no sign-in, so each client page (its unguessable key) may open only a few tickets: QR_HOUR an hour,
 // QR_DAY a day, and the same text only once an hour. More than that is dropped (qrRate/{k} - server only); the managers hear
 // once a day per page, so a flood cannot fill the organisation with tickets or with notifications.
-const { qrDecide, planKeysOf, planMods, verifiedEmail, supportEnterNotify, QR_HOUR, QR_DAY } = require("./gates");
+const { pickBot, qrDecide, planKeysOf, planMods, verifiedEmail, supportEnterNotify, QR_HOUR, QR_DAY } = require("./gates");
 async function qrGate(k, text) {
   const ref = db.doc(`qrRate/${String(k).replace(/\//g, "_")}`), now = Date.now(), day = ilDay(now);
   return db.runTransaction(async (t) => {
@@ -2327,7 +2327,8 @@ async function waHandle(cfg, pid, m, contactName) {
     const cl = await waClassify(text, org);
     if (chat.cat) { cl.category = chat.cat; cl.title = (chat.cat + ": " + cl.title).slice(0, 80); }
     const phone = client && client.phone ? client.phone : "0" + phone9(waId);
-    const desc = `${chat.kind ? chat.kind + "\n" : ""}${text}\n\n— נפתח מוואטסאפ —\nשם: ${who || "לא מזוהה"}\nטלפון: ${phone}${client && client.address ? "\nכתובת: " + client.address : ""}${!client ? "\n⚠️ המספר לא נמצא ברשימת הלקוחות" : ""}`;
+    const viaBot = (await waBotCount(org)) > 1 ? " · " + (cfg.name || pid) : "";   // 🤖🤖 several numbers: which one the client wrote to
+    const desc = `${chat.kind ? chat.kind + "\n" : ""}${text}\n\n— נפתח מוואטסאפ${viaBot} —\nשם: ${who || "לא מזוהה"}\nטלפון: ${phone}${client && client.address ? "\nכתובת: " + client.address : ""}${!client ? "\n⚠️ המספר לא נמצא ברשימת הלקוחות" : ""}`;
     // the notes (pictures) go in first and the ticket last, so a phone that syncs the new ticket already finds them
     const ref = db.collection(`orgs/${org}/tickets`).doc();
     const pics = (await waPicsTake(pid, waId, chat)).concat(img ? [img] : []);
@@ -2337,6 +2338,7 @@ async function waHandle(cfg, pid, m, contactName) {
       clientName: client ? client.name : (contactName || ""), clientPhone: phone, clientAddress: client ? client.address : "",
       equipment: cl.equipment, mac: "", provider: "", outStatus: "", followupAt: 0, created: now, updated: now,
       updatedBy: "whatsapp", assigneeName: "", assigneeUid: "", source: "whatsapp",
+      waPid: pid, waBot: String(cfg.name || ""),   // 🤖🤖 the number it came through: the answers go out from it
     });
     await chatRef.set({ step: "", cat: "", kind: "", pendingImg: "", ticket: ref.id, ticketAt: now, at: now }, { merge: true });
     // 🩺 internet / Wi-Fi trouble of a known client: the agent PC diagnoses the client's router at once (the answer comes on WhatsApp)
@@ -2494,11 +2496,25 @@ exports.waStatus = onCall(async (req) => {
 const waIntl = (p) => { let d = String(p || "").replace(/\D/g, ""); if (d.startsWith("00")) d = d.slice(2); if (d.startsWith("0")) d = "972" + d.slice(1); else if (d.length === 9) d = "972" + d; return d; };
 const waMobile = (p) => /^9725\d{8}$/.test(waIntl(p));
 const waOne = (s, n) => String(s || "").replace(/[\n\t]+/g, " · ").replace(/ {4,}/g, " ").trim().slice(0, n || 900);
-async function waCfgOf(org) {
+// 🤖🤖 Several numbers can serve one organisation (each with its own menu). to / ticketPid choose the number that speaks to
+// this client: the one his ticket came through, else the one he last wrote to, else the first (pickBot in gates.js).
+async function waCfgOf(org, to, ticketPid) {
   const qs = await db.collection("waBot").where("org", "==", org).get();
-  const d = qs.docs.find((x) => x.get("on") !== false);
-  return d ? { pid: d.id, cfg: d.data() } : null;
+  const on = qs.docs.filter((x) => x.get("on") !== false);
+  if (!on.length) return null;
+  let d = on[0];
+  if (on.length > 1) {
+    const lastIn = {};
+    if (to && !(ticketPid && on.some((x) => x.id === String(ticketPid)))) for (const x of on) {
+      const c = (await db.doc(`waBot/${x.id}/chats/${to}`).get().catch(() => null));
+      lastIn[x.id] = c && c.exists ? Number(c.get("inAt") || c.get("at") || 0) : 0;
+    }
+    const pid = pickBot(on.map((x) => x.id), ticketPid, lastIn);
+    d = on.find((x) => x.id === pid) || d;
+  }
+  return { pid: d.id, cfg: d.data() };
 }
+const waBotCount = async (org) => (await db.collection("waBot").where("org", "==", org).get()).docs.filter((x) => x.get("on") !== false).length;
 
 // Template messages (needed when the client has not written in the last 24 hours), created once from the management page.
 const WA_TPL = {
@@ -2541,8 +2557,8 @@ exports.waOut = onDocumentCreated("orgs/{org}/tickets/{id}/waOut/{m}", async (ev
   const ref = ev.data.ref, d = ev.data.data() || {}, org = ev.params.org, id = ev.params.id, now = Date.now();
   const tref = db.doc(`orgs/${org}/tickets/${id}`);
   const t = (await tref.get()).data();
-  const bot = await waCfgOf(org);
   const to = waIntl(t && t.clientPhone);
+  const bot = await waCfgOf(org, to, t && t.waPid);
   if (!t || !bot) return ref.update({ status: "nobot", at: now });
   if (!waMobile(to)) return ref.update({ status: "nophone", at: now });
   const text = String(d.text || "").trim().slice(0, 1500);
@@ -2573,7 +2589,7 @@ async function waStatusNotify(org, id, before, after) {
     if (recent && !recent.empty) { const i = msgs.indexOf(WA_ST.Closed); if (i >= 0) msgs.splice(i, 1); }
     if (!msgs.length) return;
   }
-  const bot = await waCfgOf(org);
+  const bot = await waCfgOf(org, waIntl(after.clientPhone), after.waPid);
   if (!bot || bot.cfg.notify === false) return;
   if (after.source !== "whatsapp" && !bot.cfg.notifyAll) return;
   const to = waIntl(after.clientPhone), title = after.title || "קריאת שירות", msg = msgs.join(" ");
@@ -2611,6 +2627,9 @@ exports.waVisitRemind = onSchedule({ schedule: "0 18 * * *", timeZone: "Asia/Jer
         if (c) phone = c.ph;
       }
       if (!waMobile(phone)) continue;
+      // 🤖🤖 several numbers in the organisation: only the client's own number reminds him (not once from each)
+      const mine = await waCfgOf(org, waIntl(phone), tid ? ((await db.doc(`orgs/${org}/tickets/${tid}`).get()).get("waPid") || "") : "");
+      if (mine && mine.pid !== pid) continue;
       try { await db.doc(`waBot/${pid}/sent/v_${md.id}_${day0}`).create({ at: now }); } catch (x) { continue; }
       const t = tz(mt.start), when = `מחר (יום ${"אבגדהוש"[t.getDay()]}' ${String(t.getDate()).padStart(2, "0")}/${String(t.getMonth() + 1).padStart(2, "0")}) בשעה ${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")}`;
       const to = waIntl(phone);
@@ -2696,9 +2715,9 @@ exports.waTemplates = onCall({ timeoutSeconds: 60 }, async (req) => {
 exports.waMissed = onDocumentCreated("orgs/{org}/missed/{id}", async (ev) => {
   if (await orgOff(ev.params.org)) return;   // ⛔
   const ref = ev.data.ref, d = ev.data.data() || {}, org = ev.params.org, now = Date.now();
-  const bot = await waCfgOf(org);
-  if (!bot || bot.cfg.missed === false) return ref.update({ status: "off" });
   const to = waIntl(d.phone);
+  const bot = await waCfgOf(org, to);
+  if (!bot || bot.cfg.missed === false) return ref.update({ status: "off" });
   if (!waMobile(to)) return ref.update({ status: "nophone" });
   try { await db.doc(`waBot/${bot.pid}/sent/miss_${to}_${Math.floor(now / (6 * 3600000))}`).create({ at: now }); } catch (x) { return ref.update({ status: "dup" }); }
   const biz = bot.cfg.name || "On IT", who = firstName(d.name && !/^[\d+\s-]+$/.test(d.name) ? d.name : "");
@@ -2724,9 +2743,9 @@ const monToMe = (d) => d.notify !== "client";
 async function monTellClient(org, dev, ticket, title, msg) {
   try {
     if (!monToClient(dev) || !ticket || !waMobile(dev.clientPhone)) return;
-    const bot = await waCfgOf(org);
-    if (!bot) return;
     const to = waIntl(dev.clientPhone), first = firstName(dev.client);
+    const bot = await waCfgOf(org, to);
+    if (!bot) return;
     const via = await waTell(bot.pid, bot.cfg, to, { text: `שלום ${first},\n${msg}` }, { name: "onit_update", params: [first, title, msg] });
     if (!via) return;
     const now = Date.now();

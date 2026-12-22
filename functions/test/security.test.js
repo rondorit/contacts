@@ -1,7 +1,7 @@
 // Tests of the server's pure decisions (no database): node --test test/
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { qrDecide, planKeysOf, planMods, verifiedEmail, supportEnterNotify, SUP_QUIET, QR_HOUR, QR_DAY } = require("../gates");
+const { pickBot, qrDecide, planKeysOf, planMods, verifiedEmail, supportEnterNotify, SUP_QUIET, QR_HOUR, QR_DAY } = require("../gates");
 
 const DAY = "2026-12-17", T0 = Date.UTC(2026, 11, 17, 10, 0, 0);
 
@@ -61,6 +61,15 @@ test("plan: the monitoring is closed unless the platform opened it - only 'true'
   assert.deepEqual(planMods({ monitor: true, tickets: false }), { tickets: false, monitor: true });
   assert.deepEqual(planMods({ monitor: false }), {});
   assert.deepEqual(planMods({ monitor: 1, acct: true }), {});
+});
+
+test("several bot numbers in one organisation: the client is answered from his own number", () => {
+  assert.equal(pickBot([], "1", {}), "");
+  assert.equal(pickBot(["100"], "", {}), "100");                                  // one number: as before
+  assert.equal(pickBot(["100", "200"], "200", { 100: 9 }), "200");               // the ticket's number wins
+  assert.equal(pickBot(["100", "200"], "999", { 200: 5, 100: 3 }), "200");       // a number that was removed: the one last written to
+  assert.equal(pickBot(["100", "200"], "", { 100: 3 }), "100");
+  assert.equal(pickBot(["100", "200"], "", {}), "100");                           // never wrote: the first number
 });
 
 // ---- the secret box (customers' invoicing keys)

@@ -45,4 +45,16 @@ function supportEnterNotify(log, platformUid, lastAt, now) {
   return !(Number(lastAt) > now - SUP_QUIET);
 }
 
-module.exports = { supportEnterNotify, SUP_QUIET, qrDecide, planKeysOf, planMods, verifiedEmail, QR_HOUR, QR_DAY, PLAN_MODS, PLAN_OPT_IN };
+// 🤖🤖 An organisation can have several bot numbers (e.g. one per body it serves), each with its own menu and greeting.
+// Which number speaks to a client: the one the ticket came through, else the one the client last wrote to, else the first.
+// pids: the organisation's active numbers, in a fixed order; lastIn: {pid: when this client last wrote to it}.
+function pickBot(pids, ticketPid, lastIn) {
+  pids = Array.isArray(pids) ? pids : [];
+  if (!pids.length) return "";
+  if (ticketPid && pids.includes(String(ticketPid))) return String(ticketPid);
+  let best = "", at = 0;
+  for (const p of pids) { const t = Number((lastIn || {})[p]) || 0; if (t > at) { at = t; best = p; } }
+  return best || pids[0];
+}
+
+module.exports = { pickBot, supportEnterNotify, SUP_QUIET, qrDecide, planKeysOf, planMods, verifiedEmail, QR_HOUR, QR_DAY, PLAN_MODS, PLAN_OPT_IN };
