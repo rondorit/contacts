@@ -95,7 +95,15 @@ final class WaMedia {
 
     /** In the background: waits for WhatsApp to save the file, then attaches it to the ticket. */
     static void onMedia(final Context c0, final long ticketId, final String kind, final long msgTime, final String who) {
-        if (!granted(c0) || ticketId <= 0 || kind == null) return;
+        if (ticketId <= 0 || kind == null) return;
+        if (!granted(c0)) {   // not connected to WhatsApp's media folder: say so in the ticket (once a day), instead of nothing
+            String k = "wa_media_hint_" + ticketId;
+            if (System.currentTimeMillis() - sp(c0).getLong(k, 0) > 86400000L) {
+                sp(c0).edit().putLong(k, System.currentTimeMillis()).apply();
+                TicketDb.get(c0).addNote(ticketId, "\uD83D\uDCC2 " + who + T.t(" \u05E9\u05DC\u05D7 \u05E7\u05D5\u05D1\u05E5 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4, \u05D0\u05D1\u05DC On IT \u05DC\u05D0 \u05DE\u05D7\u05D5\u05D1\u05E8 \u05DC\u05EA\u05D9\u05E7\u05D9\u05D9\u05EA \u05D4\u05DE\u05D3\u05D9\u05D4 \u05E9\u05DC \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05D5\u05DC\u05DB\u05DF \u05D4\u05D5\u05D0 \u05DC\u05D0 \u05E6\u05D5\u05E8\u05E3. \u05DC\u05D7\u05D9\u05D1\u05D5\u05E8: \u2699\uFE0F \u05D4\u05D2\u05D3\u05E8\u05D5\u05EA \u2190 \u05D4\u05E8\u05E9\u05D0\u05D5\u05EA \u2190 \uD83D\uDCC2 \u05EA\u05DE\u05D5\u05E0\u05D5\u05EA \u05D5\u05D4\u05E7\u05DC\u05D8\u05D5\u05EA \u05DE\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC\u05E7\u05E8\u05D9\u05D0\u05D4 (\u05DC\u05D1\u05D7\u05D5\u05E8 Business \u05D0\u05D5 \u05E4\u05E8\u05D8\u05D9 \u2013 \u05DC\u05E4\u05D9 \u05D4\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05E9\u05D1\u05D5 \u05DE\u05EA\u05E7\u05D1\u05DC\u05D5\u05EA \u05D4\u05D4\u05D5\u05D3\u05E2\u05D5\u05EA). \u05D1\u05D9\u05E0\u05EA\u05D9\u05D9\u05DD: \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u2190 \u05E9\u05EA\u05E3 \u2190 On IT."));
+            }
+            return;
+        }
         final Context c = c0.getApplicationContext();
         new Thread(() -> {
             try {
