@@ -1115,6 +1115,7 @@ function monDialog(refresh) {
   if (!D.mon) { H.sheet("🛰️ ניטור", `<div class="field">צריך לעדכן את On IT ל-Windows לגרסה 1.4 ומעלה כדי שהמחשב יבדוק את הציוד.</div>`); return; }
   monOpen = true;
   const admin = H.isAdmin();
+  const ofSite = monDevs.filter(d => !monSiteF || (d.site || "") === monSiteF);   // the clients filter lists the chosen agent's clients only
   const sites = [["pc:" + monPc, "🖥️ המחשב הזה (" + monPc + ")"]].concat(monAgents.filter(a => a.id !== monPc).map(a => ["pc:" + a.id, "🖥️ " + a.id + (a.at && Date.now() - a.at < 15 * 60000 ? "" : " (לא מדווח)")]))
     .concat([["cloud", "☁️ הענן – כתובת ציבורית"]]);
   const row = d => {
@@ -1149,8 +1150,8 @@ function monDialog(refresh) {
       והמנהלים מקבלים התראה; כשהוא חוזר ⇠ הערה בקריאה והתראה "חזר לפעול". כתובות ציבוריות אפשר לבדוק גם מהענן.</div></details>
     <div class="row"><button class="btn" id="monAll">🔄 בדוק הכול עכשיו</button><button class="btn ghost" id="monRep">📊 דוח ניתוקים</button>${H.isAdmin() ? `<button class="btn ghost" id="monNet">📡 טבלת רשת</button><button class="btn ghost" id="monPw">🔑 סיסמאות נתבים</button>` : ""}${admin ? `<button class="btn ghost" id="monScan">🔍 סרוק את הרשת</button><button class="btn ghost" id="monFdb">🔌 MAC בסוויץ'</button><button class="btn ghost" id="monDelta">❓ MAC לא מזוהים</button><button class="btn ghost" id="monAdd">➕ הוסף ציוד</button><button class="btn ghost" id="monSelAll">☑️ בחר הכל</button><button class="btn" id="monRm" style="background:#c33;display:none"></button><button class="btn ghost" id="monP80" style="display:none">🔌 פורט 80 במקום ping</button><select id="monNt" style="display:none"><option value="">📲 הודעות למסומנים…</option>${NOTIFY.map(x => `<option value="${x[0]}">${x[1]}</option>`).join("")}</select><button class="btn ghost" id="monRmX" style="display:none">בטל סימון</button>` : ""}</div>
     <div id="monForm"></div>
-    <div class="row"><label>👤 לקוח</label><select id="monFil"><option value="">כל הלקוחות (${monDevs.length})</option>${[...new Set(monDevs.map(d => String(d.client || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "he"))
-      .map(n => `<option value="${H.esc(n)}" ${n === monFilter ? "selected" : ""}>${H.esc(n)} (${monDevs.filter(d => String(d.client || "").trim() === n).length})</option>`).join("")}<option value="-" ${monFilter === "-" ? "selected" : ""}>ציוד בלי לקוח</option></select>
+    <div class="row"><label>👤 לקוח</label><select id="monFil"><option value="">כל הלקוחות (${ofSite.length})</option>${[...new Set(ofSite.map(d => String(d.client || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "he"))
+      .map(n => `<option value="${H.esc(n)}" ${n === monFilter ? "selected" : ""}>${H.esc(n)} (${ofSite.filter(d => String(d.client || "").trim() === n).length})</option>`).join("")}<option value="-" ${monFilter === "-" ? "selected" : ""}>ציוד בלי לקוח</option></select>
       <label>🖥️ סוכן</label><select id="monSiteF"><option value="">כל הסוכנים (${monDevs.length})</option>${[...new Set(monDevs.map(d => d.site || ""))].sort().map(x => `<option value="${H.esc(x)}" ${x === monSiteF ? "selected" : ""}>${x === "cloud" ? "☁️ ענן" : "🖥️ " + H.esc(x.replace(/^pc:/, "") || "❔")}${x === "pc:" + monPc ? " (המחשב הזה)" : ""} (${monDevs.filter(d => (d.site || "") === x).length})</option>`).join("")}</select>
       <input id="monQ" list="monQL" value="${H.esc(monFind)}" placeholder="🔎 חיפוש: MAC (גם 4 תווים אחרונים) / IP / שם / לקוח" style="min-width:220px" autocomplete="off">
       <datalist id="monQL">${[...new Set(monDevs.filter(d => !monSiteF || (d.site || "") === monSiteF).flatMap(d => [d.name || "", d.client || "", (netRecs[macK(d.mac)] || {}).owner || ""]).map(x => String(x).trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "he")).map(n => `<option value="${H.esc(n)}">`).join("")}</datalist>${admin ? `<button class="btn ghost" id="monAssign">👤 שיוך ללקוח</button>` : ""}</div>
@@ -1313,7 +1314,10 @@ function monDialog(refresh) {
   if ($("monPw")) $("monPw").onclick = () => devPassDialog();
   if ($("monDelta")) $("monDelta").onclick = () => macDeltaDialog();
   $("monFil").onchange = () => { monFilter = $("monFil").value; monDialog(); };
-  $("monSiteF").onchange = () => { monSiteF = $("monSiteF").value; try { localStorage.setItem("monSiteF", monSiteF); } catch (e) { } monSel.clear(); monDialog(); };
+  $("monSiteF").onchange = () => { monSiteF = $("monSiteF").value; try { localStorage.setItem("monSiteF", monSiteF); } catch (e) { } monSel.clear();
+    // the clients list follows the agent: a client with no equipment at the chosen agent is not kept as the filter
+    if (monFilter && monFilter !== "-" && !monDevs.some(d => (!monSiteF || (d.site || "") === monSiteF) && String(d.client || "").trim() === monFilter)) monFilter = "";
+    monDialog(); };
   monExtraPaint();
   $("monQ").oninput = () => {   // hide the rows that don't match, without redrawing (the typing goes on)
     monFind = $("monQ").value; monExtraPaint();
