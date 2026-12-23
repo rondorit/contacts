@@ -815,7 +815,9 @@ class MonitorActivity : ComponentActivity() {
     /** \uD83D\uDD10 Tailscale follows the agent shown: on for an agent that needs it (e.g. \u05D2\u05E0\u05D9\u05DD), off when moving to another (only if we connected it). */
     private fun tsApply() {
         if (!Tailscale.installed(this) || !Tailscale.auto(this)) return
-        val want = Tailscale.wanted(this, siteF)
+        // an agent whose devices are in the network this phone is on now (e.g. at home, beside it): reached directly, no Tailscale
+        val here = siteF.isNotEmpty() && devs.any { it.s("site") == siteF && Tailscale.sameNet(it.s("host")) }
+        val want = Tailscale.wanted(this, siteF) && !here
         if (want && !tsOn && !tsOurs && Tailscale.connect(this)) { tsOurs = true; toast("\uD83D\uDD10 " + T.t("\u05DE\u05EA\u05D7\u05D1\u05E8 \u05DC-Tailscale\u2026") + " (" + siteF.removePrefix("pc:") + ")") }
         else if (!want && tsOurs && !tsManual && Tailscale.autoOff(this) && Tailscale.disconnect(this)) { tsOurs = false; toast("\uD83D\uDD10 " + T.t("Tailscale \u05E0\u05D5\u05EA\u05E7")) }
     }

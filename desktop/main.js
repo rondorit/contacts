@@ -210,6 +210,13 @@ ipcMain.handle("admin-open", async (e, o) => {
   // out of reach from here (this PC is outside the client's network): Tailscale is switched on, then the page opens
   const reach = () => monTcp(host, port).then(r => !!r.ok, () => false);
   let ts = { ok: true, ts: false };
+  // 1.9.10: a device in this PC's own network is opened directly - Tailscale is for addresses outside it only
+  const local = TS.sameNet(host, os.networkInterfaces());
+  if (local) {
+    if (!(await reach())) w.loadURL(tsPage("פותח את " + host + "…", "הכתובת ברשת המקומית של המחשב הזה, אבל פורט " + port + " עדיין לא ענה. מנסה לפתוח את ממשק הניהול ישירות (בלי Tailscale).")).catch(() => { });
+    w.loadURL(url).catch(() => { if (!w.isDestroyed()) w.loadURL(tsPage("אין תשובה מ-" + host, "המכשיר נמצא ברשת המקומית של המחשב הזה, אבל ממשק הניהול שלו לא עונה בפורט " + port + ": המכשיר כבוי, אין לו ממשק ניהול בדפדפן, או שהוא בפורט אחר.")).catch(() => { }); });
+    return { ok: true, ts: false, started: false };
+  }
   if (!(await reach())) {
     w.loadURL(tsPage("מתחבר דרך Tailscale…", "הכתובת " + host + " לא נגישה מהמחשב הזה. מפעיל את Tailscale ופותח את ממשק הניהול.")).catch(() => { });
     ts = await TS.ensure({ reach });

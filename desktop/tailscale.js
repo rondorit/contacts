@@ -57,4 +57,22 @@ async function ensure(o) {
 
 const down = runFn => (runFn || run)(["down"], 15000);
 
-module.exports = { exePath, run, state, ensure, down };
+/**
+ * Is the address inside one of this PC's own networks (os.networkInterfaces())? Such a device is reached directly:
+ * Tailscale cannot help with it, so it is never switched on for it. Tailscale's own interface (100.64.0.0/10) does not count.
+ */
+function sameNet(host, ifaces) {
+  const ip4 = s => { const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(String(s || "").trim()); return m ? ((+m[1] * 16777216) + (+m[2] << 16) + (+m[3] << 8) + +m[4]) >>> 0 : null; };
+  const h = ip4(host);
+  if (h == null) return false;
+  for (const list of Object.values(ifaces || {})) for (const a of list || []) {
+    if (!a || (a.family !== "IPv4" && a.family !== 4) || a.internal) continue;
+    const ip = ip4(a.address), mask = ip4(a.netmask);
+    if (ip == null || !mask) continue;
+    if (((ip & 0xFFC00000) >>> 0) === 0x64400000) continue;   // 100.64.0.0/10 - Tailscale
+    if (((h & mask) >>> 0) === ((ip & mask) >>> 0)) return true;
+  }
+  return false;
+}
+
+module.exports = { exePath, run, state, ensure, down, sameNet };

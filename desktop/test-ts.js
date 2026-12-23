@@ -11,6 +11,17 @@ function cli(st, calls, upFails) {
     return { code: 0, out: "" };
   };
 }
+// the device's address inside one of this PC's networks: local, never through Tailscale
+const IF = { "Wi-Fi": [{ address: "192.168.1.20", netmask: "255.255.255.0", family: "IPv4", internal: false }, { address: "fe80::1", netmask: "ffff::", family: "IPv6", internal: false }],
+  Tailscale: [{ address: "100.101.5.9", netmask: "255.255.255.255", family: "IPv4", internal: false }], lo: [{ address: "127.0.0.1", netmask: "255.0.0.0", family: "IPv4", internal: true }] };
+assert.strictEqual(TS.sameNet("192.168.1.1", IF), true);
+assert.strictEqual(TS.sameNet("192.168.2.1", IF), false);       // another network
+assert.strictEqual(TS.sameNet("175.16.3.44", IF), false);       // the kibbutz, from home
+assert.strictEqual(TS.sameNet("100.101.5.9", IF), false);       // Tailscale's own address is not "local"
+assert.strictEqual(TS.sameNet("127.0.0.5", IF), false);
+assert.strictEqual(TS.sameNet("router.local", IF), false);
+assert.strictEqual(TS.sameNet("175.16.1.9", { eth: [{ address: "175.16.3.44", netmask: "255.255.252.0", family: 4, internal: false }] }), true);   // a /22
+
 (async () => {
   // 1. the address answers from here (inside the client's network): Tailscale is not touched
   let calls = [];

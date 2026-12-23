@@ -32,6 +32,28 @@ object Tailscale {
         val set = sites(c) ?: return site.contains("\u05D2\u05E0\u05D9\u05DD")
         return site in set
     }
+    /**
+     * Is the address inside one of this phone's own networks (the Wi-Fi it is on now)? Such a site is reached directly,
+     * so Tailscale is not switched on for it. Tailscale's own interface (100.64.0.0/10) does not count.
+     */
+    fun sameNet(host: String): Boolean = try {
+        val p = host.trim().split(".").map { it.toIntOrNull() ?: -1 }
+        if (p.size != 4 || p.any { it !in 0..255 }) false
+        else {
+            val h = (p[0].toLong() shl 24) or (p[1].toLong() shl 16) or (p[2].toLong() shl 8) or p[3].toLong()
+            java.net.NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback }.flatMap { it.interfaceAddresses }.any { ia ->
+                val b = (ia.address as? java.net.Inet4Address)?.address
+                val len = ia.networkPrefixLength.toInt()
+                if (b == null || len !in 1..32) false
+                else {
+                    val ip = ((b[0].toLong() and 255) shl 24) or ((b[1].toLong() and 255) shl 16) or ((b[2].toLong() and 255) shl 8) or (b[3].toLong() and 255)
+                    val mask = (0xFFFFFFFFL shl (32 - len)) and 0xFFFFFFFFL
+                    (ip and 0xFFC00000L) != 0x64400000L && (h and mask) == (ip and mask)
+                }
+            }
+        }
+    } catch (e: Exception) { Err.log(e); false }
+
     /** disconnect when leaving the monitoring (default: on) */
     fun autoOff(c: Context) = p(c).getBoolean("ts_off", true)
     fun setAutoOff(c: Context, v: Boolean) = p(c).edit().putBoolean("ts_off", v).apply()
