@@ -139,6 +139,7 @@ final class CalendarInvites {
         try { seen = new JSONObject(pr.getString(SEEN, "{}")); } catch (Exception e) { seen = new JSONObject(); }
         boolean first = !pr.getBoolean(INIT, false);
         if (!pr.getBoolean("inv_css_fix", false)) { fixOldNotes(c); pr.edit().putBoolean("inv_css_fix", true).apply(); }
+        boolean changed = dedupe(c, seen);
         long now = System.currentTimeMillis();
         ContentResolver cr = c.getContentResolver();
         String[] proj = {CalendarContract.Events._ID, CalendarContract.Events.TITLE, CalendarContract.Events.DTSTART, CalendarContract.Events.DTEND,
@@ -148,7 +149,6 @@ final class CalendarInvites {
                 CalendarContract.Events.SELF_ATTENDEE_STATUS, CalendarContract.Events.STATUS, CalendarContract.Events.UID_2445};
         String sel = CalendarContract.Events.DTSTART + ">=? AND " + CalendarContract.Events.DTSTART + "<=? AND " + CalendarContract.Events.DELETED + "=0";
         String[] args = {String.valueOf(now - 2 * 3600000L), String.valueOf(now + 180L * 86400000L)};
-        boolean changed = false;
         try (Cursor q = cr.query(CalendarContract.Events.CONTENT_URI, proj, sel, args, null)) {
             if (q == null) return;
             while (q.moveToNext()) {
@@ -172,7 +172,9 @@ final class CalendarInvites {
                 }
                 if (known == null) {
                     if (cancelled || declined) continue;
-                    String mid = open(c, ev, title, start, end, loc, q.getString(5), org, source(q.getString(9), q.getString(10)) + (acc.contains("@") ? " \u00B7 " + acc : ""));
+                    // the same invitation from another calendar (the mailbox as Gmail and as Outlook) or a new copy of the event: one meeting
+                    String mid = InviteDedup.find(MeetingsActivity.Store.all(c), title, start, end);
+                    if (mid == null) mid = open(c, ev, title, start, end, loc, q.getString(5), org, source(q.getString(9), q.getString(10)) + (acc.contains("@") ? " \u00B7 " + acc : ""));
                     try { seen.put(key, new JSONObject().put("ev", ev).put("m", mid).put("st", start).put("en", end).put("loc", loc).put("x", false)); } catch (Exception ignored) { Err.log(ignored); }
                     changed = true;
                 } else if (!known.optString("m").isEmpty() && (known.optLong("st") != start || known.optLong("en") != end
@@ -184,6 +186,24 @@ final class CalendarInvites {
             }
         } catch (Exception ignored) { Err.log(ignored); }
         if (changed || first) pr.edit().putString(SEEN, seen.toString()).putBoolean(INIT, true).apply();
+    }
+
+    /** Meetings that were opened more than once for one invitation: one stays (see InviteDedup), the calendar keys follow it. */
+    private static boolean dedupe(Context c, JSONObject seen) {
+        try {
+            java.util.Map<String, String> x = InviteDedup.extras(MeetingsActivity.Store.all(c));
+            if (x.isEmpty()) return false;
+            for (java.util.Iterator<String> it = seen.keys(); it.hasNext(); ) {
+                JSONObject k = seen.optJSONObject(it.next());
+                if (k != null && x.containsKey(k.optString("m"))) k.put("m", x.get(k.optString("m")));
+            }
+            for (String id : x.keySet()) {
+                MeetingsActivity.Store.remove(c, id);
+                c.getSystemService(NotificationManager.class).cancel(id.hashCode());
+            }
+            return true;
+        } catch (Exception e) { Err.log(e); }
+        return false;
     }
 
     /** The invitations that were already in the calendar (remembered, not opened): open the ones of the next days too. */
