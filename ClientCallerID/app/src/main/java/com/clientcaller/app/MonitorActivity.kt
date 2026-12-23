@@ -1262,7 +1262,7 @@ class MonitorActivity : ComponentActivity() {
                     Text((if (siteF.isEmpty()) "\uD83D\uDDA5\uFE0F " + T.t("\u05DB\u05DC \u05D4\u05E1\u05D5\u05DB\u05E0\u05D9\u05DD") + " (${devs.size})" else lbl(siteF) + " (${devs.count { it.s("site") == siteF }})") + "  \u25BE", fontSize = 16.sp, maxLines = 1)
                 }
                 DropdownMenu(siteOpen, { siteOpen = false }) {
-                    fun set(v: String) { siteF = v; siteOpen = false; sel.clear(); getSharedPreferences("mon", MODE_PRIVATE).edit().putString("site", v).apply(); tsApply() }
+                    fun set(v: String) { siteF = v; siteOpen = false; sel.clear(); filter = null; getSharedPreferences("mon", MODE_PRIVATE).edit().putString("site", v).apply(); tsApply() }
                     DropdownMenuItem(text = { Text("\uD83D\uDDA5\uFE0F " + T.t("\u05DB\u05DC \u05D4\u05E1\u05D5\u05DB\u05E0\u05D9\u05DD") + " (${devs.size})") }, onClick = { set("") })
                     sites.forEach { (x, n) -> DropdownMenuItem(text = { Text(lbl(x) + " ($n)") }, onClick = { set(x) }) }
                 }
@@ -1300,20 +1300,22 @@ class MonitorActivity : ComponentActivity() {
     @Composable
     private fun FilterRow() {
         val f = filter
-        val who = MonLogic.clients(devs.map { it.s("client") to it.s("clientPhone") })
-        val none = devs.count { it.s("client").isBlank() && it.s("clientPhone").isBlank() }
+        // the clients of the chosen agent only (one agent's list must not show the clients of the other sites)
+        val pool = devs.filter { siteF.isEmpty() || it.s("site") == siteF }
+        val who = MonLogic.clients(pool.map { it.s("client") to it.s("clientPhone") })
+        val none = pool.count { it.s("client").isBlank() && it.s("clientPhone").isBlank() }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
                 OutlinedButton(onClick = { filterOpen = true }, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = text1)) {
                     Text("\uD83D\uDC64 " + when {
-                        f == null -> T.t("\u05DB\u05DC \u05D4\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA") + " (${devs.size})"
+                        f == null -> T.t("\u05DB\u05DC \u05D4\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA") + " (${pool.size})"
                         f.name.isEmpty() && f.phone.isEmpty() -> T.t("\u05E6\u05D9\u05D5\u05D3 \u05D1\u05DC\u05D9 \u05DC\u05E7\u05D5\u05D7") + " ($none)"
                         else -> f.name
                     } + "  \u25BE", fontSize = 16.sp, maxLines = 1)
                 }
                 DropdownMenu(filterOpen, { filterOpen = false }) {
-                    DropdownMenuItem(text = { Text(T.t("\u05DB\u05DC \u05D4\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA") + " (${devs.size})") }, onClick = { filter = null; filterOpen = false })
+                    DropdownMenuItem(text = { Text(T.t("\u05DB\u05DC \u05D4\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA") + " (${pool.size})") }, onClick = { filter = null; filterOpen = false })
                     who.forEach { w ->
                         DropdownMenuItem(text = { Text("\uD83D\uDC64 " + w.name + " (${w.n})" + if (w.phone.isEmpty()) "" else "  \uD83D\uDD17") }, onClick = { filter = w; filterOpen = false })
                     }
