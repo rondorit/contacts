@@ -3501,6 +3501,47 @@ exports.agentJoin = onCall({ maxInstances: 2 }, async (req) => {
   return { token, org };
 });
 
+// 🏷️ The computer of a code agent was renamed in Windows: the agent tells the server its new name, and everything that
+// carried the old one follows - the agent's membership, its devices (site "pc:<name>"), its heartbeat / scan / switch-read
+// documents and its disconnection history. Without this the devices stay with the old name and nobody checks them.
+// Only the agent itself can ask, and only for its own PC; a name another agent of the organisation uses is refused.
+exports.agentRenamed = onCall({ maxInstances: 2 }, async (req) => {
+  if (!req.auth) throw new HttpsError("unauthenticated", "login");
+  const uid = req.auth.uid;
+  const pc = String((req.data || {}).pc || "").trim().replace(/[\/\s]+/g, "-").slice(0, 63);
+  if (!pc) throw new HttpsError("invalid-argument", "pc");
+  const org = (await db.doc(`users/${uid}`).get()).get("currentOrg") || "";
+  if (!org) throw new HttpsError("failed-precondition", "org");
+  const mref = db.doc(`orgs/${org}/members/${uid}`), m = await mref.get();
+  const old = m.exists ? String(m.get("pc") || "") : "";
+  if (!m.exists || m.get("role") !== "agent" || !old) throw new HttpsError("permission-denied", "agent");
+  if (old === pc) return { ok: true, same: true };
+  const twin = await db.collection(`orgs/${org}/members`).where("pc", "==", pc).limit(1).get();
+  const taken = await db.collection(`orgs/${org}/monDevices`).where("site", "==", "pc:" + pc).limit(1).get();
+  if (!twin.empty || !taken.empty) throw new HttpsError("already-exists", "pc");
+  let moved = 0;
+  for (const col of ["monDevices", "monEvents"]) {
+    const qs = await db.collection(`orgs/${org}/${col}`).where("site", "==", "pc:" + old).get();
+    for (let i = 0; i < qs.docs.length; i += 400) {
+      const b = db.batch();
+      qs.docs.slice(i, i + 400).forEach((d) => b.update(d.ref, { site: "pc:" + pc }));
+      await b.commit();
+    }
+    if (col === "monDevices") moved = qs.size;
+  }
+  for (const col of ["monAgents", "monFdb", "monScans"]) {
+    const o = await db.doc(`orgs/${org}/${col}/${old}`).get();
+    if (!o.exists) continue;
+    await db.doc(`orgs/${org}/${col}/${pc}`).set({ ...o.data(), ...(col === "monAgents" ? { was: old, renamedAt: Date.now() } : {}) }, { merge: true });
+    await o.ref.delete();
+  }
+  const client = String(m.get("client") || ""), name = ("🛰️ " + pc + (client ? " · " + client : "")).slice(0, 120);
+  await mref.update({ pc, name, pcWas: old });
+  await admin.auth().updateUser(uid, { displayName: name }).catch((e) => console.error("agentRenamed name", e.message));
+  await send(await admins(org, ""), "🏷️ שם מחשב הסוכן השתנה", `${old} ← ${pc} · ${moved} מכשירים עברו לשם החדש`, { kind: "monitor", org }).catch(() => { });
+  return { ok: true, old, pc, moved };
+});
+
 // ---------------------------------------------------------------- 📦 a setup code: one link that installs everything
 // setupMake (a manager / the platform) stores setupCodes/{CODE} = { kind, org, name, ... preset }; the link
 // rondorit.github.io/contacts/setup.html?c=CODE detects the device, downloads On IT and copies the code; the app reads it
