@@ -822,7 +822,8 @@ final class Sync {
         final String doc = docOf("t", local);
         if (doc == null || doc.isEmpty()) return null;
         try {
-            return Cloud.col("tickets").document(doc).collection("notes").whereGreaterThan("time", p().getLong("nseen_" + doc, 0))
+            try { pullNotes(doc, local, null); } catch (Exception ignored) { Err.log(ignored); }   // opening the ticket: anything missed (see pullNotes)
+            return Cloud.col("tickets").document(doc).collection("notes").whereGreaterThan("time", Math.max(0, p().getLong("nseen_" + doc, 0) - NOTE_LATE))
                     .addSnapshotListener((snap, err) -> {
                         if (snap == null || snap.isEmpty() || snap.getMetadata().hasPendingWrites()) return;
                         try { pullNotes(doc, local, null); } catch (Exception ignored) { Err.log(ignored); }
@@ -830,13 +831,26 @@ final class Sync {
         } catch (Exception e) { return null; }
     }
 
+    /** A note can reach the cloud after a newer one: a picture's note carries the time the client sent it, and is written
+     *  only after the picture was downloaded and made smaller - so several pictures sent together arrive out of order. */
+    private static final long NOTE_LATE = 30 * 60000L;
+
+    /**
+     * The ticket's notes that this phone has not taken yet. A note is known by its id (the set "nids_<doc>"), not only by
+     * its time: taking "newer than the newest seen" lost every note written late - mostly the client's pictures.
+     * The first pull after this fix looks at all the ticket's notes once and saves the pictures that were skipped before.
+     */
     private static void pullNotes(final String doc, final long local, final Runnable onNew) {
-        final String key = "nseen_" + doc;
+        final String key = "nseen_" + doc, idKey = "nids_" + doc;
         final long since = p().getLong(key, 0);
-        Cloud.col("tickets").document(doc).collection("notes").whereGreaterThan("time", since).get()
+        final boolean first = !p().contains(idKey);
+        Cloud.col("tickets").document(doc).collection("notes").whereGreaterThan("time", first ? 0 : Math.max(0, since - NOTE_LATE)).get()
                 .addOnSuccessListener(q -> {
                     // several pulls may run together (the ticket listener, the open screen, a push): each note is taken once
                     final long seen = p().getLong(key, 0);
+                    final java.util.Set<String> ids = new java.util.HashSet<>(p().getStringSet(idKey, new java.util.HashSet<String>()));
+                    final boolean firstNow = !p().contains(idKey);
+                    boolean recovered = false;
                     long max = seen;
                     applying = true;
                     try {
@@ -845,20 +859,29 @@ final class Sync {
                         java.util.Collections.sort(ns, (a, b) -> Long.compare(num(a, "time"), num(b, "time")));
                         for (QueryDocumentSnapshot n : ns) {
                             long time = num(n, "time");
-                            if (time <= seen) continue;
+                            if (!ids.add(n.getId())) continue;                 // taken already
+                            final boolean before = firstNow && time <= seen;   // an earlier version took it - or skipped it
                             max = Math.max(max, time);
                             if (uid().equals(str(n, "by"))) continue;
                             String img = n.getString("img");
                             java.io.File pic = null;
+                            boolean had = false;
                             if (img != null && !img.isEmpty()) {
                                 try {
-                                    byte[] bytes = android.util.Base64.decode(img.contains(",") ? img.substring(img.indexOf(',') + 1) : img, android.util.Base64.DEFAULT);
                                     // the note's id in the name: several pictures sent at the same moment are all kept
                                     String nid = n.getId();
                                     java.io.File f = new java.io.File(Media.dir(app), "t" + local + "_" + time + "_" + (nid.length() > 8 ? nid.substring(0, 8) : nid) + "_c.jpg");
-                                    try (java.io.FileOutputStream os = new java.io.FileOutputStream(f)) { os.write(bytes); }
+                                    had = f.exists();
+                                    if (!had) {
+                                        byte[] bytes = android.util.Base64.decode(img.contains(",") ? img.substring(img.indexOf(',') + 1) : img, android.util.Base64.DEFAULT);
+                                        try (java.io.FileOutputStream os = new java.io.FileOutputStream(f)) { os.write(bytes); }
+                                    }
                                     pic = f;
                                 } catch (Exception ignored) { Err.log(ignored); }
+                            }
+                            if (before) {   // its text was taken long ago; a picture that was skipped is saved now, quietly
+                                if (pic != null && !had) recovered = true;
+                                continue;
                             }
                             TicketDb.get(app).addNote(local, "\u2601\uFE0F " + str(n, "byName") + ": " + str(n, "text"));
                             if (since > 0) {   // not the first download
@@ -869,8 +892,8 @@ final class Sync {
                     } finally {
                         applying = false;
                     }
-                    boolean got = max > p().getLong(key, 0);
-                    p().edit().putLong(key, Math.max(max, p().getLong(key, 0))).apply();
+                    boolean got = max > p().getLong(key, 0) || recovered;
+                    p().edit().putLong(key, Math.max(max, p().getLong(key, 0))).putStringSet(idKey, ids).apply();
                     if (got) {
                         TicketAlert.notesArrived(local);   // the open ticket screen shows them now
                         if (onNew != null) onNew.run();

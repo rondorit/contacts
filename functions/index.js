@@ -2229,7 +2229,7 @@ async function waHandle(cfg, pid, m, contactName) {
     await chatRef.set({ pendText: "", pendImg: "" }, { merge: true });
     if (!pend) return menu(false);
     if (text === "nr:same" && chat.ticket) {
-      await db.collection(`orgs/${org}/tickets/${chat.ticket}/notes`).add(Object.assign({ text: "💬 " + (who || waId) + " (וואטסאפ): " + pend, time: now, by: "whatsapp", byName: "WhatsApp" }, pimg ? { img: pimg } : {}));
+      await db.collection(`orgs/${org}/tickets/${chat.ticket}/notes`).add(Object.assign({ text: "💬 " + (who || waId) + " (וואטסאפ): " + pend, time: Date.now(), by: "whatsapp", byName: "WhatsApp" }, pimg ? { img: pimg } : {}));
       await db.doc(`orgs/${org}/tickets/${chat.ticket}`).update({ updated: now, updatedBy: "whatsapp" });
       await chatRef.set({ ticketAt: now, at: now }, { merge: true });
       return waText(cfg, pid, waId, "✓ הוספתי לקריאה הקיימת.");
@@ -2291,7 +2291,9 @@ async function waHandle(cfg, pid, m, contactName) {
     const tref = db.doc(`orgs/${org}/tickets/${chat.ticket}`);
     const tk = (await tref.get()).data();
     if (tk && tk.status !== "Closed") {
-      await tref.collection("notes").add({ text: "📷 " + (who || waId) + " (וואטסאפ): תמונה מהלקוח", img, time: now, by: "whatsapp", byName: "WhatsApp" });
+      // the time it is written, not the time it was sent: a picture is ready seconds later, and a note older than one the
+      // phone already took was skipped there (pictures sent together arrived out of order - some never showed)
+      await tref.collection("notes").add({ text: "📷 " + (who || waId) + " (וואטסאפ): תמונה מהלקוח", img, time: Date.now(), by: "whatsapp", byName: "WhatsApp" });
       await tref.update({ updated: now, updatedBy: "whatsapp", lastPicAt: now });
       await chatRef.set({ ticketAt: now, at: now }, { merge: true });
       await send([tk.assigneeUid].filter(Boolean).concat(await admins(org, "")), "📷 תמונה חדשה מ" + (who || waId), (tk.title || "") + " – נוספה לקריאה", { kind: "ticket", org, doc: chat.ticket, pic: "1" });
@@ -2308,7 +2310,7 @@ async function waHandle(cfg, pid, m, contactName) {
       return waButtons(cfg, pid, waId, `נראה שזו בקשה חדשה${nr.title ? " (" + nr.title + ")" : ""}, לא קשורה לקריאה הפתוחה "${String(tk0.title || "").slice(0, 50)}".\nלפתוח עליה קריאה נפרדת?`,
         [["nr:new", "🆕 קריאה חדשה"], ["nr:same", "➕ לקריאה הקיימת"]]);
     }
-    await db.collection(`orgs/${org}/tickets/${chat.ticket}/notes`).add(Object.assign({ text: "💬 " + (who || waId) + " (וואטסאפ): " + text, time: now, by: "whatsapp", byName: "WhatsApp" }, img ? { img } : {}));
+    await db.collection(`orgs/${org}/tickets/${chat.ticket}/notes`).add(Object.assign({ text: "💬 " + (who || waId) + " (וואטסאפ): " + text, time: img ? Date.now() : now, by: "whatsapp", byName: "WhatsApp" }, img ? { img } : {}));
     await db.doc(`orgs/${org}/tickets/${chat.ticket}`).update({ updated: now, updatedBy: "whatsapp" });
     await chatRef.set({ ticketAt: now, at: now }, { merge: true });
     const tk = (await db.doc(`orgs/${org}/tickets/${chat.ticket}`).get()).data() || {};
