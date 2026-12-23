@@ -15,6 +15,7 @@
  *   client(text), dfltClient()  optional: the client said first in a voice reminder -> {name, phone, rest} | {opts:[{name, phone}], rest};
  *                               nobody / the default client -> {name, phone, dflt:true}
  *   taskItems(link), setTaskItems(link, items)  optional: a task's checklist [{t, d}] (link = {lid?, cid?, title}) for voice lists
+ *   alertSettings()             optional (the phone): the nag and the sound of the reminders' notifications
  *   tr(s), back()               optional
  * and pushes data with REM.setReminders(list). REM.render(el) draws into el.
  */
@@ -97,6 +98,7 @@
     var now = Date.now(), late = mine.filter(function (r) { return !r.done && r.when && (r.snooze || r.when) < now; }).length;
     var h = '<div class="pm-bar"><h2>🔔 ' + tr("תזכורות") + "</h2>" + (S.back ? '<button class="pm-btn" data-a="back">' + tr("חזרה") + "</button>" : "")
       + (S.listen ? '<button class="pm-btn" data-a="mic">🎤</button>' : "") + '<button class="pm-btn" data-a="paste" title="' + tr("תזכורת מטקסט שהועתק מוואטסאפ") + '">📋</button>'
+      + (S.alertSettings ? '<button class="pm-btn" data-a="alerts" title="' + tr("נודניק וצליל התזכורות") + '">⚙️</button>' : "")
       + '<button class="pm-btn pri" data-a="new">＋ ' + tr("תזכורת") + "</button></div>"
       + '<div class="pm-seg">' + [["mine", "🔔 " + tr("שלי") + (late ? " (" + late + ")" : "")], ["lists", "📝 " + tr("רשימות")], ["hub", "📋 " + tr("הכל באפליקציה")], ["sent", "📤 " + tr("ששלחתי")]]
         .filter(function (t) { return t[0] !== "sent" || (S.users && (S.users() || []).length); })
@@ -113,6 +115,7 @@
       else if (t.dataset.a === "mic") voice();
       else if (t.dataset.a === "paste") fromClipboard();
       else if (t.dataset.a === "back") S.back();
+      else if (t.dataset.a === "alerts") S.alertSettings();
     };
   }
 
