@@ -41,6 +41,7 @@ final class NotifCheck {
     static void ensureChannels(Activity a) {
         try {
             TicketAlert.channel(a);
+            Reminders.channel(a);
             NotificationManager nm = a.getSystemService(NotificationManager.class);
             if (nm.getNotificationChannel("app_update") == null)
                 nm.createNotificationChannel(new NotificationChannel("app_update", "\u05E2\u05D3\u05DB\u05D5\u05E0\u05D9 \u05D2\u05E8\u05E1\u05D4 \u05E9\u05DC On IT", NotificationManager.IMPORTANCE_HIGH));
@@ -57,7 +58,9 @@ final class NotifCheck {
             out.add(new String[]{"\u274C " + T.t("\u05D0\u05D9\u05DF \u05D4\u05E8\u05E9\u05D0\u05D4 \u05DC\u05D4\u05EA\u05E8\u05D0\u05D5\u05EA"), "perm"});
         else if (!nm.areNotificationsEnabled())
             out.add(new String[]{"\u274C " + T.t("\u05D4\u05D4\u05EA\u05E8\u05D0\u05D5\u05EA \u05E9\u05DC On IT \u05DB\u05D1\u05D5\u05D9\u05D5\u05EA \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF"), "app"});
-        for (String[] ch : CHANNELS) {
+        java.util.List<String[]> chs = new java.util.ArrayList<>(java.util.Arrays.asList(CHANNELS));
+        chs.add(new String[]{RemNag.channelId(Reminders.sound(a)), "\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA"});
+        for (String[] ch : chs) {
             NotificationChannel c = nm.getNotificationChannel(ch[0]);
             if (c == null) continue;
             if (c.getImportance() == NotificationManager.IMPORTANCE_NONE)

@@ -19,7 +19,7 @@ import java.util.List;
 /** Reminders: the shared web module (assets/reminders.js) in a WebView; storage, alarms and sync in Reminders. */
 public class RemindersActivity extends Activity {
     private WebView web;
-    private static final int REQ_VOICE = 82;
+    private static final int REQ_VOICE = 82, REQ_SOUND = 83;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -44,7 +44,7 @@ public class RemindersActivity extends Activity {
                 + "users:function(){return JSON.parse(App.users())},hub:function(){return JSON.parse(App.hub())},open:function(x){App.open(x.kind,String(x.id))},"
                 + "myPlaces:function(){return JSON.parse(App.myPlaces())},findPlace:function(q,cb){window.__fp=cb;App.findPlace(q)},share:function(t){App.share(t)},aiRecipe:function(q,cb){window.__rc=cb;App.aiRecipe(q)},aiRemind:function(r,cb){window.__ar=cb;App.aiRemind(JSON.stringify(r))},clip:function(cb){cb(App.clip())},lang:App.lang(),openUrl:function(u){App.openUrl(u)},links:function(k){return JSON.parse(App.links(k))},openLink:function(l){App.openLink(JSON.stringify(l))},client:function(t){return JSON.parse(App.client(t))},dfltClient:function(){return JSON.parse(App.dflt())},listen:function(cb){window.__vo=cb;App.listen()},when:function(t){return JSON.parse(App.when(t))},"
                 + "taskItems:function(l){return JSON.parse(App.taskItems(JSON.stringify(l)))},setTaskItems:function(l,i){return App.setTaskItems(JSON.stringify(l),JSON.stringify(i))},"
-                + "pickTrig:function(c,p,cb){window.__tg=cb;App.pickTrig(c||'',p||'')},pickPlace:function(c,cb){window.__pp=cb;App.pickPlace(c||'')},tr:function(s){return App.t(s)},back:function(){App.close()}});"
+                + "pickTrig:function(c,p,cb){window.__tg=cb;App.pickTrig(c||'',p||'')},pickPlace:function(c,cb){window.__pp=cb;App.pickPlace(c||'')},alertSettings:function(){App.alertSettings()},tr:function(s){return App.t(s)},back:function(){App.close()}});"
                 + "REM.setReminders(JSON.parse(App.all()));REM.render(document.getElementById('m'));"
                 + (getIntent().getBooleanExtra("voice", false) ? "setTimeout(function(){REM.voice()},300);" : "")
                 + (getIntent().hasExtra("chat") ? "setTimeout(function(){REM.fromChat(" + JSONObject.quote(getIntent().getStringExtra("chat")) + ")},300);" : "")
@@ -124,13 +124,80 @@ public class RemindersActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == REQ_SOUND) {
+            if (res != RESULT_OK || data == null) return;
+            android.net.Uri u = data.getParcelableExtra(android.media.RingtoneManager.EXTRA_RINGTONE_PICKED_URI);
+            setSound(u == null ? "" : u.toString());
+            return;
+        }
         if (req != REQ_VOICE) return;
         ArrayList<String> r = data == null ? null : data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
         String text = r == null || r.isEmpty() ? null : r.get(0);
         js("window.__vo&&__vo(" + (text == null ? "null" : JSONObject.quote(text)) + ")");
     }
 
+    // ------------------------------------------------------------------ the reminders' notifications: nag, sound
+
+    private void setSound(String uri) {
+        CallLogger.prefs(this).edit().putString("rem_sound", uri).apply();
+        Reminders.channel(this);
+        Reminders.test(this);   // to hear it at once
+        alertSettings();
+    }
+
+    private String nagName(int m) { return m == 0 ? T.t("\u05DB\u05D1\u05D5\u05D9") : T.t("\u05DB\u05DC ") + m + T.t(" \u05D3\u05E7\u05D5\u05EA"); }
+
+    /** \u2699\uFE0F in the reminders screen: how often an unhandled reminder rings again, and the reminders' own sound. */
+    private void alertSettings() {
+        String s = Reminders.sound(this), sn = T.t("\u05DB\u05DE\u05D5 \u05E9\u05D0\u05E8 \u05D4\u05D4\u05EA\u05E8\u05D0\u05D5\u05EA");
+        if (!s.isEmpty()) try {
+            android.media.Ringtone rt = android.media.RingtoneManager.getRingtone(this, android.net.Uri.parse(s));
+            sn = rt == null ? T.t("\u05E6\u05DC\u05D9\u05DC \u05E9\u05E0\u05D1\u05D7\u05E8") : rt.getTitle(this);
+        } catch (Exception e) { Err.log(e); }
+        String[] items = {"\u23F0 " + T.t("\u05E0\u05D5\u05D3\u05E0\u05D9\u05E7") + ": " + nagName(Reminders.nagMin(this)), "\uD83C\uDFB5 " + T.t("\u05E6\u05DC\u05D9\u05DC \u05D4\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA") + ": " + sn, "\uD83D\uDD0A " + T.t("\u05D4\u05E9\u05DE\u05E2 \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05DC\u05D1\u05D3\u05D9\u05E7\u05D4")};
+        new android.app.AlertDialog.Builder(this).setTitle("\uD83D\uDD14 " + T.t("\u05D4\u05EA\u05E8\u05D0\u05D5\u05EA \u05D4\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA"))
+                .setItems(items, (d, w) -> {
+                    if (w == 0) pickNag();
+                    else if (w == 1) pickSound();
+                    else Reminders.test(this);
+                }).setNegativeButton(T.t("\u05E1\u05D2\u05D5\u05E8"), null).show();
+    }
+
+    private void pickNag() {
+        String[] names = new String[RemNag.CHOICES.length];
+        int cur = 0, m = Reminders.nagMin(this);
+        for (int i = 0; i < names.length; i++) { names[i] = nagName(RemNag.CHOICES[i]); if (RemNag.CHOICES[i] == m) cur = i; }
+        new android.app.AlertDialog.Builder(this).setTitle("\u23F0 " + T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05E9\u05DC\u05D0 \u05D8\u05D5\u05E4\u05DC\u05D4 \u05DE\u05E6\u05DC\u05E6\u05DC\u05EA \u05E9\u05D5\u05D1"))
+                .setSingleChoiceItems(names, cur, (d, w) -> {
+                    CallLogger.prefs(this).edit().putInt("rem_nag_min", RemNag.CHOICES[w]).apply();
+                    d.dismiss();
+                    alertSettings();
+                }).setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
+    }
+
+    private void pickSound() {
+        String[] items = {"\uD83C\uDFB5 " + T.t("\u05DC\u05D1\u05D7\u05D5\u05E8 \u05E6\u05DC\u05D9\u05DC \u05DC\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA\u2026"), "\uD83D\uDD14 " + T.t("\u05DB\u05DE\u05D5 \u05E9\u05D0\u05E8 \u05D4\u05D4\u05EA\u05E8\u05D0\u05D5\u05EA")};
+        new android.app.AlertDialog.Builder(this).setTitle("\uD83C\uDFB5 " + T.t("\u05E6\u05DC\u05D9\u05DC \u05D4\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA"))
+                .setItems(items, (d, w) -> {
+                    if (w == 1) { setSound(""); return; }
+                    try {
+                        String s = Reminders.sound(this);
+                        Intent i = new Intent(android.media.RingtoneManager.ACTION_RINGTONE_PICKER)
+                                .putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_TYPE, android.media.RingtoneManager.TYPE_NOTIFICATION | android.media.RingtoneManager.TYPE_ALARM)
+                                .putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_TITLE, T.t("\u05E6\u05DC\u05D9\u05DC \u05D4\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA"))
+                                .putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+                                .putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, false)
+                                .putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, s.isEmpty() ? null : android.net.Uri.parse(s));
+                        startActivityForResult(i, REQ_SOUND);
+                    } catch (Exception e) {
+                        Err.log(e);
+                        android.widget.Toast.makeText(this, T.t("\u05D1\u05D8\u05DC\u05E4\u05D5\u05DF \u05D4\u05D6\u05D4 \u05D0\u05D9\u05DF \u05D1\u05D5\u05D7\u05E8 \u05E6\u05DC\u05D9\u05DC\u05D9\u05DD"), android.widget.Toast.LENGTH_LONG).show();
+                    }
+                }).setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
+    }
+
     private final class Bridge {
+        @JavascriptInterface public void alertSettings() { runOnUiThread(RemindersActivity.this::alertSettings); }
         @JavascriptInterface public String all() { return Reminders.all(RemindersActivity.this).toString(); }
         /** \uD83D\uDCCD A place: on the map (one point + radius), my location, a typed address, a fixed place, Google Maps \u2013 as in a task. */
         @JavascriptInterface public void pickPlace(final String client) {
