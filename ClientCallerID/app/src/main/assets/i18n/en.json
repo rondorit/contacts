@@ -4475,5 +4475,17 @@
 "סגור את הגישה": "Close access",
 "מפעיל On IT כבר לא יכול להיכנס לארגון. מה שעשה רשום ביומן התמיכה.": "The On IT operator can no longer enter the organization. What they did is recorded in the support log.",
 "המסך הזה שייך למפעיל On IT בלבד": "This screen is for On IT operators only",
-"המסך הזה לא כלול במסלול או בהרשאות שלך": "This screen isn't included in your plan or permissions"
+"המסך הזה לא כלול במסלול או בהרשאות שלך": "This screen isn't included in your plan or permissions",
+"בדיקת תזכורת – On IT": "Reminder test – On IT",
+"כך נשמעת תזכורת": "This is what a reminder sounds like",
+"נודניק": "Snooze",
+" דקות": " minutes",
+"כמו שאר ההתראות": "Same as other notifications",
+"צליל שנבחר": "Selected sound",
+"צליל התזכורות": "Reminder sound",
+"השמע תזכורת לבדיקה": "Play a test reminder",
+"התראות התזכורות": "Reminder notifications",
+"תזכורת שלא טופלה מצלצלת שוב": "An unhandled reminder rings again",
+"לבחור צליל לתזכורות…": "Choose a sound for reminders…",
+"בטלפון הזה אין בוחר צלילים": "This phone has no sound picker"
 }
