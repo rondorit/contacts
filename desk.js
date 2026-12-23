@@ -931,7 +931,12 @@ function monInit() {
   D.mon.host().then(h => {
     monPc = String(h || "PC");
     const own = H.agentPc && H.agentPc();   // a code agent: the rules give it this PC's devices only
-    if (own && own !== monPc) H.toast("🛰️ שם המחשב השתנה מאז החיבור (" + own + ") – צריך לחבר מחדש עם קוד חדש");
+    if (own && own !== monPc) {
+      // 🏷️ the computer was renamed in Windows: the server moves the agent and its devices to the new name, then this page reloads
+      H.toast("🏷️ שם המחשב השתנה (" + own + " ← " + monPc + ") – מעדכן את הסוכן והמכשירים שלו…");
+      callFn("agentRenamed", { pc: monPc }).then(r => { if (r && r.ok && !r.same) { H.toast("✅ הסוכן נקרא עכשיו " + monPc + " · " + (r.moved || 0) + " מכשירים"); setTimeout(() => location.reload(), 2500); } })
+        .catch(e => H.toast(/already-exists/.test(String(e.code || e.message)) ? "🛰️ כבר יש בארגון סוכן בשם " + monPc + " – צריך שם מחשב אחר, או לחבר מחדש עם קוד" : "🛰️ שם המחשב השתנה מאז החיבור (" + own + ") – העדכון נכשל, צריך לחבר מחדש עם קוד חדש"));
+    }
     onSnapshot(own ? query(monCol("monDevices"), where("site", "==", "pc:" + own)) : monCol("monDevices"), s => {
       monDevs = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.st === "down" ? 0 : 1) - (b.st === "down" ? 0 : 1) || String(a.name).localeCompare(String(b.name), "he"));
       monDevs.forEach(d => { if (!(d.id in monFails)) monFails[d.id] = d.st === "down" ? 3 : 0; });
@@ -939,6 +944,19 @@ function monInit() {
         ...(d.check === "fdb" ? { mac: d.mac, swHost: d.swHost, swComm: d.swComm } : d.mac ? { mac: d.mac, byMac: d.idBy === "mac" } : {}) })));   // the MAC: the Forti is asked about it when the address answers nothing (Windows 1.9.7)
       status(); monRefreshDialog();
     }, () => { });
+    // 🏷️ a manager's own PC (no code) that was renamed in Windows: its devices are offered to move to the new name, once
+    if (!own && H.isAdmin && H.isAdmin()) try {
+      const k = "onit-mon-pc-" + H.org(), was = localStorage.getItem(k);
+      localStorage.setItem(k, monPc);
+      if (was && was !== monPc) setTimeout(async () => {
+        const olds = monDevs.filter(d => d.site === "pc:" + was);
+        if (!olds.length || monDevs.some(d => d.site === "pc:" + monPc)) return;
+        if (!confirm(`שם המחשב השתנה: ${was} ← ${monPc}.\nלהעביר את ${olds.length} המכשירים שנבדקים מהמחשב הזה לשם החדש?`)) return;
+        let n = 0;
+        for (const d of olds) { try { await updateDoc(doc(H.db, "orgs", H.org(), "monDevices", d.id), { site: "pc:" + monPc }); n++; } catch (e) { H.toast("נכשל: " + (e.code || e.message)); break; } }
+        H.toast("🏷️ " + n + " מכשירים עברו ל-" + monPc);
+      }, 6000);
+    } catch (e) { console.warn("mon pc name", e); }
     if (!own) onSnapshot(monCol("monAgents"), s => { monAgents = s.docs.map(d => ({ id: d.id, ...d.data() })); monRefreshDialog(); }, () => { });
     // "check now" from the phone / the web / here: answer at once
     onSnapshot(query(monCol("monReq"), where("at", ">", monStarted)), s => s.docChanges().forEach(ch => {
