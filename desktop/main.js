@@ -527,7 +527,8 @@ ipcMain.handle("mon-fdb", async (e, host, community, pass) => {
       const m = {}; for (const r of rows) m[macKey(r.mac)] = r; fortiTbls[String(host) + "|" + String(community).slice(4)] = { at: Date.now(), p: Promise.resolve(m) };
     }
     // 1.9.12: the device's name / maker / system as the Forti knows them (they were read and dropped before)
-    return { rows: rows.map(r => Object.assign({ mac: r.mac, port: r.port, vlan: r.vlan, ip: r.ip }, r.name ? { name: r.name } : {}, r.vendor ? { vendor: r.vendor } : {}, r.os ? { os: r.os } : {})) };
+    return { rows: rows.map(r => Object.assign({ mac: r.mac, port: r.port, vlan: r.vlan, ip: r.ip }, r.name ? { name: r.name } : {}, r.vendor ? { vendor: r.vendor } : {}, r.os ? { os: r.os } : {},
+      r.proof && !r.live ? { lease: true } : {})) };   // 1.9.13: known from a DHCP lease only - not connected now
   } catch (err) { return { err: String(err && err.message || err).slice(0, 200) }; }
 });
 /** A device followed by its MAC: on the switch's table = up (and a ping to its address, when this PC knows it, gives the response time). */

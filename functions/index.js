@@ -2830,6 +2830,9 @@ exports.monWatch = onDocumentWritten("orgs/{org}/monDevices/{id}", async (ev) =>
     client: after.client || "", clientPhone: after.clientPhone || "", site: after.site || "", check: after.check || "",
     from: before.st || "", to: after.st || "", at: after.since || now, prevSince: before.since || 0, err: after.err || "", ms: after.ms || 0, base: after.base || 0,
   }).catch((e) => console.error("monEvents", e.message));
+  // a device that has never answered (just added, its first check says "down") is not a new fault: no ticket, no push,
+  // nothing to the client. Adding a list of addresses that are not connected opened a ticket for each one.
+  if (after.st === "down" && (!before.st || before.st === "unknown")) return;
   if (after.st === "down") {
     // 🧩 a shared fault: devices behind the same switch port going down together get ONE ticket
     if (await monGroupJoin(org, ev.params.id, after, now).catch((e) => { console.error("monGroup", e.message); return false; })) return;

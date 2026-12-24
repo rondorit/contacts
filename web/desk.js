@@ -1160,6 +1160,8 @@ function monDialog(refresh) {
   const html = `<div class="monWrap">
     <div class="stats monStats">${tile("down", "🔴", "לא מגיב", "var(--red)", cnt("down"))}${tile("slow", "🟠", "איטי", "var(--orange)", cnt("slow"))}${tile("up", "🟢", "תקין", "var(--mint)", cnt("up"))}${cnt("off") ? tile("off", "⏸️", "מושהה", "var(--muted)", cnt("off")) : ""}${tile("", "🛰️", "כל המכשירים", "var(--text)", base.length)}</div>
     <div class="sub" style="margin:2px 2px 8px">המחשב: <b>${H.esc(monPc)}</b> · בודק ${monDevs.filter(mineDev).length} מכשירים · מסכים ${DESK_VER} · On IT צריך לרוץ (גם ברקע, ליד השעון).</div>
+    ${admin && monDups().length ? `<div class="field" style="border-color:var(--orange)">⚠️ <b>${monDups().length} כפילויות</b> – אותו MAC נמצא בניטור יותר מפעם אחת אצל אותו סוכן (כל עותק נבדק ופותח קריאה בנפרד).
+      <div class="row"><button class="btn small" id="monDedup">🧹 הסר את הכפילויות (נשאר עותק אחד מכל MAC)</button></div></div>` : ""}
     ${oldAg.map(a => `<div class="field" style="border-color:var(--orange)">⚠️ הסוכן <b>${H.esc(a.id)}</b> בגרסה ${H.esc(a.ver || "ישנה")}: אצלו מכשיר עדיין מסומן "לא מגיב" כשבדיקה אחת נכשלת (למשל פינג חסום), גם אם ממשק הניהול שלו נפתח. מגרסה 1.9.7 מכשיר נחשב תקין כשמשהו עונה (פינג / 80 / 443 / ה-MAC ב-Forti).
       ${admin ? `<div class="row"><button class="btn small" data-agup="${H.esc(a.id)}">⬆️ עדכן את הסוכן ${H.esc(a.id)} עכשיו</button></div>` : ""}</div>`).join("")}
     ${oldMac.map(a => `<div class="field" style="border-color:var(--orange)">⚠️ הסוכן <b>${H.esc(a.id)}</b> בגרסה ${H.esc(a.ver || "ישנה")}: זיהוי לפי MAC עובד מגרסה 1.9.9. עד שיתעדכן, המכשירים שלו שמוגדרים "לפי MAC" נבדקים לפי הכתובת בלבד.
@@ -1319,6 +1321,20 @@ function monDialog(refresh) {
   };
   document.querySelectorAll(".monTick").forEach(x => x.onchange = () => { if (x.checked) monSel.add(x.value); else monSel.delete(x.value); paintSel(); });
   paintSel();
+  if ($("monDedup")) $("monDedup").onclick = async () => {
+    const ds = monDups();
+    if (!confirm(`להסיר ${ds.length} עותקים כפולים מהניטור? מכל MAC נשאר העותק הוותיק ביותר (עם ההיסטוריה שלו).`)) return;
+    $("monDedup").disabled = true;
+    let n = 0;
+    try {
+      for (let i = 0; i < ds.length; i += 400) {
+        const b = writeBatch(H.db);
+        ds.slice(i, i + 400).forEach(d => b.delete(doc(H.db, "orgs", H.org(), "monDevices", d.id)));
+        await b.commit(); n += Math.min(400, ds.length - i);
+      }
+    } catch (e) { H.toast("נכשל: " + (e.code || e.message)); }
+    H.toast(`🧹 ${n} כפילויות הוסרו`); monDialog();
+  };
   if ($("monRmX")) $("monRmX").onclick = () => { monSel.clear(); monDialog(); };
   if ($("monRm")) $("monRm").onclick = async () => {
     if (monSel.size > 5 && !confirm(`להסיר ${monSel.size} מכשירים מהניטור? (אפשר להוסיף אותם מחדש בסריקת רשת)`)) return;
@@ -1506,9 +1522,21 @@ let monStF = "";      // "" = every state, else down / slow / up / off (the tile
 // 🖥️ the checking group shown ("" = all, "pc:<name>" = one agent PC, "cloud"; kept on this computer) and 🔎 a search: MAC / IP / name / client
 let monSiteF = (() => { try { return localStorage.getItem("monSiteF") || ""; } catch (e) { return ""; } })(), monFind = "";
 /** The search: a full IP = that address only; otherwise any of name / client / MAC / IP / model contains it (MAC without separators, any case). */
+/** The extra copies of a device followed by its MAC: same agent + same MAC more than once. The oldest copy is the one kept. */
+export function monDupsOf(devs) {
+  const first = {}, out = [];
+  for (const d of [...devs].sort((a, b) => (a.created || 0) - (b.created || 0) || String(a.id).localeCompare(String(b.id)))) {
+    const m = String(d.mac || "").toUpperCase().replace(/[^0-9A-F]/g, "");
+    if (d.check !== "fdb" || m.length !== 12) continue;
+    const k = (d.site || "") + "|" + m;
+    if (first[k]) out.push(d); else first[k] = d;
+  }
+  return out;
+}
+const monDups = () => monDupsOf(monDevs);
 export function monFindOk(d, q) {
   const t = String(q || "").trim(); if (!t) return true;
-  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(t)) return String(d.host || "").trim() === t;
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(t)) return String(d.host || "").trim() === t || String(d.swHost || "").split(":")[0] === t;   // also the Forti / switch a MAC device is read from
   const key = x => String(x || "").toLowerCase().replace(/[^0-9a-z\u0590-\u05ff]/g, ""), k = key(t);
   const nr = typeof netRecs !== "undefined" ? netRecs[String(d.mac || "").toUpperCase().replace(/[^0-9A-F]/g, "")] : null;
   const m = macQuery(t);   // a MAC or its last characters, also typed on a Hebrew keyboard
@@ -1676,7 +1704,7 @@ async function fdbPick(pc, swHost, swComm, rows, err, again) {
     <tr><th></th><th>MAC · כתובת · שם המכשיר</th><th>פורט</th><th>לקוח</th><th>שם בניטור</th></tr>
     ${rows.map((r, i) => { const d = has(r.mac); return `<tr data-f="${i}" data-q="${H.esc((r.mac + " " + r.port + " " + (r.ip || "") + " " + (r.name || "") + " " + (r.vendor || "") + " " + (d ? d.client || "" : "")).toLowerCase())}" style="border-top:1px solid var(--line)">
       <td>${d ? "✅" : `<input type="checkbox" class="fdOn">`}</td>
-      <td style="direction:ltr;text-align:right"><b>${H.esc(r.mac)}</b>${r.ip ? `<div class="sub">${H.esc(r.ip)}</div>` : ""}${r.name ? `<div>🏷️ ${H.esc(r.name)}</div>` : ""}${r.vendor || r.os ? `<div class="sub">${H.esc([r.vendor, r.os].filter(Boolean).join(" · "))}</div>` : ""}</td>
+      <td style="direction:ltr;text-align:right"><b>${H.esc(r.mac)}</b>${r.ip ? `<div class="sub">${H.esc(r.ip)}</div>` : ""}${r.name ? `<div>🏷️ ${H.esc(r.name)}</div>` : ""}${isRandomMac(macK(r.mac)) ? `<div class="sub" style="color:var(--orange)">📱 כתובת אקראית (טלפון / מכשיר אורח) – משתנה, לא מתאימה לניטור</div>` : ""}${r.lease ? `<div class="sub">⚪ רק ב-DHCP – לא מחובר כרגע</div>` : ""}${r.vendor || r.os ? `<div class="sub">${H.esc([r.vendor, r.os].filter(Boolean).join(" · "))}</div>` : ""}</td>
       <td style="direction:ltr;text-align:right">${H.esc(r.port)}${r.vlan ? `<div class="sub">VLAN ${r.vlan}</div>` : ""}${sws.length > 1 && !fdbOnly ? `<div class="sub">🔌 ${H.esc(r._sw)}</div>` : ""}</td>
       ${d ? `<td colspan="2" class="sub">בניטור · ${H.esc(d.name || "")}${d.client ? " · 👤 " + H.esc(d.client) : ""}</td>`
         : `<td><input class="fdClient" list="monCl" autocomplete="off" placeholder="חבר / לקוח" style="min-width:120px" value="${H.esc(macOwner(r.mac) ? macOwner(r.mac).opt : "")}">${macOwner(r.mac) ? `<div class="sub">🔗 ה-MAC רשום בכרטיס</div>` : ""}</td><td><input class="fdName" placeholder="${H.esc(r.name || "לקוח - נתב")}" style="min-width:90px"></td>`}</tr>`; }).join("")}
@@ -1699,12 +1727,22 @@ async function fdbPick(pc, swHost, swComm, rows, err, again) {
     const n = await macIgnoreSet(pick.map(r => ({ mac: r.mac, ip: r.ip, note: "🔌 " + r._sw + " · " + r.port })), true);
     H.toast(`🚫 ${n} כתובות הוחרגו`); fdbPick(pc, swHost, swComm, allRows, "", true);
   };
+  let adding = false;
   document.getElementById("fdAdd").onclick = async () => {
+    // one run at a time: a long list takes a while, and every extra click added the whole list again (the same MAC 6 times)
+    if (adding) { H.toast("⏳ ההוספה כבר רצה – מחכים שתסתיים"); return; }
+    adding = true;
+    const btn = document.getElementById("fdAdd"); btn.disabled = true;
     const nt = document.getElementById("fdNt").value, tell = nt !== "me";
-    let n = 0;
-    for (const tr of out.querySelectorAll("tr[data-f]")) {
-      const on = tr.querySelector(".fdOn"); if (!on || !on.checked) continue;
+    const todo = [...out.querySelectorAll("tr[data-f]")].filter(tr => { const on = tr.querySelector(".fdOn"); return on && on.checked; });
+    if (todo.length > 30 && !confirm(`להוסיף ${todo.length} מכשירים לניטור?\nכל אחד מהם ייבדק כל דקה, ומכשיר שיתנתק יפתח קריאה והתראה.`)) { adding = false; btn.disabled = false; return; }
+    const done = new Set();   // a MAC is added once, also when the list shows it twice
+    let n = 0, skip = 0;
+    for (const tr of todo) {
       const r = rows[+tr.dataset.f], cp = clientPick(tr.querySelector(".fdClient").value), client = cp.n, t = Date.now();
+      if (has(r.mac) || done.has(macKey(r.mac))) { skip++; continue; }
+      done.add(macKey(r.mac));
+      if (n % 10 === 0) btn.textContent = `⏳ מוסיף… ${n}/${todo.length}`;
       try {
         await addDoc(monCol("monDevices"), { name: tr.querySelector(".fdName").value.trim() || (client ? cp.label + " - " + (r.name || "נתב") : r.name || r.mac), kind: "router", host: r._sw, check: "fdb", mac: r.mac,
           swHost: r._sw, swComm: r._comm, swPort: r.port, port: 0, ports: [], ping: false, vendor: r.vendor || "", model: "", client, clientPhone: cp.ph || clientPhoneOf(client), tellClient: tell, notify: nt, site, on: true,
@@ -1712,7 +1750,9 @@ async function fdbPick(pc, swHost, swComm, rows, err, again) {
         n++;
       } catch (e) { H.toast("נכשל: " + (e.code || e.message)); break; }
     }
-    if (n) { H.toast(`✅ ${n} כתובות MAC נוספו לניטור`); monDialog(); } else H.toast("לא סומנה אף כתובת");
+    adding = false;
+    if (n) { H.toast(`✅ ${n} כתובות MAC נוספו לניטור` + (skip ? ` · ${skip} כבר בניטור` : "")); monDialog(); }
+    else { btn.disabled = false; btn.textContent = "➕ הוסף את המסומנים לניטור"; H.toast(skip ? "כל המסומנות כבר בניטור" : "לא סומנה אף כתובת"); }
   };
 }
 
