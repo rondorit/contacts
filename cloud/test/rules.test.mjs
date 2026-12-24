@@ -182,6 +182,9 @@ test("monitoring: an agent PC writes the status and its notes on its own devices
   await assertSucceeds(updateDoc(doc(a, "orgs/acme/monDevices/d1"), { st: "up", ms: 3, at: 1, since: 1, checker: "PC1", err: "", base: 0 }));
   // with the notes beside it (Windows 1.9.7): what did not answer, up by the Forti's word, the address it answers on now
   await assertSucceeds(updateDoc(doc(a, "orgs/acme/monDevices/d1"), { st: "up", at: 2, part: "ping", via: "mac", ipNow: "10.0.0.9" }));
+  await assertSucceeds(updateDoc(doc(a, "orgs/acme/monDevices/d1"), { at: 3, dname: "PC-Office-3", dvendor: "HP" }));     // the Forti's name for it
+  await assertFails(updateDoc(doc(a, "orgs/acme/monDevices/d1"), { at: 4, dname: "x".repeat(61) }));
+  await assertFails(updateDoc(doc(a, "orgs/acme/monDevices/d1"), { at: 4, name: "renamed by an agent" }));
   // the address itself is the managers' (the admin page and its passwords follow it)
   await assertFails(updateDoc(doc(a, "orgs/acme/monDevices/d1"), { st: "up", at: 3, host: "203.0.113.6" }));
   await assertFails(updateDoc(doc(a, "orgs/acme/monDevices/d1"), { part: "x".repeat(200) }));

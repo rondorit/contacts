@@ -532,11 +532,30 @@ ipcMain.handle("mon-fdb", async (e, host, community, pass) => {
   } catch (err) { return { err: String(err && err.message || err).slice(0, 200) }; }
 });
 /** A device followed by its MAC: on the switch's table = up (and a ping to its address, when this PC knows it, gives the response time). */
+// 🏷️ 1.9.14: the devices' names. Once an hour the periodic read also asks the Forti's device list (names of devices with a
+// fixed address, maker); the names are remembered per Forti and handed with every result, so the list shows who a MAC is.
+const swNames = {};   // "host|comm" -> { at, map: { MAC: { name, vendor } } }
 async function monCheckMac(d, cache) {
   const key = d.swHost + "|" + d.swComm;
-  if (!cache[key]) cache[key] = fdbRead(d.swHost, d.swComm).then(rows => { const m = {}; for (const r of rows) m[macKey(r.mac)] = r; return m; }).catch(() => null);
+  if (!cache[key]) {
+    const due = !swNames[key] || Date.now() - swNames[key].at > 3600000;
+    cache[key] = fdbRead(d.swHost, d.swComm, due ? { names: true } : null).then(rows => {
+      const m = {}; for (const r of rows) m[macKey(r.mac)] = r;
+      const nm = (swNames[key] || (swNames[key] = { at: 0, map: {} }));
+      if (due) nm.at = Date.now();
+      for (const r of rows) if (r.name || r.vendor) nm.map[macKey(r.mac)] = { name: r.name || (nm.map[macKey(r.mac)] || {}).name || "", vendor: r.vendor || (nm.map[macKey(r.mac)] || {}).vendor || "" };
+      return m;
+    }).catch(() => null);
+  }
   const tbl = await cache[key];
   if (!tbl) return { skip: true };   // the switch itself did not answer: says nothing about the client's line (no result, no ticket)
+  const res = await monCheckMacRow(d, tbl);
+  const who = ((swNames[key] || {}).map || {})[macKey(d.mac)];
+  if (who && who.name) res.hn = who.name;
+  if (who && who.vendor) res.hv = who.vendor;
+  return res;
+}
+async function monCheckMacRow(d, tbl) {
   const r = tbl[macKey(d.mac)];
   if (!r) return { ok: false, ms: 0, err: "MAC" };
   let ms = 0, answers = false;

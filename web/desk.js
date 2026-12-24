@@ -1039,7 +1039,10 @@ async function monApply(r) {
     // the address itself is moved only by a manager's own PC: an agent PC connected with a code may write the status and these
     // notes, never where a device "is" (the admin page and its passwords follow that address). It reports where it answers now (ipNow).
     const hostNew = ipSeen && H.isAdmin() ? ipSeen : "", ipNow = hostNew ? "" : ipSeen;
-    const noteNew = part !== (d.part || "") || via !== (d.via || "") || ipNow !== (d.ipNow || "");
+    // 🏷️ Windows 1.9.14: the device's own name / maker as the Forti knows them (DHCP host name, its device list)
+    const dname = String(x.hn || d.dname || "").slice(0, 60), dvendor = String(x.hv || d.dvendor || "").slice(0, 40);
+    const whoNew = dname !== (d.dname || "") || dvendor !== (d.dvendor || "");
+    const noteNew = part !== (d.part || "") || via !== (d.via || "") || ipNow !== (d.ipNow || "") || whoNew;
     if (!changed && !macNew && !hostNew && !noteNew && !r.manual && d.at && r.at - d.at < 15 * 60000) continue;
     // 1. the status - the fields every agent has always been allowed to write. It must never be lost because of a note beside it.
     const upd = { st, ms: x.ms || 0, at: r.at, checker: monPc, err: x.err || "", base: h.length >= 5 ? median(h) : (d.base || 0) };
@@ -1047,12 +1050,15 @@ async function monApply(r) {
     if (changed) upd.since = r.at;
     // 2. the notes (Windows 1.9.7): what did not answer while it is up, up by the Forti's word, where it answers now
     const extra = { part, via, ipNow };
+    if (whoNew) { extra.dname = dname; extra.dvendor = dvendor; }
+    // a device still called by its MAC gets the Forti's name (a manager's own PC only - an agent PC never renames a device)
+    if (dname && H.isAdmin() && (!d.name || macKey(d.name) === macKey(d.mac))) extra.name = (d.client ? d.client + " - " : "") + dname;
     if (hostNew) { extra.host = hostNew; extra.hostPrev = d.host; extra.hostAt = r.at; }
     const ref = doc(H.db, "orgs", H.org(), "monDevices", x.id);
     let done = false;
     if (!monNoExtra) { try { await updateDoc(ref, { ...upd, ...extra }); Object.assign(d, upd, extra); done = true; } catch (e) { if (e && e.code === "permission-denied") monNoExtra = true; } }
     // the database does not take the notes from this PC (rules not updated yet): the status alone - the notes stay on this screen only
-    if (!done) { try { await updateDoc(ref, upd); Object.assign(d, upd, { part, via, ipNow }); } catch (e) { } }
+    if (!done) { try { await updateDoc(ref, upd); Object.assign(d, upd, { part, via, ipNow, dname, dvendor }); } catch (e) { } }
   }
   status(); monRefreshDialog();
 }
@@ -1140,7 +1146,7 @@ function monDialog(refresh) {
     const dot = d.on === false ? "⏸️" : d.st === "up" ? "🟢" : d.st === "slow" ? "🟠" : d.st === "down" ? "🔴" : "⚪";
     const where = d.site === "cloud" ? "☁️ ענן" : "🖥️ " + String(d.site || "").replace(/^pc:/, "");
     return `<tr data-id="${H.esc(d.id)}" ${monFindOk(d, monFind) ? "" : 'style="display:none"'}>${admin ? `<td><input type="checkbox" class="monTick" value="${H.esc(d.id)}" ${monSel.has(d.id) ? "checked" : ""} title="סימון להסרה מהניטור"></td>` : ""}<td style="font-size:18px">${dot}</td>
-      <td><b>${H.esc(d.name || d.host)}</b><div class="sub">${kindLabel(d.kind)}${d.model ? " · " + H.esc(d.model) : ""}${d.client ? " · 👤 " + H.esc(d.client) + (d.clientPhone ? " 🔗" : "") : ""} · ${notifyLbl(d)}</div>${netRecs[macK(d.mac)] ? `<div class="sub" style="cursor:pointer" data-net="${H.esc(macK(d.mac))}">📡 <b>${H.esc(netRecs[macK(d.mac)].owner || "")}</b>${netRecs[macK(d.mac)].house ? " · בית " + H.esc(netRecs[macK(d.mac)].house) : ""}${netRecs[macK(d.mac)].share ? " · 🗺️ " + H.esc(netRecs[macK(d.mac)].share) : ""} <span class="sub">(פרטים)</span></div>` : d.macNote && (!d.name || d.name === d.host) ? `<div class="sub">🏷️ ${H.esc(d.macNote)}</div>` : ""}</td>
+      <td><b ${/^[0-9A-Fa-f:.\-\s]+$/.test(String(d.name || d.host || "")) ? 'dir="ltr" style="unicode-bidi:isolate"' : ""}>${H.esc(d.name || d.host)}</b>${d.dname && !String(d.name || "").includes(d.dname) ? `<div>🏷️ ${H.esc(d.dname)}${d.dvendor ? ` <span class="sub">· ${H.esc(d.dvendor)}</span>` : ""}</div>` : d.dvendor ? `<div class="sub">${H.esc(d.dvendor)}</div>` : ""}<div class="sub">${kindLabel(d.kind)}${d.model ? " · " + H.esc(d.model) : ""}${d.client ? " · 👤 " + H.esc(d.client) + (d.clientPhone ? " 🔗" : "") : ""} · ${notifyLbl(d)}</div>${netRecs[macK(d.mac)] ? `<div class="sub" style="cursor:pointer" data-net="${H.esc(macK(d.mac))}">📡 <b>${H.esc(netRecs[macK(d.mac)].owner || "")}</b>${netRecs[macK(d.mac)].house ? " · בית " + H.esc(netRecs[macK(d.mac)].house) : ""}${netRecs[macK(d.mac)].share ? " · 🗺️ " + H.esc(netRecs[macK(d.mac)].share) : ""} <span class="sub">(פרטים)</span></div>` : d.macNote && (!d.name || d.name === d.host) ? `<div class="sub">🏷️ ${H.esc(d.macNote)}</div>` : ""}</td>
       <td style="direction:ltr;text-align:right">${d.check === "fdb" ? `${H.esc(d.mac || "")}<div class="sub">🔌 ${H.esc(d.host)}${d.swPort ? " · " + H.esc(d.swPort) : ""}</div>` : `<a href="#" data-adm="${H.esc(d.id)}" title="🌐 כניסה לממשק הניהול (עם הסיסמה מטבלת הרשת)">${H.esc(d.host)}</a><div class="sub">${H.esc(checksOf(d))}${d.idBy === "mac" ? ` · <span title="המכשיר מזוהה לפי ה-MAC שלו: כתובת ה-IP יכולה להשתנות, ומכשיר אחר שעונה בכתובת שלו לא נחשב הוא">🏷️ לפי MAC</span>` : ""}</div><div class="sub" title="כתובת MAC (מטבלת ה-ARP של מחשב הסוכן)">${d.mac ? `🏷️ <a href="#" data-adm="${H.esc(d.id)}" title="🌐 כניסה לממשק הניהול">${H.esc(d.mac)}</a>` : "🏷️ MAC: עוד לא ידוע"}${d.idBy !== "mac" && d.macPrev && d.macAt && Date.now() - d.macAt < 7 * 864e5 ? `<br><b style="color:#fb3">⚠️ MAC התחלף ${ago(d.macAt)} (היה ${H.esc(d.macPrev)})</b>` : ""}</div>`}</td>
       <td class="sub">${d.st === "down" ? "<b style='color:#f55'>לא מגיב " + ago(d.since).replace("לפני ", "") + (d.err ? " (" + H.esc(d.err) + ")" : "") + "</b>" : d.st === "slow" ? "<b style='color:#fb3'>איטי · " + d.ms + "ms" + (d.base ? " (רגיל " + d.base + "ms)" : "") + "</b>" : d.st === "up" ? (d.ms ? d.ms + "ms · " : "") + "נבדק " + ago(d.at) + (d.via === "mac" ? `<div class="sub" title="לא עונה בכתובת שלו, אבל ה-Forti רואה את ה-MAC שלו מחובר עכשיו">🔌 מחובר לפי ה-Forti (MAC)</div>` : "") + (d.part ? `<div class="sub" title="המכשיר באוויר; הבדיקות האלה לא ענו">⚠️ לא עונה ל: ${H.esc(d.part)}</div>` : "") + (d.hostPrev && d.hostAt && Date.now() - d.hostAt < 7 * 86400000 ? `<div class="sub">🔀 הכתובת עברה מ-${H.esc(d.hostPrev)}</div>` : "") + (d.ipNow && d.ipNow !== d.host ? `<div class="sub" title="ה-MAC של המכשיר נמצא עכשיו בכתובת הזו (DHCP). מנהל יכול לעדכן את הכתובת בעריכת המכשיר">🔀 עונה עכשיו בכתובת ${H.esc(d.ipNow)}</div>` : "") : "עוד לא נבדק"}</td>
       <td class="sub">${where}</td>
@@ -1548,7 +1554,7 @@ export function monFindOk(d, q) {
   const key = x => String(x || "").toLowerCase().replace(/[^0-9a-z\u0590-\u05ff]/g, ""), k = key(t);
   const nr = typeof netRecs !== "undefined" ? netRecs[String(d.mac || "").toUpperCase().replace(/[^0-9A-F]/g, "")] : null;
   const m = macQuery(t);   // a MAC or its last characters, also typed on a Hebrew keyboard
-  return !!k && [d.name, d.client, d.mac, d.host, d.model].concat(netNames(nr)).some(x => key(x).includes(k) || (m && key(x).includes(m)));
+  return !!k && [d.name, d.client, d.mac, d.host, d.model].concat(netNames(nr)).some(x => key(x).includes(k) || (m && key(x).includes(m))) || key(d.dname).includes(k) || key(d.dvendor).includes(k);
 }
 /** Every name a table record answers to: the owner in the router map, the owner in the network table (own2 - the map's owner is
  *  shown first and used to hide it from the search), every resident sharing the router, the house, the area and apartments. */
