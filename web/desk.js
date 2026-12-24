@@ -1147,7 +1147,11 @@ function monDialog(refresh) {
       <td style="white-space:nowrap"><button class="btn small ghost" data-now="${H.esc(d.id)}">🔄</button><button class="btn small ghost" data-rep="${H.esc(d.id)}" title="דוח ניתוקים">📊</button>${d.ticket ? `<button class="btn small ghost" data-tk="${H.esc(d.ticket)}">🎫</button>` : ""}${admin ? `<button class="btn small ghost" data-ed="${H.esc(d.id)}">✏️</button>` : d.site === "pc:" + monPc ? `<button class="btn small ghost" data-nm="${H.esc(d.id)}" title="שם וסוג">✏️</button>` : ""}</td></tr>`;
   };
   // 🖥️ the list: what needs attention first (not responding, slow), then the rest; the tiles above count each state and filter by it
-  const base = monDevs.filter(d => (!monSiteF || (d.site || "") === monSiteF) && (!monFilter ? true : monFilter === "-" ? !String(d.client || "").trim() : String(d.client || "").trim() === monFilter));
+  // 🔌 the Forti / switch selector: the devices followed by MAC, by the Forti they are read from ("-" = not read from one)
+  const swOf = d => d.check === "fdb" ? String(d.swHost || "") : "";
+  const sws = [...new Set(ofSite.map(swOf).filter(Boolean))].sort();
+  if (monSwF && monSwF !== "-" && !sws.includes(monSwF)) monSwF = "";
+  const base = monDevs.filter(d => (!monSiteF || (d.site || "") === monSiteF) && (!monSwF || (monSwF === "-" ? !swOf(d) : swOf(d) === monSwF)) && (!monFilter ? true : monFilter === "-" ? !String(d.client || "").trim() : String(d.client || "").trim() === monFilter));
   const stOf = d => d.on === false ? "off" : d.st === "down" ? "down" : d.st === "slow" ? "slow" : d.st === "up" ? "up" : "new";
   const ORD = { down: 0, slow: 1, new: 2, up: 3, off: 4 }, cnt = st => base.filter(d => stOf(d) === st).length;
   const shown = base.filter(d => !monStF || stOf(d) === monStF).sort((a, b) => ORD[stOf(a)] - ORD[stOf(b)]);
@@ -1173,6 +1177,7 @@ function monDialog(refresh) {
     <div class="row"><label>👤 לקוח</label><select id="monFil"><option value="">כל הלקוחות (${ofSite.length})</option>${[...new Set(ofSite.map(d => String(d.client || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "he"))
       .map(n => `<option value="${H.esc(n)}" ${n === monFilter ? "selected" : ""}>${H.esc(n)} (${ofSite.filter(d => String(d.client || "").trim() === n).length})</option>`).join("")}<option value="-" ${monFilter === "-" ? "selected" : ""}>ציוד בלי לקוח</option></select>
       <label>🖥️ סוכן</label><select id="monSiteF"><option value="">כל הסוכנים (${monDevs.length})</option>${[...new Set(monDevs.map(d => d.site || ""))].sort().map(x => `<option value="${H.esc(x)}" ${x === monSiteF ? "selected" : ""}>${x === "cloud" ? "☁️ ענן" : "🖥️ " + H.esc(x.replace(/^pc:/, "") || "❔")}${x === "pc:" + monPc ? " (המחשב הזה)" : ""} (${monDevs.filter(d => (d.site || "") === x).length})</option>`).join("")}</select>
+      ${sws.length ? `<label>🔌 Forti</label><select id="monSwF"><option value="">הכול (${ofSite.length})</option>${sws.map(h => `<option value="${H.esc(h)}" ${h === monSwF ? "selected" : ""}>${H.esc(h)} (${ofSite.filter(d => swOf(d) === h).length})</option>`).join("")}<option value="-" ${monSwF === "-" ? "selected" : ""}>לא מ-Forti (${ofSite.filter(d => !swOf(d)).length})</option></select>` : ""}
       <input id="monQ" list="monQL" value="${H.esc(monFind)}" placeholder="🔎 חיפוש: MAC (גם 4 תווים אחרונים) / IP / שם / לקוח" style="min-width:220px" autocomplete="off">
       <datalist id="monQL">${[...new Set(monDevs.filter(d => !monSiteF || (d.site || "") === monSiteF).flatMap(d => [d.name || "", d.client || "", (netRecs[macK(d.mac)] || {}).owner || ""]).map(x => String(x).trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "he")).map(n => `<option value="${H.esc(n)}">`).join("")}</datalist>${admin ? `<button class="btn ghost" id="monAssign">👤 שיוך ללקוח</button>` : ""}</div>
     <table id="monList" style="width:100%;border-collapse:collapse;margin-top:8px">${shown.map(row).join("") || `<tr><td class="sub">${base.length ? "אין מכשירים במצב הזה" : "עוד אין ציוד בניטור" + (admin ? " – \"➕ הוסף ציוד\"" : "")}.</td></tr>`}</table><div id="monExtra"></div></div>`;
@@ -1348,6 +1353,7 @@ function monDialog(refresh) {
   if ($("monPw")) $("monPw").onclick = () => devPassDialog();
   if ($("monDelta")) $("monDelta").onclick = () => macDeltaDialog();
   $("monFil").onchange = () => { monFilter = $("monFil").value; monDialog(); };
+  if ($("monSwF")) $("monSwF").onchange = () => { monSwF = $("monSwF").value; monSel.clear(); monDialog(); };
   $("monSiteF").onchange = () => { monSiteF = $("monSiteF").value; try { localStorage.setItem("monSiteF", monSiteF); } catch (e) { } monSel.clear();
     // the clients list follows the agent: a client with no equipment at the chosen agent is not kept as the filter
     if (monFilter && monFilter !== "-" && !monDevs.some(d => (!monSiteF || (d.site || "") === monSiteF) && String(d.client || "").trim() === monFilter)) monFilter = "";
@@ -1520,6 +1526,7 @@ function clientPhoneOf(name, keep) {
 let monFilter = "";   // "" = all, "-" = no client, else a client name
 let monStF = "";      // "" = every state, else down / slow / up / off (the tiles above the list)
 // 🖥️ the checking group shown ("" = all, "pc:<name>" = one agent PC, "cloud"; kept on this computer) and 🔎 a search: MAC / IP / name / client
+let monSwF = "";   // the Forti chosen in the monitoring list ("" = all, "-" = devices not read from a Forti)
 let monSiteF = (() => { try { return localStorage.getItem("monSiteF") || ""; } catch (e) { return ""; } })(), monFind = "";
 /** The search: a full IP = that address only; otherwise any of name / client / MAC / IP / model contains it (MAC without separators, any case). */
 /** The extra copies of a device followed by its MAC: same agent + same MAC more than once. The oldest copy is the one kept. */
@@ -1536,7 +1543,8 @@ export function monDupsOf(devs) {
 const monDups = () => monDupsOf(monDevs);
 export function monFindOk(d, q) {
   const t = String(q || "").trim(); if (!t) return true;
-  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(t)) return String(d.host || "").trim() === t || String(d.swHost || "").split(":")[0] === t;   // also the Forti / switch a MAC device is read from
+  // a whole address: the device's own (with or without a port written after it), or the Forti / switch its MAC is read from
+  if (/^\d{1,3}(\.\d{1,3}){3}(:\d+)?$/.test(t)) { const ip = t.split(":")[0]; return [d.host, d.swHost, d.ip].some(x => String(x || "").trim().split(":")[0] === ip); }
   const key = x => String(x || "").toLowerCase().replace(/[^0-9a-z\u0590-\u05ff]/g, ""), k = key(t);
   const nr = typeof netRecs !== "undefined" ? netRecs[String(d.mac || "").toUpperCase().replace(/[^0-9A-F]/g, "")] : null;
   const m = macQuery(t);   // a MAC or its last characters, also typed on a Hebrew keyboard
