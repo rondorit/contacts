@@ -1614,8 +1614,37 @@ function fdbDialog() {
     setTimeout(async () => { if (fdbUn && $("fdOut") && $("fdOut").textContent.includes("⏳")) { fdbUn(); fdbUn = null; $("fdOut").innerHTML = `<div class="field">המחשב ${H.esc(pc)} לא ענה תוך 3 דקות.<br>${await agentNote()}</div>`; } }, 180000);
   };
 }
-async function fdbPick(pc, swHost, swComm, rows, err) {
+// 🔌🔌 Several Fortis / switches read from one agent: each read is kept (on this screen's computer, for a day) and the list
+// shows them together, every row marked with the Forti it came from - a selector leaves only one of them.
+// fdbMerge is pure: reads = { host: { swComm, rows, at } } -> rows tagged with _sw / _comm, the newest read first.
+const FDB_KEEP = 24 * 3600000;
+function fdbMerge(reads, now) {
+  const out = [];
+  for (const h of Object.keys(reads || {}).sort((a, b) => (reads[b].at || 0) - (reads[a].at || 0))) {
+    const v = reads[h];
+    if (!v || !Array.isArray(v.rows) || now - (v.at || 0) > FDB_KEEP) continue;
+    for (const r of v.rows) out.push(Object.assign({}, r, { _sw: h, _comm: v.swComm }));
+  }
+  return out;
+}
+function fdbReads(pc, set) {
+  const k = "onit-fdb-" + H.org() + "-" + pc;
+  try {
+    if (set) localStorage.setItem(k, JSON.stringify(set));
+    return JSON.parse(localStorage.getItem(k) || "{}") || {};
+  } catch (e) { console.warn("fdb reads", e); return set || {}; }
+}
+let fdbOnly = "";   // the Forti chosen in the selector ("" = all)
+async function fdbPick(pc, swHost, swComm, rows, err, again) {
   const out = document.getElementById("fdOut"); if (!out) return;
+  if (!err && rows.length && !again) {   // a fresh read: kept beside the other Fortis' reads; this one is shown first
+    const all = fdbReads(pc), now = Date.now();
+    for (const h of Object.keys(all)) if (now - (all[h].at || 0) > FDB_KEEP) delete all[h];
+    all[swHost] = { swComm, rows: rows.map(r => { const x = Object.assign({}, r); delete x._sw; delete x._comm; return x; }), at: now };
+    fdbReads(pc, all);
+    rows = fdbMerge(all, now);
+    if (fdbOnly && !all[fdbOnly]) fdbOnly = "";
+  }
   if (err || !rows.length) {
     out.innerHTML = `<div class="field"><b style="color:#f55">הסוויץ' לא החזיר טבלת MAC</b>${err ? " (" + H.esc(err) + ")" : ""}.<br>${String(swComm).startsWith("ssh:")
       ? (/session-401/.test(err || "") ? "ה-Forti קיבל את הכניסה אבל דוחה את הקריאות – בודקים אצל מנהל ה-Forti: Trusted Hosts של המשתמש (כתובת מחשב הסוכן), אימות דו-שלבי ובאנר אחרי כניסה."
@@ -1632,9 +1661,15 @@ async function fdbPick(pc, swHost, swComm, rows, err) {
   const has = m => monDevs.find(d => d.check === "fdb" && d.site === site && macKey(d.mac) === macKey(m));
   const ignAll = await macIgnoreLoad(), ignN = rows.filter(r => ignAll[macK(r.mac)]).length;
   rows = rows.filter(r => !ignAll[macK(r.mac)]);   // 🚫 the ignored ones are not listed (undo: the MAC report's 🚫 list)
-  rows = [...rows].sort((a, b) => String(a.port).localeCompare(String(b.port), "en", { numeric: true }) || a.mac.localeCompare(b.mac));
-  out.innerHTML = `<div class="field"><b>${rows.length} כתובות MAC</b> בסוויץ' ${H.esc(swHost)}. מסמנים, ולכל אחת כותבים את הלקוח שלה.
-      <div class="row" style="margin-top:6px"><input id="fdFind" placeholder="🔎 סינון: MAC / פורט / IP"></div>
+  rows = rows.map(r => r._sw ? r : Object.assign({}, r, { _sw: swHost, _comm: swComm }));
+  const sws = [...new Set(rows.map(r => r._sw))], allRows = rows;
+  if (fdbOnly && !sws.includes(fdbOnly)) fdbOnly = "";
+  if (fdbOnly) rows = rows.filter(r => r._sw === fdbOnly);
+  rows = [...rows].sort((a, b) => String(a._sw).localeCompare(String(b._sw)) || String(a.port).localeCompare(String(b.port), "en", { numeric: true }) || a.mac.localeCompare(b.mac));
+  out.innerHTML = `<div class="field"><b>${rows.length} כתובות MAC</b> ${fdbOnly || sws.length === 1 ? "בסוויץ' " + H.esc(fdbOnly || sws[0]) : "מ-" + sws.length + " מקורות"}. מסמנים, ולכל אחת כותבים את הלקוח שלה.
+      ${sws.length > 1 ? `<div class="row" style="margin-top:6px;flex-wrap:wrap;gap:6px"><button class="btn small ${fdbOnly ? "ghost" : ""}" data-sw="">🔌 הכול (${allRows.length})</button>${sws.map(h => `<button class="btn small ${fdbOnly === h ? "" : "ghost"}" data-sw="${H.esc(h)}" style="direction:ltr">${H.esc(h)} (${allRows.filter(r => r._sw === h).length})</button>`).join("")}
+        <button class="btn small ghost" id="fdForget" title="מוחק מהרשימה את הקריאה של ה-Forti שנבחר">🗑 הסר מהרשימה</button></div>` : ""}
+      <div class="row" style="margin-top:6px"><input id="fdFind" placeholder="🔎 סינון: MAC / שם / פורט / IP"></div>
       ${rows.some(r => !has(r.mac) && macOwner(r.mac)) ? `<div class="row"><button class="btn small ghost" id="fdOwn">👤 סמן את כל הכתובות שרשומות בכרטיסי הלקוחות (${rows.filter(r => !has(r.mac) && macOwner(r.mac)).length})</button></div>` : ""}
       <label>📲 הודעה בניתוק / בחזרה</label><select id="fdNt">${NOTIFY.map(x => `<option value="${x[0]}">${x[1]}</option>`).join("")}</select></div>
     <div style="max-height:46vh;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:13px">
@@ -1642,20 +1677,27 @@ async function fdbPick(pc, swHost, swComm, rows, err) {
     ${rows.map((r, i) => { const d = has(r.mac); return `<tr data-f="${i}" data-q="${H.esc((r.mac + " " + r.port + " " + (r.ip || "") + " " + (r.name || "") + " " + (r.vendor || "") + " " + (d ? d.client || "" : "")).toLowerCase())}" style="border-top:1px solid var(--line)">
       <td>${d ? "✅" : `<input type="checkbox" class="fdOn">`}</td>
       <td style="direction:ltr;text-align:right"><b>${H.esc(r.mac)}</b>${r.ip ? `<div class="sub">${H.esc(r.ip)}</div>` : ""}${r.name ? `<div>🏷️ ${H.esc(r.name)}</div>` : ""}${r.vendor || r.os ? `<div class="sub">${H.esc([r.vendor, r.os].filter(Boolean).join(" · "))}</div>` : ""}</td>
-      <td style="direction:ltr;text-align:right">${H.esc(r.port)}${r.vlan ? `<div class="sub">VLAN ${r.vlan}</div>` : ""}</td>
+      <td style="direction:ltr;text-align:right">${H.esc(r.port)}${r.vlan ? `<div class="sub">VLAN ${r.vlan}</div>` : ""}${sws.length > 1 && !fdbOnly ? `<div class="sub">🔌 ${H.esc(r._sw)}</div>` : ""}</td>
       ${d ? `<td colspan="2" class="sub">בניטור · ${H.esc(d.name || "")}${d.client ? " · 👤 " + H.esc(d.client) : ""}</td>`
         : `<td><input class="fdClient" list="monCl" autocomplete="off" placeholder="חבר / לקוח" style="min-width:120px" value="${H.esc(macOwner(r.mac) ? macOwner(r.mac).opt : "")}">${macOwner(r.mac) ? `<div class="sub">🔗 ה-MAC רשום בכרטיס</div>` : ""}</td><td><input class="fdName" placeholder="${H.esc(r.name || "לקוח - נתב")}" style="min-width:90px"></td>`}</tr>`; }).join("")}
     </table></div>
     <div class="row"><button class="btn" id="fdAdd">➕ הוסף את המסומנים לניטור</button><button class="btn ghost" id="fdIgn">🚫 החרג את המסומנים</button></div>
     <div class="sub">🚫 מוחרגות לא יופיעו כאן ולא בדוח ה-MAC (לא "לא מזוהות" ולא "בטבלה ולא נראו"). ${ignN ? `${ignN} מוחרגות מוסתרות כרגע. ` : ""}ביטול: בדוח MAC ← 🚫 מוחרגות.</div>`;
+  out.querySelectorAll("[data-sw]").forEach(b => b.onclick = () => { fdbOnly = b.dataset.sw; fdbPick(pc, swHost, swComm, allRows, "", true); });
+  if (document.getElementById("fdForget")) document.getElementById("fdForget").onclick = () => {
+    if (!fdbOnly) { H.toast("בוחרים קודם Forti אחד, ואז 🗑 מסיר אותו מהרשימה"); return; }
+    const all = fdbReads(pc); delete all[fdbOnly]; fdbReads(pc, all);
+    const gone = fdbOnly; fdbOnly = "";
+    fdbPick(pc, swHost, swComm, allRows.filter(r => r._sw !== gone), "", true);
+  };
   document.getElementById("fdFind").oninput = e => { const q = e.target.value.trim().toLowerCase(); out.querySelectorAll("tr[data-f]").forEach(tr => tr.style.display = !q || tr.dataset.q.includes(q) ? "" : "none"); };
   out.querySelectorAll(".fdClient, .fdName").forEach(x => x.addEventListener("input", () => { const on = x.closest("tr").querySelector(".fdOn"); if (on && x.value.trim()) on.checked = true; }));
   if (document.getElementById("fdOwn")) document.getElementById("fdOwn").onclick = () => out.querySelectorAll("tr[data-f]").forEach(tr => { const on = tr.querySelector(".fdOn"), c = tr.querySelector(".fdClient"); if (on && c && c.value.trim()) on.checked = true; });
   document.getElementById("fdIgn").onclick = async () => {
     const pick = [...out.querySelectorAll("tr[data-f]")].filter(tr => { const on = tr.querySelector(".fdOn"); return on && on.checked; }).map(tr => rows[+tr.dataset.f]);
     if (!pick.length) { H.toast("לא סומנה אף כתובת"); return; }
-    const n = await macIgnoreSet(pick.map(r => ({ mac: r.mac, ip: r.ip, note: "🔌 " + swHost + " · " + r.port })), true);
-    H.toast(`🚫 ${n} כתובות הוחרגו`); fdbPick(pc, swHost, swComm, rows, "");
+    const n = await macIgnoreSet(pick.map(r => ({ mac: r.mac, ip: r.ip, note: "🔌 " + r._sw + " · " + r.port })), true);
+    H.toast(`🚫 ${n} כתובות הוחרגו`); fdbPick(pc, swHost, swComm, allRows, "", true);
   };
   document.getElementById("fdAdd").onclick = async () => {
     const nt = document.getElementById("fdNt").value, tell = nt !== "me";
@@ -1664,8 +1706,8 @@ async function fdbPick(pc, swHost, swComm, rows, err) {
       const on = tr.querySelector(".fdOn"); if (!on || !on.checked) continue;
       const r = rows[+tr.dataset.f], cp = clientPick(tr.querySelector(".fdClient").value), client = cp.n, t = Date.now();
       try {
-        await addDoc(monCol("monDevices"), { name: tr.querySelector(".fdName").value.trim() || (client ? cp.label + " - " + (r.name || "נתב") : r.name || r.mac), kind: "router", host: swHost, check: "fdb", mac: r.mac,
-          swHost, swComm, swPort: r.port, port: 0, ports: [], ping: false, vendor: r.vendor || "", model: "", client, clientPhone: cp.ph || clientPhoneOf(client), tellClient: tell, notify: nt, site, on: true,
+        await addDoc(monCol("monDevices"), { name: tr.querySelector(".fdName").value.trim() || (client ? cp.label + " - " + (r.name || "נתב") : r.name || r.mac), kind: "router", host: r._sw, check: "fdb", mac: r.mac,
+          swHost: r._sw, swComm: r._comm, swPort: r.port, port: 0, ports: [], ping: false, vendor: r.vendor || "", model: "", client, clientPhone: cp.ph || clientPhoneOf(client), tellClient: tell, notify: nt, site, on: true,
           st: "unknown", since: t, at: 0, ms: 0, ticket: "", by: H.me().uid, created: t });
         n++;
       } catch (e) { H.toast("נכשל: " + (e.code || e.message)); break; }
