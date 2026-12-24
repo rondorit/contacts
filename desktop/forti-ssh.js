@@ -125,7 +125,7 @@ function explain(info, src) {
   const head = "Forti" + (info.version ? " " + info.version : "") + (info.vdom ? " (vdom " + info.vdom + ")" : "");
   return "no-macs: " + head + " · ARP: " + sourceNote(src.arp) + " · DHCP: " + sourceNote(src.dhcp) + " · סוויץ': " + sourceNote(src.sw) + (src.dev ? " · מכשירים: " + sourceNote(src.dev) : "");
 }
-async function fortiHttpsRead(host, port, user, pass, reqFn) {
+async function fortiHttpsRead(host, port, user, pass, reqFn, opts) {
   const rq = reqFn || req;
   const jar = {};
   const keep = rs => [].concat(rs.headers["set-cookie"] || []).forEach(c => { const m = c.match(/^([^=;]+)=([^;]*)/); if (m) jar[m[1]] = m[2]; });
@@ -191,17 +191,31 @@ async function fortiHttpsRead(host, port, user, pass, reqFn) {
       if (more.length) { src = all; rows = more; }
     }
     if (!rows.length) throw new Error(explain(info, src));
+    // 🏷️ 1.9.12 - the names: a DHCP lease carries the host name; the Forti's own device list (Users & Devices) also knows
+    // devices with a fixed address, and the maker / system of each. Asked only on a read somebody asked for (opts.names),
+    // not on the periodic "is this MAC connected" read - one more request there would buy nothing.
+    if (opts && opts.names && !src.dev && rows.some(r => !r.name || !r.vendor)) {
+      const dev = await get("/api/v2/monitor/user/device/query").catch(() => null);
+      const by = {};
+      for (const x of (dev && dev.rows) || []) if (x && x.mac) by[macF(x.mac)] = x;
+      for (const r of rows) {
+        const x = by[r.mac]; if (!x) continue;
+        r.name = r.name || String(x.hostname || x.host_name || x.alias || "");
+        r.vendor = String(x.hardware_vendor || x.hardware_family || x.vendor || "");
+        r.os = String(x.os_name || "") + (x.os_version ? " " + x.os_version : "");
+      }
+    }
     return rows;
   } finally { (api ? rq(host, port, "DELETE", "/api/v2/authentication", null, auth(), 4000) : rq(host, port, "POST", "/logout", "", auth(), 4000)).catch(() => { }); }
 }
 
 /** HTTPS first (the port written in the address, else 443 then 7443), SSH when no web admin answers. */
-async function fortiRead(hostIn, user, pass) {
+async function fortiRead(hostIn, user, pass, opts) {
   const { host, port, raw } = hostPort(hostIn);
   const webPorts = raw && raw !== 22 ? [raw] : (raw === 22 ? [] : [443, 7443]);
   let webErr = "";
   for (const wp of webPorts) {
-    try { return await fortiHttpsRead(host, wp, user, pass); }
+    try { return await fortiHttpsRead(host, wp, user, pass, null, opts); }
     catch (e) { const m = String(e.message || e); if (/https-auth|no-macs/.test(m)) throw e; webErr = wp + ": " + (e.code || m); }   // reached the web admin -> its answer stands
   }
   try { return await fortiSshOnly(host, port, user, pass); }

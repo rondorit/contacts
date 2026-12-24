@@ -1638,13 +1638,13 @@ async function fdbPick(pc, swHost, swComm, rows, err) {
       ${rows.some(r => !has(r.mac) && macOwner(r.mac)) ? `<div class="row"><button class="btn small ghost" id="fdOwn">👤 סמן את כל הכתובות שרשומות בכרטיסי הלקוחות (${rows.filter(r => !has(r.mac) && macOwner(r.mac)).length})</button></div>` : ""}
       <label>📲 הודעה בניתוק / בחזרה</label><select id="fdNt">${NOTIFY.map(x => `<option value="${x[0]}">${x[1]}</option>`).join("")}</select></div>
     <div style="max-height:46vh;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:13px">
-    <tr><th></th><th>MAC</th><th>פורט</th><th>לקוח</th><th>שם בניטור</th></tr>
-    ${rows.map((r, i) => { const d = has(r.mac); return `<tr data-f="${i}" data-q="${H.esc((r.mac + " " + r.port + " " + (r.ip || "") + " " + (d ? d.client || "" : "")).toLowerCase())}" style="border-top:1px solid var(--line)">
+    <tr><th></th><th>MAC · כתובת · שם המכשיר</th><th>פורט</th><th>לקוח</th><th>שם בניטור</th></tr>
+    ${rows.map((r, i) => { const d = has(r.mac); return `<tr data-f="${i}" data-q="${H.esc((r.mac + " " + r.port + " " + (r.ip || "") + " " + (r.name || "") + " " + (r.vendor || "") + " " + (d ? d.client || "" : "")).toLowerCase())}" style="border-top:1px solid var(--line)">
       <td>${d ? "✅" : `<input type="checkbox" class="fdOn">`}</td>
-      <td style="direction:ltr;text-align:right"><b>${H.esc(r.mac)}</b>${r.ip ? `<div class="sub">${H.esc(r.ip)}</div>` : ""}</td>
+      <td style="direction:ltr;text-align:right"><b>${H.esc(r.mac)}</b>${r.ip ? `<div class="sub">${H.esc(r.ip)}</div>` : ""}${r.name ? `<div>🏷️ ${H.esc(r.name)}</div>` : ""}${r.vendor || r.os ? `<div class="sub">${H.esc([r.vendor, r.os].filter(Boolean).join(" · "))}</div>` : ""}</td>
       <td style="direction:ltr;text-align:right">${H.esc(r.port)}${r.vlan ? `<div class="sub">VLAN ${r.vlan}</div>` : ""}</td>
       ${d ? `<td colspan="2" class="sub">בניטור · ${H.esc(d.name || "")}${d.client ? " · 👤 " + H.esc(d.client) : ""}</td>`
-        : `<td><input class="fdClient" list="monCl" autocomplete="off" placeholder="חבר / לקוח" style="min-width:120px" value="${H.esc(macOwner(r.mac) ? macOwner(r.mac).opt : "")}">${macOwner(r.mac) ? `<div class="sub">🔗 ה-MAC רשום בכרטיס</div>` : ""}</td><td><input class="fdName" placeholder="לקוח - נתב" style="min-width:90px"></td>`}</tr>`; }).join("")}
+        : `<td><input class="fdClient" list="monCl" autocomplete="off" placeholder="חבר / לקוח" style="min-width:120px" value="${H.esc(macOwner(r.mac) ? macOwner(r.mac).opt : "")}">${macOwner(r.mac) ? `<div class="sub">🔗 ה-MAC רשום בכרטיס</div>` : ""}</td><td><input class="fdName" placeholder="${H.esc(r.name || "לקוח - נתב")}" style="min-width:90px"></td>`}</tr>`; }).join("")}
     </table></div>
     <div class="row"><button class="btn" id="fdAdd">➕ הוסף את המסומנים לניטור</button><button class="btn ghost" id="fdIgn">🚫 החרג את המסומנים</button></div>
     <div class="sub">🚫 מוחרגות לא יופיעו כאן ולא בדוח ה-MAC (לא "לא מזוהות" ולא "בטבלה ולא נראו"). ${ignN ? `${ignN} מוחרגות מוסתרות כרגע. ` : ""}ביטול: בדוח MAC ← 🚫 מוחרגות.</div>`;
@@ -1664,8 +1664,8 @@ async function fdbPick(pc, swHost, swComm, rows, err) {
       const on = tr.querySelector(".fdOn"); if (!on || !on.checked) continue;
       const r = rows[+tr.dataset.f], cp = clientPick(tr.querySelector(".fdClient").value), client = cp.n, t = Date.now();
       try {
-        await addDoc(monCol("monDevices"), { name: tr.querySelector(".fdName").value.trim() || (client ? cp.label + " - נתב" : r.mac), kind: "router", host: swHost, check: "fdb", mac: r.mac,
-          swHost, swComm, swPort: r.port, port: 0, ports: [], ping: false, vendor: "", model: "", client, clientPhone: cp.ph || clientPhoneOf(client), tellClient: tell, notify: nt, site, on: true,
+        await addDoc(monCol("monDevices"), { name: tr.querySelector(".fdName").value.trim() || (client ? cp.label + " - " + (r.name || "נתב") : r.name || r.mac), kind: "router", host: swHost, check: "fdb", mac: r.mac,
+          swHost, swComm, swPort: r.port, port: 0, ports: [], ping: false, vendor: r.vendor || "", model: "", client, clientPhone: cp.ph || clientPhoneOf(client), tellClient: tell, notify: nt, site, on: true,
           st: "unknown", since: t, at: 0, ms: 0, ticket: "", by: H.me().uid, created: t });
         n++;
       } catch (e) { H.toast("נכשל: " + (e.code || e.message)); break; }

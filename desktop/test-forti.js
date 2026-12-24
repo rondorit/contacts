@@ -44,6 +44,21 @@ const fails = async (p, re) => { try { await p; } catch (e) { assert.match(Strin
   assert.ok(!calls.includes("GET /api/v2/monitor/system/arp"), "network/arp answered: the old path is not asked");
   assert.ok(!calls.some(c => /device\/query/.test(c)), "ARP / DHCP answered: the device list is not asked");
 
+  // 2b. the names (1.9.12): the DHCP host name stays on the row; with opts.names the Forti's device list adds the name of
+  // a device with a fixed address, and the maker / system
+  calls = [];
+  rows = await F.fortiHttpsRead("f", 7443, "u", "p", forti(Object.assign({}, LOGIN_OLD, STATUS, {
+    "GET /api/v2/monitor/network/arp": ok([{ ip: "175.16.3.28", mac: "34:0a:33:22:15:b2", interface: "lan" }]),
+    "GET /api/v2/monitor/system/dhcp": ok([{ ip: "175.16.3.30", mac: "aa:bb:cc:00:00:01", interface: "lan", hostname: "pc1" }]),
+    "GET /api/v2/monitor/switch-controller/detected-device": ok([]),
+    "GET /api/v2/monitor/user/device/query": ok([{ mac: "34:0a:33:22:15:b2", hostname: "DLINK-Cohen", hardware_vendor: "D-Link", os_name: "Linux" }, { mac: "aa:bb:cc:00:00:01", hostname: "other", hardware_vendor: "HP" }]),
+  }), calls), { names: true });
+  assert.ok(calls.some(c => /device\/query/.test(c)));
+  let one = rows.find(r => r.mac === "34:0A:33:22:15:B2");
+  assert.strictEqual(one.name, "DLINK-Cohen"); assert.strictEqual(one.vendor, "D-Link"); assert.strictEqual(one.os, "Linux");
+  one = rows.find(r => r.mac === "AA:BB:CC:00:00:01");
+  assert.strictEqual(one.name, "pc1", "the DHCP name stays"); assert.strictEqual(one.vendor, "HP");
+
   // 3. an older Forti: network/arp is 404, system/arp has the table
   rows = await F.fortiHttpsRead("f", 7443, "u", "p", forti(Object.assign({}, LOGIN_OLD, STATUS, {
     "GET /api/v2/monitor/system/arp": ok([{ ip: "10.0.0.5", mac: "AA-BB-CC-00-00-02", interface: "internal" }]),

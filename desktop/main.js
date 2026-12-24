@@ -461,16 +461,17 @@ function fortiPass(host, user, set) {
   const v = all[k] || "";
   try { return v.startsWith("e:") ? safeStorage.decryptString(Buffer.from(v.slice(2), "base64")) : v.startsWith("p:") ? Buffer.from(v.slice(2), "base64").toString() : ""; } catch (e) { return ""; }
 }
-async function fortiSshRead(host, user) {
+async function fortiSshRead(host, user, opts) {
   const pass = fortiPass(host, user);
   if (!pass) throw new Error("no-pass");
-  const rows = await require("./forti-ssh").fortiRead(String(host), String(user), pass);
+  const rows = await require("./forti-ssh").fortiRead(String(host), String(user), pass, opts);
   const arp = await arpTable().catch(() => ({})), ipOf = {};
   for (const ip of Object.keys(arp)) ipOf[macKey(arp[ip])] = ip;
   // live: in the Forti's ARP table / on a FortiSwitch port now (a DHCP lease alone is not). When the Forti gave no ARP at all
   // (no permission for it), a lease is all there is and counts as before.
   const anyArp = rows.some(r => r.arp || r.sw);
-  return rows.map(r => ({ mac: r.mac, port: r.port || "forti", vlan: r.vlan || 0, ip: r.ip || ipOf[macKey(r.mac)] || "", live: anyArp ? !!(r.arp || r.sw) : true, proof: anyArp })).slice(0, 4000);
+  return rows.map(r => ({ mac: r.mac, port: r.port || "forti", vlan: r.vlan || 0, ip: r.ip || ipOf[macKey(r.mac)] || "", live: anyArp ? !!(r.arp || r.sw) : true, proof: anyArp,
+    name: String(r.name || "").slice(0, 60), vendor: String(r.vendor || "").slice(0, 40), os: String(r.os || "").trim().slice(0, 40) })).slice(0, 4000);
 }
 // 🔌 the Forti this PC last read with a user and password: asked by MAC when a device answers nothing on its address.
 // One read serves every device for 5 minutes (a login on the Forti each time - not one per device, not one per minute).
@@ -496,9 +497,9 @@ function fortiSeen(mac) {
   return Promise.all(all.map(f => fortiTable(f).then(t => { if (!t) return undefined; const r = t[macKey(mac)]; return r ? { ip: r.ip, live: !!(r.live && r.proof) } : null; })))
     .then(FM.merge);
 }
-async function fdbRead(host, community) {
+async function fdbRead(host, community, opts) {
   if (!HOST_OK.test(String(host || "")) || !community) throw new Error("bad-args");
-  if (String(community).startsWith("ssh:")) return fortiSshRead(host, String(community).slice(4));
+  if (String(community).startsWith("ssh:")) return fortiSshRead(host, String(community).slice(4), opts);
   const snmp = require("net-snmp");
   const session = snmp.createSession(String(host), String(community), { version: snmp.Version2c, timeout: 4000, retries: 1 });
   try {
@@ -520,12 +521,13 @@ ipcMain.handle("mon-fdb", async (e, host, community, pass) => {
   // a password typed now (here, or sent once from another screen) is kept on this PC and used for every later read
   if (pass && String(community).startsWith("ssh:") && HOST_OK.test(String(host || ""))) fortiPass(host, String(community).slice(4), pass);
   try {
-    const rows = await fdbRead(host, community);
+    const rows = await fdbRead(host, community, { names: true });   // a read somebody asked for: with the devices' names
     if (String(community).startsWith("ssh:") && rows.length) {   // this Forti answers: it is the one asked by MAC from now on
       fortiLast = { host: String(host), user: String(community).slice(4) }; writeJson("forti-last.json", fortiLast);
       const m = {}; for (const r of rows) m[macKey(r.mac)] = r; fortiTbls[String(host) + "|" + String(community).slice(4)] = { at: Date.now(), p: Promise.resolve(m) };
     }
-    return { rows: rows.map(r => ({ mac: r.mac, port: r.port, vlan: r.vlan, ip: r.ip })) };
+    // 1.9.12: the device's name / maker / system as the Forti knows them (they were read and dropped before)
+    return { rows: rows.map(r => Object.assign({ mac: r.mac, port: r.port, vlan: r.vlan, ip: r.ip }, r.name ? { name: r.name } : {}, r.vendor ? { vendor: r.vendor } : {}, r.os ? { os: r.os } : {})) };
   } catch (err) { return { err: String(err && err.message || err).slice(0, 200) }; }
 });
 /** A device followed by its MAC: on the switch's table = up (and a ping to its address, when this PC knows it, gives the response time). */
