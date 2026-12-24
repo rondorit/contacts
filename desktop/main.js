@@ -474,20 +474,27 @@ async function fortiSshRead(host, user) {
 }
 // 🔌 the Forti this PC last read with a user and password: asked by MAC when a device answers nothing on its address.
 // One read serves every device for 5 minutes (a login on the Forti each time - not one per device, not one per minute).
-let fortiLast = readJson("forti-last.json", null), fortiTbl = { at: 0, p: null };
+// 1.9.11: every Forti this PC has a saved user for is asked (a site with two firewalls), each read once in 5 minutes.
+const FM = require("./forti-many");
+let fortiLast = readJson("forti-last.json", null);
+const fortiTbls = {};   // "host|user" -> { at, p }
 function fortiKnown() {
-  if (fortiLast && fortiLast.host && fortiLast.user) return fortiLast;
-  const k = Object.keys(readJson("forti.json", {}))[0] || "", i = k.indexOf("|");   // a password kept before 1.9.7: that Forti
-  return i > 0 ? { host: k.slice(0, i), user: k.slice(i + 1) } : null;
+  const all = FM.known(readJson("forti.json", {}));
+  if (fortiLast && fortiLast.host && fortiLast.user && !all.some(f => f.host === fortiLast.host && f.user === fortiLast.user)) all.unshift(fortiLast);
+  return all;
+}
+function fortiTable(f) {
+  const k = f.host + "|" + f.user, c = fortiTbls[k];
+  if (!c || Date.now() - c.at > 5 * 60000)
+    fortiTbls[k] = { at: Date.now(), p: fortiSshRead(f.host, f.user).then(rows => { const m = {}; for (const r of rows) m[macKey(r.mac)] = r; return m; }).catch(() => null) };
+  return fortiTbls[k].p;
 }
 function fortiSeen(mac) {
-  const f = fortiKnown();
-  if (!f) return Promise.resolve(undefined);
-  if (!fortiTbl.p || Date.now() - fortiTbl.at > 5 * 60000) {
-    fortiTbl = { at: Date.now(), p: fortiSshRead(f.host, f.user).then(rows => { const m = {}; for (const r of rows) m[macKey(r.mac)] = r; return m; }).catch(() => null) };
-  }
+  const all = fortiKnown();
+  if (!all.length) return Promise.resolve(undefined);
   // a lease-only table (no ARP from the Forti) cannot prove a device is connected: it still gives its address
-  return fortiTbl.p.then(t => { if (!t) return undefined; const r = t[macKey(mac)]; return r ? { ip: r.ip, live: !!(r.live && r.proof) } : null; });
+  return Promise.all(all.map(f => fortiTable(f).then(t => { if (!t) return undefined; const r = t[macKey(mac)]; return r ? { ip: r.ip, live: !!(r.live && r.proof) } : null; })))
+    .then(FM.merge);
 }
 async function fdbRead(host, community) {
   if (!HOST_OK.test(String(host || "")) || !community) throw new Error("bad-args");
@@ -516,7 +523,7 @@ ipcMain.handle("mon-fdb", async (e, host, community, pass) => {
     const rows = await fdbRead(host, community);
     if (String(community).startsWith("ssh:") && rows.length) {   // this Forti answers: it is the one asked by MAC from now on
       fortiLast = { host: String(host), user: String(community).slice(4) }; writeJson("forti-last.json", fortiLast);
-      const m = {}; for (const r of rows) m[macKey(r.mac)] = r; fortiTbl = { at: Date.now(), p: Promise.resolve(m) };
+      const m = {}; for (const r of rows) m[macKey(r.mac)] = r; fortiTbls[String(host) + "|" + String(community).slice(4)] = { at: Date.now(), p: Promise.resolve(m) };
     }
     return { rows: rows.map(r => ({ mac: r.mac, port: r.port, vlan: r.vlan, ip: r.ip })) };
   } catch (err) { return { err: String(err && err.message || err).slice(0, 200) }; }

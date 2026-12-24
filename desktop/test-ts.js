@@ -22,6 +22,16 @@ assert.strictEqual(TS.sameNet("127.0.0.5", IF), false);
 assert.strictEqual(TS.sameNet("router.local", IF), false);
 assert.strictEqual(TS.sameNet("175.16.1.9", { eth: [{ address: "175.16.3.44", netmask: "255.255.252.0", family: 4, internal: false }] }), true);   // a /22
 
+// several Fortis on one agent PC
+const FM = require("./forti-many");
+assert.deepStrictEqual(FM.known({ "175.16.0.1:7443|mon": "e:x", "10.0.0.1|ro": "e:y", bad: "z" }), [{ host: "175.16.0.1:7443", user: "mon" }, { host: "10.0.0.1", user: "ro" }]);
+assert.strictEqual(FM.merge([undefined, undefined]), undefined);                       // no Forti answered: nothing is said
+assert.strictEqual(FM.merge([null, undefined]), null);                                 // the one that answered does not know it
+assert.deepStrictEqual(FM.merge([null, { ip: "10.0.0.7", live: true }]), { ip: "10.0.0.7", live: true });   // on the second Forti
+assert.deepStrictEqual(FM.merge([{ ip: "1.1.1.1", live: false }, { ip: "", live: true }]), { ip: "1.1.1.1", live: true });
+assert.deepStrictEqual(FM.merge([{ ip: "", live: false }, { ip: "2.2.2.2", live: false }]), { ip: "2.2.2.2", live: false });
+assert.strictEqual(FM.merge([]), undefined);
+
 (async () => {
   // 1. the address answers from here (inside the client's network): Tailscale is not touched
   let calls = [];
