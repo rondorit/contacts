@@ -11,7 +11,7 @@ const callFn = (name, data) => httpsCallable(getFunctions(getApp(), "europe-west
 const driveId = s => { const t = String(s || "").trim(); const m = t.match(/\/(?:d|folders)\/([\w-]{20,})/) || t.match(/[?&]id=([\w-]{20,})/) || t.match(/^([\w-]{20,})$/); return m ? m[1] : ""; };
 
 const D = window.onitDesktop;
-const DESK_VER = "25.12-11";   // shown in the monitoring screen: which version of the screens is loaded
+const DESK_VER = "25.12-12";   // shown in the monitoring screen: which version of the screens is loaded
 let H = null, agentState = { status: "off", text: "כבוי" }, ver = "";
 
 export function init(hooks) {
@@ -928,6 +928,30 @@ const INV_SRC = { manual: "הוזנה ידנית", ssh: "הסיסמה שנשמר
 const INV_BSRC = { web: "דף הניהול", ssh: "SSH", fdb: "טבלת ה-MAC", arp: "טבלת ה-ARP", lldp: "LLDP", forti: "Forti" };
 const INV_DIALECT = { cisco: "Cisco / דומה", hp: "HP / Aruba", mikrotik: "MikroTik", edgeswitch: "Ubiquiti EdgeSwitch", linux: "Linux (EdgeRouter / UniFi / OpenWrt)" };
 const invWhen = t => t ? new Date(t).toLocaleString("he-IL", { day: "numeric", month: "numeric", year: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+/**
+ * 🏷️ The devices of an agent PC that no longer reports (this PC under its old name, a PC that was replaced) move to this PC:
+ * their site, the investigations that wait for the old name (asked again for this one), and the old agent's record.
+ */
+async function monMovePc(from, quiet) {
+  if (!H.isAdmin() || !monPc || !from || from === monPc) return;
+  const olds = monDevs.filter(d => d.site === "pc:" + from);
+  if (!quiet && !confirm(`להעביר את ${olds.length} המכשירים של "${from}" למחשב הזה (${monPc})?\n\nמעכשיו המחשב הזה יבדוק אותם, ולכן הוא צריך להיות באותה רשת שלהם. מתאים כש-"${from}" הוא המחשב הזה בשמו הישן, או מחשב שהוחלף.`)) return;
+  let n = 0;
+  for (const d of olds) { try { await updateDoc(doc(H.db, "orgs", H.org(), "monDevices", d.id), { site: "pc:" + monPc }); d.site = "pc:" + monPc; n++; } catch (e) { H.toast("נכשל: " + (e.code || e.message)); break; } }
+  // investigations still waiting for the old name: closed there and asked again for this PC
+  let again = 0;
+  try {
+    const qs = await getDocs(query(monCol("devInv"), where("pc", "==", from), where("state", "==", "queued")));
+    for (const x of qs.docs) {
+      await updateDoc(x.ref, { state: "err", err: "המחשב " + from + " הוחלף ב-" + monPc + " – התחקור התבקש מחדש" }).catch(() => { });
+      const d = monDevs.find(v => v.id === x.get("dev"));
+      if (d && await invAsk(d, true)) again++;
+    }
+  } catch (e) { console.warn("move pc: requests", e); }
+  try { await deleteDoc(doc(H.db, "orgs", H.org(), "monAgents", from)); } catch (e) { console.warn("move pc: agent record", e); }
+  try { const kp = "onit-mon-pc-" + H.org() + "-prev"; localStorage.setItem(kp, JSON.stringify(JSON.parse(localStorage.getItem(kp) || "[]").filter(x => x !== from))); } catch (e) { }
+  H.toast(`🏷️ ${n} מכשירים עברו מ-${from} ל-${monPc}` + (again ? ` · ${again} תחקורים התבקשו מחדש` : ""));
+}
 /** The agent's side: the investigations asked for this PC, one at a time, in the order they were asked. */
 function invWatch() {
   if (!monPc || !D.inv) return;
@@ -1109,6 +1133,7 @@ function invAllDialog() {
         ag = monAgents.find(a => a.id === pc), lastDone = done.reduce((m, r) => Math.max(m, r.doneAt || 0), 0);
       const quiet = ag && ag.at ? Math.round((now - ag.at) / 60000) : -1;
       const warn = !ag ? "⚠️ מחשב הסוכן הזה לא מוכר (לא דיווח מעולם) – התחקורים שלו ממתינים עד שיעלה"
+        : quiet > 30 ? `⚠️ המחשב לא מדווח כבר ${ago(ag.at).replace("לפני ", "")} (כבוי, On IT סגור, או שהמחשב קיבל שם אחר ב-Windows) – המכשירים שלו לא נבדקים והתור שלו לא יזוז`
         : verOld(ag.ver) ? `⚠️ גרסה ${e(ag.ver || "ישנה")} – תחקור עובד מ-1.9.16; צריך לעדכן את הסוכן, עד אז התור לא זז`
           : quiet > 10 ? `⚠️ המחשב לא דיווח ${quiet} דקות (כבוי / On IT סגור) – התור לא זז עד שיעלה` : "";
       // the queue stands still when something waits and NOTHING happened for 5 minutes (not "was asked 5 minutes ago": a long queue
@@ -1117,6 +1142,7 @@ function invAllDialog() {
       return `<div class="field" style="${warn || (q.length && !run.length && now - oldest > 5 * 60000) ? "border-color:var(--orange)" : run.length ? "border-color:var(--mint)" : ""}"><b>🖥️ ${e(pc || "?")}</b>${ag && ag.ver ? ` <span class="sub">גרסה ${e(ag.ver)}</span>` : ""}
         <div>${run.length ? `⏳ <b>מתחקר עכשיו:</b> ${run.map(r => e(r.name || r.mac || "")).join(", ")} <span class="sub">(${e(INV_ST[run[0].state] || "")})</span>` : q.length ? "⏸️ לא מתחקר כרגע" : "✔️ אין תחקורים בתור"}
           · בתור: <b>${q.length}</b>${q.length ? ` <span class="sub">(כ-${Math.max(1, Math.round(q.length * 2))} דקות)</span>` : ""} · הושלמו ביומיים האחרונים: <b>${done.length}</b>${lastDone ? ` <span class="sub">(האחרון ${ago(lastDone)})</span>` : ""} · <span title="מכשירים שהתחקור האחרון שלהם נכשל ועדיין אין להם תיק. כישלון שתוקן בתחקור חוזר לא נספר.">נכשלו (ועדיין בלי תיק): <b>${bad.length}</b></span>${noIp.length ? ` · <span title="מכשירים שנעקבים לפי MAC ואין להם עכשיו כתובת IP (לא מחוברים, או טלפון עם MAC אקראי): אין מה לתחקר. לא תקלה.">בלי כתובת IP (לא מחוברים): <b>${noIp.length}</b></span>` : ""}</div>
+        ${(!ag || quiet > 30) && H.isAdmin() && D.mon && pc && pc !== monPc && monDevs.some(d => d.site === "pc:" + pc) ? `<div class="row"><button class="btn small" data-mvpc="${e(pc)}">🏷️ זה המחשב הזה בשמו הישן / מחשב שהוחלף – העבר את המכשירים שלו ל-${e(monPc)}</button></div>` : ""}
         ${warn ? `<div><b style="color:#f80">${warn}</b></div>` : q.length && !run.length && now - oldest > 5 * 60000 ? `<div><b style="color:#f80">⚠️ התור עומד: יש תחקורים שממתינים ושום דבר לא קרה כבר 5 דקות – כדאי לבדוק ש-On IT פתוח במחשב הסוכן ומעודכן.</b></div>` : ""}
         ${bad.length ? `<details class="mg" data-why="${e(pc)}" ${openWhy.has(pc) ? "open" : ""}><summary class="sub" style="padding:4px 0">למה נכשלו (${bad.length})</summary>${bad.slice(0, 30).map(r => `<div class="sub">${invWhen(r.at)} · <b>${e(r.name || r.mac || "")}</b> – ${e(r.err || "")}</div>`).join("")}</details>` : ""}</div>`;
     }).join("");
@@ -1139,6 +1165,7 @@ function invAllDialog() {
     H.sheet("🔬 תיקי ציוד", html);
     if (shEl) shEl.scrollTop = keepTop;
     const $ = id => document.getElementById(id);
+    document.querySelectorAll("#iaLive [data-mvpc]").forEach(b => b.onclick = async () => { b.disabled = true; await monMovePc(b.dataset.mvpc); soon(); });
     document.querySelectorAll("[data-why]").forEach(d => d.addEventListener("toggle", () => { if (d.open) openWhy.add(d.dataset.why); else openWhy.delete(d.dataset.why); }));
     $("iaBack").onclick = () => { invStop(); monDialog(); };
     document.querySelectorAll("[data-iv]").forEach(tr => tr.onclick = () => { const p = profs.find(x => macK(x.mac) === tr.dataset.iv); invShow(byMac[tr.dataset.iv] || null, p.mac, invAllDialog); });
@@ -1342,16 +1369,22 @@ function monInit() {
     }, () => { });
     // 🏷️ a manager's own PC (no code) that was renamed in Windows: its devices are offered to move to the new name, once
     if (!own && H.isAdmin && H.isAdmin()) try {
-      const k = "onit-mon-pc-" + H.org(), was = localStorage.getItem(k);
-      localStorage.setItem(k, monPc);
-      if (was && was !== monPc) setTimeout(async () => {
-        const olds = monDevs.filter(d => d.site === "pc:" + was);
-        if (!olds.length || monDevs.some(d => d.site === "pc:" + monPc)) return;
-        if (!confirm(`שם המחשב השתנה: ${was} ← ${monPc}.\nלהעביר את ${olds.length} המכשירים שנבדקים מהמחשב הזה לשם החדש?`)) return;
-        let n = 0;
-        for (const d of olds) { try { await updateDoc(doc(H.db, "orgs", H.org(), "monDevices", d.id), { site: "pc:" + monPc }); n++; } catch (e) { H.toast("נכשל: " + (e.code || e.message)); break; } }
-        H.toast("🏷️ " + n + " מכשירים עברו ל-" + monPc);
-      }, 6000);
+      // 25/12: the offer was made once, 6 seconds after the start - before the list had loaded it found nothing, and the chance was
+      // gone: a renamed PC ("DESKTOP-IIU3LET" -> "zpc") left its devices on the old name, checked by nobody. The old names are
+      // remembered now and the offer comes back at every start until the devices are moved (or the user says they are not this PC's).
+      const k = "onit-mon-pc-" + H.org(), kp = k + "-prev", was = localStorage.getItem(k);
+      let prev = []; try { prev = JSON.parse(localStorage.getItem(kp) || "[]"); } catch (e) { prev = []; }
+      if (was && was !== monPc && !prev.includes(was)) prev.push(was);
+      prev = prev.filter(x => x && x !== monPc).slice(-5);
+      localStorage.setItem(k, monPc); localStorage.setItem(kp, JSON.stringify(prev));
+      if (prev.length) setTimeout(async () => {
+        for (const old of prev) {
+          const n = monDevs.filter(d => d.site === "pc:" + old).length;
+          if (!n) continue;
+          if (confirm(`שם המחשב הזה השתנה: ${old} ← ${monPc}.\n${n} מכשירים עדיין רשומים על השם הישן ולא נבדקים מאז.\n\nלהעביר אותם למחשב הזה (${monPc})?\n(ביטול = הם לא של המחשב הזה, לא לשאול שוב)`)) await monMovePc(old, true);
+          else localStorage.setItem(kp, JSON.stringify(prev.filter(x => x !== old)));
+        }
+      }, 15000);
     } catch (e) { console.warn("mon pc name", e); }
     if (!own) onSnapshot(monCol("monAgents"), s => { monAgents = s.docs.map(d => ({ id: d.id, ...d.data() })); monRefreshDialog(); }, () => { });
     // "check now" from the phone / the web / here: answer at once
@@ -1567,7 +1600,10 @@ function monDialog(refresh) {
   // ⬆️ an agent PC on a version older than 1.9.7 still marks a device "not responding" when one check fails (a dropped ping):
   // said here, with a button that asks that PC to update itself - otherwise a red device that answers looks like a bug
   const verLt = (v, w) => { const a = String(v || "0").split(".").map(Number), b = w.split(".").map(Number); for (let i = 0; i < 3; i++) if ((a[i] || 0) !== b[i]) return (a[i] || 0) < b[i]; return false; };
-  const oldAg = monAgents.filter(a => monDevs.some(d => d.site === "pc:" + a.id) && verLt(a.ver, "1.9.7"));
+  // 🔴 an agent PC with devices that has not reported for 30 minutes (or never): its devices are checked by nobody
+  const deadPcs = !monAgents.length ? [] : [...new Set(monDevs.filter(d => d.on !== false && String(d.site || "").startsWith("pc:")).map(d => d.site.slice(3)))]
+    .map(pc => ({ pc, ag: monAgents.find(a => a.id === pc), n: monDevs.filter(d => d.site === "pc:" + pc).length })).filter(x => !x.ag || Date.now() - (x.ag.at || 0) > 30 * 60000);
+  const oldAg = monAgents.filter(a => monDevs.some(d => d.site === "pc:" + a.id) && verLt(a.ver, "1.9.7") && !deadPcs.some(x => x.pc === a.id));
   const oldMac = monAgents.filter(a => !oldAg.includes(a) && verLt(a.ver, "1.9.9") && monDevs.some(d => d.site === "pc:" + a.id && d.idBy === "mac"));
   const tile = (st, ic, lbl, col, n) => `<div class="stat monSt${monStF === st ? " on" : ""}" data-monst="${st}" title="לחיצה מסננת את הרשימה"><div class="n" style="color:${col}">${ic} ${n}</div><div class="sub">${lbl}</div></div>`;
   const html = `<div class="monWrap">
@@ -1575,6 +1611,8 @@ function monDialog(refresh) {
     <div class="sub" style="margin:2px 2px 8px">המחשב: <b>${H.esc(monPc)}</b> · בודק ${monDevs.filter(mineDev).length} מכשירים · מסכים ${DESK_VER} · On IT צריך לרוץ (גם ברקע, ליד השעון).</div>
     ${admin && monDups().length ? `<div class="field" style="border-color:var(--orange)">⚠️ <b>${monDups().length} כפילויות</b> – אותו MAC נמצא בניטור יותר מפעם אחת אצל אותו סוכן (כל עותק נבדק ופותח קריאה בנפרד).
       <div class="row"><button class="btn small" id="monDedup">🧹 הסר את הכפילויות (נשאר עותק אחד מכל MAC)</button></div></div>` : ""}
+    ${deadPcs.map(x => `<div class="field" style="border-color:#c33">🔴 מחשב הסוכן <b>${H.esc(x.pc)}</b> ${x.ag && x.ag.at ? "לא מדווח כבר " + ago(x.ag.at).replace("לפני ", "") : "לא דיווח מעולם"}: <b>${x.n} המכשירים שלו לא נבדקים</b> (כבוי, On IT סגור, או שהמחשב קיבל שם אחר ב-Windows).
+      ${admin && D.mon && x.pc !== monPc ? `<div class="row"><button class="btn small" data-mvpc="${H.esc(x.pc)}">🏷️ העבר את ${x.n} המכשירים למחשב הזה (${H.esc(monPc)})</button></div><div class="sub">מתאים כש-"${H.esc(x.pc)}" הוא המחשב הזה בשמו הישן, או מחשב שהוחלף. המחשב הזה צריך להיות באותה רשת של המכשירים.</div>` : ""}</div>`).join("")}
     ${oldAg.map(a => `<div class="field" style="border-color:var(--orange)">⚠️ הסוכן <b>${H.esc(a.id)}</b> בגרסה ${H.esc(a.ver || "ישנה")}: אצלו מכשיר עדיין מסומן "לא מגיב" כשבדיקה אחת נכשלת (למשל פינג חסום), גם אם ממשק הניהול שלו נפתח. מגרסה 1.9.7 מכשיר נחשב תקין כשמשהו עונה (פינג / 80 / 443 / ה-MAC ב-Forti).
       ${admin ? `<div class="row"><button class="btn small" data-agup="${H.esc(a.id)}">⬆️ עדכן את הסוכן ${H.esc(a.id)} עכשיו</button></div>` : ""}</div>`).join("")}
     ${oldMac.map(a => `<div class="field" style="border-color:var(--orange)">⚠️ הסוכן <b>${H.esc(a.id)}</b> בגרסה ${H.esc(a.ver || "ישנה")}: זיהוי לפי MAC עובד מגרסה 1.9.9. עד שיתעדכן, המכשירים שלו שמוגדרים "לפי MAC" נבדקים לפי הכתובת בלבד.
@@ -1599,6 +1637,7 @@ function monDialog(refresh) {
   H.sheet("🛰️ ניטור", html);
   if (refresh) { if (shEl) shEl.scrollTop = keepTop; window.scrollTo(0, keepY); }   // the list stays where the eyes are
   const $ = id => document.getElementById(id);
+  document.querySelectorAll("[data-mvpc]").forEach(b => b.onclick = async () => { b.disabled = true; await monMovePc(b.dataset.mvpc); monDialog(); });
   document.querySelectorAll("[data-agup]").forEach(b => b.onclick = () => addDoc(monCol("monReq"), { by: H.me().uid, at: Date.now(), dev: "update", kind: "update", pc: b.dataset.agup })
     .then(() => H.toast("⬆️ בקשת העדכון נשלחה ל-" + b.dataset.agup + " – הוא יתעדכן ויעלה מחדש תוך כמה דקות")).catch(e => H.toast("נכשל: " + e.code)));
   document.querySelectorAll("[data-monst]").forEach(b => b.onclick = () => { monStF = monStF === b.dataset.monst ? "" : b.dataset.monst; monSel.clear(); monDialog(); });
