@@ -228,8 +228,12 @@ ipcMain.handle("admin-open", async (e, o) => {
   return { ok: true, ts: !!ts.ts, started: !!ts.started };
 });
 app.on("certificate-error", (ev, wc, url, err, cert, cb) => {
+  // 1.9.19: a window with its own answer (the hidden window of a diagnosis / a device investigation accepts the device's
+  // self-signed certificate) has already called the callback - it is one-time, and a second call here threw
+  // "One-time callback was called more than once" (an error box on the agent PC at every https device).
+  if (ev.defaultPrevented) return;
   let h = ""; try { h = new URL(url).hostname; } catch (x) { }
-  if (adminWins.has(wc.id) && (privHost(h) || adminHost.get(wc.id) === h)) { ev.preventDefault(); cb(true); } else cb(false);
+  try { if (adminWins.has(wc.id) && (privHost(h) || adminHost.get(wc.id) === h)) { ev.preventDefault(); cb(true); } else cb(false); } catch (x) { /* answered elsewhere */ }
 });
 
 // ------------------------------------------------------------------ local agent: the client list file on this PC
