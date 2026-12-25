@@ -72,5 +72,32 @@ const fail = m => { console.error("::error::access-write: " + m); process.exit(1
   }
   console.log("matches query:", qn.trim());
   if (!/N=1\b/.test(qn)) fail("the matches query " + qn);
+  // 🔑 1.9.22: the MAC typed in other ways in the user's table (small letters, dashes, no separators, a space, a note beside it):
+  // a clean-MAC column is added to it and the tables are related by that column - every one of them matches
+  const P2 = P.concat([{ n: "MAC_מפתח", t: "TEXT(12)" }]);
+  r = await writeAccessTable({ file, table: "ציוד_תחקור", key: "MAC", mode: "update", cols: P2,
+    rows: [["AA:BB:CC:00:00:01", "router", "AABBCC000001"], ["AA:BB:CC:00:00:02", "switch", "AABBCC000002"], ["AA:BB:CC:00:00:55", "x", "AABBCC000055"]] });
+  if (!r.ok) fail("our table with the key column " + JSON.stringify(r));
+  r = await writeAccessTable({ file, table: "הורייזן", key: "מזהה", mode: "update", cols: H,
+    rows: [["1", "aa-bb-cc-00-00-01", "דנה"], ["2", " aabbcc000002 ", "יוסי"], ["3", "AA:BB:CC:00:00:99", "לא בניטור"], ["4", "MAC: aa:bb:cc:00:00:55 (חדש)", "רותי"], ["5", "", "בלי MAC"]] });
+  if (!r.ok) fail("the user's table, other spellings " + JSON.stringify(r));
+  const keySpec = { file, parent: { table: "הורייזן", col: "MAC", keyCol: "MAC_מפתח" }, tables: [{ table: "ציוד_תחקור", col: "MAC_מפתח", query: "התאמות_ציוד_הורייזן" }] };
+  r = await relateTables(keySpec);
+  console.log("relate by the key column:", JSON.stringify(r));
+  if (!r.ok || r.keyed !== 4 || r.made !== 1 || r.queries !== 1 || r.warn) fail("relate by key " + JSON.stringify(r));   // the old relationship on MAC is replaced
+  r = await relateTables(keySpec);
+  console.log("again:", JSON.stringify(r));
+  if (!r.ok || r.keyed !== 0 || r.made !== 0 || r.had !== 1 || r.warn) fail("relate by key twice " + JSON.stringify(r));
+  const hz = new MDBReader(fs.readFileSync(file)).getTable("הורייזן").getData();
+  const keys = hz.map(x => String(x["מזהה"]) + "=" + (x["MAC_מפתח"] || "")).sort().join(",");
+  console.log("keys:", keys);
+  if (keys !== "1=AABBCC000001,2=AABBCC000002,3=AABBCC000099,4=AABBCC000055,5=") fail("the key column " + keys);
+  if (hz.find(x => String(x["מזהה"]) === "1")["MAC"] !== "aa-bb-cc-00-00-01") fail("the user's own MAC column changed");
+  qn = "";
+  for (const exe of [path.join(process.env.WINDIR, "System32", "WindowsPowerShell", "v1.0", "powershell.exe"), path.join(process.env.WINDIR, "SysWOW64", "WindowsPowerShell", "v1.0", "powershell.exe")]) {
+    try { qn = String(execFileSync(exe, ["-NoProfile", "-Command", "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; " + qps])); if (/N=\d/.test(qn)) break; } catch (e) { qn = String(e.message || e).slice(0, 300); }
+  }
+  console.log("matches by the key:", qn.trim());
+  if (!/N=3\b/.test(qn)) fail("the matches query by the key " + qn);
   console.log("access-write OK");
 })();

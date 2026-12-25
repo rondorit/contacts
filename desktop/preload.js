@@ -43,7 +43,8 @@ contextBridge.exposeInMainWorld("onitDesktop", {
   access: {
     choose: () => ipcRenderer.invoke("access-choose"),
     write: spec => ipcRenderer.invoke("access-write", spec),
-    relate: spec => ipcRenderer.invoke("access-relate", spec),   // 1.9.21: a relationship + a query of the matches with the user's own table
+    relate: spec => ipcRenderer.invoke("access-relate", spec),
+    relateKey: true,   // 1.9.22: relate takes parent.keyCol - a clean-MAC column added to the user's table, the tables related by it   // 1.9.21: a relationship + a query of the matches with the user's own table
     open: file => ipcRenderer.invoke("access-open", String(file || "")),
     agentFile: () => ipcRenderer.invoke("access-agent-file")
   },

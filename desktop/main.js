@@ -415,7 +415,8 @@ ipcMain.handle("access-relate", async (e, spec) => {
     if (!/\.(accdb|mdb)$/i.test(file) || !fs.existsSync(file)) return { error: "nofile" };
     const ok = x => x && typeof x.table === "string" && x.table && typeof x.col === "string" && x.col;
     if (!ok(s.parent) || !Array.isArray(s.tables) || !s.tables.length || !s.tables.every(ok)) return { error: "bad-args" };
-    return await require("./access-write").relateTables({ file, parent: { table: s.parent.table, col: s.parent.col },
+    const keyCol = typeof s.parent.keyCol === "string" && /^[^\[\]!.`]{1,40}$/.test(s.parent.keyCol) ? s.parent.keyCol : "";
+    return await require("./access-write").relateTables({ file, parent: { table: s.parent.table, col: s.parent.col, ...(keyCol ? { keyCol } : {}) },
       tables: s.tables.slice(0, 4).map(x => ({ table: x.table, col: x.col, query: String(x.query || "") })) });
   } catch (err) { return { error: String(err.message || err) }; }
 });

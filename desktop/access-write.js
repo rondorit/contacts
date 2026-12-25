@@ -139,12 +139,40 @@ $db = $null
 try {
   $db = $e.OpenDatabase([string]$d.file)
   $pt = [string]$d.parent.table; $pc = [string]$d.parent.col
-  $made = 0; $had = 0; $qn = 0; $errs = @()
+  $made = 0; $had = 0; $qn = 0; $errs = @(); $keyed = -1
+  # 1.9.22 parent.keyCol: a column added to the user's table with the MAC as 12 characters (no spaces, dashes, colons, dots;
+  # capital letters), filled again at every write - the tables are related by it, so the way the MAC is typed does not matter
+  if ($d.parent.keyCol) {
+    $kc = [string]$d.parent.keyCol
+    $td = $db.TableDefs.Item($pt)
+    $hasCol = $false
+    foreach ($fl in $td.Fields) { if (([string]$fl.Name) -eq $kc) { $hasCol = $true } }
+    if (-not $hasCol) { $nf = $td.CreateField($kc, 10, 12); $td.Fields.Append($nf) }
+    $rs = $db.OpenRecordset("SELECT " + (Q $pc) + ", " + (Q $kc) + " FROM " + (Q $pt))
+    $keyed = 0
+    while (-not $rs.EOF) {
+      $v = [string]$rs.Fields.Item(0).Value
+      $m = [regex]::Match($v, "(?<![0-9A-Fa-f])[0-9A-Fa-f]{2}(?:[:\-. ]?[0-9A-Fa-f]{2}){5}(?![0-9A-Fa-f])")
+      $h = ""; if ($m.Success) { $h = ($m.Value.ToUpper() -replace "[^0-9A-F]", "") }
+      if (([string]$rs.Fields.Item(1).Value) -ne $h) {
+        $rs.Edit()
+        if ($h) { $rs.Fields.Item(1).Value = $h } else { $rs.Fields.Item(1).Value = [System.DBNull]::Value }
+        $rs.Update(); $keyed++
+      }
+      $rs.MoveNext()
+    }
+    $rs.Close()
+    $pc = $kc
+  }
   foreach ($x in $d.tables) {
     $ct = [string]$x.table; $cc = [string]$x.col
     try {
-      $has = $false
-      foreach ($r in $db.Relations) { if ((([string]$r.Table) -eq $pt -and ([string]$r.ForeignTable) -eq $ct) -or (([string]$r.Table) -eq $ct -and ([string]$r.ForeignTable) -eq $pt)) { $has = $true } }
+      $has = $false; $old = @()
+      foreach ($r in $db.Relations) { if ((([string]$r.Table) -eq $pt -and ([string]$r.ForeignTable) -eq $ct) -or (([string]$r.Table) -eq $ct -and ([string]$r.ForeignTable) -eq $pt)) {
+        # the same columns = it is there; a relationship of ours on other columns (made before the key column) is replaced
+        if (([string]$r.Fields.Item(0).Name) -eq $pc -and ([string]$r.Fields.Item(0).ForeignName) -eq $cc) { $has = $true } elseif (([string]$r.Name) -like "onit_*") { $old += [string]$r.Name } else { $has = $true }
+      } }
+      foreach ($n in $old) { $db.Relations.Delete($n) }
       if ($has) { $had++ } else {
         $rel = $db.CreateRelation(("onit_" + [Guid]::NewGuid().ToString("N").Substring(0, 8)), $pt, $ct, 2)
         $f = $rel.CreateField($pc); $f.ForeignName = $cc
@@ -162,13 +190,14 @@ try {
     }
   }
   Write-Output ("REL:" + $made + ":" + $had + ":" + $qn)
+  if ($keyed -ge 0) { Write-Output ("KEYED:" + $keyed) }
   if ($errs.Count -gt 0) { Write-Output ("RELERR:" + ($errs -join " | ")) }
 } catch {
   Write-Output ("ERR:DAO:" + $_.Exception.Message); exit 3
 } finally { if ($db -ne $null) { $db.Close() } }
 `;
 /**
- * spec: { file, parent: { table, col }, tables: [{ table, col, query }] }
+ * spec: { file, parent: { table, col, keyCol? }, tables: [{ table, col, query }] }   (keyCol: see the script)
  *  -> { ok, made, had, queries, warn } | { error: "noprov" | "locked" | text }
  */
 async function relateTables(spec) {
@@ -183,7 +212,8 @@ async function relateTables(spec) {
     let r = await runPs(ps64, script, data);
     if (/ERR:NOPROV/.test(r.out) && fs.existsSync(ps32)) r = await runPs(ps32, script, data);
     const m = /REL:(\d+):(\d+):(\d+)/.exec(r.out), w = /RELERR:([^\r\n]*)/.exec(r.out);
-    if (m) return { ok: true, made: +m[1], had: +m[2], queries: +m[3], ...(w ? { warn: w[1].slice(0, 400) } : {}) };
+    const kd = /KEYED:(\d+)/.exec(r.out);
+    if (m) return { ok: true, made: +m[1], had: +m[2], queries: +m[3], ...(kd ? { keyed: +kd[1] } : {}), ...(w ? { warn: w[1].slice(0, 400) } : {}) };
     if (/ERR:NOPROV/.test(r.out)) return { error: "noprov" };
     if (/could not use|already in use|exclusively locked|נעול|בשימוש/i.test(r.out + r.err)) return { error: "locked" };
     return { error: (r.out.replace(/^ERR:\w+:?/m, "") || r.err || "?").slice(0, 400) };
