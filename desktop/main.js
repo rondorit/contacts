@@ -586,7 +586,8 @@ async function monCheckMacRow(d, tbl) {
     if (!q.ok) return { ok: false, ms: 0, err: "MAC (DHCP בלבד)" };
     ms = q.ms;
   }
-  return { ok: true, ms, err: "" };
+  // 1.9.18: where the device is now (the Forti's / this PC's ARP table) - shown beside its MAC in the list
+  return { ok: true, ms, err: "", ...(r.ip ? { ip: r.ip } : {}) };
 }
 /** One device, by its address: on the air when anything answers - its own checks, then ping / 80 / 443, then its MAC on the Forti (mon-check.js). */
 const MC = require("./mon-check");
