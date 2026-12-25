@@ -4549,5 +4549,12 @@
 "תחקורים נכנסו לתור של מחשבי הסוכן": "Scans were added to the agent computers' queue",
 "תיקים": "Tickets",
 "מאחוריו": "behind it",
-"תיקי ציוד ומצב התחקור": "Equipment tickets and scan status"
+"תיקי ציוד ומצב התחקור": "Equipment tickets and scan status",
+"הצג את השמורים": "Show saved",
+"הזן משתמש וסיסמה": "Enter username and password",
+"נשמרים מוצפנים בשרת. בתחקור הבא הם מנוסים ראשונים – בדף הניהול וב-SSH.": "Stored encrypted on the server. On the next scan they're tried first – on the admin page and over SSH.",
+"צריך משתמש וסיסמה": "Username and password required",
+"נשמר. \"תחקר שוב\" ינסה אותם ראשונים.": "Saved. \"Scan again\" will try them first.",
+"מפתח ההצפנה של השרת לא מוגדר – אי אפשר לשמור סיסמאות.": "The server's encryption key isn't set – can't save passwords.",
+"לא נשמר.": "Not saved."
 }
