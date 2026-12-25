@@ -110,7 +110,12 @@ object DevFile {
                 .setView(ScrollView(a).apply { addView(tv) })
                 .setNegativeButton(T.t("\u05E1\u05D2\u05D5\u05E8"), null)
             if (d != null) dlg.setPositiveButton("\uD83D\uDD2C " + T.t(if (data == null) "\u05EA\u05D7\u05E7\u05E8 \u05E2\u05DB\u05E9\u05D9\u05D5" else "\u05EA\u05D7\u05E7\u05E8 \u05E9\u05D5\u05D1")) { _, _ -> ask(a, d, ports) }
-            if (data != null) dlg.setNeutralButton("\uD83D\uDD11 " + T.t("\u05DE\u05E9\u05EA\u05DE\u05E9 \u05D5\u05E1\u05D9\u05E1\u05DE\u05D4")) { _, _ -> reveal(a, k) }
+            // \uD83D\uDD11 show the saved login / type one (10.454): a device that was not investigated yet can get its login first
+            dlg.setNeutralButton("\uD83D\uDD11 " + T.t("\u05DE\u05E9\u05EA\u05DE\u05E9 \u05D5\u05E1\u05D9\u05E1\u05DE\u05D4")) { _, _ ->
+                AlertDialog.Builder(a).setTitle("\uD83D\uDD11 " + T.t("\u05DE\u05E9\u05EA\u05DE\u05E9 \u05D5\u05E1\u05D9\u05E1\u05DE\u05D4"))
+                    .setItems(arrayOf("\uD83D\uDC41\uFE0F " + T.t("\u05D4\u05E6\u05D2 \u05D0\u05EA \u05D4\u05E9\u05DE\u05D5\u05E8\u05D9\u05DD"), "\u270F\uFE0F " + T.t("\u05D4\u05D6\u05DF \u05DE\u05E9\u05EA\u05DE\u05E9 \u05D5\u05E1\u05D9\u05E1\u05DE\u05D4"))) { _, w -> if (w == 0) reveal(a, k) else setLogin(a, k) }
+                    .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show()
+            }
             dlg.show()
         }.addOnFailureListener { toast(a, T.t("\u05E0\u05DB\u05E9\u05DC") + ": " + (it.message ?: "")) }
     }
@@ -121,6 +126,48 @@ object DevFile {
         if (m == null) { toast(a, T.t("\u05EA\u05D7\u05E7\u05D5\u05E8 \u05E0\u05E2\u05E9\u05D4 \u05DE\u05DE\u05D7\u05E9\u05D1 \u05E1\u05D5\u05DB\u05DF \u05D1\u05E8\u05E9\u05EA \u05E9\u05DC \u05D4\u05DE\u05DB\u05E9\u05D9\u05E8 \u2013 \u05D4\u05DE\u05DB\u05E9\u05D9\u05E8 \u05D4\u05D6\u05D4 \u05E0\u05D1\u05D3\u05E7 \u05DE\u05D4\u05E2\u05E0\u05DF")); return }
         Cloud.col("devInv").add(m).addOnSuccessListener { toast(a, "\uD83D\uDD2C " + T.t("\u05D4\u05EA\u05D7\u05E7\u05D5\u05E8 \u05E0\u05E9\u05DC\u05D7 \u05DC\u05DE\u05D7\u05E9\u05D1 \u05D4\u05E1\u05D5\u05DB\u05DF") + " " + s("site").removePrefix("pc:") + " \u2013 " + T.t("\u05D4\u05EA\u05D9\u05E7 \u05D9\u05EA\u05E2\u05D3\u05DB\u05DF \u05D1\u05E2\u05D5\u05D3 \u05DB\u05DE\u05D4 \u05D3\u05E7\u05D5\u05EA")) }
             .addOnFailureListener { toast(a, T.t("\u05E0\u05DB\u05E9\u05DC") + ": " + (it.message ?: "")) }
+    }
+
+    /** A manager types the device's user and password (web admin / SSH): sealed on the server, tried first in the next investigation. */
+    private fun setLogin(a: Activity, k: String) {
+        val q = (16 * a.resources.displayMetrics.density).toInt()
+        val eu = android.widget.EditText(a).apply { hint = T.t("\u05DE\u05E9\u05EA\u05DE\u05E9"); setText("admin"); inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS; textDirection = android.view.View.TEXT_DIRECTION_LTR }
+        val ep = android.widget.EditText(a).apply { hint = T.t("\u05E1\u05D9\u05E1\u05DE\u05D4"); inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD; textDirection = android.view.View.TEXT_DIRECTION_LTR }
+        val note = TextView(a).apply { textSize = 13f; text = T.t("\u05E0\u05E9\u05DE\u05E8\u05D9\u05DD \u05DE\u05D5\u05E6\u05E4\u05E0\u05D9\u05DD \u05D1\u05E9\u05E8\u05EA. \u05D1\u05EA\u05D7\u05E7\u05D5\u05E8 \u05D4\u05D1\u05D0 \u05D4\u05DD \u05DE\u05E0\u05D5\u05E1\u05D9\u05DD \u05E8\u05D0\u05E9\u05D5\u05E0\u05D9\u05DD \u2013 \u05D1\u05D3\u05E3 \u05D4\u05E0\u05D9\u05D4\u05D5\u05DC \u05D5\u05D1-SSH.") }
+        val box = android.widget.LinearLayout(a).apply { orientation = android.widget.LinearLayout.VERTICAL; setPadding(q, q / 2, q, 0); addView(eu); addView(ep); addView(note) }
+        AlertDialog.Builder(a).setTitle("\u270F\uFE0F " + T.t("\u05D4\u05D6\u05DF \u05DE\u05E9\u05EA\u05DE\u05E9 \u05D5\u05E1\u05D9\u05E1\u05DE\u05D4")).setView(box)
+            .setPositiveButton(T.t("\u05E9\u05DE\u05D5\u05E8")) { _, _ ->
+                val u = eu.text.toString().trim(); val pw = ep.text.toString()
+                if (u.isEmpty() || pw.isEmpty()) { toast(a, T.t("\u05E6\u05E8\u05D9\u05DA \u05DE\u05E9\u05EA\u05DE\u05E9 \u05D5\u05E1\u05D9\u05E1\u05DE\u05D4")); return@setPositiveButton }
+                call(a, "devSecretSet", JSONObject().put("org", Cloud.org()).put("mac", k).put("u", u).put("p", pw)) { r, err ->
+                    toast(a, when {
+                        err != null -> T.t("\u05E0\u05DB\u05E9\u05DC") + ": " + err
+                        r != null && r.optBoolean("ok") -> "\u2705 " + T.t("\u05E0\u05E9\u05DE\u05E8. \"\u05EA\u05D7\u05E7\u05E8 \u05E9\u05D5\u05D1\" \u05D9\u05E0\u05E1\u05D4 \u05D0\u05D5\u05EA\u05DD \u05E8\u05D0\u05E9\u05D5\u05E0\u05D9\u05DD.")
+                        r?.optString("why") == "nokey" -> T.t("\u05DE\u05E4\u05EA\u05D7 \u05D4\u05D4\u05E6\u05E4\u05E0\u05D4 \u05E9\u05DC \u05D4\u05E9\u05E8\u05EA \u05DC\u05D0 \u05DE\u05D5\u05D2\u05D3\u05E8 \u2013 \u05D0\u05D9 \u05D0\u05E4\u05E9\u05E8 \u05DC\u05E9\u05DE\u05D5\u05E8 \u05E1\u05D9\u05E1\u05DE\u05D0\u05D5\u05EA.")
+                        else -> T.t("\u05DC\u05D0 \u05E0\u05E9\u05DE\u05E8.")
+                    })
+                }
+            }.setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show()
+    }
+
+    /** A callable of the server, as the signed-in user: cb(result, error) on the main thread. */
+    private fun call(a: Activity, fn: String, data: JSONObject, cb: (JSONObject?, String?) -> Unit) {
+        val u = Cloud.user() ?: run { cb(null, T.t("\u05E6\u05E8\u05D9\u05DA \u05DB\u05E0\u05D9\u05E1\u05D4 \u05DC\u05E2\u05E0\u05DF")); return }
+        u.getIdToken(false).addOnSuccessListener { tok ->
+            Thread {
+                var res: JSONObject? = null; var err: String? = null
+                try {
+                    val c = java.net.URL("https://europe-west1-bekis-e82cd.cloudfunctions.net/$fn").openConnection() as java.net.HttpURLConnection
+                    c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 20000; c.readTimeout = 30000
+                    c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("Authorization", "Bearer " + tok.token)
+                    c.outputStream.use { it.write(JSONObject().put("data", data).toString().toByteArray()) }
+                    val ok = c.responseCode in 200..299
+                    val j = JSONObject(((if (ok) c.inputStream else c.errorStream)?.bufferedReader()?.readText() ?: "").ifEmpty { "{}" })
+                    if (j.has("error")) err = j.getJSONObject("error").optString("message") else res = j.optJSONObject("result")
+                } catch (e: Exception) { Err.log(e); err = e.message ?: "?" }
+                a.runOnUiThread { if (!a.isFinishing) cb(res, err) }
+            }.start()
+        }.addOnFailureListener { cb(null, it.message ?: "?") }
     }
 
     /** The saved login, from the server (managers only; each time is written down). */
