@@ -49,7 +49,7 @@ const fail = m => { console.error("::error::access-write: " + m); process.exit(1
   r = await writeAccessTable({ file, table: "ציוד_תחקור", key: "MAC", mode: "update", cols: P, rows: [["AA:BB:CC:00:00:01", "router 2"]] });
   if (!r.ok || r.updated !== 1) fail("parent update with a link " + JSON.stringify(r));
   // 🔗 1.9.21: the user's own table (the network table "הורייזן": not every MAC is in both) related to ours, with a query of the matches
-  const H = [["מזהה", "TEXT(20)"], ["MAC", "TEXT(17)"], ["בעלים", "TEXT(255)"]].map(([n, t]) => ({ n, t }));
+  const H = [["מזהה", "TEXT(20)"], ["MAC", "TEXT(60)"], ["בעלים", "TEXT(255)"]].map(([n, t]) => ({ n, t }));
   r = await writeAccessTable({ file, table: "הורייזן", key: "מזהה", mode: "update", cols: H, rows: [["1", "AA:BB:CC:00:00:01", "דנה"], ["2", "AA:BB:CC:00:00:07", "יוסי"], ["3", "AA:BB:CC:00:00:99", "לא בניטור"]] });
   if (!r.ok || r.inserted !== 3) fail("the user's table " + JSON.stringify(r));
   const relSpec = { file, parent: { table: "הורייזן", col: "MAC" }, tables: [{ table: "ציוד_תחקור", col: "MAC", query: "התאמות_ציוד_הורייזן" }, { table: "ציוד_מאחורי", col: "MAC", query: "התאמות_מאחורי_הורייזן" }] };
