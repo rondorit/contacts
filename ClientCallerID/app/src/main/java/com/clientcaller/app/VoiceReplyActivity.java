@@ -405,7 +405,7 @@ public class VoiceReplyActivity extends Activity {
             say("\u05DC\u05D7\u05D6\u05D5\u05E8 \u05E2\u05DC \u05D4\u05D4\u05D5\u05D3\u05E2\u05D4?", () -> listen(ASK_REPEAT, "\u05D0\u05DE\u05D5\u05E8 \"\u05DB\u05DF\" (\u05D0\u05E7\u05E8\u05D9\u05D0) \u05D0\u05D5 \"\u05DC\u05D0\" (\u05E0\u05E9\u05DC\u05D7)"));
         } else if (req == ASK_COMMIT) {
             if (has(s, "\u05D9\u05D5\u05DE\u05DF", "\u05DC\u05D5\u05D6", "\u05DC\u05D5\"\u05D6", "\u05DC\u05D5\u05D7")) { makeCommit("meetcal"); return; }
-            if (has(s, "\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA", "\u05EA\u05D6\u05DB\u05D9\u05E8")) { makeCommit("remind"); return; }
+            if (has(s, "\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA", "\u05D6\u05DB\u05D9\u05E8", "\u05D6\u05DB\u05D5\u05E8", "\u05D4\u05D6\u05DB\u05E8")) { makeCommit("remind"); return; }
             if (has(s, "\u05E4\u05D2\u05D9\u05E9\u05D4", "\u05DB\u05DF", "\u05E6\u05D5\u05E8", "\u05EA\u05E7\u05D1\u05E2", "\u05E7\u05D1\u05E2")) { makeCommit(commit != null && "meeting".equals(commit.optString("type")) ? "meetcal" : "remind"); return; }
             if (has(s, "\u05DC\u05D0", "\u05D1\u05D8\u05DC", "\u05E2\u05D6\u05D5\u05D1")) { commit = null; done(); return; }
             state.setText("\u23F8 \u05D1\u05D7\u05E8 \u05D1\u05DB\u05E4\u05EA\u05D5\u05E8\u05D9\u05DD");

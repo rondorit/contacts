@@ -24,8 +24,8 @@ android {
         targetSdk 34
         // Google Maps key (Maps SDK for Android, restricted to this app) – from the build's MAPS_API_KEY secret; empty = the old map
         manifestPlaceholders = [mapsKey: (System.getenv('MAPS_API_KEY') ?: '')]
-        versionCode 563
-        versionName '10.456-cloud-preview'
+        versionCode 564
+        versionName '10.457-cloud-preview'
     }
 
     // Signing. The old key (debug.keystore in this public repo) can be used by anyone, so a private key takes over as soon as
