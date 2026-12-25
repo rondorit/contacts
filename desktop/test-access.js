@@ -2,7 +2,7 @@
 // Skipped (warning only) when the machine has no Access engine (ACE).
 const fs = require("fs"), os = require("os"), path = require("path");
 const { execFileSync } = require("child_process");
-const { writeAccessTable } = require("./access-write");
+const { writeAccessTable, relateTables } = require("./access-write");
 
 const file = path.join(os.tmpdir(), "onit-test-" + Date.now() + ".accdb");
 function create() {
@@ -48,5 +48,29 @@ const fail = m => { console.error("::error::access-write: " + m); process.exit(1
   // the parent is written again after the link exists (its rows are updated, not replaced)
   r = await writeAccessTable({ file, table: "ציוד_תחקור", key: "MAC", mode: "update", cols: P, rows: [["AA:BB:CC:00:00:01", "router 2"]] });
   if (!r.ok || r.updated !== 1) fail("parent update with a link " + JSON.stringify(r));
+  // 🔗 1.9.21: the user's own table (the network table "הורייזן": not every MAC is in both) related to ours, with a query of the matches
+  const H = [["מזהה", "TEXT(20)"], ["MAC", "TEXT(17)"], ["בעלים", "TEXT(255)"]].map(([n, t]) => ({ n, t }));
+  r = await writeAccessTable({ file, table: "הורייזן", key: "מזהה", mode: "update", cols: H, rows: [["1", "AA:BB:CC:00:00:01", "דנה"], ["2", "AA:BB:CC:00:00:07", "יוסי"], ["3", "AA:BB:CC:00:00:99", "לא בניטור"]] });
+  if (!r.ok || r.inserted !== 3) fail("the user's table " + JSON.stringify(r));
+  const relSpec = { file, parent: { table: "הורייזן", col: "MAC" }, tables: [{ table: "ציוד_תחקור", col: "MAC", query: "התאמות_ציוד_הורייזן" }, { table: "ציוד_מאחורי", col: "MAC", query: "התאמות_מאחורי_הורייזן" }] };
+  r = await relateTables(relSpec);
+  console.log("relate:", JSON.stringify(r));
+  if (!r.ok || r.made !== 2 || r.queries !== 2 || r.warn) fail("relate " + JSON.stringify(r));
+  r = await relateTables(relSpec);
+  console.log("relate again:", JSON.stringify(r));
+  if (!r.ok || r.made !== 0 || r.had !== 2 || r.queries !== 2 || r.warn) fail("relating twice " + JSON.stringify(r));
+  // no integrity is enforced: a device that is not in the user's table is still written, and the user's table is untouched
+  r = await writeAccessTable({ file, table: "ציוד_תחקור", key: "MAC", mode: "update", cols: P, rows: [["AA:BB:CC:00:00:55", "not in the network table"]] });
+  if (!r.ok || r.inserted !== 1) fail("a device outside the user's table after relating " + JSON.stringify(r));
+  const db2 = new MDBReader(fs.readFileSync(file));
+  if (db2.getTable("הורייזן").getData().length !== 3) fail("the user's table changed");
+  // the saved query gives the matching rows (ציוד_תחקור: only ...01 is in both)
+  const qps = "$c = New-Object System.Data.OleDb.OleDbConnection('Provider=Microsoft.ACE.OLEDB.12.0;Data Source=" + file + "'); $c.Open(); $m = $c.CreateCommand(); $m.CommandText = 'SELECT COUNT(*) FROM [התאמות_ציוד_הורייזן]'; Write-Output ('N=' + $m.ExecuteScalar()); $c.Close()";
+  let qn = "";
+  for (const exe of [path.join(process.env.WINDIR, "System32", "WindowsPowerShell", "v1.0", "powershell.exe"), path.join(process.env.WINDIR, "SysWOW64", "WindowsPowerShell", "v1.0", "powershell.exe")]) {
+    try { qn = String(execFileSync(exe, ["-NoProfile", "-Command", "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; " + qps])); if (/N=\d/.test(qn)) break; } catch (e) { qn = String(e.message || e).slice(0, 300); }
+  }
+  console.log("matches query:", qn.trim());
+  if (!/N=1\b/.test(qn)) fail("the matches query " + qn);
   console.log("access-write OK");
 })();

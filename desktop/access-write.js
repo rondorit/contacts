@@ -122,4 +122,74 @@ async function writeAccessTable(spec) {
   }
 }
 
-module.exports = { writeAccessTable };
+// 🔗 1.9.21: relating our tables to a table of the user's own in the same file (the network table, e.g. "הורייזן"), by the MAC.
+// Not every MAC is in both tables, so the relationship cannot be an enforced one: it is made with DAO as a relationship
+// WITHOUT referential integrity (the line in Access' Relationships window; nothing is ever refused or deleted because of it),
+// and a saved query per table shows the rows that match. Nothing in the user's table is changed.
+const PS_REL = String.raw`
+param([string]$DataFile)
+$ErrorActionPreference = "Stop"
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$d = Get-Content -Raw -Encoding UTF8 -LiteralPath $DataFile | ConvertFrom-Json
+function Q([string]$n) { return "[" + $n.Replace("]", "") + "]" }
+$e = $null
+foreach ($p in @("DAO.DBEngine.120", "DAO.DBEngine.36")) { try { $e = New-Object -ComObject $p; break } catch { } }
+if ($e -eq $null) { Write-Output "ERR:NOPROV"; exit 2 }
+$db = $null
+try {
+  $db = $e.OpenDatabase([string]$d.file)
+  $pt = [string]$d.parent.table; $pc = [string]$d.parent.col
+  $made = 0; $had = 0; $qn = 0; $errs = @()
+  foreach ($x in $d.tables) {
+    $ct = [string]$x.table; $cc = [string]$x.col
+    try {
+      $has = $false
+      foreach ($r in $db.Relations) { if ((([string]$r.Table) -eq $pt -and ([string]$r.ForeignTable) -eq $ct) -or (([string]$r.Table) -eq $ct -and ([string]$r.ForeignTable) -eq $pt)) { $has = $true } }
+      if ($has) { $had++ } else {
+        $rel = $db.CreateRelation(("onit_" + [Guid]::NewGuid().ToString("N").Substring(0, 8)), $pt, $ct, 2)
+        $f = $rel.CreateField($pc); $f.ForeignName = $cc
+        $rel.Fields.Append($f); $db.Relations.Append($rel); $made++
+      }
+    } catch { $errs += ("rel " + $ct + ": " + $_.Exception.Message) }
+    if ($x.query) {
+      try {
+        $sql = "SELECT " + (Q $ct) + ".*, " + (Q $pt) + ".* FROM " + (Q $ct) + " INNER JOIN " + (Q $pt) + " ON " + (Q $ct) + "." + (Q $cc) + " = " + (Q $pt) + "." + (Q $pc)
+        $qd = $null
+        foreach ($q in $db.QueryDefs) { if (([string]$q.Name) -eq [string]$x.query) { $qd = $q } }
+        if ($qd -ne $null) { $qd.SQL = $sql } else { [void]$db.CreateQueryDef([string]$x.query, $sql) }
+        $qn++
+      } catch { $errs += ("query " + [string]$x.query + ": " + $_.Exception.Message) }
+    }
+  }
+  Write-Output ("REL:" + $made + ":" + $had + ":" + $qn)
+  if ($errs.Count -gt 0) { Write-Output ("RELERR:" + ($errs -join " | ")) }
+} catch {
+  Write-Output ("ERR:DAO:" + $_.Exception.Message); exit 3
+} finally { if ($db -ne $null) { $db.Close() } }
+`;
+/**
+ * spec: { file, parent: { table, col }, tables: [{ table, col, query }] }
+ *  -> { ok, made, had, queries, warn } | { error: "noprov" | "locked" | text }
+ */
+async function relateTables(spec) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "onit-rel-"));
+  const script = path.join(dir, "r.ps1"), data = path.join(dir, "d.json");
+  fs.writeFileSync(script, "\uFEFF" + PS_REL, "utf8");
+  fs.writeFileSync(data, JSON.stringify(spec), "utf8");
+  const win = process.env.WINDIR || "C:\\Windows";
+  const ps64 = path.join(win, process.arch === "ia32" ? "Sysnative" : "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+  const ps32 = path.join(win, "SysWOW64", "WindowsPowerShell", "v1.0", "powershell.exe");
+  try {
+    let r = await runPs(ps64, script, data);
+    if (/ERR:NOPROV/.test(r.out) && fs.existsSync(ps32)) r = await runPs(ps32, script, data);
+    const m = /REL:(\d+):(\d+):(\d+)/.exec(r.out), w = /RELERR:([^\r\n]*)/.exec(r.out);
+    if (m) return { ok: true, made: +m[1], had: +m[2], queries: +m[3], ...(w ? { warn: w[1].slice(0, 400) } : {}) };
+    if (/ERR:NOPROV/.test(r.out)) return { error: "noprov" };
+    if (/could not use|already in use|exclusively locked|נעול|בשימוש/i.test(r.out + r.err)) return { error: "locked" };
+    return { error: (r.out.replace(/^ERR:\w+:?/m, "") || r.err || "?").slice(0, 400) };
+  } finally {
+    try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { }
+  }
+}
+
+module.exports = { writeAccessTable, relateTables };

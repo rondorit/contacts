@@ -407,6 +407,18 @@ ipcMain.handle("access-write", async (e, spec) => {
     return { ...r, file, tables, verified: tables.includes(String(s.table || "")) };
   } catch (err) { return { error: String(err.message || err) }; }
 });
+// 🔗 1.9.21: our tables related to a table of the user's own in the same file (no referential integrity) + a query of the matches
+ipcMain.handle("access-relate", async (e, spec) => {
+  try {
+    const s = spec || {};
+    const file = s.file === "agent" ? agent.file : String(s.file || "");
+    if (!/\.(accdb|mdb)$/i.test(file) || !fs.existsSync(file)) return { error: "nofile" };
+    const ok = x => x && typeof x.table === "string" && x.table && typeof x.col === "string" && x.col;
+    if (!ok(s.parent) || !Array.isArray(s.tables) || !s.tables.length || !s.tables.every(ok)) return { error: "bad-args" };
+    return await require("./access-write").relateTables({ file, parent: { table: s.parent.table, col: s.parent.col },
+      tables: s.tables.slice(0, 4).map(x => ({ table: x.table, col: x.col, query: String(x.query || "") })) });
+  } catch (err) { return { error: String(err.message || err) }; }
+});
 ipcMain.on("agent-state", (e, s) => setAgentState(s));
 ipcMain.on("open-command", () => openCommand());
 ipcMain.on("open-platform", (e, page) => openPlatform(/^(a\.html(\?tab=[a-z]+)?|s\.html|plan\.html)$/.test(String(page)) ? String(page) : "a.html"));
