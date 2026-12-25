@@ -891,6 +891,12 @@ class MonitorActivity : ComponentActivity() {
                             Text("\u2B06\uFE0F " + T.t("\u05E2\u05D3\u05DB\u05D5\u05DF \u05D2\u05E8\u05E1\u05D4 \u05DC\u05E1\u05D5\u05DB\u05E0\u05D9\u05DD") + (if (behind > 0) " \u00B7 $behind " + T.t("\u05DC\u05D0 \u05DE\u05E2\u05D5\u05D3\u05DB\u05E0\u05D9\u05DD") else ""), color = if (behind > 0) warning else text1, fontSize = 16.sp)
                         }
                     }
+                    // \uD83D\uDD2C 10.453: the device files and what the investigation is doing now (per agent PC: running, waiting, ended, failed and why)
+                    if (Sync.admin()) OutlinedButton(onClick = {
+                        DevFile.showAll(this@MonitorActivity, devs.toList(), agents.associate { it.id to DevFile.Agent(it.s("ver"), it.n("at")) }, { it.ports() }) { whoMac(it) }
+                    }, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp)) {
+                        Text("\uD83D\uDD2C " + T.t("\u05EA\u05D9\u05E7\u05D9 \u05E6\u05D9\u05D5\u05D3 \u05D5\u05DE\u05E6\u05D1 \u05D4\u05EA\u05D7\u05E7\u05D5\u05E8"), color = text1, fontSize = 16.sp)
+                    }
                     if (topic == "rep" || !Sync.admin()) OutlinedButton(onClick = { reporting = Rep(filter?.name ?: "") }, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp)) {
                         Text("\uD83D\uDCCA " + T.t("\u05D3\u05D5\u05D7 \u05E0\u05D9\u05EA\u05D5\u05E7\u05D9\u05DD (\u05DC\u05E7\u05D5\u05D7 / MAC)"), color = text1, fontSize = 16.sp)
                     }

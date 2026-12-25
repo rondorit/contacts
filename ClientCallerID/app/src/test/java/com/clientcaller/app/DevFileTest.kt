@@ -52,4 +52,34 @@ class DevFileTest {
         assertNull(DevFile.askOf("d", "cloud", "50:C7:BF:12:34:56", "1.1.1.1", "", "", emptyList(), "", "", "", "", "u", 1L))
         assertNull(DevFile.askOf("d", "pc:A", "", "10.0.0.1", "", "", emptyList(), "", "", "", "", "u", 1L))
     }
+
+    @Test fun statusPerAgent() {
+        val now = 100L * 60000
+        val reqs = listOf(
+            mapOf("pc" to "Ganim-Pc", "state" to "collecting", "name" to "Router A", "at" to now - 60000),
+            mapOf("pc" to "Ganim-Pc", "state" to "queued", "name" to "B", "at" to now - 30000), mapOf("pc" to "Ganim-Pc", "state" to "queued", "name" to "C", "at" to now - 20000),
+            mapOf("pc" to "Ganim-Pc", "state" to "done", "name" to "D", "at" to now - 600000), mapOf("pc" to "Ganim-Pc", "state" to "err", "name" to "E", "mac" to "AA", "err" to "\u05D0\u05D9\u05DF IP", "at" to now - 500000),
+            mapOf("pc" to "OLD", "state" to "queued", "mac" to "AA:BB:CC:00:00:01", "at" to now - 20 * 60000),
+            mapOf("pc" to "GONE", "state" to "queued", "name" to "X", "at" to now - 60000))
+        val t = DevFile.statusText(reqs, mapOf("Ganim-Pc" to DevFile.Agent("1.9.23", now - 60000), "OLD" to DevFile.Agent("1.9.14", now - 60000)), now)
+        assertTrue(t.contains("\uD83D\uDDA5\uFE0F Ganim-Pc \u00B7 \u05D2\u05E8\u05E1\u05D4 1.9.23"))
+        assertTrue(t.contains("\u23F3 \u05DE\u05EA\u05D7\u05E7\u05E8 \u05E2\u05DB\u05E9\u05D9\u05D5: Router A"))
+        assertTrue(t.contains("\u05D1\u05EA\u05D5\u05E8: 2 (\u05DB-4 \u05D3\u05E7\u05D5\u05EA) \u00B7 \u05D4\u05D5\u05E9\u05DC\u05DE\u05D5: 1 \u00B7 \u05E0\u05DB\u05E9\u05DC\u05D5: 1"))
+        assertTrue(t.contains("\u274C E \u2013 \u05D0\u05D9\u05DF IP"))
+        assertTrue(t.contains("\u26A0\uFE0F \u05D2\u05E8\u05E1\u05D4 \u05D9\u05E9\u05E0\u05D4"))                       // OLD: the queue cannot move
+        assertTrue(t.contains("\u26A0\uFE0F \u05DE\u05D7\u05E9\u05D1 \u05D4\u05E1\u05D5\u05DB\u05DF \u05D4\u05D6\u05D4 \u05DC\u05D0 \u05DE\u05D5\u05DB\u05E8"))          // GONE
+        assertFalse(t.substringBefore("\uD83D\uDDA5\uFE0F OLD").substringAfter("Ganim-Pc").contains("\u26A0\uFE0F"))
+        // an agent PC that stopped reporting, and a queue that nobody takes
+        assertTrue(DevFile.statusText(listOf(mapOf("pc" to "P", "state" to "queued", "at" to now)), mapOf("P" to DevFile.Agent("1.9.23", now - 30 * 60000)), now).contains("\u05D4\u05DE\u05D7\u05E9\u05D1 \u05DC\u05D0 \u05D3\u05D9\u05D5\u05D5\u05D7 30"))
+        assertTrue(DevFile.statusText(listOf(mapOf("pc" to "P", "state" to "queued", "at" to now - 6 * 60000)), mapOf("P" to DevFile.Agent("1.9.23", now)), now).contains("\u05DE\u05DE\u05EA\u05D9\u05E0\u05D9\u05DD \u05D9\u05D5\u05EA\u05E8 \u05DE-5 \u05D3\u05E7\u05D5\u05EA"))
+        assertEquals("\u05E2\u05D5\u05D3 \u05DC\u05D0 \u05D4\u05EA\u05D1\u05E7\u05E9 \u05D0\u05E3 \u05EA\u05D7\u05E7\u05D5\u05E8 \u05D1\u05D9\u05D5\u05DE\u05D9\u05D9\u05DD \u05D4\u05D0\u05D7\u05E8\u05D5\u05E0\u05D9\u05DD.", DevFile.statusText(emptyList(), emptyMap(), now))
+    }
+
+    @Test fun whatWasNotInvestigatedYet() {
+        val devs = listOf(
+            mapOf("site" to "pc:A", "mac" to "AA:BB:CC:00:00:01"), mapOf("site" to "pc:A", "mac" to "AA:BB:CC:00:00:02"), mapOf("site" to "pc:A", "mac" to "AA:BB:CC:00:00:03"),
+            mapOf("site" to "cloud", "mac" to "AA:BB:CC:00:00:04"), mapOf("site" to "pc:A", "mac" to ""), mapOf("site" to "pc:A", "mac" to "AA:BB:CC:00:00:06", "on" to false))
+        val td = DevFile.todo(devs, setOf("AABBCC000001"), listOf(mapOf("state" to "queued", "mac" to "aa:bb:cc:00:00:02"), mapOf("state" to "err", "mac" to "AA:BB:CC:00:00:03")))
+        assertEquals(listOf("AA:BB:CC:00:00:03"), td.map { it["mac"] })   // 01 has a file, 02 is on its way; a failed one can be asked again
+    }
 }

@@ -94,8 +94,11 @@ object DevFile {
     private fun toast(a: Activity, s: String) = Toast.makeText(a, s, Toast.LENGTH_LONG).show()
 
     /** Opens the device's file. who: MAC -> whose device it is. */
-    fun show(a: Activity, d: DocumentSnapshot, ports: List<Int>, who: (String) -> String) {
-        val k = macKey(d.getString("mac"))
+    fun show(a: Activity, d: DocumentSnapshot, ports: List<Int>, who: (String) -> String) = show(a, d, d.getString("mac") ?: "", ports, who)
+
+    /** d = the monitored device, or null for a file whose device is no longer monitored (it can only be read). */
+    fun show(a: Activity, d: DocumentSnapshot?, mac: String, ports: List<Int>, who: (String) -> String) {
+        val k = macKey(mac)
         if (k.length != 12) { toast(a, T.t("\u05DC\u05DE\u05DB\u05E9\u05D9\u05E8 \u05E2\u05D5\u05D3 \u05D0\u05D9\u05DF \u05DB\u05EA\u05D5\u05D1\u05EA MAC \u2013 \u05D4\u05EA\u05D9\u05E7 \u05E0\u05E9\u05DE\u05E8 \u05DC\u05E4\u05D9 MAC")); return }
         Cloud.col("devProfiles").document(k).get().addOnSuccessListener { p ->
             if (a.isFinishing) return@addOnSuccessListener
@@ -103,10 +106,10 @@ object DevFile {
             val body = if (data == null) T.t("\u05D4\u05DE\u05DB\u05E9\u05D9\u05E8 \u05D4\u05D6\u05D4 \u05E2\u05D5\u05D3 \u05DC\u05D0 \u05EA\u05D5\u05D7\u05E7\u05E8.\n\n\u05EA\u05D7\u05E7\u05D5\u05E8 \u05E2\u05D5\u05DE\u05E7 \u05E7\u05D5\u05E8\u05D0 \u05D0\u05EA \u05DB\u05DC \u05DE\u05D4 \u05E9\u05D0\u05E4\u05E9\u05E8 \u05E2\u05DC \u05D4\u05DE\u05DB\u05E9\u05D9\u05E8 \u2013 \u05D3\u05D2\u05DD, \u05E7\u05D5\u05E9\u05D7\u05D4, \u05DE\u05E1\u05E4\u05E8 \u05E1\u05D9\u05D3\u05D5\u05E8\u05D9, \u05E4\u05D5\u05E8\u05D8\u05D9\u05DD, \u05DB\u05E0\u05D9\u05E1\u05D4 \u05DC\u05D3\u05E3 \u05D4\u05E0\u05D9\u05D4\u05D5\u05DC \u05D5-SSH, \u05D5\u05D4\u05E6\u05D9\u05D5\u05D3 \u05E9\u05DE\u05D0\u05D7\u05D5\u05E8\u05D9\u05D5. \u05E7\u05E8\u05D9\u05D0\u05D4 \u05D1\u05DC\u05D1\u05D3: \u05E9\u05D5\u05DD \u05D4\u05D2\u05D3\u05E8\u05D4 \u05DC\u05D0 \u05DE\u05E9\u05EA\u05E0\u05D4 \u05D1\u05DE\u05DB\u05E9\u05D9\u05E8. \u05D4\u05EA\u05D7\u05E7\u05D5\u05E8 \u05E0\u05E2\u05E9\u05D4 \u05D1\u05DE\u05D7\u05E9\u05D1 \u05D4\u05E1\u05D5\u05DB\u05DF (On IT \u05DC-Windows 1.9.16 \u05D5\u05DE\u05E2\u05DC\u05D4) \u05D5\u05DC\u05D5\u05E7\u05D7 \u05DB\u05DE\u05D4 \u05D3\u05E7\u05D5\u05EA.")
                 else text(data, who, { T.t(it) }, { MonitorActivity.kindLabel(it) })
             val tv = TextView(a).apply { text = body; textSize = 15f; setTextIsSelectable(true); val q = (16 * resources.displayMetrics.density).toInt(); setPadding(q, q / 2, q, 0) }
-            val dlg = AlertDialog.Builder(a).setTitle("\uD83D\uDD2C " + (d.getString("name")?.ifEmpty { null } ?: d.getString("host") ?: k))
+            val dlg = AlertDialog.Builder(a).setTitle("\uD83D\uDD2C " + (d?.getString("name")?.ifEmpty { null } ?: d?.getString("host") ?: (data?.get("name") as? String)?.ifEmpty { null } ?: k))
                 .setView(ScrollView(a).apply { addView(tv) })
-                .setPositiveButton("\uD83D\uDD2C " + T.t(if (data == null) "\u05EA\u05D7\u05E7\u05E8 \u05E2\u05DB\u05E9\u05D9\u05D5" else "\u05EA\u05D7\u05E7\u05E8 \u05E9\u05D5\u05D1")) { _, _ -> ask(a, d, ports) }
                 .setNegativeButton(T.t("\u05E1\u05D2\u05D5\u05E8"), null)
+            if (d != null) dlg.setPositiveButton("\uD83D\uDD2C " + T.t(if (data == null) "\u05EA\u05D7\u05E7\u05E8 \u05E2\u05DB\u05E9\u05D9\u05D5" else "\u05EA\u05D7\u05E7\u05E8 \u05E9\u05D5\u05D1")) { _, _ -> ask(a, d, ports) }
             if (data != null) dlg.setNeutralButton("\uD83D\uDD11 " + T.t("\u05DE\u05E9\u05EA\u05DE\u05E9 \u05D5\u05E1\u05D9\u05E1\u05DE\u05D4")) { _, _ -> reveal(a, k) }
             dlg.show()
         }.addOnFailureListener { toast(a, T.t("\u05E0\u05DB\u05E9\u05DC") + ": " + (it.message ?: "")) }
@@ -149,5 +152,115 @@ object DevFile {
                 }
             }.start()
         }.addOnFailureListener { toast(a, it.message ?: "") }
+    }
+
+    // ---------------------------------------------------------------- \uD83D\uDCE1 what the investigation is doing now (10.453)
+    /** One agent PC as the phone knows it: its version and when it last reported. */
+    class Agent(val ver: String, val at: Long)
+    private val LIVE = setOf("take", "ready", "collecting")
+    private fun verOld(v: String): Boolean {
+        val a = (v.split('.', '-') + listOf("0", "0", "0")).take(3).map { it.trim().toIntOrNull() ?: 0 }; val w = listOf(1, 9, 16)
+        for (i in 0..2) if (a[i] != w[i]) return a[i] < w[i]
+        return false
+    }
+
+    /**
+     * The requests of the last two days (orgs/{org}/devInv) as a status, per agent PC: what is investigated now, how many wait,
+     * how many ended and failed (and why), and a warning when the queue cannot move. Pure (DevFileTest).
+     */
+    fun statusText(reqs: List<Map<String, Any?>>, agents: Map<String, Agent>, now: Long, t: (String) -> String = { it }): String {
+        if (reqs.isEmpty()) return t("\u05E2\u05D5\u05D3 \u05DC\u05D0 \u05D4\u05EA\u05D1\u05E7\u05E9 \u05D0\u05E3 \u05EA\u05D7\u05E7\u05D5\u05E8 \u05D1\u05D9\u05D5\u05DE\u05D9\u05D9\u05DD \u05D4\u05D0\u05D7\u05E8\u05D5\u05E0\u05D9\u05DD.")
+        val b = StringBuilder()
+        for (pc in reqs.map { it.s("pc") }.distinct().sorted()) {
+            val mine = reqs.filter { it.s("pc") == pc }
+            val run = mine.filter { it.s("state") in LIVE }; val q = mine.filter { it.s("state") == "queued" || it.s("state") == "ask" }
+            val done = mine.filter { it.s("state") == "done" }; val bad = mine.filter { it.s("state") == "err" }
+            val ag = agents[pc]
+            b.append("\uD83D\uDDA5\uFE0F ").append(pc.ifEmpty { "?" }).append(if (ag != null && ag.ver.isNotEmpty()) " \u00B7 " + t("\u05D2\u05E8\u05E1\u05D4") + " " + ag.ver else "").append('\n')
+            b.append(when {
+                run.isNotEmpty() -> "\u23F3 " + t("\u05DE\u05EA\u05D7\u05E7\u05E8 \u05E2\u05DB\u05E9\u05D9\u05D5") + ": " + run.joinToString(", ") { it.s("name").ifEmpty { it.s("mac") } }
+                q.isNotEmpty() -> "\u23F8\uFE0F " + t("\u05DC\u05D0 \u05DE\u05EA\u05D7\u05E7\u05E8 \u05DB\u05E8\u05D2\u05E2")
+                else -> "\u2714\uFE0F " + t("\u05D0\u05D9\u05DF \u05EA\u05D7\u05E7\u05D5\u05E8\u05D9\u05DD \u05D1\u05EA\u05D5\u05E8")
+            }).append('\n')
+            b.append(t("\u05D1\u05EA\u05D5\u05E8")).append(": ").append(q.size).append(if (q.isNotEmpty()) " (" + t("\u05DB-") + maxOf(1, q.size * 2) + " " + t("\u05D3\u05E7\u05D5\u05EA") + ")" else "")
+                .append(" \u00B7 ").append(t("\u05D4\u05D5\u05E9\u05DC\u05DE\u05D5")).append(": ").append(done.size).append(" \u00B7 ").append(t("\u05E0\u05DB\u05E9\u05DC\u05D5")).append(": ").append(bad.size).append('\n')
+            val quiet: Long = if (ag != null && ag.at > 0) (now - ag.at) / 60000 else -1L
+            val oldest = q.minOfOrNull { it.n("at") } ?: now
+            val warn = when {
+                ag == null -> t("\u05DE\u05D7\u05E9\u05D1 \u05D4\u05E1\u05D5\u05DB\u05DF \u05D4\u05D6\u05D4 \u05DC\u05D0 \u05DE\u05D5\u05DB\u05E8 (\u05DC\u05D0 \u05D3\u05D9\u05D5\u05D5\u05D7 \u05DE\u05E2\u05D5\u05DC\u05DD) \u2013 \u05D4\u05EA\u05D7\u05E7\u05D5\u05E8\u05D9\u05DD \u05E9\u05DC\u05D5 \u05DE\u05DE\u05EA\u05D9\u05E0\u05D9\u05DD \u05E2\u05D3 \u05E9\u05D9\u05E2\u05DC\u05D4")
+                ag.ver.let { verOld(it) } -> t("\u05D2\u05E8\u05E1\u05D4 \u05D9\u05E9\u05E0\u05D4 \u2013 \u05EA\u05D7\u05E7\u05D5\u05E8 \u05E2\u05D5\u05D1\u05D3 \u05DE-1.9.16; \u05E6\u05E8\u05D9\u05DA \u05DC\u05E2\u05D3\u05DB\u05DF \u05D0\u05EA \u05D4\u05E1\u05D5\u05DB\u05DF, \u05E2\u05D3 \u05D0\u05D6 \u05D4\u05EA\u05D5\u05E8 \u05DC\u05D0 \u05D6\u05D6")
+                quiet > 10 -> t("\u05D4\u05DE\u05D7\u05E9\u05D1 \u05DC\u05D0 \u05D3\u05D9\u05D5\u05D5\u05D7") + " $quiet " + t("\u05D3\u05E7\u05D5\u05EA (\u05DB\u05D1\u05D5\u05D9 / On IT \u05E1\u05D2\u05D5\u05E8) \u2013 \u05D4\u05EA\u05D5\u05E8 \u05DC\u05D0 \u05D6\u05D6 \u05E2\u05D3 \u05E9\u05D9\u05E2\u05DC\u05D4")
+                q.isNotEmpty() && run.isEmpty() && now - oldest > 5 * 60000 -> t("\u05D9\u05E9 \u05EA\u05D7\u05E7\u05D5\u05E8\u05D9\u05DD \u05E9\u05DE\u05DE\u05EA\u05D9\u05E0\u05D9\u05DD \u05D9\u05D5\u05EA\u05E8 \u05DE-5 \u05D3\u05E7\u05D5\u05EA \u05D5\u05D0\u05E3 \u05D0\u05D7\u05D3 \u05DC\u05D0 \u05D4\u05EA\u05D7\u05D9\u05DC \u2013 \u05DB\u05D3\u05D0\u05D9 \u05DC\u05D1\u05D3\u05D5\u05E7 \u05E9-On IT \u05E4\u05EA\u05D5\u05D7 \u05D1\u05DE\u05D7\u05E9\u05D1 \u05D4\u05E1\u05D5\u05DB\u05DF")
+                else -> ""
+            }
+            if (warn.isNotEmpty()) b.append("\u26A0\uFE0F ").append(warn).append('\n')
+            bad.sortedByDescending { it.n("at") }.take(8).forEach { b.append("\u274C ").append(it.s("name").ifEmpty { it.s("mac") }).append(" \u2013 ").append(it.s("err")).append('\n') }
+            if (bad.size > 8) b.append("\u2026 +").append(bad.size - 8).append('\n')
+            b.append('\n')
+        }
+        return b.toString().trim()
+    }
+
+    /** The monitored devices (of agent PCs, with a MAC) that have no file and no request on the way. Pure. */
+    fun todo(devs: List<Map<String, Any?>>, haveFiles: Set<String>, reqs: List<Map<String, Any?>>): List<Map<String, Any?>> {
+        val onWay = reqs.filter { it.s("state") in LIVE || it.s("state") == "queued" || it.s("state") == "ask" || it.s("state") == "analyzing" }.map { macKey(it.s("mac")) }.toSet()
+        return devs.filter { it["on"] != false && it.s("site").startsWith("pc:") && macKey(it.s("mac")).length == 12 && macKey(it.s("mac")) !in haveFiles && macKey(it.s("mac")) !in onWay }
+    }
+
+    /**
+     * \uD83D\uDD2C "Device files and the investigation": the live status, "investigate what was not yet", and every file (tap = open it).
+     * devs: the monitored devices; agents: the agent PCs (id -> version, last report).
+     */
+    fun showAll(a: Activity, devs: List<DocumentSnapshot>, agents: Map<String, Agent>, ports: (DocumentSnapshot) -> List<Int>, who: (String) -> String) {
+        val q = (16 * a.resources.displayMetrics.density).toInt()
+        val status = TextView(a).apply { textSize = 15f; setTextIsSelectable(true); text = "\u23F3 " + T.t("\u05D8\u05D5\u05E2\u05DF\u2026") }
+        val btn = android.widget.Button(a).apply { visibility = android.view.View.GONE }
+        val head = TextView(a).apply { textSize = 15f; setTypeface(typeface, android.graphics.Typeface.BOLD); setPadding(0, q, 0, q / 4) }
+        val list = android.widget.LinearLayout(a).apply { orientation = android.widget.LinearLayout.VERTICAL }
+        val box = android.widget.LinearLayout(a).apply { orientation = android.widget.LinearLayout.VERTICAL; setPadding(q, q / 2, q, 0); addView(status); addView(btn); addView(head); addView(list) }
+        var reqs: List<Map<String, Any?>> = emptyList(); var files: List<Map<String, Any?>> = emptyList(); var doneN = -1; var loaded = false
+        val byMac = devs.associateBy { macKey(it.getString("mac")) }
+        fun paint() {
+            status.text = "\uD83D\uDCE1 " + T.t("\u05DE\u05D4 \u05E7\u05D5\u05E8\u05D4 \u05E2\u05DB\u05E9\u05D9\u05D5") + "\n" + statusText(reqs, agents, System.currentTimeMillis()) { T.t(it) }
+            val td = todo(devs.map { it.data ?: emptyMap() }, files.map { macKey(it.s("mac")) }.toSet(), reqs)
+            val tdDocs = devs.filter { d -> td.any { macKey(it.s("mac")) == macKey(d.getString("mac")) } }
+            btn.visibility = if (loaded && tdDocs.isNotEmpty()) android.view.View.VISIBLE else android.view.View.GONE
+            btn.text = "\uD83D\uDD2C " + T.t("\u05EA\u05D7\u05E7\u05E8 \u05D0\u05EA \u05D4\u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD \u05E9\u05E2\u05D5\u05D3 \u05DC\u05D0 \u05EA\u05D5\u05D7\u05E7\u05E8\u05D5") + " (${tdDocs.size})"
+            btn.setOnClickListener {
+                AlertDialog.Builder(a).setMessage(T.t("\u05DE\u05D7\u05E9\u05D1\u05D9 \u05D4\u05E1\u05D5\u05DB\u05DF \u05D9\u05EA\u05D7\u05E7\u05E8\u05D5 \u05D0\u05D5\u05EA\u05DD \u05D0\u05D7\u05D3-\u05D0\u05D7\u05D3 (\u05DB-2 \u05D3\u05E7\u05D5\u05EA \u05DC\u05DE\u05DB\u05E9\u05D9\u05E8), \u05DB\u05D5\u05DC\u05DC \u05E0\u05D9\u05E1\u05D9\u05D5\u05DF \u05DB\u05E0\u05D9\u05E1\u05D4 \u05DC\u05D3\u05E3 \u05D4\u05E0\u05D9\u05D4\u05D5\u05DC \u05E9\u05DC \u05DB\u05DC \u05D0\u05D7\u05D3 \u2013 \u05E2\u05DD \u05D4\u05E1\u05D9\u05E1\u05DE\u05D4 \u05DE\u05D8\u05D1\u05DC\u05EA \u05D4\u05E8\u05E9\u05EA, \u05E1\u05D9\u05E1\u05DE\u05D0\u05D5\u05EA \u05D1\u05E8\u05D9\u05E8\u05EA \u05D4\u05DE\u05D7\u05D3\u05DC \u05E9\u05DC \u05D4\u05D0\u05E8\u05D2\u05D5\u05DF \u05D5\u05E1\u05D9\u05E1\u05DE\u05EA \u05D4\u05D9\u05E6\u05E8\u05DF (\u05E2\u05D3 6 \u05E0\u05D9\u05E1\u05D9\u05D5\u05E0\u05D5\u05EA \u05DC\u05DE\u05DB\u05E9\u05D9\u05E8, \u05D5\u05E2\u05D5\u05D3 \u05E2\u05D3 3 \u05D1-SSH)."))
+                    .setPositiveButton("\uD83D\uDD2C " + T.t("\u05EA\u05D7\u05E7\u05E8") + " ${tdDocs.size}") { _, _ ->
+                        btn.isEnabled = false
+                        val uid = Cloud.user()?.uid ?: ""; var n = 0
+                        for (d in tdDocs) {
+                            fun s(f: String) = d.getString(f) ?: ""
+                            val m = askOf(d.id, s("site"), s("mac"), s("host"), s("check"), s("idBy"), ports(d), s("name"), s("client"), s("kind"), s("dvendor"), uid, System.currentTimeMillis()) ?: continue
+                            Cloud.col("devInv").add(m); n++
+                        }
+                        toast(a, "\uD83D\uDD2C $n " + T.t("\u05EA\u05D7\u05E7\u05D5\u05E8\u05D9\u05DD \u05E0\u05DB\u05E0\u05E1\u05D5 \u05DC\u05EA\u05D5\u05E8 \u05E9\u05DC \u05DE\u05D7\u05E9\u05D1\u05D9 \u05D4\u05E1\u05D5\u05DB\u05DF"))
+                    }.setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show()
+            }
+            head.text = "\uD83D\uDDC2\uFE0F " + T.t("\u05EA\u05D9\u05E7\u05D9\u05DD") + " (${files.size})"
+            list.removeAllViews()
+            files.sortedWith(compareBy({ it.s("client") }, { it.s("name") })).forEach { p ->
+                val k = macKey(p.s("mac")); val d = byMac[k]
+                val lg = p["login"] as? Map<*, *>
+                list.addView(TextView(a).apply {
+                    textSize = 15f; setPadding(0, q / 2, 0, q / 2)
+                    text = (d?.getString("name")?.ifEmpty { null } ?: p.s("name").ifEmpty { p.s("mac") }) + (if (p.s("client").isNotEmpty()) " \u00B7 " + p.s("client") else "") + "\n" +
+                        listOf(listOf(p.s("maker"), p.s("model")).filter { it.isNotEmpty() }.joinToString(" "), p.s("ip"), T.t("\u05DE\u05D0\u05D7\u05D5\u05E8\u05D9\u05D5") + " " + p.n("behindN"), if (lg?.get("ok") == true) "\u2705" else "").filter { it.isNotEmpty() }.joinToString(" \u00B7 ")
+                    setOnClickListener { show(a, d, p.s("mac"), if (d != null) ports(d) else emptyList(), who) }
+                })
+            }
+        }
+        fun loadFiles() { Cloud.col("devProfiles").get().addOnSuccessListener { s -> files = s.documents.mapNotNull { it.data }; loaded = true; if (!a.isFinishing) paint() }.addOnFailureListener { Err.log(it) } }
+        val reg = Cloud.col("devInv").whereGreaterThan("at", System.currentTimeMillis() - 2L * 86400000L).addSnapshotListener { s, e ->
+            if (e != null) { Err.log(e); return@addSnapshotListener }
+            reqs = s?.documents?.mapNotNull { it.data } ?: emptyList()
+            val dn = reqs.count { it.s("state") == "done" }
+            if (dn != doneN) { doneN = dn; loadFiles() }   // an investigation ended: the files are read again
+            if (!a.isFinishing) paint()
+        }
+        AlertDialog.Builder(a).setTitle("\uD83D\uDD2C " + T.t("\u05EA\u05D9\u05E7\u05D9 \u05E6\u05D9\u05D5\u05D3 \u05D5\u05DE\u05E6\u05D1 \u05D4\u05EA\u05D7\u05E7\u05D5\u05E8")).setView(ScrollView(a).apply { addView(box) })
+            .setPositiveButton(T.t("\u05E1\u05D2\u05D5\u05E8"), null).setOnDismissListener { reg.remove() }.show()
     }
 }
