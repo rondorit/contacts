@@ -222,4 +222,88 @@ async function relateTables(spec) {
   }
 }
 
-module.exports = { writeAccessTable, relateTables };
+// 🔎 1.9.26: reading a saved QUERY of an Access file (mdb-reader reads tables only). An organised database keeps people,
+// routers and subscriptions in tables of their own, and a query joins them into the one flat list On IT reads - always current.
+// Read only: "SELECT * FROM [query]" through the Access engine; the names come from the file's own list of its queries.
+const PS_READ = String.raw`
+param([string]$DataFile)
+$ErrorActionPreference = "Stop"
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$d = Get-Content -Raw -Encoding UTF8 -LiteralPath $DataFile | ConvertFrom-Json
+$c = $null; $last = ""
+foreach ($p in @("Microsoft.ACE.OLEDB.16.0", "Microsoft.ACE.OLEDB.12.0")) {
+  try { $x = New-Object System.Data.OleDb.OleDbConnection("Provider=$p;Data Source=$($d.file);Mode=Read"); $x.Open(); $c = $x; break } catch { $last = $_.Exception.Message }
+}
+if ($c -eq $null) { if ($last -match "not registered|לא רשום") { Write-Output "ERR:NOPROV" } else { Write-Output ("ERR:OPEN:" + $last) }; exit 2 }
+$US = [string][char]31; $RS = [string][char]30
+try {
+  $names = New-Object System.Collections.Generic.List[string]
+  foreach ($r in $c.GetSchema("Tables").Rows) { if ($r.TABLE_TYPE -eq "VIEW" -and -not ([string]$r.TABLE_NAME).StartsWith("~")) { $names.Add([string]$r.TABLE_NAME) } }
+  try { foreach ($r in $c.GetSchema("Procedures").Rows) { $n = [string]$r.PROCEDURE_NAME; if (-not $n.StartsWith("~") -and -not $names.Contains($n)) { $names.Add($n) } } } catch { }
+  if ($d.list) {
+    [System.IO.File]::WriteAllText([string]$d.out, ($names -join $RS), (New-Object System.Text.UTF8Encoding($false)))
+    Write-Output ("OK:" + $names.Count); exit 0
+  }
+  $q = [string]$d.query
+  if (-not $names.Contains($q)) { Write-Output "ERR:NOQUERY"; exit 3 }
+  $cmd = $c.CreateCommand(); $cmd.CommandText = "SELECT * FROM [" + $q.Replace("]", "") + "]"
+  $rd = $cmd.ExecuteReader()
+  $sb = New-Object System.Text.StringBuilder
+  $heads = @(); for ($i = 0; $i -lt $rd.FieldCount; $i++) { $heads += [string]$rd.GetName($i) }
+  [void]$sb.Append(($heads -join $US))
+  $n = 0
+  while ($rd.Read()) {
+    [void]$sb.Append($RS)
+    for ($i = 0; $i -lt $rd.FieldCount; $i++) {
+      if ($i -gt 0) { [void]$sb.Append($US) }
+      $v = $rd.GetValue($i)
+      if ($v -is [System.DBNull]) { $t = "" }
+      elseif ($v -is [DateTime]) { $t = $v.ToString("dd/MM/yyyy") }
+      elseif ($v -is [bool]) { if ($v) { $t = "כן" } else { $t = "לא" } }
+      elseif ($v -is [byte[]]) { $t = "" }
+      else { $t = [System.Convert]::ToString($v, [System.Globalization.CultureInfo]::InvariantCulture) }
+      [void]$sb.Append($t.Replace($US, " ").Replace($RS, " "))
+    }
+    $n++
+  }
+  $rd.Close()
+  [System.IO.File]::WriteAllText([string]$d.out, $sb.ToString(), (New-Object System.Text.UTF8Encoding($false)))
+  Write-Output ("OK:" + $n)
+} catch {
+  Write-Output ("ERR:SQL:" + $_.Exception.Message); exit 3
+} finally { $c.Close() }
+`;
+async function runRead(spec) {
+  if (process.platform !== "win32") return { error: "windows only" };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "onit-qry-"));
+  const script = path.join(dir, "q.ps1"), data = path.join(dir, "d.json"), out = path.join(dir, "out.txt");
+  fs.writeFileSync(script, "\uFEFF" + PS_READ, "utf8");
+  fs.writeFileSync(data, JSON.stringify({ ...spec, out }), "utf8");
+  const win = process.env.WINDIR || "C:\\Windows";
+  const ps64 = path.join(win, process.arch === "ia32" ? "Sysnative" : "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+  const ps32 = path.join(win, "SysWOW64", "WindowsPowerShell", "v1.0", "powershell.exe");
+  try {
+    let r = await runPs(ps64, script, data);
+    if (/ERR:NOPROV/.test(r.out) && fs.existsSync(ps32)) r = await runPs(ps32, script, data);
+    if (/OK:\d+/.test(r.out)) return { ok: true, text: fs.existsSync(out) ? fs.readFileSync(out, "utf8") : "" };
+    if (/ERR:NOPROV/.test(r.out)) return { error: "noprov" };
+    if (/ERR:NOQUERY/.test(r.out)) return { error: "noquery" };
+    return { error: (r.out.replace(/^ERR:\w+:?/m, "") || r.err || "?").slice(0, 400) };
+  } finally {
+    try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { }
+  }
+}
+/** the saved queries of an Access file: [names] ([] when the Access engine is not installed - tables are still read without it) */
+async function accessQueries(file) {
+  const r = await runRead({ file, list: true }).catch(() => null);
+  return r && r.ok ? r.text.split("\x1e").filter(Boolean) : [];
+}
+/** one saved query as { headers, rows } (every value as text, like the tables) - or throws with what went wrong */
+async function readQuery(file, query) {
+  const r = await runRead({ file, query });
+  if (!r.ok) throw new Error(r.error === "noprov" ? "קריאת שאילתה דורשת את מנוע Access (Office / Access Database Engine) במחשב הזה" : r.error === "noquery" ? "השאילתה \"" + query + "\" לא נמצאה בקובץ" : r.error);
+  const lines = r.text.split("\x1e"), headers = (lines[0] || "").split("\x1f");
+  return { headers, rows: lines.slice(1).map(l => { const c = l.split("\x1f"); return headers.map((h, i) => (c[i] || "").replace(/\r/g, "").trim()); }) };
+}
+
+module.exports = { writeAccessTable, relateTables, accessQueries, readQuery };

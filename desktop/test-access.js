@@ -99,5 +99,27 @@ const fail = m => { console.error("::error::access-write: " + m); process.exit(1
   }
   console.log("matches by the key:", qn.trim());
   if (!/N=3\b/.test(qn)) fail("the matches query by the key " + qn);
+  // 🔎 1.9.26: a saved query is listed beside the tables and read like one (the matches query made above: 3 rows, both tables' columns)
+  const { readClients, accessSources, QUERY } = require("./clients-file");
+  const srcs = await accessSources(file);
+  console.log("sources:", srcs.join(", "));
+  if (!srcs.includes("ציוד_תחקור") || !srcs.includes(QUERY + "התאמות_ציוד_הורייזן")) fail("the query is not listed " + srcs.join(", "));
+  const qd = await readClients(file, QUERY + "התאמות_ציוד_הורייזן");
+  console.log("query:", JSON.stringify({ headers: qd.headers, n: qd.rows.length, first: qd.rows[0] }));
+  if (qd.rows.length !== 3 || !qd.headers.some(h => /בעלים/.test(h)) || !qd.rows.some(r => r.includes("דנה")) || qd.rows.some(r => r.length !== qd.headers.length)) fail("reading the query " + JSON.stringify(qd).slice(0, 300));
+  let nq = ""; try { await readClients(file, QUERY + "אין_כזאת"); } catch (e) { nq = String(e.message); }
+  if (!/לא נמצאה/.test(nq)) fail("a missing query should say so: " + nq);
+  const td = await readClients(file, "הורייזן");   // a table is still read as before
+  if (td.rows.length !== 5) fail("reading a table " + td.rows.length);
+  // the shape of a "flat list" query over organised tables: a column renamed to another table's column name, and a looked-up
+  // value (the first row of a third table) named like the column it comes from - the Access engine must take both
+  const flat = "SELECT t.[שם] AS [שם_מלא], n.MAC AS Mac, n.[בעלים], (SELECT First(m.[MAC]) FROM [ציוד_מאחורי] AS m WHERE m.[MAC_של_הציוד] = t.[MAC]) AS [MAC_של_הציוד] FROM [ציוד_תחקור] AS t LEFT JOIN [הורייזן] AS n ON t.[MAC_מפתח] = n.[MAC_מפתח] ORDER BY t.[MAC]";
+  const fps = "$c = New-Object System.Data.OleDb.OleDbConnection('Provider=Microsoft.ACE.OLEDB.12.0;Data Source=" + file + "'); $c.Open(); $m = $c.CreateCommand(); $m.CommandText = '" + flat + "'; $r = $m.ExecuteReader(); $n = 0; while ($r.Read()) { $n++ }; Write-Output ('F=' + $n + ' cols=' + $r.FieldCount); $c.Close()";
+  let fo = "";
+  for (const exe of [path.join(process.env.WINDIR, "System32", "WindowsPowerShell", "v1.0", "powershell.exe"), path.join(process.env.WINDIR, "SysWOW64", "WindowsPowerShell", "v1.0", "powershell.exe")]) {
+    try { fo = String(execFileSync(exe, ["-NoProfile", "-Command", "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; " + fps])); if (/F=\d/.test(fo)) break; } catch (e) { fo = String(e.stderr || e.message || e).slice(0, 400); }
+  }
+  console.log("flat query:", fo.trim());
+  if (!/F=3 cols=4/.test(fo)) fail("the flat query " + fo);
   console.log("access-write OK");
 })();

@@ -15,10 +15,23 @@ async function accessTables(file) {
   const { default: MDBReader } = await import("mdb-reader");
   return new MDBReader(fs.readFileSync(file)).getTableNames();
 }
+// 🔎 1.9.26: a saved query of the Access file can be chosen like a table - it is listed with this mark before its name
+const QUERY = "\uD83D\uDD0E ";
+/** tables, then the saved queries (marked); the queries need the Access engine - without it only the tables are listed */
+async function accessSources(file) {
+  const tables = await accessTables(file);
+  let qs = [];
+  try { qs = await require("./access-write").accessQueries(file); } catch (e) { qs = []; }
+  return tables.concat(qs.filter(q => !tables.includes(q)).map(q => QUERY + q));
+}
 
 /** Reads the file: { headers: [...], rows: [[...]] } (values as text). */
 async function readClients(file, table) {
   const ext = path.extname(file).toLowerCase();
+  if ((ext === ".accdb" || ext === ".mdb") && String(table || "").startsWith(QUERY)) {
+    const d = await require("./access-write").readQuery(file, String(table).slice(QUERY.length));
+    return { headers: d.headers, rows: d.rows, table };
+  }
   if (ext === ".accdb" || ext === ".mdb") {
     const { default: MDBReader } = await import("mdb-reader");
     const r = new MDBReader(fs.readFileSync(file));
@@ -39,4 +52,4 @@ async function readClients(file, table) {
   return { headers, rows, table: table || wb.SheetNames[0] };
 }
 
-module.exports = { readClients, accessTables, cell };
+module.exports = { readClients, accessTables, accessSources, QUERY, cell };

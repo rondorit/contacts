@@ -249,7 +249,7 @@ function setAgentState(s) {
   buildTray();
 }
 
-const { readClients, accessTables } = require("./clients-file");
+const { readClients, accessTables, accessSources } = require("./clients-file");
 
 async function agentRead(reason) {
   if (!agent.file) return null;
@@ -286,7 +286,7 @@ ipcMain.handle("agent-get", () => ({ ...agent, state: agentState }));
 /** The sheets (Excel) / tables (Access) of a file; a CSV has one. */
 async function fileTables(file) {
   const ext = path.extname(file).toLowerCase();
-  if (ext === ".accdb" || ext === ".mdb") return accessTables(file);
+  if (ext === ".accdb" || ext === ".mdb") return accessSources(file);   // tables + saved queries (1.9.26)
   const XLSX = require("xlsx"); return XLSX.read(fs.readFileSync(file), { type: "buffer", bookSheets: true }).SheetNames;
 }
 async function chooseFile(title) {
