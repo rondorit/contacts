@@ -2822,6 +2822,9 @@ exports.monWatch = onDocumentWritten("orgs/{org}/monDevices/{id}", async (ev) =>
   // 🏷️ a MAC learned later (the agent PC fills it from its ARP table): name it by the client card with that MAC
   if (after && after.mac && after.check !== "fdb" && after.macNamed !== after.mac + MAC_V)
     await monMacName(ev.data.after.ref, after, await macOwners(ev.params.org).catch(() => ({}))).catch((e) => console.error("monWatch mac name", e.message));
+  // 🔬 added without a MAC, and the agent has now learned it: the first investigation
+  if (after && after.inv === "wait" && macKeyOf(after.mac).length === 12)
+    await devInvAsk(ev.params.org, ev.params.id, after, "first").catch((e) => console.error("devInv first", e.message));
   if (!after || !before || before.st === after.st) return;
   const org = ev.params.org, now = Date.now(), name = monName(after);
   // 📊 the device's history (the disconnections report): every change of state, with what it was before and since when
@@ -2873,6 +2876,9 @@ exports.monWatch = onDocumentWritten("orgs/{org}/monDevices/{id}", async (ev) =>
       await t.update({ updated: now, updatedBy: "monitor" }).catch(() => { });
       if (before.err !== "SNMP") await monTellClient(org, after, after.ticket, "החיבור חזר", "החיבור שלך לרשת חזר לפעול. אם משהו עדיין לא תקין – אפשר להשיב כאן.");
     }
+    // 🔬 back after a fault: investigated again, once (what changed - firmware, address, who is behind it - goes into the ticket)
+    if (before.err !== "SNMP" && DEV_INV.afterFault(after, now))
+      await devInvAsk(org, ev.params.id, after, "fault", after.ticket ? { ticket: after.ticket } : null).catch((e) => console.error("devInv fault", e.message));
     if (monToMe(after)) await send(await admins(org, ""), "✅ חזר לפעול: " + name, [after.client, after.host, down ? "לא הגיב " + minutes(down) : ""].filter(Boolean).join(" • "),
       after.ticket ? { kind: "ticket", org, doc: after.ticket } : { kind: "monitor", org });
   }
@@ -3001,6 +3007,13 @@ exports.monTick = onSchedule({ schedule: "every 5 minutes", timeZone: "Asia/Jeru
       if (x.get("state") === "approve" && now - (x.get("at") || 0) > 2 * 3600000) await x.ref.update({ state: "declined", declineWhy: "לא אושר תוך שעתיים" }).catch(() => { });
       else if (["ask", "ready", "collecting", "analyzing"].includes(x.get("state")) && now - (x.get("at") || 0) > 8 * 60000 && now - (x.get("approvedAt") || x.get("at") || 0) > 8 * 60000 && now - (x.get("at") || 0) < 6 * 3600000)
         await x.ref.update({ state: "err", err: "מחשב הסוכן לא השלים את הבדיקה", logins: admin.firestore.FieldValue.delete() }).catch(() => { });
+    // 🔬 an investigation the agent PC took and did not finish within 15 minutes: the logins leave the cloud. One that waited
+    // a day in the queue (the agent PC is off) ends too.
+    for (const x of (await o.ref.collection("devInv").where("state", "in", ["queued", "take", "ready", "collecting"]).get().catch(() => ({ docs: [] }))).docs)
+      if (x.get("state") === "queued" ? now - (x.get("at") || 0) > 24 * 3600000 : now - (x.get("takeAt") || x.get("at") || 0) > 15 * 60000) {
+        await x.ref.update({ state: "err", err: "מחשב הסוכן לא השלים את התחקור", logins: admin.firestore.FieldValue.delete() }).catch(() => { });
+        if (x.get("reason") === "first" && x.get("dev")) await o.ref.collection("monDevices").doc(x.get("dev")).update({ inv: "missed" }).catch(() => { });
+      }
     const ag = await o.ref.collection("monAgents").get();
     for (const a of ag.docs) {
       const v = a.data();
@@ -3408,6 +3421,107 @@ Return only JSON in <json></json>:
       if (v.dev && mm) { const dr = db.doc(`orgs/${org}/monDevices/${v.dev}`); const ds = await dr.get(); if (ds.exists && !ds.get("model")) await dr.update({ model: mm }); }
     } catch (e) { console.error("routerDiag ai", e.message); await ref.update({ state: "err", err: "ניתוח ה-AI נכשל: " + String(e.message || e).slice(0, 120) }); }
   }));
+
+// ------------------------------------------------------------------ 🔬 deep device investigation (orgs/{org}/devInv/{id})
+// A device is investigated in depth ONCE - when it is added to the monitoring - and its file is kept by its MAC:
+// orgs/{org}/devProfiles/{MAC} (everything known about it + the devices behind it; no password) and orgs/{org}/devSecrets/{MAC}
+// (the login that worked, sealed). Afterwards only on request: a manager's "investigate again", or once when it is back after a fault.
+// ask (a manager / the server) -> queued (checked; no password yet - a queue of hundreds may wait for hours) -> take (the agent PC
+// is free for this one) -> ready: the server adds the logins to try (its saved one, the network table, the organisation's
+// defaults, the maker's factory ones) -> the agent PC removes them at once, runs READ ONLY and writes the data and WHICH login
+// worked (its tag - the password itself never comes back) -> analyzing: the server builds the profile and seals that login.
+const DEV_INV = require("./dev-inv");
+async function devInvLogins(org, mk, v) {
+  const defaults = [];
+  const dp = await db.doc(`orgs/${org}/devPass/default`).get().catch(() => null);
+  for (const x of (dp && dp.exists && dp.get("list")) || []) if (x && x.p) defaults.push({ u: x.u || "", p: String(x.p) });
+  let net = null, saved = null;
+  if (mk.length === 12) {
+    const r = await netRecOf(org, mk); if (r && r.exists) net = netLogin(r.data());
+    const sec = await db.doc(`orgs/${org}/devSecrets/${mk}`).get().catch(() => null);
+    if (sec && sec.exists && sec.get("sealed") && ACCT_KEY) { try { saved = { u: sec.get("u") || "admin", p: secretBox.open(sec.get("sealed"), ACCT_KEY) }; } catch (e) { saved = null; } }
+  }
+  return DEV_INV.loginsToTry({ saved, net, defaults, maker: v.maker || "" });
+}
+exports.devInvRun = onDocumentWritten({ document: "orgs/{org}/devInv/{id}", timeoutSeconds: 300, memory: "256MiB" }, async (ev) => {
+  const v = ev.data.after.exists ? ev.data.after.data() : null;
+  const was = ev.data.before.exists ? ev.data.before.data().state : "";
+  if (!v || v.state === was) return;
+  const org = ev.params.org, ref = ev.data.after.ref, id = ev.params.id;
+  if (v.state !== "ask" && v.state !== "take" && v.state !== "analyzing") return;
+  if (await orgOff(org)) { await ref.update({ state: "err", err: "הארגון מושהה", logins: admin.firestore.FieldValue.delete() }); return; }
+  const mk = DEV_INV.macKey(v.mac);
+  if (v.state === "ask") {
+    if (v.by !== "server") {
+      const m = await db.doc(`orgs/${org}/members/${v.by}`).get();
+      if (!m.exists || m.get("role") !== "admin") { await ref.update({ state: "err", err: "רק מנהל יכול לתחקר ציוד" }); return; }
+    }
+    if (mk.length !== 12) { await ref.update({ state: "err", err: "אין למכשיר כתובת MAC – התיק נשמר לפי MAC" }); return; }
+    // the deep run is once: "first" is dropped when the device already has a file
+    if (v.reason === "first" && (await db.doc(`orgs/${org}/devProfiles/${mk}`).get()).exists) { await ref.delete().catch(() => { }); return; }
+    await ref.update({ state: "queued" });
+    return;
+  }
+  if (v.state === "take") {
+    if (was !== "queued") return;
+    const logins = await devInvLogins(org, mk, v);
+    await ref.update({ state: "ready", takeAt: Date.now(), logins: logins.map((x) => ({ u: x.u, p: x.p, tag: DEV_INV.loginTag(id, x) })), nLogins: logins.length });
+    return;
+  }
+  try {
+    const prevS = await db.doc(`orgs/${org}/devProfiles/${mk}`).get().catch(() => null);
+    // the login that worked: found again here by the tag the agent sends back
+    const tag = String((v.data && v.data.login && v.data.login.tag) || "");
+    const hit = tag ? (await devInvLogins(org, mk, v)).find((x) => DEV_INV.loginTag(id, x) === tag) : null;
+    const profile = DEV_INV.profileOf(v.data || {}, v, prevS && prevS.exists ? prevS.data() : null, hit ? { u: hit.u, src: hit.src } : null, Date.now());
+    let pwKept = false;
+    if (hit && ACCT_KEY) {   // 🔑 sealed with the key that is outside the database; without that key no password is kept at all
+      await db.doc(`orgs/${org}/devSecrets/${mk}`).set({ u: String(hit.u || "admin").slice(0, 60), sealed: secretBox.seal(String(hit.p), ACCT_KEY), src: hit.src, at: Date.now() });
+      pwKept = true;
+    }
+    profile.login.kept = pwKept || (!hit && !!(prevS && prevS.exists && prevS.get("login.kept")));
+    await db.doc(`orgs/${org}/devProfiles/${mk}`).set(profile);
+    if (v.dev) await db.doc(`orgs/${org}/monDevices/${v.dev}`).update({ invAt: Date.now(), inv: "done" }).catch(() => { });
+    await ref.update({ state: "done", doneAt: Date.now(), data: admin.firestore.FieldValue.delete(),
+      profile: { mac: profile.mac, maker: profile.maker, model: profile.model, fw: profile.fw, serial: profile.serial, behindN: profile.behindN, login: profile.login, changes: profile.changes.slice(0, 8) } });
+    // 🎫 after a fault: what the investigation found, as a note in the fault's ticket
+    if (v.reason === "fault" && v.ticket) {
+      const ch = profile.changes.filter((c) => c.at === profile.at).map((c) => "• " + c.t).join("\n");
+      await db.collection(`orgs/${org}/tickets/${v.ticket}/notes`).add({ time: Date.now(), by: "monitor", byName: "תחקור ציוד",
+        text: `🔬 תחקור אחרי התקלה: ${[profile.maker, profile.model].filter(Boolean).join(" ") || profile.name || profile.mac}` + (profile.fw ? ` · קושחה ${profile.fw}` : "") +
+          ` · ${profile.behindN} מכשירים מאחוריו` + (ch ? "\nמה השתנה מאז התחקור הקודם:\n" + ch : "\nאין שינוי מאז התחקור הקודם.") }).catch(() => { });
+    }
+  } catch (e) { console.error("devInv", e.message); await ref.update({ state: "err", err: String(e.message || e).slice(0, 150) }).catch(() => { }); }
+});
+/** the server's own request for a monitored device (first time / after a fault); false when it cannot be investigated */
+async function devInvAsk(org, id, d, reason, extra) {
+  const a = DEV_INV.askFor(d, id, reason, Date.now());
+  if (!a) return false;
+  await db.collection(`orgs/${org}/devInv`).add({ ...a, ...(extra || {}) });
+  await db.doc(`orgs/${org}/monDevices/${id}`).update({ invAt: Date.now(), inv: "asked" }).catch(() => { });
+  return true;
+}
+/** 🔬 a device added to the monitoring: investigated once. Its MAC may be learned a minute later (the agent's ARP table) - then monWatch asks. */
+exports.devInvFirst = onDocumentCreated("orgs/{org}/monDevices/{id}", async (ev) => {
+  const d = ev.data && ev.data.data();
+  if (!d || await orgOff(ev.params.org)) return;
+  if (!String(d.site || "").startsWith("pc:")) return;
+  if (!(await devInvAsk(ev.params.org, ev.params.id, d, "first"))) await ev.data.ref.update({ inv: "wait" }).catch(() => { });
+});
+/** 🔑 a manager sees a device's saved login (the plain password leaves the server only here, and each time is written down) */
+exports.devSecretReveal = onCall(async (req) => {
+  const uid = req.auth && req.auth.uid, org = String((req.data && req.data.org) || ""), mk = DEV_INV.macKey(req.data && req.data.mac);
+  if (!uid || !/^[A-Za-z0-9_-]{1,64}$/.test(org) || mk.length !== 12) throw new HttpsError("invalid-argument", "bad request");
+  const m = await db.doc(`orgs/${org}/members/${uid}`).get();
+  if (!m.exists || m.get("role") !== "admin" || await orgOff(org)) throw new HttpsError("permission-denied", "managers only");
+  const sec = await db.doc(`orgs/${org}/devSecrets/${mk}`).get();
+  if (!sec.exists || !sec.get("sealed")) return { ok: false, why: "none" };
+  if (!ACCT_KEY) return { ok: false, why: "nokey" };
+  let p = "";
+  try { p = secretBox.open(sec.get("sealed"), ACCT_KEY); } catch (e) { return { ok: false, why: "open" }; }
+  await sec.ref.update({ seenBy: uid, seenAt: Date.now(), seenN: admin.firestore.FieldValue.increment(1) }).catch(() => { });
+  return { ok: true, u: sec.get("u") || "", p, src: sec.get("src") || "", at: sec.get("at") || 0 };
+});
 
 // ------------------------------------------------------------------ 🧪 pre-pilot tests: a failed test becomes a GitHub issue
 // orgs/{org}/qa/{test} = {result: pass|fail|partial|none, note, module, what, how, expect, priority, ver, device, byName}.

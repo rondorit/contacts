@@ -191,3 +191,41 @@ test("monitoring: an agent PC writes the status and its notes on its own devices
   await assertFails(updateDoc(doc(a, "orgs/acme/monDevices/d2"), { st: "down", at: 3 }));
   await assertSucceeds(updateDoc(doc(db(ADMIN), "orgs/acme/monDevices/d1"), { host: "10.0.0.9", hostPrev: "10.0.0.5", hostAt: 5 }));
 });
+
+test("device investigation: a manager asks; the agent PC of that site takes it and writes the data - never a password; the saved login is closed to everyone", async () => {
+  await seed();
+  await env.withSecurityRulesDisabled(async (c) => {
+    const d = c.firestore();
+    await setDoc(doc(d, "orgs/acme/members", "u-agent"), { role: "agent", pc: "PC1" });
+    await setDoc(doc(d, "orgs/acme/devInv/q1"), { by: "server", state: "queued", pc: "PC1", mac: "AA:BB:CC:00:00:01" });
+    await setDoc(doc(d, "orgs/acme/devInv/q2"), { by: "server", state: "queued", pc: "PC2", mac: "AA:BB:CC:00:00:02" });
+    await setDoc(doc(d, "orgs/acme/devInv/r1"), { by: "server", state: "ready", pc: "PC1", mac: "AA:BB:CC:00:00:03", logins: [{ u: "admin", p: "secret", tag: "t1" }] });
+    await setDoc(doc(d, "orgs/acme/devProfiles/AABBCC000001"), { mac: "AA:BB:CC:00:00:01", model: "X" });
+    await setDoc(doc(d, "orgs/acme/devSecrets/AABBCC000001"), { u: "admin", sealed: "v1:xxxx" });
+  });
+  const a = db("u-agent");
+  // a manager asks - without logins or a ready-made profile; a technician does not
+  await assertSucceeds(setDoc(doc(db(ADMIN), "orgs/acme/devInv/n1"), { by: ADMIN, state: "ask", pc: "PC1", mac: "AA:BB:CC:00:00:09", host: "10.0.0.9" }));
+  await assertFails(setDoc(doc(db(ADMIN), "orgs/acme/devInv/n2"), { by: ADMIN, state: "ask", pc: "PC1", logins: [{ u: "a", p: "b" }] }));
+  await assertFails(setDoc(doc(db(ADMIN), "orgs/acme/devInv/n3"), { by: ADMIN, state: "queued", pc: "PC1" }));
+  await assertFails(setDoc(doc(db(TECH), "orgs/acme/devInv/n4"), { by: TECH, state: "ask", pc: "PC1" }));
+  await assertFails(setDoc(doc(a, "orgs/acme/devInv/n5"), { by: "u-agent", state: "ask", pc: "PC1" }));
+  // the agent takes its own queued request - not another PC's, and cannot jump to "ready" by itself
+  await assertSucceeds(updateDoc(doc(a, "orgs/acme/devInv/q1"), { state: "take", agentAt: 1 }));
+  await assertFails(updateDoc(doc(a, "orgs/acme/devInv/q2"), { state: "take", agentAt: 1 }));
+  await assertFails(getDoc(doc(a, "orgs/acme/devInv/q2")));
+  await assertFails(updateDoc(doc(a, "orgs/acme/devInv/q1"), { state: "ready" }));
+  // ready: the logins must leave with the first write; then the data
+  await assertFails(updateDoc(doc(a, "orgs/acme/devInv/r1"), { state: "collecting", agentAt: 2 }));
+  const { deleteField } = await import("firebase/firestore");
+  await assertSucceeds(updateDoc(doc(a, "orgs/acme/devInv/r1"), { state: "collecting", agentAt: 2, logins: deleteField() }));
+  await assertFails(updateDoc(doc(a, "orgs/acme/devInv/r1"), { state: "analyzing", data: { x: 1 }, profile: { model: "fake" } }));
+  await assertSucceeds(updateDoc(doc(a, "orgs/acme/devInv/r1"), { state: "analyzing", data: { login: { tag: "t1" } } }));
+  await assertFails(updateDoc(doc(a, "orgs/acme/devInv/r1"), { state: "err", err: "late" }));   // analyzing is the server's
+  // the file: managers read, nobody writes; the sealed login: nobody at all (the server shows it to a manager)
+  await assertSucceeds(getDoc(doc(db(ADMIN), "orgs/acme/devProfiles/AABBCC000001")));
+  await assertFails(getDoc(doc(db(TECH), "orgs/acme/devProfiles/AABBCC000001")));
+  await assertFails(setDoc(doc(db(OWNER), "orgs/acme/devProfiles/AABBCC000001"), { model: "Y" }));
+  for (const u of [OWNER, ADMIN, TECH, "u-agent", OTHER]) await assertFails(getDoc(doc(db(u), "orgs/acme/devSecrets/AABBCC000001")));
+  await assertFails(setDoc(doc(db(OWNER), "orgs/acme/devSecrets/AABBCC000001"), { u: "x" }));
+});

@@ -845,6 +845,36 @@ ipcMain.handle("diag-run", async (e, o) => {
   } catch (err) { return { err: String(err && err.message || err).slice(0, 200) }; }
   finally { diagBusy--; }
 });
+// ---- 🔬 1.9.16: the deep investigation of one device (dev-inv.js), READ ONLY, one at a time (a queue on the page's side)
+const DINV = require("./dev-inv");
+let invBusy = false;
+function openPorts(ip) {
+  return Promise.all(SCAN_PORTS.map(p => new Promise(res => {
+    const s = net.connect({ host: ip, port: p, timeout: 900 });
+    const done = ok => { s.destroy(); res(ok ? p : 0); };
+    s.on("connect", () => done(true)); s.on("timeout", () => done(false)); s.on("error", () => done(false));
+  }))).then(l => l.filter(Boolean).sort((a, b) => a - b));
+}
+ipcMain.handle("inv-run", async (e, o) => {
+  const host = String((o && o.host) || "").trim(), url = String((o && o.url) || ""), mac = macKey(o && o.mac);
+  if ((host && !HOST_OK.test(host)) || (url && !/^https?:\/\//i.test(url)) || mac.length !== 12) return { err: "bad-args" };
+  if (invBusy) return { err: "busy" };
+  invBusy = true;
+  try {
+    const logins = (Array.isArray(o.logins) ? o.logins : []).slice(0, 6).map(x => ({ u: String((x && x.u) || "admin"), p: String((x && x.p) || ""), tag: String((x && x.tag) || "") })).filter(x => x.p);
+    return await DINV.collect({ host, url, mac, byMac: !!o.byMac, kind: String(o.kind || ""), logins }, {
+      where: m => macWhere(m),
+      ports: openPorts,
+      fingerprint: async (ip, open) => { const fp = await fingerprint(ip, open); const m = await RD.modelProbe(ip, open, null).catch(() => null); if (m && (m.model || m.maker)) fp.model = m; return fp; },
+      // the communities this PC already reads that switch with (a device that is itself a monitored switch)
+      comms: h => [...new Set(monList.filter(d => d.swHost === h && d.swComm && !String(d.swComm).startsWith("ssh:")).map(d => String(d.swComm)))],
+      fdb: (h, c) => fdbRead(h, c, null),
+      forti: h => { const f = fortiKnown().find(x => x.host === h); return f ? fortiSshRead(f.host, f.user, { names: true }) : null; },
+      diagnose: q => RD.diagnose(require("electron"), FILL, q),
+    });
+  } catch (err) { return { err: String(err && err.message || err).slice(0, 200) }; }
+  finally { invBusy = false; }
+});
 ipcMain.handle("diag-model", async (e, host) => HOST_OK.test(String(host || "")) ? RD.modelProbe(String(host), null, null).catch(() => null) : null);
 ipcMain.handle("mon-scan", async (e, opts) => scan(p => { if (win && !win.isDestroyed()) win.webContents.send("onit-mon-scan", p); }, { targets: String((opts && opts.targets) || "").slice(0, 400) }));
 

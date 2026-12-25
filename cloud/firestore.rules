@@ -253,6 +253,29 @@ service cloud.firestore {
         allow update: if admin(o) && resource.data.state in ['done', 'err']
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ticket', 'ticketNote']);
       }
+      // 🔬 deep device investigation: a manager (or the server: a device added to the monitoring / back after a fault) asks; the
+      // server checks it (queued); the agent PC of that site takes it when it is free (take); the server adds the logins (ready);
+      // the agent removes them, runs READ ONLY and writes the data; the server builds the profile and seals the login that worked.
+      match /devInv/{r} {
+        allow read: if admin(o) || monPc(o, resource.data.pc);
+        allow create: if admin(o) && request.resource.data.by == request.auth.uid && request.resource.data.state == 'ask'
+          && !('logins' in request.resource.data) && !('profile' in request.resource.data);
+        allow update: if (admin(o) || monPc(o, resource.data.pc))
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state', 'logins', 'agentAt', 'data', 'err'])
+          && !('logins' in request.resource.data)
+          && ((resource.data.state == 'queued' && request.resource.data.state in ['take', 'err'])
+            || (resource.data.state in ['ready', 'collecting'] && request.resource.data.state in ['collecting', 'analyzing', 'err']));
+      }
+      // 🔬 the file of each device, by its MAC (no password in it): managers read; only the server writes
+      match /devProfiles/{m} {
+        allow read: if admin(o);
+        allow write: if false;
+      }
+      // 🔑 the device's login, sealed by the server (AES-256-GCM, the key is outside the database). Nobody reads it here:
+      // a manager sees the password through the server (devSecretReveal), and each time is written down.
+      match /devSecrets/{m} {
+        allow read, write: if false;
+      }
       // "check now" requests (from the phone / web / PC); agents and the cloud mark them done
       match /monReq/{r} {
         allow read: if monMem(o);

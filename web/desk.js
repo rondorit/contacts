@@ -11,7 +11,7 @@ const callFn = (name, data) => httpsCallable(getFunctions(getApp(), "europe-west
 const driveId = s => { const t = String(s || "").trim(); const m = t.match(/\/(?:d|folders)\/([\w-]{20,})/) || t.match(/[?&]id=([\w-]{20,})/) || t.match(/^([\w-]{20,})$/); return m ? m[1] : ""; };
 
 const D = window.onitDesktop;
-const DESK_VER = "22.12-2";   // shown in the monitoring screen: which version of the screens is loaded
+const DESK_VER = "25.12-1";   // shown in the monitoring screen: which version of the screens is loaded
 let H = null, agentState = { status: "off", text: "כבוי" }, ver = "";
 
 export function init(hooks) {
@@ -915,6 +915,223 @@ async function agentDialog() {
   render();
 }
 
+// ---------------------------------------------------------------- 🔬 device files: the deep investigation of a device (Windows 1.9.16)
+// A device is investigated in depth once - when it is added to the monitoring - and its file is kept by its MAC
+// (orgs/{org}/devProfiles/{MAC}; the login that worked is sealed on the server). Afterwards only when asked: here ("investigate
+// again"), or by the server once when the device is back after a fault. The request: orgs/{org}/devInv/{id}
+// ask -> queued -> take (the agent PC is free) -> ready (the server added the logins) -> collecting -> analyzing -> done / err.
+const INV_ST = { ask: "הבקשה נשלחה…", queued: "ממתין בתור של מחשב הסוכן…", take: "מחשב הסוכן מתחיל…", ready: "מחשב הסוכן מתחיל…", collecting: "מחשב הסוכן מתחקר את המכשיר (עד 3 דקות)…", analyzing: "שומר את התיק…", done: "הסתיים", err: "נכשל" };
+const INV_ERR = { "no-ip": "לא נמצאה כתובת IP למכשיר (לא ב-Forti ולא בטבלת ה-ARP של מחשב הסוכן)", busy: "מחשב הסוכן באמצע תחקור אחר", "bad-args": "פרטי המכשיר לא תקינים (כתובת / MAC)" };
+const INV_SRC = { saved: "הסיסמה שנשמרה בתחקור הקודם", net: "טבלת הרשת", org: "סיסמאות ברירת המחדל של הארגון", factory: "סיסמת היצרן (ברירת מחדל!)" };
+const INV_BSRC = { web: "דף הניהול", fdb: "טבלת ה-MAC", arp: "טבלת ה-ARP", lldp: "LLDP", forti: "Forti" };
+const invWhen = t => t ? new Date(t).toLocaleString("he-IL", { day: "numeric", month: "numeric", year: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+/** The agent's side: the investigations asked for this PC, one at a time, in the order they were asked. */
+function invWatch() {
+  if (!monPc || !D.inv) return;
+  const queue = [], seen = new Set();
+  let running = false;
+  const one = async ref => {
+    await updateDoc(ref, { state: "take", agentAt: Date.now() });
+    // the server adds the logins now (ready) - they are in the cloud only for these seconds
+    const v = await new Promise(res => {
+      let un = () => { };
+      const t = setTimeout(() => { un(); res(null); }, 60000);
+      un = onSnapshot(ref, x => { const y = x.exists() ? x.data() : null; if (!y || y.state !== "take") { clearTimeout(t); un(); res(y); } }, () => { clearTimeout(t); res(null); });
+    });
+    if (!v || v.state !== "ready") return;
+    const logins = Array.isArray(v.logins) ? v.logins : [];
+    await updateDoc(ref, { state: "collecting", logins: deleteField(), agentAt: Date.now() });
+    try {
+      const r = await D.inv.run({ host: v.host, url: v.url, mac: v.mac, byMac: !!v.byMac, kind: v.kind, logins });
+      if (!r || r.err) await updateDoc(ref, { state: "err", err: INV_ERR[r && r.err] || "התחקור נכשל: " + ((r && r.err) || "?") });
+      else await updateDoc(ref, { state: "analyzing", data: r });
+    } catch (e) { await updateDoc(ref, { state: "err", err: String(e.message || e).slice(0, 150) }).catch(() => { }); }
+  };
+  const next = async () => {
+    if (running) return;
+    const ref = queue.shift();
+    if (!ref) return;
+    running = true;
+    try { await one(ref); } catch (e) { /* this one is left to the server's timeout; the queue goes on */ }
+    running = false;
+    setTimeout(next, 2000);
+  };
+  onSnapshot(query(collection(H.db, "orgs", H.org(), "devInv"), where("pc", "==", monPc), where("state", "==", "queued")), s => {
+    s.docChanges().filter(ch => ch.type !== "removed" && !seen.has(ch.doc.id)).sort((a, b) => (a.doc.get("at") || 0) - (b.doc.get("at") || 0))
+      .forEach(ch => { seen.add(ch.doc.id); queue.push(ch.doc.ref); });
+    next();
+  }, () => { });
+}
+/** a manager asks for an investigation of a monitored device (now, whatever was done before) */
+async function invAsk(d, quiet) {
+  if (!d || !H.isAdmin()) return false;
+  if (macK(d.mac).length !== 12) { if (!quiet) H.toast("למכשיר עוד אין כתובת MAC – התיק נשמר לפי MAC"); return false; }
+  if (!String(d.site || "").startsWith("pc:")) { if (!quiet) H.toast("תחקור נעשה ממחשב סוכן ברשת של המכשיר – המכשיר הזה נבדק מהענן"); return false; }
+  const fdb = d.check === "fdb", host = fdb ? "" : String(d.host || "").trim().replace(/^https?:\/\//i, "").replace(/[/:].*$/, "");
+  try {
+    await addDoc(monCol("devInv"), { by: H.me().uid, reason: "manual", state: "ask", at: Date.now(), pc: String(d.site).slice(3), dev: d.id, host, url: fdb || !host ? "" : adminUrl(d),
+      byMac: fdb || d.idBy === "mac", mac: String(d.mac).toUpperCase(), name: String(d.name || "").slice(0, 100), client: String(d.client || "").slice(0, 100), kind: d.kind || "", maker: String(d.dvendor || "").slice(0, 60) });
+    return true;
+  } catch (e) { if (!quiet) H.toast("נכשל: " + (e.code || e.message)); return false; }
+}
+let invUn = [];
+const invStop = () => { invUn.forEach(u => { try { u(); } catch (e) { } }); invUn = []; };
+function invBody(p, d) {
+  const row = (k, v, ltr) => v ? `<tr><td class="sub" style="white-space:nowrap;padding:2px 0 2px 12px;vertical-align:top">${k}</td><td ${ltr ? 'dir="ltr" style="text-align:right;unicode-bidi:plaintext"' : ""}>${v}</td></tr>` : "";
+  const e = H.esc, up = p.uptimeSec ? (p.uptimeSec >= 86400 ? Math.floor(p.uptimeSec / 86400) + " ימים " : "") + Math.floor(p.uptimeSec % 86400 / 3600) + " שעות" : "";
+  const lg = p.login || {};
+  const login = lg.ok ? `✅ נכנס עם המשתמש <b dir="ltr">${e(lg.user)}</b> · מקור הסיסמה: ${e(INV_SRC[lg.src] || lg.src || "")}${lg.src === "factory" ? ` <b style="color:#f80">⚠️ כדאי להחליף אותה</b>` : ""}`
+    : lg.err === "no-web" ? "אין למכשיר דף ניהול שעונה (אין פורט רשת פתוח)" : lg.err === "no-pass" ? "אין סיסמה לנסות – אפשר להוסיף בטבלת הרשת או ב\"🔑 סיסמאות נתבים\""
+      : `❌ אף סיסמה לא התאימה${lg.tried ? ` (${lg.tried} ניסיונות)` : ""}`;
+  const monBy = {}; monDevs.forEach(x => { const k = macK(x.mac); if (k.length === 12) monBy[k] = x; });
+  const behind = p.behind || [];
+  return `<table style="border-collapse:collapse;width:100%">
+    ${row("יצרן ודגם", e([p.maker, p.model].filter(Boolean).join(" ")))}${row("סוג", e(kindLabel(p.kind)))}${row("קושחה", e(p.fw), 1)}${row("מספר סידורי", e(p.serial), 1)}${row("חומרה", e(p.hw), 1)}
+    ${row("MAC", e(p.mac), 1)}${row("כתובת IP", e(p.ip), 1)}${row("השם במכשיר", e(p.sysName))}${row("מיקום (כפי שהוגדר בו)", e(p.sysLocation))}${row("איש קשר (במכשיר)", e(p.sysContact))}
+    ${row("תיאור (SNMP)", e(p.sysDescr), 1)}${row("פועל ברצף", up)}${row("פורטים פתוחים", e((p.ports || []).join(", ")), 1)}${row("דף הניהול", e([p.web, p.webServer].filter(Boolean).join(" · ")), 1)}${row("SSH", e(p.ssh), 1)}
+    ${row("SNMP", p.snmpComm ? (p.snmpComm === "public" ? `עונה ל-community הרגיל "public" <span class="sub">(כדאי להחליף)</span>` : "עונה (community של הארגון)") : "לא עונה")}
+    ${row("כניסה לממשק הניהול", login)}${row("טיב הקו ממחשב הסוכן", p.net ? `${p.net.ms}ms · אובדן ${p.net.loss}%` : "")}
+    ${row("דפים שנקראו", e((p.pages || []).join(" · ")))}</table>
+    ${(p.facts || []).length ? `<details class="mg"><summary style="padding:6px 0;font-weight:600">📄 פרטים מדפי הניהול (${p.facts.length})</summary><table style="width:100%">${p.facts.map(f => row(e(f.k), e(f.v), 1)).join("")}</table></details>` : ""}
+    ${(p.ifaces || []).length ? `<details class="mg"><summary style="padding:6px 0;font-weight:600">🔌 פורטים (${p.ifaces.filter(x => x.up).length} פעילים מתוך ${p.ifaces.length})</summary><table style="width:100%;direction:ltr">${p.ifaces.map(x =>
+      `<tr><td>${x.up ? "🟢" : "⚪"} ${e(x.name)}</td><td class="sub">${e(x.alias)}</td><td class="sub">${x.up && x.mbps ? x.mbps + " Mbps" : ""}</td><td class="sub">${e(x.mac)}</td></tr>`).join("")}</table></details>` : ""}
+    ${(p.lldp || []).length ? `<details class="mg" open><summary style="padding:6px 0;font-weight:600">🔗 שכנים (LLDP) – מה מחובר לאיזה פורט (${p.lldp.length})</summary><table style="width:100%;direction:ltr">${p.lldp.map(x =>
+      `<tr><td>${e(x.port)}</td><td><b>${e(x.name)}</b></td><td class="sub">${e(x.rport)}</td><td class="sub">${e(x.mac || "")}</td></tr>`).join("")}</table></details>` : ""}
+    <details class="mg" ${behind.length && behind.length <= 60 ? "open" : ""}><summary style="padding:6px 0;font-weight:600">🧩 הציוד שמאחוריו (${p.behindN || behind.length})</summary>
+      ${behind.length ? `<table style="width:100%;border-collapse:collapse"><tr class="sub"><td>MAC</td><td>IP</td><td>שם</td><td>פורט</td><td>של מי / בניטור</td><td>מקור</td></tr>${behind.map(x => { const k = macK(x.mac), m = monBy[k], who = netRecs[k] ? netWho(netRecs[k]) : "";
+        return `<tr style="border-top:1px solid var(--line,#444)"><td dir="ltr">${e(x.mac)}</td><td dir="ltr">${e(x.ip)}</td><td>${e(x.name)}</td><td dir="ltr">${e(x.port)}${x.vlan ? ` <span class="sub">VLAN ${x.vlan}</span>` : ""}</td>
+          <td>${m ? `${m.st === "up" ? "🟢" : m.st === "down" ? "🔴" : "⚪"} ${e(m.name || "")}` : e(who || "")}</td><td class="sub">${e(INV_BSRC[x.src] || x.src || "")}</td></tr>`; }).join("")}</table>`
+        : `<div class="sub">לא נמצא ציוד מאחוריו (המכשיר לא נתן רשימת מכשירים: צריך כניסה לדף הניהול או SNMP).</div>`}</details>
+    ${(p.changes || []).length ? `<details class="mg" open><summary style="padding:6px 0;font-weight:600">🕘 מה השתנה בין תחקור לתחקור</summary>${p.changes.map(c => `<div><span class="sub">${invWhen(c.at)}</span> · ${e(c.t)}</div>`).join("")}</details>` : ""}
+    <div class="sub" style="margin-top:6px">תוחקר ${p.n || 1} פעמים · לראשונה ${invWhen(p.firstAt)} · לאחרונה ${invWhen(p.at)}${p.pc ? " · ממחשב הסוכן " + e(p.pc) : ""}${d ? "" : " · המכשיר כבר לא בניטור"}</div>`;
+}
+/** the file of one device: d = the monitored device (or null), mac = its MAC */
+function invShow(d, mac, back) {
+  invStop();
+  const k = macK(mac || (d && d.mac)), goBack = back || (() => monDialog());
+  if (k.length !== 12) { H.toast("למכשיר עוד אין כתובת MAC – התיק נשמר לפי MAC"); return; }
+  let prof = null, req = null, profLoaded = false;
+  // an agent PC older than 1.9.16 does not know how to investigate: said here, not a request waiting for a day
+  const oldAgent = () => { const ag = d ? monAgents.find(a => "pc:" + a.id === d.site) : null; if (!ag) return "";
+    const v = String(ag.ver || "0").split(".").map(Number), w = [1, 9, 16]; for (let i = 0; i < 3; i++) if ((v[i] || 0) !== w[i]) return (v[i] || 0) < w[i] ? String(ag.ver || "ישנה") : ""; return ""; };
+  const draw = () => {
+    const busy = req && !["done", "err"].includes(req.state);
+    const st = !req ? "" : busy ? `<div class="field" style="border-color:var(--orange)">⏳ ${INV_ST[req.state] || ""}</div>`
+      : req.state === "err" && (!prof || (req.at || 0) > (prof.at || 0)) ? `<div class="field" style="border-color:#c33">❌ התחקור האחרון (${invWhen(req.at)}) נכשל: ${H.esc(req.err || "")}</div>` : "";
+    H.sheet("🔬 תיק ציוד – " + ((d && d.name) || (prof && prof.name) || mac || ""), `<div class="monWrap">${st}
+      ${oldAgent() ? `<div class="field" style="border-color:var(--orange)">⚠️ מחשב הסוכן ${H.esc(String(d.site).slice(3))} בגרסה ${H.esc(oldAgent())} – תחקור ציוד עובד מ-On IT ל-Windows 1.9.16. הוא יתעדכן לבד, או "⬆️ עדכן את הסוכן" במסך הניטור.</div>` : ""}
+      ${prof ? invBody(prof, d) : profLoaded ? `<div class="field">המכשיר הזה עוד לא תוחקר.${d && d.inv === "wait" ? " (ממתין שמחשב הסוכן יגלה את ה-MAC שלו)" : ""}<div class="sub">תחקור עומק קורא את כל מה שאפשר על המכשיר – דגם, קושחה, מספר סידורי, פורטים, כניסה לדף הניהול, והציוד שמאחוריו. קריאה בלבד: שום הגדרה לא משתנה במכשיר.</div></div>` : `<div class="field">⏳ טוען…</div>`}
+      <div class="row">${d && H.isAdmin() ? `<button class="btn" id="ivGo" ${busy ? "disabled" : ""}>🔬 ${prof ? "תחקר שוב עכשיו" : "תחקר עכשיו"}</button>` : ""}
+        ${prof && prof.login && prof.login.kept && H.isAdmin() ? `<button class="btn ghost" id="ivPw">🔑 הצג שם משתמש וסיסמה</button>` : ""}
+        ${prof && prof.adminUrl && d ? `<button class="btn ghost" id="ivAdm">🌐 דף הניהול</button>` : ""}
+        ${prof ? `<button class="btn ghost" id="ivAcc">💾 ל-Access</button>` : ""}<button class="btn ghost" id="ivBack">← חזרה</button></div><div id="ivOut"></div></div>`);
+    const $ = id => document.getElementById(id);
+    $("ivBack").onclick = () => { invStop(); goBack(); };
+    if ($("ivGo")) $("ivGo").onclick = async () => { $("ivGo").disabled = true; if (await invAsk(d)) H.toast("🔬 התחקור נשלח למחשב הסוכן " + String(d.site).slice(3)); else $("ivGo").disabled = false; };
+    if ($("ivAcc")) $("ivAcc").onclick = () => invToAccess([prof]);
+    if ($("ivAdm")) $("ivAdm").onclick = () => { const b = document.querySelector(`[data-adm="${CSS.escape(d.id)}"]`); invStop(); if (b) b.click(); else window.open(prof.adminUrl); };
+    if ($("ivPw")) $("ivPw").onclick = async () => {
+      $("ivPw").disabled = true;
+      try {
+        const r = await callFn("devSecretReveal", { org: H.org(), mac: k });
+        $("ivOut").innerHTML = r && r.ok ? `<div class="field">🔑 משתמש: <b dir="ltr" style="user-select:all">${H.esc(r.u)}</b> · סיסמה: <b dir="ltr" style="user-select:all">${H.esc(r.p)}</b>
+            <div class="sub">נשמרה ${invWhen(r.at)} · מקור: ${H.esc(INV_SRC[r.src] || r.src || "")} · ההצגה נרשמת. הסיסמה שמורה מוצפנת, ולא נכתבת ל-Access.</div></div>`
+          : `<div class="field">${r && r.why === "nokey" ? "מפתח ההצפנה של השרת לא מוגדר – סיסמאות לא נשמרות." : "אין סיסמה שמורה למכשיר הזה."}</div>`;
+      } catch (e2) { $("ivOut").innerHTML = `<div class="field">נכשל: ${H.esc(e2.message || e2.code || "")}</div>`; }
+      $("ivPw").disabled = false;
+    };
+  };
+  invUn.push(onSnapshot(doc(H.db, "orgs", H.org(), "devProfiles", k), s => { prof = s.exists() ? s.data() : null; profLoaded = true; draw(); }, () => { profLoaded = true; draw(); }));
+  invUn.push(onSnapshot(query(monCol("devInv"), where("mac", "==", k.replace(/(..)(?!$)/g, "$1:"))), s => { req = s.docs.map(x => x.data()).sort((a, b) => (b.at || 0) - (a.at || 0))[0] || null; draw(); }, () => { }));
+}
+/** every device file + what was not investigated yet */
+async function invAllDialog() {
+  invStop();
+  H.sheet("🔬 תיקי ציוד", `<div class="field">⏳ טוען…</div>`);
+  let profs = [];
+  try { profs = (await getDocs(monCol("devProfiles"))).docs.map(x => x.data()); } catch (e) { H.sheet("🔬 תיקי ציוד", `<div class="field">נכשל: ${H.esc(e.code || e.message)}</div>`); return; }
+  const have = new Set(profs.map(p => macK(p.mac))), byMac = {};
+  monDevs.forEach(d => { const k = macK(d.mac); if (k.length === 12) byMac[k] = d; });
+  const todo = monDevs.filter(d => d.on !== false && String(d.site || "").startsWith("pc:") && macK(d.mac).length === 12 && !have.has(macK(d.mac)));
+  profs.sort((a, b) => String(a.client || "").localeCompare(String(b.client || ""), "he") || String(a.name || "").localeCompare(String(b.name || ""), "he"));
+  const e = H.esc;
+  H.sheet("🔬 תיקי ציוד", `<div class="monWrap">
+    <div class="field">כל מכשיר מתוחקר לעומק <b>פעם אחת</b>, כשמוסיפים אותו לניטור, והתיק שלו נשמר כאן. אחר כך הוא מתוחקר שוב רק כשהוא חוזר אחרי תקלה, או בלחיצה על "תחקר שוב". התחקור קורא בלבד – שום הגדרה לא משתנה במכשיר.</div>
+    <div class="row">${todo.length ? `<button class="btn" id="iaTodo">🔬 תחקר את ${todo.length} המכשירים שעוד לא תוחקרו</button>` : ""}${profs.length ? `<button class="btn ghost" id="iaAcc">💾 כתוב את כל התיקים ל-Access</button>` : ""}<button class="btn ghost" id="iaBack">← חזרה</button></div>
+    <table style="width:100%;border-collapse:collapse;margin-top:8px"><tr class="sub"><td>מכשיר</td><td>יצרן ודגם</td><td>קושחה</td><td>מספר סידורי</td><td>IP</td><td>מאחוריו</td><td>כניסה</td><td>תוחקר</td></tr>
+    ${profs.map(p => `<tr data-iv="${e(macK(p.mac))}" style="cursor:pointer;border-top:1px solid var(--line,#444)"><td><b>${e((byMac[macK(p.mac)] || {}).name || p.name || p.mac)}</b><div class="sub">${e(p.client || "")}</div></td>
+      <td>${e([p.maker, p.model].filter(Boolean).join(" "))}<div class="sub">${e(kindLabel(p.kind))}</div></td><td dir="ltr">${e(p.fw || "")}</td><td dir="ltr">${e(p.serial || "")}</td><td dir="ltr">${e(p.ip || "")}</td>
+      <td>${p.behindN || 0}</td><td>${p.login && p.login.ok ? "✅" + (p.login.src === "factory" ? " ⚠️" : "") : "—"}</td><td class="sub">${invWhen(p.at)}</td></tr>`).join("") || `<tr><td class="sub" colspan="8">עוד אין תיקים.</td></tr>`}</table></div>`);
+  const $ = id => document.getElementById(id);
+  $("iaBack").onclick = () => monDialog();
+  document.querySelectorAll("[data-iv]").forEach(tr => tr.onclick = () => { const p = profs.find(x => macK(x.mac) === tr.dataset.iv); invShow(byMac[tr.dataset.iv] || null, p.mac, invAllDialog); });
+  if ($("iaAcc")) $("iaAcc").onclick = () => invToAccess(profs);
+  if ($("iaTodo")) $("iaTodo").onclick = async () => {
+    if (!confirm(`לתחקר ${todo.length} מכשירים?\n\nמחשבי הסוכן יתחקרו אותם אחד-אחד (כ-2 דקות למכשיר), כולל ניסיון כניסה לדף הניהול של כל אחד – עם הסיסמה מטבלת הרשת, סיסמאות ברירת המחדל של הארגון וסיסמת היצרן (עד 6 ניסיונות למכשיר).`)) return;
+    $("iaTodo").disabled = true;
+    let n = 0;
+    for (const d of todo) if (await invAsk(d, true)) n++;
+    H.toast(`🔬 ${n} תחקורים נכנסו לתור של מחשבי הסוכן`);
+  };
+}
+// 💾 the files as two Access tables: the devices (no password - it stays sealed in On IT) and the devices behind each one
+const INV_COLS = [["MAC", "TEXT(17)"], ["שם", "TEXT(255)"], ["לקוח", "TEXT(255)"], ["סוג", "TEXT(50)"], ["יצרן", "TEXT(255)"], ["דגם", "TEXT(255)"], ["קושחה", "TEXT(255)"], ["מספר_סידורי", "TEXT(255)"],
+  ["חומרה", "TEXT(255)"], ["IP", "TEXT(100)"], ["שם_במכשיר", "TEXT(255)"], ["מיקום", "TEXT(255)"], ["תיאור", "LONGTEXT"], ["פורטים_פתוחים", "TEXT(255)"], ["דף_ניהול", "TEXT(255)"], ["כתובת_ניהול", "TEXT(255)"],
+  ["משתמש_כניסה", "TEXT(100)"], ["כניסה_הצליחה", "YESNO"], ["מקור_הסיסמה", "TEXT(100)"], ["עונה_SNMP", "YESNO"], ["מספר_פורטים", "TEXT(10)"], ["מספר_מכשירים_מאחוריו", "TEXT(10)"], ["שכנים_LLDP", "LONGTEXT"],
+  ["פרטים_מדפי_הניהול", "LONGTEXT"], ["שינויים", "LONGTEXT"], ["מספר_תחקורים", "TEXT(10)"], ["תוחקר_לראשונה", "DATETIME"], ["תוחקר_לאחרונה", "DATETIME"], ["מחשב_סוכן", "TEXT(100)"], ["בתיקים", "YESNO"], ["עודכן", "DATETIME"]];
+const INV_BCOLS = [["מפתח", "TEXT(40)"], ["MAC_של_הציוד", "TEXT(17)"], ["שם_הציוד", "TEXT(255)"], ["MAC", "TEXT(17)"], ["IP", "TEXT(100)"], ["שם", "TEXT(255)"], ["פורט", "TEXT(100)"], ["VLAN", "TEXT(10)"],
+  ["מקור", "TEXT(50)"], ["מחובר", "YESNO"], ["עודכן", "DATETIME"]];
+function invToAccess(profs) {
+  if (!D.access) { H.toast("כתיבה ל-Access נעשית מ-On IT ל-Windows (גרסה 1.7.5 ומעלה)"); return; }
+  profs = (profs || []).filter(Boolean);
+  if (!profs.length) { H.toast("אין תיקים לכתוב"); return; }
+  let last = {}; try { last = JSON.parse(localStorage.getItem("invAcc") || localStorage.getItem("macAcc") || "{}"); } catch (e) { }
+  const box = document.createElement("div");
+  box.style.cssText = "position:fixed;inset:0;z-index:9998;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center";
+  box.innerHTML = `<div style="background:var(--surface2,#262b30);border:1px solid var(--line,#444);border-radius:12px;padding:16px 18px;min-width:420px;max-width:600px;direction:rtl">
+    <b style="font-size:17px">💾 ${profs.length} תיקי ציוד לטבלאות ב-Access</b>
+    <div class="row" style="margin-top:10px"><label>קובץ</label><select id="iaF"><option value="agent">קובץ הלקוחות של הסוכן</option>${last.file && last.file !== "agent" ? `<option value="${H.esc(last.file)}" selected>${H.esc(last.file)}</option>` : ""}<option value="?">📂 בחר קובץ אחר…</option></select></div>
+    <div class="row"><label>טבלת הציוד</label><input id="iaT" value="${H.esc(last.invTable || "ציוד_תחקור")}" style="min-width:200px"></div>
+    <div class="row"><label>טבלת "מאחורי הציוד"</label><input id="iaT2" value="${H.esc(last.invTable2 || "ציוד_מאחורי")}" style="min-width:200px"></div>
+    <div class="sub">הטבלאות נבנות לבד בפעם הראשונה ומתעדכנות לפי MAC; עמודות ושורות שהוספת ב-Access נשארות. בטבלת הציוד: כל פרטי המכשיר ושם המשתמש לכניסה. <b>הסיסמה לא נכתבת ל-Access</b> – היא שמורה מוצפנת ב-On IT ("🔑 הצג שם משתמש וסיסמה" בתיק המכשיר).</div>
+    <div class="row" style="margin-top:10px"><button class="btn" id="iaGo">💾 כתוב</button><button class="btn ghost" id="iaX">סגור</button></div><div id="iaOut"></div></div>`;
+  document.body.appendChild(box);
+  const $ = id => document.getElementById(id);
+  $("iaX").onclick = () => box.remove();
+  if (D.access.agentFile) D.access.agentFile().then(f => { const o = $("iaF") && $("iaF").querySelector('option[value="agent"]'); if (o && f) o.textContent = "קובץ הלקוחות של הסוכן – " + f; }).catch(() => { });
+  $("iaF").onchange = async () => { if ($("iaF").value !== "?") return; const f = await D.access.choose(); if (!f) { $("iaF").value = "agent"; return; }
+    const o = document.createElement("option"); o.value = f; o.textContent = f; $("iaF").insertBefore(o, $("iaF").lastElementChild); $("iaF").value = f; };
+  $("iaGo").onclick = async () => {
+    const file = $("iaF").value, fix = v => v.trim().replace(/[\[\]!.`]/g, "_"), table = fix($("iaT").value), table2 = fix($("iaT2").value);
+    if (!table || !table2 || table === table2 || file === "?") { H.toast("בחר קובץ ושני שמות טבלה שונים"); return; }
+    $("iaGo").disabled = true; $("iaOut").innerHTML = `<div class="field">⏳ כותב ל-Access…</div>`;
+    const now = isoLocal(Date.now()), all = profs.length > 1;
+    const rows = profs.map(p => { const lg = p.login || {}; return [p.mac, p.name || "", p.client || "", kindLabel(p.kind).replace(/^\S+\s/, ""), p.maker || "", p.model || "", p.fw || "", p.serial || "", p.hw || "", p.ip || "", p.sysName || "",
+      p.sysLocation || "", p.sysDescr || "", (p.ports || []).join(", "), [p.web, p.webServer].filter(Boolean).join(" · "), p.adminUrl || "", lg.ok ? lg.user || "" : "", !!lg.ok, lg.ok ? INV_SRC[lg.src] || lg.src || "" : "",
+      !!p.snmpComm, String((p.ifaces || []).length || ""), String(p.behindN || 0), (p.lldp || []).map(x => `${x.port}: ${x.name} ${x.rport}`.trim()).join("\n"), (p.facts || []).map(f => `${f.k}: ${f.v}`).join("\n"),
+      (p.changes || []).map(c => `${invWhen(c.at)} ${c.t}`).join("\n"), String(p.n || 1), isoLocal(p.firstAt), isoLocal(p.at), p.pc || "", true, now]; });
+    const rows2 = profs.flatMap(p => (p.behind || []).map(x => [macK(p.mac) + "|" + macK(x.mac), p.mac, p.name || "", x.mac, x.ip || "", x.name || "", x.port || "", x.vlan ? String(x.vlan) : "", INV_BSRC[x.src] || x.src || "", true, now]));
+    const out = [];
+    try {
+      // all the files: a row that is no longer in them is marked; one file: only its own rows are touched
+      const r1 = await D.access.write({ file, table, key: "MAC", ...(all ? { flag: "בתיקים" } : {}), mode: "update", cols: INV_COLS.map(([n, t]) => ({ n, t })), rows });
+      const why = r => ({ nofile: "הקובץ לא נמצא (צריך קובץ ‎.accdb / .mdb קיים)", noprov: "מנוע Access לא מותקן במחשב הזה (Office / Access Database Engine)", locked: "הקובץ פתוח ונעול ב-Access – סגור אותו ונסה שוב" }[r && r.error] || (r && r.error) || "הכתיבה נכשלה");
+      if (!r1 || !r1.ok) throw new Error(why(r1));
+      out.push(`✅ ${H.esc(table)}: ${r1.inserted} חדשות${r1.updated ? `, ${r1.updated} עודכנו` : ""}`);
+      if (rows2.length) {
+        const r2 = await D.access.write({ file, table: table2, key: "מפתח", ...(all ? { flag: "מחובר" } : {}), mode: "update", cols: INV_BCOLS.map(([n, t]) => ({ n, t })), rows: rows2 });
+        if (!r2 || !r2.ok) throw new Error(why(r2));
+        out.push(`✅ ${H.esc(table2)}: ${r2.inserted} חדשות${r2.updated ? `, ${r2.updated} עודכנו` : ""}`);
+      }
+      try { localStorage.setItem("invAcc", JSON.stringify({ file, invTable: table, invTable2: table2 })); } catch (e) { }
+      $("iaOut").innerHTML = `<div class="field">${out.join("<br>")}<br>📁 <b style="direction:ltr;unicode-bidi:embed">${H.esc(r1.file || file)}</b><br><span class="sub">אם Access פתוח על הקובץ – סגור ופתח אותו מחדש.</span>
+        ${D.access.open ? `<div class="row"><button class="btn" id="iaOpen">📂 פתח את הקובץ ב-Access</button></div>` : ""}</div>`;
+      if ($("iaOpen")) $("iaOpen").onclick = async () => { const e2 = await D.access.open(r1.file || file); if (e2) H.toast("לא נפתח: " + e2); };
+    } catch (e) { $("iaOut").innerHTML = `<div class="field">${out.join("<br>")}${out.length ? "<br>" : ""}❌ ${H.esc(e.message || String(e))}</div>`; }
+    $("iaGo").disabled = false;
+  };
+}
+
 // ---------------------------------------------------------------- 🛰️ monitoring: the devices of this PC's network, checked every minute
 // orgs/{org}/monDevices: site "pc:<computer name>" → checked here (ping / TCP); "cloud" → checked by the server (public addresses).
 // Down after 3 failed checks in a row (≈3 minutes) → the server opens a ticket; back up → a note + a push.
@@ -976,6 +1193,7 @@ function monInit() {
     }), () => { });
     D.mon.onResults(monApply);
     diagWatch();   // 🩺 router diagnoses asked for this PC
+    invWatch();    // 🔬 device investigations asked for this PC
     // 🔌 "read the switch's MAC table" asked for this PC (from any manager's screen): orgs/{org}/monFdb/{pc} { swHost, swComm, ask } -> { at, rows / err }
     let fdbDone = 0;
     if (D.mon.fdb) onSnapshot(doc(H.db, "orgs", H.org(), "monFdb", monPc), async sn => {
@@ -1150,7 +1368,7 @@ function monDialog(refresh) {
       <td style="direction:ltr;text-align:right">${d.check === "fdb" ? `${H.esc(d.mac || "")}<div class="sub">🔌 ${H.esc(d.host)}${d.swPort ? " · " + H.esc(d.swPort) : ""}</div>` : `<a href="#" data-adm="${H.esc(d.id)}" title="🌐 כניסה לממשק הניהול (עם הסיסמה מטבלת הרשת)">${H.esc(d.host)}</a><div class="sub">${H.esc(checksOf(d))}${d.idBy === "mac" ? ` · <span title="המכשיר מזוהה לפי ה-MAC שלו: כתובת ה-IP יכולה להשתנות, ומכשיר אחר שעונה בכתובת שלו לא נחשב הוא">🏷️ לפי MAC</span>` : ""}</div><div class="sub" title="כתובת MAC (מטבלת ה-ARP של מחשב הסוכן)">${d.mac ? `🏷️ <a href="#" data-adm="${H.esc(d.id)}" title="🌐 כניסה לממשק הניהול">${H.esc(d.mac)}</a>` : "🏷️ MAC: עוד לא ידוע"}${d.idBy !== "mac" && d.macPrev && d.macAt && Date.now() - d.macAt < 7 * 864e5 ? `<br><b style="color:#fb3">⚠️ MAC התחלף ${ago(d.macAt)} (היה ${H.esc(d.macPrev)})</b>` : ""}</div>`}</td>
       <td class="sub">${d.st === "down" ? "<b style='color:#f55'>לא מגיב " + ago(d.since).replace("לפני ", "") + (d.err ? " (" + H.esc(d.err) + ")" : "") + "</b>" : d.st === "slow" ? "<b style='color:#fb3'>איטי · " + d.ms + "ms" + (d.base ? " (רגיל " + d.base + "ms)" : "") + "</b>" : d.st === "up" ? (d.ms ? d.ms + "ms · " : "") + "נבדק " + ago(d.at) + (d.via === "mac" ? `<div class="sub" title="לא עונה בכתובת שלו, אבל ה-Forti רואה את ה-MAC שלו מחובר עכשיו">🔌 מחובר לפי ה-Forti (MAC)</div>` : "") + (d.part ? `<div class="sub" title="המכשיר באוויר; הבדיקות האלה לא ענו">⚠️ לא עונה ל: ${H.esc(d.part)}</div>` : "") + (d.hostPrev && d.hostAt && Date.now() - d.hostAt < 7 * 86400000 ? `<div class="sub">🔀 הכתובת עברה מ-${H.esc(d.hostPrev)}</div>` : "") + (d.ipNow && d.ipNow !== d.host ? `<div class="sub" title="ה-MAC של המכשיר נמצא עכשיו בכתובת הזו (DHCP). מנהל יכול לעדכן את הכתובת בעריכת המכשיר">🔀 עונה עכשיו בכתובת ${H.esc(d.ipNow)}</div>` : "") : "עוד לא נבדק"}</td>
       <td class="sub">${where}</td>
-      <td style="white-space:nowrap"><button class="btn small ghost" data-now="${H.esc(d.id)}">🔄</button><button class="btn small ghost" data-rep="${H.esc(d.id)}" title="דוח ניתוקים">📊</button>${d.ticket ? `<button class="btn small ghost" data-tk="${H.esc(d.ticket)}">🎫</button>` : ""}${admin ? `<button class="btn small ghost" data-ed="${H.esc(d.id)}">✏️</button>` : d.site === "pc:" + monPc ? `<button class="btn small ghost" data-nm="${H.esc(d.id)}" title="שם וסוג">✏️</button>` : ""}</td></tr>`;
+      <td style="white-space:nowrap"><button class="btn small ghost" data-now="${H.esc(d.id)}">🔄</button><button class="btn small ghost" data-rep="${H.esc(d.id)}" title="דוח ניתוקים">📊</button>${H.isAdmin() ? `<button class="btn small ghost" data-inv="${H.esc(d.id)}" title="תיק ציוד – תחקור עומק: דגם, קושחה, מספר סידורי, כניסה, והציוד שמאחוריו">🔬</button>` : ""}${d.ticket ? `<button class="btn small ghost" data-tk="${H.esc(d.ticket)}">🎫</button>` : ""}${admin ? `<button class="btn small ghost" data-ed="${H.esc(d.id)}">✏️</button>` : d.site === "pc:" + monPc ? `<button class="btn small ghost" data-nm="${H.esc(d.id)}" title="שם וסוג">✏️</button>` : ""}</td></tr>`;
   };
   // 🖥️ the list: what needs attention first (not responding, slow), then the rest; the tiles above count each state and filter by it
   // 🔌 the Forti / switch selector: the devices followed by MAC, by the Forti they are read from ("-" = not read from one)
@@ -1178,7 +1396,7 @@ function monDialog(refresh) {
       ${admin ? `<div class="row"><button class="btn small" data-agup="${H.esc(a.id)}">⬆️ עדכן את הסוכן ${H.esc(a.id)} עכשיו</button></div>` : ""}</div>`).join("")}
     <details class="mg"><summary style="padding:8px 12px;font-size:14px;font-weight:600">ℹ️ מה זה ואיך זה עובד</summary><div class="field">המחשב הזה בודק כל דקה את הציוד ברשת ומעדכן את הצוות. מכשיר נחשב באוויר כשמשהו עונה: הבדיקות שנבחרו לו, ואם אף אחת לא ענתה – גם פינג, פורט 80 ופורט 443, ואז ה-MAC שלו ב-Forti. ציוד שלא מגיב 3 בדיקות ברצף ⇠ נפתחת קריאה דחופה אוטומטית
       והמנהלים מקבלים התראה; כשהוא חוזר ⇠ הערה בקריאה והתראה "חזר לפעול". כתובות ציבוריות אפשר לבדוק גם מהענן.</div></details>
-    <div class="row"><button class="btn" id="monAll">🔄 בדוק הכול עכשיו</button><button class="btn ghost" id="monRep">📊 דוח ניתוקים</button>${H.isAdmin() ? `<button class="btn ghost" id="monNet">📡 טבלת רשת</button><button class="btn ghost" id="monPw">🔑 סיסמאות נתבים</button>` : ""}${admin ? `<button class="btn ghost" id="monScan">🔍 סרוק את הרשת</button><button class="btn ghost" id="monFdb">🔌 MAC בסוויץ'</button><button class="btn ghost" id="monDelta">❓ MAC לא מזוהים</button><button class="btn ghost" id="monAdd">➕ הוסף ציוד</button><button class="btn ghost" id="monSelAll">☑️ בחר הכל</button><button class="btn" id="monRm" style="background:#c33;display:none"></button><button class="btn ghost" id="monP80" style="display:none">🔌 פורט 80 במקום ping</button><select id="monNt" style="display:none"><option value="">📲 הודעות למסומנים…</option>${NOTIFY.map(x => `<option value="${x[0]}">${x[1]}</option>`).join("")}</select><button class="btn ghost" id="monRmX" style="display:none">בטל סימון</button>` : ""}</div>
+    <div class="row"><button class="btn" id="monAll">🔄 בדוק הכול עכשיו</button><button class="btn ghost" id="monRep">📊 דוח ניתוקים</button>${H.isAdmin() ? `<button class="btn ghost" id="monNet">📡 טבלת רשת</button><button class="btn ghost" id="monPw">🔑 סיסמאות נתבים</button>` : ""}${admin ? `<button class="btn ghost" id="monScan">🔍 סרוק את הרשת</button><button class="btn ghost" id="monFdb">🔌 MAC בסוויץ'</button><button class="btn ghost" id="monDelta">❓ MAC לא מזוהים</button><button class="btn ghost" id="monInv">🔬 תיקי ציוד</button><button class="btn ghost" id="monAdd">➕ הוסף ציוד</button><button class="btn ghost" id="monSelAll">☑️ בחר הכל</button><button class="btn" id="monRm" style="background:#c33;display:none"></button><button class="btn ghost" id="monP80" style="display:none">🔌 פורט 80 במקום ping</button><select id="monNt" style="display:none"><option value="">📲 הודעות למסומנים…</option>${NOTIFY.map(x => `<option value="${x[0]}">${x[1]}</option>`).join("")}</select><button class="btn ghost" id="monRmX" style="display:none">בטל סימון</button>` : ""}</div>
     <div id="monForm"></div>
     <div class="row"><label>👤 לקוח</label><select id="monFil"><option value="">כל הלקוחות (${ofSite.length})</option>${[...new Set(ofSite.map(d => String(d.client || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "he"))
       .map(n => `<option value="${H.esc(n)}" ${n === monFilter ? "selected" : ""}>${H.esc(n)} (${ofSite.filter(d => String(d.client || "").trim() === n).length})</option>`).join("")}<option value="-" ${monFilter === "-" ? "selected" : ""}>ציוד בלי לקוח</option></select>
@@ -1358,6 +1576,8 @@ function monDialog(refresh) {
   if ($("monFdb")) $("monFdb").onclick = () => fdbDialog();
   if ($("monPw")) $("monPw").onclick = () => devPassDialog();
   if ($("monDelta")) $("monDelta").onclick = () => macDeltaDialog();
+  if ($("monInv")) $("monInv").onclick = () => invAllDialog();
+  document.querySelectorAll("[data-inv]").forEach(b => b.onclick = () => invShow(monDevs.find(x => x.id === b.dataset.inv)));
   $("monFil").onchange = () => { monFilter = $("monFil").value; monDialog(); };
   if ($("monSwF")) $("monSwF").onchange = () => { monSwF = $("monSwF").value; monSel.clear(); monDialog(); };
   $("monSiteF").onchange = () => { monSiteF = $("monSiteF").value; try { localStorage.setItem("monSiteF", monSiteF); } catch (e) { } monSel.clear();

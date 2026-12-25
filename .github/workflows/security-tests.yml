@@ -15,7 +15,7 @@ jobs:
         with:
           node-version: '22'
       - name: Server tests
-        run: cd functions && node --test test/security.test.js
+        run: cd functions && node --test test/security.test.js test/dev-inv.test.js
   rules:
     runs-on: ubuntu-latest
     steps:
