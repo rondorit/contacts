@@ -11,7 +11,7 @@ const callFn = (name, data) => httpsCallable(getFunctions(getApp(), "europe-west
 const driveId = s => { const t = String(s || "").trim(); const m = t.match(/\/(?:d|folders)\/([\w-]{20,})/) || t.match(/[?&]id=([\w-]{20,})/) || t.match(/^([\w-]{20,})$/); return m ? m[1] : ""; };
 
 const D = window.onitDesktop;
-const DESK_VER = "25.12-6";   // shown in the monitoring screen: which version of the screens is loaded
+const DESK_VER = "25.12-7";   // shown in the monitoring screen: which version of the screens is loaded
 let H = null, agentState = { status: "off", text: "כבוי" }, ver = "";
 
 export function init(hooks) {
@@ -1108,7 +1108,7 @@ function invToAccess(profs) {
     <div class="row" style="margin-top:10px"><label>קובץ</label><select id="iaF"><option value="agent">קובץ הלקוחות של הסוכן</option>${last.file && last.file !== "agent" ? `<option value="${H.esc(last.file)}" selected>${H.esc(last.file)}</option>` : ""}<option value="?">📂 בחר קובץ אחר…</option></select></div>
     <div class="row"><label>טבלת הציוד</label><input id="iaT" value="${H.esc(last.invTable || "ציוד_תחקור")}" style="min-width:200px"></div>
     <div class="row"><label>טבלת "מאחורי הציוד"</label><input id="iaT2" value="${H.esc(last.invTable2 || "ציוד_מאחורי")}" style="min-width:200px"></div>
-    <div class="row"><label title="טבלה שלך באותו קובץ, עם עמודת MAC (למשל טבלת הרשת 'הורייזן'): הטבלאות יקושרו אליה לפי ה-MAC, ותיבנה שאילתה של ההתאמות">🔗 קשר לטבלה שלך</label><select id="iaL"><option value="">בלי</option></select></div>
+    <div class="row"><label title="טבלה שלך באותו קובץ, עם עמודת MAC (למשל טבלת הרשת 'הורייזן'): נוספת לה עמודה MAC_מפתח (ה-MAC בלי רווחים, מקפים ונקודתיים), הטבלאות מקושרות לפיה, ונבנית שאילתה של ההתאמות">🔗 קשר לטבלה שלך</label><select id="iaL"><option value="">בלי</option></select></div>
     <div class="sub">הטבלאות נבנות לבד בפעם הראשונה ומתעדכנות לפי MAC; עמודות ושורות שהוספת ב-Access נשארות. בטבלת הציוד: כל פרטי המכשיר ושם המשתמש לכניסה. <b>הסיסמה לא נכתבת ל-Access</b> – היא שמורה מוצפנת ב-On IT ("🔑 הצג שם משתמש וסיסמה" בתיק המכשיר).</div>
     <div class="row" style="margin-top:10px"><button class="btn" id="iaGo">💾 כתוב</button><button class="btn ghost" id="iaX">סגור</button></div><div id="iaOut"></div></div>`;
   document.body.appendChild(box);
@@ -1167,9 +1167,12 @@ function invToAccess(profs) {
           if (mc == null) out.push(`⚠️ בטבלה "${H.esc(linkTo)}" לא נמצאה עמודת MAC – לא קושרה.`);
           else {
             const col = pv.headers[mc], qn = n => ("התאמות_" + n + "_" + linkTo).replace(/[\[\]!.`]/g, "_").slice(0, 60);
-            const rr = await D.access.relate({ file: r1.file || file, parent: { table: linkTo, col },
-              tables: [{ table, col: "MAC", query: qn("ציוד") }].concat(rows2.length ? [{ table: table2, col: "MAC", query: qn("מאחורי") }] : []) });
-            if (rr && rr.ok) out.push(`🔗 הטבלאות מקושרות ל"${H.esc(linkTo)}" לפי העמודה ${H.esc(col)}${rr.made ? "" : " (הקשר כבר היה קיים)"}. ההתאמות: בשאילתות <b>${H.esc(qn("ציוד"))}</b>${rows2.length ? ` ו-<b>${H.esc(qn("מאחורי"))}</b>` : ""} (ב-Access: חלונית הניווט ← שאילתות).${rr.warn ? `<br>⚠️ ${H.esc(rr.warn)}` : ""}`);
+            // 🔑 Windows 1.9.22: a clean-MAC column (12 characters, no separators) is added to that table and the tables are related
+            // by it - whatever way the MAC is typed there. An older Windows app relates by the MAC column as it is.
+            const byKey = !!D.access.relateKey, cc = byKey ? "MAC_מפתח" : "MAC";
+            const rr = await D.access.relate({ file: r1.file || file, parent: { table: linkTo, col, ...(byKey ? { keyCol: "MAC_מפתח" } : {}) },
+              tables: [{ table, col: cc, query: qn("ציוד") }].concat(rows2.length ? [{ table: table2, col: cc, query: qn("מאחורי") }] : []) });
+            if (rr && rr.ok) out.push(`🔗 הטבלאות מקושרות ל"${H.esc(linkTo)}" ${byKey ? `לפי העמודה MAC_מפתח – ה-MAC בלי רווחים, מקפים ונקודתיים, שנוספה ל"${H.esc(linkTo)}" מתוך העמודה ${H.esc(col)}${rr.keyed ? ` (${rr.keyed} שורות עודכנו)` : ""}` : `לפי העמודה ${H.esc(col)}`}${rr.made ? "" : " (הקשר כבר היה קיים)"}. ההתאמות: בשאילתות <b>${H.esc(qn("ציוד"))}</b>${rows2.length ? ` ו-<b>${H.esc(qn("מאחורי"))}</b>` : ""} (ב-Access: חלונית הניווט ← שאילתות).${rr.warn ? `<br>⚠️ ${H.esc(rr.warn)}` : ""}`);
             else out.push(`⚠️ הקישור ל"${H.esc(linkTo)}" לא נוצר: ${H.esc(why(rr))}`);
           }
         } catch (e) { out.push(`⚠️ הקישור ל"${H.esc(linkTo)}" לא נוצר: ${H.esc(e.message || String(e))}`); }
