@@ -11,7 +11,7 @@ const callFn = (name, data) => httpsCallable(getFunctions(getApp(), "europe-west
 const driveId = s => { const t = String(s || "").trim(); const m = t.match(/\/(?:d|folders)\/([\w-]{20,})/) || t.match(/[?&]id=([\w-]{20,})/) || t.match(/^([\w-]{20,})$/); return m ? m[1] : ""; };
 
 const D = window.onitDesktop;
-const DESK_VER = "25.12-12";   // shown in the monitoring screen: which version of the screens is loaded
+const DESK_VER = "25.12-13";   // shown in the monitoring screen: which version of the screens is loaded
 let H = null, agentState = { status: "off", text: "כבוי" }, ver = "";
 
 export function init(hooks) {
@@ -952,6 +952,18 @@ async function monMovePc(from, quiet) {
   try { const kp = "onit-mon-pc-" + H.org() + "-prev"; localStorage.setItem(kp, JSON.stringify(JSON.parse(localStorage.getItem(kp) || "[]").filter(x => x !== from))); } catch (e) { }
   H.toast(`🏷️ ${n} מכשירים עברו מ-${from} ל-${monPc}` + (again ? ` · ${again} תחקורים התבקשו מחדש` : ""));
 }
+/** 🗑️ The record of an agent PC that is gone (an old name, a PC that was removed) and has no devices: deleted, with what waited for it. */
+async function monForgetPc(pc) {
+  if (!H.isAdmin() || !pc || pc === monPc) return;
+  if (monDevs.some(d => d.site === "pc:" + pc)) { H.toast("למחשב הזה עדיין יש מכשירים – קודם מעבירים אותם"); return; }
+  if (!confirm(`למחוק את רשומת מחשב הסוכן "${pc}"?\n\nאין לו מכשירים בניטור. אם המחשב הזה עוד קיים ו-On IT ירוץ בו, הוא יירשם מחדש לבד.`)) return;
+  try {
+    const qs = await getDocs(query(monCol("devInv"), where("pc", "==", pc), where("state", "==", "queued")));
+    for (const x of qs.docs) await updateDoc(x.ref, { state: "err", err: "מחשב הסוכן " + pc + " נמחק" }).catch(() => { });
+  } catch (e) { console.warn("forget pc: requests", e); }
+  try { await deleteDoc(doc(H.db, "orgs", H.org(), "monAgents", pc)); H.toast("🗑️ הרשומה של " + pc + " נמחקה"); }
+  catch (e) { H.toast("נכשל: " + (e.code || e.message)); }
+}
 /** The agent's side: the investigations asked for this PC, one at a time, in the order they were asked. */
 function invWatch() {
   if (!monPc || !D.inv) return;
@@ -1119,7 +1131,9 @@ function invAllDialog() {
     const noIpMac = new Set((reqs || []).filter(r => r.state === "err" && NO_IP(r) && now - (r.at || 0) < 86400000).map(r => macK(r.mac)));
     const todo = monDevs.filter(d => d.on !== false && String(d.site || "").startsWith("pc:") && macK(d.mac).length === 12 && !have.has(macK(d.mac)) && !liveMac.has(macK(d.mac)) && !noIpMac.has(macK(d.mac)));
     // 📡 the status, per agent PC
-    const pcs = [...new Set((reqs || []).map(r => r.pc || ""))].sort();
+    // (a PC that is gone - no record, no devices, nothing waiting - is not shown for the two days its old requests are still kept)
+    const pcs = [...new Set((reqs || []).map(r => r.pc || ""))].sort().filter(pc => monAgents.some(a => a.id === pc) || monDevs.some(d => d.site === "pc:" + pc)
+      || reqs.some(r => (r.pc || "") === pc && ["ask", "queued", "take", "ready", "collecting", "analyzing"].includes(r.state)));
     const verOld = v => { const a = String(v || "0").split(".").map(Number), w = [1, 9, 16]; for (let i = 0; i < 3; i++) if ((a[i] || 0) !== w[i]) return (a[i] || 0) < w[i]; return false; };
     const status = pcs.map(pc => {
       // a failure counts only while it is the device's LAST word: one that was asked again and ended well is history, not a failure
@@ -1143,6 +1157,7 @@ function invAllDialog() {
         <div>${run.length ? `⏳ <b>מתחקר עכשיו:</b> ${run.map(r => e(r.name || r.mac || "")).join(", ")} <span class="sub">(${e(INV_ST[run[0].state] || "")})</span>` : q.length ? "⏸️ לא מתחקר כרגע" : "✔️ אין תחקורים בתור"}
           · בתור: <b>${q.length}</b>${q.length ? ` <span class="sub">(כ-${Math.max(1, Math.round(q.length * 2))} דקות)</span>` : ""} · הושלמו ביומיים האחרונים: <b>${done.length}</b>${lastDone ? ` <span class="sub">(האחרון ${ago(lastDone)})</span>` : ""} · <span title="מכשירים שהתחקור האחרון שלהם נכשל ועדיין אין להם תיק. כישלון שתוקן בתחקור חוזר לא נספר.">נכשלו (ועדיין בלי תיק): <b>${bad.length}</b></span>${noIp.length ? ` · <span title="מכשירים שנעקבים לפי MAC ואין להם עכשיו כתובת IP (לא מחוברים, או טלפון עם MAC אקראי): אין מה לתחקר. לא תקלה.">בלי כתובת IP (לא מחוברים): <b>${noIp.length}</b></span>` : ""}</div>
         ${(!ag || quiet > 30) && H.isAdmin() && D.mon && pc && pc !== monPc && monDevs.some(d => d.site === "pc:" + pc) ? `<div class="row"><button class="btn small" data-mvpc="${e(pc)}">🏷️ זה המחשב הזה בשמו הישן / מחשב שהוחלף – העבר את המכשירים שלו ל-${e(monPc)}</button></div>` : ""}
+        ${(!ag || quiet > 30) && H.isAdmin() && pc && pc !== monPc && !monDevs.some(d => d.site === "pc:" + pc) ? `<div class="row"><button class="btn small ghost" data-rmpc="${e(pc)}">🗑️ אין לו מכשירים – מחק את רשומת המחשב הזה</button></div>` : ""}
         ${warn ? `<div><b style="color:#f80">${warn}</b></div>` : q.length && !run.length && now - oldest > 5 * 60000 ? `<div><b style="color:#f80">⚠️ התור עומד: יש תחקורים שממתינים ושום דבר לא קרה כבר 5 דקות – כדאי לבדוק ש-On IT פתוח במחשב הסוכן ומעודכן.</b></div>` : ""}
         ${bad.length ? `<details class="mg" data-why="${e(pc)}" ${openWhy.has(pc) ? "open" : ""}><summary class="sub" style="padding:4px 0">למה נכשלו (${bad.length})</summary>${bad.slice(0, 30).map(r => `<div class="sub">${invWhen(r.at)} · <b>${e(r.name || r.mac || "")}</b> – ${e(r.err || "")}</div>`).join("")}</details>` : ""}</div>`;
     }).join("");
@@ -1166,6 +1181,7 @@ function invAllDialog() {
     if (shEl) shEl.scrollTop = keepTop;
     const $ = id => document.getElementById(id);
     document.querySelectorAll("#iaLive [data-mvpc]").forEach(b => b.onclick = async () => { b.disabled = true; await monMovePc(b.dataset.mvpc); soon(); });
+    document.querySelectorAll("#iaLive [data-rmpc]").forEach(b => b.onclick = async () => { b.disabled = true; await monForgetPc(b.dataset.rmpc); soon(); });
     document.querySelectorAll("[data-why]").forEach(d => d.addEventListener("toggle", () => { if (d.open) openWhy.add(d.dataset.why); else openWhy.delete(d.dataset.why); }));
     $("iaBack").onclick = () => { invStop(); monDialog(); };
     document.querySelectorAll("[data-iv]").forEach(tr => tr.onclick = () => { const p = profs.find(x => macK(x.mac) === tr.dataset.iv); invShow(byMac[tr.dataset.iv] || null, p.mac, invAllDialog); });
@@ -1604,6 +1620,8 @@ function monDialog(refresh) {
   const deadPcs = !monAgents.length ? [] : [...new Set(monDevs.filter(d => d.on !== false && String(d.site || "").startsWith("pc:")).map(d => d.site.slice(3)))]
     .map(pc => ({ pc, ag: monAgents.find(a => a.id === pc), n: monDevs.filter(d => d.site === "pc:" + pc).length })).filter(x => !x.ag || Date.now() - (x.ag.at || 0) > 30 * 60000);
   const oldAg = monAgents.filter(a => monDevs.some(d => d.site === "pc:" + a.id) && verLt(a.ver, "1.9.7") && !deadPcs.some(x => x.pc === a.id));
+  // 🗑️ a record of an agent PC with no devices that has not reported for a day: an old name / a removed PC
+  const gonePcs = monAgents.filter(a => a.id !== monPc && Date.now() - (a.at || 0) > 86400000 && !monDevs.some(d => d.site === "pc:" + a.id));
   const oldMac = monAgents.filter(a => !oldAg.includes(a) && verLt(a.ver, "1.9.9") && monDevs.some(d => d.site === "pc:" + a.id && d.idBy === "mac"));
   const tile = (st, ic, lbl, col, n) => `<div class="stat monSt${monStF === st ? " on" : ""}" data-monst="${st}" title="לחיצה מסננת את הרשימה"><div class="n" style="color:${col}">${ic} ${n}</div><div class="sub">${lbl}</div></div>`;
   const html = `<div class="monWrap">
@@ -1613,6 +1631,7 @@ function monDialog(refresh) {
       <div class="row"><button class="btn small" id="monDedup">🧹 הסר את הכפילויות (נשאר עותק אחד מכל MAC)</button></div></div>` : ""}
     ${deadPcs.map(x => `<div class="field" style="border-color:#c33">🔴 מחשב הסוכן <b>${H.esc(x.pc)}</b> ${x.ag && x.ag.at ? "לא מדווח כבר " + ago(x.ag.at).replace("לפני ", "") : "לא דיווח מעולם"}: <b>${x.n} המכשירים שלו לא נבדקים</b> (כבוי, On IT סגור, או שהמחשב קיבל שם אחר ב-Windows).
       ${admin && D.mon && x.pc !== monPc ? `<div class="row"><button class="btn small" data-mvpc="${H.esc(x.pc)}">🏷️ העבר את ${x.n} המכשירים למחשב הזה (${H.esc(monPc)})</button></div><div class="sub">מתאים כש-"${H.esc(x.pc)}" הוא המחשב הזה בשמו הישן, או מחשב שהוחלף. המחשב הזה צריך להיות באותה רשת של המכשירים.</div>` : ""}</div>`).join("")}
+    ${admin && gonePcs.length ? `<div class="field">🗑️ רשומות של מחשבי סוכן שלא מדווחים יותר מיממה ואין להם מכשירים (שם ישן של מחשב / מחשב שהוסר): ${gonePcs.map(a => `<button class="btn small ghost" data-rmpc="${H.esc(a.id)}" title="מחק את הרשומה">🗑️ ${H.esc(a.id)}</button>`).join(" ")}</div>` : ""}
     ${oldAg.map(a => `<div class="field" style="border-color:var(--orange)">⚠️ הסוכן <b>${H.esc(a.id)}</b> בגרסה ${H.esc(a.ver || "ישנה")}: אצלו מכשיר עדיין מסומן "לא מגיב" כשבדיקה אחת נכשלת (למשל פינג חסום), גם אם ממשק הניהול שלו נפתח. מגרסה 1.9.7 מכשיר נחשב תקין כשמשהו עונה (פינג / 80 / 443 / ה-MAC ב-Forti).
       ${admin ? `<div class="row"><button class="btn small" data-agup="${H.esc(a.id)}">⬆️ עדכן את הסוכן ${H.esc(a.id)} עכשיו</button></div>` : ""}</div>`).join("")}
     ${oldMac.map(a => `<div class="field" style="border-color:var(--orange)">⚠️ הסוכן <b>${H.esc(a.id)}</b> בגרסה ${H.esc(a.ver || "ישנה")}: זיהוי לפי MAC עובד מגרסה 1.9.9. עד שיתעדכן, המכשירים שלו שמוגדרים "לפי MAC" נבדקים לפי הכתובת בלבד.
@@ -1638,6 +1657,7 @@ function monDialog(refresh) {
   if (refresh) { if (shEl) shEl.scrollTop = keepTop; window.scrollTo(0, keepY); }   // the list stays where the eyes are
   const $ = id => document.getElementById(id);
   document.querySelectorAll("[data-mvpc]").forEach(b => b.onclick = async () => { b.disabled = true; await monMovePc(b.dataset.mvpc); monDialog(); });
+  document.querySelectorAll("[data-rmpc]").forEach(b => b.onclick = async () => { b.disabled = true; await monForgetPc(b.dataset.rmpc); monDialog(); });
   document.querySelectorAll("[data-agup]").forEach(b => b.onclick = () => addDoc(monCol("monReq"), { by: H.me().uid, at: Date.now(), dev: "update", kind: "update", pc: b.dataset.agup })
     .then(() => H.toast("⬆️ בקשת העדכון נשלחה ל-" + b.dataset.agup + " – הוא יתעדכן ויעלה מחדש תוך כמה דקות")).catch(e => H.toast("נכשל: " + e.code)));
   document.querySelectorAll("[data-monst]").forEach(b => b.onclick = () => { monStF = monStF === b.dataset.monst ? "" : b.dataset.monst; monSel.clear(); monDialog(); });
