@@ -5,7 +5,7 @@
 // model names / descriptions of switches (managed and smart): Cisco Catalyst (C2960, C9200..) / SG / CBS / SF, HP ProCurve / Aruba /
 // OfficeConnect / JG, D-Link DGS / DES, TP-Link TL-SG / SG / JetStream, Netgear GS / XS / ProSAFE, Ubiquiti USW / EdgeSwitch /
 // UniFi Switch, MikroTik CRS / CSS, Juniper EX, Dell PowerConnect / N-series, Planet GS / FGSW, Zyxel GS / XGS, FortiSwitch
-const SWITCH_RE = /\bswitch\b|switching|catalyst|procurve|officeconnect|aruba\s*(?:instant\s*on\s*)?(?:\d{4}|1[89]\d0|cx)|jetstream|prosafe|edgeswitch|unifi\s*switch|fortiswitch|powerconnect|\bc(?:29|35|36|37|38|92|93|10)\d{2}\b|\b(?:dgs|des|tl-sg|tl-sl|sg|gs|gsm|xs|xgs|cbs|sf|usw|crs|css|ex|fgsw|jg|jl)-?\d{3,5}/i;
+const SWITCH_RE = /\bswitch\b|switching|catalyst|procurve|officeconnect|aruba\s*(?:instant\s*on\s*)?(?:\d{4}|1[89]\d0|cx)|jetstream|prosafe|edgeswitch|unifi\s*switch|fortiswitch|powerconnect|\bc(?:29|35|36|37|38|92|93|10)\d{2}|\b(?:dgs|des|tl-sg|tl-sl|sg|gs|gsm|xs|xgs|cbs|sf|usw|crs|css|ex|fgsw|jg|jl)-?\d{3,5}/i;
 
 function isSwitchText(s) {
   return SWITCH_RE.test(String(s || ""));

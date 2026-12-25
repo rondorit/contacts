@@ -63,3 +63,13 @@ test("the profile keeps no password and lists what changed", () => {
   assert.strictEqual(p2.firstAt, 1000);
   assert.strictEqual(p2.n, 2);
 });
+
+test("a login typed by a manager is tried first; the one SSH took is kept apart and tried too", () => {
+  const l = DI.loginsToTry({ saved: { u: "admin", p: "M1", src: "manual" }, ssh: { u: "netadmin", p: "S1" }, net: { user: "admin", pass: "N1" }, maker: "Cisco" });
+  assert.deepStrictEqual(l.slice(0, 3).map((x) => x.src + ":" + x.u + "/" + x.p), ["manual:admin/M1", "ssh:netadmin/S1", "net:admin/N1"]);
+  const p = DI.profileOf({ sshRead: { ok: true, user: "netadmin", dialect: "cisco", tag: "T", macs: 40 }, sysName: "SW1", lldp: [{ port: "Gi1/0/24", name: "Core", rport: "Gi0/1" }] },
+    { mac: "50c7bf123456", host: "10.0.0.2" }, null, null, 5);
+  assert.deepStrictEqual(p.sshLogin, { ok: true, user: "netadmin", dialect: "cisco", macs: 40 });
+  assert.strictEqual(p.sysName, "SW1"); assert.strictEqual(p.lldp.length, 1);
+  assert.ok(!JSON.stringify(p).includes('"tag"'));
+});

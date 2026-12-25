@@ -92,5 +92,28 @@ assert.strictEqual(DI.serialIn(facts), "2215A8Q00123");
   r = await DI.collect({ host: "10.0.0.2", url: "http://10.0.0.2", mac: "00:1A:2B:00:00:01", logins: [{ u: "admin", p: "a", tag: "T0" }] },
     { ...io, diagnose: async () => ({ admin: { loggedIn: false, used: -1, pages: [], clients: [], err: "login" } }) });
   assert.deepStrictEqual([r.login.ok, r.loginErr, r.tried], [false, "login", 1]);
+  // 6. SSH (1.9.17): port 22 answers -> the login that opened the web admin is tried first; what SSH read fills what is missing
+  const sshCalls = [];
+  const ioS = { ...io, snmp: async () => null, fdb: async () => [], diagnose: async () => ({ admin: { loggedIn: true, used: 1, pages: [], clients: [], err: "" } }),
+    fingerprint: async () => ({ ssh: "SSH-2.0-Cisco-1.25" }),
+    ssh: async (h, l) => { sshCalls.push(l.map(x => x.p).join(",")); assert.ok(l.length <= 3 && !("tag" in l[0]));
+      return { ok: true, used: 0, dialect: "cisco", version: { maker: "Cisco", model: "WS-C2960X", serial: "FCW1", fw: "15.2", name: "SW1" },
+        fdb: [{ mac: "00:11:22:33:44:55", port: "Gi1/0/5", vlan: 10 }], arp: [{ mac: "00:11:22:33:44:55", ip: "10.0.0.7", name: "" }], lldp: [{ port: "Gi1/0/24", name: "SW-Core", rport: "Gi0/1", mac: "" }] }; } };
+  r = await DI.collect({ host: "10.0.0.2", url: "http://10.0.0.2", mac: "00:1A:2B:00:00:01", logins: [{ u: "a", p: "p0", tag: "T0" }, { u: "a", p: "p1", tag: "T1" }, { u: "a", p: "p2", tag: "T2" }, { u: "a", p: "p3", tag: "T3" }] }, ioS);
+  assert.deepStrictEqual(sshCalls, ["p1,p0,p2"]);
+  assert.deepStrictEqual(r.sshRead, { ok: true, dialect: "cisco", user: "a", tag: "T1", macs: 2 });
+  assert.deepStrictEqual([r.model.model, r.serial, r.sysName, r.kind], ["WS-C2960X", "FCW1", "SW1", "switch"]);
+  assert.deepStrictEqual(r.behind, [{ mac: "00:11:22:33:44:55", ip: "10.0.0.7", name: "", port: "Gi1/0/5", vlan: 10, src: "ssh" }]);
+  assert.deepStrictEqual(r.lldp, [{ port: "Gi1/0/24", name: "SW-Core", rport: "Gi0/1", mac: "" }]);
+  assert.ok(!JSON.stringify(r).includes("p1"), "no password in the data");
+  // no port 22 / a Forti read in its own way: SSH is not tried
+  sshCalls.length = 0;
+  await DI.collect({ host: "10.0.0.2", url: "http://10.0.0.2", mac: "00:1A:2B:00:00:01", logins: [{ u: "a", p: "p0", tag: "T0" }] }, { ...ioS, ports: async () => [80] });
+  await DI.collect({ host: "10.0.0.2", url: "http://10.0.0.2", mac: "00:1A:2B:00:00:01", logins: [{ u: "a", p: "p0", tag: "T0" }] }, { ...ioS, forti: async () => [{ mac: "AA:BB:CC:00:00:01", ip: "10.0.0.5" }] });
+  assert.deepStrictEqual(sshCalls, []);
+
+  // Cisco: the VLANs to read the MAC table of
+  assert.deepStrictEqual(DI.vlansOf([{ oid: DI.OID_VTP + ".1.1", value: 1 }, { oid: DI.OID_VTP + ".1.20", value: 1 }, { oid: DI.OID_VTP + ".1.10", value: 1 }, { oid: DI.OID_VTP + ".1.30", value: 2 },
+    { oid: DI.OID_VTP + ".1.1002", value: 1 }]), [1, 10, 20]);
   console.log("test-inv: all passed");
 })().catch(e => { console.error(e); process.exit(1); });

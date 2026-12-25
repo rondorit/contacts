@@ -3435,13 +3435,14 @@ async function devInvLogins(org, mk, v) {
   const defaults = [];
   const dp = await db.doc(`orgs/${org}/devPass/default`).get().catch(() => null);
   for (const x of (dp && dp.exists && dp.get("list")) || []) if (x && x.p) defaults.push({ u: x.u || "", p: String(x.p) });
-  let net = null, saved = null;
+  let net = null, saved = null, ssh = null;
   if (mk.length === 12) {
     const r = await netRecOf(org, mk); if (r && r.exists) net = netLogin(r.data());
     const sec = await db.doc(`orgs/${org}/devSecrets/${mk}`).get().catch(() => null);
-    if (sec && sec.exists && sec.get("sealed") && ACCT_KEY) { try { saved = { u: sec.get("u") || "admin", p: secretBox.open(sec.get("sealed"), ACCT_KEY) }; } catch (e) { saved = null; } }
+    if (sec && sec.exists && sec.get("sealed") && ACCT_KEY) { try { saved = { u: sec.get("u") || "admin", p: secretBox.open(sec.get("sealed"), ACCT_KEY), src: sec.get("src") || "" }; } catch (e) { saved = null; } }
+    if (sec && sec.exists && sec.get("sshSealed") && ACCT_KEY) { try { ssh = { u: sec.get("sshU") || "admin", p: secretBox.open(sec.get("sshSealed"), ACCT_KEY) }; } catch (e) { ssh = null; } }
   }
-  return DEV_INV.loginsToTry({ saved, net, defaults, maker: v.maker || "" });
+  return DEV_INV.loginsToTry({ saved, ssh, net, defaults, maker: v.maker || "" });
 }
 exports.devInvRun = onDocumentWritten({ document: "orgs/{org}/devInv/{id}", timeoutSeconds: 300, memory: "256MiB" }, async (ev) => {
   const v = ev.data.after.exists ? ev.data.after.data() : null;
@@ -3472,12 +3473,21 @@ exports.devInvRun = onDocumentWritten({ document: "orgs/{org}/devInv/{id}", time
     const prevS = await db.doc(`orgs/${org}/devProfiles/${mk}`).get().catch(() => null);
     // the login that worked: found again here by the tag the agent sends back
     const tag = String((v.data && v.data.login && v.data.login.tag) || "");
-    const hit = tag ? (await devInvLogins(org, mk, v)).find((x) => DEV_INV.loginTag(id, x) === tag) : null;
+    const tried = await devInvLogins(org, mk, v);
+    const hit = tag ? tried.find((x) => DEV_INV.loginTag(id, x) === tag) : null;
+    // 🔐 the login SSH took (often the same one)
+    const stag = String((v.data && v.data.sshRead && v.data.sshRead.tag) || "");
+    const shit = stag ? tried.find((x) => DEV_INV.loginTag(id, x) === stag) : null;
     const profile = DEV_INV.profileOf(v.data || {}, v, prevS && prevS.exists ? prevS.data() : null, hit ? { u: hit.u, src: hit.src } : null, Date.now());
     let pwKept = false;
     if (hit && ACCT_KEY) {   // 🔑 sealed with the key that is outside the database; without that key no password is kept at all
-      await db.doc(`orgs/${org}/devSecrets/${mk}`).set({ u: String(hit.u || "admin").slice(0, 60), sealed: secretBox.seal(String(hit.p), ACCT_KEY), src: hit.src, at: Date.now() });
+      await db.doc(`orgs/${org}/devSecrets/${mk}`).set({ u: String(hit.u || "admin").slice(0, 60), sealed: secretBox.seal(String(hit.p), ACCT_KEY), src: hit.src, at: Date.now() }, { merge: true });
       pwKept = true;
+    }
+    if (shit && ACCT_KEY) {
+      await db.doc(`orgs/${org}/devSecrets/${mk}`).set({ sshU: String(shit.u || "admin").slice(0, 60), sshSealed: secretBox.seal(String(shit.p), ACCT_KEY), sshAt: Date.now() }, { merge: true });
+      if (profile.sshLogin) profile.sshLogin.kept = true;
+      pwKept = pwKept || !hit;   // a device with SSH only: its login is what "show the password" shows
     }
     profile.login.kept = pwKept || (!hit && !!(prevS && prevS.exists && prevS.get("login.kept")));
     await db.doc(`orgs/${org}/devProfiles/${mk}`).set(profile);
@@ -3515,12 +3525,23 @@ exports.devSecretReveal = onCall(async (req) => {
   const m = await db.doc(`orgs/${org}/members/${uid}`).get();
   if (!m.exists || m.get("role") !== "admin" || await orgOff(org)) throw new HttpsError("permission-denied", "managers only");
   const sec = await db.doc(`orgs/${org}/devSecrets/${mk}`).get();
-  if (!sec.exists || !sec.get("sealed")) return { ok: false, why: "none" };
+  if (!sec.exists || (!sec.get("sealed") && !sec.get("sshSealed"))) return { ok: false, why: "none" };
   if (!ACCT_KEY) return { ok: false, why: "nokey" };
-  let p = "";
-  try { p = secretBox.open(sec.get("sealed"), ACCT_KEY); } catch (e) { return { ok: false, why: "open" }; }
+  let p = "", sp = "";
+  try { if (sec.get("sealed")) p = secretBox.open(sec.get("sealed"), ACCT_KEY); if (sec.get("sshSealed")) sp = secretBox.open(sec.get("sshSealed"), ACCT_KEY); } catch (e) { return { ok: false, why: "open" }; }
   await sec.ref.update({ seenBy: uid, seenAt: Date.now(), seenN: admin.firestore.FieldValue.increment(1) }).catch(() => { });
-  return { ok: true, u: sec.get("u") || "", p, src: sec.get("src") || "", at: sec.get("at") || 0 };
+  return { ok: true, u: sec.get("u") || "", p, src: sec.get("src") || "", at: sec.get("at") || 0, ...(sp ? { sshU: sec.get("sshU") || "", sshP: sp, sshAt: sec.get("sshAt") || 0 } : {}) };
+});
+/** 🔑 a manager types a device's user and password (web admin / SSH): sealed at once, tried first in the next investigation */
+exports.devSecretSet = onCall(async (req) => {
+  const uid = req.auth && req.auth.uid, org = String((req.data && req.data.org) || ""), mk = DEV_INV.macKey(req.data && req.data.mac);
+  const u = String((req.data && req.data.u) || "").trim().slice(0, 60), p = String((req.data && req.data.p) || "");
+  if (!uid || !/^[A-Za-z0-9_-]{1,64}$/.test(org) || mk.length !== 12 || !u || !p || p.length > 200) throw new HttpsError("invalid-argument", "bad request");
+  const m = await db.doc(`orgs/${org}/members/${uid}`).get();
+  if (!m.exists || m.get("role") !== "admin" || await orgOff(org)) throw new HttpsError("permission-denied", "managers only");
+  if (!ACCT_KEY) return { ok: false, why: "nokey" };
+  await db.doc(`orgs/${org}/devSecrets/${mk}`).set({ u, sealed: secretBox.seal(p, ACCT_KEY), src: "manual", at: Date.now(), setBy: uid }, { merge: true });
+  return { ok: true };
 });
 
 // ------------------------------------------------------------------ 🧪 pre-pilot tests: a failed test becomes a GitHub issue

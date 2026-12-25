@@ -44,6 +44,9 @@ jobs:
       # the deep device investigation: SNMP parsers, the devices behind it, which login worked (never a password in the data)
       - name: Test device investigation
         run: node test-inv.js
+      # reading a switch / router over SSH: the dialect, version, MAC table, ARP, neighbours - and only printing commands
+      - name: Test SSH reading
+        run: node test-ssh.js
       - name: Build installer
         run: |
           npm install --no-audit --no-fund

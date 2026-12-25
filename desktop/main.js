@@ -505,14 +505,31 @@ async function fdbRead(host, community, opts) {
   try {
     const tail = (vb, base) => vb.oid.slice(base.length + 1).split(".").map(Number);
     let rows = (await snmpWalk(session, OID_QFDB)).map(vb => { const t = tail(vb, OID_QFDB); return { vlan: t[0], mac: t.slice(1, 7), bp: Number(vb.value) }; });
-    if (!rows.length) rows = (await snmpWalk(session, OID_FDB)).map(vb => ({ vlan: 0, mac: tail(vb, OID_FDB).slice(0, 6), bp: Number(vb.value) }));
+    if (!rows.length) {
+      rows = (await snmpWalk(session, OID_FDB)).map(vb => ({ vlan: 0, mac: tail(vb, OID_FDB).slice(0, 6), bp: Number(vb.value) }));
+      // 🔀 1.9.17 Cisco: its MAC table is per VLAN - what was read above is VLAN 1 only. Every VLAN is read with the community
+      // "name@vlan" (the port numbers too: they are per VLAN as well), and the rows carry their VLAN.
+      const vlans = DINV.vlansOf(await snmpWalk(session, DINV.OID_VTP).catch(() => []));
+      if (vlans.length > 1 || (vlans.length === 1 && vlans[0] !== 1)) {
+        const per = [];
+        for (const id of vlans) {
+          const sv = snmp.createSession(String(host), String(community) + "@" + id, { version: snmp.Version2c, timeout: 3000, retries: 1 });
+          try {
+            const map = {};
+            for (const vb of await snmpWalk(sv, OID_BPIF).catch(() => [])) map[tail(vb, OID_BPIF)[0]] = Number(vb.value);
+            for (const vb of await snmpWalk(sv, OID_FDB).catch(() => [])) per.push({ vlan: id, mac: tail(vb, OID_FDB).slice(0, 6), bp: Number(vb.value), ifx: map[Number(vb.value)] || 0 });
+          } finally { try { sv.close(); } catch (e) { /* closed */ } }
+        }
+        if (per.length) rows = per;   // nothing per VLAN (the switch does not take "name@vlan"): what VLAN 1 gave stays
+      }
+    }
     const bpIf = {}, ifName = {};
     for (const vb of await snmpWalk(session, OID_BPIF).catch(() => [])) bpIf[tail(vb, OID_BPIF)[0]] = Number(vb.value);
     for (const vb of await snmpWalk(session, OID_IFNAME).catch(() => [])) ifName[tail(vb, OID_IFNAME)[0]] = String(vb.value);
     const arp = await arpTable(), ipOf = {};
     for (const ip of Object.keys(arp)) ipOf[macKey(arp[ip])] = ip;
     return rows.filter(r => r.mac.length === 6 && r.bp > 0).map(r => {
-      const mac = r.mac.map(b => b.toString(16).padStart(2, "0")).join(":").toUpperCase(), ifx = bpIf[r.bp] || r.bp;
+      const mac = r.mac.map(b => b.toString(16).padStart(2, "0")).join(":").toUpperCase(), ifx = r.ifx || bpIf[r.bp] || r.bp;
       return { mac, port: ifName[ifx] || "port " + r.bp, vlan: r.vlan || 0, ip: ipOf[macKey(mac)] || "" };
     }).slice(0, 4000);
   } finally { try { session.close(); } catch (e) { } }
@@ -871,6 +888,7 @@ ipcMain.handle("inv-run", async (e, o) => {
       fdb: (h, c) => fdbRead(h, c, null),
       forti: h => { const f = fortiKnown().find(x => x.host === h); return f ? fortiSshRead(f.host, f.user, { names: true }) : null; },
       diagnose: q => RD.diagnose(require("electron"), FILL, q),
+      ssh: (h, logins) => require("./ssh-read").sshRead(h, logins),
     });
   } catch (err) { return { err: String(err && err.message || err).slice(0, 200) }; }
   finally { invBusy = false; }

@@ -30,10 +30,11 @@ function factoryLogins(text) {
   return [{ u: "admin", p: "admin", src: "factory" }];
 }
 /** the logins to try, in order: the device's saved one, the network table, the organisation's defaults, the factory ones - at most 6 */
-function loginsToTry({ saved, net, defaults, maker }) {
+function loginsToTry({ saved, ssh, net, defaults, maker }) {
   const out = [];
   const add = (u, p, src) => { if (p && out.length < 6 && !out.some((x) => x.u === u && x.p === p)) out.push({ u: u || "admin", p: String(p), src }); };
-  if (saved && saved.p) add(saved.u, saved.p, "saved");
+  if (saved && saved.p) add(saved.u, saved.p, saved.src === "manual" ? "manual" : "saved");
+  if (ssh && ssh.p) add(ssh.u, ssh.p, "ssh");
   if (net && net.pass) add(net.user || "admin", net.pass, "net");
   for (const x of defaults || []) if (x && x.p) add(x.u || (net && net.user) || "admin", x.p, "org");
   for (const x of factoryLogins(maker)) add(x.u, x.p, "factory");
@@ -79,14 +80,15 @@ function profileOf(data, req, prev, login, now) {
   const p = {
     mac: macKey(req.mac).replace(/(..)(?!$)/g, "$1:"), ip: s(d.host || req.host, 100), name: s(req.name, 100), client: s(req.client, 100), kind: s(d.kind || req.kind, 20),
     maker: s(m.maker || ent.mfg, 60), model: s(m.model || ent.model, 80), fw: s(m.fw || ent.sw, 60), serial: s(ent.serial || d.serial, 60), hw: s(ent.hw, 40),
-    sysName: s(sn.name, 80), sysDescr: s(sn.descr, 300), sysLocation: s(sn.location, 120), sysContact: s(sn.contact, 120), sysObjectID: s(sn.oid, 80),
+    sysName: s(sn.name || d.sysName, 80), sysDescr: s(sn.descr, 300), sysLocation: s(sn.location, 120), sysContact: s(sn.contact, 120), sysObjectID: s(sn.oid, 80),
     uptimeSec: Number(sn.uptime) || 0, snmpComm: sn.comm ? (String(sn.comm) === "public" ? "public" : "✔") : "",
     ports: (Array.isArray(d.ports) ? d.ports : []).map(Number).filter((x) => x > 0).slice(0, 40),
     web: s(d.http && d.http.title, 120), webServer: s(d.http && d.http.server, 80), ssh: s(d.ssh, 120), adminUrl: s(req.url || (d.host && d.http ? "http://" + d.host : ""), 200),
     login: login ? { ok: true, user: s(login.u, 60), src: s(login.src, 10), tried: Number(d.tried) || 0 } : { ok: false, user: "", src: "", err: s(d.loginErr, 40), tried: Number(d.tried) || 0 },
+    sshLogin: d.sshRead && d.sshRead.ok ? { ok: true, user: s(d.sshRead.user, 60), dialect: s(d.sshRead.dialect, 20), macs: Number(d.sshRead.macs) || 0 } : d.sshRead ? { ok: false, err: s(d.sshRead.err, 40) } : null,
     facts: (Array.isArray(d.facts) ? d.facts : []).slice(0, 40).map((x) => ({ k: s(x && x.k, 30), v: s(x && x.v, 80) })).filter((x) => x.k && x.v),
     ifaces: (Array.isArray(sn.ifaces) ? sn.ifaces : []).slice(0, 128).map((x) => ({ idx: Number(x.idx) || 0, name: s(x.name, 40), alias: s(x.alias, 60), up: !!x.up, mbps: Number(x.mbps) || 0, mac: s(x.mac, 17) })),
-    lldp: (Array.isArray(sn.lldp) ? sn.lldp : []).slice(0, 64).map((x) => ({ port: s(x.port, 40), name: s(x.name, 80), rport: s(x.rport, 60), mac: s(x.mac, 17) })),
+    lldp: (Array.isArray(sn.lldp) && sn.lldp.length ? sn.lldp : Array.isArray(d.lldp) ? d.lldp : []).slice(0, 64).map((x) => ({ port: s(x.port, 40), name: s(x.name, 80), rport: s(x.rport, 60), mac: s(x.mac, 17) })),
     behind, behindN: behind.length, pages: (Array.isArray(d.pages) ? d.pages : []).slice(0, 20).map((x) => s(x, 60)),
     net: d.net ? { loss: Number(d.net.loss) || 0, ms: Number(d.net.ms) || 0 } : null,
     at: now, pc: s(req.pc, 63), reason: s(req.reason, 10), firstAt: (prev && prev.firstAt) || now, n: ((prev && prev.n) || 0) + 1,

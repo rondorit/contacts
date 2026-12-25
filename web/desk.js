@@ -11,7 +11,7 @@ const callFn = (name, data) => httpsCallable(getFunctions(getApp(), "europe-west
 const driveId = s => { const t = String(s || "").trim(); const m = t.match(/\/(?:d|folders)\/([\w-]{20,})/) || t.match(/[?&]id=([\w-]{20,})/) || t.match(/^([\w-]{20,})$/); return m ? m[1] : ""; };
 
 const D = window.onitDesktop;
-const DESK_VER = "25.12-1";   // shown in the monitoring screen: which version of the screens is loaded
+const DESK_VER = "25.12-2";   // shown in the monitoring screen: which version of the screens is loaded
 let H = null, agentState = { status: "off", text: "כבוי" }, ver = "";
 
 export function init(hooks) {
@@ -922,8 +922,9 @@ async function agentDialog() {
 // ask -> queued -> take (the agent PC is free) -> ready (the server added the logins) -> collecting -> analyzing -> done / err.
 const INV_ST = { ask: "הבקשה נשלחה…", queued: "ממתין בתור של מחשב הסוכן…", take: "מחשב הסוכן מתחיל…", ready: "מחשב הסוכן מתחיל…", collecting: "מחשב הסוכן מתחקר את המכשיר (עד 3 דקות)…", analyzing: "שומר את התיק…", done: "הסתיים", err: "נכשל" };
 const INV_ERR = { "no-ip": "לא נמצאה כתובת IP למכשיר (לא ב-Forti ולא בטבלת ה-ARP של מחשב הסוכן)", busy: "מחשב הסוכן באמצע תחקור אחר", "bad-args": "פרטי המכשיר לא תקינים (כתובת / MAC)" };
-const INV_SRC = { saved: "הסיסמה שנשמרה בתחקור הקודם", net: "טבלת הרשת", org: "סיסמאות ברירת המחדל של הארגון", factory: "סיסמת היצרן (ברירת מחדל!)" };
-const INV_BSRC = { web: "דף הניהול", fdb: "טבלת ה-MAC", arp: "טבלת ה-ARP", lldp: "LLDP", forti: "Forti" };
+const INV_SRC = { manual: "הוזנה ידנית", ssh: "הסיסמה שנשמרה ל-SSH", saved: "הסיסמה שנשמרה בתחקור הקודם", net: "טבלת הרשת", org: "סיסמאות ברירת המחדל של הארגון", factory: "סיסמת היצרן (ברירת מחדל!)" };
+const INV_BSRC = { web: "דף הניהול", ssh: "SSH", fdb: "טבלת ה-MAC", arp: "טבלת ה-ARP", lldp: "LLDP", forti: "Forti" };
+const INV_DIALECT = { cisco: "Cisco / דומה", hp: "HP / Aruba", mikrotik: "MikroTik", edgeswitch: "Ubiquiti EdgeSwitch", linux: "Linux (EdgeRouter / UniFi / OpenWrt)" };
 const invWhen = t => t ? new Date(t).toLocaleString("he-IL", { day: "numeric", month: "numeric", year: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
 /** The agent's side: the investigations asked for this PC, one at a time, in the order they were asked. */
 function invWatch() {
@@ -990,7 +991,7 @@ function invBody(p, d) {
     ${row("MAC", e(p.mac), 1)}${row("כתובת IP", e(p.ip), 1)}${row("השם במכשיר", e(p.sysName))}${row("מיקום (כפי שהוגדר בו)", e(p.sysLocation))}${row("איש קשר (במכשיר)", e(p.sysContact))}
     ${row("תיאור (SNMP)", e(p.sysDescr), 1)}${row("פועל ברצף", up)}${row("פורטים פתוחים", e((p.ports || []).join(", ")), 1)}${row("דף הניהול", e([p.web, p.webServer].filter(Boolean).join(" · ")), 1)}${row("SSH", e(p.ssh), 1)}
     ${row("SNMP", p.snmpComm ? (p.snmpComm === "public" ? `עונה ל-community הרגיל "public" <span class="sub">(כדאי להחליף)</span>` : "עונה (community של הארגון)") : "לא עונה")}
-    ${row("כניסה לממשק הניהול", login)}${row("טיב הקו ממחשב הסוכן", p.net ? `${p.net.ms}ms · אובדן ${p.net.loss}%` : "")}
+    ${row("כניסה לממשק הניהול", login)}${row("כניסה ב-SSH", !p.sshLogin ? "" : p.sshLogin.ok ? `✅ נכנס עם המשתמש <b dir="ltr">${e(p.sshLogin.user)}</b>${p.sshLogin.dialect ? ` · ${e(INV_DIALECT[p.sshLogin.dialect] || p.sshLogin.dialect)}` : " · ממשק לא מזוהה (לא נקרא מידע)"}${p.sshLogin.macs ? ` · ${p.sshLogin.macs} שורות MAC / ARP` : ""}` : p.sshLogin.err === "ssh-auth" ? "❌ אף סיסמה לא התאימה" : `לא נקרא (${e(p.sshLogin.err || "")})`)}${row("טיב הקו ממחשב הסוכן", p.net ? `${p.net.ms}ms · אובדן ${p.net.loss}%` : "")}
     ${row("דפים שנקראו", e((p.pages || []).join(" · ")))}</table>
     ${(p.facts || []).length ? `<details class="mg"><summary style="padding:6px 0;font-weight:600">📄 פרטים מדפי הניהול (${p.facts.length})</summary><table style="width:100%">${p.facts.map(f => row(e(f.k), e(f.v), 1)).join("")}</table></details>` : ""}
     ${(p.ifaces || []).length ? `<details class="mg"><summary style="padding:6px 0;font-weight:600">🔌 פורטים (${p.ifaces.filter(x => x.up).length} פעילים מתוך ${p.ifaces.length})</summary><table style="width:100%;direction:ltr">${p.ifaces.map(x =>
@@ -1022,7 +1023,7 @@ function invShow(d, mac, back) {
       ${oldAgent() ? `<div class="field" style="border-color:var(--orange)">⚠️ מחשב הסוכן ${H.esc(String(d.site).slice(3))} בגרסה ${H.esc(oldAgent())} – תחקור ציוד עובד מ-On IT ל-Windows 1.9.16. הוא יתעדכן לבד, או "⬆️ עדכן את הסוכן" במסך הניטור.</div>` : ""}
       ${prof ? invBody(prof, d) : profLoaded ? `<div class="field">המכשיר הזה עוד לא תוחקר.${d && d.inv === "wait" ? " (ממתין שמחשב הסוכן יגלה את ה-MAC שלו)" : ""}<div class="sub">תחקור עומק קורא את כל מה שאפשר על המכשיר – דגם, קושחה, מספר סידורי, פורטים, כניסה לדף הניהול, והציוד שמאחוריו. קריאה בלבד: שום הגדרה לא משתנה במכשיר.</div></div>` : `<div class="field">⏳ טוען…</div>`}
       <div class="row">${d && H.isAdmin() ? `<button class="btn" id="ivGo" ${busy ? "disabled" : ""}>🔬 ${prof ? "תחקר שוב עכשיו" : "תחקר עכשיו"}</button>` : ""}
-        ${prof && prof.login && prof.login.kept && H.isAdmin() ? `<button class="btn ghost" id="ivPw">🔑 הצג שם משתמש וסיסמה</button>` : ""}
+        ${H.isAdmin() ? `<button class="btn ghost" id="ivPw">🔑 הצג שם משתמש וסיסמה</button><button class="btn ghost" id="ivSet">✏️ הזן משתמש וסיסמה</button>` : ""}
         ${prof && prof.adminUrl && d ? `<button class="btn ghost" id="ivAdm">🌐 דף הניהול</button>` : ""}
         ${prof ? `<button class="btn ghost" id="ivAcc">💾 ל-Access</button>` : ""}<button class="btn ghost" id="ivBack">← חזרה</button></div><div id="ivOut"></div></div>`);
     const $ = id => document.getElementById(id);
@@ -1030,11 +1031,25 @@ function invShow(d, mac, back) {
     if ($("ivGo")) $("ivGo").onclick = async () => { $("ivGo").disabled = true; if (await invAsk(d)) H.toast("🔬 התחקור נשלח למחשב הסוכן " + String(d.site).slice(3)); else $("ivGo").disabled = false; };
     if ($("ivAcc")) $("ivAcc").onclick = () => invToAccess([prof]);
     if ($("ivAdm")) $("ivAdm").onclick = () => { const b = document.querySelector(`[data-adm="${CSS.escape(d.id)}"]`); invStop(); if (b) b.click(); else window.open(prof.adminUrl); };
+    if ($("ivSet")) $("ivSet").onclick = () => {
+      $("ivOut").innerHTML = `<div class="field">✏️ שם המשתמש והסיסמה של המכשיר (דף הניהול / SSH). נשמרים מוצפנים בשרת, ובתחקור הבא הם מנוסים ראשונים.
+        <div class="row"><input id="ivU" placeholder="משתמש" style="direction:ltr" autocomplete="off"><input id="ivP" type="password" placeholder="סיסמה" style="direction:ltr" autocomplete="new-password"><button class="btn" id="ivSave">💾 שמור</button></div></div>`;
+      $("ivSave").onclick = async () => {
+        const u = $("ivU").value.trim(), pw = $("ivP").value;
+        if (!u || !pw) { H.toast("צריך משתמש וסיסמה"); return; }
+        $("ivSave").disabled = true;
+        try {
+          const r = await callFn("devSecretSet", { org: H.org(), mac: k, u, p: pw });
+          $("ivOut").innerHTML = `<div class="field">${r && r.ok ? "✅ נשמר. \"🔬 תחקר שוב עכשיו\" ינסה אותם ראשונים." : r && r.why === "nokey" ? "מפתח ההצפנה של השרת לא מוגדר – אי אפשר לשמור סיסמאות." : "לא נשמר."}</div>`;
+        } catch (e2) { $("ivOut").innerHTML = `<div class="field">נכשל: ${H.esc(e2.message || e2.code || "")}</div>`; }
+      };
+    };
     if ($("ivPw")) $("ivPw").onclick = async () => {
       $("ivPw").disabled = true;
       try {
         const r = await callFn("devSecretReveal", { org: H.org(), mac: k });
-        $("ivOut").innerHTML = r && r.ok ? `<div class="field">🔑 משתמש: <b dir="ltr" style="user-select:all">${H.esc(r.u)}</b> · סיסמה: <b dir="ltr" style="user-select:all">${H.esc(r.p)}</b>
+        $("ivOut").innerHTML = r && r.ok ? `<div class="field">${r.p ? `🔑 דף הניהול – משתמש: <b dir="ltr" style="user-select:all">${H.esc(r.u)}</b> · סיסמה: <b dir="ltr" style="user-select:all">${H.esc(r.p)}</b>` : ""}
+            ${r.sshP ? `${r.p ? "<br>" : ""}🔐 SSH – משתמש: <b dir="ltr" style="user-select:all">${H.esc(r.sshU)}</b> · סיסמה: <b dir="ltr" style="user-select:all">${H.esc(r.sshP)}</b>` : ""}
             <div class="sub">נשמרה ${invWhen(r.at)} · מקור: ${H.esc(INV_SRC[r.src] || r.src || "")} · ההצגה נרשמת. הסיסמה שמורה מוצפנת, ולא נכתבת ל-Access.</div></div>`
           : `<div class="field">${r && r.why === "nokey" ? "מפתח ההצפנה של השרת לא מוגדר – סיסמאות לא נשמרות." : "אין סיסמה שמורה למכשיר הזה."}</div>`;
       } catch (e2) { $("ivOut").innerHTML = `<div class="field">נכשל: ${H.esc(e2.message || e2.code || "")}</div>`; }
@@ -1067,7 +1082,7 @@ async function invAllDialog() {
   document.querySelectorAll("[data-iv]").forEach(tr => tr.onclick = () => { const p = profs.find(x => macK(x.mac) === tr.dataset.iv); invShow(byMac[tr.dataset.iv] || null, p.mac, invAllDialog); });
   if ($("iaAcc")) $("iaAcc").onclick = () => invToAccess(profs);
   if ($("iaTodo")) $("iaTodo").onclick = async () => {
-    if (!confirm(`לתחקר ${todo.length} מכשירים?\n\nמחשבי הסוכן יתחקרו אותם אחד-אחד (כ-2 דקות למכשיר), כולל ניסיון כניסה לדף הניהול של כל אחד – עם הסיסמה מטבלת הרשת, סיסמאות ברירת המחדל של הארגון וסיסמת היצרן (עד 6 ניסיונות למכשיר).`)) return;
+    if (!confirm(`לתחקר ${todo.length} מכשירים?\n\nמחשבי הסוכן יתחקרו אותם אחד-אחד (כ-2 דקות למכשיר), כולל ניסיון כניסה לדף הניהול של כל אחד – עם הסיסמה מטבלת הרשת, סיסמאות ברירת המחדל של הארגון וסיסמת היצרן (עד 6 ניסיונות למכשיר, ועוד עד 3 ב-SSH).`)) return;
     $("iaTodo").disabled = true;
     let n = 0;
     for (const d of todo) if (await invAsk(d, true)) n++;
@@ -1077,7 +1092,7 @@ async function invAllDialog() {
 // 💾 the files as two Access tables: the devices (no password - it stays sealed in On IT) and the devices behind each one
 const INV_COLS = [["MAC", "TEXT(17)"], ["שם", "TEXT(255)"], ["לקוח", "TEXT(255)"], ["סוג", "TEXT(50)"], ["יצרן", "TEXT(255)"], ["דגם", "TEXT(255)"], ["קושחה", "TEXT(255)"], ["מספר_סידורי", "TEXT(255)"],
   ["חומרה", "TEXT(255)"], ["IP", "TEXT(100)"], ["שם_במכשיר", "TEXT(255)"], ["מיקום", "TEXT(255)"], ["תיאור", "LONGTEXT"], ["פורטים_פתוחים", "TEXT(255)"], ["דף_ניהול", "TEXT(255)"], ["כתובת_ניהול", "TEXT(255)"],
-  ["משתמש_כניסה", "TEXT(100)"], ["כניסה_הצליחה", "YESNO"], ["מקור_הסיסמה", "TEXT(100)"], ["עונה_SNMP", "YESNO"], ["מספר_פורטים", "TEXT(10)"], ["מספר_מכשירים_מאחוריו", "TEXT(10)"], ["שכנים_LLDP", "LONGTEXT"],
+  ["משתמש_כניסה", "TEXT(100)"], ["כניסה_הצליחה", "YESNO"], ["מקור_הסיסמה", "TEXT(100)"], ["משתמש_SSH", "TEXT(100)"], ["סוג_ממשק_SSH", "TEXT(50)"], ["עונה_SNMP", "YESNO"], ["מספר_פורטים", "TEXT(10)"], ["מספר_מכשירים_מאחוריו", "TEXT(10)"], ["שכנים_LLDP", "LONGTEXT"],
   ["פרטים_מדפי_הניהול", "LONGTEXT"], ["שינויים", "LONGTEXT"], ["מספר_תחקורים", "TEXT(10)"], ["תוחקר_לראשונה", "DATETIME"], ["תוחקר_לאחרונה", "DATETIME"], ["מחשב_סוכן", "TEXT(100)"], ["בתיקים", "YESNO"], ["עודכן", "DATETIME"]];
 const INV_BCOLS = [["מפתח", "TEXT(40)"], ["MAC_של_הציוד", "TEXT(17)"], ["שם_הציוד", "TEXT(255)"], ["MAC", "TEXT(17)"], ["IP", "TEXT(100)"], ["שם", "TEXT(255)"], ["פורט", "TEXT(100)"], ["VLAN", "TEXT(10)"],
   ["מקור", "TEXT(50)"], ["מחובר", "YESNO"], ["עודכן", "DATETIME"]];
@@ -1107,7 +1122,7 @@ function invToAccess(profs) {
     $("iaGo").disabled = true; $("iaOut").innerHTML = `<div class="field">⏳ כותב ל-Access…</div>`;
     const now = isoLocal(Date.now()), all = profs.length > 1;
     const rows = profs.map(p => { const lg = p.login || {}; return [p.mac, p.name || "", p.client || "", kindLabel(p.kind).replace(/^\S+\s/, ""), p.maker || "", p.model || "", p.fw || "", p.serial || "", p.hw || "", p.ip || "", p.sysName || "",
-      p.sysLocation || "", p.sysDescr || "", (p.ports || []).join(", "), [p.web, p.webServer].filter(Boolean).join(" · "), p.adminUrl || "", lg.ok ? lg.user || "" : "", !!lg.ok, lg.ok ? INV_SRC[lg.src] || lg.src || "" : "",
+      p.sysLocation || "", p.sysDescr || "", (p.ports || []).join(", "), [p.web, p.webServer].filter(Boolean).join(" · "), p.adminUrl || "", lg.ok ? lg.user || "" : "", !!lg.ok, lg.ok ? INV_SRC[lg.src] || lg.src || "" : "", p.sshLogin && p.sshLogin.ok ? p.sshLogin.user || "" : "", p.sshLogin && p.sshLogin.ok ? p.sshLogin.dialect || "" : "",
       !!p.snmpComm, String((p.ifaces || []).length || ""), String(p.behindN || 0), (p.lldp || []).map(x => `${x.port}: ${x.name} ${x.rport}`.trim()).join("\n"), (p.facts || []).map(f => `${f.k}: ${f.v}`).join("\n"),
       (p.changes || []).map(c => `${invWhen(c.at)} ${c.t}`).join("\n"), String(p.n || 1), isoLocal(p.firstAt), isoLocal(p.at), p.pc || "", true, now]; });
     const rows2 = profs.flatMap(p => (p.behind || []).map(x => [macK(p.mac) + "|" + macK(x.mac), p.mac, p.name || "", x.mac, x.ip || "", x.name || "", x.port || "", x.vlan ? String(x.vlan) : "", INV_BSRC[x.src] || x.src || "", true, now]));

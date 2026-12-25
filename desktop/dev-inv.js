@@ -73,7 +73,7 @@ function arpOf(vbs) {
  * later ones only fill what is missing (a switch knows the port, the router's page knows the name, ARP knows the address).
  * Its own MACs (its ports) are not "behind" it.
  */
-function behindOf({ fdb, arp, clients, lldp, forti, self }) {
+function behindOf({ fdb, arp, clients, lldp, forti, ssh, self }) {
   const mine = new Set((self || []).map(macKey).filter(k => k.length === 12)), by = new Map();
   const add = (src, x) => {
     const k = macKey(x && x.mac);
@@ -89,9 +89,20 @@ function behindOf({ fdb, arp, clients, lldp, forti, self }) {
   for (const x of forti || []) add("forti", { mac: x.mac, ip: x.ip, name: x.name, port: x.port, vlan: x.vlan });
   for (const x of lldp || []) add("lldp", { mac: x.mac, name: x.name, port: x.port });
   for (const x of fdb || []) add("fdb", x);
+  for (const x of ssh || []) add("ssh", x);
   for (const x of arp || []) add("arp", x);
   const ipN = ip => /^\d+\.\d+\.\d+\.\d+$/.test(ip) ? ip.split(".").reduce((a, n) => a * 256 + +n, 0) : 5e9;
   return [...by.values()].sort((a, b) => (!a.port - !b.port) || String(a.port).localeCompare(String(b.port), undefined, { numeric: true }) || ipN(a.ip) - ipN(b.ip)).slice(0, 1500);
+}
+/**
+ * Cisco: the VLANs of the switch (vtpVlanState, index domain.vlan, 1 = operational). Its MAC table is kept per VLAN and each
+ * one is read with the community "name@vlan". The FDDI / token-ring defaults (1002-1005) are not VLANs of devices. At most 64.
+ */
+const OID_VTP = "1.3.6.1.4.1.9.9.46.1.3.1.1.2";
+function vlansOf(vbs) {
+  const out = [];
+  for (const vb of vbs || []) { const t = tail(vb.oid, OID_VTP), id = t[t.length - 1]; if (Number(vb.value) === 1 && id >= 1 && id <= 4094 && !(id >= 1002 && id <= 1005) && !out.includes(id)) out.push(id); }
+  return out.sort((a, b) => a - b).slice(0, 64);
 }
 // facts written on the status pages as "label: value" (the pages are masked before - no passwords / Wi-Fi keys)
 const FACT = /^\s*(Serial(?: Number| No\.?)?|S\/N|Hardware Version|Firmware(?: Version)?|Software Version|Model(?: Name| Number)?|Product(?: Name)?|WAN IP(?: Address)?|Internet IP(?: Address)?|IPv4 Address|Default Gateway|Gateway|Primary DNS|DNS(?: Server)?|SSID|Wireless Network Name|Channel|Up ?time|System Up ?Time|Connection Type|WAN MAC(?: Address)?|LAN MAC(?: Address)?|LAN IP(?: Address)?|Subnet Mask|PPPoE User(?:name)?|ISP|Host ?Name|Device Name|CPU(?: Usage| Load)?|Memory(?: Usage)?)\s*[:\t]\s*(\S.{0,79})$/i;
@@ -144,7 +155,8 @@ async function snmpRead(host, comms) {
 /**
  * req: { host, url, mac, byMac, kind, logins: [{u,p,tag}] }
  * io: { where(mac) -> {ip}|null, ports(host) -> [open], fingerprint(host, open) -> {http,ssh}, comms(host) -> [community],
- *       fdb(host, comm) -> rows, forti(host) -> rows|null, diagnose({host,url,logins}) -> router-diag result, snmp(host, comms) }
+ *       fdb(host, comm) -> rows, forti(host) -> rows|null, diagnose({host,url,logins}) -> router-diag result, snmp(host, comms),
+ *       ssh(host, [{u,p}]) -> ssh-read result }
  * -> the data for the server's profile, or { err }
  */
 async function collect(req, io) {
@@ -170,17 +182,30 @@ async function collect(req, io) {
   if (url) dg = await io.diagnose({ host, url, logins: logins.map(x => ({ u: x.u, p: x.p })) }).catch(e => ({ err: String(e && e.message || e) }));
   const adm = (dg && dg.admin) || { loggedIn: false, used: -1, pages: [], clients: [], err: url ? (dg && dg.err) || "" : "no-web" };
   const used = adm.loggedIn && adm.used >= 0 ? logins[adm.used] : null;
+  // 🔐 1.9.17: SSH (read only) when port 22 answers - the login that opened the web admin first, each login once, at most 3.
+  // A Forti is read in its own way (above), not here.
+  let sh = null, shUsed = null;
+  if (io.ssh && open.includes(22) && logins.length && !(forti && forti.length)) {
+    const order = used ? [used, ...logins.filter(x => x !== used)] : logins;
+    sh = await io.ssh(host, order.slice(0, 3).map(x => ({ u: x.u, p: x.p }))).catch(e => ({ ok: false, err: String(e && e.message || e) }));
+    if (sh && sh.ok) shUsed = order[sh.used] || null;
+  }
+  const sv = (sh && sh.ok && sh.version) || {};
   const pagesText = (adm.pages || []).map(p => p.text || "").join("\n");
   const facts = factsIn(pagesText);
   const model = (dg && dg.model) || (fp && fp.model) || null;
   const ent = (sn && sn.ent) || {};
   const self = [req.mac, ...((sn && sn.ifaces) || []).map(x => x.mac)];
-  const behind = behindOf({ fdb, arp: sn && sn.arp, clients: adm.clients, lldp: sn && sn.lldp, forti, self });
-  const kind = guessKind(open, { ...fp, model: model || undefined, snmp: sn ? { descr: sn.descr, services: sn.services } : undefined });
+  const lldp = sn && sn.lldp && sn.lldp.length ? sn.lldp : (sh && sh.ok && sh.lldp) || [];
+  const behind = behindOf({ fdb, arp: sn && sn.arp, clients: adm.clients, lldp, forti, self,
+    ssh: sh && sh.ok ? [...(sh.fdb || []), ...(sh.arp || [])] : [] });
+  const kind = guessKind(open, { ...fp, model: model || (sv.model ? { maker: sv.maker, model: sv.model } : undefined), snmp: sn ? { descr: sn.descr, services: sn.services } : undefined });
   return {
     host, kind: kind !== "other" ? kind : String(req.kind || "other"), ports: open,
-    model: { maker: clean((model && model.maker) || ent.mfg, 60), model: clean((model && model.model) || ent.model, 80), fw: clean((model && model.fw) || ent.sw || ent.fw, 60) },
-    serial: clean(ent.serial || serialIn(facts), 60),
+    model: { maker: clean((model && model.maker) || ent.mfg || sv.maker, 60), model: clean((model && model.model) || ent.model || sv.model, 80), fw: clean((model && model.fw) || ent.sw || ent.fw || sv.fw, 60) },
+    serial: clean(ent.serial || sv.serial || serialIn(facts), 60), sysName: clean((sn && sn.name) || sv.name, 80), lldp,
+    sshRead: !sh ? null : sh.ok ? { ok: true, dialect: String(sh.dialect || ""), user: String((shUsed && shUsed.u) || ""), tag: String((shUsed && shUsed.tag) || ""), macs: (sh.fdb || []).length + (sh.arp || []).length }
+      : { ok: false, err: clean(sh.err, 40) },
     http: fp && fp.http ? { title: clean(fp.http.title, 120), server: clean(fp.http.server, 80) } : null, ssh: clean(fp && fp.ssh, 120),
     snmp: sn ? { comm: sn.comm, descr: sn.descr, oid: sn.oid, uptime: sn.uptime, contact: sn.contact, name: sn.name, location: sn.location,
       ent: { mfg: ent.mfg || "", model: ent.model || "", serial: ent.serial || "", sw: ent.sw || ent.fw || "", hw: ent.hw || "" }, ifaces: sn.ifaces, lldp: sn.lldp } : null,
@@ -192,4 +217,4 @@ async function collect(req, io) {
   };
 }
 
-module.exports = { collect, snmpRead, sysOf, entityOf, ifacesOf, lldpOf, arpOf, behindOf, factsIn, serialIn, OID };
+module.exports = { collect, snmpRead, sysOf, entityOf, ifacesOf, lldpOf, arpOf, behindOf, factsIn, serialIn, vlansOf, OID, OID_VTP };

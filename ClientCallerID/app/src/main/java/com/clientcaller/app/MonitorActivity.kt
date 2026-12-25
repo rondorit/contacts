@@ -1829,6 +1829,10 @@ class MonitorActivity : ComponentActivity() {
                     if (Sync.admin()) OutlinedButton(onClick = { close(); diagHist = d }, Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                         Text("\uD83D\uDDC2\uFE0F " + T.t("\u05D0\u05D1\u05D7\u05D5\u05E0\u05D9\u05DD \u05E7\u05D5\u05D3\u05DE\u05D9\u05DD"), color = text1, fontSize = 16.sp)
                     }
+                    // \uD83D\uDD2C the device's file: what the agent PC's deep investigation found (model, firmware, serial, login, the devices behind it)
+                    if (Sync.admin() && d.s("mac").isNotEmpty()) OutlinedButton(onClick = { close(); DevFile.show(this@MonitorActivity, d, d.ports()) { whoMac(it) } }, Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                        Text("\uD83D\uDD2C " + T.t("\u05EA\u05D9\u05E7 \u05E6\u05D9\u05D5\u05D3 (\u05EA\u05D7\u05E7\u05D5\u05E8 \u05E2\u05D5\u05DE\u05E7)"), color = text1, fontSize = 16.sp)
+                    }
                     nrOf(macK(d.s("mac")))?.let { nr -> OutlinedButton(onClick = { close(); netOpen = nr }, Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                         Text("\uD83D\uDCE1 " + T.t("\u05E4\u05E8\u05D8\u05D9 \u05E8\u05E9\u05EA") + " \u2013 " + nr.s("owner"), color = text1, fontSize = 16.sp)
                     } }

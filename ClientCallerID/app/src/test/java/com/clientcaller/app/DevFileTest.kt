@@ -1,0 +1,55 @@
+package com.clientcaller.app
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The device file on the phone: the profile as text, and the request for an investigation. */
+class DevFileTest {
+    private val profile = mapOf<String, Any?>(
+        "maker" to "TP-Link", "model" to "TL-SG108E", "fw" to "1.0.0", "serial" to "2215A8Q00123", "mac" to "50:C7:BF:12:34:56", "ip" to "10.0.0.2", "kind" to "switch",
+        "ports" to listOf(22L, 80L), "snmpComm" to "public", "uptimeSec" to 90000L,
+        "login" to mapOf("ok" to true, "user" to "admin", "src" to "factory", "kept" to true),
+        "sshLogin" to mapOf("ok" to true, "user" to "admin", "dialect" to "cisco"),
+        "lldp" to listOf(mapOf("port" to "Gi1/0/24", "name" to "SW-Core", "rport" to "Gi0/1")),
+        "behind" to listOf(mapOf("mac" to "AA:BB:CC:00:00:07", "ip" to "10.0.0.7", "name" to "Dana-PC", "port" to "port 4", "vlan" to 10L), mapOf("mac" to "AA:BB:CC:00:00:08")),
+        "behindN" to 2L, "changes" to listOf(mapOf("at" to 0L, "t" to "\u05E7\u05D5\u05E9\u05D7\u05D4: 0.9 \u2190 1.0.0")), "n" to 2L, "pc" to "OFFICE")
+
+    @Test fun profileAsText() {
+        val t = DevFile.text(profile, who = { if (it.endsWith("07")) "\u05D3\u05E0\u05D4 \u05DB\u05D4\u05DF" else "" }, kind = { "\u05DE\u05EA\u05D2" })
+        assertTrue(t.contains("\u05D9\u05E6\u05E8\u05DF \u05D5\u05D3\u05D2\u05DD: TP-Link TL-SG108E"))
+        assertTrue(t.contains("\u05DE\u05E1\u05E4\u05E8 \u05E1\u05D9\u05D3\u05D5\u05E8\u05D9: 2215A8Q00123"))
+        assertTrue(t.contains("\u05E1\u05D5\u05D2: \u05DE\u05EA\u05D2"))
+        assertTrue(t.contains("\u05E4\u05D5\u05E2\u05DC \u05D1\u05E8\u05E6\u05E3: 1 \u05D9\u05DE\u05D9\u05DD 1 \u05E9\u05E2\u05D5\u05EA"))
+        assertTrue(t.contains("\u05E4\u05D5\u05E8\u05D8\u05D9\u05DD \u05E4\u05EA\u05D5\u05D7\u05D9\u05DD: 22, 80"))
+        assertTrue(t.contains("\u2705 admin \u00B7 \u05E1\u05D9\u05E1\u05DE\u05EA \u05D4\u05D9\u05E6\u05E8\u05DF (\u05D1\u05E8\u05D9\u05E8\u05EA \u05DE\u05D7\u05D3\u05DC!) \u26A0\uFE0F"))
+        assertTrue(t.contains("\u05DB\u05E0\u05D9\u05E1\u05D4 \u05D1-SSH: \u2705 admin \u00B7 cisco"))
+        assertTrue(t.contains("Gi1/0/24 \u2190 SW-Core (Gi0/1)"))
+        assertTrue(t.contains("\u05D4\u05E6\u05D9\u05D5\u05D3 \u05E9\u05DE\u05D0\u05D7\u05D5\u05E8\u05D9\u05D5 (2)"))
+        assertTrue(t.contains("AA:BB:CC:00:00:07 \u00B7 10.0.0.7 \u00B7 Dana-PC \u00B7 port 4 \u00B7 VLAN 10 \u00B7 \u05D3\u05E0\u05D4 \u05DB\u05D4\u05DF"))
+        assertTrue(t.contains("\u05E7\u05D5\u05E9\u05D7\u05D4: 0.9 \u2190 1.0.0"))
+        assertTrue(t.contains("\u05EA\u05D5\u05D7\u05E7\u05E8 2 \u05E4\u05E2\u05DE\u05D9\u05DD"))
+        assertFalse(t.contains("null"))
+    }
+
+    @Test fun emptyProfileSaysWhatIsMissing() {
+        val t = DevFile.text(mapOf("mac" to "50:C7:BF:12:34:56", "login" to mapOf("ok" to false, "err" to "login", "tried" to 4L)))
+        assertTrue(t.contains("\u274C \u05D0\u05E3 \u05E1\u05D9\u05E1\u05DE\u05D4 \u05DC\u05D0 \u05D4\u05EA\u05D0\u05D9\u05DE\u05D4 (4)"))
+        assertTrue(t.contains("SNMP: \u05DC\u05D0 \u05E2\u05D5\u05E0\u05D4"))
+        assertTrue(t.contains("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0 \u05E6\u05D9\u05D5\u05D3 \u05DE\u05D0\u05D7\u05D5\u05E8\u05D9\u05D5"))
+    }
+
+    @Test fun request() {
+        val a = DevFile.askOf("d1", "pc:OFFICE", "50:c7:bf:12:34:56", "10.0.0.5:8080", "", "", listOf(8080), "Router", "Dana", "router", "TP-Link", "u1", 5L)!!
+        assertEquals("OFFICE", a["pc"]); assertEquals("10.0.0.5", a["host"]); assertEquals("http://10.0.0.5:8080", a["url"])
+        assertEquals("ask", a["state"]); assertEquals("u1", a["by"]); assertEquals("50:C7:BF:12:34:56", a["mac"]); assertEquals(false, a["byMac"])
+        assertEquals("https://10.0.0.9", DevFile.askOf("d", "pc:A", "50:C7:BF:12:34:56", "10.0.0.9", "", "", listOf(443), "", "", "", "", "u", 1L)!!["url"])
+        // followed by its MAC on a switch: the host is the switch, not the device - the agent finds where it is
+        val f = DevFile.askOf("d", "pc:A", "50:C7:BF:12:34:56", "10.9.9.1", "fdb", "", emptyList(), "", "", "", "", "u", 1L)!!
+        assertEquals("", f["host"]); assertEquals("", f["url"]); assertEquals(true, f["byMac"])
+        assertNull(DevFile.askOf("d", "cloud", "50:C7:BF:12:34:56", "1.1.1.1", "", "", emptyList(), "", "", "", "", "u", 1L))
+        assertNull(DevFile.askOf("d", "pc:A", "", "10.0.0.1", "", "", emptyList(), "", "", "", "", "u", 1L))
+    }
+}
