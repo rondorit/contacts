@@ -2822,6 +2822,8 @@ exports.monWatch = onDocumentWritten("orgs/{org}/monDevices/{id}", async (ev) =>
   // 🏷️ a MAC learned later (the agent PC fills it from its ARP table): name it by the client card with that MAC
   if (after && after.mac && after.check !== "fdb" && after.macNamed !== after.mac + MAC_V)
     await monMacName(ev.data.after.ref, after, await macOwners(ev.params.org).catch(() => ({}))).catch((e) => console.error("monWatch mac name", e.message));
+  // 🏷️ a device that names itself like a computer (DESKTOP-..., ...-PC, iPhone) and still has the default kind: it is a computer
+  if (after) { const nk = DEV_INV.kindFix(after, null); if (nk) await ev.data.after.ref.update({ kind: nk, kindBy: "auto" }).catch((e) => console.error("kindFix", e.message)); }
   // 🔬 added without a MAC, and the agent has now learned it: the first investigation
   if (after && after.inv === "wait" && macKeyOf(after.mac).length === 12)
     await devInvAsk(ev.params.org, ev.params.id, after, "first").catch((e) => console.error("devInv first", e.message));
@@ -2833,6 +2835,13 @@ exports.monWatch = onDocumentWritten("orgs/{org}/monDevices/{id}", async (ev) =>
     client: after.client || "", clientPhone: after.clientPhone || "", site: after.site || "", check: after.check || "",
     from: before.st || "", to: after.st || "", at: after.since || now, prevSince: before.since || 0, err: after.err || "", ms: after.ms || 0, base: after.base || 0,
   }).catch((e) => console.error("monEvents", e.message));
+  // 💤 "away": a computer / a phone that does not answer is off or not there - not a fault. No ticket, no push, nothing to the
+  // client; one that was "down" (its kind was corrected meanwhile) gets a closing note in its ticket instead of "it is back".
+  if (after.st === "away") {
+    if (before.st === "down" && after.ticket)
+      await db.collection(`orgs/${org}/tickets/${after.ticket}/notes`).add({ text: "💤 המכשיר הוא מחשב / טלפון: כשהוא לא עונה הוא כבוי או לא ברשת – זו לא תקלה. מעכשיו הוא מסומן \"לא מחובר\" בלי קריאה ובלי התראה.", time: now, by: "monitor", byName: "ניטור" }).catch(() => { });
+    return;
+  }
   // a device that has never answered (just added, its first check says "down") is not a new fault: no ticket, no push,
   // nothing to the client. Adding a list of addresses that are not connected opened a ticket for each one.
   if (after.st === "down" && (!before.st || before.st === "unknown")) return;
@@ -3491,7 +3500,12 @@ exports.devInvRun = onDocumentWritten({ document: "orgs/{org}/devInv/{id}", time
     }
     profile.login.kept = pwKept || (!hit && !!(prevS && prevS.exists && prevS.get("login.kept")));
     await db.doc(`orgs/${org}/devProfiles/${mk}`).set(profile);
-    if (v.dev) await db.doc(`orgs/${org}/monDevices/${v.dev}`).update({ invAt: Date.now(), inv: "done" }).catch(() => { });
+    if (v.dev) {
+      // 🏷️ the kind the investigation found for sure corrects a default kind (everything added from the Forti was a "router")
+      const dv = await db.doc(`orgs/${org}/monDevices/${v.dev}`).get().catch(() => null);
+      const nk = dv && dv.exists ? DEV_INV.kindFix(dv.data(), { kind: profile.kind, sure: !!(v.data && v.data.kindSure) }) : "";
+      await db.doc(`orgs/${org}/monDevices/${v.dev}`).update({ invAt: Date.now(), inv: "done", ...(nk ? { kind: nk, kindBy: "auto" } : {}) }).catch(() => { });
+    }
     await ref.update({ state: "done", doneAt: Date.now(), data: admin.firestore.FieldValue.delete(),
       profile: { mac: profile.mac, maker: profile.maker, model: profile.model, fw: profile.fw, serial: profile.serial, behindN: profile.behindN, login: profile.login, changes: profile.changes.slice(0, 8) } });
     // 🎫 after a fault: what the investigation found, as a note in the fault's ticket

@@ -1615,7 +1615,7 @@ class MonitorActivity : ComponentActivity() {
     @Composable
     private fun DeviceCard(d: DocumentSnapshot, now: Long) {
         val st = d.s("st")
-        val dot = when { d.off() -> "\u23F8\uFE0F"; st == "up" -> "\uD83D\uDFE2"; st == "slow" -> "\uD83D\uDFE0"; st == "down" -> "\uD83D\uDD34"; else -> "\u26AA" }
+        val dot = when { d.off() -> "\u23F8\uFE0F"; st == "up" -> "\uD83D\uDFE2"; st == "slow" -> "\uD83D\uDFE0"; st == "down" -> "\uD83D\uDD34"; st == "away" -> "\uD83D\uDCA4"; else -> "\u26AA" }
         val where = if (d.s("site") == "cloud") "\u2601\uFE0F " + T.t("\u05E2\u05E0\u05DF") else "\uD83D\uDDA5\uFE0F " + d.s("site").removePrefix("pc:")
         Card(
             Modifier.fillMaxWidth().clickable { menuFor = d }, shape = RoundedCornerShape(Theme.R_CARD.dp),
@@ -1651,6 +1651,8 @@ class MonitorActivity : ComponentActivity() {
                             (if (d.s("via") == "mac") "\n" + "\uD83D\uDD0C " + T.t("\u05DE\u05D7\u05D5\u05D1\u05E8 \u05DC\u05E4\u05D9 \u05D4-Forti (MAC)") else "") +
                             (if (d.s("part").isEmpty()) "" else "\n" + "\u26A0\uFE0F " + T.t("\u05DC\u05D0 \u05E2\u05D5\u05E0\u05D4 \u05DC:") + " " + d.s("part")) +
                             (if (d.s("ipNow").isEmpty() || d.s("ipNow") == d.s("host")) "" else "\n" + "\uD83D\uDD00 " + T.t("\u05E2\u05D5\u05E0\u05D4 \u05E2\u05DB\u05E9\u05D9\u05D5 \u05D1\u05DB\u05EA\u05D5\u05D1\u05EA") + " \u200E" + d.s("ipNow") + "\u200F")
+                        // \uD83D\uDCA4 a computer / a phone that does not answer is off or away - not a fault (no ticket, no alert)
+                        st == "away" -> "\uD83D\uDCA4 " + T.t("\u05DC\u05D0 \u05DE\u05D7\u05D5\u05D1\u05E8 (\u05DE\u05D7\u05E9\u05D1 \u05DB\u05D1\u05D5\u05D9 / \u05DC\u05D0 \u05D1\u05E8\u05E9\u05EA)") + " " + MonLogic.dur(now - d.n("since"))
                         else -> T.t("\u05E2\u05D5\u05D3 \u05DC\u05D0 \u05E0\u05D1\u05D3\u05E7")
                     },
                     color = if (st == "down") danger else if (st == "slow") warning else text2, fontSize = 14.sp, fontWeight = if (st == "down") FontWeight.Bold else FontWeight.Normal

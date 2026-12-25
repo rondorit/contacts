@@ -201,7 +201,7 @@ async function collect(req, io) {
     ssh: sh && sh.ok ? [...(sh.fdb || []), ...(sh.arp || [])] : [] });
   const kind = guessKind(open, { ...fp, model: model || (sv.model ? { maker: sv.maker, model: sv.model } : undefined), snmp: sn ? { descr: sn.descr, services: sn.services } : undefined });
   return {
-    host, kind: kind !== "other" ? kind : String(req.kind || "other"), ports: open,
+    host, kind: kind !== "other" ? kind : String(req.kind || "other"), kindSure: kind !== "other", ports: open,
     model: { maker: clean((model && model.maker) || ent.mfg || sv.maker, 60), model: clean((model && model.model) || ent.model || sv.model, 80), fw: clean((model && model.fw) || ent.sw || ent.fw || sv.fw, 60) },
     serial: clean(ent.serial || sv.serial || serialIn(facts), 60), sysName: clean((sn && sn.name) || sv.name, 80), lldp,
     sshRead: !sh ? null : sh.ok ? { ok: true, dialect: String(sh.dialect || ""), user: String((shUsed && shUsed.u) || ""), tag: String((shUsed && shUsed.tag) || ""), macs: (sh.fdb || []).length + (sh.arp || []).length }

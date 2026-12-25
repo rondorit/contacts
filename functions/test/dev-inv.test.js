@@ -73,3 +73,21 @@ test("a login typed by a manager is tried first; the one SSH took is kept apart 
   assert.strictEqual(p.sysName, "SW1"); assert.strictEqual(p.lldp.length, 1);
   assert.ok(!JSON.stringify(p).includes('"tag"'));
 });
+
+test("the kind corrects itself: a computer by its own name, the rest by a sure investigation; never a kind a person chose", () => {
+  assert.strictEqual(DI.kindFix({ kind: "router", dname: "DESKTOP-H83ERVL" }, null), "pc");
+  assert.strictEqual(DI.kindFix({ kind: "router", dname: "Dana-PC" }, null), "pc");
+  assert.strictEqual(DI.kindFix({ kind: "router", dname: "iPhone-shel-Yossi" }, null), "pc");
+  assert.strictEqual(DI.kindFix({ kind: "router", dname: "ArtnetRouter-Site43" }, null), "");
+  assert.strictEqual(DI.kindFix({ kind: "router", dname: "DESKTOP-H83ERVL", kindBy: "user" }, null), "");
+  assert.strictEqual(DI.kindFix({ kind: "camera", dname: "DESKTOP-H83ERVL" }, null), "");                      // not a default kind: left alone
+  assert.strictEqual(DI.kindFix({ kind: "router", dname: "SW-FLOOR2" }, { kind: "switch", sure: true }), "switch");
+  assert.strictEqual(DI.kindFix({ kind: "router", dname: "" }, { kind: "printer", sure: false }), "");           // the kind it was asked with, not found
+  // a router with a shared disk answers on the ports of a computer: the ports alone never make it one
+  assert.strictEqual(DI.kindFix({ kind: "router", dname: "HP79BDCA" }, { kind: "pc", sure: true }), "");
+  assert.strictEqual(DI.kindFix({ kind: "pc", dname: "DESKTOP-1" }, null), "");
+  assert.strictEqual(DI.kindFix({ kind: "router", name: "משפחת כהן - DESKTOP-ONODS7N" }, null), "pc");
+  // names that only look alike: a Cisco switch "WS-C2960", a Windows server "WIN-9A8B7C"
+  assert.strictEqual(DI.kindFix({ kind: "router", dname: "WS-C2960-24TT" }, null), "");
+  assert.strictEqual(DI.kindFix({ kind: "router", dname: "WIN-9A8B7C6D5E" }, null), "");
+});

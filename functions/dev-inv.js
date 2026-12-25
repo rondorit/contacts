@@ -65,6 +65,24 @@ function askFor(d, id, reason, now) {
   return { by: "server", reason, state: "ask", at: now, pc: site.slice(3), dev: String(id), host, url: !host ? "" : /^https?:\/\//i.test(String(d.host)) ? String(d.host) : /:\d+$/.test(String(d.host)) ? "http://" + String(d.host).trim() : adminUrlOf(host, ports), byMac: fdb || d.idBy === "mac",
     mac: String(d.mac).toUpperCase(), name: s(d.name, 100), client: s(d.client, 100), kind: s(d.kind, 20), maker: s(d.dvendor || d.model, 60) };
 }
+// a device that names itself like a computer / a phone (DESKTOP-ABC123, Dana-PC, iPhone...) is one
+const PC_NAME = /^(desktop|laptop|pc|workstation)[-_]|[-_](pc|laptop|desktop)$|^(macbook|imac|ipad|iphone|galaxy|android|redmi|xiaomi|pixel|oneplus)/i;
+const kindByName = (n) => (PC_NAME.test(String(n || "").trim()) ? "pc" : "");
+/**
+ * The kind of a monitored device, corrected by itself: a list added from the Forti made every device a "router".
+ * Only a default kind ("", other, router) is corrected, never one a person chose (kindBy "user").
+ * To "pc" - the kind that is not a fault when it is off - only by the device's own name, never by open ports (a router with a
+ * shared disk answers like a computer). To the other kinds - by what the investigation found for sure.
+ * dev: the monDevices record; prof: { kind, sure } from an investigation, or null. -> the new kind, or "".
+ */
+function kindFix(dev, prof) {
+  const d = dev || {}, cur = String(d.kind || "");
+  if (d.kindBy === "user" || !["", "other", "router"].includes(cur)) return "";
+  // its own name: as the Forti / DHCP gave it, or the name it was added with ("<client> - DESKTOP-ABC123")
+  let k = kindByName(d.dname) || kindByName(String(d.name || "").split(" - ").pop());
+  if (!k && prof && prof.sure && prof.kind && !["other", "pc"].includes(prof.kind)) k = String(prof.kind);
+  return k && k !== cur ? k : "";
+}
 /** after a fault: once, when the device is back - and not again within 6 hours (a flapping line) */
 const afterFault = (d, now) => !!d && macKey(d.mac).length === 12 && String(d.site || "").startsWith("pc:") && now - (Number(d.invAt) || 0) > 6 * 3600000;
 /** a fingerprint of a login as it was handed to the agent: the server finds the one that worked again without the password coming back */
@@ -110,4 +128,4 @@ function changesOf(prev, p) {
   return out;
 }
 
-module.exports = { macKey, factoryLogins, loginsToTry, adminUrlOf, askFor, afterFault, loginTag, profileOf, changesOf };
+module.exports = { macKey, factoryLogins, loginsToTry, adminUrlOf, askFor, afterFault, loginTag, profileOf, changesOf, kindByName, kindFix };
