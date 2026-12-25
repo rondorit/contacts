@@ -882,7 +882,7 @@ ipcMain.handle("diag-run", async (e, o) => {
 });
 // ---- 🔬 1.9.16: the deep investigation of one device (dev-inv.js), READ ONLY, one at a time (a queue on the page's side)
 const DINV = require("./dev-inv");
-let invBusy = false;
+let invBusy = false, invTurn = Promise.resolve();
 function openPorts(ip) {
   return Promise.all(SCAN_PORTS.map(p => new Promise(res => {
     const s = net.connect({ host: ip, port: p, timeout: 900 });
@@ -893,7 +893,11 @@ function openPorts(ip) {
 ipcMain.handle("inv-run", async (e, o) => {
   const host = String((o && o.host) || "").trim(), url = String((o && o.url) || ""), mac = macKey(o && o.mac);
   if ((host && !HOST_OK.test(host)) || (url && !/^https?:\/\//i.test(url)) || mac.length !== 12) return { err: "bad-args" };
-  if (invBusy) return { err: "busy" };
+  // 1.9.24: two windows of On IT on this PC (the main one and the command screen) each asked for an investigation and the second
+  // was refused ("busy") - dozens failed that way. They wait for one another here instead: one investigation at a time, in turn.
+  const turn = invTurn; let free;
+  invTurn = new Promise(res => { free = res; });
+  await turn;
   invBusy = true;
   try {
     const logins = (Array.isArray(o.logins) ? o.logins : []).slice(0, 6).map(x => ({ u: String((x && x.u) || "admin"), p: String((x && x.p) || ""), tag: String((x && x.tag) || "") })).filter(x => x.p);
@@ -909,7 +913,7 @@ ipcMain.handle("inv-run", async (e, o) => {
       ssh: (h, logins) => require("./ssh-read").sshRead(h, logins),
     });
   } catch (err) { return { err: String(err && err.message || err).slice(0, 200) }; }
-  finally { invBusy = false; }
+  finally { invBusy = false; free(); }
 });
 ipcMain.handle("diag-model", async (e, host) => HOST_OK.test(String(host || "")) ? RD.modelProbe(String(host), null, null).catch(() => null) : null);
 ipcMain.handle("mon-scan", async (e, opts) => scan(p => { if (win && !win.isDestroyed()) win.webContents.send("onit-mon-scan", p); }, { targets: String((opts && opts.targets) || "").slice(0, 400) }));

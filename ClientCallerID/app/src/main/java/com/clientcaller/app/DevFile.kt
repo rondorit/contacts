@@ -205,6 +205,7 @@ object DevFile {
     /** One agent PC as the phone knows it: its version and when it last reported. */
     class Agent(val ver: String, val at: Long)
     private val LIVE = setOf("take", "ready", "collecting")
+    private fun noIp(r: Map<*, *>) = r.s("err").startsWith("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4 \u05DB\u05EA\u05D5\u05D1\u05EA IP")
     private fun verOld(v: String): Boolean {
         val a = (v.split('.', '-') + listOf("0", "0", "0")).take(3).map { it.trim().toIntOrNull() ?: 0 }; val w = listOf(1, 9, 16)
         for (i in 0..2) if (a[i] != w[i]) return a[i] < w[i]
@@ -221,7 +222,9 @@ object DevFile {
         for (pc in reqs.map { it.s("pc") }.distinct().sorted()) {
             val mine = reqs.filter { it.s("pc") == pc }
             val run = mine.filter { it.s("state") in LIVE }; val q = mine.filter { it.s("state") == "queued" || it.s("state") == "ask" }
-            val done = mine.filter { it.s("state") == "done" }; val bad = mine.filter { it.s("state") == "err" }
+            val done = mine.filter { it.s("state") == "done" }
+            // no address now (followed by its MAC and not connected, or a phone with a random MAC): nothing to investigate - not a failure
+            val noIp = mine.filter { it.s("state") == "err" && noIp(it) }; val bad = mine.filter { it.s("state") == "err" && !noIp(it) }
             val ag = agents[pc]
             b.append("\uD83D\uDDA5\uFE0F ").append(pc.ifEmpty { "?" }).append(if (ag != null && ag.ver.isNotEmpty()) " \u00B7 " + t("\u05D2\u05E8\u05E1\u05D4") + " " + ag.ver else "").append('\n')
             b.append(when {
@@ -230,7 +233,8 @@ object DevFile {
                 else -> "\u2714\uFE0F " + t("\u05D0\u05D9\u05DF \u05EA\u05D7\u05E7\u05D5\u05E8\u05D9\u05DD \u05D1\u05EA\u05D5\u05E8")
             }).append('\n')
             b.append(t("\u05D1\u05EA\u05D5\u05E8")).append(": ").append(q.size).append(if (q.isNotEmpty()) " (" + t("\u05DB-") + maxOf(1, q.size * 2) + " " + t("\u05D3\u05E7\u05D5\u05EA") + ")" else "")
-                .append(" \u00B7 ").append(t("\u05D4\u05D5\u05E9\u05DC\u05DE\u05D5")).append(": ").append(done.size).append(" \u00B7 ").append(t("\u05E0\u05DB\u05E9\u05DC\u05D5")).append(": ").append(bad.size).append('\n')
+                .append(" \u00B7 ").append(t("\u05D4\u05D5\u05E9\u05DC\u05DE\u05D5")).append(": ").append(done.size).append(" \u00B7 ").append(t("\u05E0\u05DB\u05E9\u05DC\u05D5")).append(": ").append(bad.size)
+                .append(if (noIp.isNotEmpty()) " \u00B7 " + t("\u05D1\u05DC\u05D9 \u05DB\u05EA\u05D5\u05D1\u05EA IP (\u05DC\u05D0 \u05DE\u05D7\u05D5\u05D1\u05E8\u05D9\u05DD)") + ": " + noIp.size else "").append('\n')
             val quiet: Long = if (ag != null && ag.at > 0) (now - ag.at) / 60000 else -1L
             val oldest = q.minOfOrNull { it.n("at") } ?: now
             val warn = when {
@@ -249,9 +253,11 @@ object DevFile {
     }
 
     /** The monitored devices (of agent PCs, with a MAC) that have no file and no request on the way. Pure. */
-    fun todo(devs: List<Map<String, Any?>>, haveFiles: Set<String>, reqs: List<Map<String, Any?>>): List<Map<String, Any?>> {
+    fun todo(devs: List<Map<String, Any?>>, haveFiles: Set<String>, reqs: List<Map<String, Any?>>, now: Long = System.currentTimeMillis()): List<Map<String, Any?>> {
+        // a device that had no address a day ago or less is not offered again and again
+        val gone = reqs.filter { it.s("state") == "err" && noIp(it) && now - it.n("at") < 86400000L }.map { macKey(it.s("mac")) }.toSet()
         val onWay = reqs.filter { it.s("state") in LIVE || it.s("state") == "queued" || it.s("state") == "ask" || it.s("state") == "analyzing" }.map { macKey(it.s("mac")) }.toSet()
-        return devs.filter { it["on"] != false && it.s("site").startsWith("pc:") && macKey(it.s("mac")).length == 12 && macKey(it.s("mac")) !in haveFiles && macKey(it.s("mac")) !in onWay }
+        return devs.filter { it["on"] != false && it.s("site").startsWith("pc:") && macKey(it.s("mac")).length == 12 && macKey(it.s("mac")) !in haveFiles && macKey(it.s("mac")) !in onWay && macKey(it.s("mac")) !in gone }
     }
 
     /**

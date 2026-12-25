@@ -3019,7 +3019,12 @@ exports.monTick = onSchedule({ schedule: "every 5 minutes", timeZone: "Asia/Jeru
     // 🔬 an investigation the agent PC took and did not finish within 15 minutes: the logins leave the cloud. One that waited
     // a day in the queue (the agent PC is off) ends too.
     for (const x of (await o.ref.collection("devInv").where("state", "in", ["queued", "take", "ready", "collecting"]).get().catch(() => ({ docs: [] }))).docs)
-      if (x.get("state") === "queued" ? now - (x.get("at") || 0) > 24 * 3600000 : now - (x.get("takeAt") || x.get("at") || 0) > 15 * 60000) {
+      if (x.get("state") === "queued" ? now - (x.get("at") || 0) > 24 * 3600000 : now - (x.get("takeAt") || x.get("agentAt") || x.get("at") || 0) > 15 * 60000) {
+        // taken and not finished (the agent PC was restarted / updated in the middle): back to the queue, twice at most - then it fails
+        if (x.get("state") !== "queued" && (x.get("tries") || 0) < 2) {
+          await x.ref.update({ state: "queued", tries: (x.get("tries") || 0) + 1, logins: admin.firestore.FieldValue.delete(), takeAt: admin.firestore.FieldValue.delete() }).catch(() => { });
+          continue;
+        }
         await x.ref.update({ state: "err", err: "מחשב הסוכן לא השלים את התחקור", logins: admin.firestore.FieldValue.delete() }).catch(() => { });
         if (x.get("reason") === "first" && x.get("dev")) await o.ref.collection("monDevices").doc(x.get("dev")).update({ inv: "missed" }).catch(() => { });
       }

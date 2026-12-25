@@ -81,5 +81,12 @@ class DevFileTest {
             mapOf("site" to "cloud", "mac" to "AA:BB:CC:00:00:04"), mapOf("site" to "pc:A", "mac" to ""), mapOf("site" to "pc:A", "mac" to "AA:BB:CC:00:00:06", "on" to false))
         val td = DevFile.todo(devs, setOf("AABBCC000001"), listOf(mapOf("state" to "queued", "mac" to "aa:bb:cc:00:00:02"), mapOf("state" to "err", "mac" to "AA:BB:CC:00:00:03")))
         assertEquals(listOf("AA:BB:CC:00:00:03"), td.map { it["mac"] })   // 01 has a file, 02 is on its way; a failed one can be asked again
+        // no address a day ago or less: not offered again; counted apart from the failures
+        val gone = listOf(mapOf("pc" to "A", "state" to "err", "mac" to "AA:BB:CC:00:00:03", "err" to "\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4 \u05DB\u05EA\u05D5\u05D1\u05EA IP \u05DC\u05DE\u05DB\u05E9\u05D9\u05E8 (\u05DC\u05D0 \u05D1-Forti)", "at" to 1000L))
+        assertTrue(DevFile.todo(devs, setOf("AABBCC000001", "AABBCC000002"), gone, 2000L).isEmpty())
+        assertEquals(1, DevFile.todo(devs, setOf("AABBCC000001", "AABBCC000002"), gone, 1000L + 2 * 86400000L).size)
+        val st = DevFile.statusText(gone, mapOf("A" to DevFile.Agent("1.9.24", 2000L)), 2000L)
+        assertTrue(st.contains("\u05E0\u05DB\u05E9\u05DC\u05D5: 0 \u00B7 \u05D1\u05DC\u05D9 \u05DB\u05EA\u05D5\u05D1\u05EA IP (\u05DC\u05D0 \u05DE\u05D7\u05D5\u05D1\u05E8\u05D9\u05DD): 1"))
+        assertFalse(st.contains("\u274C"))
     }
 }

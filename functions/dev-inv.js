@@ -97,7 +97,7 @@ function profileOf(data, req, prev, login, now) {
     mac: macKey(x.mac).replace(/(..)(?!$)/g, "$1:"), ip: s(x.ip, 40), name: s(x.name, 60), port: s(x.port, 40), vlan: Number(x.vlan) || 0, src: s(x.src, 12) }));
   const p = {
     mac: macKey(req.mac).replace(/(..)(?!$)/g, "$1:"), ip: s(d.host || req.host, 100), name: s(req.name, 100), client: s(req.client, 100), kind: s(d.kind || req.kind, 20),
-    maker: s(m.maker || ent.mfg, 60), model: s(m.model || ent.model, 80), fw: s(m.fw || ent.sw, 60), serial: s(ent.serial || d.serial, 60), hw: s(ent.hw, 40),
+    maker: s(m.maker || ent.mfg || req.maker, 60), model: s(m.model || ent.model, 80), fw: s(m.fw || ent.sw, 60), serial: s(ent.serial || d.serial, 60), hw: s(ent.hw, 40),
     sysName: s(sn.name || d.sysName, 80), sysDescr: s(sn.descr, 300), sysLocation: s(sn.location, 120), sysContact: s(sn.contact, 120), sysObjectID: s(sn.oid, 80),
     uptimeSec: Number(sn.uptime) || 0, snmpComm: sn.comm ? (String(sn.comm) === "public" ? "public" : "✔") : "",
     ports: (Array.isArray(d.ports) ? d.ports : []).map(Number).filter((x) => x > 0).slice(0, 40),
