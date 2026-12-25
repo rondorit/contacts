@@ -11,7 +11,7 @@ const callFn = (name, data) => httpsCallable(getFunctions(getApp(), "europe-west
 const driveId = s => { const t = String(s || "").trim(); const m = t.match(/\/(?:d|folders)\/([\w-]{20,})/) || t.match(/[?&]id=([\w-]{20,})/) || t.match(/^([\w-]{20,})$/); return m ? m[1] : ""; };
 
 const D = window.onitDesktop;
-const DESK_VER = "25.12-14";   // shown in the monitoring screen: which version of the screens is loaded
+const DESK_VER = "25.12-15";   // shown in the monitoring screen: which version of the screens is loaded
 let H = null, agentState = { status: "off", text: "כבוי" }, ver = "";
 
 export function init(hooks) {
@@ -1331,7 +1331,7 @@ function invToAccess(profs) {
     const f = $("iaF").value; if (f === "?") return;
     let ts = []; try { ts = await D.agent.tables(f === "agent" ? "" : f); } catch (e) { }
     const mine = [$("iaT").value.trim(), $("iaT2").value.trim()];
-    ts = (ts || []).filter(t => !mine.includes(t) && !/^(MSys|~)/.test(t));
+    ts = (ts || []).filter(t => !mine.includes(t) && !/^(MSys|~)/.test(t) && !t.startsWith("🔎 "));   // tables only (Windows 1.9.26 lists the saved queries too)
     // ticked: what was chosen the last time; the first time - the network table ("הורייזן") and the report of the MACs that are in
     // the tables and were not seen (crossed with what the investigations found behind the devices: where each of them really is)
     const want = last.invLink !== undefined ? (Array.isArray(last.invLink) ? last.invLink : last.invLink ? [last.invLink] : []) : ts.filter(t => /horiz|הוריי?ז|^MAC_בטבלה_ולא_נראו$/i.test(t));
