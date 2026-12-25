@@ -49,6 +49,12 @@ jobs:
         run: node test-ssh.js
       - name: Test the onit:// links
         run: node test-link.js
+      # the router map out of an Access file: network points joined to their residents
+      - name: Test the Access router map
+        run: node test-amap.js
+      # On IT -> Access: the form asked for a MAC, and only a MAC reaches the condition
+      - name: Test opening Access on a MAC
+        run: node test-show.js
       - name: Build installer
         run: |
           npm install --no-audit --no-fund

@@ -1,7 +1,7 @@
 {
   "name": "on-it-desktop",
   "productName": "On IT",
-  "version": "1.9.27",
+  "version": "1.9.28",
   "description": "On IT – the team app on the PC: command center, toolbars and shortcuts, tray, and a local agent that syncs the client Excel / Access to the team cloud",
   "author": "Ron Solomon",
   "main": "main.js",
@@ -25,6 +25,8 @@
       "main.js",
       "clients-file.js",
       "router-map.js",
+      "access-map.js",
+      "access-show.js",
       "forti-ssh.js",
       "forti-many.js",
       "mon-check.js", "net-kind.js", "dev-inv.js", "ssh-read.js", "app-link.js",

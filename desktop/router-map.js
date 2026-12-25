@@ -13,7 +13,7 @@ const txt = v => (v == null ? "" : String(v).replace(/\r/g, "").trim());
 const MAC_ANY = /^(?:[0-9a-f]{2}[:\-. ]?){5}[0-9a-f]{2}$/i;
 const MACNAME_RE = /\bmac\b|^מק$|מק אדרס|כתובת מק|mac address/i;
 const OWNER_RE = /שיוך|בעלים|דייר|שם|owner|name/i;
-const SECRET_RE = /סיסמ|password|pass\b|pwd|קוד/i;
+const SECRET_RE = /סיסמ|password|pass\b|pwd|(?<!נ)קוד/i;   // "קוד" (a code), not the "קוד" inside נקודה / נקודות
 const HOUSE_RE = /^בית$|מס.? ?בית|house/i;
 const macsIn = v => txt(v).split(/[\s,;/]+/).filter(x => MAC_ANY.test(x));
 const cellTxt = v => { const t = txt(v); return /^-?\d+\.0+$/.test(t) ? t.split(".")[0] : t; };

@@ -341,17 +341,18 @@ ipcMain.handle("agent-now", () => agentRead("manual").then(d => !!d));
 // 🗺️ the router map (also inside a Google Drive folder): MAC -> the apartments / residents behind that router.
 // Polled like the client file; on every save the page re-uploads the network records (netRecs).
 const { readRouterMap } = require("./router-map");
+const { readAccessMap } = require("./access-map");   // 1.9.28: the map straight out of the Access file (network points + residents)
 let rmap = readJson("routermap.json", { files: [], on: false });
 if (!Array.isArray(rmap.files)) rmap = { files: rmap.file ? [rmap.file] : [], on: !!rmap.on };   // 1.7.7 kept one file
 let rmapMtimes = {}, rmapTimer = null, rmapDebounce = null;
 const cleanFiles = a => [...new Set((Array.isArray(a) ? a : []).map(f => String(f || "").trim()).filter(Boolean))];
 /** Every map file, in order: the blocks (each with its file), per-file counts and errors; a MAC twice - the first file wins. */
-function rmapReadAll(files) {
+async function rmapReadAll(files) {
   const blocks = [], perFile = [], errors = [], seen = new Map();
   for (const f of cleanFiles(files)) {
     const name = path.basename(f);
     try {
-      const bs = readRouterMap(f); let n = 0;
+      const bs = /\.(accdb|mdb)$/i.test(f) ? await readAccessMap(f) : readRouterMap(f); let n = 0;
       for (const b of bs) {
         if (seen.has(b.key)) { errors.push({ file: name, error: `${b.mac} כבר מופיע ב-${seen.get(b.key)} – נלקח משם` }); continue; }
         seen.set(b.key, name); blocks.push({ ...b, file: name }); n++;
@@ -380,7 +381,7 @@ function rmapWatch() {
 }
 ipcMain.handle("map-get", () => ({ files: [...rmap.files], on: rmap.on, file: rmap.files[0] || "" }));
 ipcMain.handle("map-choose", async () => {
-  const r = await dialog.showOpenDialog(win, { title: "בחירת מפות נתבים (Excel) – אפשר כמה", properties: ["openFile", "multiSelections"], filters: [{ name: "Excel", extensions: ["xlsx", "xlsm", "xls"] }] });
+  const r = await dialog.showOpenDialog(win, { title: "בחירת מפות נתבים (Excel / Access) – אפשר כמה", properties: ["openFile", "multiSelections"], filters: [{ name: "Excel / Access", extensions: ["xlsx", "xlsm", "xls", "accdb", "mdb"] }] });
   return r.canceled || !r.filePaths.length ? null : r.filePaths;
 });
 ipcMain.handle("map-preview", (e, files) => rmapReadAll(Array.isArray(files) ? files : [files]));
@@ -403,6 +404,14 @@ ipcMain.handle("access-open", async (e, file) => {
   return shell.openPath(f);   // "" = opened
 });
 ipcMain.handle("access-agent-file", () => agent.file || "");
+// 📂 1.9.28: a device's MAC opens the Access file on the form that shows it (the network-table file, the client file or an Access router map)
+ipcMain.handle("access-show", async (e, mac) => {
+  try {
+    const file = [agent.netFile, agent.file].concat(rmap.files || []).map(f => String(f || "")).find(f => /\.(accdb|mdb)$/i.test(f) && fs.existsSync(f));
+    if (!file) return { error: "nofile" };
+    return { ...(await require("./access-show").showInAccess(file, String(mac || ""))), file: path.basename(file) };
+  } catch (err) { return { error: String(err.message || err) }; }
+});
 ipcMain.handle("access-write", async (e, spec) => {
   try {
     const s = spec || {};
