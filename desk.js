@@ -11,7 +11,7 @@ const callFn = (name, data) => httpsCallable(getFunctions(getApp(), "europe-west
 const driveId = s => { const t = String(s || "").trim(); const m = t.match(/\/(?:d|folders)\/([\w-]{20,})/) || t.match(/[?&]id=([\w-]{20,})/) || t.match(/^([\w-]{20,})$/); return m ? m[1] : ""; };
 
 const D = window.onitDesktop;
-const DESK_VER = "25.12-16";   // shown in the monitoring screen: which version of the screens is loaded
+const DESK_VER = "26.12-1";   // shown in the monitoring screen: which version of the screens is loaded
 let H = null, agentState = { status: "off", text: "כבוי" }, ver = "";
 
 export function init(hooks) {
@@ -280,7 +280,7 @@ async function upload(d) {
 // one row per MAC - owner, house, switch / port, extension, Wi-Fi, passwords. Goes to orgs/{org}/netRecs/{MAC} - managers only
 // (rules). The monitoring shows the owner by the MAC, and the record opens from the device.
 const NET_OWNER = /שיוך|בעלים|דייר|שם|owner|name/i;
-const netSecret = h => /סיסמ|password|pass\b|pwd|קוד/i.test(String(h || ""));
+const netSecret = h => /סיסמ|password|pass\b|pwd|(?<!נ)קוד/i.test(String(h || ""));   // "קוד" (a code) - not the one inside נקודה / נקודות ("מזהה_נקודה" was hidden as a secret)
 const macK = m => String(m || "").toUpperCase().replace(/[^0-9A-F]/g, "");
 const macF = k => (k.match(/.{2}/g) || []).join(":");
 /** "owner · בית 12 · 🗺️ area 5–8" - who is behind this MAC, for lists and reports. */
@@ -547,7 +547,8 @@ function rmapDoc(b, file) {
   }
   const units = (b.units || []).map(u => ({ apt: String(u.apt == null ? "" : u.apt), name: String(u.name || "").trim() }));
   const names = [...new Set(units.map(u => u.name).filter(Boolean))];
-  const share = [b.area || "", aptRange(units.map(u => u.apt).filter(x => Number(x) > 0))].filter(Boolean).join(" ");
+  // an Access map (1.9.28) brings the point's own name ready ("קוביות 18-21"); a drawn sheet gives the area and the apartments
+  const share = typeof b.share === "string" ? b.share : [b.area || "", aptRange(units.map(u => u.apt).filter(x => Number(x) > 0))].filter(Boolean).join(" ");
   return { mac: macF(macK(b.mac)), owner: names.length ? names.join(", ") : "דירות " + share, names, share, area: b.area || "", units, file: file || "", cell: b.cell || "" };
 }
 /** The map's own fields, shown first in the network record. */
@@ -660,7 +661,7 @@ function netShow(r) {
   const box = document.createElement("div");
   box.style.cssText = "position:fixed;inset:0;z-index:9998;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center";
   box.innerHTML = `<div style="background:var(--surface2,#262b30);border:1px solid var(--line,#444);border-radius:12px;padding:16px 18px;min-width:360px;max-width:560px;max-height:80vh;overflow:auto;direction:rtl">
-    <div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">📡 ${H.esc(r.owner || r.mac)}${r.house ? " · בית " + H.esc(r.house) : ""}${r.share ? " · 🗺️ " + H.esc(r.share) : ""}</b><button class="btn small ghost" data-x>✕</button></div>
+    <div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">📡 ${H.esc(r.owner || r.mac)}${r.house ? " · בית " + H.esc(r.house) : ""}${r.share ? " · 🗺️ " + H.esc(r.share) : ""}</b><span style="white-space:nowrap">${D && D.access && D.access.show ? `<button class="btn small ghost" data-acc title="פתח את קובץ ה-Access על המכשיר הזה">📂 Access</button> ` : ""}<button class="btn small ghost" data-x>✕</button></span></div>
     <div class="sub" style="direction:ltr;text-align:right;margin-bottom:8px">${H.esc(r.mac)}</div>
     <table style="width:100%;border-collapse:collapse">${(r.f || []).map((x, i) => `<tr style="border-top:1px solid var(--line,#444)"><td class="sub" style="padding:5px 0;white-space:nowrap">${H.esc(x.h)}</td>
       <td style="padding:5px 8px;direction:ltr;text-align:right;cursor:copy" data-cp="${i}" title="לחיצה מעתיקה">${netSecret(x.h) ? "••••••" : H.esc(x.v)}</td>
@@ -668,9 +669,25 @@ function netShow(r) {
   document.body.appendChild(box);
   const close = () => box.remove();
   box.addEventListener("click", e => { if (e.target === box || e.target.closest("[data-x]")) close(); });
+  const ab = box.querySelector("[data-acc]");
+  if (ab) ab.onclick = () => accessShow(r.aliasOf ? macF(r.aliasOf) : r.mac);
   box.querySelectorAll("[data-eye]").forEach(b => b.onclick = () => { const td = box.querySelector(`[data-cp="${b.dataset.eye}"]`); const x = r.f[+b.dataset.eye]; td.textContent = td.textContent === "••••••" ? x.v : "••••••"; });
   box.querySelectorAll("[data-cp]").forEach(td => td.onclick = () => navigator.clipboard.writeText(r.f[+td.dataset.cp].v).then(() => H.toast("📋 הועתק")));
   document.addEventListener("keydown", function esc(e) { if (e.key === "Escape") { close(); document.removeEventListener("keydown", esc); } });
+}
+/** 📂 On IT -> Access (Windows 1.9.28): the Access file opens on the form that shows this MAC (residents of the router, the network point, the investigated device...). */
+const ACC_FORMS = { "דף_תושב": "כרטיס תושב", "דף_נקודות_רשת": "נקודות רשת", "דף_ציוד_תחקור": "ציוד שתוחקר", "דף_ציוד_מאחורי": "מכשירים מאחורי ציוד", "דף_MAC_לא_מזוהים": "MAC לא מזוהים" };
+async function accessShow(mac) {
+  if (!D || !D.access || !D.access.show) { H.toast("צריך לעדכן את On IT ל-Windows לגרסה 1.9.28"); return; }
+  H.toast("📂 פותח ב-Access…");
+  const r = await D.access.show(mac).catch(e => ({ error: String(e.message || e) }));
+  if (r && r.ok) { H.toast(`📂 Access: ${ACC_FORMS[r.form] || r.form}${r.count > 1 ? " · " + r.count + " רשומות" : ""}`); return; }
+  const e = (r && r.error) || "?";
+  H.toast(e === "nofile" ? "לא נבחר קובץ Access במחשב הזה (🗂️ סוכן הלקוחות: קובץ הלקוחות, טבלת הרשת או מפת הנתבים)"
+    : e === "noaccess" ? "Microsoft Access לא מותקן במחשב הזה"
+    : e === "notfound" ? `ה-MAC ${r.mac || mac} לא נמצא בטבלאות של קובץ ה-Access`
+    : e === "noforms" ? "ה-MAC נמצא, אבל בקובץ אין את דפי הניווט – להריץ build-forms.cmd על הקובץ"
+    : e === "bad-mac" ? "אין למכשיר הזה כתובת MAC" : "❌ Access: " + e);
 }
 /** 📡 Search the network table: MAC (also part of it), owner, house, extension... */
 function netSearch(q) {
@@ -744,15 +761,15 @@ async function agentDialog() {
          <label>${/\.(accdb|mdb)$/i.test(netFile || file) ? "טבלה" : "גיליון"}</label><select id="agNet"><option value="">— בלי —</option>${netTables.map(t => `<option ${t === (cfg.net && cfg.net.table) ? "selected" : ""}>${H.esc(t)}</option>`).join("")}</select>
          <label>עמודת הבעלים (השם שיופיע בניטור)</label><select id="agNetOwner">${netHeads.map(h => `<option ${h === (cfg.net && cfg.net.owner) ? "selected" : ""}>${H.esc(h)}</option>`).join("")}</select>
          <div class="row"><button class="btn small" id="agNetSave">💾 שמור ועלה עכשיו</button></div>`}</div>
-      <div class="field"><b>🗺️ מפות נתבים (מי חולק איזה נתב)</b><div class="sub">קובצי Excel מצוירים – אפשר כמה, למשל קובץ לכל שכונה: כל תא עם כתובת MAC פותח מסגרת – מתחתיו האזור, ואחריו שורות של שם | מספר דירה, עד שורה ריקה. גיליון שהוא טבלה רגילה (שורת כותרות ועמודת MAC, למשל הורייזן) נקרא כטבלה – כל שורה עם כל העמודות שלה. הדיירים עולים לענן כבעלי הנתב (למנהלים בלבד), ובניטור רואים מי מאחורי כל נתב.</div>
+      <div class="field"><b>🗺️ מפות נתבים (מי חולק איזה נתב)</b><div class="sub"><b>קובץ Access</b> (מ-Windows 1.9.28): בוחרים את קובץ ה-Access עצמו – On IT מוצא בו את טבלת נקודות הרשת (עמודת MAC ועמודת מזהה) ואת טבלת התושבים שמצביעה עליה, וכל נקודה עם התושבים שלה היא נתב במפה. אין צורך בגיליון מצויר. <b>או</b> קובצי Excel מצוירים – אפשר כמה, למשל קובץ לכל שכונה: כל תא עם כתובת MAC פותח מסגרת – מתחתיו האזור, ואחריו שורות של שם | מספר דירה, עד שורה ריקה. גיליון שהוא טבלה רגילה (שורת כותרות ועמודת MAC, למשל הורייזן) נקרא כטבלה – כל שורה עם כל העמודות שלה. הדיירים עולים לענן כבעלי הנתב (למנהלים בלבד), ובניטור רואים מי מאחורי כל נתב.</div>
         <div class="sub"><b>מאיפה נטענים הקבצים</b> (מקור אחד בכל פעם):</div>
         <div class="row">${[["pc", "🖥️ המחשב הזה"], ["phone", "📱 הטלפון"], ["cloud", "☁️ ענן (Google Drive)"]].map(([k, t]) => `<button class="btn small ${mapSrc === k ? "" : "ghost"}" data-mapsrc="${k}">${mapSrc === k ? "✓ " : ""}${t}</button>`).join("")}</div>
         ${mapSrc === "pc" ? `${!D.map || !D.map.multi ? `<div class="sub late">צריך לעדכן את On IT ל-Windows לגרסה 1.7.8: https://github.com/rondorit/contacts/releases/download/desktop/OnIT-Setup.exe</div>` :
         `${mapFiles.length ? mapFiles.map((f, i) => { const pf = ((mapPrev && mapPrev.perFile) || []).find(x => x.file === f); return `<div class="row" style="align-items:center;gap:6px"><span style="direction:ltr;text-align:right;word-break:break-all;flex:1">${H.esc(f)}</span><span class="sub">${pf ? (pf.error ? "❌ לא נקרא" : pf.count + " נתבים") : ""}</span><button class="btn small ghost" data-mapdel="${i}" title="הסר">✕</button></div>`; }).join("") : `<div class="sub">לא נבחר קובץ</div>`}
          ${mapPrev && mapPrev.errors && mapPrev.errors.length ? `<div class="sub late">${mapPrev.errors.map(e => H.esc(e.file + " – " + e.error)).join("<br>")}</div>` : ""}
          ${mapPrev && mapPrev.blocks && mapPrev.blocks.length ? `<div class="sub">סה"כ ${mapPrev.blocks.length} נתבים · ${mapPrev.blocks.reduce((n, b) => n + b.units.filter(u => u.name).length, 0)} דירות משויכות · ${mapPrev.blocks.reduce((n, b) => n + b.units.filter(u => !u.name).length, 0)} ריקות</div>
-           <div class="sub" style="max-height:160px;overflow:auto">${mapPrev.blocks.map(b => `<div><span style="direction:ltr;display:inline-block">${H.esc(b.mac)}</span> · ${H.esc(b.area)} ${H.esc(aptRange(b.units.map(u => u.apt)))} · ${H.esc(b.table ? (b.owner || "—") + (b.house ? " · בית " + b.house : "") : (b.units.filter(u => u.name).map(u => u.name).join(", ") || "—"))}${mapFiles.length > 1 ? ` <span class="sub">(${H.esc(b.file || "")})</span>` : ""}</div>`).join("")}</div>` : ""}
-         <div class="row"><button class="btn small ghost" id="agMapFile">➕ הוסף קבצים</button>${mapFiles.length ? `<button class="btn small" id="agMapOn">✅ ${mapOn ? "שמור ועלה עכשיו" : "הפעל"}</button>` : ""}${mapOn ? `<button class="btn small ghost" id="agMapOff">⏸️ כבה</button>` : ""}</div>
+           <div class="sub" style="max-height:160px;overflow:auto">${mapPrev.blocks.map(b => `<div><span style="direction:ltr;display:inline-block">${H.esc(b.mac)}</span> · ${H.esc(typeof b.share === "string" ? (b.share || b.area || "") : b.area + " " + aptRange(b.units.map(u => u.apt)))} · ${H.esc(b.table ? (b.owner || "—") + (b.house ? " · בית " + b.house : "") : (b.units.filter(u => u.name).map(u => u.name).join(", ") || "—"))}${mapFiles.length > 1 ? ` <span class="sub">(${H.esc(b.file || "")})</span>` : ""}</div>`).join("")}</div>` : ""}
+         <div class="row"><button class="btn small ghost" id="agMapFile">➕ הוסף קבצים (Excel / Access)</button>${mapFiles.length ? `<button class="btn small" id="agMapOn">✅ ${mapOn ? "שמור ועלה עכשיו" : "הפעל"}</button>` : ""}${mapOn ? `<button class="btn small ghost" id="agMapOff">⏸️ כבה</button>` : ""}</div>
          ${mapOn && mapDirty ? `<div class="sub late">שינית את רשימת הקבצים – לחץ "שמור ועלה עכשיו"</div>` : ""}`}` : ""}
         ${mapSrc === "phone" ? `<div class="sub">בוחרים את הקבצים באפליקציה בטלפון: 📡 ניטור ← 🗺️ מפות נתבים ← ➕ הוסף קבצים (גם מ-Google Drive). הטלפון קורא אותם בכל פתיחה של מסך הניטור וב"רענן".</div>
            ${mapPhone.at ? `<div class="sub">עודכן מהטלפון: ${new Date(mapPhone.at).toLocaleString("he-IL")} · ${mapPhone.count || 0} נתבים · ${H.esc((mapPhone.files || []).join(", "))}</div>` : `<div class="sub late">הטלפון עוד לא העלה מפות</div>`}` : ""}
