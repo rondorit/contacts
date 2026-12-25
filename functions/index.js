@@ -2848,7 +2848,7 @@ exports.monWatch = onDocumentWritten("orgs/{org}/monDevices/{id}", async (ev) =>
     await ref.set({
       title: ("🔴 לא מגיב: " + name).slice(0, 80),
       description: `הניטור זיהה שהציוד לא מגיב.\nציוד: ${name}\n` + (after.check === "fdb" ? `MAC: ${after.mac || ""} (בסוויץ' ${after.host}${after.swPort ? ", " + after.swPort : ""})\n` : `כתובת: ${after.host}\n`) +
-        (after.err ? `לא עונה: ${after.err === "MAC" ? "הכתובת נעלמה מטבלת ה-MAC של הסוויץ'" : after.err === "SNMP" ? "הסוויץ' לא עונה ב-SNMP" : after.err}\n` : "") +
+        (after.err ? `לא עונה: ${after.err === "MAC" ? "הכתובת נעלמה מטבלת ה-MAC של הסוויץ'" : after.err === "SNMP" ? (String(after.swComm || "").startsWith("ssh:") ? "ה-Forti לא נותן את טבלת ה-MAC (לא עונה, או שהסיסמה השתנתה)" : "הסוויץ' לא עונה ב-SNMP") : after.err}\n` : "") +
         `נבדק מ: ${after.site === "cloud" ? "הענן" : "המחשב " + String(after.site || "").replace(/^pc:/, "")}\nמאז: ${new Date(after.since || now).toLocaleString("he-IL", { timeZone: "Asia/Jerusalem" })}\n\n— נפתח אוטומטית מהניטור —`,
       status: "Open", priority: "Urgent", category: "רשת", clientName: after.client || "", clientPhone: after.clientPhone || "", clientAddress: "",
       equipment: name, mac: "", provider: "", outStatus: "", followupAt: 0, created: now, updated: now, updatedBy: "monitor",
@@ -2893,8 +2893,13 @@ async function netRecOf(org, k) {
   return t.length === 12 ? await db.doc(`orgs/${org}/netRecs/${t}`).get().catch(() => null) : null;
 }
 const MON_GROUP_MIN = 15 * 60000;
+/** a device followed on a Forti (read over SSH / HTTPS, "ssh:<user>") or on a switch over SNMP */
+const monSwWhat = (d) => String(d.swComm || "").startsWith("ssh:") ? "ה-Forti" : "הסוויץ'";
 async function monGroupKey(org, d) {
   const site = String(d.site || "");
+  // the switch / Forti itself does not give its MAC table (agent 1.9.15 reports it as "SNMP"): every device read from it, on
+  // any port, is one fault of that switch - one ticket, not one per device
+  if (d.check === "fdb" && d.host && d.err === "SNMP") return { key: `${site}|${d.host}|SNMP`, where: `${monSwWhat(d)} ${d.host} (לא נותן את טבלת ה-MAC)` };
   if (d.check === "fdb" && d.host && d.swPort) return { key: `${site}|${d.host}|${d.swPort}`, where: `סוויץ' ${d.host} פורט ${d.swPort}` };
   const k = macKeyOf(d.mac);
   if (k.length !== 12) return null;

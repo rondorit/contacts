@@ -548,7 +548,10 @@ async function monCheckMac(d, cache) {
     }).catch(() => null);
   }
   const tbl = await cache[key];
-  if (!tbl) return { skip: true };   // the switch itself did not answer: says nothing about the client's line (no result, no ticket)
+  // the switch / Forti itself did not answer its table: nothing is known of the client's line, but monitoring there is blind.
+  // 1.9.15: reported as "SNMP" (it was skipped - no result, no alert): after 3 rounds the server opens ONE ticket for the
+  // switch (all its devices join it) and tells no client.
+  if (!tbl) return { ok: false, ms: 0, err: "SNMP" };
   const res = await monCheckMacRow(d, tbl);
   const who = ((swNames[key] || {}).map || {})[macKey(d.mac)];
   if (who && who.name) res.hn = who.name;
@@ -710,16 +713,28 @@ async function fingerprint(ip, open) {
   return fp;
 }
 
-/** A guess of what it is, from the open ports (the user can change it). */
-function guessKind(ports) {
-  const has = p => ports.includes(p);
-  if (has(8291)) return "router";
-  if (has(9100)) return "printer";
-  if (has(37777) || has(554) || has(8000)) return has(445) ? "server" : "camera";
-  if (has(5000) || has(5001)) return "server";
-  if (has(3389) || has(445)) return "pc";
-  if (has(53)) return "router";
-  return "other";
+/** A guess of what it is, from the open ports and what it says about itself (the user can change it) - net-kind.js. */
+const { guessKind } = require("./net-kind");
+/**
+ * 🔀 1.9.15: SNMP read-only with the default community "public" (one short question, nothing changed on the device):
+ * sysDescr and sysServices tell a switch from a router. A device that does not answer SNMP simply gets nothing here.
+ */
+function snmpInfo(ip) {
+  return new Promise(res => {
+    let session;
+    try {
+      const snmp = require("net-snmp");
+      session = snmp.createSession(String(ip), "public", { version: snmp.Version2c, timeout: 800, retries: 0 });
+      session.get(["1.3.6.1.2.1.1.1.0", "1.3.6.1.2.1.1.7.0"], (err, vbs) => {
+        try { session.close(); } catch (e) { /* already closed */ }
+        if (err || !vbs) return res(null);
+        const ok = vb => vb && !snmp.isVarbindError(vb);
+        const descr = ok(vbs[0]) ? String(vbs[0].value || "").replace(/\s+/g, " ").trim().slice(0, 160) : "";
+        const services = ok(vbs[1]) ? Number(vbs[1].value) || 0 : 0;
+        res(descr || services ? { descr, services } : null);
+      });
+    } catch (e) { try { if (session) session.close(); } catch (e2) { /* nothing to close */ } res(null); }
+  });
 }
 // ---- ⚡ Switcher (smart-home switches / plugs / boilers / shutters): every device broadcasts a UDP status packet every few
 // seconds with the name given to it in the Switcher app. Listening during the scan matches each IP to its app name.
@@ -801,12 +816,14 @@ async function scan(progress, opts) {
       open.sort((a, b) => a - b);
       const swd = sw.found[ip];
       const fp = await fingerprint(ip, open);
+      const sn = await snmpInfo(ip);
+      if (sn) fp.snmp = sn;
       // 🏷️ the exact model (D-Link HNAP / UPnP / the login page) - devices with a web page or a UPnP answer only
       if (!swd && (upnp[ip] || [80, 8080, 443, 8443].some(p => open.includes(p)))) {
         const m = await RD.modelProbe(ip, open, upnp[ip]).catch(() => null);
         if (m && (m.model || m.maker)) fp.model = { maker: String(m.maker || "").slice(0, 40), model: String(m.model || "").slice(0, 60), fw: String(m.fw || "").slice(0, 30), src: m.src };
       }
-      hosts.push({ ip, name: (swd && swd.name) || await rdns(ip), mac: arp[ip] || "", ping: !alive[ip].noPing, ms: alive[ip].ms, ports: open, kind: guessKind(open),
+      hosts.push({ ip, name: (swd && swd.name) || await rdns(ip), mac: arp[ip] || "", ping: !alive[ip].noPing, ms: alive[ip].ms, ports: open, kind: guessKind(open, fp),
         me: ns.some(n => n.me === ip), fp, ...(swd ? { switcher: swd } : {}) });
       progress({ stage: "ports", done: ++k, total: ips.length, found: ips.length });
     });

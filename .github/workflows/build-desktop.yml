@@ -38,6 +38,9 @@ jobs:
       # Tailscale switched on for an admin page out of reach, and off again only when this app switched it on
       - name: Test Tailscale decisions
         run: node test-ts.js
+      # what a scanned address is: a switch is recognised (title / model / SNMP), the old port rules still hold
+      - name: Test device kinds
+        run: node test-kind.js
       - name: Build installer
         run: |
           npm install --no-audit --no-fund
