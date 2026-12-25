@@ -11,7 +11,7 @@ const callFn = (name, data) => httpsCallable(getFunctions(getApp(), "europe-west
 const driveId = s => { const t = String(s || "").trim(); const m = t.match(/\/(?:d|folders)\/([\w-]{20,})/) || t.match(/[?&]id=([\w-]{20,})/) || t.match(/^([\w-]{20,})$/); return m ? m[1] : ""; };
 
 const D = window.onitDesktop;
-const DESK_VER = "25.12-7";   // shown in the monitoring screen: which version of the screens is loaded
+const DESK_VER = "25.12-8";   // shown in the monitoring screen: which version of the screens is loaded
 let H = null, agentState = { status: "off", text: "כבוי" }, ver = "";
 
 export function init(hooks) {
@@ -1011,11 +1011,16 @@ function invShow(d, mac, back) {
   invStop();
   const k = macK(mac || (d && d.mac)), goBack = back || (() => monDialog());
   if (k.length !== 12) { H.toast("למכשיר עוד אין כתובת MAC – התיק נשמר לפי MAC"); return; }
-  let prof = null, req = null, profLoaded = false;
+  let prof = null, req = null, profLoaded = false, drawn = false;
   // an agent PC older than 1.9.16 does not know how to investigate: said here, not a request waiting for a day
   const oldAgent = () => { const ag = d ? monAgents.find(a => "pc:" + a.id === d.site) : null; if (!ag) return "";
     const v = String(ag.ver || "0").split(".").map(Number), w = [1, 9, 16]; for (let i = 0; i < 3; i++) if ((v[i] || 0) !== w[i]) return (v[i] || 0) < w[i] ? String(ag.ver || "ישנה") : ""; return ""; };
   const draw = () => {
+    // the user moved to another screen: the listening ends, nothing is drawn over it
+    const sh = document.getElementById("sheet");
+    if (drawn && !(sh && sh.classList.contains("open") && sh.querySelector("#ivBack"))) { invStop(); return; }
+    if (document.getElementById("ivSave") || document.getElementById("iaGo")) return;   // a form being filled is not redrawn
+    drawn = true;
     const busy = req && !["done", "err"].includes(req.state);
     const st = !req ? "" : busy ? `<div class="field" style="border-color:var(--orange)">⏳ ${INV_ST[req.state] || ""}</div>`
       : req.state === "err" && (!prof || (req.at || 0) > (prof.at || 0)) ? `<div class="field" style="border-color:#c33">❌ התחקור האחרון (${invWhen(req.at)}) נכשל: ${H.esc(req.err || "")}</div>` : "";
@@ -1059,35 +1064,76 @@ function invShow(d, mac, back) {
   invUn.push(onSnapshot(doc(H.db, "orgs", H.org(), "devProfiles", k), s => { prof = s.exists() ? s.data() : null; profLoaded = true; draw(); }, () => { profLoaded = true; draw(); }));
   invUn.push(onSnapshot(query(monCol("devInv"), where("mac", "==", k.replace(/(..)(?!$)/g, "$1:"))), s => { req = s.docs.map(x => x.data()).sort((a, b) => (b.at || 0) - (a.at || 0))[0] || null; draw(); }, () => { }));
 }
-/** every device file + what was not investigated yet */
-async function invAllDialog() {
+/**
+ * Every device file + what was not investigated yet + 📡 what the investigation is doing right now (25/12: there was no sign
+ * that it works at all): per agent PC - the device being investigated, how many wait, how many ended and failed in the last
+ * two days, and why. Live: the files and the requests are listened to while the screen is open.
+ */
+function invAllDialog() {
   invStop();
-  H.sheet("🔬 תיקי ציוד", `<div class="field">⏳ טוען…</div>`);
-  let profs = [];
-  try { profs = (await getDocs(monCol("devProfiles"))).docs.map(x => x.data()); } catch (e) { H.sheet("🔬 תיקי ציוד", `<div class="field">נכשל: ${H.esc(e.code || e.message)}</div>`); return; }
-  const have = new Set(profs.map(p => macK(p.mac))), byMac = {};
-  monDevs.forEach(d => { const k = macK(d.mac); if (k.length === 12) byMac[k] = d; });
-  const todo = monDevs.filter(d => d.on !== false && String(d.site || "").startsWith("pc:") && macK(d.mac).length === 12 && !have.has(macK(d.mac)));
-  profs.sort((a, b) => String(a.client || "").localeCompare(String(b.client || ""), "he") || String(a.name || "").localeCompare(String(b.name || ""), "he"));
+  let profs = null, reqs = null, err = "", asked = 0;
   const e = H.esc;
-  H.sheet("🔬 תיקי ציוד", `<div class="monWrap">
-    <div class="field">כל מכשיר מתוחקר לעומק <b>פעם אחת</b>, כשמוסיפים אותו לניטור, והתיק שלו נשמר כאן. אחר כך הוא מתוחקר שוב רק כשהוא חוזר אחרי תקלה, או בלחיצה על "תחקר שוב". התחקור קורא בלבד – שום הגדרה לא משתנה במכשיר.</div>
-    <div class="row">${todo.length ? `<button class="btn" id="iaTodo">🔬 תחקר את ${todo.length} המכשירים שעוד לא תוחקרו</button>` : ""}${profs.length ? `<button class="btn ghost" id="iaAcc">💾 כתוב את כל התיקים ל-Access</button>` : ""}<button class="btn ghost" id="iaBack">← חזרה</button></div>
-    <table style="width:100%;border-collapse:collapse;margin-top:8px"><tr class="sub"><td>מכשיר</td><td>יצרן ודגם</td><td>קושחה</td><td>מספר סידורי</td><td>IP</td><td>מאחוריו</td><td>כניסה</td><td>תוחקר</td></tr>
-    ${profs.map(p => `<tr data-iv="${e(macK(p.mac))}" style="cursor:pointer;border-top:1px solid var(--line,#444)"><td><b>${e((byMac[macK(p.mac)] || {}).name || p.name || p.mac)}</b><div class="sub">${e(p.client || "")}</div></td>
-      <td>${e([p.maker, p.model].filter(Boolean).join(" "))}<div class="sub">${e(kindLabel(p.kind))}</div></td><td dir="ltr">${e(p.fw || "")}</td><td dir="ltr">${e(p.serial || "")}</td><td dir="ltr">${e(p.ip || "")}</td>
-      <td>${p.behindN || 0}</td><td>${p.login && p.login.ok ? "✅" + (p.login.src === "factory" ? " ⚠️" : "") : "—"}</td><td class="sub">${invWhen(p.at)}</td></tr>`).join("") || `<tr><td class="sub" colspan="8">עוד אין תיקים.</td></tr>`}</table></div>`);
-  const $ = id => document.getElementById(id);
-  $("iaBack").onclick = () => monDialog();
-  document.querySelectorAll("[data-iv]").forEach(tr => tr.onclick = () => { const p = profs.find(x => macK(x.mac) === tr.dataset.iv); invShow(byMac[tr.dataset.iv] || null, p.mac, invAllDialog); });
-  if ($("iaAcc")) $("iaAcc").onclick = () => invToAccess(profs);
-  if ($("iaTodo")) $("iaTodo").onclick = async () => {
-    if (!confirm(`לתחקר ${todo.length} מכשירים?\n\nמחשבי הסוכן יתחקרו אותם אחד-אחד (כ-2 דקות למכשיר), כולל ניסיון כניסה לדף הניהול של כל אחד – עם הסיסמה מטבלת הרשת, סיסמאות ברירת המחדל של הארגון וסיסמת היצרן (עד 6 ניסיונות למכשיר, ועוד עד 3 ב-SSH).`)) return;
-    $("iaTodo").disabled = true;
-    let n = 0;
-    for (const d of todo) if (await invAsk(d, true)) n++;
-    H.toast(`🔬 ${n} תחקורים נכנסו לתור של מחשבי הסוכן`);
+  const draw = () => {
+    if (profs === null) { H.sheet("🔬 תיקי ציוד", `<div class="field" id="iaLive">${err ? "נכשל: " + e(err) : "⏳ טוען…"}</div>`); return; }
+    const have = new Set(profs.map(p => macK(p.mac))), byMac = {}, now = Date.now();
+    monDevs.forEach(d => { const k = macK(d.mac); if (k.length === 12) byMac[k] = d; });
+    const live = (reqs || []).filter(r => ["ask", "queued", "take", "ready", "collecting", "analyzing"].includes(r.state));
+    const liveMac = new Set(live.map(r => macK(r.mac)));
+    const todo = monDevs.filter(d => d.on !== false && String(d.site || "").startsWith("pc:") && macK(d.mac).length === 12 && !have.has(macK(d.mac)) && !liveMac.has(macK(d.mac)));
+    // 📡 the status, per agent PC
+    const pcs = [...new Set((reqs || []).map(r => r.pc || ""))].sort();
+    const verOld = v => { const a = String(v || "0").split(".").map(Number), w = [1, 9, 16]; for (let i = 0; i < 3; i++) if ((a[i] || 0) !== w[i]) return (a[i] || 0) < w[i]; return false; };
+    const status = pcs.map(pc => {
+      const mine = reqs.filter(r => (r.pc || "") === pc), run = mine.filter(r => ["take", "ready", "collecting"].includes(r.state)), q = mine.filter(r => r.state === "queued" || r.state === "ask"),
+        done = mine.filter(r => r.state === "done"), bad = mine.filter(r => r.state === "err"), ag = monAgents.find(a => a.id === pc), lastDone = done.reduce((m, r) => Math.max(m, r.doneAt || 0), 0);
+      const quiet = ag && ag.at ? Math.round((now - ag.at) / 60000) : -1;
+      const warn = !ag ? "⚠️ מחשב הסוכן הזה לא מוכר (לא דיווח מעולם) – התחקורים שלו ממתינים עד שיעלה"
+        : verOld(ag.ver) ? `⚠️ גרסה ${e(ag.ver || "ישנה")} – תחקור עובד מ-1.9.16; צריך לעדכן את הסוכן, עד אז התור לא זז`
+          : quiet > 10 ? `⚠️ המחשב לא דיווח ${quiet} דקות (כבוי / On IT סגור) – התור לא זז עד שיעלה` : "";
+      const oldest = q.reduce((m, r) => Math.min(m, r.at || now), now);
+      return `<div class="field" style="${warn || (q.length && !run.length && now - oldest > 5 * 60000) ? "border-color:var(--orange)" : run.length ? "border-color:var(--mint)" : ""}"><b>🖥️ ${e(pc || "?")}</b>${ag && ag.ver ? ` <span class="sub">גרסה ${e(ag.ver)}</span>` : ""}
+        <div>${run.length ? `⏳ <b>מתחקר עכשיו:</b> ${run.map(r => e(r.name || r.mac || "")).join(", ")} <span class="sub">(${e(INV_ST[run[0].state] || "")})</span>` : q.length ? "⏸️ לא מתחקר כרגע" : "✔️ אין תחקורים בתור"}
+          · בתור: <b>${q.length}</b>${q.length ? ` <span class="sub">(כ-${Math.max(1, Math.round(q.length * 2))} דקות)</span>` : ""} · הושלמו ביומיים האחרונים: <b>${done.length}</b>${lastDone ? ` <span class="sub">(האחרון ${ago(lastDone)})</span>` : ""} · נכשלו: <b>${bad.length}</b></div>
+        ${warn ? `<div><b style="color:#f80">${warn}</b></div>` : q.length && !run.length && now - oldest > 5 * 60000 ? `<div><b style="color:#f80">⚠️ יש תחקורים שממתינים יותר מ-5 דקות ואף אחד לא התחיל – כדאי לבדוק ש-On IT פתוח במחשב הסוכן ומעודכן.</b></div>` : ""}
+        ${bad.length ? `<details class="mg"><summary class="sub" style="padding:4px 0">למה נכשלו (${bad.length})</summary>${bad.slice(0, 30).map(r => `<div class="sub">${invWhen(r.at)} · <b>${e(r.name || r.mac || "")}</b> – ${e(r.err || "")}</div>`).join("")}</details>` : ""}</div>`;
+    }).join("");
+    profs.sort((a, b) => String(a.client || "").localeCompare(String(b.client || ""), "he") || String(a.name || "").localeCompare(String(b.name || ""), "he"));
+    const shEl = document.getElementById("sheet"), keepTop = shEl ? shEl.scrollTop : 0;
+    H.sheet("🔬 תיקי ציוד", `<div class="monWrap" id="iaLive">
+      <div class="field">כל מכשיר מתוחקר לעומק <b>פעם אחת</b>, כשמוסיפים אותו לניטור, והתיק שלו נשמר כאן. אחר כך הוא מתוחקר שוב רק כשהוא חוזר אחרי תקלה, או בלחיצה על "תחקר שוב". התחקור קורא בלבד – שום הגדרה לא משתנה במכשיר.</div>
+      <div style="font-weight:600;margin:8px 2px 2px">📡 מה קורה עכשיו <span class="sub">(מתעדכן לבד)</span></div>
+      ${reqs === null ? `<div class="field">⏳ טוען…</div>` : status || `<div class="field">עוד לא התבקש אף תחקור (ביומיים האחרונים). תיקים: <b>${profs.length}</b> · מכשירים שעוד לא תוחקרו: <b>${todo.length}</b>.</div>`}
+      <div class="row">${todo.length ? `<button class="btn" id="iaTodo">🔬 תחקר את ${todo.length} המכשירים שעוד לא תוחקרו</button>` : ""}${profs.length ? `<button class="btn ghost" id="iaAcc">💾 כתוב את כל התיקים ל-Access</button>` : ""}<button class="btn ghost" id="iaBack">← חזרה</button></div>
+      <div class="sub" style="margin:4px 2px">תיקים: <b>${profs.length}</b> · בניטור עם MAC (אצל סוכנים): <b>${monDevs.filter(d => String(d.site || "").startsWith("pc:") && macK(d.mac).length === 12).length}</b></div>
+      <table style="width:100%;border-collapse:collapse;margin-top:8px"><tr class="sub"><td>מכשיר</td><td>יצרן ודגם</td><td>קושחה</td><td>מספר סידורי</td><td>IP</td><td>מאחוריו</td><td>כניסה</td><td>תוחקר</td></tr>
+      ${profs.map(p => `<tr data-iv="${e(macK(p.mac))}" style="cursor:pointer;border-top:1px solid var(--line,#444)"><td><b>${e((byMac[macK(p.mac)] || {}).name || p.name || p.mac)}</b><div class="sub">${e(p.client || "")}</div></td>
+        <td>${e([p.maker, p.model].filter(Boolean).join(" "))}<div class="sub">${e(kindLabel(p.kind))}</div></td><td dir="ltr">${e(p.fw || "")}</td><td dir="ltr">${e(p.serial || "")}</td><td dir="ltr">${e(p.ip || "")}</td>
+        <td>${p.behindN || 0}</td><td>${p.login && p.login.ok ? "✅" + (p.login.src === "factory" ? " ⚠️" : "") : "—"}</td><td class="sub">${invWhen(p.at)}</td></tr>`).join("") || `<tr><td class="sub" colspan="8">עוד אין תיקים.</td></tr>`}</table></div>`);
+    if (shEl) shEl.scrollTop = keepTop;
+    const $ = id => document.getElementById(id);
+    $("iaBack").onclick = () => { invStop(); monDialog(); };
+    document.querySelectorAll("[data-iv]").forEach(tr => tr.onclick = () => { const p = profs.find(x => macK(x.mac) === tr.dataset.iv); invShow(byMac[tr.dataset.iv] || null, p.mac, invAllDialog); });
+    if ($("iaAcc")) $("iaAcc").onclick = () => invToAccess(profs);
+    if ($("iaTodo")) $("iaTodo").onclick = async () => {
+      if (asked && Date.now() - asked < 60000) return;
+      if (!confirm(`לתחקר ${todo.length} מכשירים?\n\nמחשבי הסוכן יתחקרו אותם אחד-אחד (כ-2 דקות למכשיר), כולל ניסיון כניסה לדף הניהול של כל אחד – עם הסיסמה מטבלת הרשת, סיסמאות ברירת המחדל של הארגון וסיסמת היצרן (עד 6 ניסיונות למכשיר, ועוד עד 3 ב-SSH).`)) return;
+      asked = Date.now(); $("iaTodo").disabled = true;
+      let n = 0;
+      for (const d of todo) if (await invAsk(d, true)) n++;
+      H.toast(`🔬 ${n} תחקורים נכנסו לתור של מחשבי הסוכן`);
+    };
   };
+  // a redraw at most once in 2 seconds (hundreds of requests change one after another), and never over an open Access dialog
+  let t = null, lastDraw = 0;
+  // the user moved to another screen (the sheet shows something else, or is closed): the listening ends - nothing is drawn over it
+  const here = () => { const sh = document.getElementById("sheet"); return !!(sh && sh.classList.contains("open") && sh.querySelector("#iaLive")); };
+  const soon = () => { clearTimeout(t); t = setTimeout(() => { if (!here()) { invStop(); return; } if (document.getElementById("iaGo")) return soon(); lastDraw = Date.now(); draw(); }, Math.max(150, 2000 - (Date.now() - lastDraw))); };
+  draw();
+  invUn.push(() => clearTimeout(t));
+  invUn.push(onSnapshot(monCol("devProfiles"), s => { profs = s.docs.map(x => x.data()); soon(); }, x => { err = x.code || x.message; profs = profs || null; soon(); }));
+  invUn.push(onSnapshot(query(monCol("devInv"), where("at", ">", Date.now() - 2 * 86400000)), s => { reqs = s.docs.map(x => ({ id: x.id, ...x.data(), data: undefined, logins: undefined })); soon(); }, () => { reqs = []; soon(); }));
+  const tick = setInterval(soon, 60000);   // "X minutes without a report" moves by itself
+  invUn.push(() => clearInterval(tick));
 }
 // 💾 the files as two Access tables: the devices (no password - it stays sealed in On IT) and the devices behind each one
 const INV_COLS = [["MAC", "TEXT(17)"], ["שם", "TEXT(255)"], ["לקוח", "TEXT(255)"], ["סוג", "TEXT(50)"], ["יצרן", "TEXT(255)"], ["דגם", "TEXT(255)"], ["קושחה", "TEXT(255)"], ["מספר_סידורי", "TEXT(255)"],
