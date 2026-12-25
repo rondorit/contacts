@@ -11,7 +11,7 @@ const callFn = (name, data) => httpsCallable(getFunctions(getApp(), "europe-west
 const driveId = s => { const t = String(s || "").trim(); const m = t.match(/\/(?:d|folders)\/([\w-]{20,})/) || t.match(/[?&]id=([\w-]{20,})/) || t.match(/^([\w-]{20,})$/); return m ? m[1] : ""; };
 
 const D = window.onitDesktop;
-const DESK_VER = "25.12-13";   // shown in the monitoring screen: which version of the screens is loaded
+const DESK_VER = "25.12-14";   // shown in the monitoring screen: which version of the screens is loaded
 let H = null, agentState = { status: "off", text: "כבוי" }, ver = "";
 
 export function init(hooks) {
@@ -1253,7 +1253,8 @@ const INV_BCOLS = [["מפתח", "TEXT(40)"], ["MAC_של_הציוד", "TEXT(17)"]
  * table. cfg: { file, table, table2, linkTo }. -> { ok, out: [lines], file, err }. Used by the dialog and by the automatic update.
  */
 async function invAccessWrite(profs, cfg) {
-  const { file, table, table2, linkTo } = cfg, out = [];
+  // linkTo: the user's own tables to relate ours to (one name, or several: the network table, a MAC report...)
+  const { file, table, table2 } = cfg, out = [], links = (Array.isArray(cfg.linkTo) ? cfg.linkTo : cfg.linkTo ? [cfg.linkTo] : []).filter(t => t && t !== table && t !== table2).slice(0, 6);
   let real = file;
   const now = isoLocal(Date.now()), all = profs.length > 1, monMacs = new Set(monDevs.map(d => macK(d.mac)).filter(k => k.length === 12));
   // 📡 the match with the network table (the "הורייזן" sheet / table On IT reads): by the MAC, whatever way it is written there -
@@ -1280,7 +1281,7 @@ async function invAccessWrite(profs, cfg) {
           : "ℹ️ כדי שהטבלאות יהיו מקושרות ב-Access צריך On IT ל-Windows 1.9.20 ומעלה במחשב הזה.");
     }
     // 🔗 the relationship to the user's own table + the queries of the matches
-    if (linkTo && D.access.relate) {
+    for (const linkTo of (D.access.relate ? links : [])) {
       try {
         const pv = await D.agent.preview(r1.file || file, linkTo);
         const mc = pv && !pv.error ? macColumns(pv.headers, pv.rows)[0] : null;
@@ -1313,7 +1314,7 @@ function invToAccess(profs) {
     <div class="row" style="margin-top:10px"><label>קובץ</label><select id="iaF"><option value="agent">קובץ הלקוחות של הסוכן</option>${last.file && last.file !== "agent" ? `<option value="${H.esc(last.file)}" selected>${H.esc(last.file)}</option>` : ""}<option value="?">📂 בחר קובץ אחר…</option></select></div>
     <div class="row"><label>טבלת הציוד</label><input id="iaT" value="${H.esc(last.invTable || "ציוד_תחקור")}" style="min-width:200px"></div>
     <div class="row"><label>טבלת "מאחורי הציוד"</label><input id="iaT2" value="${H.esc(last.invTable2 || "ציוד_מאחורי")}" style="min-width:200px"></div>
-    <div class="row"><label title="טבלה שלך באותו קובץ, עם עמודת MAC (למשל טבלת הרשת 'הורייזן'): נוספת לה עמודה MAC_מפתח (ה-MAC בלי רווחים, מקפים ונקודתיים), הטבלאות מקושרות לפיה, ונבנית שאילתה של ההתאמות">🔗 קשר לטבלה שלך</label><select id="iaL"><option value="">בלי</option></select></div>
+    <div class="row" style="align-items:flex-start"><label title="טבלאות שלך באותו קובץ שיש בהן עמודת MAC (טבלת הרשת 'הורייזן', הדוח 'MAC_בטבלה_ולא_נראו'...): לכל טבלה שמסמנים נוספת עמודה MAC_מפתח (ה-MAC בלי רווחים, מקפים ונקודתיים), הטבלאות מקושרות לפיה, ונבנות שאילתות של ההתאמות">🔗 להצליב עם הטבלאות שלך</label><div id="iaL" style="display:flex;flex-direction:column;gap:4px"><span class="sub">⏳</span></div></div>
     <div class="sub">הטבלאות נבנות לבד בפעם הראשונה ומתעדכנות לפי MAC; עמודות ושורות שהוספת ב-Access נשארות. בטבלת הציוד: כל פרטי המכשיר ושם המשתמש לכניסה. <b>הסיסמה לא נכתבת ל-Access</b> – היא שמורה מוצפנת ב-On IT ("🔑 הצג שם משתמש וסיסמה" בתיק המכשיר).</div>
     ${profs.length > 1 ? `<div class="row"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="iaAuto" ${last.auto ? "checked" : ""}> 🔄 לעדכן את הטבלאות לבד אחרי תחקורים (מהמחשב הזה, כש-On IT פתוח)</label></div>
       ${last.auto && last.autoAt ? `<div class="sub">עדכון אוטומטי אחרון: ${invWhen(last.autoAt)} ${last.autoMsg ? "❌ " + H.esc(last.autoMsg) : "✅"}</div>` : ""}` : ""}
@@ -1331,8 +1332,11 @@ function invToAccess(profs) {
     let ts = []; try { ts = await D.agent.tables(f === "agent" ? "" : f); } catch (e) { }
     const mine = [$("iaT").value.trim(), $("iaT2").value.trim()];
     ts = (ts || []).filter(t => !mine.includes(t) && !/^(MSys|~)/.test(t));
-    const want = last.invLink !== undefined ? last.invLink : (ts.find(t => /horiz|הוריי?ז/i.test(t)) || "");
-    $("iaL").innerHTML = `<option value="">בלי</option>` + ts.map(t => `<option value="${H.esc(t)}" ${t === want ? "selected" : ""}>${H.esc(t)}</option>`).join("");
+    // ticked: what was chosen the last time; the first time - the network table ("הורייזן") and the report of the MACs that are in
+    // the tables and were not seen (crossed with what the investigations found behind the devices: where each of them really is)
+    const want = last.invLink !== undefined ? (Array.isArray(last.invLink) ? last.invLink : last.invLink ? [last.invLink] : []) : ts.filter(t => /horiz|הוריי?ז|^MAC_בטבלה_ולא_נראו$/i.test(t));
+    const sure = t => want.includes(t) || (!Array.isArray(last.invLink) && /^MAC_בטבלה_ולא_נראו$/.test(t));
+    $("iaL").innerHTML = ts.length ? ts.map(t => `<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" value="${H.esc(t)}" ${sure(t) ? "checked" : ""}> ${H.esc(t)}</label>`).join("") : `<span class="sub">אין בקובץ טבלאות נוספות</span>`;
   };
   loadTables();
   $("iaF").addEventListener("change", () => setTimeout(loadTables, 300));
@@ -1340,7 +1344,7 @@ function invToAccess(profs) {
     const file = $("iaF").value, fix = v => v.trim().replace(/[\[\]!.`]/g, "_"), table = fix($("iaT").value), table2 = fix($("iaT2").value);
     if (!table || !table2 || table === table2 || file === "?") { H.toast("בחר קובץ ושני שמות טבלה שונים"); return; }
     $("iaGo").disabled = true; $("iaOut").innerHTML = `<div class="field">⏳ כותב ל-Access…</div>`;
-    const linkTo = $("iaL") ? $("iaL").value : "", auto = $("iaAuto") ? $("iaAuto").checked : !!last.auto;   // one file written: the automatic update stays as it was
+    const linkTo = [...document.querySelectorAll("#iaL input:checked")].map(x => x.value), auto = $("iaAuto") ? $("iaAuto").checked : !!last.auto;   // one file written: the automatic update stays as it was
     const w = await invAccessWrite(profs, { file, table, table2, linkTo });
     if (w.ok) {
       try { localStorage.setItem("invAcc", JSON.stringify({ file, invTable: table, invTable2: table2, invLink: linkTo, auto, autoAt: 0, autoMsg: "" })); } catch (e) { }
