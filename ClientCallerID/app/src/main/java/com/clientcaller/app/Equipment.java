@@ -195,6 +195,17 @@ final class Equipment {
         scan2.setPadding(0, Ui.dp(a, 6), 0, Ui.dp(a, 6));
         scan2.setOnClickListener(v -> Scanner.scan(a, code -> mac.setText(TicketDb.formatMac(code))));
         lay.addView(scan2);
+        TextView fromPhoto = Ui.text(a, "\uD83C\uDFF7\uFE0F " + T.t("\u05E7\u05E8\u05D0 \u05DE\u05EA\u05DE\u05D5\u05E0\u05D4 \u05E9\u05DC \u05D4\u05DE\u05D3\u05D1\u05E7\u05D4 (S/N, MAC, \u05D3\u05D2\u05DD)"), 14, Ui.PRIMARY, false);
+        fromPhoto.setPadding(0, Ui.dp(a, 6), 0, Ui.dp(a, 6));
+        fromPhoto.setOnClickListener(v -> LabelPhotoActivity.start(a, it.id > 0 ? Media.photos(a, "eq_" + it.id) : null,
+                it.id > 0 ? "eq_" + it.id : null, f -> {
+                    if (f.empty()) { android.widget.Toast.makeText(a, LabelReader.nothing(), android.widget.Toast.LENGTH_LONG).show(); return; }
+                    if (!f.serial.isEmpty()) serial.setText(f.serial);
+                    if (!f.mac.isEmpty()) mac.setText(f.mac);
+                    if (!f.model.isEmpty() && model.getText().toString().trim().isEmpty()) model.setText(f.model);
+                    android.widget.Toast.makeText(a, "\uD83C\uDFF7\uFE0F " + LabelReader.describe(f), android.widget.Toast.LENGTH_LONG).show();
+                }));
+        lay.addView(fromPhoto);
         final long[] warranty = {it.warranty};
         final TextView w = Ui.text(a, warranty[0] > 0 ? T.t("\u05D0\u05D7\u05E8\u05D9\u05D5\u05EA \u05E2\u05D3 ") + TicketDb.fmt(warranty[0]).substring(0, 10) + " \u25BE" : T.t("\u05EA\u05D0\u05E8\u05D9\u05DA \u05E1\u05D9\u05D5\u05DD \u05D0\u05D7\u05E8\u05D9\u05D5\u05EA \u25BE"), 15, Ui.PRIMARY, false);
         w.setPadding(0, Ui.dp(a, 8), 0, Ui.dp(a, 8));

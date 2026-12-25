@@ -404,11 +404,19 @@ public class ShareActivity extends Activity {
     }
 
     private void chooseTarget(final java.util.List<android.net.Uri> uris, final String n, final boolean images) {
-        String[] items = {"\uD83C\uDFAB " + T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 \u05E7\u05D9\u05D9\u05DE\u05EA"), "\uD83D\uDCDD " + T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4"), "\u2705 " + T.t("\u05DE\u05E9\u05D9\u05DE\u05D4 \u05D7\u05D3\u05E9\u05D4"), "\uD83D\uDCCC " + T.t("\u05DE\u05E9\u05D9\u05DE\u05D4 \u05E7\u05D9\u05D9\u05DE\u05EA")};
+        String[] items0 = {"\uD83C\uDFAB " + T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 \u05E7\u05D9\u05D9\u05DE\u05EA"), "\uD83D\uDCDD " + T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4"), "\u2705 " + T.t("\u05DE\u05E9\u05D9\u05DE\u05D4 \u05D7\u05D3\u05E9\u05D4"), "\uD83D\uDCCC " + T.t("\u05DE\u05E9\u05D9\u05DE\u05D4 \u05E7\u05D9\u05D9\u05DE\u05EA")};
+        // one photo: it may be an equipment label the client sent - read the serial / MAC into a ticket
+        final boolean label = images && uris.size() == 1;
+        String[] items = items0;
+        if (label) {
+            items = java.util.Arrays.copyOf(items0, 5);
+            items[4] = "\uD83C\uDFF7\uFE0F " + T.t("\u05E7\u05E8\u05D0 \u05DE\u05D3\u05D1\u05E7\u05EA \u05E6\u05D9\u05D5\u05D3 (S/N / MAC) \u05DC\u05E7\u05E8\u05D9\u05D0\u05D4");
+        }
         new AlertDialog.Builder(this)
                 .setTitle((images ? "\uD83D\uDCF7 " : "\uD83D\uDCCE ") + T.t("\u05DC\u05D0\u05DF \u05DC\u05E6\u05E8\u05E3 \u05D0\u05EA ") + n + "?")
                 .setItems(items, (d, w) -> {
-                    if (w == 0) pickTicket(uris);
+                    if (w == 4) readLabel(uris.get(0));
+                    else if (w == 0) pickTicket(uris);
                     else if (w == 1) {
                         TicketDb.Ticket k = new TicketDb.Ticket();
                         k.title = newTitle;
@@ -427,6 +435,48 @@ public class ShareActivity extends Activity {
                 })
                 .setOnCancelListener(d -> finish())
                 .show();
+    }
+
+    /** A shared label photo: read it, then put the serial / MAC into an open ticket or a new one (with the photo). */
+    private void readLabel(final android.net.Uri u) {
+        Toast.makeText(this, "\uD83C\uDFF7\uFE0F " + T.t("\u05E7\u05D5\u05E8\u05D0 \u05D0\u05EA \u05D4\u05DE\u05D3\u05D1\u05E7\u05D4\u2026"), Toast.LENGTH_SHORT).show();
+        LabelReader.read(this, u, f -> {
+            if (isFinishing()) return;
+            if (f.empty()) {
+                new AlertDialog.Builder(this).setMessage(LabelReader.nothing())
+                        .setPositiveButton(T.t("\u05E6\u05E8\u05E3 \u05DC\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D1\u05DB\u05DC \u05D6\u05D0\u05EA"), (d, w) -> pickTicket(java.util.Collections.singletonList(u)))
+                        .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), (d, w) -> finish())
+                        .setOnCancelListener(d -> finish()).show();
+                return;
+            }
+            final java.util.List<TicketDb.Ticket> open = new java.util.ArrayList<>();
+            for (TicketDb.Ticket t : TicketDb.get(this).all()) if (t.isOpen()) open.add(t);
+            java.util.Collections.sort(open, (a, b) -> Long.compare(b.updated, a.updated));
+            String[] rows = new String[open.size() + 1];
+            rows[0] = "\uD83D\uDCDD " + T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4");
+            for (int i = 0; i < open.size(); i++) {
+                TicketDb.Ticket t = open.get(i);
+                rows[i + 1] = "#" + t.id + "  " + t.title + (t.clientName.isEmpty() ? "" : "  \u2022  " + t.clientName);
+            }
+            new AlertDialog.Builder(this).setTitle("\uD83C\uDFF7\uFE0F " + LabelReader.describe(f)).setItems(rows, (d, w) -> {
+                TicketDb db = TicketDb.get(this);
+                TicketDb.Ticket t;
+                if (w == 0) {
+                    t = new TicketDb.Ticket();
+                    t.title = "\uD83C\uDFF7\uFE0F " + (f.model.isEmpty() ? T.t("\u05E6\u05D9\u05D5\u05D3 \u05DE\u05EA\u05DE\u05D5\u05E0\u05EA \u05DE\u05D3\u05D1\u05E7\u05D4") : f.model);
+                } else t = open.get(w - 1);
+                if (!f.mac.isEmpty() && t.mac.isEmpty()) t.mac = f.mac;
+                String eq = t.equipment;
+                if (!f.model.isEmpty() && !eq.toLowerCase(Locale.ROOT).contains(f.model.toLowerCase(Locale.ROOT))) eq = eq.isEmpty() ? f.model : f.model + " " + eq;
+                if (!f.serial.isEmpty() && !eq.contains(f.serial)) eq = eq.isEmpty() ? "S/N " + f.serial : eq + " \u00B7 S/N " + f.serial;
+                t.equipment = eq;
+                db.save(t);
+                store(java.util.Collections.singletonList(u), "t" + t.id);
+                db.addNote(t.id, "\uD83C\uDFF7\uFE0F " + T.t("\u05E0\u05E7\u05E8\u05D0 \u05DE\u05EA\u05DE\u05D5\u05E0\u05EA \u05D4\u05DE\u05D3\u05D1\u05E7\u05D4:") + " " + LabelReader.describe(f));
+                startActivity(new Intent(this, TicketActivity.class).putExtra(TicketActivity.EXTRA_TICKET, t.id));
+                finish();
+            }).setOnCancelListener(d -> finish()).show();
+        });
     }
 
     private void pickTicket(final java.util.List<android.net.Uri> uris) {

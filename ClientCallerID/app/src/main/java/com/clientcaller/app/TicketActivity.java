@@ -213,6 +213,7 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
             String cur = eEquip.getText().toString().trim();
             eEquip.setText(cur.isEmpty() ? "S/N " + code : cur + " S/N " + code);
         }));
+        rowButton(eqScan, "\uD83C\uDFF7\uFE0F " + T.t("\u05DE\u05EA\u05DE\u05D5\u05E0\u05D4 (S/N / MAC)"), v -> labelFromPhoto());
         rowButton(eqScan, "\uD83D\uDD17 " + T.t("\u05D4\u05DC\u05E7\u05D5\u05D7 \u05D9\u05E1\u05E8\u05D5\u05E7 (S/N / MAC)"), v -> {
             readForm();
             if (persist()) ScanRequest.send(this, t.id, t.clientName, t.clientPhone, t.equipment);
@@ -265,7 +266,7 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
         sec("out", box, m2);
         // ---- tasks inside the ticket, each with its own handler (team, outsourcing, department...)
         int mT = box.getChildCount();
-        label(box, "\uD83D\uDCCB " + T.t("משימות בקריאה ומטפלים"));
+        label(box, "\uD83D\uDCCB " + T.t("\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA \u05D1\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D5\u05DE\u05D8\u05E4\u05DC\u05D9\u05DD"));
         jTasks = box.getChildAt(box.getChildCount() - 1);
         TextView ttHead = Ui.text(this, "", 13, Ui.MUTED, false);
         box.addView(ttHead);
@@ -280,13 +281,13 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
         ticketTasks.refresh();
         LinearLayout ttRow = row(box);
         final EditText ttNew = new EditText(this);
-        ttNew.setHint(T.t("➕ משימה חדשה (למשל: להזמין ספק אינטרנט)"));
+        ttNew.setHint(T.t("\u2795 \u05DE\u05E9\u05D9\u05DE\u05D4 \u05D7\u05D3\u05E9\u05D4 (\u05DC\u05DE\u05E9\u05DC: \u05DC\u05D4\u05D6\u05DE\u05D9\u05DF \u05E1\u05E4\u05E7 \u05D0\u05D9\u05E0\u05D8\u05E8\u05E0\u05D8)"));
         ttNew.setSingleLine(true);
         ttNew.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
         ttNew.setOnEditorActionListener((tv0, act0, ev0) -> { ticketTasks.add(ttNew.getText().toString()); ttNew.setText(""); return true; });
         ttRow.addView(ttNew, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 3f));
-        rowButton(ttRow, T.t("➕ הוסף"), v -> { ticketTasks.add(ttNew.getText().toString()); ttNew.setText(""); });
-        rowButton(row(box), "\uD83C\uDF99\uFE0F " + T.t("הכתבת משימה"), v -> dictate(ttNew));
+        rowButton(ttRow, T.t("\u2795 \u05D4\u05D5\u05E1\u05E3"), v -> { ticketTasks.add(ttNew.getText().toString()); ttNew.setText(""); });
+        rowButton(row(box), "\uD83C\uDF99\uFE0F " + T.t("\u05D4\u05DB\u05EA\u05D1\u05EA \u05DE\u05E9\u05D9\u05DE\u05D4"), v -> dictate(ttNew));
         sec("tasks", box, mT);
         int m3 = box.getChildCount();
         label(box, "\uD83D\uDD14 " + T.t("\u05DE\u05E2\u05E7\u05D1"));
@@ -2093,6 +2094,23 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
                 waSend(newest);
             }
         }
+    }
+
+    /** "From a photo": the label photo (camera / gallery / a photo already in the ticket) fills the MAC and the equipment line. */
+    private void labelFromPhoto() {
+        LabelPhotoActivity.start(this, t.id > 0 ? Media.photos(this, t.id) : null, t.id > 0 ? "t" + t.id : null, f -> {
+            if (isFinishing()) return;
+            if (f.empty()) { toast(LabelReader.nothing()); return; }
+            if (!f.mac.isEmpty()) eMac.setText(f.mac);
+            String eq = eEquip.getText().toString().trim();
+            if (!f.model.isEmpty() && !eq.toLowerCase(java.util.Locale.ROOT).contains(f.model.toLowerCase(java.util.Locale.ROOT)))
+                eq = eq.isEmpty() ? f.model : f.model + " " + eq;
+            if (!f.serial.isEmpty() && !eq.contains(f.serial)) eq = eq.isEmpty() ? "S/N " + f.serial : eq + " S/N " + f.serial;
+            eEquip.setText(eq);
+            showPhotos();
+            showHistory();
+            toast("\uD83C\uDFF7\uFE0F " + LabelReader.describe(f));
+        });
     }
 
     private void showAssignee() {
