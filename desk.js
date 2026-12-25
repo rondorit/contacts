@@ -11,7 +11,7 @@ const callFn = (name, data) => httpsCallable(getFunctions(getApp(), "europe-west
 const driveId = s => { const t = String(s || "").trim(); const m = t.match(/\/(?:d|folders)\/([\w-]{20,})/) || t.match(/[?&]id=([\w-]{20,})/) || t.match(/^([\w-]{20,})$/); return m ? m[1] : ""; };
 
 const D = window.onitDesktop;
-const DESK_VER = "25.12-5";   // shown in the monitoring screen: which version of the screens is loaded
+const DESK_VER = "25.12-6";   // shown in the monitoring screen: which version of the screens is loaded
 let H = null, agentState = { status: "off", text: "כבוי" }, ver = "";
 
 export function init(hooks) {
@@ -1108,6 +1108,7 @@ function invToAccess(profs) {
     <div class="row" style="margin-top:10px"><label>קובץ</label><select id="iaF"><option value="agent">קובץ הלקוחות של הסוכן</option>${last.file && last.file !== "agent" ? `<option value="${H.esc(last.file)}" selected>${H.esc(last.file)}</option>` : ""}<option value="?">📂 בחר קובץ אחר…</option></select></div>
     <div class="row"><label>טבלת הציוד</label><input id="iaT" value="${H.esc(last.invTable || "ציוד_תחקור")}" style="min-width:200px"></div>
     <div class="row"><label>טבלת "מאחורי הציוד"</label><input id="iaT2" value="${H.esc(last.invTable2 || "ציוד_מאחורי")}" style="min-width:200px"></div>
+    <div class="row"><label title="טבלה שלך באותו קובץ, עם עמודת MAC (למשל טבלת הרשת 'הורייזן'): הטבלאות יקושרו אליה לפי ה-MAC, ותיבנה שאילתה של ההתאמות">🔗 קשר לטבלה שלך</label><select id="iaL"><option value="">בלי</option></select></div>
     <div class="sub">הטבלאות נבנות לבד בפעם הראשונה ומתעדכנות לפי MAC; עמודות ושורות שהוספת ב-Access נשארות. בטבלת הציוד: כל פרטי המכשיר ושם המשתמש לכניסה. <b>הסיסמה לא נכתבת ל-Access</b> – היא שמורה מוצפנת ב-On IT ("🔑 הצג שם משתמש וסיסמה" בתיק המכשיר).</div>
     <div class="row" style="margin-top:10px"><button class="btn" id="iaGo">💾 כתוב</button><button class="btn ghost" id="iaX">סגור</button></div><div id="iaOut"></div></div>`;
   document.body.appendChild(box);
@@ -1116,6 +1117,18 @@ function invToAccess(profs) {
   if (D.access.agentFile) D.access.agentFile().then(f => { const o = $("iaF") && $("iaF").querySelector('option[value="agent"]'); if (o && f) o.textContent = "קובץ הלקוחות של הסוכן – " + f; }).catch(() => { });
   $("iaF").onchange = async () => { if ($("iaF").value !== "?") return; const f = await D.access.choose(); if (!f) { $("iaF").value = "agent"; return; }
     const o = document.createElement("option"); o.value = f; o.textContent = f; $("iaF").insertBefore(o, $("iaF").lastElementChild); $("iaF").value = f; };
+  // 🔗 the user's own tables in the chosen file (Windows 1.9.21): the one named like the network table is offered first
+  const loadTables = async () => {
+    if (!D.access.relate || !D.agent || !D.agent.tables) { $("iaL").parentElement.style.display = "none"; return; }
+    const f = $("iaF").value; if (f === "?") return;
+    let ts = []; try { ts = await D.agent.tables(f === "agent" ? "" : f); } catch (e) { }
+    const mine = [$("iaT").value.trim(), $("iaT2").value.trim()];
+    ts = (ts || []).filter(t => !mine.includes(t) && !/^(MSys|~)/.test(t));
+    const want = last.invLink !== undefined ? last.invLink : (ts.find(t => /horiz|הוריי?ז/i.test(t)) || "");
+    $("iaL").innerHTML = `<option value="">בלי</option>` + ts.map(t => `<option value="${H.esc(t)}" ${t === want ? "selected" : ""}>${H.esc(t)}</option>`).join("");
+  };
+  loadTables();
+  $("iaF").addEventListener("change", () => setTimeout(loadTables, 300));
   $("iaGo").onclick = async () => {
     const file = $("iaF").value, fix = v => v.trim().replace(/[\[\]!.`]/g, "_"), table = fix($("iaT").value), table2 = fix($("iaT2").value);
     if (!table || !table2 || table === table2 || file === "?") { H.toast("בחר קובץ ושני שמות טבלה שונים"); return; }
@@ -1145,7 +1158,23 @@ function invToAccess(profs) {
           : r2.link === "exists" ? "🔗 הטבלאות מקושרות." : r2.link === "err" ? `⚠️ הנתונים נכתבו, אבל הקשר בין הטבלאות לא נוצר: ${H.esc(r2.linkErr || "")}`
             : "ℹ️ כדי שהטבלאות יהיו מקושרות ב-Access צריך On IT ל-Windows 1.9.20 ומעלה במחשב הזה.");
       }
-      try { localStorage.setItem("invAcc", JSON.stringify({ file, invTable: table, invTable2: table2 })); } catch (e) { }
+      // 🔗 the relationship to the user's own table + the queries of the matches
+      const linkTo = $("iaL") ? $("iaL").value : "";
+      if (linkTo && D.access.relate) {
+        try {
+          const pv = await D.agent.preview(r1.file || file, linkTo);
+          const mc = pv && !pv.error ? macColumns(pv.headers, pv.rows)[0] : null;
+          if (mc == null) out.push(`⚠️ בטבלה "${H.esc(linkTo)}" לא נמצאה עמודת MAC – לא קושרה.`);
+          else {
+            const col = pv.headers[mc], qn = n => ("התאמות_" + n + "_" + linkTo).replace(/[\[\]!.`]/g, "_").slice(0, 60);
+            const rr = await D.access.relate({ file: r1.file || file, parent: { table: linkTo, col },
+              tables: [{ table, col: "MAC", query: qn("ציוד") }].concat(rows2.length ? [{ table: table2, col: "MAC", query: qn("מאחורי") }] : []) });
+            if (rr && rr.ok) out.push(`🔗 הטבלאות מקושרות ל"${H.esc(linkTo)}" לפי העמודה ${H.esc(col)}${rr.made ? "" : " (הקשר כבר היה קיים)"}. ההתאמות: בשאילתות <b>${H.esc(qn("ציוד"))}</b>${rows2.length ? ` ו-<b>${H.esc(qn("מאחורי"))}</b>` : ""} (ב-Access: חלונית הניווט ← שאילתות).${rr.warn ? `<br>⚠️ ${H.esc(rr.warn)}` : ""}`);
+            else out.push(`⚠️ הקישור ל"${H.esc(linkTo)}" לא נוצר: ${H.esc(why(rr))}`);
+          }
+        } catch (e) { out.push(`⚠️ הקישור ל"${H.esc(linkTo)}" לא נוצר: ${H.esc(e.message || String(e))}`); }
+      }
+      try { localStorage.setItem("invAcc", JSON.stringify({ file, invTable: table, invTable2: table2, invLink: linkTo })); } catch (e) { }
       $("iaOut").innerHTML = `<div class="field">${out.join("<br>")}<br>📁 <b style="direction:ltr;unicode-bidi:embed">${H.esc(r1.file || file)}</b><br><span class="sub">אם Access פתוח על הקובץ – סגור ופתח אותו מחדש.</span>
         ${D.access.open ? `<div class="row"><button class="btn" id="iaOpen">📂 פתח את הקובץ ב-Access</button></div>` : ""}</div>`;
       if ($("iaOpen")) $("iaOpen").onclick = async () => { const e2 = await D.access.open(r1.file || file); if (e2) H.toast("לא נפתח: " + e2); };
