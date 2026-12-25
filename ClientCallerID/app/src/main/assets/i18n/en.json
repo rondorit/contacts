@@ -4487,5 +4487,18 @@
 "התראות התזכורות": "Reminder notifications",
 "תזכורת שלא טופלה מצלצלת שוב": "An unhandled reminder rings again",
 "לבחור צליל לתזכורות…": "Choose a sound for reminders…",
-"בטלפון הזה אין בוחר צלילים": "This phone has no sound picker"
+"בטלפון הזה אין בוחר צלילים": "This phone has no sound picker",
+"קרא מתמונה של המדבקה (S/N, MAC, דגם)": "Read from a photo of the label (S/N, MAC, model)",
+"קריאת מדבקת ציוד (S/N, MAC, דגם)": "Read equipment label (S/N, MAC, model)",
+"קורא את המדבקה…": "Reading the label…",
+"בחר תמונה של המדבקה": "Choose a photo of the label",
+"המסך נסגר באמצע – נסה שוב": "The screen closed midway – try again",
+"דגם ": "Model ",
+"לא נמצאו בתמונה ברקוד, מספר סידורי או MAC – נסה תמונה קרובה וחדה יותר של המדבקה": "No barcode, serial number, or MAC found in the image – try a closer, sharper photo of the label",
+"נקרא מתמונת המדבקה:": "Read from the label photo:",
+"קרא מדבקת ציוד (S/N / MAC) לקריאה": "Read equipment label (S/N / MAC) to read",
+"צרף לקריאה בכל זאת": "Attach to the reading anyway",
+"ציוד מתמונת מדבקה": "Equipment from label photo",
+"מתמונה (S/N / MAC)": "From photo (S/N / MAC)",
+" שלח קובץ בוואטסאפ, אבל On IT לא מחובר לתיקיית המדיה של וואטסאפ ולכן הוא לא צורף. לחיבור: ⚙️ הגדרות ← הרשאות ← 📂 תמונות והקלטות מוואטסאפ לקריאה (לבחור Business או פרטי – לפי הוואטסאפ שבו מתקבלות ההודעות). בינתיים: בוואטסאפ ← שתף ← On IT.": " sent a file on WhatsApp, but On IT isn't connected to the WhatsApp media folder, so it wasn't attached. To connect: ⚙️ Settings ← Permissions ← 📂 WhatsApp photos and recordings for reading (choose Business or personal – depending on which WhatsApp receives the messages). Meanwhile: in WhatsApp ← Share ← On IT."
 }
