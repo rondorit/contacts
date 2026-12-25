@@ -4527,5 +4527,6 @@
 "התיק יתעדכן בעוד כמה דקות": "The file will update in a few minutes",
 "דף הניהול": "Management page",
 "ההצגה נרשמת. הסיסמה שמורה מוצפנת בשרת.": "The view is logged. The password is stored encrypted on the server.",
-"תיק ציוד (תחקור עומק)": "Equipment file (deep scan)"
+"תיק ציוד (תחקור עומק)": "Equipment file (deep scan)",
+"לא מחובר (מחשב כבוי / לא ברשת)": "Not connected (computer off / not on network)"
 }
