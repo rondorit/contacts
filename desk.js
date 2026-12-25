@@ -11,7 +11,7 @@ const callFn = (name, data) => httpsCallable(getFunctions(getApp(), "europe-west
 const driveId = s => { const t = String(s || "").trim(); const m = t.match(/\/(?:d|folders)\/([\w-]{20,})/) || t.match(/[?&]id=([\w-]{20,})/) || t.match(/^([\w-]{20,})$/); return m ? m[1] : ""; };
 
 const D = window.onitDesktop;
-const DESK_VER = "25.12-2";   // shown in the monitoring screen: which version of the screens is loaded
+const DESK_VER = "25.12-3";   // shown in the monitoring screen: which version of the screens is loaded
 let H = null, agentState = { status: "off", text: "כבוי" }, ver = "";
 
 export function init(hooks) {
@@ -1271,7 +1271,10 @@ async function monApply(r) {
     const ipSeen = d.check !== "fdb" && x.ok && x.ip && x.ip !== d.host && /^\d{1,3}(\.\d{1,3}){3}$/.test(x.ip) ? x.ip : "";
     // the address itself is moved only by a manager's own PC: an agent PC connected with a code may write the status and these
     // notes, never where a device "is" (the admin page and its passwords follow that address). It reports where it answers now (ipNow).
-    const hostNew = ipSeen && H.isAdmin() ? ipSeen : "", ipNow = hostNew ? "" : ipSeen;
+    // 🔌 a device followed by its MAC has no address of its own in the list ("host" is the Forti / the switch): the address the
+    // Forti / the agent's ARP table gives for it now is kept as ipNow and shown beside the MAC (Windows 1.9.18). Kept when a round has none.
+    const ipFdb = d.check === "fdb" ? (x.ok && /^\d{1,3}(\.\d{1,3}){3}$/.test(String(x.ip || "")) ? x.ip : (d.ipNow || "")) : "";
+    const hostNew = ipSeen && H.isAdmin() ? ipSeen : "", ipNow = d.check === "fdb" ? ipFdb : hostNew ? "" : ipSeen;
     // 🏷️ Windows 1.9.14: the device's own name / maker as the Forti knows them (DHCP host name, its device list)
     const dname = String(x.hn || d.dname || "").slice(0, 60), dvendor = String(x.hv || d.dvendor || "").slice(0, 40);
     const whoNew = dname !== (d.dname || "") || dvendor !== (d.dvendor || "");
@@ -1380,7 +1383,7 @@ function monDialog(refresh) {
     const where = d.site === "cloud" ? "☁️ ענן" : "🖥️ " + String(d.site || "").replace(/^pc:/, "");
     return `<tr data-id="${H.esc(d.id)}" ${monFindOk(d, monFind) ? "" : 'style="display:none"'}>${admin ? `<td><input type="checkbox" class="monTick" value="${H.esc(d.id)}" ${monSel.has(d.id) ? "checked" : ""} title="סימון להסרה מהניטור"></td>` : ""}<td style="font-size:18px">${dot}</td>
       <td><b ${/^[0-9A-Fa-f:.\-\s]+$/.test(String(d.name || d.host || "")) ? 'dir="ltr" style="unicode-bidi:isolate"' : ""}>${H.esc(d.name || d.host)}</b>${d.dname && !String(d.name || "").includes(d.dname) ? `<div>🏷️ ${H.esc(d.dname)}${d.dvendor ? ` <span class="sub">· ${H.esc(d.dvendor)}</span>` : ""}</div>` : d.dvendor ? `<div class="sub">${H.esc(d.dvendor)}</div>` : ""}<div class="sub">${kindLabel(d.kind)}${d.model ? " · " + H.esc(d.model) : ""}${d.client ? " · 👤 " + H.esc(d.client) + (d.clientPhone ? " 🔗" : "") : ""} · ${notifyLbl(d)}</div>${netRecs[macK(d.mac)] ? `<div class="sub" style="cursor:pointer" data-net="${H.esc(macK(d.mac))}">📡 <b>${H.esc(netRecs[macK(d.mac)].owner || "")}</b>${netRecs[macK(d.mac)].house ? " · בית " + H.esc(netRecs[macK(d.mac)].house) : ""}${netRecs[macK(d.mac)].share ? " · 🗺️ " + H.esc(netRecs[macK(d.mac)].share) : ""} <span class="sub">(פרטים)</span></div>` : d.macNote && (!d.name || d.name === d.host) ? `<div class="sub">🏷️ ${H.esc(d.macNote)}</div>` : ""}</td>
-      <td style="direction:ltr;text-align:right">${d.check === "fdb" ? `${H.esc(d.mac || "")}<div class="sub">🔌 ${H.esc(d.host)}${d.swPort ? " · " + H.esc(d.swPort) : ""}</div>` : `<a href="#" data-adm="${H.esc(d.id)}" title="🌐 כניסה לממשק הניהול (עם הסיסמה מטבלת הרשת)">${H.esc(d.host)}</a><div class="sub">${H.esc(checksOf(d))}${d.idBy === "mac" ? ` · <span title="המכשיר מזוהה לפי ה-MAC שלו: כתובת ה-IP יכולה להשתנות, ומכשיר אחר שעונה בכתובת שלו לא נחשב הוא">🏷️ לפי MAC</span>` : ""}</div><div class="sub" title="כתובת MAC (מטבלת ה-ARP של מחשב הסוכן)">${d.mac ? `🏷️ <a href="#" data-adm="${H.esc(d.id)}" title="🌐 כניסה לממשק הניהול">${H.esc(d.mac)}</a>` : "🏷️ MAC: עוד לא ידוע"}${d.idBy !== "mac" && d.macPrev && d.macAt && Date.now() - d.macAt < 7 * 864e5 ? `<br><b style="color:#fb3">⚠️ MAC התחלף ${ago(d.macAt)} (היה ${H.esc(d.macPrev)})</b>` : ""}</div>`}</td>
+      <td style="direction:ltr;text-align:right">${d.check === "fdb" ? `${H.esc(d.mac || "")}<div class="sub" title="כתובת ה-IP של המכשיר עכשיו, לפי ה-Forti / טבלת ה-ARP של מחשב הסוכן">📍 ${d.ipNow ? `<b>${H.esc(d.ipNow)}</b>` : "IP: עוד לא ידוע"}</div><div class="sub">🔌 ${H.esc(d.host)}${d.swPort ? " · " + H.esc(d.swPort) : ""}</div>` : `<a href="#" data-adm="${H.esc(d.id)}" title="🌐 כניסה לממשק הניהול (עם הסיסמה מטבלת הרשת)">${H.esc(d.host)}</a><div class="sub">${H.esc(checksOf(d))}${d.idBy === "mac" ? ` · <span title="המכשיר מזוהה לפי ה-MAC שלו: כתובת ה-IP יכולה להשתנות, ומכשיר אחר שעונה בכתובת שלו לא נחשב הוא">🏷️ לפי MAC</span>` : ""}</div><div class="sub" title="כתובת MAC (מטבלת ה-ARP של מחשב הסוכן)">${d.mac ? `🏷️ <a href="#" data-adm="${H.esc(d.id)}" title="🌐 כניסה לממשק הניהול">${H.esc(d.mac)}</a>` : "🏷️ MAC: עוד לא ידוע"}${d.idBy !== "mac" && d.macPrev && d.macAt && Date.now() - d.macAt < 7 * 864e5 ? `<br><b style="color:#fb3">⚠️ MAC התחלף ${ago(d.macAt)} (היה ${H.esc(d.macPrev)})</b>` : ""}</div>`}</td>
       <td class="sub">${d.st === "down" ? "<b style='color:#f55'>לא מגיב " + ago(d.since).replace("לפני ", "") + (d.err ? " (" + H.esc(d.err) + ")" : "") + "</b>" : d.st === "slow" ? "<b style='color:#fb3'>איטי · " + d.ms + "ms" + (d.base ? " (רגיל " + d.base + "ms)" : "") + "</b>" : d.st === "up" ? (d.ms ? d.ms + "ms · " : "") + "נבדק " + ago(d.at) + (d.via === "mac" ? `<div class="sub" title="לא עונה בכתובת שלו, אבל ה-Forti רואה את ה-MAC שלו מחובר עכשיו">🔌 מחובר לפי ה-Forti (MAC)</div>` : "") + (d.part ? `<div class="sub" title="המכשיר באוויר; הבדיקות האלה לא ענו">⚠️ לא עונה ל: ${H.esc(d.part)}</div>` : "") + (d.hostPrev && d.hostAt && Date.now() - d.hostAt < 7 * 86400000 ? `<div class="sub">🔀 הכתובת עברה מ-${H.esc(d.hostPrev)}</div>` : "") + (d.ipNow && d.ipNow !== d.host ? `<div class="sub" title="ה-MAC של המכשיר נמצא עכשיו בכתובת הזו (DHCP). מנהל יכול לעדכן את הכתובת בעריכת המכשיר">🔀 עונה עכשיו בכתובת ${H.esc(d.ipNow)}</div>` : "") : "עוד לא נבדק"}</td>
       <td class="sub">${where}</td>
       <td style="white-space:nowrap"><button class="btn small ghost" data-now="${H.esc(d.id)}">🔄</button><button class="btn small ghost" data-rep="${H.esc(d.id)}" title="דוח ניתוקים">📊</button>${H.isAdmin() ? `<button class="btn small ghost" data-inv="${H.esc(d.id)}" title="תיק ציוד – תחקור עומק: דגם, קושחה, מספר סידורי, כניסה, והציוד שמאחוריו">🔬</button>` : ""}${d.ticket ? `<button class="btn small ghost" data-tk="${H.esc(d.ticket)}">🎫</button>` : ""}${admin ? `<button class="btn small ghost" data-ed="${H.esc(d.id)}">✏️</button>` : d.site === "pc:" + monPc ? `<button class="btn small ghost" data-nm="${H.esc(d.id)}" title="שם וסוג">✏️</button>` : ""}</td></tr>`;
@@ -1785,11 +1788,11 @@ const monDups = () => monDupsOf(monDevs);
 export function monFindOk(d, q) {
   const t = String(q || "").trim(); if (!t) return true;
   // a whole address: the device's own (with or without a port written after it), or the Forti / switch its MAC is read from
-  if (/^\d{1,3}(\.\d{1,3}){3}(:\d+)?$/.test(t)) { const ip = t.split(":")[0]; return [d.host, d.swHost, d.ip].some(x => String(x || "").trim().split(":")[0] === ip); }
+  if (/^\d{1,3}(\.\d{1,3}){3}(:\d+)?$/.test(t)) { const ip = t.split(":")[0]; return [d.host, d.swHost, d.ip, d.ipNow].some(x => String(x || "").trim().split(":")[0] === ip); }
   const key = x => String(x || "").toLowerCase().replace(/[^0-9a-z\u0590-\u05ff]/g, ""), k = key(t);
   const nr = typeof netRecs !== "undefined" ? netRecs[String(d.mac || "").toUpperCase().replace(/[^0-9A-F]/g, "")] : null;
   const m = macQuery(t);   // a MAC or its last characters, also typed on a Hebrew keyboard
-  return !!k && [d.name, d.client, d.mac, d.host, d.model].concat(netNames(nr)).some(x => key(x).includes(k) || (m && key(x).includes(m))) || key(d.dname).includes(k) || key(d.dvendor).includes(k);
+  return !!k && [d.name, d.client, d.mac, d.host, d.ipNow, d.model].concat(netNames(nr)).some(x => key(x).includes(k) || (m && key(x).includes(m))) || key(d.dname).includes(k) || key(d.dvendor).includes(k);
 }
 /** Every name a table record answers to: the owner in the router map, the owner in the network table (own2 - the map's owner is
  *  shown first and used to hide it from the search), every resident sharing the router, the house, the area and apartments. */
