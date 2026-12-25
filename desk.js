@@ -11,7 +11,7 @@ const callFn = (name, data) => httpsCallable(getFunctions(getApp(), "europe-west
 const driveId = s => { const t = String(s || "").trim(); const m = t.match(/\/(?:d|folders)\/([\w-]{20,})/) || t.match(/[?&]id=([\w-]{20,})/) || t.match(/^([\w-]{20,})$/); return m ? m[1] : ""; };
 
 const D = window.onitDesktop;
-const DESK_VER = "25.12-15";   // shown in the monitoring screen: which version of the screens is loaded
+const DESK_VER = "25.12-16";   // shown in the monitoring screen: which version of the screens is loaded
 let H = null, agentState = { status: "off", text: "כבוי" }, ver = "";
 
 export function init(hooks) {
@@ -22,6 +22,7 @@ export function init(hooks) {
   toolbar();
   statusBar();
   D.onCommand(onCommand);
+  if (D.linkTake) D.linkTake().then(l => { if (l) onCommand(l); }).catch(() => {});   // the app was started by a link
   // ⚡ the Windows actions in the general search ("סוכן לקוחות" + Enter opens the agent)
   if (H.searchActs) H.searchActs([
     ["🗂️ סוכן לקוחות", "סוכן לקוחות קובץ הלקוחות אקסס access אקסל excel סנכרון מחשב", () => agentDialog()],
@@ -123,7 +124,11 @@ function onCommand(c) {
   else if (c.cmd === "newTask") { H.goTab("tasks"); H.newTask(); }
   else if (c.cmd === "tab") H.goTab(c.arg);
   else if (c.cmd === "agent") agentDialog();
-  else if (c.cmd === "mon") monDialog();
+  else if (c.cmd === "mon") {
+    // 🔗 a link from outside (onit://mon?q=<MAC / IP>, e.g. a click in an Access form): the list opens on that device, every filter off
+    if (c.arg) { monFind = String(c.arg).slice(0, 40); monStF = ""; monSwF = ""; monFilter = ""; monSiteF = ""; }
+    monDialog();
+  }
   else if (c.cmd === "ticket") openWhenReady(c.arg, 0);
 }
 function openWhenReady(id, n) {
