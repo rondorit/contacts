@@ -901,7 +901,11 @@ ipcMain.handle("inv-run", async (e, o) => {
   invBusy = true;
   try {
     const logins = (Array.isArray(o.logins) ? o.logins : []).slice(0, 6).map(x => ({ u: String((x && x.u) || "admin"), p: String((x && x.p) || ""), tag: String((x && x.tag) || "") })).filter(x => x.p);
-    return await DINV.collect({ host, url, mac, byMac: !!o.byMac, kind: String(o.kind || ""), logins }, {
+    // 1.9.25: an investigation that hangs (a device that accepts a connection and never answers) ends after 8 minutes - the
+    // next ones in the queue must not wait for it for ever
+    let tm = null;
+    const late = new Promise(res => { tm = setTimeout(() => res({ err: "timeout" }), 8 * 60000); });
+    return await Promise.race([late, DINV.collect({ host, url, mac, byMac: !!o.byMac, kind: String(o.kind || ""), logins }, {
       where: m => macWhere(m),
       ports: openPorts,
       fingerprint: async (ip, open) => { const fp = await fingerprint(ip, open); const m = await RD.modelProbe(ip, open, null).catch(() => null); if (m && (m.model || m.maker)) fp.model = m; return fp; },
@@ -911,7 +915,7 @@ ipcMain.handle("inv-run", async (e, o) => {
       forti: h => { const f = fortiKnown().find(x => x.host === h); return f ? fortiSshRead(f.host, f.user, { names: true }) : null; },
       diagnose: q => RD.diagnose(require("electron"), FILL, q),
       ssh: (h, logins) => require("./ssh-read").sshRead(h, logins),
-    });
+    })]).finally(() => clearTimeout(tm));
   } catch (err) { return { err: String(err && err.message || err).slice(0, 200) }; }
   finally { invBusy = false; free(); }
 });

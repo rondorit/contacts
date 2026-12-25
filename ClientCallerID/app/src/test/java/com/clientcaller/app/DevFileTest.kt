@@ -88,5 +88,17 @@ class DevFileTest {
         val st = DevFile.statusText(gone, mapOf("A" to DevFile.Agent("1.9.24", 2000L)), 2000L)
         assertTrue(st.contains("\u05E0\u05DB\u05E9\u05DC\u05D5: 0 \u00B7 \u05D1\u05DC\u05D9 \u05DB\u05EA\u05D5\u05D1\u05EA IP (\u05DC\u05D0 \u05DE\u05D7\u05D5\u05D1\u05E8\u05D9\u05DD): 1"))
         assertFalse(st.contains("\u274C"))
+        // a failure that was asked again and ended well (or whose device has a file by now) is history - not counted, not listed
+        val again = listOf(mapOf("pc" to "A", "state" to "err", "mac" to "AA:BB:CC:00:00:05", "name" to "R5", "err" to "\u05DE\u05D7\u05E9\u05D1 \u05D4\u05E1\u05D5\u05DB\u05DF \u05D1\u05D0\u05DE\u05E6\u05E2 \u05EA\u05D7\u05E7\u05D5\u05E8 \u05D0\u05D7\u05E8", "at" to 1000L),
+            mapOf("pc" to "A", "state" to "done", "mac" to "AA:BB:CC:00:00:05", "name" to "R5", "at" to 1500L, "doneAt" to 1600L),
+            mapOf("pc" to "A", "state" to "err", "mac" to "AA:BB:CC:00:00:06", "name" to "R6", "err" to "x", "at" to 1000L),
+            mapOf("pc" to "A", "state" to "err", "mac" to "AA:BB:CC:00:00:07", "name" to "R7", "err" to "y", "at" to 1000L))
+        val st2 = DevFile.statusText(again, mapOf("A" to DevFile.Agent("1.9.25", 2000L)), 2000L, setOf("AABBCC000006"))
+        assertTrue(st2.contains("\u05D4\u05D5\u05E9\u05DC\u05DE\u05D5: 1 \u00B7 \u05E0\u05DB\u05E9\u05DC\u05D5: 1"))
+        assertTrue(st2.contains("\u274C R7"))
+        assertFalse(st2.contains("R5")); assertFalse(st2.contains("R6"))
+        // a long queue that moves is not "standing still": something ended a minute ago
+        val moving = listOf(mapOf("pc" to "A", "state" to "queued", "mac" to "AA:BB:CC:00:00:08", "at" to 0L), mapOf("pc" to "A", "state" to "done", "mac" to "AA:BB:CC:00:00:09", "at" to 0L, "doneAt" to 59L * 60000))
+        assertFalse(DevFile.statusText(moving, mapOf("A" to DevFile.Agent("1.9.25", 60L * 60000)), 60L * 60000).contains("\u26A0\uFE0F"))
     }
 }

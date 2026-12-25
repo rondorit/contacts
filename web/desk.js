@@ -11,7 +11,7 @@ const callFn = (name, data) => httpsCallable(getFunctions(getApp(), "europe-west
 const driveId = s => { const t = String(s || "").trim(); const m = t.match(/\/(?:d|folders)\/([\w-]{20,})/) || t.match(/[?&]id=([\w-]{20,})/) || t.match(/^([\w-]{20,})$/); return m ? m[1] : ""; };
 
 const D = window.onitDesktop;
-const DESK_VER = "25.12-10";   // shown in the monitoring screen: which version of the screens is loaded
+const DESK_VER = "25.12-11";   // shown in the monitoring screen: which version of the screens is loaded
 let H = null, agentState = { status: "off", text: "כבוי" }, ver = "";
 
 export function init(hooks) {
@@ -923,7 +923,7 @@ async function agentDialog() {
 /** a device that names itself like a computer / a phone (DESKTOP-ABC123, Dana-PC, iPhone...) is one - mirrors functions/dev-inv.js */
 export const kindByName = n => /^(desktop|laptop|pc|workstation)[-_]|[-_](pc|laptop|desktop)$|^(macbook|imac|ipad|iphone|galaxy|android|redmi|xiaomi|pixel|oneplus)/i.test(String(n || "").trim()) ? "pc" : "";
 const INV_ST = { ask: "הבקשה נשלחה…", queued: "ממתין בתור של מחשב הסוכן…", take: "מחשב הסוכן מתחיל…", ready: "מחשב הסוכן מתחיל…", collecting: "מחשב הסוכן מתחקר את המכשיר (עד 3 דקות)…", analyzing: "שומר את התיק…", done: "הסתיים", err: "נכשל" };
-const INV_ERR = { "no-ip": "לא נמצאה כתובת IP למכשיר (לא ב-Forti ולא בטבלת ה-ARP של מחשב הסוכן)", busy: "מחשב הסוכן באמצע תחקור אחר", "bad-args": "פרטי המכשיר לא תקינים (כתובת / MAC)" };
+const INV_ERR = { timeout: "המכשיר לא ענה בזמן (התחקור נעצר אחרי 8 דקות)", "no-ip": "לא נמצאה כתובת IP למכשיר (לא ב-Forti ולא בטבלת ה-ARP של מחשב הסוכן)", busy: "מחשב הסוכן באמצע תחקור אחר", "bad-args": "פרטי המכשיר לא תקינים (כתובת / MAC)" };
 const INV_SRC = { manual: "הוזנה ידנית", ssh: "הסיסמה שנשמרה ל-SSH", saved: "הסיסמה שנשמרה בתחקור הקודם", net: "טבלת הרשת", org: "סיסמאות ברירת המחדל של הארגון", factory: "סיסמת היצרן (ברירת מחדל!)" };
 const INV_BSRC = { web: "דף הניהול", ssh: "SSH", fdb: "טבלת ה-MAC", arp: "טבלת ה-ARP", lldp: "LLDP", forti: "Forti" };
 const INV_DIALECT = { cisco: "Cisco / דומה", hp: "HP / Aruba", mikrotik: "MikroTik", edgeswitch: "Ubiquiti EdgeSwitch", linux: "Linux (EdgeRouter / UniFi / OpenWrt)" };
@@ -1098,18 +1098,26 @@ function invAllDialog() {
     const pcs = [...new Set((reqs || []).map(r => r.pc || ""))].sort();
     const verOld = v => { const a = String(v || "0").split(".").map(Number), w = [1, 9, 16]; for (let i = 0; i < 3; i++) if ((a[i] || 0) !== w[i]) return (a[i] || 0) < w[i]; return false; };
     const status = pcs.map(pc => {
-      const mine = reqs.filter(r => (r.pc || "") === pc), run = mine.filter(r => ["take", "ready", "collecting"].includes(r.state)), q = mine.filter(r => r.state === "queued" || r.state === "ask"),
-        done = mine.filter(r => r.state === "done"), noIp = mine.filter(r => r.state === "err" && NO_IP(r)), bad = mine.filter(r => r.state === "err" && !NO_IP(r)).sort((a, b) => (b.at || 0) - (a.at || 0)),
+      // a failure counts only while it is the device's LAST word: one that was asked again and ended well is history, not a failure
+      // (92 "failed" stayed on the screen after every one of them had been investigated again)
+      const mine = reqs.filter(r => (r.pc || "") === pc), last = {};
+      mine.forEach(r => { const k = macK(r.mac) || r.id; if (!last[k] || (r.at || 0) > (last[k].at || 0)) last[k] = r; });
+      const cur = Object.values(last).filter(r => r.state === "err" && !have.has(macK(r.mac)));
+      // "running" = taken in the last 4 minutes (an older one is stuck - the server puts it back in the queue by itself)
+      const run = mine.filter(r => ["take", "ready", "collecting"].includes(r.state) && now - (r.agentAt || r.takeAt || r.at || 0) < 4 * 60000), q = mine.filter(r => r.state === "queued" || r.state === "ask"),
+        done = mine.filter(r => r.state === "done"), noIp = cur.filter(NO_IP), bad = cur.filter(r => !NO_IP(r)).sort((a, b) => (b.at || 0) - (a.at || 0)),
         ag = monAgents.find(a => a.id === pc), lastDone = done.reduce((m, r) => Math.max(m, r.doneAt || 0), 0);
       const quiet = ag && ag.at ? Math.round((now - ag.at) / 60000) : -1;
       const warn = !ag ? "⚠️ מחשב הסוכן הזה לא מוכר (לא דיווח מעולם) – התחקורים שלו ממתינים עד שיעלה"
         : verOld(ag.ver) ? `⚠️ גרסה ${e(ag.ver || "ישנה")} – תחקור עובד מ-1.9.16; צריך לעדכן את הסוכן, עד אז התור לא זז`
           : quiet > 10 ? `⚠️ המחשב לא דיווח ${quiet} דקות (כבוי / On IT סגור) – התור לא זז עד שיעלה` : "";
-      const oldest = q.reduce((m, r) => Math.min(m, r.at || now), now);
+      // the queue stands still when something waits and NOTHING happened for 5 minutes (not "was asked 5 minutes ago": a long queue
+      // that moves is fine)
+      const oldest = Math.max(q.reduce((m, r) => Math.min(m, r.at || now), now), mine.reduce((m, r) => Math.max(m, r.doneAt || 0, r.agentAt || 0, r.takeAt || 0), 0));
       return `<div class="field" style="${warn || (q.length && !run.length && now - oldest > 5 * 60000) ? "border-color:var(--orange)" : run.length ? "border-color:var(--mint)" : ""}"><b>🖥️ ${e(pc || "?")}</b>${ag && ag.ver ? ` <span class="sub">גרסה ${e(ag.ver)}</span>` : ""}
         <div>${run.length ? `⏳ <b>מתחקר עכשיו:</b> ${run.map(r => e(r.name || r.mac || "")).join(", ")} <span class="sub">(${e(INV_ST[run[0].state] || "")})</span>` : q.length ? "⏸️ לא מתחקר כרגע" : "✔️ אין תחקורים בתור"}
-          · בתור: <b>${q.length}</b>${q.length ? ` <span class="sub">(כ-${Math.max(1, Math.round(q.length * 2))} דקות)</span>` : ""} · הושלמו ביומיים האחרונים: <b>${done.length}</b>${lastDone ? ` <span class="sub">(האחרון ${ago(lastDone)})</span>` : ""} · נכשלו: <b>${bad.length}</b>${noIp.length ? ` · <span title="מכשירים שנעקבים לפי MAC ואין להם עכשיו כתובת IP (לא מחוברים, או טלפון עם MAC אקראי): אין מה לתחקר. לא תקלה.">בלי כתובת IP (לא מחוברים): <b>${noIp.length}</b></span>` : ""}</div>
-        ${warn ? `<div><b style="color:#f80">${warn}</b></div>` : q.length && !run.length && now - oldest > 5 * 60000 ? `<div><b style="color:#f80">⚠️ יש תחקורים שממתינים יותר מ-5 דקות ואף אחד לא התחיל – כדאי לבדוק ש-On IT פתוח במחשב הסוכן ומעודכן.</b></div>` : ""}
+          · בתור: <b>${q.length}</b>${q.length ? ` <span class="sub">(כ-${Math.max(1, Math.round(q.length * 2))} דקות)</span>` : ""} · הושלמו ביומיים האחרונים: <b>${done.length}</b>${lastDone ? ` <span class="sub">(האחרון ${ago(lastDone)})</span>` : ""} · <span title="מכשירים שהתחקור האחרון שלהם נכשל ועדיין אין להם תיק. כישלון שתוקן בתחקור חוזר לא נספר.">נכשלו (ועדיין בלי תיק): <b>${bad.length}</b></span>${noIp.length ? ` · <span title="מכשירים שנעקבים לפי MAC ואין להם עכשיו כתובת IP (לא מחוברים, או טלפון עם MAC אקראי): אין מה לתחקר. לא תקלה.">בלי כתובת IP (לא מחוברים): <b>${noIp.length}</b></span>` : ""}</div>
+        ${warn ? `<div><b style="color:#f80">${warn}</b></div>` : q.length && !run.length && now - oldest > 5 * 60000 ? `<div><b style="color:#f80">⚠️ התור עומד: יש תחקורים שממתינים ושום דבר לא קרה כבר 5 דקות – כדאי לבדוק ש-On IT פתוח במחשב הסוכן ומעודכן.</b></div>` : ""}
         ${bad.length ? `<details class="mg" data-why="${e(pc)}" ${openWhy.has(pc) ? "open" : ""}><summary class="sub" style="padding:4px 0">למה נכשלו (${bad.length})</summary>${bad.slice(0, 30).map(r => `<div class="sub">${invWhen(r.at)} · <b>${e(r.name || r.mac || "")}</b> – ${e(r.err || "")}</div>`).join("")}</details>` : ""}</div>`;
     }).join("");
     profs.sort((a, b) => String(a.client || "").localeCompare(String(b.client || ""), "he") || String(a.name || "").localeCompare(String(b.name || ""), "he"));

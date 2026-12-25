@@ -216,15 +216,20 @@ object DevFile {
      * The requests of the last two days (orgs/{org}/devInv) as a status, per agent PC: what is investigated now, how many wait,
      * how many ended and failed (and why), and a warning when the queue cannot move. Pure (DevFileTest).
      */
-    fun statusText(reqs: List<Map<String, Any?>>, agents: Map<String, Agent>, now: Long, t: (String) -> String = { it }): String {
+    fun statusText(reqs: List<Map<String, Any?>>, agents: Map<String, Agent>, now: Long, haveFiles: Set<String> = emptySet(), t: (String) -> String = { it }): String {
         if (reqs.isEmpty()) return t("\u05E2\u05D5\u05D3 \u05DC\u05D0 \u05D4\u05EA\u05D1\u05E7\u05E9 \u05D0\u05E3 \u05EA\u05D7\u05E7\u05D5\u05E8 \u05D1\u05D9\u05D5\u05DE\u05D9\u05D9\u05DD \u05D4\u05D0\u05D7\u05E8\u05D5\u05E0\u05D9\u05DD.")
         val b = StringBuilder()
         for (pc in reqs.map { it.s("pc") }.distinct().sorted()) {
             val mine = reqs.filter { it.s("pc") == pc }
-            val run = mine.filter { it.s("state") in LIVE }; val q = mine.filter { it.s("state") == "queued" || it.s("state") == "ask" }
+            // a failure counts only while it is the device's last word and it still has no file (one asked again that ended well is history)
+            val cur = mine.groupBy { macKey(it.s("mac")).ifEmpty { it.s("name") } }.values.map { g -> g.maxByOrNull { it.n("at") }!! }
+                .filter { it.s("state") == "err" && macKey(it.s("mac")) !in haveFiles }
+            // "running" = taken in the last 4 minutes (an older one is stuck: the server puts it back in the queue)
+            val run = mine.filter { it.s("state") in LIVE && now - maxOf(it.n("agentAt"), it.n("takeAt"), it.n("at")) < 4 * 60000 }
+            val q = mine.filter { it.s("state") == "queued" || it.s("state") == "ask" }
             val done = mine.filter { it.s("state") == "done" }
             // no address now (followed by its MAC and not connected, or a phone with a random MAC): nothing to investigate - not a failure
-            val noIp = mine.filter { it.s("state") == "err" && noIp(it) }; val bad = mine.filter { it.s("state") == "err" && !noIp(it) }
+            val noIp = cur.filter { noIp(it) }; val bad = cur.filter { !noIp(it) }
             val ag = agents[pc]
             b.append("\uD83D\uDDA5\uFE0F ").append(pc.ifEmpty { "?" }).append(if (ag != null && ag.ver.isNotEmpty()) " \u00B7 " + t("\u05D2\u05E8\u05E1\u05D4") + " " + ag.ver else "").append('\n')
             b.append(when {
@@ -236,7 +241,8 @@ object DevFile {
                 .append(" \u00B7 ").append(t("\u05D4\u05D5\u05E9\u05DC\u05DE\u05D5")).append(": ").append(done.size).append(" \u00B7 ").append(t("\u05E0\u05DB\u05E9\u05DC\u05D5")).append(": ").append(bad.size)
                 .append(if (noIp.isNotEmpty()) " \u00B7 " + t("\u05D1\u05DC\u05D9 \u05DB\u05EA\u05D5\u05D1\u05EA IP (\u05DC\u05D0 \u05DE\u05D7\u05D5\u05D1\u05E8\u05D9\u05DD)") + ": " + noIp.size else "").append('\n')
             val quiet: Long = if (ag != null && ag.at > 0) (now - ag.at) / 60000 else -1L
-            val oldest = q.minOfOrNull { it.n("at") } ?: now
+            // the queue stands still when something waits and nothing happened for 5 minutes (a long queue that moves is fine)
+            val oldest = maxOf(q.minOfOrNull { it.n("at") } ?: now, mine.maxOfOrNull { maxOf(it.n("doneAt"), it.n("agentAt"), it.n("takeAt")) } ?: 0L)
             val warn = when {
                 ag == null -> t("\u05DE\u05D7\u05E9\u05D1 \u05D4\u05E1\u05D5\u05DB\u05DF \u05D4\u05D6\u05D4 \u05DC\u05D0 \u05DE\u05D5\u05DB\u05E8 (\u05DC\u05D0 \u05D3\u05D9\u05D5\u05D5\u05D7 \u05DE\u05E2\u05D5\u05DC\u05DD) \u2013 \u05D4\u05EA\u05D7\u05E7\u05D5\u05E8\u05D9\u05DD \u05E9\u05DC\u05D5 \u05DE\u05DE\u05EA\u05D9\u05E0\u05D9\u05DD \u05E2\u05D3 \u05E9\u05D9\u05E2\u05DC\u05D4")
                 ag.ver.let { verOld(it) } -> t("\u05D2\u05E8\u05E1\u05D4 \u05D9\u05E9\u05E0\u05D4 \u2013 \u05EA\u05D7\u05E7\u05D5\u05E8 \u05E2\u05D5\u05D1\u05D3 \u05DE-1.9.16; \u05E6\u05E8\u05D9\u05DA \u05DC\u05E2\u05D3\u05DB\u05DF \u05D0\u05EA \u05D4\u05E1\u05D5\u05DB\u05DF, \u05E2\u05D3 \u05D0\u05D6 \u05D4\u05EA\u05D5\u05E8 \u05DC\u05D0 \u05D6\u05D6")
@@ -274,7 +280,7 @@ object DevFile {
         var reqs: List<Map<String, Any?>> = emptyList(); var files: List<Map<String, Any?>> = emptyList(); var doneN = -1; var loaded = false
         val byMac = devs.associateBy { macKey(it.getString("mac")) }
         fun paint() {
-            status.text = "\uD83D\uDCE1 " + T.t("\u05DE\u05D4 \u05E7\u05D5\u05E8\u05D4 \u05E2\u05DB\u05E9\u05D9\u05D5") + "\n" + statusText(reqs, agents, System.currentTimeMillis()) { T.t(it) }
+            status.text = "\uD83D\uDCE1 " + T.t("\u05DE\u05D4 \u05E7\u05D5\u05E8\u05D4 \u05E2\u05DB\u05E9\u05D9\u05D5") + "\n" + statusText(reqs, agents, System.currentTimeMillis(), files.map { macKey(it.s("mac")) }.toSet()) { T.t(it) }
             val td = todo(devs.map { it.data ?: emptyMap() }, files.map { macKey(it.s("mac")) }.toSet(), reqs)
             val tdDocs = devs.filter { d -> td.any { macKey(it.s("mac")) == macKey(d.getString("mac")) } }
             btn.visibility = if (loaded && tdDocs.isNotEmpty()) android.view.View.VISIBLE else android.view.View.GONE
