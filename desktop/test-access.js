@@ -33,5 +33,20 @@ const fail = m => { console.error("::error::access-write: " + m); process.exit(1
   r = await writeAccessTable({ ...spec([["AA:BB:CC:00:00:04", "", "", "", "", false, true]]), mode: "replace", cols: COLS.concat([{ n: "עודכן", t: "DATETIME" }]) });
   console.log("replace + new column:", JSON.stringify(r));
   if (!r.ok || r.inserted !== 1) fail("replace " + JSON.stringify(r));
+  // 🔗 1.9.20: the device files - a parent table and the devices behind each one, related by the parent's MAC
+  const P = [["MAC", "TEXT(17)"], ["שם", "TEXT(255)"]].map(([n, t]) => ({ n, t }));
+  const C = [["מפתח", "TEXT(40)"], ["MAC_של_הציוד", "TEXT(17)"], ["MAC", "TEXT(17)"], ["מחובר", "YESNO"]].map(([n, t]) => ({ n, t }));
+  r = await writeAccessTable({ file, table: "ציוד_תחקור", key: "MAC", mode: "update", cols: P, rows: [["AA:BB:CC:00:00:01", "router"], ["AA:BB:CC:00:00:02", "switch"]] });
+  if (!r.ok || r.inserted !== 2) fail("parent table " + JSON.stringify(r));
+  const child = rows => ({ file, table: "ציוד_מאחורי", key: "מפתח", flag: "מחובר", mode: "update", cols: C, rows, link: { table: "ציוד_תחקור", col: "MAC_של_הציוד", key: "MAC" } });
+  r = await writeAccessTable(child([["AABBCC000001|AABBCC000007", "AA:BB:CC:00:00:01", "AA:BB:CC:00:00:07", true], ["AABBCC000002|AABBCC000007", "AA:BB:CC:00:00:02", "AA:BB:CC:00:00:07", true]]));
+  console.log("child + link:", JSON.stringify(r));
+  if (!r.ok || r.inserted !== 2 || r.link !== "made") fail("child table / link " + JSON.stringify(r));
+  r = await writeAccessTable(child([["AABBCC000001|AABBCC000008", "AA:BB:CC:00:00:01", "AA:BB:CC:00:00:08", true]]));
+  console.log("child again:", JSON.stringify(r));
+  if (!r.ok || r.inserted !== 1 || r.link !== "exists") fail("the link is made once " + JSON.stringify(r));
+  // the parent is written again after the link exists (its rows are updated, not replaced)
+  r = await writeAccessTable({ file, table: "ציוד_תחקור", key: "MAC", mode: "update", cols: P, rows: [["AA:BB:CC:00:00:01", "router 2"]] });
+  if (!r.ok || r.updated !== 1) fail("parent update with a link " + JSON.stringify(r));
   console.log("access-write OK");
 })();

@@ -11,7 +11,7 @@ const callFn = (name, data) => httpsCallable(getFunctions(getApp(), "europe-west
 const driveId = s => { const t = String(s || "").trim(); const m = t.match(/\/(?:d|folders)\/([\w-]{20,})/) || t.match(/[?&]id=([\w-]{20,})/) || t.match(/^([\w-]{20,})$/); return m ? m[1] : ""; };
 
 const D = window.onitDesktop;
-const DESK_VER = "25.12-3";   // shown in the monitoring screen: which version of the screens is loaded
+const DESK_VER = "25.12-4";   // shown in the monitoring screen: which version of the screens is loaded
 let H = null, agentState = { status: "off", text: "כבוי" }, ver = "";
 
 export function init(hooks) {
@@ -1134,9 +1134,13 @@ function invToAccess(profs) {
       if (!r1 || !r1.ok) throw new Error(why(r1));
       out.push(`✅ ${H.esc(table)}: ${r1.inserted} חדשות${r1.updated ? `, ${r1.updated} עודכנו` : ""}`);
       if (rows2.length) {
-        const r2 = await D.access.write({ file, table: table2, key: "מפתח", ...(all ? { flag: "מחובר" } : {}), mode: "update", cols: INV_BCOLS.map(([n, t]) => ({ n, t })), rows: rows2 });
+        const r2 = await D.access.write({ file, table: table2, key: "מפתח", ...(all ? { flag: "מחובר" } : {}), mode: "update", cols: INV_BCOLS.map(([n, t]) => ({ n, t })), rows: rows2,
+          link: { table, col: "MAC_של_הציוד", key: "MAC" } });   // 🔗 Windows 1.9.20: the two tables are related in Access
         if (!r2 || !r2.ok) throw new Error(why(r2));
         out.push(`✅ ${H.esc(table2)}: ${r2.inserted} חדשות${r2.updated ? `, ${r2.updated} עודכנו` : ""}`);
+        out.push(r2.link === "made" ? "🔗 נוצר קשר בין שתי הטבלאות (לפי ה-MAC של הציוד): ב-Access, ה-\"+\" ליד כל שורה בטבלת הציוד פותח את המכשירים שמאחוריו."
+          : r2.link === "exists" ? "🔗 הטבלאות מקושרות." : r2.link === "err" ? `⚠️ הנתונים נכתבו, אבל הקשר בין הטבלאות לא נוצר: ${H.esc(r2.linkErr || "")}`
+            : "ℹ️ כדי שהטבלאות יהיו מקושרות ב-Access צריך On IT ל-Windows 1.9.20 ומעלה במחשב הזה.");
       }
       try { localStorage.setItem("invAcc", JSON.stringify({ file, invTable: table, invTable2: table2 })); } catch (e) { }
       $("iaOut").innerHTML = `<div class="field">${out.join("<br>")}<br>📁 <b style="direction:ltr;unicode-bidi:embed">${H.esc(r1.file || file)}</b><br><span class="sub">אם Access פתוח על הקובץ – סגור ופתח אותו מחדש.</span>

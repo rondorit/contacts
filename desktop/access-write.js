@@ -65,7 +65,23 @@ try {
     }
   }
   $tx.Commit()
+  # a relationship to the parent table (spec.link): made once, so Access shows the two tables linked (the "+" beside each row)
+  $link = ""
+  if ($d.link) {
+    try {
+      $has = $false
+      $fk = $c.GetOleDbSchemaTable([System.Data.OleDb.OleDbSchemaGuid]::Foreign_Keys, $null)
+      foreach ($r in $fk.Rows) { if ($r.FK_TABLE_NAME -eq $t -and $r.PK_TABLE_NAME -eq [string]$d.link.table) { $has = $true } }
+      if ($has) { $link = "LINK:0" } else {
+        $fkName = "fk_" + [Guid]::NewGuid().ToString("N").Substring(0, 8)
+        $k2 = $c.CreateCommand()
+        $k2.CommandText = "ALTER TABLE " + (Q $t) + " ADD CONSTRAINT " + $fkName + " FOREIGN KEY (" + (Q ([string]$d.link.col)) + ") REFERENCES " + (Q ([string]$d.link.table)) + " (" + (Q ([string]$d.link.key)) + ") ON UPDATE CASCADE ON DELETE CASCADE"
+        [void]$k2.ExecuteNonQuery(); $link = "LINK:1"
+      }
+    } catch { $link = "LINK:ERR:" + $_.Exception.Message }
+  }
   Write-Output ("OK:" + $created + ":" + $ins + ":" + $upd)
+  if ($link) { Write-Output $link }
 } catch {
   Write-Output ("ERR:SQL:" + $_.Exception.Message); exit 3
 } finally { $c.Close() }
@@ -77,6 +93,8 @@ function runPs(exe, script, data) {
 }
 
 /**
+ * spec.link (optional): { table, col, key } - a relationship from this table's column "col" to the parent table's key
+ *   (ON UPDATE / DELETE CASCADE), made once after the rows are written; the result says link: "made" | "exists" | "err".
  * spec: { file, table, key, flag (a yes/no column set False on rows not in this report), mode: "update" | "replace",
  *         cols: [{ n: name, t: "TEXT(255)" | "LONGTEXT" | "DATETIME" | "YESNO" }], rows: [[values in cols order]] }
  * -> { ok, created, inserted, updated } or { error: "noprov" | "locked" | text }
@@ -94,7 +112,8 @@ async function writeAccessTable(spec) {
     let r = await runPs(ps64, script, data);
     if (/ERR:NOPROV/.test(r.out) && fs.existsSync(ps32)) r = await runPs(ps32, script, data);
     const m = /OK:(\d+):(\d+):(\d+)/.exec(r.out);
-    if (m) return { ok: true, created: m[1] === "1", inserted: +m[2], updated: +m[3] };
+    const lk = /LINK:(0|1|ERR:[^\r\n]*)/.exec(r.out);
+    if (m) return { ok: true, created: m[1] === "1", inserted: +m[2], updated: +m[3], ...(lk ? { link: lk[1] === "1" ? "made" : lk[1] === "0" ? "exists" : "err", ...(lk[1].startsWith("ERR:") ? { linkErr: lk[1].slice(4, 300) } : {}) } : {}) };
     if (/ERR:NOPROV/.test(r.out)) return { error: "noprov" };
     if (/could not use|already in use|exclusively locked|נעול|בשימוש/i.test(r.out + r.err)) return { error: "locked" };
     return { error: (r.out.replace(/^ERR:\w+:?/m, "") || r.err || "?").slice(0, 400) };
