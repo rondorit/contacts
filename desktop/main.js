@@ -19,6 +19,13 @@ const ICON = path.join(__dirname, "build", "icon.png");
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
+// 🔗 1.9.27: onit://mon?q=<MAC or IP> - a link in an Access form (or anywhere) opens the monitoring on that device.
+// Registered for this user at every start (HKCU), so an installed copy that updated itself answers the link too.
+const LINK = require("./app-link");
+let linkWait = LINK.linkOf(process.argv), linkAt = Date.now();   // a link that started the app: taken by the screens once they are up
+if (!process.defaultApp) { try { app.setAsDefaultProtocolClient("onit"); } catch (e) { } }
+function openLink(l) { linkWait = l; linkAt = Date.now(); showMain(); if (win) win.webContents.send("onit-cmd", l); }
+
 const dataFile = n => path.join(app.getPath("userData"), n);
 function readJson(n, def) { try { return JSON.parse(fs.readFileSync(dataFile(n), "utf8")); } catch (e) { return def; } }
 function writeJson(n, v) { try { fs.writeFileSync(dataFile(n), JSON.stringify(v, null, 1)); } catch (e) { } }
@@ -44,6 +51,7 @@ function fromApp(e) {
   ipcMain.handle = (ch, fn) => h0(ch, (e, ...a) => { if (!fromApp(e)) throw new Error("not allowed"); return fn(e, ...a); });
   ipcMain.on = (ch, fn) => on0(ch, (e, ...a) => { if (fromApp(e)) fn(e, ...a); });
 }
+ipcMain.handle("link-take", () => { const l = linkWait && Date.now() - linkAt < 120000 ? linkWait : null; linkWait = null; return l; });
 function inApp(u) { const h = host(u); return h === SITE || AUTH.some(r => r.test(h)); }
 
 let win = null, cmdWin = null, tray = null, quitting = false;
@@ -1085,7 +1093,7 @@ function buildMenu() {
   ]));
 }
 
-app.on("second-instance", showMain);
+app.on("second-instance", (e, argv) => { const l = LINK.linkOf(argv); if (l) openLink(l); else showMain(); });
 app.on("web-contents-created", (e, wc) => wc.setUserAgent(UA()));
 app.on("before-quit", () => { quitting = true; if (tsByUs) { tsByUs = false; TS.down().catch(() => { }); } });
 app.whenReady().then(() => {

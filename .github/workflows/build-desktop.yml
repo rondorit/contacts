@@ -47,6 +47,8 @@ jobs:
       # reading a switch / router over SSH: the dialect, version, MAC table, ARP, neighbours - and only printing commands
       - name: Test SSH reading
         run: node test-ssh.js
+      - name: Test the onit:// links
+        run: node test-link.js
       - name: Build installer
         run: |
           npm install --no-audit --no-fund

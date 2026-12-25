@@ -12,6 +12,8 @@ contextBridge.exposeInMainWorld("onitDesktop", {
   openTicket: id => ipcRenderer.send("open-ticket", String(id || "")),
   mainCmd: (cmd, arg) => ipcRenderer.send("main-cmd", { cmd: String(cmd || ""), arg }),
   onCommand: cb => ipcRenderer.on("onit-cmd", (e, c) => cb(c)),
+  // 🔗 1.9.27: the onit:// link that started the app (once)
+  linkTake: () => ipcRenderer.invoke("link-take"),
   // 🌐 a device's web admin in its own window, logged in from the network table
   admin: { open: o => ipcRenderer.invoke("admin-open", { url: String(o.url || ""), user: String(o.user || ""), pass: String(o.pass || ""), title: String(o.title || ""),
     logins: Array.isArray(o.logins) ? o.logins.slice(0, 6).map(x => ({ u: String((x && x.u) || ""), p: String((x && x.p) || "") })) : [] }) },
