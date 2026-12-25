@@ -11,7 +11,7 @@ const callFn = (name, data) => httpsCallable(getFunctions(getApp(), "europe-west
 const driveId = s => { const t = String(s || "").trim(); const m = t.match(/\/(?:d|folders)\/([\w-]{20,})/) || t.match(/[?&]id=([\w-]{20,})/) || t.match(/^([\w-]{20,})$/); return m ? m[1] : ""; };
 
 const D = window.onitDesktop;
-const DESK_VER = "25.12-4";   // shown in the monitoring screen: which version of the screens is loaded
+const DESK_VER = "25.12-5";   // shown in the monitoring screen: which version of the screens is loaded
 let H = null, agentState = { status: "off", text: "כבוי" }, ver = "";
 
 export function init(hooks) {
@@ -1093,9 +1093,9 @@ async function invAllDialog() {
 const INV_COLS = [["MAC", "TEXT(17)"], ["שם", "TEXT(255)"], ["לקוח", "TEXT(255)"], ["סוג", "TEXT(50)"], ["יצרן", "TEXT(255)"], ["דגם", "TEXT(255)"], ["קושחה", "TEXT(255)"], ["מספר_סידורי", "TEXT(255)"],
   ["חומרה", "TEXT(255)"], ["IP", "TEXT(100)"], ["שם_במכשיר", "TEXT(255)"], ["מיקום", "TEXT(255)"], ["תיאור", "LONGTEXT"], ["פורטים_פתוחים", "TEXT(255)"], ["דף_ניהול", "TEXT(255)"], ["כתובת_ניהול", "TEXT(255)"],
   ["משתמש_כניסה", "TEXT(100)"], ["כניסה_הצליחה", "YESNO"], ["מקור_הסיסמה", "TEXT(100)"], ["משתמש_SSH", "TEXT(100)"], ["סוג_ממשק_SSH", "TEXT(50)"], ["עונה_SNMP", "YESNO"], ["מספר_פורטים", "TEXT(10)"], ["מספר_מכשירים_מאחוריו", "TEXT(10)"], ["שכנים_LLDP", "LONGTEXT"],
-  ["פרטים_מדפי_הניהול", "LONGTEXT"], ["שינויים", "LONGTEXT"], ["מספר_תחקורים", "TEXT(10)"], ["תוחקר_לראשונה", "DATETIME"], ["תוחקר_לאחרונה", "DATETIME"], ["מחשב_סוכן", "TEXT(100)"], ["בתיקים", "YESNO"], ["עודכן", "DATETIME"]];
+  ["פרטים_מדפי_הניהול", "LONGTEXT"], ["שינויים", "LONGTEXT"], ["מספר_תחקורים", "TEXT(10)"], ["בטבלת_הרשת", "YESNO"], ["של_מי", "TEXT(255)"], ["MAC_מפתח", "TEXT(12)"], ["תוחקר_לראשונה", "DATETIME"], ["תוחקר_לאחרונה", "DATETIME"], ["מחשב_סוכן", "TEXT(100)"], ["בתיקים", "YESNO"], ["עודכן", "DATETIME"]];
 const INV_BCOLS = [["מפתח", "TEXT(40)"], ["MAC_של_הציוד", "TEXT(17)"], ["שם_הציוד", "TEXT(255)"], ["MAC", "TEXT(17)"], ["IP", "TEXT(100)"], ["שם", "TEXT(255)"], ["פורט", "TEXT(100)"], ["VLAN", "TEXT(10)"],
-  ["מקור", "TEXT(50)"], ["מחובר", "YESNO"], ["עודכן", "DATETIME"]];
+  ["מקור", "TEXT(50)"], ["בטבלת_הרשת", "YESNO"], ["של_מי", "TEXT(255)"], ["בניטור", "YESNO"], ["MAC_מפתח", "TEXT(12)"], ["מחובר", "YESNO"], ["עודכן", "DATETIME"]];
 function invToAccess(profs) {
   if (!D.access) { H.toast("כתיבה ל-Access נעשית מ-On IT ל-Windows (גרסה 1.7.5 ומעלה)"); return; }
   profs = (profs || []).filter(Boolean);
@@ -1120,12 +1120,15 @@ function invToAccess(profs) {
     const file = $("iaF").value, fix = v => v.trim().replace(/[\[\]!.`]/g, "_"), table = fix($("iaT").value), table2 = fix($("iaT2").value);
     if (!table || !table2 || table === table2 || file === "?") { H.toast("בחר קובץ ושני שמות טבלה שונים"); return; }
     $("iaGo").disabled = true; $("iaOut").innerHTML = `<div class="field">⏳ כותב ל-Access…</div>`;
-    const now = isoLocal(Date.now()), all = profs.length > 1;
+    const now = isoLocal(Date.now()), all = profs.length > 1, monMacs = new Set(monDevs.map(d => macK(d.mac)).filter(k => k.length === 12));
+    // 📡 the match with the network table (the "הורייזן" sheet / table On IT reads): by the MAC, whatever way it is written there -
+    // "בטבלת_הרשת" says there is a match and "של_מי" whose it is; "MAC_מפתח" (12 characters, no separators) joins to any other table
     const rows = profs.map(p => { const lg = p.login || {}; return [p.mac, p.name || "", p.client || "", kindLabel(p.kind).replace(/^\S+\s/, ""), p.maker || "", p.model || "", p.fw || "", p.serial || "", p.hw || "", p.ip || "", p.sysName || "",
       p.sysLocation || "", p.sysDescr || "", (p.ports || []).join(", "), [p.web, p.webServer].filter(Boolean).join(" · "), p.adminUrl || "", lg.ok ? lg.user || "" : "", !!lg.ok, lg.ok ? INV_SRC[lg.src] || lg.src || "" : "", p.sshLogin && p.sshLogin.ok ? p.sshLogin.user || "" : "", p.sshLogin && p.sshLogin.ok ? p.sshLogin.dialect || "" : "",
       !!p.snmpComm, String((p.ifaces || []).length || ""), String(p.behindN || 0), (p.lldp || []).map(x => `${x.port}: ${x.name} ${x.rport}`.trim()).join("\n"), (p.facts || []).map(f => `${f.k}: ${f.v}`).join("\n"),
-      (p.changes || []).map(c => `${invWhen(c.at)} ${c.t}`).join("\n"), String(p.n || 1), isoLocal(p.firstAt), isoLocal(p.at), p.pc || "", true, now]; });
-    const rows2 = profs.flatMap(p => (p.behind || []).map(x => [macK(p.mac) + "|" + macK(x.mac), p.mac, p.name || "", x.mac, x.ip || "", x.name || "", x.port || "", x.vlan ? String(x.vlan) : "", INV_BSRC[x.src] || x.src || "", true, now]));
+      (p.changes || []).map(c => `${invWhen(c.at)} ${c.t}`).join("\n"), String(p.n || 1), !!netRecs[macK(p.mac)], netWho(netRecs[macK(p.mac)]), macK(p.mac), isoLocal(p.firstAt), isoLocal(p.at), p.pc || "", true, now]; });
+    const rows2 = profs.flatMap(p => (p.behind || []).map(x => [macK(p.mac) + "|" + macK(x.mac), p.mac, p.name || "", x.mac, x.ip || "", x.name || "", x.port || "", x.vlan ? String(x.vlan) : "", INV_BSRC[x.src] || x.src || "",
+      !!netRecs[macK(x.mac)], netWho(netRecs[macK(x.mac)]), monMacs.has(macK(x.mac)), macK(x.mac), true, now]));
     const out = [];
     try {
       // all the files: a row that is no longer in them is marked; one file: only its own rows are touched
