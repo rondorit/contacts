@@ -407,17 +407,28 @@ ipcMain.handle("access-agent-file", () => agent.file || "");
 // 📂 1.9.28: a device's MAC opens the Access file on the form that shows it (the network-table file, the client file or an Access router map)
 ipcMain.handle("access-show", async (e, mac) => {
   try {
-    const file = [agent.netFile, agent.file].concat(rmap.files || []).map(f => String(f || "")).find(f => /\.(accdb|mdb)$/i.test(f) && fs.existsSync(f));
+    // the file with the network data first (the network table's, a router map), the client file last - it may be an older file without the pages
+    const file = [relFile, agent.netFile].concat(rmap.files || []).concat([agent.file]).map(f => String(f || "")).find(f => /\.(accdb|mdb)$/i.test(f) && fs.existsSync(f));
     if (!file) return { error: "nofile" };
     return { ...(await require("./access-show").showInAccess(file, String(mac || ""))), file: path.basename(file) };
   } catch (err) { return { error: String(err.message || err) }; }
 });
 // 👤 1.9.29: the client's panel - everything the Access file holds about one client (read here, when the card opens; never uploaded)
-const accFile = () => [agent.file, agent.netFile].concat(rmap.files || []).map(f => String(f || "")).find(f => /\.(accdb|mdb)$/i.test(f) && fs.existsSync(f));
+let relFile = "";   // the Access file the last client was found in: "open the card in Access" opens that one
+const accFile = () => [relFile, agent.file, agent.netFile].concat(rmap.files || []).map(f => String(f || "")).find(f => /\.(accdb|mdb)$/i.test(f) && fs.existsSync(f));
 ipcMain.handle("access-related", async (e, who) => {
   try {
-    const file = accFile(); if (!file) return { error: "nofile" };
-    return { ...(await require("./access-related").readRelated(file, { name: String((who && who.name) || ""), phone: String((who && who.phone) || "") })), file: path.basename(file) };
+    // every Access file this PC knows (the client file, the network table's, the router maps'): the first one that holds the client
+    // (1.9.30 - the client file alone was read, and an older client file hid what the newer Access file says)
+    const files = [...new Set([agent.file, agent.netFile].concat(rmap.files || []).map(f => String(f || "")).filter(f => /\.(accdb|mdb)$/i.test(f) && fs.existsSync(f)))];
+    if (!files.length) return { error: "nofile" };
+    const w = { name: String((who && who.name) || ""), phone: String((who && who.phone) || "") };
+    let last = null;
+    for (const f of files) {
+      try { const r = await require("./access-related").readRelated(f, w); last = { ...r, file: path.basename(f) }; if (r.found) { relFile = f; return last; } }
+      catch (err) { last = last || { error: String(err.message || err), file: path.basename(f) }; }
+    }
+    return { ...last, file: files.map(f => path.basename(f)).join(", ") };
   } catch (err) { return { error: String(err.message || err) }; }
 });
 ipcMain.handle("access-show-row", async (e, row) => {

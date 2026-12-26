@@ -11,7 +11,7 @@ const callFn = (name, data) => httpsCallable(getFunctions(getApp(), "europe-west
 const driveId = s => { const t = String(s || "").trim(); const m = t.match(/\/(?:d|folders)\/([\w-]{20,})/) || t.match(/[?&]id=([\w-]{20,})/) || t.match(/^([\w-]{20,})$/); return m ? m[1] : ""; };
 
 const D = window.onitDesktop;
-const DESK_VER = "26.12-5";   // shown in the monitoring screen: which version of the screens is loaded
+const DESK_VER = "26.12-6";   // shown in the monitoring screen: which version of the screens is loaded
 let H = null, agentState = { status: "off", text: "כבוי" }, ver = "";
 
 export function init(hooks) {
@@ -840,6 +840,7 @@ function netSearch(q) {
 }
 
 // ---------------------------------------------------------------- agent settings
+let agDraft = null;   // the client file / table chosen in the agent window and not saved yet
 async function agentDialog() {
   if (!H) return;
   if (!H.isRealOwner()) {
@@ -850,6 +851,10 @@ async function agentDialog() {
   const o = await getDoc(doc(H.db, "orgs", H.org()));
   const cfg = (o.data() || {}).clients || {};
   let file = a.file || "", table = a.table || "", tables = [], prev = null;
+  // 📄 26.12-6: a file / table that was chosen and not saved yet is kept (also when the window is closed and opened again) and
+  // marked, with its own save button - it used to vanish without a word, and the old file "came back"
+  if (agDraft && (agDraft.file !== file || agDraft.table !== table)) { file = agDraft.file; table = agDraft.table; tables = agDraft.tables || []; } else agDraft = null;
+  const dirty = () => file !== (a.file || "") || table !== (a.table || "");
 
   const render = () => {
     const heads = prev && prev.headers ? prev.headers : [];
@@ -862,6 +867,9 @@ async function agentDialog() {
         <div class="sub" style="margin-top:6px">מצב: ${H.esc(agentState.text || "כבוי")} · מקור הרשימה בענן: <strong>${cfg.src === "pc" ? "🖥️ המחשב" : "📱 הטלפון"}</strong></div></div>
       <div class="field"><b>📄 קובץ הלקוחות</b><div style="direction:ltr;text-align:right;word-break:break-all">${H.esc(file || "לא נבחר")}</div>
         <div class="row"><button class="btn small ghost" id="agFile">📂 בחר קובץ</button></div>
+        ${dirty() ? `<div class="field" style="border:1px solid #fb3;margin:8px 0"><b>⚠️ הבחירה החדשה עוד לא נשמרה</b>הסוכן עדיין עובד עם: <span dir="ltr" style="unicode-bidi:isolate">${H.esc(a.file || "—")}</span>${a.table ? " · " + H.esc(a.table) : ""}.
+          בוחרים למטה את הטבלה ואת העמודות, ואז שומרים.
+          <div class="row" style="margin-top:6px"><button class="btn small" id="agSave2">💾 שמור את הקובץ החדש</button><button class="btn small ghost" id="agUndo">↩️ בטל – חזור לקובץ השמור</button></div></div>` : ""}
         ${tables.length > 1 || table ? `<label>גיליון / טבלה</label><select id="agTable">${(tables.length ? tables : [table]).map(t => `<option ${t === table ? "selected" : ""}>${H.esc(t)}</option>`).join("")}</select>` : ""}
         ${prev && prev.error ? `<div class="sub late">${H.esc(prev.error)}</div>` : ""}
         ${prev && !prev.error ? `<div class="sub">${prev.count} שורות · עמודת השם: <strong>${H.esc(heads[det.nameCol] || "")}</strong> · טלפון: <strong>${H.esc(det.phoneCols.map(c => heads[c]).join(", ") || "—")}</strong></div>` : ""}</div>
@@ -922,9 +930,12 @@ async function agentDialog() {
     $("agFile").onclick = async () => {
       const r = await D.agent.choose(); if (!r) return;
       file = r.file; tables = r.tables || []; table = tables[0] || "";
+      agDraft = { file, table, tables };
       prev = r.error ? { error: r.error } : await D.agent.preview(file, table);
       render();
     };
+    if ($("agSave2")) $("agSave2").onclick = () => { const b = $("agOn"); if (b && !b.disabled) b.click(); else H.toast("אי אפשר לשמור: הטבלה שנבחרה לא נקראה – לבחור טבלה אחרת"); };
+    if ($("agUndo")) $("agUndo").onclick = async () => { agDraft = null; file = a.file || ""; table = a.table || ""; tables = file && D.agent.tables ? await D.agent.tables(file).catch(() => []) : []; prev = file ? await D.agent.preview(file, table) : null; render(); };
     document.querySelectorAll("[data-mapsrc]").forEach(b => b.onclick = async () => {
       const v = b.dataset.mapsrc; if (v === mapSrc) return;
       await updateDoc(doc(H.db, "orgs", H.org()), { "clients.mapSrc": v }); mapSrc = v;
@@ -961,7 +972,7 @@ async function agentDialog() {
       H.toast("🗺️ מפות הנתבים עולות…"); await mapUpload(true).catch(e => H.toast("נכשל: " + (e.code || e.message))); render();
     };
     if ($("agMapOff")) $("agMapOff").onclick = async () => { await D.map.set({ files: mapFiles, on: false }); mapOn = false; mapDirty = false; await rmapWrite({}, "pc", true).catch(() => {}); H.toast("🗺️ מפות הנתבים כבויות"); render(); };
-    if ($("agTable")) $("agTable").onchange = async e => { table = e.target.value; prev = await D.agent.preview(file, table); render(); };
+    if ($("agTable")) $("agTable").onchange = async e => { table = e.target.value; agDraft = dirty() ? { file, table, tables } : null; prev = await D.agent.preview(file, table); render(); };
     if ($("agNow")) $("agNow").onclick = () => { D.agent.now(); H.toast("הסנכרון התחיל"); };
     if ($("agOff")) $("agOff").onclick = async () => {
       await D.agent.set({ file, table, on: false });
@@ -977,12 +988,18 @@ async function agentDialog() {
         await updateDoc(doc(H.db, "orgs", H.org()), { "clients.on": true, "clients.cols": cols, "clients.who": $("agWho").value, "clients.src": "pc", "clients.by": (H.me().email || ""), "clients.updated": serverTimestamp() });
         cfg.on = true; cfg.cols = cols; cfg.who = $("agWho").value; cfg.src = "pc";
         await D.agent.set({ file, table, on: true });
+        agDraft = null; a.file = file; a.table = table; a.on = true;
         H.toast("✅ הסוכן פועל – הלקוחות עולים לענן");
         H.goTab("me");
       } catch (e) { H.toast("השמירה נכשלה: " + (e.code || e.message)); }
     };
   };
-  if (file) { prev = await D.agent.preview(file, table); if (table) tables = [table]; }
+  if (file) {
+    prev = await D.agent.preview(file, table);
+    // every table of the file is offered (only the saved one used to be listed: another table meant choosing the file again)
+    if (!tables.length) tables = D.agent.tables ? await D.agent.tables(file).catch(() => []) : [];
+    if (table && !tables.includes(table)) tables = [table].concat(tables);
+  }
   const cc0 = ((await getDoc(doc(H.db, "orgs", H.org()))).data() || {}).clients || {};
   // 📡 the network table's source: this PC / the phone / the server from Google Drive
   let netSrc = cc0.netSrc || "pc", netPhone = cc0.netPhone || {}, netCloud = cc0.netCloud || {}, netDrive = cc0.netDrive || {};
