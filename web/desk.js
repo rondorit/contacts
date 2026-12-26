@@ -11,7 +11,7 @@ const callFn = (name, data) => httpsCallable(getFunctions(getApp(), "europe-west
 const driveId = s => { const t = String(s || "").trim(); const m = t.match(/\/(?:d|folders)\/([\w-]{20,})/) || t.match(/[?&]id=([\w-]{20,})/) || t.match(/^([\w-]{20,})$/); return m ? m[1] : ""; };
 
 const D = window.onitDesktop;
-const DESK_VER = "26.12-2";   // shown in the monitoring screen: which version of the screens is loaded
+const DESK_VER = "26.12-3";   // shown in the monitoring screen: which version of the screens is loaded
 let H = null, agentState = { status: "off", text: "כבוי" }, ver = "";
 
 export function init(hooks) {
@@ -21,6 +21,7 @@ export function init(hooks) {
   style();
   toolbar();
   statusBar();
+  addrSetup();   // 🏷️ right click on a MAC / IP copies it, left click opens the monitoring on it
   D.onCommand(onCommand);
   if (D.linkTake) D.linkTake().then(l => { if (l) onCommand(l); }).catch(() => {});   // the app was started by a link
   // ⚡ the Windows actions in the general search ("סוכן לקוחות" + Enter opens the agent)
@@ -116,6 +117,55 @@ function status() {
 }
 
 function state(s, text) { agentState = { ...agentState, status: s, text, at: Date.now() }; D.agent.state(agentState); status(); }
+
+// ---------------------------------------------------------------- 🏷️ every MAC / IP written anywhere (26.12-3)
+// Right click on an address copies it; left click opens the monitoring on it. No screen marks its addresses: the text under
+// the pointer is read, so it also covers screens added later. Inside the monitoring list and the disconnections report the
+// left click keeps its own meaning (choosing the row / opening the device's history); typing fields are left alone.
+const ADDR_RE = /(?:[0-9A-Fa-f]{2}[:\-]){5}[0-9A-Fa-f]{2}|(?:[0-9A-Fa-f]{4}\.){2}[0-9A-Fa-f]{4}|(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])/g;
+/** The addresses written in a text: [{ a, i (where it starts) }] - a MAC with separators, or an IPv4 with every part up to 255. */
+export function addrsIn(text) {
+  const out = []; let m; ADDR_RE.lastIndex = 0;
+  while ((m = ADDR_RE.exec(String(text || "")))) {
+    if (/^\d{1,3}(\.\d{1,3}){3}$/.test(m[0]) && m[0].split(".").some(x => +x > 255)) continue;
+    out.push({ a: m[0], i: m.index });
+  }
+  return out;
+}
+/** The address the pointer is on ("" when it is on none): the very characters under it, not merely the same line or cell. */
+function addrAt(e) {
+  const t = e.target;
+  if (!t || !t.closest || t.closest("input, textarea, select, [contenteditable]")) return "";
+  const r = document.caretRangeFromPoint ? document.caretRangeFromPoint(e.clientX, e.clientY) : null;
+  const node = r && r.startContainer;
+  if (!node || node.nodeType !== 3 || !t.contains(node)) return "";
+  for (const x of addrsIn(node.nodeValue)) {
+    if (r.startOffset < x.i || r.startOffset > x.i + x.a.length) continue;
+    const box = document.createRange(); box.setStart(node, x.i); box.setEnd(node, x.i + x.a.length);
+    if ([...box.getClientRects()].some(q => e.clientX >= q.left - 3 && e.clientX <= q.right + 3 && e.clientY >= q.top - 3 && e.clientY <= q.bottom + 3)) return x.a;
+  }
+  return "";
+}
+function addrSetup() {
+  if (window.__onitAddr) return; window.__onitAddr = true;
+  document.addEventListener("contextmenu", e => {
+    const a = addrAt(e); if (!a) return;
+    e.preventDefault();   // a row's own menu still opens (the monitoring list); the address is copied either way
+    navigator.clipboard.writeText(a).then(() => H && H.toast("📋 הועתק: " + a)).catch(() => H && H.toast("ההעתקה נכשלה"));
+  }, true);
+  document.addEventListener("click", e => {
+    if (e.button !== 0 || e.ctrlKey || e.shiftKey || e.metaKey || e.altKey || !H || !D || !D.mon) return;
+    const t = e.target;
+    if (!t || !t.closest || t.closest("a, button, label, #monList, #rpOut")) return;
+    if (String(window.getSelection ? window.getSelection() : "").trim()) return;   // marking text with the mouse is not a click on it
+    const a = addrAt(e); if (!a) return;
+    if (H.monOn && !H.agent && !H.monOn()) return;
+    e.preventDefault(); e.stopPropagation();
+    document.querySelectorAll("[data-netbox], #mdCtx").forEach(x => x.remove());
+    onCommand({ cmd: "mon", arg: a });
+    if (!monDevs.some(d => monFindOk(d, a))) H.toast("אין בניטור מכשיר עם הכתובת " + a);
+  }, true);
+}
 
 // ---------------------------------------------------------------- commands from the menu / tray / command center
 function onCommand(c) {
@@ -666,6 +716,7 @@ function netListen() {
 function netShow(r) {
   if (!r) { H.toast("אין רשומה לכתובת הזו בטבלת הרשת"); return; }
   const box = document.createElement("div");
+  box.dataset.netbox = "1";
   box.style.cssText = "position:fixed;inset:0;z-index:9998;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center";
   box.innerHTML = `<div style="background:var(--surface2,#262b30);border:1px solid var(--line,#444);border-radius:12px;padding:16px 18px;min-width:360px;max-width:560px;max-height:80vh;overflow:auto;direction:rtl">
     <div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">📡 ${H.esc(r.owner || r.mac)}${r.house ? " · בית " + H.esc(r.house) : ""}${r.share ? " · 🗺️ " + H.esc(r.share) : ""}</b><span style="white-space:nowrap">${D && D.access && D.access.show ? `<button class="btn small ghost" data-acc title="פתח את קובץ ה-Access על המכשיר הזה">📂 Access</button> ` : ""}<button class="btn small ghost" data-x>✕</button></span></div>
@@ -2822,6 +2873,8 @@ async function repDialog(pre) {
         ${r.downs >= 3 ? `<div style="margin-top:6px"><b>💡 ${r.downs} ניתוקים בתקופה – כדאי לבדוק כבל / ספק כוח / פורט בסוויץ'${r.longest < 10 * 60000 ? " (ניתוקים קצרים חוזרים – לרוב חיבור רופף או ציוד שמתאתחל)" : ""}.</b></div>` : ""}</div>`;
       d.style.display = "";
     });
+    // one device asked for (from its row, its menu or an address): its history is open, no second click
+    if (rows.length === 1) { const only = document.querySelector('tr[data-ri="0"]'); if (only) only.click(); }
   };
   $("rpGo").onclick = go;
   $("rpQ").onkeydown = e => { if (e.key === "Enter") go(); };
