@@ -1494,15 +1494,27 @@ function sideOn(key) {
 function openClient(c) {
   if (!c) return;
   const tel = String(c.ph || "").replace(/[^\d+]/g, ""), wa = tel.replace(/\D/g, "").replace(/^0/, "972");
-  const mine = tickets.filter(t => (t.clientName || "").trim() === c.n.trim());
+  // the client's tickets: by the name, and by the phone (a ticket opened before the name in the client file changed is still theirs)
+  const ph9 = x => { const d = String(x || "").replace(/\D/g, "").replace(/^972/, "0"); return d.length >= 9 ? d.slice(-9) : ""; }, cp = ph9(c.ph);
+  const mine = tickets.filter(t => (t.clientName || "").trim() === c.n.trim() || (cp && ph9(t.clientPhone) === cp)).sort((a, b) => (b.created || b.updated || 0) - (a.created || a.updated || 0));
+  const openN = mine.filter(t => t.status !== "Closed").length;
+  const dsk = !!window.onitDesktop;   // 🖥️ On IT for Windows: the tickets' history first, everything else folded under it
+  const cap = dsk ? 200 : 20;
+  const fields = `<div class="field">${(c.f || []).map(x => `<b>${esc(x.h)}</b>${esc(x.v)}`).join("<br>") || "—"}</div>`;
+  const tkRow = t => { const st = STATUS[t.status] || [t.status || "", "var(--muted)"];
+    return `<a href="#" data-t="${esc(t.id)}" style="display:block;padding:7px 0;border-bottom:1px solid var(--line);text-decoration:none;color:inherit">${t.status === "Closed" ? "✅" : "🎫"} <b>${esc(t.title || "")}</b>${t.priority === "Urgent" || t.priority === "High" ? " 🔴" : ""}
+      <div class="sub"><span class="chip" style="background:${st[1]}22;color:${st[1]}">${esc(st[0])}</span> נפתחה ${fmt(t.created || t.updated)}${t.status === "Closed" && t.updated ? " · נסגרה " + fmt(t.updated) : ""}${t.assigneeName ? " · 👷 " + esc(t.assigneeName) : ""}</div>
+      ${t.lastNote ? `<div class="sub">📝 ${esc(String(t.lastNote).slice(0, 140))}</div>` : ""}</a>`; };
+  const history = modOn("tickets") ? `<div class="field"><b>🎫 היסטוריית הקריאות (${mine.length}${openN ? " · " + openN + " פתוחות" : ""})</b>${mine.length ? mine.slice(0, cap).map(tkRow).join("") + (mine.length > cap ? `<div class="sub">ועוד ${mine.length - cap} ישנות יותר…</div>` : "") : `<div class="sub">עוד לא נפתחה קריאה ללקוח הזה.</div>`}</div>` : "";
   if (view === "clients" && wideScreen()) sideNext = "c:" + c.id;
-  sheet("👤 " + c.n, `<div class="field">${(c.f || []).map(x => `<b>${esc(x.h)}</b>${esc(x.v)}`).join("<br>") || "—"}</div>
+  sheet("👤 " + c.n, `${dsk ? "" : fields}
     <div class="row" style="flex-wrap:wrap">
       ${tel ? `<a class="btn small" href="tel:${esc(tel)}">📞 חייג</a><a class="btn small ghost" href="https://wa.me/${esc(wa)}">💬 וואטסאפ</a><a class="btn small ghost" href="https://t.me/+${esc(wa)}">✈️ טלגרם</a>` : ""}
       ${c.ad ? `<a class="btn small ghost" href="https://waze.com/ul?q=${encodeURIComponent(c.ad)}&navigate=yes">🧭 Waze</a>` : ""}
       ${isAdmin() && modOn("tickets") ? `<button class="btn small" id="cnew">🎫 קריאה חדשה</button>` : ""}
     </div>
-    ${mine.length ? `<div class="field"><b>קריאות (${mine.length})</b>${mine.slice(0, 20).map(t => `<a href="#" data-t="${esc(t.id)}">${t.status === "Closed" ? "✅" : "🎫"} ${esc(t.title || "")}</a>`).join("<br>")}</div>` : ""}`);
+    ${dsk || mine.length ? history : ""}
+    ${dsk ? `<details class="mg" data-cx="fields" style="margin-top:8px"><summary>📋 פרטי הלקוח (${(c.f || []).length})</summary>${fields}</details>` : ""}`);
   if ($("cnew")) $("cnew").onclick = () => newTicket(c);
   document.querySelectorAll("#sheetBody [data-t]").forEach(a => a.onclick = e => { e.preventDefault(); openTicket(a.dataset.t); });
   // 🖥️ On IT for Windows: the rest of what is known about the client (equipment, network, the Access file on this PC) - desk.js
