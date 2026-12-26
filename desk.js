@@ -11,7 +11,7 @@ const callFn = (name, data) => httpsCallable(getFunctions(getApp(), "europe-west
 const driveId = s => { const t = String(s || "").trim(); const m = t.match(/\/(?:d|folders)\/([\w-]{20,})/) || t.match(/[?&]id=([\w-]{20,})/) || t.match(/^([\w-]{20,})$/); return m ? m[1] : ""; };
 
 const D = window.onitDesktop;
-const DESK_VER = "26.12-1";   // shown in the monitoring screen: which version of the screens is loaded
+const DESK_VER = "26.12-2";   // shown in the monitoring screen: which version of the screens is loaded
 let H = null, agentState = { status: "off", text: "כבוי" }, ver = "";
 
 export function init(hooks) {
@@ -160,6 +160,8 @@ function watchNew() {
 // ---------------------------------------------------------------- client agent: the same rows and ids as the Android app
 const PHONE_WORDS = ["phone", "tel", "mobile", "cell", "טלפון", "טל.", "טל'", "נייד", "פלאפון", "סלולר", "סלולאר", "פלפון", "נייח"];
 const NAME_WORDS = ["name", "שם", "client", "customer", "לקוח", "company", "חברה", "עסק"];
+const FULL_NAMES = ["שם מלא", "full name", "fullname", "שם", "name", "שם לקוח", "שם הלקוח", "client name", "customer name"];   // titles that are the whole name, best first
+const NAME_PART = /first|last|sur|given|family|middle|user ?name|פרטי|משפחה|שם משתמש/;   // a part of a name, or not a person's name
 const SENSITIVE = ["ת\"ז", "ת.ז", "תז", "תעודת זהות", "זהות", "מספר זהות", "id", "passport", "דרכון", "בנק", "חשבון", "אשראי", "כרטיס",
   "סיסמ", "password", "שכר", "משכורת", "הכנסה", "לידה", "גיל", "רפוא", "בריאות"];
 const USEFUL = ["כתובת", "address", "עיר", "ישוב", "יישוב", "רחוב", "מיקום", "קואורדינ", "wifi", "wi-fi", "רשת", "ssid", "מייל", "mail", "אימייל",
@@ -186,6 +188,11 @@ function detect(headers, rows) {
     if (filled > 0 && phoney * 10 >= filled * 6) phoneCols.push(c);
   });
   let nameCol = headers.findIndex((h, c) => !phoneCols.includes(c) && h.trim().toLowerCase() === "sp");
+  // the whole name before a part of it: a column titled "שם" / "שם מלא" wins over "First Name" / "שם פרטי" / "Surename" (26.12-2:
+  // "First Name" was taken as the client's name because the word "name" was looked for first, and the cards showed first names only)
+  const norm = h => String(h || "").toLowerCase().replace(/[_\s]+/g, " ").trim();
+  if (nameCol < 0) for (const w of FULL_NAMES) { nameCol = headers.findIndex((h, c) => !phoneCols.includes(c) && norm(h) === w); if (nameCol >= 0) break; }
+  if (nameCol < 0) for (const w of NAME_WORDS) { nameCol = headers.findIndex((h, c) => !phoneCols.includes(c) && !NAME_PART.test(norm(h)) && h.toLowerCase().includes(w)); if (nameCol >= 0) break; }
   if (nameCol < 0) for (const w of NAME_WORDS) { nameCol = headers.findIndex((h, c) => !phoneCols.includes(c) && h.toLowerCase().includes(w)); if (nameCol >= 0) break; }
   if (nameCol < 0) nameCol = headers.findIndex((h, c) => !phoneCols.includes(c));
   if (nameCol < 0) nameCol = 0;
