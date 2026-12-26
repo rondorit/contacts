@@ -412,6 +412,22 @@ ipcMain.handle("access-show", async (e, mac) => {
     return { ...(await require("./access-show").showInAccess(file, String(mac || ""))), file: path.basename(file) };
   } catch (err) { return { error: String(err.message || err) }; }
 });
+// 👤 1.9.29: the client's panel - everything the Access file holds about one client (read here, when the card opens; never uploaded)
+const accFile = () => [agent.file, agent.netFile].concat(rmap.files || []).map(f => String(f || "")).find(f => /\.(accdb|mdb)$/i.test(f) && fs.existsSync(f));
+ipcMain.handle("access-related", async (e, who) => {
+  try {
+    const file = accFile(); if (!file) return { error: "nofile" };
+    return { ...(await require("./access-related").readRelated(file, { name: String((who && who.name) || ""), phone: String((who && who.phone) || "") })), file: path.basename(file) };
+  } catch (err) { return { error: String(err.message || err) }; }
+});
+ipcMain.handle("access-show-row", async (e, row) => {
+  try {
+    const file = accFile(); if (!file) return { error: "nofile" };
+    const sh = require("./access-show"), plan = sh.showRowPlan(row && row.table, row && row.key, row && row.value);
+    if (!plan) return { error: "noforms" };
+    return { ...(await sh.showInAccess(file, "", plan)), file: path.basename(file) };
+  } catch (err) { return { error: String(err.message || err) }; }
+});
 ipcMain.handle("access-write", async (e, spec) => {
   try {
     const s = spec || {};

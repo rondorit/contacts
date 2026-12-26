@@ -1,15 +1,18 @@
 // 📂 On IT -> Access: which form is asked for a MAC, and that only a MAC ever reaches the condition sent to Access.
 const assert = require("assert");
-const { showPlan } = require("./access-show");
+const { showPlan, showRowPlan } = require("./access-show");
 
-const p = showPlan("bc:0f:9a:dd:39:63");
-assert.strictEqual(p.key, "BC0F9ADD3963"); assert.strictEqual(p.mac, "BC:0F:9A:DD:39:63");
+const p = showPlan("02:00:5e:10:20:63");
+assert.strictEqual(p.key, "02005E102063"); assert.strictEqual(p.mac, "02:00:5E:10:20:63");
 assert.deepStrictEqual(p.steps.map(s => s.form), ["דף_תושב", "דף_נקודות_רשת", "דף_ציוד_תחקור", "דף_ציוד_מאחורי", "דף_MAC_לא_מזוהים"]);
-assert.strictEqual(p.steps[1].where, "[MAC_מפתח]='BC0F9ADD3963'");
-assert.ok(p.steps[0].where.includes("SELECT [מזהה_נקודה] FROM [נקודות_רשת] WHERE [MAC_מפתח]='BC0F9ADD3963'"));
+assert.strictEqual(p.steps[1].where, "[MAC_מפתח]='02005E102063'");
+assert.ok(p.steps[0].where.includes("SELECT [מזהה_נקודה] FROM [נקודות_רשת] WHERE [MAC_מפתח]='02005E102063'"));
 // every way a MAC is written gives the same key
-for (const m of ["BC-0F-9A-DD-39-63", "bc0f9add3963", "BC0F.9ADD.3963".replace(/\./g, ""), " bc:0f:9a:dd:39:63 "]) assert.strictEqual(showPlan(m).key, "BC0F9ADD3963");
+for (const m of ["02-00-5E-10-20-63", "02005e102063", "0200.5E10.2063".replace(/\./g, ""), " 02:00:5e:10:20:63 "]) assert.strictEqual(showPlan(m).key, "02005E102063");
 // anything else never becomes a condition
-for (const bad of ["", null, "175.16.0.1", "x' OR '1'='1", "BC:0F:9A:DD:39", "BC:0F:9A:DD:39:63:11", "GG:0F:9A:DD:39:63", "BC:0F:9A:DD:39:63' --"]) assert.strictEqual(showPlan(bad), null);
+for (const bad of ["", null, "10.0.0.1", "x' OR '1'='1", "02:00:5E:10:20", "02:00:5E:10:20:63:11", "GG:00:5E:10:20:63", "02:00:5E:10:20:63' --"]) assert.strictEqual(showPlan(bad), null);
 for (const s of p.steps) assert.ok(!/["`;]/.test(s.where));
+// 👤 a resident's card by its numeric key - and nothing but a known table, a plain column name and digits
+assert.deepStrictEqual(showRowPlan("תושבים", "מזהה_תושב", "47").steps, [{ form: "דף_תושב", table: "תושבים", where: "[מזהה_תושב]=47" }]);
+for (const bad of [["מנויים", "מזהה_תושב", "1"], ["תושבים", "מזהה_תושב", "1 OR 1=1"], ["תושבים", "x] OR [y", "1"], ["תושבים", "", "1"], ["תושבים", "מזהה_תושב", ""]]) assert.strictEqual(showRowPlan(...bad), null);
 console.log("access-show OK");

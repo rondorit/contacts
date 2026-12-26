@@ -49,7 +49,9 @@ contextBridge.exposeInMainWorld("onitDesktop", {
     relateKey: true,   // 1.9.22: relate takes parent.keyCol - a clean-MAC column added to the user's table, the tables related by it   // 1.9.21: a relationship + a query of the matches with the user's own table
     open: file => ipcRenderer.invoke("access-open", String(file || "")),
     agentFile: () => ipcRenderer.invoke("access-agent-file"),
-    show: mac => ipcRenderer.invoke("access-show", String(mac || ""))   // 1.9.28: open the Access file on the form of that MAC
+    show: mac => ipcRenderer.invoke("access-show", String(mac || "")),
+    related: who => ipcRenderer.invoke("access-related", who || {}),   // 1.9.29: everything the Access file holds about one client
+    showRow: row => ipcRenderer.invoke("access-show-row", row || {})   // 1.9.29: open Access on that row's form (a resident's card)   // 1.9.28: open the Access file on the form of that MAC
   },
   // 🩺 1.9.0: router diagnosis (read only: network tests + the status pages of its web admin) and a device's model
   diag: { run: o => ipcRenderer.invoke("diag-run", { host: String(o.host || ""), url: String(o.url || ""),

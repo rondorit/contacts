@@ -55,6 +55,9 @@ jobs:
       # On IT -> Access: the form asked for a MAC, and only a MAC reaches the condition
       - name: Test opening Access on a MAC
         run: node test-show.js
+      # the client's panel: what the Access file holds about one client (related rows by a named key and by MAC)
+      - name: Test the client's related data
+        run: node test-related.js
       - name: Build installer
         run: |
           npm install --no-audit --no-fund

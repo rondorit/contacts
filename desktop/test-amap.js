@@ -5,11 +5,11 @@ const { accessMapBlocks } = require("./access-map");
 const tables = {
   "סוויצים": { headers: ["סוויץ", "שם", "כתובת_IP"], rows: [["1", "מרכזי", "10.0.0.1"]] },
   "נקודות_רשת": { headers: ["מזהה_נקודה", "שיוך", "בית", "MAC", "סיסמת_שלוחה"], rows: [
-    ["1", "קוביות 18-21", "", "bc:0f:9a:dd:39:63", "x"],
+    ["1", "בניין 1-4", "", "02:00:5e:10:20:63", "x"],
     ["2", "כהן משה", "12", "AA-BB-CC-DD-EE-01", "y"],
     ["3", "מחסן", "", "AA:BB:CC:DD:EE:02", ""],          // no resident: not in the map (the network table shows it)
     ["4", "בלי MAC", "", "", ""],
-    ["5", "כפול", "", "BC:0F:9A:DD:39:63", ""] ] },      // the same MAC again: the first point wins
+    ["5", "כפול", "", "02:00:5E:10:20:63", ""] ] },      // the same MAC again: the first point wins
   "תושבים": { headers: ["מזהה_תושב", "שם_מלא", "שם_פרטי", "דירה", "מזהה_נקודה"], rows: [
     ["10", "דנה לוי", "דנה", "20", "1"], ["11", "אבי רון", "אבי", "18", "1"], ["12", "גל שחר", "גל", "", "1"],
     ["13", "משה כהן", "משה", "", "2"], ["14", "בלי נקודה", "x", "", ""], ["15", "רות דור", "רות", "3", "5"], ["16", "יעל נוי", "יעל", "1", "4"] ] },
@@ -21,8 +21,8 @@ assert.strictEqual(m.error, undefined);
 assert.strictEqual(m.points, "נקודות_רשת"); assert.strictEqual(m.people, "תושבים"); assert.strictEqual(m.key, "מזהה_נקודה");
 assert.strictEqual(m.blocks.length, 2);
 const [a, b] = m.blocks;
-assert.strictEqual(a.mac, "BC:0F:9A:DD:39:63"); assert.strictEqual(a.key, "BC0F9ADD3963");   // upper case, whatever the file holds
-assert.strictEqual(a.share, "קוביות 18-21"); assert.strictEqual(a.area, "קוביות 18-21");
+assert.strictEqual(a.mac, "02:00:5E:10:20:63"); assert.strictEqual(a.key, "02005E102063");   // upper case, whatever the file holds
+assert.strictEqual(a.share, "בניין 1-4"); assert.strictEqual(a.area, "בניין 1-4");
 assert.deepStrictEqual(a.units, [{ apt: "18", name: "אבי רון" }, { apt: "20", name: "דנה לוי" }, { apt: "", name: "גל שחר" }]);   // by apartment, the full name
 assert.strictEqual(a.cell, "נקודות_רשת · מזהה_נקודה 1");
 assert.strictEqual(b.mac, "AA:BB:CC:DD:EE:01"); assert.strictEqual(b.share, "");   // one resident: a private point, no shared name

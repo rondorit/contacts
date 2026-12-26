@@ -1505,6 +1505,8 @@ function openClient(c) {
     ${mine.length ? `<div class="field"><b>קריאות (${mine.length})</b>${mine.slice(0, 20).map(t => `<a href="#" data-t="${esc(t.id)}">${t.status === "Closed" ? "✅" : "🎫"} ${esc(t.title || "")}</a>`).join("<br>")}</div>` : ""}`);
   if ($("cnew")) $("cnew").onclick = () => newTicket(c);
   document.querySelectorAll("#sheetBody [data-t]").forEach(a => a.onclick = e => { e.preventDefault(); openTicket(a.dataset.t); });
+  // 🖥️ On IT for Windows: the rest of what is known about the client (equipment, network, the Access file on this PC) - desk.js
+  if (window.onitDeskClient) try { window.onitDeskClient(c, $("sheetBody")); } catch (e) { console.warn("deskClient", e); }
 }
 
 // ---------------------------------------------------------------- ticket details

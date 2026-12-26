@@ -80,7 +80,7 @@ function accessMapBlocks(tables) {
       const key = macKey(one);
       if (key.length !== 12 || seen.has(key)) continue;   // the same MAC on two points: the first point wins
       seen.add(key);
-      // a shared point carries its own name (e.g. "קוביות 18-21"); a point named after its only resident is just that resident
+      // a shared point carries its own name (e.g. "בניין 1-4"); a point named after its only resident is just that resident
       const own = units.length === 1 && area.split(/\s+/).filter(Boolean).every(w => units[0].name.includes(w));
       blocks.push({ mac: macFmt(key), key, area, share: own ? "" : area, cell: `${best.pn} · ${keyName} ${id}`, units: units.map(u => ({ ...u })) });
     }

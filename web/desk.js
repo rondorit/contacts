@@ -11,7 +11,7 @@ const callFn = (name, data) => httpsCallable(getFunctions(getApp(), "europe-west
 const driveId = s => { const t = String(s || "").trim(); const m = t.match(/\/(?:d|folders)\/([\w-]{20,})/) || t.match(/[?&]id=([\w-]{20,})/) || t.match(/^([\w-]{20,})$/); return m ? m[1] : ""; };
 
 const D = window.onitDesktop;
-const DESK_VER = "26.12-4";   // shown in the monitoring screen: which version of the screens is loaded
+const DESK_VER = "26.12-5";   // shown in the monitoring screen: which version of the screens is loaded
 let H = null, agentState = { status: "off", text: "כבוי" }, ver = "";
 
 export function init(hooks) {
@@ -22,6 +22,7 @@ export function init(hooks) {
   toolbar();
   statusBar();
   addrSetup();   // 🏷️ right click on a MAC / IP copies it, left click opens the monitoring on it
+  window.onitDeskClient = clientExtra;   // 👤 the client's card: everything about the client (index.html calls it when a card opens)
   D.onCommand(onCommand);
   if (D.linkTake) D.linkTake().then(l => { if (l) onCommand(l); }).catch(() => {});   // the app was started by a link
   // ⚡ the Windows actions in the general search ("סוכן לקוחות" + Enter opens the agent)
@@ -168,6 +169,72 @@ function addrSetup() {
     onCommand({ cmd: "mon", arg: a });
     if (!monDevs.some(d => monFindOk(d, a))) H.toast("אין בניטור מכשיר עם הכתובת " + a);
   }, true);
+}
+
+// ---------------------------------------------------------------- 👤 the client's panel (26.12-5 · Windows 1.9.29)
+// A client's card on Windows shows everything known about the client: the links, the client's equipment in the monitoring,
+// the network-table records, and what the Access file on this PC holds about them (the person's row, subscriptions, the
+// network point, the equipment and what is behind it) - read from the file when the card opens, never uploaded.
+const ACC_TITLES = { "מנויים": "📺 מנויים", "נקודות_רשת": "🔌 נקודת הרשת", "ציוד_תחקור": "🔬 ציוד שתוחקר", "ציוד_מאחורי": "📶 מכשירים מאחורי הנתב",
+  "MAC_בטבלה_ולא_נראו": "⚠️ בטבלת הרשת, ולא נראה ברשת", "MAC_לא_מזוהים": "❓ MAC לא מזוהים", "תושבים": "👥 עוד תושבים באותה נקודת רשת" };
+const cliNameKey = x => String(x || "").toLowerCase().replace(/["'`׳״.,()\-_/\\]+/g, " ").split(/\s+/).filter(Boolean).sort().join(" ");
+function cliVal(x) {
+  const v = String(x.v || "");
+  if (x.s) return `<span data-sec="${H.esc(v)}" style="cursor:pointer" title="לחיצה מציגה">•••••• 👁</span>`;
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) return `<a href="mailto:${H.esc(v)}">${H.esc(v)}</a>`;
+  if (/^https?:\/\/\S+$/i.test(v)) return `<a href="${H.esc(v)}" target="_blank" rel="noopener">${H.esc(v)}</a>`;
+  return /^[\x20-\x7e]+$/.test(v) ? `<span dir="ltr" style="unicode-bidi:isolate">${H.esc(v)}</span>` : H.esc(v);
+}
+const cliRow = f => `<div class="field" style="margin:6px 0">${f.map(x => `<b>${H.esc(String(x.h).replace(/_/g, " "))}</b>${cliVal(x)}`).join("<br>")}</div>`;
+async function clientExtra(c, body) {
+  if (!c || !body || !H) return;
+  const old = document.getElementById("cliX"); if (old) old.remove();
+  const box = document.createElement("div"); box.id = "cliX"; body.appendChild(box);
+  const alive = () => document.getElementById("cliX") === box;
+  netListen();
+  let rel = null;
+  const draw = () => {
+    if (!alive()) return;
+    const macs = new Set(((rel && rel.macs) || []).map(macK));
+    (c.f || []).forEach(x => addrsIn(x.v).forEach(a => { const k = macK(a.a); if (k.length === 12 && /[:\-]/.test(a.a)) macs.add(k); }));
+    const ck = cliNameKey(c.n);
+    // the network-table records: by the client's MAC addresses, or the client's name as the owner
+    const recs = Object.entries(netRecs).filter(([id, r]) => !r.aliasOf && (macs.has(id) || (ck && cliNameKey(r.owner) === ck))).slice(0, 12);
+    recs.forEach(([id]) => macs.add(id));
+    const devs = monDevs.filter(d => (d.client && cliNameKey(d.client) === ck) || macs.has(macK(d.mac)));
+    devs.forEach(d => { const k = macK(d.mac); if (k.length === 12) macs.add(k); });
+    const mails = [...new Set((c.f || []).concat((rel && rel.fields) || []).map(x => String(x.v || "")).filter(v => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)))];
+    const dot = d => d.on === false ? "⏸️" : d.st === "up" ? "🟢" : d.st === "slow" ? "🟠" : d.st === "down" ? "🔴" : d.st === "away" ? "💤" : "⚪";
+    const links = [
+      rel && rel.open && D.access && D.access.showRow ? `<button class="btn small" data-xacc>📂 הכרטיס ב-Access</button>` : "",
+      ...[...macs].slice(0, 4).map(k => `<button class="btn small ghost" data-xmon="${H.esc(prettyMac(k))}" title="הניטור על המכשיר, עם ההיסטוריה שלו">🛰️ ${H.esc(prettyMac(k))}</button>`),
+      ...devs.filter(d => d.check !== "fdb" || d.ipNow).slice(0, 3).map(d => `<button class="btn small ghost" data-xadm="${H.esc(d.id)}" title="כניסה לממשק הניהול של המכשיר">🌐 ${H.esc(d.name || d.host)}</button>`),
+      ...mails.slice(0, 2).map(m => `<a class="btn small ghost" href="mailto:${H.esc(m)}">✉️ ${H.esc(m)}</a>`)
+    ].filter(Boolean);
+    const acc = !rel ? (D.access && D.access.related ? `<div class="sub">⏳ קורא את קובץ ה-Access…</div>` : `<div class="sub">כדי לראות כאן גם את המנויים והציוד מקובץ ה-Access צריך לעדכן את On IT ל-Windows לגרסה 1.9.29.</div>`)
+      : rel.error ? (rel.error === "nofile" ? "" : `<div class="sub">קובץ ה-Access לא נקרא: ${H.esc(rel.error)}</div>`)
+      : !rel.found ? `<div class="sub">הלקוח לא נמצא בקובץ ה-Access (${H.esc(rel.file || "")}) – לא לפי השם ולא לפי הטלפון.</div>`
+      : `<div class="field"><b>📋 ${H.esc(String(rel.table).replace(/_/g, " "))} · ${H.esc(rel.file || "")}</b></div>${cliRow(rel.fields)}` +
+        rel.sections.map(sec => `<div class="field" style="margin-top:10px"><b>${H.esc(sec.same ? ACC_TITLES["תושבים"] : ACC_TITLES[sec.table] || String(sec.table).replace(/_/g, " "))} (${sec.rows.length + (sec.more || 0)})</b></div>` +
+          (sec.same ? `<div class="field" style="margin:6px 0">${sec.rows.map(r => H.esc(r[0].v)).join(" · ")}</div>` : sec.rows.map(cliRow).join("")) + (sec.more ? `<div class="sub">ועוד ${sec.more}…</div>` : "")).join("");
+    box.innerHTML = `${links.length ? `<div class="field"><b>🔗 קישורים</b></div><div class="row" style="flex-wrap:wrap;gap:6px">${links.join("")}</div>` : ""}
+      ${devs.length ? `<div class="field" style="margin-top:10px"><b>🛰️ ציוד בניטור (${devs.length})</b></div>` + devs.map(d => `<div class="field" style="margin:6px 0">${dot(d)} <b>${H.esc(d.name || d.host)}</b>${d.model ? ` <span class="sub">· ${H.esc(d.model)}</span>` : ""}
+          <div class="sub" style="direction:ltr;text-align:right">${H.esc([d.mac, d.check === "fdb" ? d.ipNow : d.host].filter(Boolean).join(" · "))}</div>
+          <div class="sub">${d.st === "down" ? `<b style="color:#f55">לא מגיב ${ago(d.since).replace("לפני ", "")}</b>` : d.st === "slow" ? `<b style="color:#fb3">איטי</b>` : d.st === "up" ? "תקין · נבדק " + ago(d.at) : "עוד לא נבדק"}</div></div>`).join("") : ""}
+      ${recs.length ? `<div class="field" style="margin-top:10px"><b>📡 טבלת הרשת / מפת הנתבים (${recs.length})</b></div>` + recs.map(([id, r]) => `<div class="field" data-xnet="${H.esc(id)}" style="margin:6px 0;cursor:pointer" title="כל פרטי הרשת של הרשומה">📡 ${H.esc(netWho(r))}<div class="sub" style="direction:ltr;text-align:right">${H.esc(r.mac || prettyMac(id))}</div></div>`).join("") : ""}
+      ${acc}`;
+    const xa = box.querySelector("[data-xacc]");
+    if (xa) xa.onclick = async () => { H.toast("📂 פותח ב-Access…"); const r = await D.access.showRow(rel.open).catch(e => ({ error: String(e.message || e) })); H.toast(r && r.ok ? "📂 Access: כרטיס תושב" : r && r.error === "noforms" ? "בקובץ אין את דפי הניווט – להריץ build-forms.cmd" : r && r.error === "noaccess" ? "Microsoft Access לא מותקן במחשב הזה" : r && r.error === "notfound" ? "הרשומה לא נמצאה בקובץ" : "❌ Access: " + ((r && r.error) || "?")); };
+    box.querySelectorAll("[data-xmon]").forEach(b => b.onclick = () => onCommand({ cmd: "mon", arg: b.dataset.xmon }));
+    box.querySelectorAll("[data-xadm]").forEach(b => b.onclick = () => adminOpen(monDevs.find(d => d.id === b.dataset.xadm)));
+    box.querySelectorAll("[data-xnet]").forEach(b => b.onclick = e => { if (addrAt(e)) return; netShow(netRecs[b.dataset.xnet]); });
+    box.querySelectorAll("[data-sec]").forEach(b => b.onclick = () => { b.textContent = b.dataset.sec; b.style.cursor = ""; b.onclick = null; });
+  };
+  draw();
+  if (D.access && D.access.related) {
+    rel = await D.access.related({ name: c.n, phone: c.ph || "" }).catch(e => ({ error: String(e.message || e) }));
+    draw();
+  }
 }
 
 // ---------------------------------------------------------------- commands from the menu / tray / command center
@@ -610,7 +677,7 @@ function rmapDoc(b, file) {
   }
   const units = (b.units || []).map(u => ({ apt: String(u.apt == null ? "" : u.apt), name: String(u.name || "").trim() }));
   const names = [...new Set(units.map(u => u.name).filter(Boolean))];
-  // an Access map (1.9.28) brings the point's own name ready ("קוביות 18-21"); a drawn sheet gives the area and the apartments
+  // an Access map (1.9.28) brings the point's own name ready ("בניין 1-4"); a drawn sheet gives the area and the apartments
   const share = typeof b.share === "string" ? b.share : [b.area || "", aptRange(units.map(u => u.apt).filter(x => Number(x) > 0))].filter(Boolean).join(" ");
   return { mac: macF(macK(b.mac)), owner: names.length ? names.join(", ") : "דירות " + share, names, share, area: b.area || "", units, file: file || "", cell: b.cell || "" };
 }
@@ -2220,11 +2287,11 @@ function fdbDialog() {
       <b>מחוברת</b> כל עוד הסוויץ' רואה אותה, ו<b>לא מגיבה</b> כשהיא נעלמת מהטבלה (כמה דקות אחרי ניתוק) – בלי תלות בכתובת ה-IP.</div>
     <div class="row"><label>מחשב סוכן</label><select id="fdPc">${pcs.map(p => `<option ${p === monPc ? "selected" : ""}>${H.esc(p)}</option>`).join("")}</select></div>
     <div class="row"><label>איך לקרוא</label><select id="fdHow"><option value="ssh" ${lastSsh || !last.swComm ? "selected" : ""}>🔐 Forti – שם משתמש וסיסמה (כמו ממשק הניהול, או SSH)</option><option value="snmp" ${last.swComm && !lastSsh ? "selected" : ""}>SNMP v2c (community)</option></select></div>
-    <div class="row"><label>כתובת ה-Forti / הסוויץ'</label><input id="fdHost" style="direction:ltr" placeholder="175.16.0.1:7443" value="${H.esc(last.swHost || "")}"></div>
+    <div class="row"><label>כתובת ה-Forti / הסוויץ'</label><input id="fdHost" style="direction:ltr" placeholder="10.0.0.1:7443" value="${H.esc(last.swHost || "")}"></div>
     <div class="row" id="fdSnmp"><label>SNMP community</label><input id="fdComm" style="direction:ltr" autocomplete="off" placeholder="קריאה בלבד" value="${H.esc(lastSsh ? "" : last.swComm || "")}"></div>
     <div id="fdSsh"><div class="row"><label>משתמש</label><input id="fdUser" style="direction:ltr" autocomplete="off" placeholder="admin" value="${H.esc(lastSsh ? String(last.swComm).slice(4) : "")}"></div>
       <div class="row"><label>סיסמה</label><input id="fdPass" type="password" style="direction:ltr" autocomplete="new-password" placeholder="${lastSsh ? "נשמרה במחשב הסוכן – ריק = בלי שינוי" : ""}"></div>
-      <div class="sub">כותבים את הכתובת כמו בדפדפן, עם הפורט של ממשק הניהול (למשל 175.16.0.1:7443): הסוכן נכנס כמו הדפדפן וקורא רק טבלאות (ARP, DHCP, MAC של FortiSwitch); אם אין ממשק ניהול – SSH. הסיסמה נשמרת <b>רק במחשב הסוכן</b>, מוצפנת ב-Windows; כשמגדירים מסוכן מרוחק היא עוברת דרך הענן פעם אחת ונמחקת ממנו מיד. כדאי משתמש קריאה בלבד (read-only admin) אם יש.</div></div>
+      <div class="sub">כותבים את הכתובת כמו בדפדפן, עם הפורט של ממשק הניהול (למשל 10.0.0.1:7443): הסוכן נכנס כמו הדפדפן וקורא רק טבלאות (ARP, DHCP, MAC של FortiSwitch); אם אין ממשק ניהול – SSH. הסיסמה נשמרת <b>רק במחשב הסוכן</b>, מוצפנת ב-Windows; כשמגדירים מסוכן מרוחק היא עוברת דרך הענן פעם אחת ונמחקת ממנו מיד. כדאי משתמש קריאה בלבד (read-only admin) אם יש.</div></div>
     <div class="row"><button class="btn" id="fdRead">🔌 קרא את טבלת ה-MAC</button></div>
     <div id="fdOut"></div>`);
   const $ = id => document.getElementById(id);

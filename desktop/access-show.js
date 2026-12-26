@@ -68,9 +68,17 @@ if ($done) { Write-Output $done } elseif ($seen -and -not $anyForm) { Write-Outp
 `;
 
 /** { file, mac } -> { ok, form, count } | { error: "bad-mac" | "noaccess" | "notfound" | "noforms" | text } */
-async function showInAccess(file, mac) {
+/** 👤 1.9.29: one row by its numeric key - the form of the table it lives in (a resident's card). null = nothing to open. */
+const ROW_FORMS = { "תושבים": "דף_תושב", "נקודות_רשת": "דף_נקודות_רשת" };
+function showRowPlan(table, key, value) {
+  const form = ROW_FORMS[String(table || "")];
+  if (!form || !/^[^\[\]'"`;]{1,60}$/.test(String(key || "")) || !/^\d{1,12}$/.test(String(value || ""))) return null;
+  return { steps: [{ form, table: String(table), where: `[${key}]=${value}` }] };
+}
+
+async function showInAccess(file, mac, rowPlan) {
   if (process.platform !== "win32") return { error: "windows only" };
-  const plan = showPlan(mac);
+  const plan = rowPlan || showPlan(mac);
   if (!plan) return { error: "bad-mac" };
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "onit-show-"));
   const script = path.join(dir, "s.ps1"), data = path.join(dir, "d.json");
@@ -91,4 +99,4 @@ async function showInAccess(file, mac) {
   }
 }
 
-module.exports = { showPlan, showInAccess };
+module.exports = { showPlan, showRowPlan, showInAccess };
