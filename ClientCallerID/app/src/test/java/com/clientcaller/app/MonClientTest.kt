@@ -32,6 +32,23 @@ class MonClientTest {
         assertEquals("C", w[2].name); assertEquals(1, w[2].n)
     }
 
+    @Test fun aTicketsDevices() {
+        // the ticket's own MAC, however it is written - also when the device carries no client
+        assertTrue(MonLogic.ofTicket("aa:bb:cc:dd:ee:ff", "", "", "Dana", "050-1234567", "AA-BB-CC-DD-EE-FF"))
+        // the client's other devices are the client's equipment too
+        assertTrue(MonLogic.ofTicket("11:22:33:44:55:66", "Dana", "+972501234567", "Dana Levi", "050-1234567", "AA:BB:CC:DD:EE:FF"))
+        assertFalse(MonLogic.ofTicket("11:22:33:44:55:66", "Other", "0529999999", "Dana", "050-1234567", "AA:BB:CC:DD:EE:FF"))
+        assertFalse(MonLogic.ofTicket("", "", "", "", "", ""))                   // an empty ticket matches nothing
+        assertFalse(MonLogic.ofTicket("AA:BB", "", "", "", "", "AA:BB"))         // half a MAC is not a MAC
+    }
+
+    @Test fun whatATicketSearchesTheMonitoringFor() {
+        assertEquals("AA:BB:CC:DD:EE:FF", MonLogic.ticketFind("aabb.ccdd.eeff", "Dana"))   // the MAC first, written the usual way
+        assertEquals("Dana Levi", MonLogic.ticketFind("", "  Dana   Levi "))
+        assertEquals("Dana", MonLogic.ticketFind("not a mac", "Dana"))
+        assertEquals("", MonLogic.ticketFind(null, null))
+    }
+
     @Test fun macs() {
         assertEquals("AABBCCDDEEFF", MonLogic.macKey("aa:bb:cc:dd:ee:ff"))
         assertEquals("AABBCCDDEEFF", MonLogic.macKey("AA-BB-CC-DD-EE-FF"))

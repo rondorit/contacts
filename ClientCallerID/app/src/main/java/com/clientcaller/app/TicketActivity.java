@@ -41,6 +41,21 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
     private TicketDb.Ticket t;
     private String oldStatus;
     private EditText eClient, ePhone, eTitle, eDesc, eEquip, eMac, eOutsource, eNote;
+    private LinearLayout monBox;   // the monitoring of the ticket's client / MAC
+
+    /** The monitoring section follows what is typed now (the client and the MAC may have just been chosen). */
+    private void monRefresh() {
+        if (monBox == null || eClient == null) return;
+        MonClient.showForTicket(this, monBox, eClient.getText().toString().trim(), ePhone == null ? "" : ePhone.getText().toString().trim(),
+                eMac == null ? "" : eMac.getText().toString().trim());
+    }
+
+    /** Straight into the monitoring, searched for the ticket's MAC (else its client). */
+    private void monOpen() {
+        String find = MonLogic.ticketFind(eMac == null ? "" : eMac.getText().toString(), eClient == null ? "" : eClient.getText().toString());
+        if (find.isEmpty()) { toast(T.t("\u05D0\u05D9\u05DF \u05D1\u05E7\u05E8\u05D9\u05D0\u05D4 \u05DC\u05E7\u05D5\u05D7 \u05D0\u05D5 MAC \u05DC\u05D7\u05E4\u05E9 \u05D1\u05E0\u05D9\u05D8\u05D5\u05E8")); return; }
+        startActivity(MonitorActivity.search(this, find));
+    }
     // the form's landmarks for the jump bar, and the folded "more actions"
     private View jHistory, jPhotos, jWork, jActions;
     private ScrollView formScroll;
@@ -133,6 +148,10 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
         LinearLayout clRow = row(box);
         rowButton(clRow, "\uD83D\uDCCB " + T.t("\u05D1\u05D7\u05E8 \u05DE\u05D4\u05E8\u05E9\u05D9\u05DE\u05D4"), v -> pickClient());
         rowButton(clRow, "\u270F\uFE0F " + T.t("\u05DB\u05E8\u05D8\u05D9\u05E1 \u05D4\u05DC\u05E7\u05D5\u05D7"), v -> openClientForEdit());
+        // 10.459: the client's equipment in the monitoring, right under the client - its state now, and one tap into the monitoring
+        monBox = new LinearLayout(this);
+        monBox.setOrientation(LinearLayout.VERTICAL);
+        box.addView(monBox);
         if (Sync.on()) rowButton(row(box), "\uD83D\uDCAC " + T.t("\u05D4\u05D5\u05D3\u05E2\u05D4 \u05DC\u05DC\u05E7\u05D5\u05D7 (\u05D1\u05D5\u05D8 \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4)"), v -> botMessage());
 
         okButton(box, 0);
@@ -844,8 +863,10 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
                 {"\uD83D\uDCDD" + " " + T.t("\u05E8\u05E9\u05D9\u05DE\u05D4"), -5},
                 {"\uD83D\uDCB0 " + T.t("\u05D4\u05E6\u05E2\u05EA \u05DE\u05D7\u05D9\u05E8"), -2},
                 {"\uD83D\uDC65 " + T.t("\u05D0\u05E0\u05E9\u05D9 \u05E7\u05E9\u05E8"), 3},
+                {"\uD83D\uDEF0\uFE0F " + T.t("\u05E0\u05D9\u05D8\u05D5\u05E8 \u05D4\u05E6\u05D9\u05D5\u05D3"), -11},
                 {"\u2699\uFE0F " + T.t("\u05E4\u05E2\u05D5\u05DC\u05D5\u05EA"), -1}};
         java.util.List<Object[]> jl = new java.util.ArrayList<>(java.util.Arrays.asList(js0));
+        if (!MonClient.on() || !Modules.on(this, Modules.MONITOR)) for (int i = jl.size() - 1; i >= 0; i--) if (((Integer) jl.get(i)[1]) == -11) jl.remove(i);
         if (ready) jl.add(0, new Object[]{"\uD83D\uDCDD \u05D1\u05E7\u05E9\u05D4 \u05DE\u05D5\u05DB\u05E0\u05D4 \u05DC\u05E0\u05D5\u05EA\u05DF \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA", -7});
         else if (Sync.on() && t != null && t.id > 0) jl.add(jl.size() - 1, new Object[]{"\uD83D\uDCDD \u05D1\u05E7\u05E9\u05D4 \u05DC\u05E0\u05D5\u05EA\u05DF \u05E9\u05D9\u05E8\u05D5\u05EA (AI)", -8});
         Object[][] js = jl.toArray(new Object[0][]);
@@ -861,6 +882,7 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
             c.setOnClickListener(v -> {
                 if (k == -7 || k == -8) { prepareRequest(); return; }
                 if (k == -9) { speakMenu(); return; }
+                if (k == -11) { monOpen(); return; }
                 if (k == -10) { if (jTasks != null) { if (jTasks.getVisibility() != View.VISIBLE) { showAll = true; applyFields(); } scrollToView(jTasks); } return; }
                 if (k == -4) { WaApp.clearNext(); waClient(); return; }
                 if (k == -6) { WaApp.telegramNext(); waClient(); return; }
@@ -1123,6 +1145,7 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
     protected void onResume() {
         super.onResume();
         // its updates are seen here: no pop-up, and the one waiting in the status bar is cleared
+        monRefresh();
         if (t != null && t.id > 0) {
             TicketAlert.onScreen = t.id;
             try { getSystemService(android.app.NotificationManager.class).cancel(770000 + (int) (t.id % 100000)); } catch (Exception ignored) { Err.log(ignored); }

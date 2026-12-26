@@ -107,6 +107,24 @@ object MonLogic {
         return by.values.sortedWith(compareByDescending<Who> { it.n }.thenBy { it.name })
     }
 
+    /**
+     * 10.459: is the device the ticket's - the ticket's own MAC, else the ticket's client (phone / name).
+     * A ticket with a MAC is about that device: the client's other devices still count (they are the client's equipment).
+     */
+    @JvmStatic
+    fun ofTicket(devMac: String?, devName: String?, devPhone: String?, name: String?, phone: String?, mac: String?): Boolean {
+        val k = macKey(mac)
+        if (k.isNotEmpty() && macKey(devMac) == k) return true
+        return ofClient(devName, devPhone, name, phone)
+    }
+
+    /** What the monitoring is searched for when it is opened from a ticket: its MAC (written AA:BB:...), else the client's name. */
+    @JvmStatic
+    fun ticketFind(mac: String?, name: String?): String {
+        val k = macKey(mac)
+        return if (k.isNotEmpty()) k.chunked(2).joinToString(":") else (name ?: "").trim().replace(Regex("\\s+"), " ")
+    }
+
     /** A MAC for comparing: hex digits only, upper case (12 of them, else empty). */
     @JvmStatic
     fun macKey(m: String?): String = (m ?: "").uppercase().filter { it in '0'..'9' || it in 'A'..'F' }.let { if (it.length == 12) it else "" }

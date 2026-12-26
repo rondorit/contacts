@@ -90,11 +90,16 @@ class MonitorActivity : ComponentActivity() {
         const val EXTRA_NAME = "mon_name"
         const val EXTRA_KIND = "mon_kind"
         const val EXTRA_MAC = "mon_mac"
+        const val EXTRA_FIND = "mon_find"   // 10.459: the list opens searched for this (a MAC / an address / a name) - from a ticket
 
         /** The monitoring of one client (empty name = everything), optionally doing [action] at once. */
         @JvmStatic
         fun intent(c: Context, client: String?, phone: String?, action: String?): Intent =
             Intent(c, MonitorActivity::class.java).putExtra(EXTRA_CLIENT, client ?: "").putExtra(EXTRA_PHONE, phone ?: "").putExtra(EXTRA_ACTION, action ?: "")
+
+        /** 10.459: the monitoring searched for a text - a MAC, an address, or a client's name (also the names of the network table / router maps). */
+        @JvmStatic
+        fun search(c: Context, text: String?): Intent = Intent(c, MonitorActivity::class.java).putExtra(EXTRA_FIND, text ?: "")
 
         /** An item of the client's equipment list: its monitored device (by MAC), or - for a manager - a new one with its details. */
         @JvmStatic
@@ -745,6 +750,8 @@ class MonitorActivity : ComponentActivity() {
         Theme.applyWindow(this)
         siteF = getSharedPreferences("mon", MODE_PRIVATE).getString("site", "") ?: ""
         intent.getStringExtra(EXTRA_CLIENT)?.takeIf { it.isNotBlank() }?.let { filter = MonLogic.Who(it, intent.getStringExtra(EXTRA_PHONE) ?: "", 0) }
+        // from a ticket: the whole list searched for the ticket's MAC / client - no client filter and no site filter in the way
+        intent.getStringExtra(EXTRA_FIND)?.trim()?.takeIf { it.isNotEmpty() }?.let { find = it; filter = null; siteF = "" }
         val action = intent.getStringExtra(EXTRA_ACTION) ?: ""
         if (b == null && cloudOk) when (action) {
             "scan" -> if (Sync.admin()) scanning = true
