@@ -4556,5 +4556,11 @@
 "צריך משתמש וסיסמה": "Username and password required",
 "נשמר. \"תחקר שוב\" ינסה אותם ראשונים.": "Saved. \"Scan again\" will try them first.",
 "מפתח ההצפנה של השרת לא מוגדר – אי אפשר לשמור סיסמאות.": "The server's encryption key isn't set – can't save passwords.",
-"לא נשמר.": "Not saved."
+"לא נשמר.": "Not saved.",
+"בלי כתובת IP (לא מחוברים)": "No IP address (not connected)",
+"ניטור הציוד של הלקוח": "Monitor client's equipment",
+"אין ציוד בניטור שמשויך ללקוח או ל-MAC של הקריאה – החיפוש בניטור מוצא גם לפי טבלת הרשת.": "No monitored equipment is linked to the client or to the ticket's MAC – the monitoring search also finds devices by the network table.",
+"פתח בניטור": "Open in monitoring",
+"אין בקריאה לקוח או MAC לחפש בניטור": "The ticket has no client or MAC to search in monitoring",
+"ניטור הציוד": "Equipment monitoring"
 }
