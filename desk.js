@@ -11,7 +11,7 @@ const callFn = (name, data) => httpsCallable(getFunctions(getApp(), "europe-west
 const driveId = s => { const t = String(s || "").trim(); const m = t.match(/\/(?:d|folders)\/([\w-]{20,})/) || t.match(/[?&]id=([\w-]{20,})/) || t.match(/^([\w-]{20,})$/); return m ? m[1] : ""; };
 
 const D = window.onitDesktop;
-const DESK_VER = "26.12-3";   // shown in the monitoring screen: which version of the screens is loaded
+const DESK_VER = "26.12-4";   // shown in the monitoring screen: which version of the screens is loaded
 let H = null, agentState = { status: "off", text: "כבוי" }, ver = "";
 
 export function init(hooks) {
@@ -156,10 +156,13 @@ function addrSetup() {
   document.addEventListener("click", e => {
     if (e.button !== 0 || e.ctrlKey || e.shiftKey || e.metaKey || e.altKey || !H || !D || !D.mon) return;
     const t = e.target;
-    if (!t || !t.closest || t.closest("a, button, label, #monList, #rpOut")) return;
+    if (!t || !t.closest || t.closest("a, button, label, #rpOut, #monHist")) return;
     if (String(window.getSelection ? window.getSelection() : "").trim()) return;   // marking text with the mouse is not a click on it
     const a = addrAt(e); if (!a) return;
     if (H.monOn && !H.agent && !H.monOn()) return;
+    // already in the monitoring list: the row's device - its history opens above the list (the row is chosen as usual)
+    const tr = t.closest("#monList tr[data-id]");
+    if (tr) { const d = monDevs.find(x => x.id === tr.dataset.id); if (d) monHistory(d); return; }
     e.preventDefault(); e.stopPropagation();
     document.querySelectorAll("[data-netbox], #mdCtx").forEach(x => x.remove());
     onCommand({ cmd: "mon", arg: a });
@@ -177,7 +180,10 @@ function onCommand(c) {
   else if (c.cmd === "mon") {
     // 🔗 a link from outside (onit://mon?q=<MAC / IP>, e.g. a click in an Access form): the list opens on that device, every filter off
     if (c.arg) { monFind = String(c.arg).slice(0, 40); monStF = ""; monSwF = ""; monFilter = ""; monSiteF = ""; }
+    const hd = c.arg ? monByAddr(c.arg) : null;
+    if (!hd) monHistDev = "";
     monDialog();
+    if (hd) monHistory(hd);   // 📜 26.12-4: the device's monitoring history, open in the monitoring window
   }
   else if (c.cmd === "ticket") openWhenReady(c.arg, 0);
 }
@@ -1617,6 +1623,48 @@ const monSel = new Set();   // devices ticked in the list (kept while the list r
 // and drawing the whole screen again for each one makes it flicker. So: at most one redraw every 5 seconds, none while the mouse
 // is busy on the list, and none at all when what would be drawn is what is already on the screen (monDialog).
 let monRefT = 0, monRefLast = 0, monBusyAt = 0, monHtml = "";
+let monHistDev = "", monHistHtml = "";   // 📜 the device whose history is open above the list, and what is drawn there
+/** The monitored device that an address belongs to: its MAC (also a second MAC of the same router), its address or its address now. */
+export function monByAddr(a, devs) {
+  const t = String(a || "").trim(), list = devs || monDevs;
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(t)) return list.find(d => (d.check === "fdb" ? [d.ipNow, d.ip] : [d.host, d.ipNow, d.ip]).some(x => String(x || "").trim().split(":")[0] === t)) || null;   // followed by MAC: "host" is the Forti it is read from, not the device
+  const k = t.toUpperCase().replace(/[^0-9A-F]/g, "");
+  if (k.length !== 12) return null;
+  const al = typeof macAlias !== "undefined" && macAlias[k] ? String(macAlias[k].to || "").toUpperCase().replace(/[^0-9A-F]/g, "") : "";
+  return list.find(d => { const m = String(d.mac || "").toUpperCase().replace(/[^0-9A-F]/g, ""); return m && (m === k || m === al); }) || null;
+}
+/** 📜 The device's monitoring history, inside the monitoring window (above the list): the last 30 days - every disconnection and return. */
+async function monHistory(d) {
+  if (!d) return;
+  monHistDev = d.id;
+  const head = `<b>📜 היסטוריית הניטור · ${H.esc(d.name || d.host || "")}</b> <span class="sub" style="direction:ltr;unicode-bidi:isolate">${H.esc([d.mac, d.check === "fdb" ? d.ipNow : d.host].filter(Boolean).join(" · "))}</span>`;
+  const btns = `<span style="white-space:nowrap"><button class="btn small ghost" data-hrep>📊 דוח מלא / תאריכים אחרים</button> <button class="btn small ghost" data-hx>✕</button></span>`;
+  const paint = body => {
+    monHistHtml = `<div class="field" style="margin:8px 0;border:1px solid var(--accent,#3b82f6)"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span>${head}</span>${btns}</div>${body}</div>`;
+    const el = document.getElementById("monHist"); if (el && monHistDev === d.id) { el.innerHTML = monHistHtml; monHistWire(); el.scrollIntoView({ block: "nearest" }); }
+  };
+  paint(`<div class="sub">⏳ טוען…</div>`);
+  const to = Date.now() + 60000, from = to - 30 * 864e5;
+  let evs = [];
+  try {
+    // a code agent may read only its own PC's history: asked by site, this device's kept here
+    const mine = H.agentPc && H.agentPc();
+    const sn = await getDocs(mine ? query(monCol("monEvents"), where("site", "==", "pc:" + mine), limit(3000)) : query(monCol("monEvents"), where("dev", "==", d.id), limit(2000)));
+    evs = sn.docs.map(x => ({ id: x.id, ...x.data() })).filter(x => x.dev === d.id).sort((a, b) => (a.at || 0) - (b.at || 0));
+  } catch (e) { if (monHistDev === d.id) paint(`<div class="sub">טעינת ההיסטוריה נכשלה: ${H.esc(e.code || e.message)}</div>`); return; }
+  if (monHistDev !== d.id) return;   // another device was asked for meanwhile
+  const r = monReport(evs, monDevs, from, to, "", d.id)[0];
+  const list = evs.filter(e => e.at >= from).reverse().slice(0, 200);
+  const now = d.st === "down" ? `<b style="color:#f55">🔴 לא מגיב ${ago(d.since).replace("לפני ", "")}</b>` : d.st === "slow" ? `<b style="color:#fb3">🟠 איטי</b>` : d.st === "up" ? "🟢 תקין" : "⚪ עוד לא נבדק";
+  paint(`<div style="margin:6px 0">עכשיו: ${now} · ב-30 הימים האחרונים: <b>${r ? r.downs : 0}</b> ניתוקים${r && r.downMs ? ` · סה"כ מנותק ${dur(r.downMs)} · הארוך ביותר ${dur(r.longest)}` : ""}${r && r.slows ? ` · 🟠 ${r.slows} פעמים איטי` : ""}</div>
+    <div style="max-height:260px;overflow:auto">${list.map(e => `<div>${new Date(e.at).toLocaleString("he-IL", { day: "numeric", month: "numeric", year: "2-digit", hour: "2-digit", minute: "2-digit" })} · ${ST_HE[e.from] || e.from} ⇠ <b>${ST_HE[e.to] || e.to}</b>${e.from === "down" && e.prevSince ? ` · היה מנותק ${dur(e.at - e.prevSince)}` : ""}${e.to === "down" && e.err ? ` <span class="sub">(${H.esc(e.err)})</span>` : ""}${e.to === "slow" && e.ms ? ` <span class="sub">(${e.ms}ms${e.base ? ", רגיל " + e.base + "ms" : ""})</span>` : ""}</div>`).join("") || `<div class="sub">אין שינויי מצב ב-30 הימים האחרונים – המכשיר לא התנתק.</div>`}</div>`);
+}
+function monHistWire() {
+  const el = document.getElementById("monHist"); if (!el) return;
+  const x = el.querySelector("[data-hx]"), rp = el.querySelector("[data-hrep]");
+  if (x) x.onclick = () => { monHistDev = ""; monHistHtml = ""; el.innerHTML = ""; };
+  if (rp) rp.onclick = () => { const d = monDevs.find(q => q.id === monHistDev); repDialog(d ? { dev: d.id, q: d.mac || d.name || d.host } : null); };
+}
 document.addEventListener("mousedown", e => { if (e.target.closest && e.target.closest("#monList")) monBusyAt = Date.now(); }, true);
 // Is the monitoring screen really in front of the user now? Its list stays in the page after "back" (the sheet is only hidden),
 // so the list being there is not enough: a redraw then would open the monitoring screen again over whatever the user moved to.
@@ -1730,6 +1778,7 @@ function monDialog(refresh) {
       ${sws.length ? `<label>🔌 Forti</label><select id="monSwF" title="בחירת Forti / סוויץ': מציג רק את המכשירים שנקראים ממנו"><option value="">🔌 כל ה-Forti (${ofSite.length})</option>${sws.map(h => `<option value="${H.esc(h)}" ${h === monSwF ? "selected" : ""}>🔌 ${H.esc(h)} (${ofSite.filter(d => swOf(d) === h).length})</option>`).join("")}<option value="-" ${monSwF === "-" ? "selected" : ""}>בלי Forti (${ofSite.filter(d => !swOf(d)).length})</option></select>` : ""}
       <input id="monQ" list="monQL" value="${H.esc(monFind)}" placeholder="🔎 חיפוש: MAC (גם 4 תווים אחרונים) / IP / שם / לקוח" style="min-width:220px" autocomplete="off">
       <datalist id="monQL">${[...new Set(monDevs.filter(d => !monSiteF || (d.site || "") === monSiteF).flatMap(d => [d.name || "", d.client || "", (netRecs[macK(d.mac)] || {}).owner || ""]).map(x => String(x).trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "he")).map(n => `<option value="${H.esc(n)}">`).join("")}</datalist>${admin ? `<button class="btn ghost" id="monAssign">👤 שיוך ללקוח</button>` : ""}</div>
+    <div id="monHist">${monHistDev ? monHistHtml : ""}</div>
     <table id="monList" style="width:100%;border-collapse:collapse;margin-top:8px">${shown.map(row).join("") || `<tr><td class="sub">${base.length ? "אין מכשירים במצב הזה" : "עוד אין ציוד בניטור" + (admin ? " – \"➕ הוסף ציוד\"" : "")}.</td></tr>`}</table><div id="monExtra"></div></div>`;
   if (refresh && !monShown()) return;   // the user left the monitoring screen: nothing is drawn (and nothing pops back)
   if (refresh && document.getElementById("monList")) { const f = document.getElementById("monForm"); if (f && f.innerHTML) return; if (document.activeElement && document.activeElement.id === "monQ") return; }   // keep a form being filled
@@ -1739,6 +1788,7 @@ function monDialog(refresh) {
   const shEl = document.getElementById("sheet"), keepTop = refresh && shEl ? shEl.scrollTop : 0, keepY = refresh ? window.scrollY : 0;
   H.sheet("🛰️ ניטור", html);
   if (refresh) { if (shEl) shEl.scrollTop = keepTop; window.scrollTo(0, keepY); }   // the list stays where the eyes are
+  monHistWire();
   const $ = id => document.getElementById(id);
   document.querySelectorAll("[data-mvpc]").forEach(b => b.onclick = async () => { b.disabled = true; await monMovePc(b.dataset.mvpc); monDialog(); });
   document.querySelectorAll("[data-rmpc]").forEach(b => b.onclick = async () => { b.disabled = true; await monForgetPc(b.dataset.rmpc); monDialog(); });
