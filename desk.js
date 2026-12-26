@@ -11,7 +11,7 @@ const callFn = (name, data) => httpsCallable(getFunctions(getApp(), "europe-west
 const driveId = s => { const t = String(s || "").trim(); const m = t.match(/\/(?:d|folders)\/([\w-]{20,})/) || t.match(/[?&]id=([\w-]{20,})/) || t.match(/^([\w-]{20,})$/); return m ? m[1] : ""; };
 
 const D = window.onitDesktop;
-const DESK_VER = "26.12-6";   // shown in the monitoring screen: which version of the screens is loaded
+const DESK_VER = "26.12-7";   // shown in the monitoring screen: which version of the screens is loaded
 let H = null, agentState = { status: "off", text: "כבוי" }, ver = "";
 
 export function init(hooks) {
@@ -185,6 +185,13 @@ function cliVal(x) {
   if (/^https?:\/\/\S+$/i.test(v)) return `<a href="${H.esc(v)}" target="_blank" rel="noopener">${H.esc(v)}</a>`;
   return /^[\x20-\x7e]+$/.test(v) ? `<span dir="ltr" style="unicode-bidi:isolate">${H.esc(v)}</span>` : H.esc(v);
 }
+/** the folded sections of the client's panel: each remembers whether it was left open (for every client) */
+function cxWire(root) {
+  root.querySelectorAll("details[data-cx]").forEach(d => {
+    try { d.open = localStorage.getItem("cx_" + d.dataset.cx) === "1"; } catch (e) { }
+    d.ontoggle = () => { try { localStorage.setItem("cx_" + d.dataset.cx, d.open ? "1" : "0"); } catch (e) { } };
+  });
+}
 const cliRow = f => `<div class="field" style="margin:6px 0">${f.map(x => `<b>${H.esc(String(x.h).replace(/_/g, " "))}</b>${cliVal(x)}`).join("<br>")}</div>`;
 async function clientExtra(c, body) {
   if (!c || !body || !H) return;
@@ -211,18 +218,22 @@ async function clientExtra(c, body) {
       ...devs.filter(d => d.check !== "fdb" || d.ipNow).slice(0, 3).map(d => `<button class="btn small ghost" data-xadm="${H.esc(d.id)}" title="כניסה לממשק הניהול של המכשיר">🌐 ${H.esc(d.name || d.host)}</button>`),
       ...mails.slice(0, 2).map(m => `<a class="btn small ghost" href="mailto:${H.esc(m)}">✉️ ${H.esc(m)}</a>`)
     ].filter(Boolean);
-    const acc = !rel ? (D.access && D.access.related ? `<div class="sub">⏳ קורא את קובץ ה-Access…</div>` : `<div class="sub">כדי לראות כאן גם את המנויים והציוד מקובץ ה-Access צריך לעדכן את On IT ל-Windows לגרסה 1.9.29.</div>`)
-      : rel.error ? (rel.error === "nofile" ? "" : `<div class="sub">קובץ ה-Access לא נקרא: ${H.esc(rel.error)}</div>`)
-      : !rel.found ? `<div class="sub">הלקוח לא נמצא בקובץ ה-Access (${H.esc(rel.file || "")}) – לא לפי השם ולא לפי הטלפון.</div>`
-      : `<div class="field"><b>📋 ${H.esc(String(rel.table).replace(/_/g, " "))} · ${H.esc(rel.file || "")}</b></div>${cliRow(rel.fields)}` +
-        rel.sections.map(sec => `<div class="field" style="margin-top:10px"><b>${H.esc(sec.same ? ACC_TITLES["תושבים"] : ACC_TITLES[sec.table] || String(sec.table).replace(/_/g, " "))} (${sec.rows.length + (sec.more || 0)})</b></div>` +
-          (sec.same ? `<div class="field" style="margin:6px 0">${sec.rows.map(r => H.esc(r[0].v)).join(" · ")}</div>` : sec.rows.map(cliRow).join("")) + (sec.more ? `<div class="sub">ועוד ${sec.more}…</div>` : "")).join("");
-    box.innerHTML = `${links.length ? `<div class="field"><b>🔗 קישורים</b></div><div class="row" style="flex-wrap:wrap;gap:6px">${links.join("")}</div>` : ""}
-      ${devs.length ? `<div class="field" style="margin-top:10px"><b>🛰️ ציוד בניטור (${devs.length})</b></div>` + devs.map(d => `<div class="field" style="margin:6px 0">${dot(d)} <b>${H.esc(d.name || d.host)}</b>${d.model ? ` <span class="sub">· ${H.esc(d.model)}</span>` : ""}
+    // 26.12-7: everything here is folded (the tickets' history above stays in view); what was opened stays open for the next client
+    const fold = (key, title, html) => html ? `<details class="mg" data-cx="${H.esc(key)}" style="margin-top:8px"><summary>${title}</summary>${html}</details>` : "";
+    const bad = devs.filter(d => d.on !== false && d.st === "down").length, slow = devs.filter(d => d.on !== false && d.st === "slow").length;
+    const accHtml = !rel ? (D.access && D.access.related ? `<div class="sub" style="margin-top:8px">⏳ קורא את קובץ ה-Access…</div>` : `<div class="sub" style="margin-top:8px">כדי לראות כאן גם את המנויים והציוד מקובץ ה-Access צריך לעדכן את On IT ל-Windows לגרסה 1.9.29 ומעלה.</div>`)
+      : rel.error ? (rel.error === "nofile" ? "" : `<div class="sub" style="margin-top:8px">קובץ ה-Access לא נקרא: ${H.esc(rel.error)}</div>`)
+      : !rel.found ? `<div class="sub" style="margin-top:8px">הלקוח לא נמצא בקובץ ה-Access (${H.esc(rel.file || "")}) – לא לפי השם ולא לפי הטלפון.</div>`
+      : fold("acc:" + rel.table, `📋 ${H.esc(String(rel.table).replace(/_/g, " "))} · ${H.esc(rel.file || "")}`, cliRow(rel.fields)) +
+        rel.sections.map(sec => fold("acc:" + sec.table + (sec.same ? "*" : ""), `${H.esc(sec.same ? ACC_TITLES["תושבים"] : ACC_TITLES[sec.table] || String(sec.table).replace(/_/g, " "))} (${sec.rows.length + (sec.more || 0)})`,
+          (sec.same ? `<div class="field" style="margin:6px 0">${sec.rows.map(r => H.esc(r[0].v)).join(" · ")}</div>` : sec.rows.map(cliRow).join("")) + (sec.more ? `<div class="sub">ועוד ${sec.more}…</div>` : ""))).join("");
+    box.innerHTML = fold("links", `🔗 קישורים (${links.length})`, links.length ? `<div class="row" style="flex-wrap:wrap;gap:6px;margin-top:6px">${links.join("")}</div>` : "")
+      + fold("mon", `🛰️ ציוד בניטור (${devs.length})${bad ? ` · <span style="color:#f55">🔴 ${bad} לא מגיב</span>` : ""}${slow ? ` · <span style="color:#fb3">🟠 ${slow} איטי</span>` : ""}`, devs.map(d => `<div class="field" style="margin:6px 0">${dot(d)} <b>${H.esc(d.name || d.host)}</b>${d.model ? ` <span class="sub">· ${H.esc(d.model)}</span>` : ""}
           <div class="sub" style="direction:ltr;text-align:right">${H.esc([d.mac, d.check === "fdb" ? d.ipNow : d.host].filter(Boolean).join(" · "))}</div>
-          <div class="sub">${d.st === "down" ? `<b style="color:#f55">לא מגיב ${ago(d.since).replace("לפני ", "")}</b>` : d.st === "slow" ? `<b style="color:#fb3">איטי</b>` : d.st === "up" ? "תקין · נבדק " + ago(d.at) : "עוד לא נבדק"}</div></div>`).join("") : ""}
-      ${recs.length ? `<div class="field" style="margin-top:10px"><b>📡 טבלת הרשת / מפת הנתבים (${recs.length})</b></div>` + recs.map(([id, r]) => `<div class="field" data-xnet="${H.esc(id)}" style="margin:6px 0;cursor:pointer" title="כל פרטי הרשת של הרשומה">📡 ${H.esc(netWho(r))}<div class="sub" style="direction:ltr;text-align:right">${H.esc(r.mac || prettyMac(id))}</div></div>`).join("") : ""}
-      ${acc}`;
+          <div class="sub">${d.st === "down" ? `<b style="color:#f55">לא מגיב ${ago(d.since).replace("לפני ", "")}</b>` : d.st === "slow" ? `<b style="color:#fb3">איטי</b>` : d.st === "up" ? "תקין · נבדק " + ago(d.at) : "עוד לא נבדק"}</div></div>`).join(""))
+      + fold("net", `📡 טבלת הרשת / מפת הנתבים (${recs.length})`, recs.map(([id, r]) => `<div class="field" data-xnet="${H.esc(id)}" style="margin:6px 0;cursor:pointer" title="כל פרטי הרשת של הרשומה">📡 ${H.esc(netWho(r))}<div class="sub" style="direction:ltr;text-align:right">${H.esc(r.mac || prettyMac(id))}</div></div>`).join(""))
+      + accHtml;
+    cxWire(body);
     const xa = box.querySelector("[data-xacc]");
     if (xa) xa.onclick = async () => { H.toast("📂 פותח ב-Access…"); const r = await D.access.showRow(rel.open).catch(e => ({ error: String(e.message || e) })); H.toast(r && r.ok ? "📂 Access: כרטיס תושב" : r && r.error === "noforms" ? "בקובץ אין את דפי הניווט – להריץ build-forms.cmd" : r && r.error === "noaccess" ? "Microsoft Access לא מותקן במחשב הזה" : r && r.error === "notfound" ? "הרשומה לא נמצאה בקובץ" : "❌ Access: " + ((r && r.error) || "?")); };
     box.querySelectorAll("[data-xmon]").forEach(b => b.onclick = () => onCommand({ cmd: "mon", arg: b.dataset.xmon }));
