@@ -58,6 +58,16 @@ public class ClientStore {
     private static final String[] NAME_WORDS = {
             "name", "\u05E9\u05DD", "client", "customer", "\u05DC\u05E7\u05D5\u05D7", "company", "\u05D7\u05D1\u05E8\u05D4", "\u05E2\u05E1\u05E7"
     };
+    /** Titles that are the whole name, best first (lower case, "_" as a space). */
+    private static final String[] FULL_NAMES = {
+            "\u05E9\u05DD \u05DE\u05DC\u05D0", "full name", "fullname", "\u05E9\u05DD", "name", "\u05E9\u05DD \u05DC\u05E7\u05D5\u05D7", "\u05E9\u05DD \u05D4\u05DC\u05E7\u05D5\u05D7", "client name", "customer name"
+    };
+    /** A part of a name, or not a person's name. */
+    private static final java.util.regex.Pattern NAME_PART = java.util.regex.Pattern.compile(
+            "first|last|sur|given|family|middle|user ?name|\u05E4\u05E8\u05D8\u05D9|\u05DE\u05E9\u05E4\u05D7\u05D4|\u05E9\u05DD \u05DE\u05E9\u05EA\u05DE\u05E9");
+    private static String normHeader(String h) {
+        return (h == null ? "" : h).toLowerCase(Locale.ROOT).replaceAll("[_\\s]+", " ").trim();
+    }
     private static final String REL_NS =
             "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
@@ -117,6 +127,19 @@ public class ClientStore {
             if (!phoneCols.contains(c) && headers.get(c).trim().equalsIgnoreCase("sp")) { nameCol = c; break; }
         }
         if (nameCol >= 0) return;
+        // The whole name before a part of it: a column titled "full name" / the Hebrew for "name" wins over "First Name" / "Surename".
+        for (String w : FULL_NAMES) {
+            for (int c = 0; c < headers.size(); c++) {
+                if (!phoneCols.contains(c) && normHeader(headers.get(c)).equals(w)) { nameCol = c; return; }
+            }
+        }
+        for (String w : NAME_WORDS) {
+            for (int c = 0; c < headers.size(); c++) {
+                if (phoneCols.contains(c)) continue;
+                String h = normHeader(headers.get(c));
+                if (!NAME_PART.matcher(h).find() && h.contains(w)) { nameCol = c; return; }
+            }
+        }
         outer:
         for (String w : NAME_WORDS) {
             for (int c = 0; c < headers.size(); c++) {
