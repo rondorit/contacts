@@ -382,21 +382,67 @@ final class Geo {
         String[] opts = addr.isEmpty()
                 ? new String[]{T.t("\uD83D\uDCCD \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D4\u05E0\u05D5\u05DB\u05D7\u05D9 \u05E9\u05DC\u05D9"), T.t("\u2328\uFE0F \u05D4\u05E7\u05DC\u05D3 \u05DB\u05EA\u05D5\u05D1\u05EA"), T.t("\u2716 \u05DC\u05DC\u05D0 \u05DE\u05D9\u05E7\u05D5\u05DD")}
                 : new String[]{T.t("\uD83D\uDCCD \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05D4\u05E0\u05D5\u05DB\u05D7\u05D9 \u05E9\u05DC\u05D9"), T.t("\u2328\uFE0F \u05D4\u05E7\u05DC\u05D3 \u05DB\u05EA\u05D5\u05D1\u05EA"), T.t("\u2716 \u05DC\u05DC\u05D0 \u05DE\u05D9\u05E7\u05D5\u05DD"), (findCoords(addr) != null ? "\uD83D\uDCCD " + T.t("\u05DE\u05D9\u05E7\u05D5\u05DD \u05D4\u05DC\u05E7\u05D5\u05D7 (\u05E0\u05E7\u05D5\u05D3\u05EA GPS)") : T.t("\uD83C\uDFE0 \u05DB\u05EA\u05D5\u05D1\u05EA \u05D4\u05DC\u05E7\u05D5\u05D7: ") + addr)};
-        final String[] all = new String[opts.length + 3];
+        final String[] all = new String[opts.length + 4];
         all[0] = "\u2B50 " + T.t("\u05DE\u05E7\u05D5\u05DD \u05E7\u05D1\u05D5\u05E2 (\u05D1\u05D9\u05EA, \u05E2\u05D1\u05D5\u05D3\u05D4\u2026)");
         all[1] = "\uD83D\uDDFA\uFE0F " + T.t("\u05D1\u05D7\u05D9\u05E8\u05D4 \u05E2\u05DC \u05DE\u05E4\u05D4 (\u05DE\u05E7\u05D5\u05DD \u05D0\u05D7\u05D3 \u05D0\u05D5 \u05DB\u05DE\u05D4)");
         all[2] = "\uD83E\uDDED " + T.t("\u05DE\u05EA\u05D5\u05DA Google Maps");
-        System.arraycopy(opts, 0, all, 3, opts.length);
+        all[3] = "\uD83D\uDD0D " + T.t("\u05D7\u05D9\u05E4\u05D5\u05E9 \u05DE\u05E7\u05D5\u05DD (\u05E9\u05DD, \u05E1\u05D5\u05D2 \u05D0\u05D5 \u05DB\u05EA\u05D5\u05D1\u05EA)");
+        System.arraycopy(opts, 0, all, 4, opts.length);
         new AlertDialog.Builder(a).setTitle(T.t("\uD83D\uDCCD \u05D1\u05D7\u05D9\u05E8\u05EA \u05D4\u05DE\u05E7\u05D5\u05DD (\u05DC\u05D4\u05D2\u05E2\u05D4 \u05D0\u05D5 \u05DC\u05D9\u05E6\u05D9\u05D0\u05D4)")).setItems(all, (d, w0) -> {
             if (w0 == 0) { MyPlaces.pick(a, (n, ad, la, lo) -> nameAndRadius(a, n, la, lo, cb)); return; }
             if (w0 == 1) { map(a, cb); return; }
             if (w0 == 2) { gmaps(a, cb); return; }
-            int w = w0 - 3;
+            if (w0 == 3) { search(a, cb); return; }
+            int w = w0 - 4;
             if (w == 0) current(a, cb);
             else if (w == 1) typed(a, cb);
             else if (w == 2) cb.on("", 0, 0, 0);
             else geocode(a, addr, client, cb);
         }).show();
+    }
+
+    /** "\u05E9\u05D5\u05E4\u05E8\u05E1\u05DC \u05E8\u05E2\u05E0\u05E0\u05D4" / "\u05E1\u05D5\u05E4\u05E8" / a street: the matches around me as a list, nearest first - without leaving the app. */
+    private static void search(final Activity a, final Picked cb) {
+        final EditText e = new EditText(a);
+        e.setSingleLine(true);
+        e.setHint(T.t("\u05DC\u05DE\u05E9\u05DC: \u05E1\u05D5\u05E4\u05E8, \u05E9\u05D5\u05E4\u05E8\u05E1\u05DC \u05E8\u05E2\u05E0\u05E0\u05D4, \u05D4\u05E8\u05E6\u05DC 5 \u05E0\u05EA\u05E0\u05D9\u05D4"));
+        e.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        android.widget.LinearLayout lay = new android.widget.LinearLayout(a);
+        lay.setPadding(Ui.dp(a, 18), Ui.dp(a, 8), Ui.dp(a, 18), 0);
+        lay.addView(e, new android.widget.LinearLayout.LayoutParams(-1, -2));
+        final AlertDialog dlg = new AlertDialog.Builder(a).setTitle("\uD83D\uDD0D " + T.t("\u05D7\u05D9\u05E4\u05D5\u05E9 \u05DE\u05E7\u05D5\u05DD")).setView(lay)
+                .setPositiveButton(T.t("\u05D7\u05E4\u05E9"), null)
+                .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).create();
+        final Runnable go = () -> {
+            final String q = e.getText().toString().trim();
+            if (q.isEmpty()) return;
+            dlg.dismiss();
+            Toast.makeText(a, T.t("\u05DE\u05D7\u05E4\u05E9\u2026"), Toast.LENGTH_SHORT).show();
+            PlaceFind.list(a, q, ps -> {
+                if (a.isFinishing() || a.isDestroyed()) return;
+                if (ps.length() == 0) { Toast.makeText(a, T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0 \u05DE\u05E7\u05D5\u05DD \u05DB\u05D6\u05D4"), Toast.LENGTH_LONG).show(); search(a, cb); return; }
+                String[] rows = new String[ps.length() + 1];
+                for (int i = 0; i < ps.length(); i++) {
+                    org.json.JSONObject p = ps.optJSONObject(i);
+                    int d = p.optInt("dist", -1);
+                    String far = d < 0 ? "" : d < 1000 ? " \u00B7 " + d + T.t(" \u05DE\u05D8\u05E8") : " \u00B7 " + String.format(Locale.US, "%.1f", d / 1000f) + T.t(" \u05E7\"\u05DE");
+                    String ad = p.optString("address");
+                    rows[i] = p.optString("name") + far + (ad.isEmpty() || ad.equals(p.optString("name")) ? "" : "\n" + ad);
+                }
+                rows[ps.length()] = "\uD83D\uDD0D " + T.t("\u05D7\u05D9\u05E4\u05D5\u05E9 \u05D0\u05D7\u05E8\u2026");
+                new AlertDialog.Builder(a).setTitle("\uD83D\uDCCD " + q).setItems(rows, (d2, w) -> {
+                    if (w >= ps.length()) { search(a, cb); return; }
+                    org.json.JSONObject p = ps.optJSONObject(w);
+                    String n = p.optString("name");
+                    nameAndRadius(a, n.isEmpty() ? q : n, p.optDouble("lat"), p.optDouble("lng"), cb);
+                }).setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
+            });
+        };
+        e.setOnEditorActionListener((v, act, ev) -> { go.run(); return true; });
+        dlg.setOnShowListener(d -> dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> go.run()));
+        if (dlg.getWindow() != null) dlg.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        dlg.show();
+        e.requestFocus();
     }
 
     private static void current(final Activity a, final Picked cb) {

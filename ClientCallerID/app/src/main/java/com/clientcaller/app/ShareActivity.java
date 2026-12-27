@@ -51,6 +51,35 @@ public class ShareActivity extends Activity {
     private EditText search;
     private LinearLayout list;
 
+    private void placeShare(final String shared) {
+        TextView wait = Ui.text(this, "\uD83D\uDCCD " + T.t("\u05DE\u05E7\u05D5\u05DD \u05DE-Google Maps"), 16, Theme.TEXT_SECONDARY, false);
+        wait.setPadding(Ui.dp(this, 20), Ui.dp(this, 24), Ui.dp(this, 20), 0);
+        setContentView(wait);
+        String[] opts = {"\uD83D\uDD14 " + T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D7\u05D3\u05E9\u05D4 \u05D1\u05DE\u05E7\u05D5\u05DD \u05D4\u05D6\u05D4"), "\uD83D\uDCCB " + T.t("\u05DE\u05E9\u05D9\u05DE\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05D1\u05DE\u05E7\u05D5\u05DD \u05D4\u05D6\u05D4"), "\uD83D\uDCCE " + T.t("\u05E6\u05E8\u05E3 \u05DC\u05E7\u05E8\u05D9\u05D0\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA")};
+        new AlertDialog.Builder(this).setTitle("\uD83D\uDCCD " + T.t("\u05DE\u05E7\u05D5\u05DD \u05DE-Google Maps")).setItems(opts, (d, w) -> {
+            if (w == 2) { getIntent().putExtra("no_place_offer", true); recreate(); return; }
+            final boolean[] got = {false};
+            // the link could not be read (Geo shows why): close instead of staying on an empty screen
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> { if (!got[0] && !isFinishing()) finish(); }, 25000);
+            Geo.resolve(this, shared, (name, address, lat, lng) -> {
+                if (got[0] || isFinishing()) return;
+                got[0] = true;
+                String n = !name.isEmpty() ? name : !address.isEmpty() ? address : T.t("\u05DE\u05E7\u05D5\u05DD \u05DE-Google Maps");
+                try {
+                    if (w == 0) {
+                        org.json.JSONObject pre = new org.json.JSONObject().put("text", "").put("place",
+                                new org.json.JSONObject().put("name", n).put("address", address).put("lat", lat).put("lng", lng));
+                        startActivity(new Intent(this, RemindersActivity.class).putExtra("rem_new", pre.toString()));
+                    } else {
+                        startActivity(new Intent(this, TasksActivity.class).putExtra("new", true)
+                                .putExtra("place", n).putExtra("place_lat", lat).putExtra("place_lng", lng));
+                    }
+                } catch (Exception e) { Err.log(e); }
+                finish();
+            });
+        }).setOnCancelListener(d -> finish()).show();
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -132,6 +161,11 @@ public class ShareActivity extends Activity {
             Geo.sharedG = text;
             startActivity(new Intent(this, Geo.returnTo != null ? Geo.returnTo : TasksActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
             finish();
+            return;
+        }
+        // A place shared from Google Maps with nothing waiting for it: a new reminder / task at that place.
+        if (Geo.isMapsText(text) && text.length() < 700 && !in.getBooleanExtra("no_place_offer", false)) {
+            placeShare(text);
             return;
         }
         // WhatsApp "Export chat": only the conversation (last day), client = chat name, subject = latest message.

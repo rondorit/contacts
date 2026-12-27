@@ -155,6 +155,9 @@ public class TasksActivity extends Activity {
             t.title = str(req.getStringExtra("title"));
             t.notes = str(req.getStringExtra("notes"));
             t.dueAt = req.getLongExtra("due", 0);
+            // a place shared from Google Maps (ShareActivity): the task reminds on arriving there
+            double pla = req.getDoubleExtra("place_lat", 0), plo = req.getDoubleExtra("place_lng", 0);
+            if (pla != 0 || plo != 0) { t.place = str(req.getStringExtra("place")); t.lat = pla; t.lng = plo; t.radius = 200; }
             if (req.getBooleanExtra("voice", false)) { voice(); return; }
             edit(t);
         }

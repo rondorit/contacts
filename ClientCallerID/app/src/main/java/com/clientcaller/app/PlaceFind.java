@@ -81,6 +81,131 @@ final class PlaceFind {
         new Thread(() -> done.on(local(c, q, me))).start();
     }
 
+    interface ListCb { void on(JSONArray places); }   // [{name, address, lat, lng, dist (metres, -1 = unknown)}], nearest first
+
+    /** All the matches (up to 8), nearest first - for a list to choose from. */
+    static void list(final Context c0, final String q, final ListCb cb) {
+        final Context c = c0.getApplicationContext();
+        final Handler main = new Handler(Looper.getMainLooper());
+        final boolean[] over = {false};
+        final ListCb done = a -> main.post(() -> { if (over[0]) return; over[0] = true; cb.on(a == null ? new JSONArray() : a); });
+        final Location[] at = {null};
+        final Runnable go = () -> {
+            final Location me = at[0];
+            final Runnable phone = () -> new Thread(() -> done.on(localAll(c, q, me))).start();
+            if (me != null && Sync.on() && Cloud.user() != null) {
+                try {
+                    Map<String, Object> m = new HashMap<>();
+                    m.put("kind", "places");
+                    m.put("text", q);
+                    m.put("q", q);
+                    m.put("type", "");
+                    m.put("lat", me.getLatitude());
+                    m.put("lng", me.getLongitude());
+                    m.put("radius", 15000);
+                    m.put("lang", T.lang());
+                    m.put("by", Cloud.user().getUid());
+                    m.put("at", System.currentTimeMillis());
+                    final boolean[] answered = {false};
+                    main.postDelayed(() -> { if (!answered[0]) { answered[0] = true; phone.run(); } }, 12000);   // the server is silent: the phone's own search
+                    Cloud.col("aiReq").add(m).addOnSuccessListener(ref -> {
+                        final ListenerRegistration[] l = new ListenerRegistration[1];
+                        l[0] = ref.addSnapshotListener((d, e) -> {
+                            if (d == null || d.getString("status") == null) return;
+                            if (l[0] != null) l[0].remove();
+                            if (answered[0]) return;
+                            answered[0] = true;
+                            JSONArray got = null;
+                            try {
+                                Object ps = JSONObject.wrap(d.get("places"));
+                                if (ps instanceof JSONArray) got = sorted((JSONArray) ps, me);
+                            } catch (Exception ignored) { Err.log(ignored); }
+                            if (got != null && got.length() > 0) done.on(got);
+                            else phone.run();
+                        });
+                    }).addOnFailureListener(e -> { if (!answered[0]) { answered[0] = true; phone.run(); } });
+                    return;
+                } catch (Exception ignored) { Err.log(ignored); }
+            }
+            phone.run();
+        };
+        if (c.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED
+                && c.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) { go.run(); return; }
+        try {
+            LocationServices.getFusedLocationProviderClient(c).getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, null)
+                    .addOnSuccessListener(l -> { at[0] = l; go.run(); })
+                    .addOnFailureListener(e -> go.run());
+        } catch (SecurityException e) {
+            go.run();
+        }
+    }
+
+    /** Up to 8 places with a point, nearest to me first, each with "dist" in metres (-1 without my location). */
+    private static JSONArray sorted(JSONArray a, Location me) {
+        java.util.List<JSONObject> l = new java.util.ArrayList<>();
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject p = a.optJSONObject(i);
+            if (p == null || (p.optDouble("lat", 0) == 0 && p.optDouble("lng", 0) == 0)) continue;
+            try {
+                float[] d = {-1};
+                if (me != null) Location.distanceBetween(me.getLatitude(), me.getLongitude(), p.optDouble("lat"), p.optDouble("lng"), d);
+                l.add(new JSONObject().put("name", p.optString("name")).put("address", p.optString("address"))
+                        .put("lat", p.optDouble("lat")).put("lng", p.optDouble("lng")).put("dist", (int) d[0]));
+            } catch (Exception ignored) { Err.log(ignored); }
+        }
+        if (me != null) java.util.Collections.sort(l, (x, y) -> Integer.compare(x.optInt("dist"), y.optInt("dist")));
+        JSONArray out = new JSONArray();
+        for (int i = 0; i < l.size() && i < 8; i++) out.put(l.get(i));
+        return out;
+    }
+
+    /** Without the team cloud: the phone's geocoder around me, then OpenStreetMap. */
+    private static JSONArray localAll(Context c, String q, Location me) {
+        try {
+            Geocoder g = new Geocoder(c, new Locale(T.lang(), "IL"));
+            List<Address> r = me != null
+                    ? g.getFromLocationName(q, 8, me.getLatitude() - 0.3, me.getLongitude() - 0.3, me.getLatitude() + 0.3, me.getLongitude() + 0.3)
+                    : null;
+            if (r == null || r.isEmpty()) r = g.getFromLocationName(q, 8);
+            if (r != null && !r.isEmpty()) {
+                JSONArray a = new JSONArray();
+                for (Address x : r) {
+                    String line = x.getMaxAddressLineIndex() >= 0 ? x.getAddressLine(0) : q;
+                    String name = x.getFeatureName() != null && !x.getFeatureName().matches("\\d+") ? x.getFeatureName() : q;
+                    a.put(new JSONObject().put("name", name).put("address", line).put("lat", x.getLatitude()).put("lng", x.getLongitude()));
+                }
+                JSONArray s = sorted(a, me);
+                if (s.length() > 0) return s;
+            }
+        } catch (Exception ignored) { Err.log(ignored); }
+        try {
+            String box = me == null ? "" : "&viewbox=" + (me.getLongitude() - 0.3) + "," + (me.getLatitude() + 0.3) + "," + (me.getLongitude() + 0.3) + "," + (me.getLatitude() - 0.3) + "&bounded=1";
+            HttpURLConnection h = (HttpURLConnection) new URL("https://nominatim.openstreetmap.org/search?format=json&limit=8&countrycodes=il&accept-language=" + T.lang()
+                    + box + "&q=" + URLEncoder.encode(q, "UTF-8")).openConnection();
+            h.setRequestProperty("User-Agent", "OnIT/1.0 (Android)");
+            h.setConnectTimeout(15000);
+            h.setReadTimeout(20000);
+            StringBuilder sb = new StringBuilder();
+            try (InputStream in = h.getInputStream()) {
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) sb.append(new String(buf, 0, n, "UTF-8"));
+            }
+            JSONArray j = new JSONArray(sb.toString()), a = new JSONArray();
+            for (int i = 0; i < j.length(); i++) {
+                JSONObject x = j.getJSONObject(i);
+                String dn = x.optString("display_name");
+                String name = x.optString("name", "");
+                if (name.isEmpty()) name = dn.contains(",") ? dn.substring(0, dn.indexOf(',')) : q;
+                a.put(new JSONObject().put("name", name).put("address", dn).put("lat", x.optDouble("lat")).put("lng", x.optDouble("lon")));
+            }
+            return sorted(a, me);
+        } catch (Exception e) {
+            Err.log(e);
+            return new JSONArray();
+        }
+    }
+
     private static JSONObject nearest(JSONArray a, Location me) {
         JSONObject best = null;
         float bd = Float.MAX_VALUE;
