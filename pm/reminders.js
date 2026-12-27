@@ -1476,7 +1476,7 @@
     /** Open one reminder / list by id. */
     openId: function (id) { var r = byId(id); if (r) { if (isList(r)) viewList(r); else actions(r); } },
     /** A new reminder for a ticket / task (from its screen): {text, link, client, phone}. */
-    newFor: function (pre) { edit(null, { text: pre.text || "", link: pre.link || null, client: pre.client ? { name: pre.client, phone: pre.phone || "" } : null }); },
+    newFor: function (pre) { edit(null, { text: pre.text || "", link: pre.link || null, place: pre.place || null, client: pre.client ? { name: pre.client, phone: pre.phone || "" } : null }); },
     next: next,
     back: function () { var o = document.querySelectorAll(".pm-ov"); if (o.length) { close(o[o.length - 1]); return true; } return false; }
   };
