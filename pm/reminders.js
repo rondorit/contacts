@@ -401,6 +401,7 @@
       S.listen(function (text) { var a = topicsOf(text); if (!a.length) return; var b = $("#rtp", ov); if (b) b.value = (b.value.trim() ? b.value.replace(/\s+$/, "") + "\n" : "") + a.join("\n"); });
     };
     $("#ra", ov).onchange = function () { $("#rmw", ov).style.display = this.value === "wa" ? "" : "none"; if (this.value) $("#rtw", ov).style.display = ""; if (this.value === "wa" && !$("#rm", ov).value) $("#rm", ov).value = $("#rt", ov).value; };
+    if ($("#rp", ov)) $("#rp", ov).onpointerdown = $("#rp", ov).onfocus = function () { this._prev = this.value; };
     if ($("#rp", ov)) $("#rp", ov).onchange = function () {
       if (this.value === "pick") {
         var self = this;
@@ -411,6 +412,8 @@
           drawPlaces(x.name || tr("נקודה במפה"));
           if (x.r) { var rs = $("#rpr", ov); if (![].some.call(rs.options, function (o) { return +o.value === +x.r; })) rs.insertAdjacentHTML("beforeend", '<option value="' + x.r + '">' + x.r + " " + tr("מ'") + "</option>"); rs.value = String(x.r); }
         });
+        // the list goes back to the place it showed, so that "בחירה על מפה…" can be chosen again after a cancelled choice
+        self.value = self._prev != null && self._prev !== "pick" && self._prev !== "find" ? self._prev : "";
         return;
       }
       if (this.value === "find") { var q = prompt(tr("איזה מקום? (שם או סוג – למשל \"סופר\", \"שופרסל רעננה\")"), ""); if (q && q.trim()) find(q.trim()); else drawPlaces(r.place ? r.place.name : ""); return; }
