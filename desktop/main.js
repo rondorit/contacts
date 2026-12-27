@@ -272,6 +272,18 @@ async function agentRead(reason) {
   }
 }
 
+// 🔑 1.9.31: a MAC corrected in the Access file (a card, a form) gets its clean key ("MAC_מפתח") again before the file is read.
+// Only after a change of the file, never in a loop: the read that follows takes the file's time as it is after this write.
+async function rekeyFiles() {
+  for (const f of [...new Set([agent.file, agent.netFile].filter(x => x && /\.(accdb|mdb)$/i.test(x)))]) {
+    try {
+      const r = await require("./access-write").rekeyMacs(f);
+      if (r && r.error && r.error !== "noprov") console.log("rekey " + path.basename(f) + ": " + r.error);
+      if (f === agent.netFile) { try { netMtime = fs.statSync(f).mtimeMs; } catch (e) { } }
+    } catch (e) { console.log("rekey: " + String(e.message || e)); }
+  }
+}
+
 // Excel saves through temporary files, so the file is polled (every 5 s) rather than watched.
 function agentWatch() {
   if (watchTimer) clearInterval(watchTimer);
@@ -286,7 +298,7 @@ function agentWatch() {
     if (m === lastMtime && nm === netMtime) return;
     lastMtime = m; netMtime = nm;
     clearTimeout(debounce);
-    debounce = setTimeout(() => agentRead("change"), 8000);   // let the save finish
+    debounce = setTimeout(async () => { await rekeyFiles(); agentRead("change"); }, 8000);   // let the save finish
   }, 5000);
 }
 

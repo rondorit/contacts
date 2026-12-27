@@ -121,5 +121,17 @@ const fail = m => { console.error("::error::access-write: " + m); process.exit(1
   }
   console.log("flat query:", fo.trim());
   if (!/F=3 cols=4/.test(fo)) fail("the flat query " + fo);
+  // 🔑 1.9.31: a MAC corrected in the user's table - its key follows (rekeyMacs), in every table that has both columns, and only there
+  r = await writeAccessTable({ file, table: "הורייזן", key: "מזהה", mode: "update", cols: H, rows: [["1", "78:8CB5-82-1F-1B", "דנה"]] });
+  if (!r.ok) fail("correcting a MAC " + JSON.stringify(r));
+  const { rekeyMacs } = require("./access-write");
+  r = await rekeyMacs(file);
+  console.log("rekey:", JSON.stringify(r));
+  if (!r.ok || r.keyed !== 1 || r.tables < 2 || r.warn) fail("rekey " + JSON.stringify(r));
+  r = await rekeyMacs(file);
+  if (!r.ok || r.keyed !== 0) fail("rekey twice " + JSON.stringify(r));
+  const hz2 = new MDBReader(fs.readFileSync(file)).getTable("הורייזן").getData();
+  if (hz2.find(x => String(x["מזהה"]) === "1")["MAC_מפתח"] !== "788CB5821F1B") fail("the key after a corrected MAC " + JSON.stringify(hz2.find(x => String(x["מזהה"]) === "1")));
+  if (hz2.find(x => String(x["מזהה"]) === "1")["MAC"] !== "78:8CB5-82-1F-1B") fail("the MAC column itself changed");
   console.log("access-write OK");
 })();

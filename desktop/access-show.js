@@ -16,7 +16,8 @@ function showPlan(mac) {
   if (!/^(?:[0-9a-f]{2}[:\-. ]?){5}[0-9a-f]{2}$/i.test(s)) return null;
   const k = macKey(s);
   if (k.length !== 12) return null;
-  const byKey = `[MAC_מפתח]='${k}'`;
+  // by the clean key, or by the MAC itself however it is typed - a MAC corrected in the file is found even before its key is refreshed
+  const byKey = `([MAC_מפתח]='${k}' OR Replace(Replace(Replace(Replace(UCase([MAC] & ''),':',''),'-',''),'.',''),' ','')='${k}')`;
   return { key: k, mac: macFmt(k), steps: [
     // the residents behind that router (each with the network point and the subscriptions under the card)
     { form: "דף_תושב", table: "תושבים", where: `[מזהה_נקודה] In (SELECT [מזהה_נקודה] FROM [נקודות_רשת] WHERE ${byKey})` },

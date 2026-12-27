@@ -306,4 +306,76 @@ async function readQuery(file, query) {
   return { headers, rows: lines.slice(1).map(l => { const c = l.split("\x1f"); return headers.map((h, i) => (c[i] || "").replace(/\r/g, "").trim()); }) };
 }
 
-module.exports = { writeAccessTable, relateTables, accessQueries, readQuery };
+// 🔑 1.9.31: the clean-MAC column ("MAC_מפתח") kept true to the MAC beside it. It was filled only when a report was written,
+// so a MAC corrected in the file (a client's card, a form in Access) kept its old key - and the device was "not found" by it.
+// Every table of the file that has both a "MAC" and a "MAC_מפתח" column is gone over; only that column is written, and only
+// in the rows where it differs. Linked and system tables are left alone.
+const PS_KEY = String.raw`
+param([string]$DataFile)
+$ErrorActionPreference = "Stop"
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$d = Get-Content -Raw -Encoding UTF8 -LiteralPath $DataFile | ConvertFrom-Json
+function Q([string]$n) { return "[" + $n.Replace("]", "") + "]" }
+$e = $null
+foreach ($p in @("DAO.DBEngine.120", "DAO.DBEngine.36")) { try { $e = New-Object -ComObject $p; break } catch { } }
+if ($e -eq $null) { Write-Output "ERR:NOPROV"; exit 2 }
+$db = $null
+try {
+  $db = $e.OpenDatabase([string]$d.file)
+  $mc = [string]$d.col; $kc = [string]$d.keyCol
+  $names = @()
+  foreach ($td in $db.TableDefs) {
+    $n = [string]$td.Name
+    if ($n.StartsWith("MSys") -or $n.StartsWith("~") -or ([string]$td.Connect)) { continue }
+    $hm = $false; $hk = $false
+    foreach ($fl in $td.Fields) { if (([string]$fl.Name) -eq $mc) { $hm = $true }; if (([string]$fl.Name) -eq $kc -and [int]$fl.Type -eq 10) { $hk = $true } }
+    if ($hm -and $hk) { $names += $n }
+  }
+  $keyed = 0; $errs = @()
+  foreach ($n in $names) {
+    try {
+      $rs = $db.OpenRecordset("SELECT " + (Q $mc) + ", " + (Q $kc) + " FROM " + (Q $n))
+      while (-not $rs.EOF) {
+        $v = [string]$rs.Fields.Item(0).Value
+        $m = [regex]::Match($v, "(?<![0-9A-Fa-f])[0-9A-Fa-f]{2}(?:[:\-. ]?[0-9A-Fa-f]{2}){5}(?![0-9A-Fa-f])")
+        $h = ""; if ($m.Success) { $h = ($m.Value.ToUpper() -replace "[^0-9A-F]", "") }
+        if (([string]$rs.Fields.Item(1).Value) -ne $h) {
+          $rs.Edit()
+          if ($h) { $rs.Fields.Item(1).Value = $h } else { $rs.Fields.Item(1).Value = [System.DBNull]::Value }
+          $rs.Update(); $keyed++
+        }
+        $rs.MoveNext()
+      }
+      $rs.Close()
+    } catch { $errs += ($n + ": " + $_.Exception.Message) }
+  }
+  Write-Output ("KEYED:" + $keyed + ":" + $names.Count)
+  if ($errs.Count -gt 0) { Write-Output ("KEYERR:" + ($errs -join " | ")) }
+} catch {
+  Write-Output ("ERR:DAO:" + $_.Exception.Message); exit 3
+} finally { if ($db -ne $null) { $db.Close() } }
+`;
+/** -> { ok, keyed (rows whose key was corrected), tables, warn? } | { error: "noprov" | "locked" | text } */
+async function rekeyMacs(file) {
+  if (process.platform !== "win32") return { error: "windows only" };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "onit-key-"));
+  const script = path.join(dir, "k.ps1"), data = path.join(dir, "d.json");
+  fs.writeFileSync(script, "\uFEFF" + PS_KEY, "utf8");
+  fs.writeFileSync(data, JSON.stringify({ file, col: "MAC", keyCol: "MAC_מפתח" }), "utf8");
+  const win = process.env.WINDIR || "C:\\Windows";
+  const ps64 = path.join(win, process.arch === "ia32" ? "Sysnative" : "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+  const ps32 = path.join(win, "SysWOW64", "WindowsPowerShell", "v1.0", "powershell.exe");
+  try {
+    let r = await runPs(ps64, script, data);
+    if (/ERR:NOPROV/.test(r.out) && fs.existsSync(ps32)) r = await runPs(ps32, script, data);
+    const m = /KEYED:(\d+):(\d+)/.exec(r.out), w = /KEYERR:([^\r\n]*)/.exec(r.out);
+    if (m) return { ok: true, keyed: +m[1], tables: +m[2], ...(w ? { warn: w[1].slice(0, 400) } : {}) };
+    if (/ERR:NOPROV/.test(r.out)) return { error: "noprov" };
+    if (/could not use|already in use|exclusively locked|נעול|בשימוש/i.test(r.out + r.err)) return { error: "locked" };
+    return { error: (r.out.replace(/^ERR:\w+:?/m, "") || r.err || "?").slice(0, 400) };
+  } finally {
+    try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { }
+  }
+}
+
+module.exports = { writeAccessTable, relateTables, accessQueries, readQuery, rekeyMacs };
