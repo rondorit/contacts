@@ -2264,31 +2264,45 @@ function monExtraPaint() {
   monDevs.forEach(d => { const a = mk(d.mac); if (a) { have.add(a); if (macAlias[a]) have.add(mk(macAlias[a].to)); } });
   const m = macQuery(t);
   const hits = Object.entries(netRecs).filter(([id, r]) => !r.aliasOf && !have.has(id) && netNames(r).concat([id]).some(x => key(x).includes(k) || (m && key(x).includes(m)))).slice(0, 40);
+  const adm = H.isAdmin();
   box.innerHTML = hits.length ? `<div class="sub" style="margin:12px 2px 4px"><b>📡 בטבלאות, לא בניטור (${hits.length})</b> – ה-MAC של הרשומות האלה לא נמצא ברשימת הניטור</div>` +
-    hits.map(([id, r]) => `<div class="field" data-nx="${H.esc(id)}" style="cursor:pointer;padding:8px 12px;margin:4px 0">📡 ${H.esc(netWho(r))}<div class="sub" style="direction:ltr;text-align:right">${H.esc(r.mac || macF(id))}</div>
-      ${H.isAdmin() ? `<div class="row" style="margin-top:6px"><button class="btn small" data-nadd="${H.esc(id)}">➕ הוסף לניטור לפי MAC</button></div>` : ""}</div>`).join("") : "";
+    (adm ? `<div class="row" style="gap:6px;flex-wrap:wrap;margin:4px 0"><button class="btn small ghost" id="nxAll">☑️ סמן הכול</button><button class="btn small" id="nxAdd">➕ הוסף את המסומנים לניטור לפי MAC</button></div>` : "") +
+    hits.map(([id, r]) => `<div class="field" data-nx="${H.esc(id)}" style="cursor:pointer;padding:8px 12px;margin:4px 0">${adm ? `<input type="checkbox" class="nxOn" data-id="${H.esc(id)}" style="width:auto;margin-inline-end:8px">` : ""}📡 ${H.esc(netWho(r))}<div class="sub" style="direction:ltr;text-align:right">${H.esc(r.mac || macF(id))}</div></div>`).join("") : "";
   box.querySelectorAll("[data-nx]").forEach(b => b.onclick = () => netShow(netRecs[b.dataset.nx]));
-  box.querySelectorAll("[data-nadd]").forEach(b => b.onclick = e => { e.stopPropagation(); monAddByMac(b.dataset.nadd, b); });
+  box.querySelectorAll(".nxOn").forEach(c => c.onclick = e => e.stopPropagation());
+  const allB = document.getElementById("nxAll"), addB = document.getElementById("nxAdd");
+  if (allB) allB.onclick = () => { const cs = [...box.querySelectorAll(".nxOn")], on = cs.some(c => !c.checked); cs.forEach(c => c.checked = on); };
+  if (addB) addB.onclick = () => monAddByMac([...box.querySelectorAll(".nxOn")].filter(c => c.checked).map(c => c.dataset.id), addB);
 }
-/** ➕ 27/12: a record of the tables whose MAC is not monitored (a switch / router that was replaced) goes into the monitoring
- *  straight from the search: watched by its MAC on the same Forti / switch and agent PC the other MAC-watched devices use
- *  (the one most of them use). Without any MAC-watched device there is nothing to copy the Forti from - the user is told. */
-async function monAddByMac(id, btn) {
-  const r = netRecs[id]; if (!r) return;
+/** ➕ 27/12: records of the tables whose MAC is not monitored (switches / routers that were replaced) go into the monitoring
+ *  straight from the search - only the ones the user ticked (a search by a building's name also lists old routers that are
+ *  gone: adding those would open a ticket for each). Each is watched by its MAC on the same Forti / switch and agent PC the
+ *  other MAC-watched devices use (the one most of them use). Without any MAC-watched device there is nothing to copy the
+ *  Forti from - the user is told. */
+let nxAdding = false;
+async function monAddByMac(ids, btn) {
+  if (nxAdding) { H.toast("⏳ ההוספה כבר רצה"); return; }
   const mk = x => String(x || "").toUpperCase().replace(/[^0-9A-F]/g, "");
-  if (monDevs.some(d => mk(d.mac) === id)) { H.toast("ה-MAC הזה כבר בניטור"); return; }
+  const have = new Set(monDevs.map(d => mk(d.mac)).filter(Boolean));
+  const todo = [...new Set(ids || [])].filter(id => netRecs[id] && !have.has(id));
+  if (!todo.length) { H.toast(ids && ids.length ? "המסומנים כבר בניטור" : "לא סומנה אף רשומה"); return; }
   const by = {}; monDevs.filter(d => d.check === "fdb" && d.swHost && d.site).forEach(d => { const k = d.site + "|" + d.swHost; (by[k] = by[k] || []).push(d); });
   const tpl = (Object.values(by).sort((a, b) => b.length - a.length)[0] || [])[0];
   if (!tpl) { H.toast("אין עדיין מכשיר שמנוטר לפי MAC – קודם קוראים את טבלת ה-MAC של ה-Forti / הסוויץ' (ניטור ← 🔌) ומוסיפים משם"); return; }
-  const mac = macF(id), name = netWho(r) || mac;
-  if (!confirm(`להוסיף לניטור לפי MAC?\n${name}\n${mac}\n\nייבדק כל דקה בטבלת ה-MAC של ${tpl.swHost}. ניתוק יפתח קריאה והתראה אליך.`)) return;
-  if (btn) btn.disabled = true;
-  const t = Date.now();
+  const list = todo.slice(0, 6).map(id => "• " + (netWho(netRecs[id]) || macF(id)).slice(0, 60) + "  " + macF(id)).join("\n") + (todo.length > 6 ? `\n… ועוד ${todo.length - 6}` : "");
+  if (!confirm(`להוסיף ${todo.length} לניטור לפי MAC?\n${list}\n\nכל אחד ייבדק כל דקה בטבלת ה-MAC של ${tpl.swHost}. ניתוק יפתח קריאה והתראה אליך.`)) return;
+  nxAdding = true; if (btn) btn.disabled = true;
+  let n = 0;
   try {
-    await addDoc(monCol("monDevices"), { name, kind: kindByName(name) || "router", host: tpl.swHost, check: "fdb", mac, swHost: tpl.swHost, swComm: tpl.swComm || "", swPort: "", port: 0, ports: [], ping: false,
-      vendor: "", model: "", client: "", clientPhone: "", tellClient: false, notify: "me", site: tpl.site, on: true, st: "unknown", since: t, at: 0, ms: 0, ticket: "", by: H.me().uid, created: t });
-    H.toast("✅ נוסף לניטור: " + name);
-  } catch (e) { if (btn) btn.disabled = false; H.toast("נכשל: " + (e.code || e.message)); }
+    for (const id of todo) {
+      const mac = macF(id), name = netWho(netRecs[id]) || mac, t = Date.now();
+      await addDoc(monCol("monDevices"), { name, kind: kindByName(name) || "router", host: tpl.swHost, check: "fdb", mac, swHost: tpl.swHost, swComm: tpl.swComm || "", swPort: "", port: 0, ports: [], ping: false,
+        vendor: "", model: "", client: "", clientPhone: "", tellClient: false, notify: "me", site: tpl.site, on: true, st: "unknown", since: t, at: 0, ms: 0, ticket: "", by: H.me().uid, created: t });
+      n++;
+    }
+    H.toast(`✅ ${n} נוספו לניטור`);
+  } catch (e) { H.toast(`נכשל אחרי ${n}: ` + (e.code || e.message)); }
+  nxAdding = false; if (btn) btn.disabled = false;
 }
 /** A MAC (or part of one) typed in a search -> its hex digits (lowercase), or null. Separators dropped; a Hebrew keyboard's
  *  letters on the hex keys count as those letters (ש=a נ=b ב=c ג=d ק=e כ=f). Mirrors MonLogic.macQuery on the phone. */
