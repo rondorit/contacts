@@ -175,6 +175,8 @@ const LINKS = (want, danger) => `(function(W,D){function vis(e){return !!(e.offs
   if(!W.test(t)||D.test(t))return;var h=e.getAttribute("href")||"",oc=e.getAttribute("onclick")||"";if(D.test(h)||D.test(oc))return;
   seen[t]=1;e.setAttribute("data-onit",String(i));out.push({t:t,k:String(i)})});return out.slice(0,30)})(${want},${danger})`;
 const CLICK = k => `(function(){var e=document.querySelector('[data-onit="${k}"]');if(!e)return false;e.click();return true})()`;
+// a page that is not drawn yet: still loading, a "Loading..." title, or (almost) no text on it
+const LOADING = "(function(){try{var t=((document.body&&document.body.innerText)||'').replace(/\\s+/g,' ').trim();return document.readyState!=='complete'||/^\\s*(loading|please wait|\u05D8\u05D5\u05E2\u05DF)/i.test(document.title||'')||t.length<40||/^(loading|please wait)[. \u2026]*$/i.test(t)}catch(e){return false}})()";
 const HAS_PW = "(function(){function v(e){return !!(e.offsetWidth||e.offsetHeight||e.getClientRects().length)}function has(d,k){if(!d||k>4)return false;if(Array.prototype.some.call(d.querySelectorAll('input'),function(e){return v(e)&&(e.type==='password'||(/^(text|)$/i.test(e.type||'')&&/pass|pwd|psw/i.test((e.name||'')+' '+(e.id||'')+' '+(e.placeholder||''))))}))return true;var f=d.querySelectorAll('iframe,frame');for(var i=0;i<f.length;i++){try{if(has(f[i].contentDocument,k+1))return true}catch(x){}}return false}return has(document,0)})()";
 // 📋 the pages that list the devices connected to the router / switch: read first, before the rest of the menu
 const CLIENTS_PAGE = /dhcp|client|attached|connected|device ?list|station|arp|neighbo|mac ?(address )?table|address ?table|fdb|forwarding|network map|topology|לקוחות|מכשירים|מחוברים/i;
@@ -251,6 +253,10 @@ async function readAdmin(BrowserWindow, session, FILL, url, logins, deadline) {
     await wait(2500);
     // log in: each login once; a password field still on screen = it did not fit
     let pw = (await run(HAS_PW)).some(Boolean);
+    // 1.9.32: an admin page that draws itself with a script (TP-Link JetStream: the title is still "Loading...") has no form
+    // yet after 2.5 s - no password was ever typed, and the result said "no password fits". Wait for the form (up to ~14 s more).
+    for (let t = 0; !pw && !auth && t < 8 && Date.now() < deadline - 25000 && (await run(LOADING)).some(Boolean); t++) { await wait(1700); pw = (await run(HAS_PW)).some(Boolean); }
+    const sawForm = pw;
     if (!pw && auth) used = auth - 1;   // HTTP basic auth answered
     for (let i = 0; pw && i < logins.length && Date.now() < deadline - 15000; i++) {
       await run(FILL.trim() + "(" + JSON.stringify(logins[i].u) + "," + JSON.stringify(logins[i].p) + ",true)");
@@ -259,6 +265,7 @@ async function readAdmin(BrowserWindow, session, FILL, url, logins, deadline) {
       if (!pw) used = i;
     }
     if (pw) { err = "login"; return { loggedIn: false, used: -1, pages, blocked, err }; }
+    if (!sawForm && !auth) err = "no-form";   // nothing asked for a password: no login was tried (the pages are still read)
     loggedIn = true;
     const grab = async label => {
       const r = (await run(PAGE_TEXT)).filter(x => x && x.t);
