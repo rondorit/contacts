@@ -111,6 +111,7 @@ public class RemindersActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (web != null) web.evaluateJavascript("window.REM&&REM.setReminders(JSON.parse(App.all()))", null);
+        Geo.resume(this);   // back from Google Maps with the reminder's place
     }
 
     @Override
@@ -124,6 +125,7 @@ public class RemindersActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (Geo.onMapResult(this, req, res, data)) return;   // the place(s) tapped on the map
         if (req == REQ_SOUND) {
             if (res != RESULT_OK || data == null) return;
             android.net.Uri u = data.getParcelableExtra(android.media.RingtoneManager.EXTRA_RINGTONE_PICKED_URI);

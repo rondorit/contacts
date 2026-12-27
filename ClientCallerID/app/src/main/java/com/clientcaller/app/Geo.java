@@ -555,6 +555,7 @@ final class Geo {
                 .setPositiveButton(T.t("\u05E4\u05EA\u05D7 \u05D0\u05EA Google Maps"), (d, w) -> {
                     arm.run();
                     sharedG = null;
+                    clipBefore = clipText(a);   // an older copied link is not the place chosen now
                     returnTo = a.getClass();
                     Intent i = a.getPackageManager().getLaunchIntentForPackage("com.google.android.apps.maps");
                     if (i == null) i = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com/maps"));
@@ -590,17 +591,35 @@ final class Geo {
             deliver(a, s, cb, pc);
             return;
         }
-        String clip = "";
+        fromClip(a, cb, pc, 0);
+    }
+
+    private static String clipBefore = "";
+
+    private static String clipText(Activity a) {
         try {
             android.content.ClipboardManager cm = (android.content.ClipboardManager) a.getSystemService(Context.CLIPBOARD_SERVICE);
             if (cm != null && cm.hasPrimaryClip() && cm.getPrimaryClip().getItemCount() > 0) {
                 CharSequence t = cm.getPrimaryClip().getItemAt(0).coerceToText(a);
-                if (t != null) clip = t.toString();
+                if (t != null) return t.toString();
             }
         } catch (Exception ignored) { Err.log(ignored); }
-        if (isMapsText(clip)) { deliver(a, clip, cb, pc); return; }
+        return "";
+    }
+
+    /** The copied link. Android gives the clipboard only once the app's window has the focus - right at onResume
+     *  it still reads empty - so it is read again a moment later before asking to paste the link by hand. */
+    private static void fromClip(final Activity a, final Picked cb, final PlaceCb pc, final int tryNo) {
+        if (a.isFinishing() || a.isDestroyed()) return;
+        final String clip = clipText(a);
+        if (isMapsText(clip) && !clip.equals(clipBefore)) { deliver(a, clip, cb, pc); return; }
+        if (tryNo < 2) {
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> fromClip(a, cb, pc, tryNo + 1), 350);
+            return;
+        }
         final EditText e = new EditText(a);
         e.setHint(T.t("\u05D4\u05D3\u05D1\u05E7 \u05DB\u05D0\u05DF \u05D0\u05EA \u05D4\u05E7\u05D9\u05E9\u05D5\u05E8 \u05DE-Google Maps"));
+        if (isMapsText(clip)) e.setText(clip);   // the link copied before Google Maps was opened: one tap to use it
         new AlertDialog.Builder(a).setTitle("\uD83E\uDDED " + T.t("\u05E7\u05D9\u05E9\u05D5\u05E8 \u05DE-Google Maps")).setView(e)
                 .setPositiveButton(T.t("\u05D4\u05D5\u05E1\u05E3"), (d, w) -> {
                     String s = e.getText().toString().trim();
@@ -650,12 +669,16 @@ final class Geo {
     }
 
     private static void server(final Activity a, String text, final PlaceCb cb, final double[] had, final String hadName, final String hadAddr) {
+        final boolean[] over = {false};   // answered, failed or timed out: only once
         final Runnable fail = () -> {
+            if (over[0]) return;
+            over[0] = true;
             if (had != null) cb.on(hadName, hadAddr, had[0], had[1]);   // the server could not help: keep what the phone read
             else Toast.makeText(a, T.t("\u05DC\u05D0 \u05D4\u05E6\u05DC\u05D7\u05EA\u05D9 \u05DC\u05E7\u05E8\u05D5\u05D0 \u05DE\u05D9\u05E7\u05D5\u05DD \u05DE\u05D4\u05E7\u05D9\u05E9\u05D5\u05E8"), Toast.LENGTH_LONG).show();
         };
         try {
             java.util.Map<String, Object> m = new java.util.HashMap<>();
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(fail, 15000);   // no answer (no network / server busy)
             m.put("kind", "maplink");
             m.put("text", text.length() > 900 ? text.substring(0, 900) : text);
             m.put("lang", T.lang());
@@ -666,8 +689,10 @@ final class Geo {
                 l[0] = ref.addSnapshotListener((d, e) -> {
                     if (d == null || d.getString("status") == null) return;
                     if (l[0] != null) l[0].remove();
+                    if (over[0]) return;
                     Object p = d.get("place");
                     if (!"done".equals(d.getString("status")) || !(p instanceof java.util.Map)) { fail.run(); return; }
+                    over[0] = true;
                     java.util.Map<?, ?> x = (java.util.Map<?, ?>) p;
                     double la = ((Number) x.get("lat")).doubleValue(), lo = ((Number) x.get("lng")).doubleValue();
                     cb.on(String.valueOf(x.get("name") == null ? "" : x.get("name")), String.valueOf(x.get("address") == null ? "" : x.get("address")), la, lo);
