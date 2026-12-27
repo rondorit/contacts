@@ -34,6 +34,18 @@
           "u": "https://rondorit.github.io/contacts/a.html"
         },
         {
+          "t": "ניהול ארגונים (לקוחות הפלטפורמה)",
+          "u": "https://rondorit.github.io/contacts/a.html?tab=orgs"
+        },
+        {
+          "t": "בוטים של וואטסאפ – לכל ארגון",
+          "u": "https://rondorit.github.io/contacts/a.html?tab=wa"
+        },
+        {
+          "t": "עלויות ותמחור",
+          "u": "https://rondorit.github.io/contacts/a.html?tab=costs"
+        },
+        {
           "t": "דף הלידים הציבורי (בלי קוד שותף)",
           "u": "https://rondorit.github.io/contacts/j.html"
         },
@@ -86,6 +98,10 @@
         {
           "t": "דוח עלויות Google Cloud",
           "u": "https://console.cloud.google.com/billing/reports?project=bekis-e82cd"
+        },
+        {
+          "t": "מפתחות API (Google Maps ועוד)",
+          "u": "https://console.cloud.google.com/apis/credentials?project=bekis-e82cd"
         }
       ]
     },
@@ -136,6 +152,45 @@
         {
           "t": "כל הגרסאות (Releases)",
           "u": "https://github.com/rondorit/contacts/releases"
+        },
+        {
+          "t": "תקלות מבדיקות לפני פיילוט (onit-qa, פרטי)",
+          "u": "https://github.com/rondorit/onit-qa/issues"
+        }
+      ]
+    },
+    {
+      "title": "💬 WhatsApp – Meta",
+      "links": [
+        {
+          "t": "WhatsApp Manager – מספרים, תבניות ואיכות",
+          "u": "https://business.facebook.com/wa/manage/home/"
+        },
+        {
+          "t": "Meta for Developers – האפליקציות (Webhook, אסימונים)",
+          "u": "https://developers.facebook.com/apps/"
+        },
+        {
+          "t": "Meta Business – הגדרות העסק וחיוב",
+          "u": "https://business.facebook.com/settings/"
+        }
+      ]
+    },
+    {
+      "title": "🧾 חשבוניות – Morning",
+      "links": [
+        {
+          "t": "Morning – מפתחות API",
+          "u": "https://app.greeninvoice.co.il/settings/developers/api"
+        }
+      ]
+    },
+    {
+      "title": "🛰️ גישה מרחוק – Tailscale",
+      "links": [
+        {
+          "t": "Tailscale – המכשירים ברשת",
+          "u": "https://login.tailscale.com/admin/machines"
         }
       ]
     }

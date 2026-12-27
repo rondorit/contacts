@@ -371,6 +371,13 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode"
             android:name=".GuideActivity"
             android:exported="false" />
+        <!-- Important links and forms: the management links and the user's own items (links, phones, documents, pictures),
+             behind the fingerprint / phone lock; the items are kept encrypted on this phone only. -->
+        <activity
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode"
+            android:name=".VaultActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
 
         <service
             android:name=".CallRec$Work"
