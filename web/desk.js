@@ -1203,6 +1203,28 @@ async function invAsk(d, quiet) {
     return true;
   } catch (e) { if (!quiet) H.toast("נכשל: " + (e.code || e.message)); return false; }
 }
+/** a manager asks for an investigation of a device that is NOT monitored (seen behind a switch): by its MAC, from that switch's agent PC */
+async function invAskMac(mac, via) {
+  const k = macK(mac);
+  if (!H.isAdmin() || k.length !== 12 || !via || !via.pc) return false;
+  try {
+    await addDoc(monCol("devInv"), { by: H.me().uid, reason: "manual", state: "ask", at: Date.now(), pc: String(via.pc), dev: "", host: "", url: "", byMac: true,
+      mac: k.replace(/(..)(?!$)/g, "$1:"), name: String(via.name || "").slice(0, 100), client: "", kind: "", maker: String(via.maker || "").slice(0, 60) });
+    return true;
+  } catch (e) { H.toast("נכשל: " + (e.code || e.message)); return false; }
+}
+/**
+ * The uplink port of a switch: its MAC table lists there the whole network (27/12: a building's switch showed 34 devices "behind
+ * it", 31 of them the rest of the kibbutz seen through its fibre port). The port with most of the MACs - at least 4, and more
+ * than half of those whose port is known. Only from a MAC table (SNMP / SSH); a router's own list of clients has no uplink in it.
+ */
+function uplinkOf(p, behind) {
+  if (p.kind === "router") return "";
+  const n = {}; let all = 0;
+  behind.forEach(x => { if (x.port && (x.src === "fdb" || x.src === "ssh")) { n[x.port] = (n[x.port] || 0) + 1; all++; } });
+  const top = Object.keys(n).sort((a, b) => n[b] - n[a])[0];
+  return top && n[top] >= 4 && n[top] * 2 > all ? top : "";
+}
 let invUn = [];
 const invStop = () => { invUn.forEach(u => { try { u(); } catch (e) { } }); invUn = []; };
 function invBody(p, d) {
@@ -1214,7 +1236,12 @@ function invBody(p, d) {
       : String(lg.err || "").startsWith("no-form") ? "לא נמצא טופס כניסה בדף הניהול (הדף לא נטען עד הסוף, או שהכניסה שלו בנויה אחרת) – הסיסמאות לא נוסו" + (/:(\d+)/.test(lg.err) ? ` · ${RegExp.$1} בקשות של הדף נחסמו` : "")
       : `❌ אף סיסמה לא התאימה${lg.tried ? ` (${lg.tried} ניסיונות)` : ""}`;
   const monBy = {}; monDevs.forEach(x => { const k = macK(x.mac); if (k.length === 12) monBy[k] = x; });
-  const behind = p.behind || [];
+  const behind = p.behind || [], upl = uplinkOf(p, behind), adm = H.isAdmin() && !!p.pc;
+  const direct = upl ? behind.filter(x => x.port && x.port !== upl) : [], rest = upl ? behind.filter(x => !x.port || x.port === upl) : [];
+  const bTable = list => `<table style="width:100%;border-collapse:collapse"><tr class="sub"><td>MAC</td><td>IP</td><td>שם</td><td>יצרן</td><td>פורט</td><td>של מי / בניטור</td><td>מקור</td><td></td></tr>${list.map(x => { const k = macK(x.mac), m = monBy[k], who = netRecs[k] ? netWho(netRecs[k]) : "";
+    return `<tr style="border-top:1px solid var(--line,#444)"><td dir="ltr">${e(x.mac)}</td><td dir="ltr">${e(x.ip)}</td><td>${e(x.name)}</td><td class="sub">${x.rnd || /^.[26AE]/.test(k) ? "📱 MAC אקראי (טלפון / מחשב)" : e(x.maker || "")}</td><td dir="ltr">${e(x.port)}${x.vlan ? ` <span class="sub">VLAN ${x.vlan}</span>` : ""}</td>
+      <td>${m ? `${m.st === "up" ? "🟢" : m.st === "down" ? "🔴" : "⚪"} ${e(m.name || "")}` : e(who || "")}</td><td class="sub">${e(INV_BSRC[x.src] || x.src || "")}</td>
+      <td>${adm ? `<button class="btn small ghost" data-bh="${e(k)}" data-bp="${e(x.port || "")}" data-bm="${e(x.maker || "")}" title="התיק של המכשיר הזה – תחקור לפי ה-MAC">🔬</button>` : ""}</td></tr>`; }).join("")}</table>`;
   return `<table style="border-collapse:collapse;width:100%">
     ${row("יצרן ודגם", e([p.maker, p.model].filter(Boolean).join(" ")))}${row("סוג", e(kindLabel(p.kind)))}${row("קושחה", e(p.fw), 1)}${row("מספר סידורי", e(p.serial), 1)}${row("חומרה", e(p.hw), 1)}
     ${row("MAC", e(p.mac), 1)}${row("כתובת IP", e(p.ip), 1)}${row("השם במכשיר", e(p.sysName))}${row("מיקום (כפי שהוגדר בו)", e(p.sysLocation))}${row("איש קשר (במכשיר)", e(p.sysContact))}
@@ -1227,20 +1254,24 @@ function invBody(p, d) {
       `<tr><td>${x.up ? "🟢" : "⚪"} ${e(x.name)}</td><td class="sub">${e(x.alias)}</td><td class="sub">${x.up && x.mbps ? x.mbps + " Mbps" : ""}</td><td class="sub">${e(x.mac)}</td></tr>`).join("")}</table></details>` : ""}
     ${(p.lldp || []).length ? `<details class="mg" open><summary style="padding:6px 0;font-weight:600">🔗 שכנים (LLDP) – מה מחובר לאיזה פורט (${p.lldp.length})</summary><table style="width:100%;direction:ltr">${p.lldp.map(x =>
       `<tr><td>${e(x.port)}</td><td><b>${e(x.name)}</b></td><td class="sub">${e(x.rport)}</td><td class="sub">${e(x.mac || "")}</td></tr>`).join("")}</table></details>` : ""}
-    <details class="mg" ${behind.length && behind.length <= 60 ? "open" : ""}><summary style="padding:6px 0;font-weight:600">🧩 הציוד שמאחוריו (${p.behindN || behind.length})</summary>
-      ${behind.length ? `<table style="width:100%;border-collapse:collapse"><tr class="sub"><td>MAC</td><td>IP</td><td>שם</td><td>פורט</td><td>של מי / בניטור</td><td>מקור</td></tr>${behind.map(x => { const k = macK(x.mac), m = monBy[k], who = netRecs[k] ? netWho(netRecs[k]) : "";
-        return `<tr style="border-top:1px solid var(--line,#444)"><td dir="ltr">${e(x.mac)}</td><td dir="ltr">${e(x.ip)}</td><td>${e(x.name)}</td><td dir="ltr">${e(x.port)}${x.vlan ? ` <span class="sub">VLAN ${x.vlan}</span>` : ""}</td>
-          <td>${m ? `${m.st === "up" ? "🟢" : m.st === "down" ? "🔴" : "⚪"} ${e(m.name || "")}` : e(who || "")}</td><td class="sub">${e(INV_BSRC[x.src] || x.src || "")}</td></tr>`; }).join("")}</table>`
-        : `<div class="sub">לא נמצא ציוד מאחוריו (המכשיר לא נתן רשימת מכשירים: צריך כניסה לדף הניהול או SNMP).</div>`}</details>
+    ${upl ? `<details class="mg" open><summary style="padding:6px 0;font-weight:600">🔌 מחובר ישירות לפורטים שלו (${direct.length})</summary>
+        ${direct.length ? bTable(direct) : `<div class="sub">שום מכשיר לא נראה כרגע בפורטים שלו (חוץ מפורט העלייה).</div>`}
+        <div class="sub">פורט שלא מופיע כאן – אין בו כרגע ציוד דלוק. 🔬 בשורה פותח את התיק של אותו מכשיר ומתחקר אותו לפי ה-MAC.</div></details>
+      <details class="mg"><summary style="padding:6px 0;font-weight:600">⬆️ נראה דרך פורט העלייה <span dir="ltr">${e(upl)}</span> (${rest.length}) – שאר הרשת, לא מחובר למכשיר הזה</summary>${bTable(rest)}</details>`
+    : `<details class="mg" ${behind.length && behind.length <= 60 ? "open" : ""}><summary style="padding:6px 0;font-weight:600">🧩 הציוד שמאחוריו (${p.behindN || behind.length})</summary>
+      ${behind.length ? bTable(behind)
+        : `<div class="sub">לא נמצא ציוד מאחוריו (המכשיר לא נתן רשימת מכשירים: צריך כניסה לדף הניהול או SNMP).</div>`}</details>`}
     ${(p.changes || []).length ? `<details class="mg" open><summary style="padding:6px 0;font-weight:600">🕘 מה השתנה בין תחקור לתחקור</summary>${p.changes.map(c => `<div><span class="sub">${invWhen(c.at)}</span> · ${e(c.t)}</div>`).join("")}</details>` : ""}
     <div class="sub" style="margin-top:6px">תוחקר ${p.n || 1} פעמים · לראשונה ${invWhen(p.firstAt)} · לאחרונה ${invWhen(p.at)}${p.pc ? " · ממחשב הסוכן " + e(p.pc) : ""}${d ? "" : " · המכשיר כבר לא בניטור"}</div>`;
 }
 /** the file of one device: d = the monitored device (or null), mac = its MAC */
-function invShow(d, mac, back) {
+function invShow(d, mac, back, via) {
   invStop();
   const k = macK(mac || (d && d.mac)), goBack = back || (() => monDialog());
   if (k.length !== 12) { H.toast("למכשיר עוד אין כתובת MAC – התיק נשמר לפי MAC"); return; }
   let prof = null, req = null, profLoaded = false, drawn = false;
+  // not monitored: the agent PC it is asked from - the one it was seen through, or the one that investigated it before
+  const viaNow = () => d ? null : via && via.pc ? via : prof && prof.pc ? { pc: prof.pc, name: prof.name, maker: prof.maker } : null;
   // an agent PC older than 1.9.16 does not know how to investigate: said here, not a request waiting for a day
   const oldAgent = () => { const ag = d ? monAgents.find(a => "pc:" + a.id === d.site) : null; if (!ag) return "";
     const v = String(ag.ver || "0").split(".").map(Number), w = [1, 9, 16]; for (let i = 0; i < 3; i++) if ((v[i] || 0) !== w[i]) return (v[i] || 0) < w[i] ? String(ag.ver || "ישנה") : ""; return ""; };
@@ -1253,16 +1284,22 @@ function invShow(d, mac, back) {
     const busy = req && !["done", "err"].includes(req.state);
     const st = !req ? "" : busy ? `<div class="field" style="border-color:var(--orange)">⏳ ${INV_ST[req.state] || ""}</div>`
       : req.state === "err" && (!prof || (req.at || 0) > (prof.at || 0)) ? `<div class="field" style="border-color:#c33">❌ התחקור האחרון (${invWhen(req.at)}) נכשל: ${H.esc(req.err || "")}</div>` : "";
-    H.sheet("🔬 תיק ציוד – " + ((d && d.name) || (prof && prof.name) || mac || ""), `<div class="monWrap">${st}
+    H.sheet("🔬 תיק ציוד – " + ((d && d.name) || (prof && prof.name) || (via && via.name) || mac || ""), `<div class="monWrap">${st}
       ${oldAgent() ? `<div class="field" style="border-color:var(--orange)">⚠️ מחשב הסוכן ${H.esc(String(d.site).slice(3))} בגרסה ${H.esc(oldAgent())} – תחקור ציוד עובד מ-On IT ל-Windows 1.9.16. הוא יתעדכן לבד, או "⬆️ עדכן את הסוכן" במסך הניטור.</div>` : ""}
       ${prof ? invBody(prof, d) : profLoaded ? `<div class="field">המכשיר הזה עוד לא תוחקר.${d && d.inv === "wait" ? " (ממתין שמחשב הסוכן יגלה את ה-MAC שלו)" : ""}<div class="sub">תחקור עומק קורא את כל מה שאפשר על המכשיר – דגם, קושחה, מספר סידורי, פורטים, כניסה לדף הניהול, והציוד שמאחוריו. קריאה בלבד: שום הגדרה לא משתנה במכשיר.</div></div>` : `<div class="field">⏳ טוען…</div>`}
-      <div class="row">${d && H.isAdmin() ? `<button class="btn" id="ivGo" ${busy ? "disabled" : ""}>🔬 ${prof ? "תחקר שוב עכשיו" : "תחקר עכשיו"}</button>` : ""}
+      ${!d && !prof && profLoaded && viaNow() ? `<div class="sub">המכשיר לא בניטור: מחשב הסוכן ${H.esc(viaNow().pc)} יחפש את כתובת ה-IP שלו לפי ה-MAC (ב-Forti ובטבלת ה-ARP שלו) ויתחקר אותו משם.</div>` : ""}
+      <div class="row">${(d || viaNow()) && H.isAdmin() ? `<button class="btn" id="ivGo" ${busy ? "disabled" : ""}>🔬 ${prof ? "תחקר שוב עכשיו" : "תחקר עכשיו"}</button>` : ""}
         ${H.isAdmin() ? `<button class="btn ghost" id="ivPw">🔑 הצג שם משתמש וסיסמה</button><button class="btn ghost" id="ivSet">✏️ הזן משתמש וסיסמה</button>` : ""}
         ${prof && prof.adminUrl && d ? `<button class="btn ghost" id="ivAdm">🌐 דף הניהול</button>` : ""}
         ${prof ? `<button class="btn ghost" id="ivAcc">💾 ל-Access</button>` : ""}<button class="btn ghost" id="ivBack">← חזרה</button></div><div id="ivOut"></div></div>`);
     const $ = id => document.getElementById(id);
     $("ivBack").onclick = () => { invStop(); goBack(); };
-    if ($("ivGo")) $("ivGo").onclick = async () => { $("ivGo").disabled = true; if (await invAsk(d)) H.toast("🔬 התחקור נשלח למחשב הסוכן " + String(d.site).slice(3)); else $("ivGo").disabled = false; };
+    if ($("ivGo")) $("ivGo").onclick = async () => { $("ivGo").disabled = true; const v = viaNow();
+      if (d ? await invAsk(d) : await invAskMac(k, v)) H.toast("🔬 התחקור נשלח למחשב הסוכן " + (d ? String(d.site).slice(3) : v.pc)); else $("ivGo").disabled = false; };
+    // 🔬 a device seen behind this one: its own file, investigated from the same agent PC
+    document.querySelectorAll("[data-bh]").forEach(b => b.onclick = () => { const bk = b.dataset.bh, md = monDevs.find(x => macK(x.mac) === bk) || null, who = netRecs[bk] ? netWho(netRecs[bk]) : "";
+      const here = (d && d.name) || (prof && prof.name) || mac || "";
+      invShow(md, bk, () => invShow(d, mac, back, via), { pc: prof.pc, maker: b.dataset.bm, name: who || `מאחורי ${here}${b.dataset.bp ? " · " + b.dataset.bp : ""}` }); });
     if ($("ivAcc")) $("ivAcc").onclick = () => invToAccess([prof]);
     if ($("ivAdm")) $("ivAdm").onclick = () => { const b = document.querySelector(`[data-adm="${CSS.escape(d.id)}"]`); invStop(); if (b) b.click(); else window.open(prof.adminUrl); };
     if ($("ivSet")) $("ivSet").onclick = () => {
@@ -2267,7 +2304,7 @@ function monExtraPaint() {
   const hits = Object.entries(netRecs).filter(([id, r]) => !r.aliasOf && !have.has(id) && netNames(r).concat([id]).some(x => key(x).includes(k) || (m && key(x).includes(m)))).slice(0, 40);
   const adm = H.isAdmin();
   box.innerHTML = hits.length ? `<div class="sub" style="margin:12px 2px 4px"><b>📡 בטבלאות, לא בניטור (${hits.length})</b> – ה-MAC של הרשומות האלה לא נמצא ברשימת הניטור</div>` +
-    (adm ? `<div class="row" style="gap:6px;flex-wrap:wrap;margin:4px 0"><button class="btn small ghost" id="nxAll">☑️ סמן הכול</button><button class="btn small" id="nxAdd">➕ הוסף את המסומנים לניטור לפי MAC</button></div>` : "") +
+    (adm ? `<div class="row" style="gap:6px;flex-wrap:wrap;margin:4px 0"><button class="btn small ghost" id="nxAll">☑️ סמן הכול</button><button class="btn small" id="nxAdd">➕ הוסף את המסומנים לניטור</button></div>` : "") +
     hits.map(([id, r]) => `<div class="field" data-nx="${H.esc(id)}" style="cursor:pointer;padding:8px 12px;margin:4px 0">${adm ? `<input type="checkbox" class="nxOn" data-id="${H.esc(id)}" style="width:auto;margin-inline-end:8px">` : ""}📡 ${H.esc(netWho(r))}<div class="sub" style="direction:ltr;text-align:right">${H.esc(r.mac || macF(id))}</div></div>`).join("") : "";
   box.querySelectorAll("[data-nx]").forEach(b => b.onclick = () => netShow(netRecs[b.dataset.nx]));
   box.querySelectorAll(".nxOn").forEach(c => c.onclick = e => e.stopPropagation());

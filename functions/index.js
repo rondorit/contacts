@@ -3458,7 +3458,7 @@ async function devInvLogins(org, mk, v) {
   }
   return DEV_INV.loginsToTry({ saved, ssh, net, defaults, maker: v.maker || "" });
 }
-exports.devInvRun = onDocumentWritten({ document: "orgs/{org}/devInv/{id}", timeoutSeconds: 300, memory: "256MiB" }, async (ev) => {
+exports.devInvRun = onDocumentWritten({ document: "orgs/{org}/devInv/{id}", timeoutSeconds: 300, memory: "512MiB" }, async (ev) => {
   const v = ev.data.after.exists ? ev.data.after.data() : null;
   const was = ev.data.before.exists ? ev.data.before.data().state : "";
   if (!v || v.state === was) return;
@@ -3493,6 +3493,8 @@ exports.devInvRun = onDocumentWritten({ document: "orgs/{org}/devInv/{id}", time
     const stag = String((v.data && v.data.sshRead && v.data.sshRead.tag) || "");
     const shit = stag ? tried.find((x) => DEV_INV.loginTag(id, x) === stag) : null;
     const profile = DEV_INV.profileOf(v.data || {}, v, prevS && prevS.exists ? prevS.data() : null, hit ? { u: hit.u, src: hit.src } : null, Date.now());
+    // the maker of each device behind it, by its MAC (the IEEE list; without the list the file is saved as it is)
+    if (profile.behind.length) { const oui = await ouiMap(); if (oui.size) profile.behind = DEV_INV.withMakers(profile.behind, (k) => oui.get(k) || ""); }
     let pwKept = false;
     if (hit && ACCT_KEY) {   // 🔑 sealed with the key that is outside the database; without that key no password is kept at all
       await db.doc(`orgs/${org}/devSecrets/${mk}`).set({ u: String(hit.u || "admin").slice(0, 60), sealed: secretBox.seal(String(hit.p), ACCT_KEY), src: hit.src, at: Date.now() }, { merge: true });

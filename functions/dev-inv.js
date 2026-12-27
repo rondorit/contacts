@@ -114,6 +114,19 @@ function profileOf(data, req, prev, login, now) {
   p.changes = [...changesOf(prev, p), ...((prev && prev.changes) || [])].slice(0, 30);
   return p;
 }
+/**
+ * The maker of each device behind it, from its MAC (27/12: "what is on port 3?" had no answer before the device itself was
+ * reached). get: (6 hex digits) -> the maker's name or "". A private (random) MAC - phones, laptops - has no maker: rnd.
+ */
+function withMakers(behind, get) {
+  return (Array.isArray(behind) ? behind : []).map((x) => {
+    const k = macKey(x && x.mac);
+    if (k.length !== 12) return x;
+    if (/^.[26AE]/.test(k)) return { ...x, rnd: true };
+    const m = s(get ? get(k.slice(0, 6)) : "", 40);
+    return m ? { ...x, maker: m } : x;
+  });
+}
 /** what changed since the last investigation, in Hebrew, newest first: [{at, t}] */
 function changesOf(prev, p) {
   if (!prev || !prev.at) return [];
@@ -128,4 +141,4 @@ function changesOf(prev, p) {
   return out;
 }
 
-module.exports = { macKey, factoryLogins, loginsToTry, adminUrlOf, askFor, afterFault, loginTag, profileOf, changesOf, kindByName, kindFix };
+module.exports = { macKey, factoryLogins, loginsToTry, adminUrlOf, askFor, afterFault, loginTag, profileOf, changesOf, kindByName, kindFix, withMakers };

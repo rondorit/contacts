@@ -91,3 +91,15 @@ test("the kind corrects itself: a computer by its own name, the rest by a sure i
   assert.strictEqual(DI.kindFix({ kind: "router", dname: "WS-C2960-24TT" }, null), "");
   assert.strictEqual(DI.kindFix({ kind: "router", dname: "WIN-9A8B7C6D5E" }, null), "");
 });
+
+test("the maker of each device behind it comes from its MAC; a private (random) MAC has none", () => {
+  const get = (k) => ({ "788CB5": "TP-Link Systems Inc", "E0D362": "x".repeat(80) })[k] || "";
+  const r = DI.withMakers([{ mac: "78:8C:B5:82:1F:14", port: "port 9" }, { mac: "56:00:01:26:1A:49", port: "port 3" }, { mac: "E0:D3:62:2B:D6:F0" }, { mac: "00:11:22:33:44:55", ip: "10.0.0.9" }, { mac: "bad" }], get);
+  assert.deepStrictEqual(r[0], { mac: "78:8C:B5:82:1F:14", port: "port 9", maker: "TP-Link Systems Inc" });
+  assert.deepStrictEqual(r[1], { mac: "56:00:01:26:1A:49", port: "port 3", rnd: true });   // the second hex digit 2/6/A/E: locally administered
+  assert.strictEqual(r[2].maker.length, 40);
+  assert.deepStrictEqual(r[3], { mac: "00:11:22:33:44:55", ip: "10.0.0.9" });   // not in the list: left as it is
+  assert.deepStrictEqual(r[4], { mac: "bad" });
+  assert.deepStrictEqual(DI.withMakers(null, get), []);
+  assert.deepStrictEqual(DI.withMakers([{ mac: "78:8C:B5:82:1F:14" }], null), [{ mac: "78:8C:B5:82:1F:14" }]);
+});
