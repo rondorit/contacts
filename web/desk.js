@@ -2287,23 +2287,35 @@ async function monAddByMac(ids, btn) {
   const have = new Set(monDevs.map(d => mk(d.mac)).filter(Boolean));
   const todo = [...new Set(ids || [])].filter(id => netRecs[id] && !have.has(id));
   if (!todo.length) { H.toast(ids && ids.length ? "המסומנים כבר בניטור" : "לא סומנה אף רשומה"); return; }
-  const by = {}; monDevs.filter(d => d.check === "fdb" && d.swHost && d.site).forEach(d => { const k = d.site + "|" + d.swHost; (by[k] = by[k] || []).push(d); });
-  const tpl = (Object.values(by).sort((a, b) => b.length - a.length)[0] || [])[0];
-  if (!tpl) { H.toast("אין עדיין מכשיר שמנוטר לפי MAC – קודם קוראים את טבלת ה-MAC של ה-Forti / הסוויץ' (ניטור ← 🔌) ומוסיפים משם"); return; }
-  const list = todo.slice(0, 6).map(id => "• " + (netWho(netRecs[id]) || macF(id)).slice(0, 60) + "  " + macF(id)).join("\n") + (todo.length > 6 ? `\n… ועוד ${todo.length - 6}` : "");
-  if (!confirm(`להוסיף ${todo.length} לניטור לפי MAC?\n${list}\n\nכל אחד ייבדק כל דקה בטבלת ה-MAC של ${tpl.swHost}. ניתוק יפתח קריאה והתראה אליך.`)) return;
   nxAdding = true; if (btn) btn.disabled = true;
-  let n = 0;
   try {
-    for (const id of todo) {
-      const mac = macF(id), name = netWho(netRecs[id]) || mac, t = Date.now();
-      await addDoc(monCol("monDevices"), { name, kind: kindByName(name) || "router", host: tpl.swHost, check: "fdb", mac, swHost: tpl.swHost, swComm: tpl.swComm || "", swPort: "", port: 0, ports: [], ping: false,
-        vendor: "", model: "", client: "", clientPhone: "", tellClient: false, notify: "me", site: tpl.site, on: true, st: "unknown", since: t, at: 0, ms: 0, ticket: "", by: H.me().uid, created: t });
+    // 27/12 (2): a device that was investigated has an address and the agent PC that reached it - it is checked there, by
+    // its address (ping + its web ports), and known by its MAC. Only a device nobody reached yet is looked for by its MAC
+    // on the Forti / switch most MAC-watched devices use (a Forti read from outside does not list every device inside).
+    const prof = {};
+    for (const id of todo) { try { const x = await getDoc(doc(H.db, "orgs", H.org(), "devProfiles", id)); const p = x.exists() ? x.data() : null; if (p && p.ip && p.pc && /^\d{1,3}(\.\d{1,3}){3}$/.test(String(p.ip))) prof[id] = p; } catch (e) { /* no file for it */ } }
+    const by = {}; monDevs.filter(d => d.check === "fdb" && d.swHost && d.site).forEach(d => { const k = d.site + "|" + d.swHost; (by[k] = by[k] || []).push(d); });
+    const tpl = (Object.values(by).sort((a, b) => b.length - a.length)[0] || [])[0];
+    const byIp = todo.filter(id => prof[id]), byMac = todo.filter(id => !prof[id]);
+    if (byMac.length && !tpl) { H.toast(`ל-${byMac.length} מהמסומנים אין עדיין כתובת IP (לא תוחקרו) ואין מכשיר שמנוטר לפי MAC להעתיק ממנו – מתחקרים אותם קודם (🔬) או מוסיפים דרך 🔌`); if (!byIp.length) return; }
+    const add = tpl ? todo : byIp;
+    const list = add.slice(0, 6).map(id => "• " + (netWho(netRecs[id]) || macF(id)).slice(0, 50) + "  " + (prof[id] ? prof[id].ip + " (" + prof[id].pc + ")" : macF(id) + " (MAC)")).join("\n") + (add.length > 6 ? `\n… ועוד ${add.length - 6}` : "");
+    if (!confirm(`להוסיף ${add.length} לניטור?\n${list}\n\n${byIp.length ? byIp.length + " ייבדקו לפי כתובת ה-IP, ממחשב הסוכן שתחקר אותם. " : ""}${tpl && byMac.length ? byMac.length + " ייבדקו לפי MAC בטבלה של " + tpl.swHost + ". " : ""}\nניתוק יפתח קריאה והתראה אליך.`)) return;
+    let n = 0;
+    for (const id of add) {
+      const mac = macF(id), name = netWho(netRecs[id]) || mac, t = Date.now(), p = prof[id];
+      const base = { name, mac, client: "", clientPhone: "", tellClient: false, notify: "me", on: true, st: "unknown", since: t, at: 0, ms: 0, ticket: "", by: H.me().uid, created: t };
+      if (p) {
+        const ports = (Array.isArray(p.ports) ? p.ports : []).map(Number).filter(x => x === 80 || x === 443);
+        await addDoc(monCol("monDevices"), { ...base, kind: typeof p.kind === "string" && p.kind && p.kind !== "other" ? p.kind : "router", host: String(p.ip), port: ports[0] || 0, ports, ping: true, slowMs: 0, site: "pc:" + p.pc, idBy: "mac" });
+      } else {
+        await addDoc(monCol("monDevices"), { ...base, kind: kindByName(name) || "router", host: tpl.swHost, check: "fdb", swHost: tpl.swHost, swComm: tpl.swComm || "", swPort: "", port: 0, ports: [], ping: false, vendor: "", model: "", site: tpl.site });
+      }
       n++;
     }
     H.toast(`✅ ${n} נוספו לניטור`);
-  } catch (e) { H.toast(`נכשל אחרי ${n}: ` + (e.code || e.message)); }
-  nxAdding = false; if (btn) btn.disabled = false;
+  } catch (e) { H.toast("נכשל: " + (e.code || e.message)); }
+  finally { nxAdding = false; if (btn) btn.disabled = false; }
 }
 /** A MAC (or part of one) typed in a search -> its hex digits (lowercase), or null. Separators dropped; a Hebrew keyboard's
  *  letters on the hex keys count as those letters (ש=a נ=b ב=c ג=d ק=e כ=f). Mirrors MonLogic.macQuery on the phone. */
