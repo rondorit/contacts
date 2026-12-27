@@ -557,10 +557,27 @@ public class VaultActivity extends Activity {
     private void askBitwarden() {
         int n = 0, files = 0;
         for (JSONObject it : items) { String ty = it.optString("type"); if ("file".equals(ty) || "image".equals(ty)) files++; else n++; }
-        if (n == 0) { Toast.makeText(this, T.t("\u05D0\u05D9\u05DF \u05E7\u05D9\u05E9\u05D5\u05E8\u05D9\u05DD, \u05D8\u05DC\u05E4\u05D5\u05E0\u05D9\u05DD \u05D0\u05D5 \u05D4\u05E2\u05E8\u05D5\u05EA \u05DC\u05D9\u05D9\u05E6\u05D0"), Toast.LENGTH_LONG).show(); return; }
-        final int skipped = files;
+        // the system's management links (links.json) go into the same file, a folder per group
+        final List<String[]> sys = new ArrayList<>();   // {folder, name, address}
+        if (Links.allowed()) {
+            try (InputStream in = getAssets().open("links.json")) {
+                JSONArray groups = new JSONObject(new String(readAll(in, 4 * 1024 * 1024), StandardCharsets.UTF_8)).optJSONArray("groups");
+                for (int g = 0; groups != null && g < groups.length(); g++) {
+                    JSONObject grp = groups.optJSONObject(g);
+                    JSONArray ls = grp == null ? null : grp.optJSONArray("links");
+                    String title = grp == null ? "" : grp.optString("title").replaceAll("^[^\\p{L}\\p{N}]+", "").trim();
+                    for (int i = 0; ls != null && i < ls.length(); i++) {
+                        JSONObject l = ls.optJSONObject(i);
+                        if (l != null && !l.optString("u").isEmpty()) sys.add(new String[]{"On IT/" + title, l.optString("t"), l.optString("u")});
+                    }
+                }
+            } catch (Exception e) { Err.log(e); }
+        }
+        if (n == 0 && sys.isEmpty()) { Toast.makeText(this, T.t("\u05D0\u05D9\u05DF \u05E7\u05D9\u05E9\u05D5\u05E8\u05D9\u05DD, \u05D8\u05DC\u05E4\u05D5\u05E0\u05D9\u05DD \u05D0\u05D5 \u05D4\u05E2\u05E8\u05D5\u05EA \u05DC\u05D9\u05D9\u05E6\u05D0"), Toast.LENGTH_LONG).show(); return; }
+        final int skipped = files, mine = n;
+        n += sys.size();
         new AlertDialog.Builder(this).setTitle("\uD83D\uDEE1\uFE0F " + T.t("\u05D9\u05D9\u05E6\u05D5\u05D0 \u05DC-Bitwarden"))
-                .setMessage(T.t("\u05D9\u05D9\u05D5\u05D5\u05E6\u05E8 \u05E7\u05D5\u05D1\u05E5 \u05DC\u05D9\u05D9\u05D1\u05D5\u05D0 \u05D1-Bitwarden (\u05D9\u05D9\u05D1\u05D5\u05D0 \u05E0\u05EA\u05D5\u05E0\u05D9\u05DD \u2190 \u05D4\u05E4\u05D5\u05E8\u05DE\u05D8 \"Bitwarden (json)\") \u05E2\u05DD ") + n + T.t(" \u05E4\u05E8\u05D9\u05D8\u05D9\u05DD: \u05E7\u05D9\u05E9\u05D5\u05E8\u05D9\u05DD, \u05D8\u05DC\u05E4\u05D5\u05E0\u05D9\u05DD \u05D5\u05D4\u05E2\u05E8\u05D5\u05EA.")
+                .setMessage(T.t("\u05D9\u05D9\u05D5\u05D5\u05E6\u05E8 \u05E7\u05D5\u05D1\u05E5 \u05DC\u05D9\u05D9\u05D1\u05D5\u05D0 \u05D1-Bitwarden (\u05D9\u05D9\u05D1\u05D5\u05D0 \u05E0\u05EA\u05D5\u05E0\u05D9\u05DD \u2190 \u05D4\u05E4\u05D5\u05E8\u05DE\u05D8 \"Bitwarden (json)\") \u05E2\u05DD ") + n + T.t(" \u05E4\u05E8\u05D9\u05D8\u05D9\u05DD: ") + sys.size() + T.t(" \u05E7\u05D9\u05E9\u05D5\u05E8\u05D9 \u05E0\u05D9\u05D4\u05D5\u05DC \u05E9\u05DC \u05D4\u05DE\u05E2\u05E8\u05DB\u05EA \u05D5-") + mine + T.t(" \u05E4\u05E8\u05D9\u05D8\u05D9\u05DD \u05E9\u05D4\u05D5\u05E1\u05E4\u05EA (\u05E7\u05D9\u05E9\u05D5\u05E8\u05D9\u05DD, \u05D8\u05DC\u05E4\u05D5\u05E0\u05D9\u05DD, \u05D4\u05E2\u05E8\u05D5\u05EA).")
                         + "\n\n\u26A0\uFE0F " + T.t("\u05D4\u05E7\u05D5\u05D1\u05E5 \u05D0\u05D9\u05E0\u05D5 \u05DE\u05D5\u05E6\u05E4\u05DF \u2013 \u05DB\u05DC \u05DE\u05D9 \u05E9\u05E4\u05D5\u05EA\u05D7 \u05D0\u05D5\u05EA\u05D5 \u05E8\u05D5\u05D0\u05D4 \u05D0\u05EA \u05D4\u05EA\u05D5\u05DB\u05DF. \u05D0\u05D7\u05E8\u05D9 \u05D4\u05D9\u05D9\u05D1\u05D5\u05D0 \u05DE\u05D7\u05E7 \u05D0\u05D5\u05EA\u05D5 \u05DE\u05D4\u05D8\u05DC\u05E4\u05D5\u05DF.")
                         + (skipped > 0 ? "\n\n" + skipped + T.t(" \u05DE\u05E1\u05DE\u05DB\u05D9\u05DD / \u05EA\u05DE\u05D5\u05E0\u05D5\u05EA \u05DC\u05D0 \u05E0\u05DB\u05DC\u05DC\u05D9\u05DD (Bitwarden \u05DC\u05D0 \u05DE\u05D9\u05D9\u05D1\u05D0 \u05E7\u05D1\u05E6\u05D9\u05DD) \u2013 \u05DC\u05D4\u05DD \u05D9\u05E9 \u05D0\u05EA \u05D4\u05D2\u05D9\u05D1\u05D5\u05D9 \u05D4\u05DE\u05D5\u05E6\u05E4\u05DF.") : ""))
                 .setPositiveButton(T.t("\u05E6\u05D5\u05E8 \u05E7\u05D5\u05D1\u05E5"), (d, w) -> {
@@ -585,6 +602,14 @@ public class VaultActivity extends Activity {
                                 o.put("type", 2).put("notes", v).put("secureNote", new JSONObject().put("type", 0));
                             }
                             out.put(o);
+                        }
+                        for (String[] l : sys) {
+                            if (!folderIds.containsKey(l[0])) folderIds.put(l[0], java.util.UUID.randomUUID().toString());
+                            out.put(new JSONObject().put("id", java.util.UUID.randomUUID().toString()).put("organizationId", JSONObject.NULL)
+                                    .put("folderId", folderIds.get(l[0])).put("reprompt", 0).put("name", l[1]).put("favorite", false)
+                                    .put("collectionIds", JSONObject.NULL).put("type", 1).put("notes", JSONObject.NULL).put("login", new JSONObject()
+                                            .put("uris", new JSONArray().put(new JSONObject().put("match", JSONObject.NULL).put("uri", l[2])))
+                                            .put("username", JSONObject.NULL).put("password", JSONObject.NULL).put("totp", JSONObject.NULL)));
                         }
                         JSONArray fs = new JSONArray();
                         for (Map.Entry<String, String> f : folderIds.entrySet()) fs.put(new JSONObject().put("id", f.getValue()).put("name", f.getKey()));
