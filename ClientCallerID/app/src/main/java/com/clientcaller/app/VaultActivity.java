@@ -540,15 +540,63 @@ public class VaultActivity extends Activity {
     // ------------------------------------------------------------------ backup file (sealed with a password)
 
     private void moreMenu() {
-        String[] o = {"\uD83D\uDCE4 " + T.t("\u05D2\u05D9\u05D1\u05D5\u05D9 \u05DC\u05E7\u05D5\u05D1\u05E5 \u05DE\u05D5\u05E6\u05E4\u05DF \u05D1\u05E1\u05D9\u05E1\u05DE\u05D4"), "\uD83D\uDCE5 " + T.t("\u05E9\u05D7\u05D6\u05D5\u05E8 \u05DE\u05E7\u05D5\u05D1\u05E5 \u05D2\u05D9\u05D1\u05D5\u05D9"), "\uD83D\uDD12 " + T.t("\u05E0\u05E2\u05DC \u05E2\u05DB\u05E9\u05D9\u05D5")};
+        String[] o = {"\uD83D\uDCE4 " + T.t("\u05D2\u05D9\u05D1\u05D5\u05D9 \u05DC\u05E7\u05D5\u05D1\u05E5 \u05DE\u05D5\u05E6\u05E4\u05DF \u05D1\u05E1\u05D9\u05E1\u05DE\u05D4"), "\uD83D\uDCE5 " + T.t("\u05E9\u05D7\u05D6\u05D5\u05E8 \u05DE\u05E7\u05D5\u05D1\u05E5 \u05D2\u05D9\u05D1\u05D5\u05D9"), "\uD83D\uDD12 " + T.t("\u05E0\u05E2\u05DC \u05E2\u05DB\u05E9\u05D9\u05D5"), "\uD83D\uDEE1\uFE0F " + T.t("\u05D9\u05D9\u05E6\u05D5\u05D0 \u05DC-Bitwarden")};
         new AlertDialog.Builder(this).setItems(o, (d, w) -> {
             if (w == 0) askExport();
             else if (w == 1) {
                 away = true;
                 try { startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), REQ_IMPORT); }
                 catch (Exception e) { Err.log(e); }
-            } else { open = false; key = null; items.clear(); locked(); }
+            } else if (w == 3) askBitwarden();
+            else { open = false; key = null; items.clear(); locked(); }
         }).show();
+    }
+
+    /** The user's links, phones and notes as a Bitwarden import file ("Bitwarden (json)", not encrypted): a link is a login
+     *  item with its address, a phone / a note is a secure note; one folder per category under "On IT". Files are not part of it. */
+    private void askBitwarden() {
+        int n = 0, files = 0;
+        for (JSONObject it : items) { String ty = it.optString("type"); if ("file".equals(ty) || "image".equals(ty)) files++; else n++; }
+        if (n == 0) { Toast.makeText(this, T.t("\u05D0\u05D9\u05DF \u05E7\u05D9\u05E9\u05D5\u05E8\u05D9\u05DD, \u05D8\u05DC\u05E4\u05D5\u05E0\u05D9\u05DD \u05D0\u05D5 \u05D4\u05E2\u05E8\u05D5\u05EA \u05DC\u05D9\u05D9\u05E6\u05D0"), Toast.LENGTH_LONG).show(); return; }
+        final int skipped = files;
+        new AlertDialog.Builder(this).setTitle("\uD83D\uDEE1\uFE0F " + T.t("\u05D9\u05D9\u05E6\u05D5\u05D0 \u05DC-Bitwarden"))
+                .setMessage(T.t("\u05D9\u05D9\u05D5\u05D5\u05E6\u05E8 \u05E7\u05D5\u05D1\u05E5 \u05DC\u05D9\u05D9\u05D1\u05D5\u05D0 \u05D1-Bitwarden (\u05D9\u05D9\u05D1\u05D5\u05D0 \u05E0\u05EA\u05D5\u05E0\u05D9\u05DD \u2190 \u05D4\u05E4\u05D5\u05E8\u05DE\u05D8 \"Bitwarden (json)\") \u05E2\u05DD ") + n + T.t(" \u05E4\u05E8\u05D9\u05D8\u05D9\u05DD: \u05E7\u05D9\u05E9\u05D5\u05E8\u05D9\u05DD, \u05D8\u05DC\u05E4\u05D5\u05E0\u05D9\u05DD \u05D5\u05D4\u05E2\u05E8\u05D5\u05EA.")
+                        + "\n\n\u26A0\uFE0F " + T.t("\u05D4\u05E7\u05D5\u05D1\u05E5 \u05D0\u05D9\u05E0\u05D5 \u05DE\u05D5\u05E6\u05E4\u05DF \u2013 \u05DB\u05DC \u05DE\u05D9 \u05E9\u05E4\u05D5\u05EA\u05D7 \u05D0\u05D5\u05EA\u05D5 \u05E8\u05D5\u05D0\u05D4 \u05D0\u05EA \u05D4\u05EA\u05D5\u05DB\u05DF. \u05D0\u05D7\u05E8\u05D9 \u05D4\u05D9\u05D9\u05D1\u05D5\u05D0 \u05DE\u05D7\u05E7 \u05D0\u05D5\u05EA\u05D5 \u05DE\u05D4\u05D8\u05DC\u05E4\u05D5\u05DF.")
+                        + (skipped > 0 ? "\n\n" + skipped + T.t(" \u05DE\u05E1\u05DE\u05DB\u05D9\u05DD / \u05EA\u05DE\u05D5\u05E0\u05D5\u05EA \u05DC\u05D0 \u05E0\u05DB\u05DC\u05DC\u05D9\u05DD (Bitwarden \u05DC\u05D0 \u05DE\u05D9\u05D9\u05D1\u05D0 \u05E7\u05D1\u05E6\u05D9\u05DD) \u2013 \u05DC\u05D4\u05DD \u05D9\u05E9 \u05D0\u05EA \u05D4\u05D2\u05D9\u05D1\u05D5\u05D9 \u05D4\u05DE\u05D5\u05E6\u05E4\u05DF.") : ""))
+                .setPositiveButton(T.t("\u05E6\u05D5\u05E8 \u05E7\u05D5\u05D1\u05E5"), (d, w) -> {
+                    try {
+                        Map<String, String> folderIds = new LinkedHashMap<>();
+                        JSONArray out = new JSONArray();
+                        for (JSONObject it : items) {
+                            String ty = it.optString("type");
+                            if ("file".equals(ty) || "image".equals(ty)) continue;
+                            String folder = "On IT/" + catOf(it);
+                            if (!folderIds.containsKey(folder)) folderIds.put(folder, java.util.UUID.randomUUID().toString());
+                            String v = it.optString("value");
+                            JSONObject o = new JSONObject().put("id", java.util.UUID.randomUUID().toString()).put("organizationId", JSONObject.NULL)
+                                    .put("folderId", folderIds.get(folder)).put("reprompt", 0).put("name", it.optString("name")).put("favorite", false)
+                                    .put("collectionIds", JSONObject.NULL);
+                            if ("link".equals(ty)) {
+                                String uri = v.matches("(?i)^[a-z][a-z0-9+.-]*:.*") ? v : "https://" + v;
+                                o.put("type", 1).put("notes", JSONObject.NULL).put("login", new JSONObject()
+                                        .put("uris", new JSONArray().put(new JSONObject().put("match", JSONObject.NULL).put("uri", uri)))
+                                        .put("username", JSONObject.NULL).put("password", JSONObject.NULL).put("totp", JSONObject.NULL));
+                            } else {
+                                o.put("type", 2).put("notes", v).put("secureNote", new JSONObject().put("type", 0));
+                            }
+                            out.put(o);
+                        }
+                        JSONArray fs = new JSONArray();
+                        for (Map.Entry<String, String> f : folderIds.entrySet()) fs.put(new JSONObject().put("id", f.getValue()).put("name", f.getKey()));
+                        pendingExport = new JSONObject().put("encrypted", false).put("folders", fs).put("items", out).toString(2).getBytes(StandardCharsets.UTF_8);
+                        away = true;
+                        startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                                .setType("application/json").putExtra(Intent.EXTRA_TITLE, "onit-vault-bitwarden.json"), REQ_EXPORT);
+                    } catch (Exception e) {
+                        Err.log(e);
+                        Toast.makeText(this, T.t("\u05D4\u05D9\u05D9\u05E6\u05D5\u05D0 \u05E0\u05DB\u05E9\u05DC: ") + e.getMessage(), Toast.LENGTH_LONG).show();
+                    }
+                }).setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show();
     }
 
     private EditText pwField(LinearLayout lay, String hint) {
@@ -606,7 +654,7 @@ public class VaultActivity extends Activity {
         try (OutputStream o = getContentResolver().openOutputStream(u)) {
             if (o == null) throw new java.io.IOException("cannot write");
             o.write(d);
-            Toast.makeText(this, T.t("\u05D4\u05D2\u05D9\u05D1\u05D5\u05D9 \u05E0\u05E9\u05DE\u05E8 \u2714"), Toast.LENGTH_LONG).show();
+            Toast.makeText(this, T.t("\u05D4\u05E7\u05D5\u05D1\u05E5 \u05E0\u05E9\u05DE\u05E8 \u2714"), Toast.LENGTH_LONG).show();
         } catch (Exception e) {
             Err.log(e);
             Toast.makeText(this, T.t("\u05D4\u05D2\u05D9\u05D1\u05D5\u05D9 \u05E0\u05DB\u05E9\u05DC: ") + e.getMessage(), Toast.LENGTH_LONG).show();
