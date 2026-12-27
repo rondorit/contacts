@@ -1211,7 +1211,7 @@ function invBody(p, d) {
   const lg = p.login || {};
   const login = lg.ok ? `✅ נכנס עם המשתמש <b dir="ltr">${e(lg.user)}</b> · מקור הסיסמה: ${e(INV_SRC[lg.src] || lg.src || "")}${lg.src === "factory" ? ` <b style="color:#f80">⚠️ כדאי להחליף אותה</b>` : ""}`
     : lg.err === "no-web" ? "אין למכשיר דף ניהול שעונה (אין פורט רשת פתוח)" : lg.err === "no-pass" ? "אין סיסמה לנסות – אפשר להוסיף בטבלת הרשת או ב\"🔑 סיסמאות נתבים\""
-      : lg.err === "no-form" ? "לא נמצא טופס כניסה בדף הניהול (הדף לא נטען עד הסוף, או שהכניסה שלו בנויה אחרת) – הסיסמאות לא נוסו"
+      : String(lg.err || "").startsWith("no-form") ? "לא נמצא טופס כניסה בדף הניהול (הדף לא נטען עד הסוף, או שהכניסה שלו בנויה אחרת) – הסיסמאות לא נוסו" + (/:(\d+)/.test(lg.err) ? ` · ${RegExp.$1} בקשות של הדף נחסמו` : "")
       : `❌ אף סיסמה לא התאימה${lg.tried ? ` (${lg.tried} ניסיונות)` : ""}`;
   const monBy = {}; monDevs.forEach(x => { const k = macK(x.mac); if (k.length === 12) monBy[k] = x; });
   const behind = p.behind || [];

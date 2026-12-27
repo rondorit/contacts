@@ -227,6 +227,10 @@ async function readAdmin(BrowserWindow, session, FILL, url, logins, deadline) {
   // 🔒 read only: until the login a POST is allowed (the login form); after it, only GETs and POSTs that read
   ses.webRequest.onBeforeRequest((d, cb) => {
     const url2 = String(d.url || "");
+    // 1.9.33: the page's own files (scripts, styles, pictures, fonts) are always let through - a script named "backupRestore.js" /
+    // "reset.js" was refused by its name, and an admin page that loads its parts one by one (TP-Link JetStream) never got drawn.
+    // Reading such a file changes nothing on the device; the rule below still covers every page, frame and data request.
+    if (d.method === "GET" && /^(script|stylesheet|image|font|media)$/.test(String(d.resourceType || ""))) return cb({});
     if (WRITE_URL.test(url2) && !(!loggedIn && /login|auth|signin/i.test(url2))) { blocked++; return cb({ cancel: true }); }
     if (loggedIn && d.method !== "GET" && d.method !== "HEAD" && d.method !== "OPTIONS") {
       let body = "";
@@ -255,7 +259,8 @@ async function readAdmin(BrowserWindow, session, FILL, url, logins, deadline) {
     let pw = (await run(HAS_PW)).some(Boolean);
     // 1.9.32: an admin page that draws itself with a script (TP-Link JetStream: the title is still "Loading...") has no form
     // yet after 2.5 s - no password was ever typed, and the result said "no password fits". Wait for the form (up to ~14 s more).
-    for (let t = 0; !pw && !auth && t < 8 && Date.now() < deadline - 25000 && (await run(LOADING)).some(Boolean); t++) { await wait(1700); pw = (await run(HAS_PW)).some(Boolean); }
+    // 1.9.33: 9 s for any page (a splash text made it look drawn), up to ~17 s while it still says it is loading.
+    for (let t = 0; !pw && !auth && t < 10 && Date.now() < deadline - 25000 && (t < 5 || (await run(LOADING)).some(Boolean)); t++) { await wait(1700); pw = (await run(HAS_PW)).some(Boolean); }
     const sawForm = pw;
     if (!pw && auth) used = auth - 1;   // HTTP basic auth answered
     for (let i = 0; pw && i < logins.length && Date.now() < deadline - 15000; i++) {
@@ -265,7 +270,7 @@ async function readAdmin(BrowserWindow, session, FILL, url, logins, deadline) {
       if (!pw) used = i;
     }
     if (pw) { err = "login"; return { loggedIn: false, used: -1, pages, blocked, err }; }
-    if (!sawForm && !auth) err = "no-form";   // nothing asked for a password: no login was tried (the pages are still read)
+    if (!sawForm && !auth) err = "no-form" + (blocked ? ":" + blocked : "");   // nothing asked for a password: no login was tried (the pages are still read)
     loggedIn = true;
     const grab = async label => {
       const r = (await run(PAGE_TEXT)).filter(x => x && x.t);

@@ -168,7 +168,7 @@ async function collect(req, io) {
   if (!host) return { err: "no-ip" };
   const open = await io.ports(host).catch(() => []);
   const fp = await io.fingerprint(host, open).catch(() => ({}));
-  const sn = await (io.snmp || snmpRead)(host, ["public", ...(await Promise.resolve(io.comms(host)).catch(() => []))].filter((c, i, a) => c && a.indexOf(c) === i).slice(0, 4)).catch(() => null);
+  const sn = await (io.snmp || snmpRead)(host, ["public", ...(await Promise.resolve(io.comms(host)).catch(() => [])), "onit"].filter((c, i, a) => c && a.indexOf(c) === i).slice(0, 5)).catch(() => null);
   let fdb = [];
   if (sn) fdb = await io.fdb(host, sn.comm).catch(() => []);
   const forti = await Promise.resolve(io.forti(host)).catch(() => null);

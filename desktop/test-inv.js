@@ -59,7 +59,7 @@ assert.strictEqual(DI.serialIn(facts), "2215A8Q00123");
   };
   // 1. a device with an address: every source is asked once, the second login worked and only its tag goes back
   let r = await DI.collect({ host: "10.0.0.2", url: "http://10.0.0.2", mac: "00:1A:2B:00:00:01", kind: "other", logins: [{ u: "admin", p: "a", tag: "T0" }, { u: "admin", p: "b", tag: "T1" }] }, io);
-  assert.deepStrictEqual(calls, ["ports 10.0.0.2", "snmp public,kibbutz", "fdb kibbutz", "diag http://10.0.0.2 2"]);
+  assert.deepStrictEqual(calls, ["ports 10.0.0.2", "snmp public,kibbutz,onit", "fdb kibbutz", "diag http://10.0.0.2 2"]);
   assert.strictEqual(r.kind, "switch");
   assert.deepStrictEqual(r.login, { ok: true, user: "admin", tag: "T1" });
   assert.ok(!JSON.stringify(r).includes('"p"'), "no password in the data");
