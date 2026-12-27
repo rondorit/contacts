@@ -59,7 +59,7 @@ import java.util.Locale
  * The field technician's home screen (from Ron's sketches) - Kotlin + Jetpack Compose (step 3 of the move from Java).
  * Top: the time, the day, the Hebrew date and holiday; the four modes. Then tickets / tasks / today's meetings / reminders,
  * one tile each with its count (tickets / meetings: tap - the open tickets / today's meetings, long press - new by
- * dictation; tasks / reminders: tap - new by typing, long press - new by dictation); 8 tiles that open a screen of your
+ * dictation; tasks / reminders: tap - new by typing, long press - new by dictation); 10 tiles that open a screen of your
  * choice (long press - change); at the bottom - management and a page of your choice. Everything one-handed, fits one screen.
  */
 class HomeActivity : ComponentActivity() {
@@ -72,7 +72,7 @@ class HomeActivity : ComponentActivity() {
             "quotes" to "\uD83D\uDCB0 \u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8", "rem" to "\uD83D\uDD14 \u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA", "day" to "\uD83D\uDCCB \u05E1\u05D9\u05DB\u05D5\u05DD \u05D9\u05D5\u05DE\u05D9", "attend" to "\u23F1\uFE0F \u05E0\u05D5\u05DB\u05D7\u05D5\u05EA", "timer" to "\u23F3 \u05D8\u05D9\u05D9\u05DE\u05E8",
             "plan" to "\uD83D\uDCD0 \u05EA\u05D5\u05DB\u05E0\u05D9\u05EA \u05DE\u05E1\u05E7\u05D9\u05E6\u05D4", "speak" to "\uD83D\uDD0A \u05D4\u05E7\u05E8\u05D0 \u05EA\u05D2\u05D5\u05D1\u05D4 \u05D0\u05D7\u05E8\u05D5\u05E0\u05D4", "bots" to "\uD83C\uDF9B\uFE0F \u05DC\u05D5\u05D7 \u05D1\u05E7\u05E8\u05D4 \u2013 \u05D1\u05D5\u05D8\u05D9\u05DD", "m_field" to "\uD83D\uDEE0\uFE0F \u05DE\u05E1\u05DA \u05E9\u05D8\u05D7",
             "m_drive" to "\uD83D\uDE97 \u05DE\u05E1\u05DA \u05E0\u05D4\u05D9\u05D2\u05D4", "m_office" to "\uD83C\uDFE2 \u05DE\u05E1\u05DA \u05DE\u05E0\u05D4\u05DC\u05D4", "m_system" to "\u2699\uFE0F \u05E0\u05D9\u05D4\u05D5\u05DC \u05DE\u05E2\u05E8\u05DB\u05EA", "alu" to "\uD83D\uDCCF \u05E1\u05E7\u05D9\u05E6\u05D5\u05EA \u05D0\u05DC\u05D5\u05DE\u05D9\u05E0\u05D9\u05D5\u05DD",
-            "team" to "\u2601\uFE0F \u05E6\u05D5\u05D5\u05EA \u05D1\u05E2\u05E0\u05DF", "qa" to "\uD83E\uDDEA \u05D1\u05D3\u05D9\u05E7\u05D5\u05EA \u05DC\u05E4\u05E0\u05D9 \u05E4\u05D9\u05D9\u05DC\u05D5\u05D8", "lists" to "\uD83D\uDCDD \u05E8\u05E9\u05D9\u05DE\u05D5\u05EA", "mylist" to "\uD83D\uDDD2\uFE0F \u05D4\u05E8\u05E9\u05D9\u05DE\u05D4 \u05E9\u05DC\u05D9"
+            "team" to "\u2601\uFE0F \u05E6\u05D5\u05D5\u05EA \u05D1\u05E2\u05E0\u05DF", "qa" to "\uD83E\uDDEA \u05D1\u05D3\u05D9\u05E7\u05D5\u05EA \u05DC\u05E4\u05E0\u05D9 \u05E4\u05D9\u05D9\u05DC\u05D5\u05D8", "lists" to "\uD83D\uDCDD \u05E8\u05E9\u05D9\u05DE\u05D5\u05EA", "mylist" to "\uD83D\uDDD2\uFE0F \u05D4\u05E8\u05E9\u05D9\u05DE\u05D4 \u05E9\u05DC\u05D9", "vault" to "\uD83D\uDD10 \u05E7\u05D9\u05E9\u05D5\u05E8\u05D9\u05DD \u05D5\u05D8\u05E4\u05E1\u05D9\u05DD"
         )
         private const val DAY = 86_400_000L
         private const val TIMER_END = "home_timer_end"
@@ -139,11 +139,11 @@ class HomeActivity : ComponentActivity() {
 
     // ------------------------------------------------------------------ the screen
 
-    /** Tile height that fits the whole screen without scrolling: 2 rows of counts + 4 rows of chosen screens + the bottom
-     *  bar (7 tile rows) under the clock and the modes; between 56 and 80 dp. */
+    /** Tile height that fits the whole screen without scrolling: 2 rows of counts + 5 rows of chosen screens + the bottom
+     *  bar (8 tile rows) under the clock and the modes; between 56 and 80 dp. */
     private fun tile(): Int {
         val m = resources.displayMetrics
-        return ((m.heightPixels / m.density).toInt() - 290).div(7).coerceIn(56, 80)
+        return ((m.heightPixels / m.density).toInt() - 290).div(8).coerceIn(52, 80)
     }
 
     @Composable
@@ -170,8 +170,8 @@ class HomeActivity : ComponentActivity() {
                         voice = { go(Intent(this@HomeActivity, RemindersActivity::class.java).putExtra("voice", true)) }) })
                 Text(T.t("\u05E0\u05D2\u05D9\u05E2\u05D4: \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05E4\u05EA\u05D5\u05D7\u05D5\u05EA \u00B7 \u05E4\u05D2\u05D9\u05E9\u05D5\u05EA \u05D4\u05D9\u05D5\u05DD \u00B7 \u05DE\u05E9\u05D9\u05DE\u05D4 / \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D7\u05D3\u05E9\u05D4  |  \u05D0\u05E8\u05D5\u05DB\u05D4: \u05D7\u05D3\u05E9 \u05D1\u05D4\u05DB\u05EA\u05D1\u05D4 \uD83C\uDFA4"), Modifier.fillMaxWidth().padding(top = 4.dp),
                     color = Color(Ui.MUTED), fontSize = 12.sp, textAlign = TextAlign.Center)
-                // 8 tiles, each opens a screen of your choice (long press - change)
-                for (i in 0 until 8 step 2) {
+                // 10 tiles, each opens a screen of your choice (long press - change)
+                for (i in 0 until 10 step 2) {
                     Spacer(Modifier.height(if (i == 0) 10.dp else 8.dp))
                     Grid2(th, { Slot("home_slot_$i", th) }, { Slot("home_slot_${i + 1}", th) })
                 }
