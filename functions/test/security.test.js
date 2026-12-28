@@ -1,7 +1,7 @@
 // Tests of the server's pure decisions (no database): node --test test/
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { pickBot, qrDecide, planKeysOf, planMods, verifiedEmail, supportEnterNotify, SUP_QUIET, QR_HOUR, QR_DAY } = require("../gates");
+const { labelFields, pickBot, qrDecide, planKeysOf, planMods, verifiedEmail, supportEnterNotify, SUP_QUIET, QR_HOUR, QR_DAY } = require("../gates");
 
 const DAY = "2026-12-17", T0 = Date.UTC(2026, 11, 17, 10, 0, 0);
 
@@ -108,4 +108,16 @@ test("support: the owner is told when the platform manager enters, once per quie
   assert.equal(supportEnterNotify({ op: "enter", by: "someone" }, "plat", 0, now), false); // only the platform manager
   assert.equal(supportEnterNotify(enter, "", 0, now), false);
   assert.equal(supportEnterNotify(null, "plat", 0, now), false);
+});
+
+test("label in a client's photo: a MAC in any form, nothing invented, no secrets kept", () => {
+  assert.equal(labelFields({ mac: "BC0F9ADD5543", serial: "TK27107000421", model: "DVG-5402G" }).mac, "BC:0F:9A:DD:55:43");
+  assert.equal(labelFields({ mac: "bc-0f-9a-dd-55-43" }).mac, "BC:0F:9A:DD:55:43");
+  assert.equal(labelFields({ mac: "BC0F9ADD55" }).mac, "");            // too short: not a MAC
+  assert.equal(labelFields({ mac: "000000000000" }).mac, "");
+  assert.equal(labelFields({ mac: "TK27107000421" }).mac, "");          // a serial is not a MAC
+  assert.equal(labelFields({}).any, false);
+  assert.equal(labelFields(null).any, false);
+  const f = labelFields({ mac: "", serial: "TK27107000421", wps: "56368543", password: "x" });
+  assert.equal(f.any, true); assert.equal(f.wps, undefined); assert.equal(f.password, undefined);
 });

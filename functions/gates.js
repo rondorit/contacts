@@ -57,4 +57,16 @@ function pickBot(pids, ticketPid, lastIn) {
   return best || pids[0];
 }
 
-module.exports = { pickBot, supportEnterNotify, SUP_QUIET, qrDecide, planKeysOf, planMods, verifiedEmail, QR_HOUR, QR_DAY, PLAN_MODS, PLAN_OPT_IN };
+// 🏷️ What the AI read on an equipment label in a client's photo -> clean fields. A MAC is 12 hex digits whatever the separators;
+// anything else is dropped (a serial that merely looks like one stays a serial). Passwords / PINs on the label are never kept.
+function labelFields(o) {
+  o = o && typeof o === "object" ? o : {};
+  const s = (v, n) => String(v == null ? "" : v).replace(/[\u0000-\u001f<>]/g, " ").trim().slice(0, n);
+  const k = String(o.mac == null ? "" : o.mac).toUpperCase().replace(/[^0-9A-F]/g, "");
+  const mac = k.length === 12 && !/^(0{12}|F{12})$/.test(k) ? k.match(/../g).join(":") : "";
+  const out = { mac, serial: s(o.serial, 40), model: s(o.model, 60), brand: s(o.brand, 40) };
+  out.any = !!(out.mac || out.serial || out.model);
+  return out;
+}
+
+module.exports = { labelFields, pickBot, supportEnterNotify, SUP_QUIET, qrDecide, planKeysOf, planMods, verifiedEmail, QR_HOUR, QR_DAY, PLAN_MODS, PLAN_OPT_IN };

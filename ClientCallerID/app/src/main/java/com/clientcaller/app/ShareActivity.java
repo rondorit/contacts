@@ -388,6 +388,8 @@ public class ShareActivity extends Activity {
     }
 
     private String newTitle = "";
+    /** The words that came with a shared picture (a WhatsApp message's caption): the new ticket's description. */
+    private String shareWords = "";
 
     private void imageShare(Intent in) {
         final java.util.List<android.net.Uri> uris = new java.util.ArrayList<>();
@@ -403,6 +405,8 @@ public class ShareActivity extends Activity {
         String subj = in.getStringExtra(Intent.EXTRA_SUBJECT);
         subj = subj == null ? "" : subj.replaceAll("(?i)^((re|fw|fwd|\u05D4\u05E9\u05D1|\u05D4\u05D5\u05E2\u05D1\u05E8)\\s*:\\s*)+", "").replaceAll("\\s*\\[#[TK]\\d+\\]", "").trim();
         newTitle = !subj.isEmpty() ? (images ? "\uD83D\uDCF7 " : "\uD83D\uDCCE ") + subj : images ? T.t("\uD83D\uDCF7 \u05DE\u05E6\u05D9\u05DC\u05D5\u05DD \u05DE\u05E1\u05DA") : "\uD83D\uDCCE " + T.t("\u05E7\u05D1\u05E6\u05D9\u05DD \u05DE\u05E6\u05D5\u05E8\u05E4\u05D9\u05DD");
+        CharSequence words = in.getCharSequenceExtra(Intent.EXTRA_TEXT);
+        shareWords = words == null ? "" : words.toString().trim();
         final String n = uris.size() == 1 ? (images ? T.t("\u05D4\u05EA\u05DE\u05D5\u05E0\u05D4") : T.t("\u05D4\u05E7\u05D5\u05D1\u05E5")) : uris.size() + " " + (images ? T.t("\u05EA\u05DE\u05D5\u05E0\u05D5\u05EA") : T.t("\u05E7\u05D1\u05E6\u05D9\u05DD"));
         // E-mail subject with the tag "[#K19]" / "[#T12]" (an e-mail sent from the app): straight to that task / ticket.
         String hint = String.valueOf(in.getStringExtra(Intent.EXTRA_SUBJECT)) + " " + String.valueOf(in.getCharSequenceExtra(Intent.EXTRA_TEXT));
@@ -443,13 +447,16 @@ public class ShareActivity extends Activity {
         final boolean label = images && uris.size() == 1;
         String[] items = items0;
         if (label) {
-            items = java.util.Arrays.copyOf(items0, 5);
+            items = java.util.Arrays.copyOf(items0, 6);
             items[4] = "\uD83C\uDFF7\uFE0F " + T.t("\u05E7\u05E8\u05D0 \u05DE\u05D3\u05D1\u05E7\u05EA \u05E6\u05D9\u05D5\u05D3 (S/N / MAC) \u05DC\u05E7\u05E8\u05D9\u05D0\u05D4");
+            // a client's message (WhatsApp) with a photo: one tap - the words, the photo, the label's MAC and the client found by it
+            items[5] = "\u26A1 " + T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05DE\u05D4\u05D4\u05D5\u05D3\u05E2\u05D4 \u2013 \u05D8\u05E7\u05E1\u05D8, \u05EA\u05DE\u05D5\u05E0\u05D4 \u05D5-MAC \u05DE\u05D4\u05DE\u05D3\u05D1\u05E7\u05D4");
         }
         new AlertDialog.Builder(this)
                 .setTitle((images ? "\uD83D\uDCF7 " : "\uD83D\uDCCE ") + T.t("\u05DC\u05D0\u05DF \u05DC\u05E6\u05E8\u05E3 \u05D0\u05EA ") + n + "?")
                 .setItems(items, (d, w) -> {
-                    if (w == 4) readLabel(uris.get(0));
+                    if (w == 5) ticketFromMessage(uris.get(0));
+                    else if (w == 4) readLabel(uris.get(0));
                     else if (w == 0) pickTicket(uris);
                     else if (w == 1) {
                         TicketDb.Ticket k = new TicketDb.Ticket();
@@ -469,6 +476,57 @@ public class ShareActivity extends Activity {
                 })
                 .setOnCancelListener(d -> finish())
                 .show();
+    }
+
+    /** The row of the client whose record holds this MAC (any column; separators and letter case do not matter), or -1. */
+    private int clientByMac(String mac) {
+        String k = mac.toUpperCase(Locale.ROOT).replaceAll("[^0-9A-F]", "");
+        if (k.length() != 12) return -1;
+        ClientStore s = Data.get(this);
+        for (int r = 0; r < s.rows.size(); r++)
+            for (String cell : s.rows.get(r)) {
+                if (cell == null || cell.length() < 12) continue;
+                if (cell.toUpperCase(Locale.ROOT).replaceAll("[^0-9A-F]", "").contains(k)) return r;
+            }
+        return -1;
+    }
+
+    /**
+     * A message a client sent to the technician himself (not to the bot), shared here with its photo: a new ticket at once.
+     * The words are the description, the label in the photo gives the MAC / serial / model, and the client is found
+     * by that MAC in the client file - else by a phone number written in the words.
+     */
+    private void ticketFromMessage(final android.net.Uri u) {
+        Toast.makeText(this, "\u26A1 " + T.t("\u05E4\u05D5\u05EA\u05D7 \u05E7\u05E8\u05D9\u05D0\u05D4 \u05DE\u05D4\u05D4\u05D5\u05D3\u05E2\u05D4\u2026"), Toast.LENGTH_SHORT).show();
+        LabelReader.read(this, u, f -> {
+            if (isFinishing()) return;
+            TicketDb db = TicketDb.get(this);
+            TicketDb.Ticket t = new TicketDb.Ticket();
+            String first = shareWords.split("\n")[0].trim();
+            t.title = !first.isEmpty() ? (first.length() > 60 ? first.substring(0, 60) : first)
+                    : !f.model.isEmpty() ? "\uD83C\uDFF7\uFE0F " + f.model : newTitle;
+            t.description = shareWords;
+            t.mac = f.mac;
+            String eq = f.model;
+            if (!f.serial.isEmpty()) eq = eq.isEmpty() ? "S/N " + f.serial : eq + " \u00B7 S/N " + f.serial;
+            t.equipment = eq;
+            ClientStore s = Data.get(this);
+            int row = f.mac.isEmpty() ? -1 : clientByMac(f.mac);
+            String how = row >= 0 ? T.t("\u05D4\u05DC\u05E7\u05D5\u05D7 \u05D6\u05D5\u05D4\u05D4 \u05DC\u05E4\u05D9 \u05D4-MAC \u05E9\u05D1\u05DE\u05D3\u05D1\u05E7\u05D4") : "";
+            if (row < 0) {
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?<!\\d)(?:\\+?972[- ]?|0)\\d(?:[- ]?\\d){7,8}(?!\\d)").matcher(shareWords);
+                while (row < 0 && m.find()) row = s.find(m.group().replaceAll("[^0-9+]", ""));
+                if (row >= 0) how = T.t("\u05D4\u05DC\u05E7\u05D5\u05D7 \u05D6\u05D5\u05D4\u05D4 \u05DC\u05E4\u05D9 \u05DE\u05E1\u05E4\u05E8 \u05D4\u05D8\u05DC\u05E4\u05D5\u05DF \u05E9\u05D1\u05D4\u05D5\u05D3\u05E2\u05D4");
+            }
+            if (row >= 0 && row < s.rows.size()) { t.clientName = s.name(row); t.clientPhone = s.firstPhone(row); }
+            db.save(t);
+            store(java.util.Collections.singletonList(u), "t" + t.id);
+            if (!f.empty()) db.addNote(t.id, "\uD83C\uDFF7\uFE0F " + T.t("\u05E0\u05E7\u05E8\u05D0 \u05DE\u05EA\u05DE\u05D5\u05E0\u05EA \u05D4\u05DE\u05D3\u05D1\u05E7\u05D4:") + " " + LabelReader.describe(f));
+            Toast.makeText(this, row >= 0 ? "\uD83D\uDC64 " + t.clientName + " \u2013 " + how
+                    : f.mac.isEmpty() ? T.t("\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4 \u05DE\u05D3\u05D1\u05E7\u05D4 \u05E2\u05DD MAC \u05D1\u05EA\u05DE\u05D5\u05E0\u05D4 \u2013 \u05D1\u05D7\u05E8 \u05DC\u05E7\u05D5\u05D7 \u05D1\u05E7\u05E8\u05D9\u05D0\u05D4") : T.t("\u05D4-MAC \u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0 \u05D1\u05E7\u05D5\u05D1\u05E5 \u05D4\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u2013 \u05D1\u05D7\u05E8 \u05DC\u05E7\u05D5\u05D7 \u05D1\u05E7\u05E8\u05D9\u05D0\u05D4"), Toast.LENGTH_LONG).show();
+            startActivity(new Intent(this, TicketActivity.class).putExtra(TicketActivity.EXTRA_TICKET, t.id));
+            finish();
+        });
     }
 
     /** A shared label photo: read it, then put the serial / MAC into an open ticket or a new one (with the photo). */

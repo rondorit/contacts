@@ -374,7 +374,7 @@ exports.quoteAnswer = onDocumentWritten("public/{k}", async (ev) => {
 // 🔒 The QR page needs no sign-in, so each client page (its unguessable key) may open only a few tickets: QR_HOUR an hour,
 // QR_DAY a day, and the same text only once an hour. More than that is dropped (qrRate/{k} - server only); the managers hear
 // once a day per page, so a flood cannot fill the organisation with tickets or with notifications.
-const { pickBot, qrDecide, planKeysOf, planMods, verifiedEmail, supportEnterNotify, QR_HOUR, QR_DAY } = require("./gates");
+const { labelFields, pickBot, qrDecide, planKeysOf, planMods, verifiedEmail, supportEnterNotify, QR_HOUR, QR_DAY } = require("./gates");
 async function qrGate(k, text) {
   const ref = db.doc(`qrRate/${String(k).replace(/\//g, "_")}`), now = Date.now(), day = ilDay(now);
   return db.runTransaction(async (t) => {
@@ -2107,6 +2107,42 @@ Return only JSON in <json></json>: {"title":"","category":"","priority":"Normal"
   return o;
 }
 
+// 🏷️ A photo a client sent on WhatsApp may be the label of his router / device: the MAC, serial and model are read from it (AI),
+// written into the ticket (the "mac" field when it is empty, a note with what was read) and the MAC is looked up in the network
+// table, so the technician sees at once whose device it is. A photo that is not a label costs one short AI call and changes nothing.
+async function waLabel(org, tref, img) {
+  const key = process.env.ANTHROPIC_API_KEY;
+  if (!key || !img) return null;
+  try {
+    const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST",
+      headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      body: JSON.stringify({ model: AI_MODEL, max_tokens: 200, messages: [{ role: "user", content: [
+        { type: "image", source: { type: "base64", media_type: "image/jpeg", data: img } },
+        { type: "text", text: `A client of an IT / communications technician sent this photo on WhatsApp. If it shows the printed label / sticker of a router, modem, switch, phone adapter, computer or similar device, read from it: the MAC address ("MAC", "MAC ID", "WAN MAC", "LAN MAC" - the first one), the serial number ("S/N") and the model / part number ("Model", "P/N"), and the brand if printed.
+Copy the characters exactly as printed; when a character is unclear leave that field empty rather than guess. Do not return passwords, Wi-Fi keys or WPS PINs.
+If it is not such a label, return empty fields. Return only JSON in <json></json>: {"mac":"","serial":"","model":"","brand":""}` }] }] }) });
+    const j = await r.json();
+    if (!r.ok) { console.error("waLabel api", r.status); return null; }
+    const f = labelFields(readJson((j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("")));
+    if (!f.any) return null;
+    const tk = (await tref.get()).data() || {};
+    let whose = "";
+    if (f.mac) {
+      const nr = await netRecOf(org, macKeyOf(f.mac));
+      whose = nr && nr.exists ? [nr.get("owner"), nr.get("house")].filter(Boolean).join(" · ") : "";
+    }
+    const up = {};
+    if (f.mac && !tk.mac) up.mac = f.mac;
+    const dev = [f.brand && !String(f.model).toLowerCase().includes(f.brand.toLowerCase()) ? f.brand : "", f.model].filter(Boolean).join(" ");
+    if (dev && !tk.equipment) up.equipment = (dev + (f.serial ? " · S/N " + f.serial : "")).slice(0, 120);
+    if (Object.keys(up).length) await tref.update(up);
+    await tref.collection("notes").add({ text: "🏷️ נקרא מהמדבקה שבתמונה: " + [f.mac ? "MAC " + f.mac : "", f.serial ? "S/N " + f.serial : "", dev ? "דגם " + dev : ""].filter(Boolean).join(" · ") +
+      (f.mac ? "\n📡 " + (whose ? "בטבלת הרשת: " + whose : "ה-MAC הזה לא רשום בטבלת הרשת") : "") + (f.mac && tk.mac && macKeyOf(tk.mac) !== macKeyOf(f.mac) ? "\n⚠️ בקריאה רשום MAC אחר: " + tk.mac : ""),
+      time: Date.now(), by: "whatsapp", byName: "WhatsApp" });
+    return f;
+  } catch (e) { console.error("waLabel", e.message); return null; }
+}
+
 // A picture the client sent: downloaded from Meta, made smaller (JPEG, up to 1280 px) and kept as base64 in the ticket
 // note's img field, which the app and the web app already show.
 async function waImage(cfg, mediaId) {
@@ -2297,7 +2333,8 @@ async function waHandle(cfg, pid, m, contactName) {
       await tref.update({ updated: now, updatedBy: "whatsapp", lastPicAt: now });
       await chatRef.set({ ticketAt: now, at: now }, { merge: true });
       await send([tk.assigneeUid].filter(Boolean).concat(await admins(org, "")), "📷 תמונה חדשה מ" + (who || waId), (tk.title || "") + " – נוספה לקריאה", { kind: "ticket", org, doc: chat.ticket, pic: "1" });
-      if (await waOnce(chatRef, "picAckAt", 60000)) return waText(cfg, pid, waId, "📷 התמונה צורפה לקריאה \"" + String(tk.title || "").slice(0, 50) + "\". אפשר לשלוח עוד. לתפריט שלחו \"תפריט\".");
+      if (await waOnce(chatRef, "picAckAt", 60000)) await waText(cfg, pid, waId, "📷 התמונה צורפה לקריאה \"" + String(tk.title || "").slice(0, 50) + "\". אפשר לשלוח עוד. לתפריט שלחו \"תפריט\".");
+      await waLabel(org, tref, img);   // 🏷️ a label in the picture: its MAC / serial into the ticket
       return;
     }
   }
@@ -2315,7 +2352,9 @@ async function waHandle(cfg, pid, m, contactName) {
     await chatRef.set({ ticketAt: now, at: now }, { merge: true });
     const tk = (await db.doc(`orgs/${org}/tickets/${chat.ticket}`).get()).data() || {};
     if (img || now - (chat.replyAt || 0) < 24 * 3600000) await send([tk.assigneeUid].filter(Boolean).concat(await admins(org, "")), (img ? "📷 " : "💬 ") + (who || waId) + (img ? " שלח תמונה" : " ענה בוואטסאפ"), (tk.title ? tk.title + ": " : "") + text.slice(0, 120), { kind: "ticket", org, doc: chat.ticket, pic: img ? "1" : "" });
-    return waText(cfg, pid, waId, (img ? "📷 התמונה צורפה לקריאה." : "✓ הוספתי לקריאה.") + " לתפריט שלחו \"תפריט\".");
+    await waText(cfg, pid, waId, (img ? "📷 התמונה צורפה לקריאה." : "✓ הוספתי לקריאה.") + " לתפריט שלחו \"תפריט\".");
+    if (img) await waLabel(org, db.doc(`orgs/${org}/tickets/${chat.ticket}`), img);   // 🏷️
+    return;
   }
   // a picture with words and nothing open: the words are the description, the ticket opens now with the picture
   if (img && caption && chat.step !== "describe") { chat.step = "describe"; chat.at = now; chat.cat = ""; chat.kind = ""; }
@@ -2347,8 +2386,11 @@ async function waHandle(cfg, pid, m, contactName) {
     // (it waits for the manager's approval first - diagApproveAsk)
     if (client && BOT_NET.test(text + " " + cl.title + " " + cl.category)) await botDiag(org, ref.id, cl.title, client, phone).catch((e) => console.error("botDiag", e.message));
     await send(await admins(org, ""), `🆕 קריאה מוואטסאפ – ${who || phone}`, `${cl.priority === "Urgent" ? "🔴 דחוף · " : ""}${pics.length ? "📷×" + pics.length + " · " : ""}${cl.title}: ${text.slice(0, 120)}`, { kind: "ticket", org, doc: ref.id });
-    return waText(cfg, pid, waId, `✅ פתחתי קריאת שירות: "${cl.title}"${cl.priority === "Urgent" ? " (דחוף)" : ""}.\n` +
+    await waText(cfg, pid, waId, `✅ פתחתי קריאת שירות: "${cl.title}"${cl.priority === "Urgent" ? " (דחוף)" : ""}.\n` +
       (pics.length ? `📷 ${pics.length > 1 ? pics.length + " תמונות צורפו" : "התמונה צורפה"} לקריאה.\n` : "") + "טכנאי יחזור אליך בהקדם." + " אפשר להוסיף פרטים או תמונות כאן בהודעה הבאה.");
+    // 🏷️ a label among the pictures (the first 3 are looked at): MAC / serial / model into the ticket, with whose it is by the network table
+    for (const p1 of pics.slice(0, 3)) if (await waLabel(org, ref, p1)) break;
+    return;
   }
   if (img) {
     await waPics(pid, waId).add({ img, at: now });
