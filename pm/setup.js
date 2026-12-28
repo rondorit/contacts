@@ -14,7 +14,7 @@
  */
 (function () {
   "use strict";
-  var S = null, root = null, data = [], tab = "org", cur = null, q = "", openIt = {}, focusId = "";
+  var S = null, root = null, data = [], tab = "org", cur = null, q = "", openIt = {}, focusId = "", hideDone = false;
   var L = {
     apk: "https://github.com/rondorit/contacts/releases/download/preview/ClientCallerID.apk",
     win: "https://github.com/rondorit/contacts/releases/download/desktop/OnIT-Setup.exe",
@@ -99,7 +99,13 @@
       ".su .it .tt{font-size:16px;font-weight:bold;cursor:pointer}.su .it.dn .tt{color:var(--muted,#999);text-decoration:line-through}.su ol{margin:6px 0 4px;padding-inline-start:20px}.su li{margin:3px 0;font-size:14px;line-height:1.45}" +
       ".su .bar{height:8px;border-radius:4px;background:var(--line,#333);overflow:hidden;margin:6px 0}.su .bar i{display:block;height:100%;background:var(--mint,#3ddc97)}" +
       ".su .btn{display:inline-block;padding:8px 12px;margin:4px 4px 0 0;border-radius:10px;border:1px solid var(--mint,#3ddc97);background:transparent;color:var(--mint,#3ddc97);font-size:14px;cursor:pointer;text-decoration:none}" +
-      ".su .btn.solid{background:var(--mint,#3ddc97);color:#000;font-weight:bold}.su .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.su .row input[type=text]{flex:1;min-width:140px}.su .focus{outline:2px solid var(--mint,#3ddc97);border-radius:8px}";
+      ".su .btn.solid{background:var(--mint,#3ddc97);color:#000;font-weight:bold}.su .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.su .row input[type=text]{flex:1;min-width:140px}.su .focus{outline:2px solid var(--mint,#3ddc97);border-radius:8px}" +
+      // the host page (team web app / On IT for Windows) styles .card as a flex row and stretches what is in a .row: not here
+      ".su .card{display:block;cursor:auto}.su .card[data-open]{cursor:pointer}.su .tabs{overflow:visible}.su .row{margin:0}.su .row>*{flex:0 1 auto;min-width:0}.su .row>input[type=text]{flex:1;min-width:140px}" +
+      ".su .it>div{min-width:0}.su .it .tt:hover{color:var(--mint,#3ddc97)}.su .it.nx{background:rgba(61,220,151,.07);border-radius:10px;padding:8px;margin:2px -8px}" +
+      ".su .nxb{display:inline-block;font-size:12px;font-weight:bold;color:#000;background:var(--mint,#3ddc97);border-radius:8px;padding:1px 7px;margin-inline-start:6px;vertical-align:middle}" +
+      ".su .tb small{font-weight:normal;opacity:.75;font-size:12px}.su .hd{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}" +
+      "@media(min-width:1100px){.su{max-width:900px}.su li{font-size:15px}}";
     document.head.appendChild(st);
   }
 
@@ -111,7 +117,7 @@
     if (!S.canSave) h += '<div class="sub" style="margin-top:6px">' + esc(tr("הסימונים נשמרים רק למנהלים בצוות הענן. ההוראות פתוחות לכולם.")) + "</div>";
     h += '<div class="sub" style="margin-top:6px;padding:8px;border:1px solid #3fb68b;border-radius:10px">📦 ' + esc(tr("קיצור דרך: חבילת התקנה – קישור אחד שמתקין הכל לבד (אתר ניטור, טכנאי, עסק / לקוח פרטי) במקום לעבור על הרשימות. באתר / Windows: 👤 חשבון ← 📦 חבילת התקנה.")) + "</div>";
     if (q.trim().length >= 2) { h += results(); root.innerHTML = h + "</div>"; wire(); return; }
-    h += '<div class="tabs">' + KINDS.map(function (k) { return '<button class="tb' + (tab === k ? " on" : "") + '" data-tab="' + k + '">' + LISTS[k].icon + " " + esc(tr(LISTS[k].name)) + "</button>"; }).join("") + "</div>";
+    h += '<div class="tabs">' + KINDS.map(function (k) { return '<button class="tb' + (tab === k ? " on" : "") + '" data-tab="' + k + '">' + LISTS[k].icon + " " + esc(tr(LISTS[k].name)) + tabNote(k) + "</button>"; }).join("") + "</div>";
     var L1 = LISTS[tab];
     h += '<div class="sub">' + esc(tr(L1.about)) + "</div>";
     if (L1.one) h += list("org");
@@ -121,6 +127,15 @@
     wire();
     if (focusId) { var f = document.getElementById("it_" + focusId); if (f) { f.classList.add("focus"); f.scrollIntoView({ block: "center" }); } focusId = ""; }
   }
+  /** What a tab shows next to its name: the organization's progress, or how many lists of that kind are still open. */
+  function tabNote(k) {
+    if (LISTS[k].one) { var r = recOf("org"); return " <small>" + count(r, k) + "/" + LISTS[k].items.length + "</small>"; }
+    var all = data.filter(function (r) { return r.kind === k; }), left = all.filter(function (r) { return count(r, k) < LISTS[k].items.length; }).length;
+    return all.length ? " <small>" + (left ? left + " " + esc(tr("פתוחות")) : "✅") + "</small>" : "";
+  }
+  /** The first step that is not ticked: it opens by itself, so the next thing to do is always in front of the eyes. */
+  function nextOf(rec, kind) { var d = (rec && rec.done) || {}, it = LISTS[kind].items.filter(function (x) { return !d[x[0]]; })[0]; return it ? it[0] : ""; }
+  function isOpen(id, next) { return openIt[id] === undefined ? id === next : openIt[id]; }
   /** The lists of one kind (agents / clients / technicians), with progress, and a new one. */
   function targets() {
     var L1 = LISTS[tab], mine = data.filter(function (r) { return r.kind === tab; }).sort(function (a, b) { return (b.upd || 0) - (a.upd || 0); });
@@ -139,16 +154,18 @@
   }
   function list(id) {
     var rec = recOf(id) || { id: id, kind: tab, name: tab === "org" ? tr("הארגון") : "", done: {} };
-    var kind = rec.kind || tab, L1 = LISTS[kind], d = rec.done || {}, n = count(rec, kind), all = L1.items.length;
-    var h = '<div class="card"><b>' + L1.icon + " " + esc(rec.name || "") + "</b> · " + n + "/" + all + (n === all ? " ✅" : "") +
+    var kind = rec.kind || tab, L1 = LISTS[kind], d = rec.done || {}, n = count(rec, kind), all = L1.items.length, next = nextOf(rec, kind);
+    var h = '<div class="card"><div class="hd"><b>' + L1.icon + " " + esc(rec.name || "") + "</b><span>" + n + "/" + all + " · " + Math.round(n * 100 / all) + "%" + (n === all ? " ✅ " + esc(tr("הכל בוצע")) : "") + "</span></div>" +
       '<div class="bar"><i style="width:' + Math.round(n * 100 / all) + '%"></i></div>' +
       '<button class="btn" id="suShare">📤 ' + esc(tr("שלח את מה שנשאר")) + '</button><button class="btn" id="suAll">' + esc(tr("📖 פתח / סגור הכל")) + "</button>" +
+      (n && n < all ? '<button class="btn" id="suHide">' + esc(tr(hideDone ? "👁️ הצג גם מה שבוצע" : "🙈 הסתר מה שבוצע")) + "</button>" : "") +
       (kind !== "org" && S.canSave ? '<button class="btn" id="suDel" style="border-color:var(--red,#f55);color:var(--red,#f55)">🗑️ ' + esc(tr("מחק רשימה")) + "</button>" : "") + "</div>";
     h += '<div class="card">';
     L1.items.forEach(function (it, i) {
-      var x = d[it[0]], op = openIt[it[0]] || false;
-      h += '<div class="it' + (x ? " dn" : "") + '" id="it_' + it[0] + '"><input type="checkbox" data-tick="' + it[0] + '"' + (x ? " checked" : "") + ">" +
-        '<div style="flex:1"><div class="tt" data-tog="' + it[0] + '">' + (i + 1) + ". " + esc(tr(it[1])) + " <span class=\"sub\">" + (op ? "▴" : "▾") + "</span></div>" +
+      var x = d[it[0]], op = isOpen(it[0], next), nx = it[0] === next;
+      if (x && hideDone && n < all) return;
+      h += '<div class="it' + (x ? " dn" : "") + (nx ? " nx" : "") + '" id="it_' + it[0] + '"><input type="checkbox" data-tick="' + it[0] + '"' + (x ? " checked" : "") + ">" +
+        '<div style="flex:1"><div class="tt" data-tog="' + it[0] + '">' + (i + 1) + ". " + esc(tr(it[1])) + (nx ? '<span class="nxb">' + esc(tr("השלב הבא")) + "</span>" : "") + " <span class=\"sub\">" + (op ? "▴" : "▾") + "</span></div>" +
         (x ? '<div class="sub">✓ ' + esc(x.by || "") + " · " + when(x.at) + "</div>" : "") +
         (op ? '<ol>' + it[2].map(function (s) { return "<li>" + esc(tr(s)) + "</li>"; }).join("") + "</ol>" +
           (it[3] || []).map(function (l) { return '<a class="btn" href="' + esc(l[1]) + '" data-url="' + esc(l[1]) + '" target="_blank">' + esc(tr(l[0])) + "</a>"; }).join("") : "") +
@@ -194,7 +211,10 @@
     if (qi) qi.oninput = function () { var p = qi.selectionStart; q = qi.value; draw(); var n = $("suQ"); if (n) { n.focus(); try { n.setSelectionRange(p, p); } catch (e) { } } };
     root.querySelectorAll("[data-tab]").forEach(function (b) { b.onclick = function () { tab = b.dataset.tab; cur = null; draw(); }; });
     root.querySelectorAll("[data-open]").forEach(function (b) { b.onclick = function () { cur = b.dataset.open; draw(); }; });
-    root.querySelectorAll("[data-tog]").forEach(function (b) { b.onclick = function () { openIt[b.dataset.tog] = !openIt[b.dataset.tog]; draw(); }; });
+    root.querySelectorAll("[data-tog]").forEach(function (b) { b.onclick = function () {
+      var id = tab === "org" ? "org" : cur, k = b.dataset.tog;
+      openIt[k] = !isOpen(k, nextOf(recOf(id), tab)); draw();
+    }; });
     root.querySelectorAll("[data-go]").forEach(function (b) { b.onclick = function () { var p = b.dataset.go.split("|"); q = ""; open(p[0], p[1]); }; });
     root.querySelectorAll("[data-url]").forEach(function (a) { a.onclick = function (e) { if (S.openUrl) { e.preventDefault(); S.openUrl(a.dataset.url); } }; });
     root.querySelectorAll("[data-tick]").forEach(function (c) {
@@ -214,9 +234,10 @@
       cur = id; draw();
     };
     if ($("suAll")) $("suAll").onclick = function () {
-      var L1 = LISTS[tab], any = L1.items.some(function (it) { return !openIt[it[0]]; });
+      var L1 = LISTS[tab], nx = nextOf(recOf(tab === "org" ? "org" : cur), tab), any = L1.items.some(function (it) { return !isOpen(it[0], nx); });
       L1.items.forEach(function (it) { openIt[it[0]] = any; }); draw();
     };
+    if ($("suHide")) $("suHide").onclick = function () { hideDone = !hideDone; draw(); };
     if ($("suDel")) $("suDel").onclick = function () {
       var rec = recOf(cur); if (!rec || !confirm(tr("למחוק את הרשימה של") + " " + rec.name + "?")) return;
       data = data.filter(function (r) { return r.id !== cur; }); if (S.canSave) S.remove(cur); cur = null; draw();
