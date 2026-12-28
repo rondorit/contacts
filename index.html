@@ -150,6 +150,7 @@
     #tabs .tab:hover { background: var(--surface2); }
     #tabs .tab.on { background: var(--mint); color: #0D1117; }
   }
+  @media (min-width: 1500px) { main.wide[data-mod="projects"] { max-width: 1700px; } }   /* the Gantt uses a wide screen */
   @media (min-width: 1000px) { main.wide { max-width: 1200px; } .dash { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; } #map { height: 460px; } }
 </style>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
