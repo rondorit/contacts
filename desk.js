@@ -2336,8 +2336,12 @@ async function monAddByMac(ids, btn) {
     const byIp = todo.filter(id => prof[id]), byMac = todo.filter(id => !prof[id]);
     if (byMac.length && !tpl) { H.toast(`ל-${byMac.length} מהמסומנים אין עדיין כתובת IP (לא תוחקרו) ואין מכשיר שמנוטר לפי MAC להעתיק ממנו – מתחקרים אותם קודם (🔬) או מוסיפים דרך 🔌`); if (!byIp.length) return; }
     const add = tpl ? todo : byIp;
-    const list = add.slice(0, 6).map(id => "• " + (netWho(netRecs[id]) || macF(id)).slice(0, 50) + " – " + (prof[id] ? prof[id].ip + " (" + prof[id].pc + ")" : macF(id) + " (MAC)")).join("\n") + (add.length > 6 ? `\n… ועוד ${add.length - 6}` : "");
-    if (!confirm(`${add.length === 1 ? "להוסיף מכשיר אחד לניטור?" : "להוסיף " + add.length + " מכשירים לניטור?"}\n${list}\n\n${byIp.length ? (byIp.length === 1 ? "אחד ייבדק" : byIp.length + " ייבדקו") + " לפי כתובת ה-IP, ממחשב הסוכן שתחקר אותם.\n" : ""}${tpl && byMac.length ? (byMac.length === 1 ? "אחד ייבדק" : byMac.length + " ייבדקו") + " לפי MAC, בטבלה של המתג " + tpl.swHost + ".\n" : ""}\nניתוק יפתח קריאה והתראה אליך.`)) return;
+    // 28/12: "why do I get no IP?" - the address the Forti / switch last reported for a MAC is shown next to it (when it has one),
+    // and the box says why such a device is watched by its MAC: it was not investigated, so no agent PC is known to reach its address
+    const seenIp = {};
+    if (byMac.length) try { (await getDocs(collection(H.db, "orgs", H.org(), "monFdb"))).forEach(d => { for (const r of (d.data().rows || [])) if (r && r.mac && r.ip) seenIp[mk(r.mac)] = String(r.ip); }); } catch (e) { /* no reading yet */ }
+    const list = add.slice(0, 6).map(id => "• " + (netWho(netRecs[id]) || macF(id)).slice(0, 50) + " – " + (prof[id] ? prof[id].ip + " (" + prof[id].pc + ")" : macF(id) + " (MAC)" + (seenIp[id] ? " · IP " + seenIp[id] : " · בלי IP"))).join("\n") + (add.length > 6 ? `\n… ועוד ${add.length - 6}` : "");
+    if (!confirm(`${add.length === 1 ? "להוסיף מכשיר אחד לניטור?" : "להוסיף " + add.length + " מכשירים לניטור?"}\n${list}\n\n${byIp.length ? (byIp.length === 1 ? "אחד ייבדק" : byIp.length + " ייבדקו") + " לפי כתובת ה-IP, ממחשב הסוכן שתחקר אותם.\n" : ""}${tpl && byMac.length ? (byMac.length === 1 ? "אחד ייבדק" : byMac.length + " ייבדקו") + " לפי MAC, בטבלה של המתג " + tpl.swHost + " (לא תוחקרו, ולכן אין כתובת IP שמחשב סוכן יכול לבדוק – 🔬 תחקור נותן אותה).\n" : ""}\nניתוק יפתח קריאה והתראה אליך.`)) return;
     let n = 0;
     for (const id of add) {
       const mac = macF(id), name = netWho(netRecs[id]) || mac, t = Date.now(), p = prof[id];
