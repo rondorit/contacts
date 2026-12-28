@@ -107,12 +107,21 @@ final class WaMedia {
         final Context c = c0.getApplicationContext();
         new Thread(() -> {
             try {
-                for (int attempt = 0; attempt < 12; attempt++) {
+                // a voice note is looked for longer (about 3 minutes): WhatsApp saves it a while after the notification
+                int tries = "voice".equals(kind) ? 30 : 12;
+                boolean[] sawFolder = {false};
+                for (int attempt = 0; attempt < tries; attempt++) {
                     Thread.sleep(attempt == 0 ? 4000 : 6000);
-                    Found f = find(c, kind, msgTime);
+                    Found f = find(c, kind, msgTime, sawFolder);
                     if (f != null) { attach(c, ticketId, kind, f, who); return; }
                 }
-                if ("img".equals(kind) || "video".equals(kind))
+                // 28/12: a voice note that was not found left nothing in the ticket - only "replied with a voice message". Now it says why.
+                if ("voice".equals(kind) || "audio".equals(kind))
+                    TicketDb.get(c).addNote(ticketId, "\uD83C\uDFA4 " + who + T.t(" \u05E9\u05DC\u05D7 \u05D4\u05D5\u05D3\u05E2\u05D4 \u05E7\u05D5\u05DC\u05D9\u05EA \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u2013 \u05D4\u05D4\u05E7\u05DC\u05D8\u05D4 \u05DC\u05D0 \u05E6\u05D5\u05E8\u05E4\u05D4 \u05D5\u05DC\u05D0 \u05EA\u05D5\u05DE\u05DC\u05DC\u05D4: ")
+                            + (sawFolder[0] ? T.t("\u05D4\u05E7\u05D5\u05D1\u05E5 \u05DC\u05D0 \u05D4\u05D5\u05E4\u05D9\u05E2 \u05D1\u05EA\u05D9\u05E7\u05D9\u05D9\u05EA \u05D4\u05D4\u05D5\u05D3\u05E2\u05D5\u05EA \u05D4\u05E7\u05D5\u05DC\u05D9\u05D5\u05EA \u05E9\u05DC \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 (\u05D4\u05D4\u05D5\u05D3\u05E2\u05D4 \u05D4\u05D2\u05D9\u05E2\u05D4 \u05DC\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05D4\u05D0\u05D7\u05E8 \u2013 \u05E4\u05E8\u05D8\u05D9 / Business \u2013 \u05E9\u05DC\u05D0 \u05D7\u05D5\u05D1\u05E8, \u05D0\u05D5 \u05E9\u05E2\u05D5\u05D3 \u05DC\u05D0 \u05D4\u05D5\u05E8\u05D3\u05D4). ")
+                                            : T.t("\u05D1\u05EA\u05D9\u05E7\u05D9\u05D9\u05D4 \u05E9\u05D7\u05D5\u05D1\u05E8\u05D4 \u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4 \u05EA\u05D9\u05E7\u05D9\u05D9\u05EA \u05D4\u05D4\u05D5\u05D3\u05E2\u05D5\u05EA \u05D4\u05E7\u05D5\u05DC\u05D9\u05D5\u05EA (Voice Notes) \u2013 \u05E6\u05E8\u05D9\u05DA \u05DC\u05D7\u05D1\u05E8 \u05DE\u05D7\u05D3\u05E9 \u05D0\u05EA \u05EA\u05D9\u05E7\u05D9\u05D9\u05EA Media \u05E9\u05DC \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4. "))
+                            + T.t("\u05DC\u05D7\u05D9\u05D1\u05D5\u05E8: \u2699\uFE0F \u05D4\u05D2\u05D3\u05E8\u05D5\u05EA \u2190 \u05D4\u05E8\u05E9\u05D0\u05D5\u05EA \u2190 \u05EA\u05DE\u05D5\u05E0\u05D5\u05EA \u05D5\u05D4\u05E7\u05DC\u05D8\u05D5\u05EA \u05DE\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4. \u05E2\u05DB\u05E9\u05D9\u05D5: \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC\u05D7\u05D9\u05E6\u05D4 \u05D0\u05E8\u05D5\u05DB\u05D4 \u05E2\u05DC \u05D4\u05D4\u05D5\u05D3\u05E2\u05D4 \u2190 \u05E9\u05EA\u05E3 \u2190 On IT."));
+                else if ("img".equals(kind) || "video".equals(kind))
                     TicketDb.get(c).addNote(ticketId, "\uD83D\uDCF7 " + who + T.t(" \u05E9\u05DC\u05D7 ") + ("img".equals(kind) ? T.t("\u05EA\u05DE\u05D5\u05E0\u05D4") : T.t("\u05E1\u05E8\u05D8\u05D5\u05DF"))
                             + T.t(" \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u2013 \u05D4\u05E7\u05D5\u05D1\u05E5 \u05DC\u05D0 \u05D4\u05D5\u05E8\u05D3 \u05DC\u05D8\u05DC\u05E4\u05D5\u05DF (\u05D4\u05D5\u05E8\u05D3\u05D4 \u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9\u05EA \u05DB\u05D1\u05D5\u05D9\u05D4?). \u05DC\u05E6\u05D9\u05E8\u05D5\u05E3: \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u2190 \u05E9\u05EA\u05E3 \u2190 On IT."));
             } catch (Exception ignored) { Err.log(ignored); }
@@ -131,7 +140,17 @@ final class WaMedia {
         }
     }
 
-    private static Found find(Context c, String kind, long msgTime) {
+    /** WhatsApp keeps voice notes in week folders named YYYYWW: this week's and last week's (by any week numbering) are always opened. */
+    private static boolean recentWeek(String name) {
+        if (!name.matches("\\d{6}")) return false;
+        java.util.Calendar k = java.util.Calendar.getInstance();
+        k.add(java.util.Calendar.DAY_OF_YEAR, -9);
+        int from = k.get(java.util.Calendar.YEAR) * 100 + Math.max(1, k.get(java.util.Calendar.WEEK_OF_YEAR) - 1);
+        if (k.get(java.util.Calendar.MONTH) == java.util.Calendar.DECEMBER && k.get(java.util.Calendar.WEEK_OF_YEAR) < 10) from = k.get(java.util.Calendar.YEAR) * 100 + 50;
+        return Integer.parseInt(name) >= from;
+    }
+
+    private static Found find(Context c, String kind, long msgTime, boolean[] sawFolder) {
         Set<String> done = sp(c).getStringSet(DONE, new HashSet<>());
         String want = folderFor(kind);
         long from = Math.min(msgTime, System.currentTimeMillis()) - 3 * 60_000L;
@@ -144,7 +163,7 @@ final class WaMedia {
             List<String[]> q = new ArrayList<>();
             q.add(new String[]{root, "", "0"});
             int seen = 0;
-            while (!q.isEmpty() && seen < 400) {
+            while (!q.isEmpty() && seen < 6000) {
                 String[] cur = q.remove(0);
                 boolean inTarget = !cur[1].isEmpty();
                 int depth = Integer.parseInt(cur[2]);
@@ -158,8 +177,9 @@ final class WaMedia {
                         String low = name.toLowerCase(Locale.ROOT);
                         if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
                             if (low.equals("sent") || low.equals("private") || low.startsWith(".")) continue;
-                            if (inTarget) { if (depth < 6 && mod >= from) q.add(new String[]{id, "t", String.valueOf(depth + 1)}); }   // week folders of voice notes
-                            else if (low.endsWith(want)) q.add(new String[]{id, "t", String.valueOf(depth + 1)});
+                            // week folders of voice notes: a folder's own date is not always kept up to date (or is missing), so the recent weeks are opened by name too
+                            if (inTarget) { if (depth < 6 && (mod >= from || mod == 0 || recentWeek(low))) q.add(new String[]{id, "t", String.valueOf(depth + 1)}); }
+                            else if (low.endsWith(want)) { q.add(new String[]{id, "t", String.valueOf(depth + 1)}); if (sawFolder != null) sawFolder[0] = true; }
                             else if (depth < 4 && (low.contains("whatsapp") || low.equals("media") || low.startsWith("com.whatsapp") || low.equals("android")))
                                 q.add(new String[]{id, "", String.valueOf(depth + 1)});
                         } else if (inTarget && mod >= from && !low.startsWith(".") && !done.contains(id)) {

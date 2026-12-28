@@ -2240,7 +2240,7 @@ async function waHandle(cfg, pid, m, contactName) {
   let voice = "";
   if (m.type === "audio") {   // a voice note: transcribed (Hebrew) and used like typed text
     voice = await waVoice(cfg, (m.audio || {}).id, org);
-    text = voice ? "🎙️ " + voice : "🎙️ הודעה קולית (לא תומללה)";
+    text = voice ? "🎙️ " + voice : "🎙️ הודעה קולית (לא תומללה" + (waVoiceWhy ? " – " + waVoiceWhy : "") + ")";
     if (voice) waVoiceTo.add(pid + ":" + waId);
     const open = chat.ticket && (now - (chat.ticketAt || 0) < 30 * 60000 || now - (chat.replyAt || 0) < 24 * 3600000);
     if (voice && !chat.step && !open) { chat.step = "describe"; chat.at = now; chat.cat = chat.cat || ""; }
@@ -2699,14 +2699,17 @@ async function waVisitAnswer(cfg, pid, waId, who, ok, mid) {
 }
 
 // A voice note from the client -> Hebrew text (Gemini on Vertex AI, like the other transcriptions).
+// waVoiceWhy = why the last one was not transcribed, in words for the technician (shown in the ticket instead of a bare "not transcribed").
+let waVoiceWhy = "";
 async function waVoice(cfg, mediaId, org) {
+  waVoiceWhy = "";
   try {
     const meta = await (await fetch(`${WA_API}/${mediaId}`, { headers: { Authorization: `Bearer ${cfg.token}` } })).json();
-    if (!meta.url) return "";
+    if (!meta.url) { waVoiceWhy = "וואטסאפ לא מסר את קובץ ההקלטה"; console.error("waVoice no url", JSON.stringify(meta).slice(0, 200)); return ""; }
     const r = await fetch(meta.url, { headers: { Authorization: `Bearer ${cfg.token}` } });
-    if (!r.ok) return "";
+    if (!r.ok) { waVoiceWhy = "הורדת ההקלטה מוואטסאפ נכשלה (" + r.status + ")"; console.error("waVoice download", r.status); return ""; }
     const buf = Buffer.from(await r.arrayBuffer());
-    if (buf.length > 12e6) return "";
+    if (buf.length > 12e6) { waVoiceWhy = "ההקלטה ארוכה מדי לתמלול"; return ""; }
     const { token, project } = await gcpToken();
     const prompt = "Transcribe this WhatsApp voice message from a client of an IT service (mostly Hebrew; keep English technical terms as spoken) word for word. Write only the text, with no introduction. If there is no speech, answer only: [אין דיבור].";
     for (const model of GEMINI_MODELS) {
@@ -2715,13 +2718,14 @@ async function waVoice(cfg, mediaId, org) {
         body: JSON.stringify({ contents: [{ role: "user", parts: [{ inlineData: { mimeType: String(meta.mime_type || "audio/ogg").split(";")[0], data: buf.toString("base64") } }, { text: prompt }] }],
           generationConfig: { maxOutputTokens: 4096, temperature: 0.1 } }) });
       const j = await g.json();
-      if (!g.ok) { if (g.status === 404 || g.status === 400) continue; console.error("waVoice", g.status, JSON.stringify(j).slice(0, 200)); return ""; }
+      if (!g.ok) { waVoiceWhy = "שירות התמלול החזיר שגיאה (" + g.status + ")"; console.error("waVoice", model, g.status, JSON.stringify(j).slice(0, 200)); if (g.status === 404 || g.status === 400) continue; return ""; }
       const u = j.usageMetadata || {};
       try { costAdd(org, "transcribe", (u.promptTokenCount || 0) * GEM_IN + (u.candidatesTokenCount || 0) * GEM_OUT); } catch (x) { /* only a counter */ }
       const text = ((j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts) || []).map((x) => x.text || "").join("").trim();
+      waVoiceWhy = text && !/^\[אין דיבור\]$/.test(text) ? "" : "לא זוהה דיבור בהקלטה";
       return /^\[אין דיבור\]$/.test(text) ? "" : text.slice(0, 3000);
     }
-  } catch (e) { console.error("waVoice", e.message); }
+  } catch (e) { waVoiceWhy = waVoiceWhy || "תקלה בתמלול"; console.error("waVoice", e.message); }
   return "";
 }
 
