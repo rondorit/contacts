@@ -190,6 +190,35 @@
 <script src="pm/recipes.js"></script>
 <script src="pm/reminders.js"></script>
 <script src="pm/setup.js"></script>
+<script>
+/* Hebrew in the system's message boxes (confirm / alert / prompt): they are drawn left-to-right, so an IP, a MAC or an English
+ * name inside a Hebrew line jumped to the wrong place ("34:0 [name]A:33:22:07:CA"). Each line is marked right-to-left, and each
+ * run of Latin letters / digits (an address, a MAC, a host:port, a file name) is kept whole, left-to-right. */
+(function () {
+  var RLE = "\u202B", LRE = "\u202A", PDF = "\u202C";
+  function bidi(t) {
+    t = String(t == null ? "" : t);
+    if (!/[\u0590-\u05FF\u0600-\u06FF]/.test(t)) return t;
+    return t.split("\n").map(function (ln) {
+      if (!ln.trim()) return ln;
+      return RLE + ln.replace(/\(?[A-Za-z0-9][\x21-\x7E]*(?: +\(?[A-Za-z0-9][\x21-\x7E]*)*/g, function (m) {
+        var tail = "";
+        for (;;) {   // the punctuation that ends the Hebrew sentence stays outside the run
+          var c = m.slice(-1), open = (m.match(/\(/g) || []).length, close = (m.match(/\)/g) || []).length;
+          if (/[.,:;!?"']/.test(c) || (c === ")" && close > open)) { tail = c + tail; m = m.slice(0, -1); } else break;
+        }
+        if (m.charAt(0) === "(" && (m.match(/\(/g) || []).length > (m.match(/\)/g) || []).length) return "(" + LRE + m.slice(1) + PDF + tail;
+        return LRE + m + PDF + tail;
+      }) + PDF;
+    }).join("\n");
+  }
+  window.bidiText = bidi;
+  ["confirm", "alert", "prompt"].forEach(function (k) {
+    var f = window[k];
+    window[k] = function (m, d) { return k === "prompt" ? f.call(window, bidi(m), d === undefined ? "" : d) : f.call(window, bidi(m)); };
+  });
+})();
+</script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut, signInWithCustomToken,
