@@ -58,7 +58,7 @@ function style() {
   #deskBar .k { opacity: .6; font-size: 11px; margin-inline-start: 4px; }
   #deskBar .sp { flex: 1; }
   /* the history box is a .field, where a <b> is a label on its own line: here it is plain bold text inside the sentence */
-  #monHist .field b { display: inline; color: inherit; font-size: inherit; font-weight: 700; }
+  .field.tx b, #monHist .field b { display: inline; color: inherit; font-size: inherit; font-weight: 700; }
   #deskStatus { position: fixed; bottom: 0; left: 0; right: 0; height: 26px; display: flex; gap: 16px; align-items: center; padding: 0 12px;
     background: var(--surface); border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; z-index: 7; }
   #deskStatus b { color: var(--text); font-weight: 600; }
@@ -519,7 +519,7 @@ export function diagHtml(v) {
   const list = (arr, f) => (arr || []).map(f).join("");
   return `<div class="field">${H.esc(v.name || v.host)} · <span style="direction:ltr">${H.esc(v.host)}</span>${v.client ? " · 👤 " + H.esc(v.client) : ""}</div>
     <div class="field"><b>${DIAG_ST[v.state] || v.state}</b>${v.err ? " – " + H.esc(v.err) : ""}</div>${diagTop ? diagClientsHtml(a.clients) : ""}${facts ? `<div class="field">${facts}</div>` : ""}
-    ${r.summary ? `<div class="field" style="font-size:16px">${LVL[r.severity] || "🔵"} <b>${H.esc(r.summary)}</b>${r.cause ? `<div class="sub">הסיבה הסבירה: ${H.esc(r.cause)}</div>` : ""}</div>` : ""}
+    ${r.summary ? `<div class="field tx" style="font-size:16px">${LVL[r.severity] || "🔵"} <b>${H.esc(r.summary)}</b>${r.cause ? `<div class="sub">הסיבה הסבירה: ${H.esc(r.cause)}</div>` : ""}</div>` : ""}
     ${(r.findings || []).length ? `<div class="field"><b>ממצאים</b>${list(r.findings, f => `<div style="margin-top:6px">${LVL[f.level] || "🔵"} <b>${H.esc(f.title)}</b><div class="sub">${H.esc(f.detail || "")}</div></div>`)}</div>` : ""}
     ${diagTop ? "" : diagClientsHtml(a.clients)}
     ${(r.actions || []).length ? `<div class="field"><b>מה לעשות</b>${list(r.actions, (x, i) => `<div style="margin-top:6px">${i + 1}. <b>${H.esc(x.title)}</b>${x.change ? " <span class='sub'>(שינוי בנתב – לבצע ידנית)</span>" : ""}<div class="sub">${H.esc(x.how || "")}${x.risk ? " · ⚠️ " + H.esc(x.risk) : ""}</div></div>`)}</div>` : ""}`;
@@ -535,14 +535,14 @@ function diagWho(mac) {
 function diagClientsHtml(list) {
   const l = (list || []).filter(c => !c.self);
   if (!list) return "";
-  if (!l.length) return `<div class="field">📋 <b>מכשירים מחוברים</b><div class="sub">לא נמצאה רשימת מכשירים בדפי הנתב (אין כניסה לממשק, או שהדגם לא מציג אותה).</div></div>`;
+  if (!l.length) return `<div class="field tx">📋 <b>מכשירים מחוברים</b><div class="sub">לא נמצאה רשימת מכשירים בדפי הנתב (אין כניסה לממשק, או שהדגם לא מציג אותה).</div></div>`;
   const rows = l.map(c => ({ ...c, who: diagWho(c.mac) }));
   const unk = rows.filter(c => !c.who).length;
   // 💡 whose router it is: the owner most of the identified devices behind it belong to
   const own = {}; rows.forEach(c => { const w = String(c.who || "").split(" · ")[0].trim(); if (w) own[w] = (own[w] || 0) + 1; });
   const tot = Object.values(own).reduce((a, b) => a + b, 0), top = Object.entries(own).sort((a, b) => b[1] - a[1])[0];
   const hint = top && top[1] * 2 > tot ? `<div style="font-size:15px;margin-top:4px">💡 <b>כנראה הנתב של: ${H.esc(top[0])}</b> <span class="sub">(${top[1]}/${tot} מהמכשירים המזוהים)</span></div>` : "";
-  return `<div class="field">📋 <b>מכשירים מחוברים (${rows.length})</b>${unk ? ` · <span style="color:var(--warn,#e0a030)">❓ ${unk} לא מזוהים</span>` : ""}${hint}
+  return `<div class="field tx">📋 <b>מכשירים מחוברים (${rows.length})</b>${unk ? ` · <span style="color:var(--warn,#e0a030)">❓ ${unk} לא מזוהים</span>` : ""}${hint}
     <table style="width:100%;border-collapse:collapse;margin-top:6px;font-size:13px"><tr class="sub"><td>שם במכשיר</td><td>IP</td><td>MAC</td><td>פורט</td><td>של מי</td></tr>
     ${rows.map(c => `<tr style="border-top:1px solid var(--line,#444)"><td>${H.esc(c.name || "")}</td><td style="direction:ltr">${H.esc(c.ip || "")}</td>
       <td style="direction:ltr;cursor:copy" data-mac="${H.esc(c.mac)}" title="לחיצה מעתיקה">${H.esc(c.mac)}</td><td>${H.esc(c.port || "")}</td>
@@ -1321,7 +1321,7 @@ function invShow(d, mac, back, via) {
       $("ivPw").disabled = true;
       try {
         const r = await callFn("devSecretReveal", { org: H.org(), mac: k });
-        $("ivOut").innerHTML = r && r.ok ? `<div class="field">${r.p ? `🔑 דף הניהול – משתמש: <b dir="ltr" style="user-select:all">${H.esc(r.u)}</b> · סיסמה: <b dir="ltr" style="user-select:all">${H.esc(r.p)}</b>` : ""}
+        $("ivOut").innerHTML = r && r.ok ? `<div class="field tx">${r.p ? `🔑 דף הניהול – משתמש: <b dir="ltr" style="user-select:all">${H.esc(r.u)}</b> · סיסמה: <b dir="ltr" style="user-select:all">${H.esc(r.p)}</b>` : ""}
             ${r.sshP ? `${r.p ? "<br>" : ""}🔐 SSH – משתמש: <b dir="ltr" style="user-select:all">${H.esc(r.sshU)}</b> · סיסמה: <b dir="ltr" style="user-select:all">${H.esc(r.sshP)}</b>` : ""}
             <div class="sub">נשמרה ${invWhen(r.at)} · מקור: ${H.esc(INV_SRC[r.src] || r.src || "")} · ההצגה נרשמת. הסיסמה שמורה מוצפנת, ולא נכתבת ל-Access.</div></div>`
           : `<div class="field">${r && r.why === "nokey" ? "מפתח ההצפנה של השרת לא מוגדר – סיסמאות לא נשמרות." : "אין סיסמה שמורה למכשיר הזה."}</div>`;
@@ -1385,7 +1385,7 @@ function invAllDialog() {
     profs.sort((a, b) => String(a.client || "").localeCompare(String(b.client || ""), "he") || String(a.name || "").localeCompare(String(b.name || ""), "he"));
     const shEl = document.getElementById("sheet"), keepTop = shEl ? shEl.scrollTop : 0;
     const html = `<div class="monWrap" id="iaLive">
-      <div class="field">כל מכשיר מתוחקר לעומק <b>פעם אחת</b>, כשמוסיפים אותו לניטור, והתיק שלו נשמר כאן. אחר כך הוא מתוחקר שוב רק כשהוא חוזר אחרי תקלה, או בלחיצה על "תחקר שוב". התחקור קורא בלבד – שום הגדרה לא משתנה במכשיר.</div>
+      <div class="field tx">כל מכשיר מתוחקר לעומק <b>פעם אחת</b>, כשמוסיפים אותו לניטור, והתיק שלו נשמר כאן. אחר כך הוא מתוחקר שוב רק כשהוא חוזר אחרי תקלה, או בלחיצה על "תחקר שוב". התחקור קורא בלבד – שום הגדרה לא משתנה במכשיר.</div>
       <div style="font-weight:600;margin:8px 2px 2px">📡 מה קורה עכשיו <span class="sub">(מתעדכן לבד)</span></div>
       ${reqs === null ? `<div class="field">⏳ טוען…</div>` : status || `<div class="field">עוד לא התבקש אף תחקור (ביומיים האחרונים). תיקים: <b>${profs.length}</b> · מכשירים שעוד לא תוחקרו: <b>${todo.length}</b>.</div>`}
       <div class="row">${todo.length ? `<button class="btn" id="iaTodo">🔬 תחקר את ${todo.length} המכשירים שעוד לא תוחקרו</button>` : ""}${profs.length ? `<button class="btn ghost" id="iaAcc">💾 כתוב את כל התיקים ל-Access</button>` : ""}<button class="btn ghost" id="iaBack">← חזרה</button></div>
@@ -1570,7 +1570,7 @@ function invToAccess(profs) {
     if (w.ok) {
       try { localStorage.setItem("invAcc", JSON.stringify({ file, invTable: table, invTable2: table2, invLink: linkTo, auto, autoAt: 0, autoMsg: "" })); } catch (e) { }
       if (auto) invAutoAccess();
-      $("iaOut").innerHTML = `<div class="field">${w.out.join("<br>")}<br>📁 <b style="direction:ltr;unicode-bidi:embed">${H.esc(w.file)}</b><br><span class="sub">אם Access פתוח על הקובץ – סגור ופתח אותו מחדש.</span>
+      $("iaOut").innerHTML = `<div class="field tx">${w.out.join("<br>")}<br>📁 <b style="direction:ltr;unicode-bidi:embed">${H.esc(w.file)}</b><br><span class="sub">אם Access פתוח על הקובץ – סגור ופתח אותו מחדש.</span>
         ${auto ? `<br>🔄 מעכשיו הטבלאות מתעדכנות לבד מהמחשב הזה, כמה דקות אחרי כל תחקור (כש-On IT פתוח והקובץ לא נעול ב-Access).` : ""}
         ${D.access.open ? `<div class="row"><button class="btn" id="iaOpen">📂 פתח את הקובץ ב-Access</button></div>` : ""}</div>`;
       if ($("iaOpen")) $("iaOpen").onclick = async () => { const e2 = await D.access.open(w.file); if (e2) H.toast("לא נפתח: " + e2); };
@@ -1895,16 +1895,16 @@ function monDialog(refresh) {
   const html = `<div class="monWrap">
     <div class="stats monStats">${tile("down", "🔴", "לא מגיב", "var(--red)", cnt("down"))}${tile("slow", "🟠", "איטי", "var(--orange)", cnt("slow"))}${tile("up", "🟢", "תקין", "var(--mint)", cnt("up"))}${cnt("away") ? tile("away", "💤", "לא מחובר (מחשבים)", "var(--muted)", cnt("away")) : ""}${cnt("off") ? tile("off", "⏸️", "מושהה", "var(--muted)", cnt("off")) : ""}${tile("", "🛰️", "כל המכשירים", "var(--text)", base.length)}</div>
     <div class="sub" style="margin:2px 2px 8px">המחשב: <b>${H.esc(monPc)}</b> · בודק ${monDevs.filter(mineDev).length} מכשירים · מסכים ${DESK_VER} · On IT צריך לרוץ (גם ברקע, ליד השעון).</div>
-    ${admin && monDups().length ? `<div class="field" style="border-color:var(--orange)">⚠️ <b>${monDups().length} כפילויות</b> – אותו MAC נמצא בניטור יותר מפעם אחת אצל אותו סוכן (כל עותק נבדק ופותח קריאה בנפרד).
+    ${admin && monDups().length ? `<div class="field tx" style="border-color:var(--orange)">⚠️ <b>${monDups().length} כפילויות</b> – אותו MAC נמצא בניטור יותר מפעם אחת אצל אותו סוכן (כל עותק נבדק ופותח קריאה בנפרד).
       <div class="row"><button class="btn small" id="monDedup">🧹 הסר את הכפילויות (נשאר עותק אחד מכל MAC)</button></div></div>` : ""}
-    ${deadPcs.map(x => `<div class="field" style="border-color:#c33">🔴 מחשב הסוכן <b>${H.esc(x.pc)}</b> ${x.ag && x.ag.at ? "לא מדווח כבר " + ago(x.ag.at).replace("לפני ", "") : "לא דיווח מעולם"}: <b>${x.n} המכשירים שלו לא נבדקים</b> (כבוי, On IT סגור, או שהמחשב קיבל שם אחר ב-Windows).
+    ${deadPcs.map(x => `<div class="field tx" style="border-color:#c33">🔴 מחשב הסוכן <b>${H.esc(x.pc)}</b> ${x.ag && x.ag.at ? "לא מדווח כבר " + ago(x.ag.at).replace("לפני ", "") : "לא דיווח מעולם"}: <b>${x.n} המכשירים שלו לא נבדקים</b> (כבוי, On IT סגור, או שהמחשב קיבל שם אחר ב-Windows).
       ${admin && D.mon && x.pc !== monPc ? `<div class="row"><button class="btn small" data-mvpc="${H.esc(x.pc)}">🏷️ העבר את ${x.n} המכשירים למחשב הזה (${H.esc(monPc)})</button></div><div class="sub">מתאים כש-"${H.esc(x.pc)}" הוא המחשב הזה בשמו הישן, או מחשב שהוחלף. המחשב הזה צריך להיות באותה רשת של המכשירים.</div>` : ""}</div>`).join("")}
     ${admin && gonePcs.length ? `<div class="field">🗑️ רשומות של מחשבי סוכן שלא מדווחים יותר מיממה ואין להם מכשירים (שם ישן של מחשב / מחשב שהוסר): ${gonePcs.map(a => `<button class="btn small ghost" data-rmpc="${H.esc(a.id)}" title="מחק את הרשומה">🗑️ ${H.esc(a.id)}</button>`).join(" ")}</div>` : ""}
-    ${oldAg.map(a => `<div class="field" style="border-color:var(--orange)">⚠️ הסוכן <b>${H.esc(a.id)}</b> בגרסה ${H.esc(a.ver || "ישנה")}: אצלו מכשיר עדיין מסומן "לא מגיב" כשבדיקה אחת נכשלת (למשל פינג חסום), גם אם ממשק הניהול שלו נפתח. מגרסה 1.9.7 מכשיר נחשב תקין כשמשהו עונה (פינג / 80 / 443 / ה-MAC ב-Forti).
+    ${oldAg.map(a => `<div class="field tx" style="border-color:var(--orange)">⚠️ הסוכן <b>${H.esc(a.id)}</b> בגרסה ${H.esc(a.ver || "ישנה")}: אצלו מכשיר עדיין מסומן "לא מגיב" כשבדיקה אחת נכשלת (למשל פינג חסום), גם אם ממשק הניהול שלו נפתח. מגרסה 1.9.7 מכשיר נחשב תקין כשמשהו עונה (פינג / 80 / 443 / ה-MAC ב-Forti).
       ${admin ? `<div class="row"><button class="btn small" data-agup="${H.esc(a.id)}">⬆️ עדכן את הסוכן ${H.esc(a.id)} עכשיו</button></div>` : ""}</div>`).join("")}
-    ${oldMac.map(a => `<div class="field" style="border-color:var(--orange)">⚠️ הסוכן <b>${H.esc(a.id)}</b> בגרסה ${H.esc(a.ver || "ישנה")}: זיהוי לפי MAC עובד מגרסה 1.9.9. עד שיתעדכן, המכשירים שלו שמוגדרים "לפי MAC" נבדקים לפי הכתובת בלבד.
+    ${oldMac.map(a => `<div class="field tx" style="border-color:var(--orange)">⚠️ הסוכן <b>${H.esc(a.id)}</b> בגרסה ${H.esc(a.ver || "ישנה")}: זיהוי לפי MAC עובד מגרסה 1.9.9. עד שיתעדכן, המכשירים שלו שמוגדרים "לפי MAC" נבדקים לפי הכתובת בלבד.
       ${admin ? `<div class="row"><button class="btn small" data-agup="${H.esc(a.id)}">⬆️ עדכן את הסוכן ${H.esc(a.id)} עכשיו</button></div>` : ""}</div>`).join("")}
-    <details class="mg"><summary style="padding:8px 12px;font-size:14px;font-weight:600">ℹ️ מה זה ואיך זה עובד</summary><div class="field">המחשב הזה בודק כל דקה את הציוד ברשת ומעדכן את הצוות. מכשיר נחשב באוויר כשמשהו עונה: הבדיקות שנבחרו לו, ואם אף אחת לא ענתה – גם פינג, פורט 80 ופורט 443, ואז ה-MAC שלו ב-Forti. ציוד שלא מגיב 3 בדיקות ברצף ⇠ נפתחת קריאה דחופה אוטומטית
+    <details class="mg"><summary style="padding:8px 12px;font-size:14px;font-weight:600">ℹ️ מה זה ואיך זה עובד</summary><div class="field tx">המחשב הזה בודק כל דקה את הציוד ברשת ומעדכן את הצוות. מכשיר נחשב באוויר כשמשהו עונה: הבדיקות שנבחרו לו, ואם אף אחת לא ענתה – גם פינג, פורט 80 ופורט 443, ואז ה-MAC שלו ב-Forti. ציוד שלא מגיב 3 בדיקות ברצף ⇠ נפתחת קריאה דחופה אוטומטית
       והמנהלים מקבלים התראה; כשהוא חוזר ⇠ הערה בקריאה והתראה "חזר לפעול". כתובות ציבוריות אפשר לבדוק גם מהענן.</div></details>
     <div class="row"><button class="btn" id="monAll">🔄 בדוק הכול עכשיו</button><button class="btn ghost" id="monRep">📊 דוח ניתוקים</button>${H.isAdmin() ? `<button class="btn ghost" id="monNet">📡 טבלת רשת</button><button class="btn ghost" id="monPw">🔑 סיסמאות נתבים</button>` : ""}${admin ? `<button class="btn ghost" id="monScan">🔍 סרוק את הרשת</button><button class="btn ghost" id="monFdb">🔌 MAC בסוויץ'</button><button class="btn ghost" id="monDelta">❓ MAC לא מזוהים</button><button class="btn ghost" id="monInv">🔬 תיקי ציוד</button><button class="btn ghost" id="monAdd">➕ הוסף ציוד</button><button class="btn ghost" id="monSelAll">☑️ בחר הכל</button><button class="btn" id="monRm" style="background:#c33;display:none"></button><button class="btn ghost" id="monP80" style="display:none">🔌 פורט 80 במקום ping</button><select id="monNt" style="display:none"><option value="">📲 הודעות למסומנים…</option>${NOTIFY.map(x => `<option value="${x[0]}">${x[1]}</option>`).join("")}</select><button class="btn ghost" id="monRmX" style="display:none">בטל סימון</button>` : ""}</div>
     <div id="monForm"></div>
@@ -2496,7 +2496,7 @@ async function fdbPick(pc, swHost, swComm, rows, err, again) {
   if (fdbOnly && !sws.includes(fdbOnly)) fdbOnly = "";
   if (fdbOnly) rows = rows.filter(r => r._sw === fdbOnly);
   rows = [...rows].sort((a, b) => String(a._sw).localeCompare(String(b._sw)) || String(a.port).localeCompare(String(b.port), "en", { numeric: true }) || a.mac.localeCompare(b.mac));
-  out.innerHTML = `<div class="field"><b>${rows.length} כתובות MAC</b> ${fdbOnly || sws.length === 1 ? "בסוויץ' " + H.esc(fdbOnly || sws[0]) : "מ-" + sws.length + " מקורות"}. מסמנים, ולכל אחת כותבים את הלקוח שלה.
+  out.innerHTML = `<div class="field tx"><b>${rows.length} כתובות MAC</b> ${fdbOnly || sws.length === 1 ? "בסוויץ' " + H.esc(fdbOnly || sws[0]) : "מ-" + sws.length + " מקורות"}. מסמנים, ולכל אחת כותבים את הלקוח שלה.
       ${sws.length > 1 ? `<div class="row" style="margin-top:6px;flex-wrap:wrap;gap:6px"><button class="btn small ${fdbOnly ? "ghost" : ""}" data-sw="">🔌 הכול (${allRows.length})</button>${sws.map(h => `<button class="btn small ${fdbOnly === h ? "" : "ghost"}" data-sw="${H.esc(h)}" style="direction:ltr">${H.esc(h)} (${allRows.filter(r => r._sw === h).length})</button>`).join("")}
         <button class="btn small ghost" id="fdForget" title="מוחק מהרשימה את הקריאה של ה-Forti שנבחר">🗑 הסר מהרשימה</button></div>` : ""}
       <div class="row" style="margin-top:6px"><input id="fdFind" placeholder="🔎 סינון: MAC / שם / פורט / IP"></div>
@@ -2781,8 +2781,8 @@ async function macDeltaDialog(pcPick) {
       <div class="row"><label>🖥️ סוכן</label><select id="mdPc"><option value="">כל הסוכנים</option>${[...new Set([monPc, ...monAgents.map(a => a.id)].filter(Boolean))].map(id => `<option value="${H.esc(id)}" ${id === pc ? "selected" : ""}>${H.esc(id)}${id === monPc ? " (המחשב הזה)" : ""}</option>`).join("")}</select>
         <span class="sub">הסריקה וטבלאות הסוויץ' של הסוכן הזה בלבד</span></div>
       <div class="field">${infoHtml || `<span class="sub">אין עדיין נתונים מאף סוכן.</span>`}<div class="sub">הדוח נבנה מהסריקה האחרונה ומהקריאה האחרונה של הסוויץ' של כל סוכן, ומהמכשירים שבניטור. ברשת מרוחקת עם סוויץ' מנוהל – טבלת ה-MAC מהסוויץ' היא העיקר (ה-ARP רואה רק את הרשת המקומית של הסוכן).</div></div>
-      ${rows.some(r => r.proxy) ? `<div class="field" style="border-right:4px solid #f80">🔀 <b>${rows.filter(r => r.proxy).map(r => r.mac).join(", ")}</b> עונה בשם ${Math.max(...rows.filter(r => r.proxy).map(r => r.ips.length))} כתובות IP – זה נתב / חומת אש (Proxy ARP), לא מכשיר. מאחוריו הסריקה (ARP) לא רואה את ה-MAC של המכשירים; כדי לראות אותם צריך את טבלת ה-MAC מהסוויץ' (🔌 קרא את הסוויץ') – או סוכן שמחובר ישירות לאותה רשת (באותו VLAN).</div>` : ""}
-      <div class="field"><b>נראו ${rows.length} כתובות MAC</b> ${pc ? "אצל " + H.esc(pc) : "בכל הסוכנים"} (סריקות וסוויצ'ים) · ✅ ${idd.length} מזוהות · <b style="color:#f80">❓ ${un.filter(r => !r.random).length} לא מזוהות</b>${un.some(r => r.random) ? ` · 🎲 ${un.filter(r => r.random).length} אקראיות (טלפונים / ניידים)` : ""}${unseen.length ? ` · 📡 ${unseen.length} בטבלת הרשת ולא נראו` : ""}
+      ${rows.some(r => r.proxy) ? `<div class="field tx" style="border-right:4px solid #f80">🔀 <b dir="ltr" style="unicode-bidi:isolate">${rows.filter(r => r.proxy).map(r => r.mac).join(", ")}</b> עונה בשם ${Math.max(...rows.filter(r => r.proxy).map(r => r.ips.length))} כתובות IP – זה נתב / חומת אש (Proxy ARP), לא מכשיר. מאחוריו הסריקה (ARP) לא רואה את ה-MAC של המכשירים; כדי לראות אותם צריך את טבלת ה-MAC מהסוויץ' (🔌 קרא את הסוויץ') – או סוכן שמחובר ישירות לאותה רשת (באותו VLAN).</div>` : ""}
+      <div class="field tx"><b>נראו ${rows.length} כתובות MAC</b> ${pc ? "אצל " + H.esc(pc) : "בכל הסוכנים"} (סריקות וסוויצ'ים) · ✅ ${idd.length} מזוהות · <b style="color:#f80">❓ ${un.filter(r => !r.random).length} לא מזוהות</b>${un.some(r => r.random) ? ` · 🎲 ${un.filter(r => r.random).length} אקראיות (טלפונים / ניידים)` : ""}${unseen.length ? ` · 📡 ${unseen.length} בטבלת הרשת ולא נראו` : ""}
         ${rows.some(r => r.how === "MAC שכן" || r.how === "לפי פורט") ? `<br>🧩 שויכו אוטומטית: 🔎 ${rows.filter(r => r.how === "MAC שכן").length} לפי MAC של אותו נתב (בלוק של 8 כתובות) · 🔌 ${rows.filter(r => r.how === "לפי פורט").length} לפי הפורט בסוויץ'` : ""}
         ${!rows.length ? `<br>אין עדיין סריקה עם כתובות MAC: 🔍 סרוק את הרשת, או 🔌 MAC בסוויץ'.` : ""}</div>
       <div class="row"><button class="btn ${tab === 0 ? "" : "ghost"}" data-tab="0">❓ לא מזוהים (${noRnd ? un.filter(r => !r.random).length : un.length})</button><button class="btn ${tab === 1 ? "" : "ghost"}" data-tab="1">✅ מזוהים (${idd.length})</button><button class="btn ${tab === 2 ? "" : "ghost"}" data-tab="2">📡 בטבלה ולא נראו (${unseen.length})</button>
@@ -2798,7 +2798,7 @@ async function macDeltaDialog(pcPick) {
           <td class="sub">${H.esc(r.wheres.join(" | "))}</td><td class="sub" style="white-space:nowrap">${fmt(r.at)}</td>
           ${tab === 1 ? `<td><b>${H.esc(r.who)}</b></td><td class="sub">${r.how}${macAlias[r.k] ? ` <button class="btn small ghost" data-unalias="${r.k}" title="בטל את השיוך">✖</button>` : ""}${r.nearMac ? ` · <span style="direction:ltr;unicode-bidi:embed">${r.nearMac}</span>` : ""}</td>` : ""}</tr>`).join("")}
       </table></div>`
-      : `<div class="field">📡 <b>בדיקת פינג לנתבים שהסריקה לא רואה:</b> נתב עם כתובת מחוץ לרשת של הסוכן (למשל כתובת ציבורית סטטית) לא יופיע בסריקה אף פעם. מסמנים ✔, ממלאים IP (מה שכתוב ברשומה כבר ממולא) ולוחצים "➕ לניטור בפינג" – בדיקת פינג בלבד מהסוכן${pc ? " " + H.esc(pc) : ""}, בלי פורטים ובלי סריקה; ההודעות רק אליך.</div>
+      : `<div class="field tx">📡 <b>בדיקת פינג לנתבים שהסריקה לא רואה:</b> נתב עם כתובת מחוץ לרשת של הסוכן (למשל כתובת ציבורית סטטית) לא יופיע בסריקה אף פעם. מסמנים ✔, ממלאים IP (מה שכתוב ברשומה כבר ממולא) ולוחצים "➕ לניטור בפינג" – בדיקת פינג בלבד מהסוכן${pc ? " " + H.esc(pc) : ""}, בלי פורטים ובלי סריקה; ההודעות רק אליך.</div>
       <div class="row"><button class="btn" id="mdPing">➕ לניטור בפינג (<span id="mdPn">0</span>)</button><button class="btn ghost small" id="mdPAll">☑️ סמן את כל מי שיש לו IP (${unseen.filter(u => u.ip).length})</button></div>
       <details><summary class="sub">📋 הדבקת רשימה (שורה לכל נתב: MAC ו-IP)</summary><textarea id="mdPaste" rows="5" style="width:100%;direction:ltr" placeholder="BC:0F:9A:DD:4E:C3 31.154.172.10"></textarea>
         <div class="row"><button class="btn small" id="mdPasteGo">📋 מלא וסמן</button></div></details>
@@ -3067,7 +3067,7 @@ async function repDialog(pre) {
   const opts = monDevs.map(d => `<option value="${H.esc(d.mac || d.host || d.name)}">${H.esc([d.name || d.host, d.client, d.mac].filter(Boolean).join(" · "))}</option>`).join("");
   const cl = [...new Set(monDevs.map(d => String(d.client || "").trim()).filter(Boolean))].map(n => `<option value="${H.esc(n)}">👤 לקוח</option>`).join("");
   H.sheet("📊 דוח ניתוקים", `
-    <div class="field">מחפשים לפי <b>שם לקוח, כתובת MAC, שם מכשיר או IP</b>, בוחרים תאריכים, ומקבלים לכל מכשיר: כמה פעמים התנתק, כמה זמן בסך הכול היה מנותק, הניתוק הארוך ביותר ומתי היה האחרון. לחיצה על מכשיר – כל הניתוקים שלו לפי סדר.
+    <div class="field tx">מחפשים לפי <b>שם לקוח, כתובת MAC, שם מכשיר או IP</b>, בוחרים תאריכים, ומקבלים לכל מכשיר: כמה פעמים התנתק, כמה זמן בסך הכול היה מנותק, הניתוק הארוך ביותר ומתי היה האחרון. לחיצה על מכשיר – כל הניתוקים שלו לפי סדר.
       <div class="sub">ההיסטוריה נשמרת מגרסה 10.354 (13/12/2026) – ניתוקים מלפני כן לא מופיעים כאן (הם בקריאות השירות של הניטור).</div></div>
     <div class="row"><label>🔎 לקוח / MAC / מכשיר</label><input id="rpQ" list="rpL" autocomplete="off" value="${H.esc(st.q)}" placeholder="למשל: עינת כהן או 00:1A:2B" style="min-width:240px"><datalist id="rpL">${cl}${opts}</datalist></div>
     <div class="row"><label>מתאריך</label><input type="date" id="rpF" value="${st.from}"><label>עד תאריך</label><input type="date" id="rpT" value="${st.to}">
@@ -3151,7 +3151,7 @@ export function modelCount(hosts) {
 }
 function modelSummary(list) {
   const c = modelCount(list);
-  return c.length ? `<div class="field">📟 <b>דגמים שזוהו:</b> ${c.map(([k, n]) => `${H.esc(k)} × ${n}`).join(" · ")}</div>` : "";
+  return c.length ? `<div class="field tx">📟 <b>דגמים שזוהו:</b> ${c.map(([k, n]) => `${H.esc(k)} × ${n}`).join(" · ")}</div>` : "";
 }
 function scanPick(r, keep) {
   keep = keep || {};
@@ -3166,7 +3166,7 @@ function scanPick(r, keep) {
       h.ports.map(p => `<label class="check" style="margin:0;display:inline-flex"><input type="checkbox" class="scPort" value="${p}" ${(keep[h.ip] ? keep[h.ip].ports.includes(String(p)) : p === defPort(h)) ? "checked" : ""}> ${p}${PORT_NAMES[p] ? " " + PORT_NAMES[p] : ""}</label>`).join(" ")}</td></tr>`).join("");
   const list = r.hosts.filter(h => !h.me);
   H.sheet("🔍 סריקת רשת", `
-    <div class="field">נמצאו <b>${list.length}</b> מכשירים ב-${H.esc(r.nets.join(", "))} (${new Date(r.at).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" })}).
+    <div class="field tx">נמצאו <b>${list.length}</b> מכשירים ב-${H.esc(r.nets.join(", "))} (${new Date(r.at).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" })}).
       מסמנים מכשירים, נותנים שם, ובוחרים מה לבדוק: ping ו/או פורטים פתוחים. מכשיר שכבר בניטור מסומן ✔ – <b>מבטלים את הסימון והוא יורד מהניטור</b>. ${r.hosts.some(h => h.switcher) ? `<b>⚡ זוהו ${r.hosts.filter(h => h.switcher).length} רכיבי Switcher</b> – מכשיר Switcher שכבר בניטור מקבל את השם שלו מהאפליקציה אוטומטית. ` : ""}${r.hosts.some(h => h.ai) ? "🤖 הזיהוי (יצרן לפי MAC + AI) הוא הצעה – אפשר לשנות." : "⏳ הזיהוי של המכשירים (יצרן + AI) מגיע תוך כמה שניות…"}</div>
     <div class="row"><label>לקוח / מקום לכולם</label><input id="scClient" list="monCl" autocomplete="off" value="${H.esc(monFilter && monFilter !== "-" ? monFilter : "")}" placeholder="משרדי הקיבוץ">${clientOpts()}</div>
     ${modelSummary(list)}
