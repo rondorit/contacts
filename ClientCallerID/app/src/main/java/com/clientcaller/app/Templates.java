@@ -249,8 +249,14 @@ final class Templates {
         for (TicketDb.Note n : db.notes(t.id)) {
             notes.append(TicketDb.fmt(n.time)).append(" - ").append(n.text).append('\n');
         }
+        // {MAC}: the ticket's field; when it is empty - the MAC read from a label photo (the "\uD83C\uDFF7\uFE0F \u2026 MAC xx:xx\u2026" note, the newest one)
+        String mac = t.mac;
+        if (mac.trim().isEmpty()) {
+            java.util.regex.Matcher mm = java.util.regex.Pattern.compile("MAC\\s+((?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2})").matcher(notes);
+            while (mm.find()) mac = mm.group(1).toUpperCase(java.util.Locale.ROOT).replace('-', ':');
+        }
         String[] values = {
-                t.id > 0 ? String.valueOf(t.id) : "", t.clientName, t.clientPhone, t.title, t.description, t.equipment, t.mac,
+                t.id > 0 ? String.valueOf(t.id) : "", t.clientName, t.clientPhone, t.title, t.description, t.equipment, mac,
                 He.category(t.category), He.priority(t.priority), He.status(t.status), t.provider, t.outsource,
                 t.followupAt > 0 ? TicketDb.fmt(t.followupAt) : "",
                 t.created > 0 ? TicketDb.fmt(t.created) : "",

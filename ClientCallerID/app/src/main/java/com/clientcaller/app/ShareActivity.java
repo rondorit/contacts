@@ -428,8 +428,8 @@ public class ShareActivity extends Activity {
                         .setPositiveButton(T.t("\u05E6\u05E8\u05E3"), (d, w) -> {
                             int added = store(uris, (ticket ? "t" : "k") + id);
                             Toast.makeText(this, "\uD83D\uDCCE " + added + " \u2192 " + name, Toast.LENGTH_SHORT).show();
-                            if (ticket) startActivity(new Intent(this, TicketActivity.class).putExtra(TicketActivity.EXTRA_TICKET, id));
-                            else startActivity(new Intent(this, TasksActivity.class).putExtra(Tasks.EXTRA_ID, id));
+                            if (ticket) { openWithLabel(uris, id, 0); return; }
+                            startActivity(new Intent(this, TasksActivity.class).putExtra(Tasks.EXTRA_ID, id));
                             finish();
                         })
                         .setNeutralButton(T.t("\u05D0\u05D7\u05E8\u2026"), (d, w) -> chooseTarget(uris, n, images))
@@ -460,11 +460,12 @@ public class ShareActivity extends Activity {
                     else if (w == 0) pickTicket(uris);
                     else if (w == 1) {
                         TicketDb.Ticket k = new TicketDb.Ticket();
-                        k.title = newTitle;
+                        String first = shareWords.split("\n")[0].trim();   // the message's words came with the picture: they are the request
+                        k.title = first.isEmpty() ? newTitle : first.length() > 60 ? first.substring(0, 60) : first;
+                        k.description = shareWords;
                         TicketDb.get(this).save(k);
                         store(uris, "t" + k.id);
-                        startActivity(new Intent(this, TicketActivity.class).putExtra(TicketActivity.EXTRA_TICKET, k.id));
-                        finish();
+                        openWithLabel(uris, k.id, 0);
                     } else if (w == 2) {
                         Tasks.Task t = new Tasks.Task();
                         t.title = newTitle;
@@ -476,6 +477,48 @@ public class ShareActivity extends Activity {
                 })
                 .setOnCancelListener(d -> finish())
                 .show();
+    }
+
+    /**
+     * Pictures were attached to a ticket: when the ticket has no MAC yet, an equipment label in one of them (the first 3 are
+     * looked at) gives it - the MAC, and the model / serial when the equipment field is empty - before the ticket opens,
+     * so the e-mail templates' {MAC} is filled without typing. Nothing found = the ticket opens as it is.
+     */
+    private void openWithLabel(final java.util.List<android.net.Uri> uris, final long id, final int i) {
+        final TicketDb db = TicketDb.get(this);
+        TicketDb.Ticket t0 = db.load(id);
+        android.net.Uri u = null;
+        for (int k = i, seen = 0; k < uris.size() && u == null; k++) {
+            String ty = getContentResolver().getType(uris.get(k));
+            if (ty != null && ty.startsWith("image/")) { if (seen++ == 0) u = uris.get(k); }
+        }
+        if (t0 == null || !t0.mac.isEmpty() || u == null || i >= 3) {
+            startActivity(new Intent(this, TicketActivity.class).putExtra(TicketActivity.EXTRA_TICKET, id));
+            finish();
+            return;
+        }
+        final int at = uris.indexOf(u);
+        LabelReader.read(this, u, f -> {
+            if (isFinishing()) return;
+            TicketDb.Ticket t = db.load(id);
+            if (t != null && !f.mac.isEmpty() && t.mac.isEmpty()) {
+                t.mac = f.mac;
+                if (t.equipment.isEmpty()) {
+                    String eq = f.model;
+                    if (!f.serial.isEmpty()) eq = eq.isEmpty() ? "S/N " + f.serial : eq + " \u00B7 S/N " + f.serial;
+                    t.equipment = eq;
+                }
+                if (t.clientName.isEmpty()) {
+                    int row = clientByMac(f.mac);
+                    ClientStore s = Data.get(this);
+                    if (row >= 0 && row < s.rows.size()) { t.clientName = s.name(row); t.clientPhone = s.firstPhone(row); }
+                }
+                db.save(t);
+                db.addNote(id, "\uD83C\uDFF7\uFE0F " + T.t("\u05E0\u05E7\u05E8\u05D0 \u05DE\u05EA\u05DE\u05D5\u05E0\u05EA \u05D4\u05DE\u05D3\u05D1\u05E7\u05D4:") + " " + LabelReader.describe(f));
+                Toast.makeText(this, "\uD83C\uDFF7\uFE0F MAC " + f.mac, Toast.LENGTH_SHORT).show();
+            }
+            openWithLabel(uris, id, at + 1);
+        });
     }
 
     /** The row of the client whose record holds this MAC (any column; separators and letter case do not matter), or -1. */
@@ -585,8 +628,7 @@ public class ShareActivity extends Activity {
             TicketDb.Ticket t = open.get(w);
             int added = store(uris, "t" + t.id);
             Toast.makeText(this, "\uD83D\uDCF7 " + added + " \u2192 #" + t.id, Toast.LENGTH_SHORT).show();
-            startActivity(new Intent(this, TicketActivity.class).putExtra(TicketActivity.EXTRA_TICKET, t.id));
-            finish();
+            openWithLabel(uris, t.id, 0);
         }).setOnCancelListener(d -> finish()).show();
     }
 
