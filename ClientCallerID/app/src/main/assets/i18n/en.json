@@ -4636,5 +4636,9 @@
 "שוחזרו ": "Restored ",
 " פריטים חדשים": " new items",
 "הסיסמה שגויה": "Wrong password",
-"זה לא קובץ גיבוי של הכספת": "This is not a vault backup file"
+"זה לא קובץ גיבוי של הכספת": "This is not a vault backup file",
+" שלח הודעה קולית בוואטסאפ – ההקלטה לא צורפה ולא תומללה: ": " Sent a voice message on WhatsApp – the recording wasn't attached or transcribed: ",
+"הקובץ לא הופיע בתיקיית ההודעות הקוליות של וואטסאפ (ההודעה הגיעה לוואטסאפ האחר – פרטי / Business – שלא חובר, או שעוד לא הורדה). ": "The file didn't appear in WhatsApp's voice notes folder (the message went to the other WhatsApp – Personal / Business – that isn't connected, or it hasn't been downloaded yet). ",
+"בתיקייה שחוברה לא נמצאה תיקיית ההודעות הקוליות (Voice Notes) – צריך לחבר מחדש את תיקיית Media של וואטסאפ. ": "The voice notes folder (Voice Notes) wasn't found in the connected folder – you need to reconnect WhatsApp's Media folder. ",
+"לחיבור: ⚙️ הגדרות ← הרשאות ← תמונות והקלטות מוואטסאפ. עכשיו: בוואטסאפ לחיצה ארוכה על ההודעה ← שתף ← On IT.": "To connect: ⚙️ Settings ← Permissions ← Photos and recordings from WhatsApp. For now: in WhatsApp, long-press the message ← Share ← On IT."
 }
