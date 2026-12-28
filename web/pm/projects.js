@@ -47,14 +47,14 @@
 .pm-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:4px 0 6px}\
 .pm-stat{background:var(--pm-s);border:1px solid var(--pm-l);border-radius:10px;padding:7px 8px}.pm-stat b{display:block;font-size:16px}.pm-stat span{color:var(--pm-m);font-size:11.5px}\
 .pm-g{position:relative;overflow:auto;border:1px solid var(--pm-l);border-radius:12px;background:var(--pm-s);max-height:72vh;-webkit-overflow-scrolling:touch}\
-.pm-gi{position:relative}\
+.pm-gi{position:relative;overflow-x:clip}\
 .pm-hd{position:sticky;top:0;z-index:4;background:var(--pm-s2);height:40px;border-bottom:1px solid var(--pm-l)}\
 .pm-hd .c{position:absolute;top:0;height:40px;border-right:1px solid var(--pm-l);font-size:11px;color:var(--pm-m);padding:3px 4px;white-space:nowrap;overflow:hidden}\
 .pm-hd .c.mo{height:20px;color:var(--pm-t);font-weight:700}.pm-hd .c.dy{top:20px;height:20px;text-align:center;padding:2px 0}\
-.pm-hd .corner{position:sticky;right:0;z-index:5;width:" + NAMEW + "px;height:40px;background:var(--pm-s2);border-left:1px solid var(--pm-l);float:right;padding:10px 8px;font-size:12px;color:var(--pm-m)}\
+.pm-hd .corner{position:sticky;right:0;z-index:5;width:var(--pm-nw," + NAMEW + "px);height:40px;background:var(--pm-s2);border-left:1px solid var(--pm-l);float:right;padding:10px 8px;font-size:12px;color:var(--pm-m)}\
 .pm-row{position:relative;height:" + ROW + "px;border-bottom:1px solid rgba(127,127,127,.12)}\
 .pm-row.ph{background:rgba(88,166,255,.05)}\
-.pm-nm{position:sticky;right:0;z-index:3;width:" + NAMEW + "px;height:" + ROW + "px;background:var(--pm-s);border-left:1px solid var(--pm-l);padding:0 8px;display:flex;align-items:center;font-size:13px;cursor:pointer;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}\
+.pm-nm{position:sticky;right:0;z-index:3;width:var(--pm-nw," + NAMEW + "px);height:" + ROW + "px;background:var(--pm-s);border-left:1px solid var(--pm-l);padding:0 8px;display:flex;align-items:center;font-size:13px;cursor:pointer;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}\
 .pm-row.ph .pm-nm{font-weight:700;background:#17202b}.pm-nm.ch{padding-right:18px;color:var(--pm-t)}\
 .pm-bar2{position:absolute;top:8px;height:20px;border-radius:6px;background:var(--pm-b);touch-action:none;cursor:grab;overflow:hidden;z-index:2;box-shadow:0 1px 2px rgba(0,0,0,.4)}\
 .pm-bar2 .pg{position:absolute;top:0;right:0;bottom:0;background:rgba(255,255,255,.28)}\
@@ -271,8 +271,12 @@
     var px = PX[zoom], sp = span(p), t0 = today();
     var from = Math.min(sp[0], t0) - (zoom === "d" ? 3 : zoom === "w" ? 7 : 20);
     var to = Math.max(sp[1], t0) + (zoom === "d" ? 10 : zoom === "w" ? 28 : 75);
-    var days = to - from + 1, W = NAMEW + days * px, H = 40 + rs.length * ROW;
-    var X = function (n) { return NAMEW + (n - from) * px; };   // distance from the right edge
+    // a wide screen (computer): a wider column of names, and the time axis goes on to the edge of the frame - no empty area beside it
+    var avail = body.clientWidth || 0, NW = avail >= 1000 ? 300 : avail >= 640 ? 210 : NAMEW;
+    var fill = Math.ceil((avail - 2 - NW) / px);
+    if (to - from + 1 < fill) to = from + fill - 1;
+    var days = to - from + 1, W = NW + days * px, H = 40 + rs.length * ROW;
+    var X = function (n) { return NW + (n - from) * px; };   // distance from the right edge
     var h = '<div class="pm-gi" style="width:' + W + "px;height:" + H + 'px">';
     // header: months, then days / weeks
     h += '<div class="pm-hd" style="width:' + W + 'px"><div class="corner">' + tr("פריט") + "</div>";
@@ -292,7 +296,7 @@
     h += '<div class="pm-today" style="right:' + (X(t0) + px / 2) + 'px"></div>';
     rs.forEach(function (r, i) {
       var it = r.it, ph = it.type === "phase", ms = it.type === "milestone", s = d2n(it.start), e = d2n(it.end);
-      h += '<div class="pm-row' + (ph ? " ph" : "") + '" style="width:' + W + 'px"><div class="pm-nm' + (r.child ? " ch" : "") + '" data-e="' + esc(it.id) + '">'
+      h += '<div class="pm-row' + (ph ? " ph" : "") + '" style="width:' + W + 'px"><div class="pm-nm' + (r.child ? " ch" : "") + '" data-e="' + esc(it.id) + '" title="' + esc(it.name || "") + '">'
         + (ms ? "◆ " : ph ? "▾ " : "") + esc(it.name || "—") + "</div>";
       if (ms) h += '<div class="pm-ms" data-b="' + esc(it.id) + '" style="right:' + (X(s) + px / 2 - 8) + 'px" title="' + esc(it.name) + '"></div>';
       else {
@@ -317,13 +321,13 @@
     });
     h += '<svg class="pm-svg" width="' + W + '" height="' + H + '"><defs><marker id="pmA" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0,0 L7,3.5 L0,7 z" fill="#8B949E"/></marker></defs>' + paths + "</svg>";
     h += "</div>";
-    body.innerHTML = '<div class="pm-g">' + h + '</div><div class="pm-sub" style="margin-top:6px">' + tr("גרור פס כדי להזיז · גרור את הקצה כדי לשנות משך · הקשה לעריכה") + '</div><div class="pm-tip"></div>';
+    body.innerHTML = '<div class="pm-g" style="--pm-nw:' + NW + 'px">' + h + '</div><div class="pm-sub" style="margin-top:6px">' + tr("גרור פס כדי להזיז · גרור את הקצה כדי לשנות משך · הקשה לעריכה") + '</div><div class="pm-tip"></div>';
     var g = $(".pm-g", body), tip = $(".pm-tip", body);
     // scroll: keep the place after a redraw, else show today
     if (keepX) g.scrollLeft = keepX;
     else requestAnimationFrame(function () {
       var target = X(Math.max(from, t0 - (zoom === "d" ? 2 : 7)));
-      g.scrollLeft = (g.scrollLeft <= 0 ? -1 : 1) * Math.max(0, target - NAMEW);   // RTL scroll differs between browsers
+      g.scrollLeft = (g.scrollLeft <= 0 ? -1 : 1) * Math.max(0, target - NW);   // RTL scroll differs between browsers
     });
     g.addEventListener("click", function (e) { var t = e.target.closest("[data-e]"); if (t) editItem(p, byId(p, t.dataset.e)); });
     g.addEventListener("pointerdown", function (e) {
