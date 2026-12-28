@@ -2772,11 +2772,21 @@ async function macDeltaDialog(pcPick) {
       <span class="sub">🔌 סוויץ': ${i.fdbAt ? `${H.esc(i.swHost)} · ${ago(i.fdbAt)} · ${i.fdbN} כתובות${i.fdbErr ? " · ⚠️ " + H.esc(i.fdbErr) : ""}` : i.swHost ? "עוד לא נקרא" : "<b style='color:#f80'>לא הוגדר</b>"}</span>
       <button class="btn small ghost" data-scan="${H.esc(id)}">🔍 סרוק עכשיו</button>
       <button class="btn small ghost" data-fdb="${H.esc(id)}">🔌 קרא את הסוויץ'</button></div>`).join("");
-  let tab = 0, sel = new Set(), last = null, whyF = "";
+  let tab = 0, sel = new Set(), last = null, whyF = "", rndOff = true;
   const fmt = t => t ? new Date(t).toLocaleString("he-IL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
   const draw = () => {
-    const q = (document.getElementById("mdQ") || {}).value || "", ql = q.trim().toLowerCase(), qk = macK(q), noRnd = document.getElementById("mdRnd") ? document.getElementById("mdRnd").checked : true;   // 🎲 hidden by default
-    const list = (tab === 0 ? un : idd).filter(r => (!noRnd || !r.random) && (!ql || (qk.length >= 4 && r.k.includes(qk)) || [r.vendor, r.ai, r.who, ...r.ips, ...r.names, ...r.wheres].some(x => String(x).toLowerCase().includes(ql))));
+    const q = (document.getElementById("mdQ") || {}).value || "", ql = q.trim().toLowerCase(), noRnd = document.getElementById("mdRnd") ? document.getElementById("mdRnd").checked : rndOff;   // 🎲 hidden by default
+    rndOff = noRnd;
+    // 28/12 "the search field does not work": it looked only in the open tab (a MAC that IS identified, or is in the network table
+    // and was not seen, gave an empty list), needed 4 characters of a MAC, and a Hebrew keyboard's letters on the hex keys found nothing.
+    // Now: part of a MAC from 2 characters (also typed on a Hebrew keyboard), every text column, all three tabs - with where it was found.
+    const mq = macQuery(q), qk = mq ? mq.toUpperCase() : "";
+    const inTxt = a => a.some(x => String(x || "").toLowerCase().includes(ql));
+    const hitR = r => (!noRnd || !r.random) && (!ql || (qk && r.k.includes(qk)) || inTxt([r.mac, r.vendor, r.ai, r.who, r.how, ...r.ips, ...r.names, ...r.wheres]));
+    const hitU = u => !ql || (qk && u.k.includes(qk)) || inTxt([u.mac, u.who, u.owner, u.ip]);
+    const list = (tab === 0 ? un : idd).filter(hitR);
+    const found = ql ? [un.filter(hitR).length, idd.filter(hitR).length, unseen.filter(hitU).length] : null;
+    const TABS = ["❓ לא מזוהים", "✅ מזוהים", "📡 בטבלה ולא נראו"];
     H.sheet("❓ MAC לא מזוהים מול הסריקה", `
       <div class="row"><label>🖥️ סוכן</label><select id="mdPc"><option value="">כל הסוכנים</option>${[...new Set([monPc, ...monAgents.map(a => a.id)].filter(Boolean))].map(id => `<option value="${H.esc(id)}" ${id === pc ? "selected" : ""}>${H.esc(id)}${id === monPc ? " (המחשב הזה)" : ""}</option>`).join("")}</select>
         <span class="sub">הסריקה וטבלאות הסוויץ' של הסוכן הזה בלבד</span></div>
@@ -2787,8 +2797,9 @@ async function macDeltaDialog(pcPick) {
         ${!rows.length ? `<br>אין עדיין סריקה עם כתובות MAC: 🔍 סרוק את הרשת, או 🔌 MAC בסוויץ'.` : ""}</div>
       <div class="row"><button class="btn ${tab === 0 ? "" : "ghost"}" data-tab="0">❓ לא מזוהים (${noRnd ? un.filter(r => !r.random).length : un.length})</button><button class="btn ${tab === 1 ? "" : "ghost"}" data-tab="1">✅ מזוהים (${idd.length})</button><button class="btn ${tab === 2 ? "" : "ghost"}" data-tab="2">📡 בטבלה ולא נראו (${unseen.length})</button>
         <button class="btn ghost" id="mdCsv">📤 ייצוא ל-Excel (CSV)</button><button class="btn ghost" id="mdAcc">💾 לטבלה ב-Access</button><button class="btn ghost" id="mdIgn">🚫 מוחרגות (${Object.keys(ign).length})</button><button class="btn ghost" id="mdBack">← חזרה לניטור</button></div>
-      ${tab < 2 ? `<div class="row"><input id="mdQ" value="${H.esc(q)}" placeholder="🔎 MAC / IP / יצרן / פורט / שם" style="min-width:260px" autocomplete="off">
-        <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="mdRnd" ${noRnd ? "checked" : ""}> בלי MAC אקראי (טלפונים) – ${(tab === 0 ? un : idd).filter(r => r.random).length}</label>
+      <div class="row" style="align-items:center"><input id="mdQ" value="${H.esc(q)}" placeholder="🔎 MAC / IP / יצרן / פורט / שם – מחפש בכל הלשוניות" style="min-width:260px" autocomplete="off">
+        ${found ? `<span class="sub" style="font-size:14px">${found.some(n => n) ? "נמצא: " + found.map((n, i) => n ? `<span data-tab="${i}" style="cursor:pointer;text-decoration:underline;${i === tab ? "font-weight:bold;color:var(--text)" : "color:var(--mint)"}">${TABS[i]} (${n})</span>` : "").filter(Boolean).join(" · ") : "לא נמצא באף לשונית – לא נראה בסריקות / בסוויץ' ולא רשום בטבלת הרשת"}</span>` : ""}</div>
+      ${tab < 2 ? `<div class="row"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="mdRnd" ${noRnd ? "checked" : ""}> בלי MAC אקראי (טלפונים) – ${(tab === 0 ? un : idd).filter(r => r.random).length}</label>
         <span class="sub">לחיצה – בחירה (Ctrl / Shift לכמה), לחיצה ימנית – פעולות</span></div>
       <div style="max-height:58vh;overflow:auto"><table id="mdT" style="width:100%;border-collapse:collapse;font-size:13px;user-select:none">
         <tr style="position:sticky;top:0;background:var(--surface2,#262b30)"><th>#</th><th>MAC</th><th>IP</th><th>שם ברשת</th><th>יצרן</th><th>זיהוי AI</th><th>איפה נראה</th><th>נראה</th>${tab === 1 ? "<th>של מי</th><th>מקור</th>" : ""}</tr>
@@ -2797,6 +2808,7 @@ async function macDeltaDialog(pcPick) {
           <td style="direction:ltr;text-align:right">${H.esc(r.ips.slice(0, 3).join(", "))}${r.ips.length > 3 ? ` <span class="sub">… +${r.ips.length - 3}</span>` : ""}${r.proxy ? `<div class="sub" style="direction:rtl">🔀 שער / חומת אש – לא מכשיר</div>` : ""}</td><td>${H.esc(r.names.join(", "))}</td><td>${H.esc(r.vendor)}</td><td>${H.esc(r.ai)}</td>
           <td class="sub">${H.esc(r.wheres.join(" | "))}</td><td class="sub" style="white-space:nowrap">${fmt(r.at)}</td>
           ${tab === 1 ? `<td><b>${H.esc(r.who)}</b></td><td class="sub">${r.how}${macAlias[r.k] ? ` <button class="btn small ghost" data-unalias="${r.k}" title="בטל את השיוך">✖</button>` : ""}${r.nearMac ? ` · <span style="direction:ltr;unicode-bidi:embed">${r.nearMac}</span>` : ""}</td>` : ""}</tr>`).join("")}
+        ${!list.length ? `<tr><td colspan="10" class="sub" style="padding:14px;text-align:center">${ql ? "אין תוצאות בלשונית הזו" + (found && found.some(n => n) ? " – ראה למעלה איפה נמצא" : "") : "אין כתובות להצגה"}</td></tr>` : ""}
       </table></div>`
       : `<div class="field tx">📡 <b>בדיקת פינג לנתבים שהסריקה לא רואה:</b> נתב עם כתובת מחוץ לרשת של הסוכן (למשל כתובת ציבורית סטטית) לא יופיע בסריקה אף פעם. מסמנים ✔, ממלאים IP (מה שכתוב ברשומה כבר ממולא) ולוחצים "➕ לניטור בפינג" – בדיקת פינג בלבד מהסוכן${pc ? " " + H.esc(pc) : ""}, בלי פורטים ובלי סריקה; ההודעות רק אליך.</div>
       <div class="row"><button class="btn" id="mdPing">➕ לניטור בפינג (<span id="mdPn">0</span>)</button><button class="btn ghost small" id="mdPAll">☑️ סמן את כל מי שיש לו IP (${unseen.filter(u => u.ip).length})</button></div>
@@ -2804,7 +2816,7 @@ async function macDeltaDialog(pcPick) {
         <div class="row"><button class="btn small" id="mdPasteGo">📋 מלא וסמן</button></div></details>
       <div class="field"><b>❔ למה לא נראו</b> <span class="sub">(לחיצה מסננת; שוב – מבטלת)</span>${Object.keys(WHY).map(w => [w, unseen.filter(u => u.why === w).length]).filter(([, n]) => n)
         .map(([w, n]) => `<div data-why="${w}" style="cursor:pointer;padding:3px 0;${whyF === w ? "font-weight:bold" : ""}">${whyF === w ? "▶ " : ""}${WHY[w]} – ${n}</div>`).join("")}</div>
-      <div style="max-height:56vh;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:13px">${unseen.filter(u => !whyF || u.why === whyF).map(u => { const on = monDevs.some(d => d.site === "pc:" + pc && macK(d.mac) === u.k && d.check !== "fdb");
+      <div style="max-height:56vh;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:13px">${unseen.filter(u => (!whyF || u.why === whyF) && hitU(u)).map(u => { const on = monDevs.some(d => d.site === "pc:" + pc && macK(d.mac) === u.k && d.check !== "fdb");
         return `<tr style="border-top:2px solid var(--line,#555);vertical-align:top"><td style="padding:10px 4px">${on ? "🛰️" : `<input type="checkbox" class="mdPk" data-k="${u.k}">`}</td><td style="direction:ltr;text-align:right;padding:10px 6px;font-family:Consolas,monospace;white-space:nowrap"><b>${u.mac}</b></td><td style="padding:10px 6px"><b>👤 ${H.esc(u.owner || u.who.split(" · 🔎")[0])}</b>${u.owner && u.who.split(" · 🔎")[0] !== u.owner ? `<div class="sub">${H.esc(u.who.split(" · 🔎")[0])}</div>` : ""}${u.ip ? `<div class="sub" style="direction:ltr;text-align:right">${H.esc(u.ip)}</div>` : ""}<div style="margin-top:3px">${WHY[u.why] || ""}</div>${u.why === "near" && u.nearK ? `${(r => `<div style="margin-top:6px;padding:6px 8px;border:1px solid var(--mint,#3ddc97);border-radius:8px"><div>🔎 נראתה: <b style="direction:ltr;unicode-bidi:embed;font-family:Consolas,monospace">${prettyMac(u.nearK)}</b>${r && r.ips[0] ? ` · <span style="direction:ltr;unicode-bidi:embed">${r.ips[0]}</span>` : ""}</div><div class="sub">${r && r.vendor ? "🏷️ " + H.esc(r.vendor) : ""}${r && r.names[0] ? " · " + H.esc(r.names[0]) : ""}${r && r.wheres[0] ? " · " + H.esc(r.wheres[0]) : ""}</div><button class="btn small ghost" data-alias="${u.k}" style="margin-top:4px">✔ זה אותו נתב</button></div>`)(rows.find(x => x.k === u.nearK))}` : ""}${(dip => dip ? `<div><button class="btn small ghost" data-diag="${u.k}" data-ip="${H.esc(dip)}" style="margin-top:4px">🩺 בדוק את הנתב – מי מחובר מאחוריו</button></div>` : "")(u.ip || ((rows.find(x => x.k === u.nearK) || {}).ips || [])[0] || "")}</td>
         <td>${on ? `<span class="sub">כבר בניטור</span>` : `<input class="mdIp" data-k="${u.k}" value="${H.esc(u.ip)}" placeholder="IP" style="direction:ltr;width:130px">`}</td></tr>`; }).join("")}</table></div>
         <div class="sub">רשומות בטבלת הרשת ולא נראו באף סריקה או סוויץ' – כבויות, מנותקות או ברשת שלא נסרקה.${pc ? ` <b style="color:#fb3">⚠️ נבדק רק מול הסריקות של ${H.esc(pc)} – לבדיקה מול כל הסוכנים בוחרים "כל הסוכנים".</b>` : ""}</div>`}`);
@@ -2911,8 +2923,8 @@ async function macDeltaDialog(pcPick) {
         macDeltaDialog();
       };
     }
+    $("mdQ").oninput = () => { const pos = $("mdQ").selectionStart; draw(); const n = document.getElementById("mdQ"); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { /* not a text field */ } } };
     if (tab === 2) return;
-    $("mdQ").oninput = () => { const pos = $("mdQ").selectionStart; draw(); $("mdQ").focus(); $("mdQ").setSelectionRange(pos, pos); };
     if ($("mdRnd")) $("mdRnd").onchange = draw;
 
     const trs = [...document.querySelectorAll("#mdT tr[data-k]")];
