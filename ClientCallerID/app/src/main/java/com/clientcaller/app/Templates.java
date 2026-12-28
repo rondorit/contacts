@@ -20,7 +20,7 @@ final class Templates {
     static final String[] TICKET_FIELDS = {
             "{\u05DE\u05E1\u05E4\u05E8 \u05E7\u05E8\u05D9\u05D0\u05D4}", "{\u05DC\u05E7\u05D5\u05D7}", "{\u05D8\u05DC\u05E4\u05D5\u05DF}", "{\u05E0\u05D5\u05E9\u05D0}", "{\u05EA\u05D9\u05D0\u05D5\u05E8}", "{\u05E6\u05D9\u05D5\u05D3}", "{MAC}",
             "{\u05E7\u05D8\u05D2\u05D5\u05E8\u05D9\u05D4}", "{\u05D3\u05D7\u05D9\u05E4\u05D5\u05EA}", "{\u05E1\u05D8\u05D8\u05D5\u05E1}", "{\u05E0\u05D5\u05EA\u05DF \u05E9\u05D9\u05E8\u05D5\u05EA}", "{\u05E4\u05E8\u05D8\u05D9 \u05DE\u05D9\u05E7\u05D5\u05E8 \u05D7\u05D5\u05E5}",
-            "{\u05DE\u05E2\u05E7\u05D1}", "{\u05EA\u05D0\u05E8\u05D9\u05DA \u05E4\u05EA\u05D9\u05D7\u05D4}", "{\u05D4\u05D9\u05D5\u05DD}", "{\u05D4\u05E2\u05E8\u05D5\u05EA}", "{\u05E1\u05D9\u05DB\u05D5\u05DD \u05D8\u05D9\u05E4\u05D5\u05DC}"};
+            "{\u05DE\u05E2\u05E7\u05D1}", "{\u05EA\u05D0\u05E8\u05D9\u05DA \u05E4\u05EA\u05D9\u05D7\u05D4}", "{\u05D4\u05D9\u05D5\u05DD}", "{\u05D4\u05E2\u05E8\u05D5\u05EA}", "{\u05E1\u05D9\u05DB\u05D5\u05DD \u05D8\u05D9\u05E4\u05D5\u05DC}", "{\u05E7\u05D5 \u05D8\u05DC\u05E4\u05D5\u05DF}"};
 
     private Templates() { }
 
@@ -221,6 +221,28 @@ final class Templates {
         return "";
     }
 
+    /**
+     * {\u05E7\u05D5 \u05D8\u05DC\u05E4\u05D5\u05DF}: the phone line the request is about - a number the client wrote in the ticket's title / description
+     * ("move the line 04-6387863 through the router"), which is not the client's own phone. A landline (02-09, 07x) is
+     * preferred over a mobile; the lines the bot adds ("\u05D8\u05DC\u05E4\u05D5\u05DF: \u2026") and the client's phone are skipped. "" when none.
+     */
+    static String lineNumber(TicketDb.Ticket t) {
+        String own = t.clientPhone.replaceAll("\\D", "");
+        if (own.startsWith("972")) own = "0" + own.substring(3);
+        String txt = (t.title + "\n" + t.description).replaceAll("(?m)^\\s*\u05D8\u05DC\u05E4\u05D5\u05DF\\s*:.*$", "");
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?<!\\d)(?:\\+?972[- ]?|0)\\d(?:[- ]?\\d){7,8}(?!\\d)").matcher(txt);
+        String mobile = "";
+        while (m.find()) {
+            String d = m.group().replaceAll("\\D", "");
+            if (d.startsWith("972")) d = "0" + d.substring(3);
+            if (d.equals(own) || d.length() < 9 || d.length() > 10) continue;
+            String nice = d.length() == 9 ? d.substring(0, 2) + "-" + d.substring(2) : d.substring(0, 3) + "-" + d.substring(3);
+            if (!d.startsWith("05")) return nice;
+            if (mobile.isEmpty()) mobile = nice;
+        }
+        return mobile;
+    }
+
     static String fill(Context c, TicketDb.Ticket t, String text) {
         TicketDb db = TicketDb.get(c);
         StringBuilder notes = new StringBuilder();
@@ -234,7 +256,8 @@ final class Templates {
                 t.created > 0 ? TicketDb.fmt(t.created) : "",
                 TicketDb.fmt(System.currentTimeMillis()).substring(0, 10),
                 notes.toString().trim(),
-                workSummary(db, t)};
+                workSummary(db, t),
+                lineNumber(t)};
         String out = text;
         for (int i = 0; i < TICKET_FIELDS.length; i++) out = out.replace(TICKET_FIELDS[i], values[i]);
 
