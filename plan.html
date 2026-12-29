@@ -165,6 +165,8 @@ function hOf(it) {
   return HDEF[it.type] != null ? HDEF[it.type] : 0.4;
 }
 let trayKind = "wall", furnKind = "desk";
+// Vertical trays (risers): P.risers = [{id, kind, x, y (a point on a wall), z1, z2 (m)}] - up / down a wall, counted in meters.
+const RISER_KINDS = ["wall", "pipe"];
 
 // ---------------------------------------------------------------- sign-in, organisation
 onAuthStateChanged(auth, async user => {
@@ -293,7 +295,8 @@ function awaitPlan(ref, small, desc) {
       un();
       const o = JSON.parse(d.planJson || "{}");
       P = Object.assign(blank(), { name: o.title || "תוכנית תקשורת", H: o.H || 700, widthM: o.widthM || null, walls: o.walls || [], rooms: o.rooms || [],
-        items: (o.items || []).map(x => Object.assign({ id: uid("i") }, x)), dims: o.dims || [], notes: o.notes || [] });
+        items: (o.items || []).map(x => Object.assign({ id: uid("i") }, x)), dims: o.dims || [], notes: o.notes || [],
+        furn: (o.furn || []).filter(x => FURN[x.kind]).map(x => Object.assign({ id: uid("f"), w: FURN[x.kind].w, d: FURN[x.kind].d, h: FURN[x.kind].h, rot: 0 }, x)), trays: (o.trays || []).map(x => Object.assign({ id: uid("tr") }, x)), ceilM: o.ceilM || undefined });
       if (small) P.sketch = small;
       if (desc) { P.desc = desc; draftDesc = ""; }
       if (!P.widthM) P.widthM = guessWidth(P) || 20;
@@ -463,9 +466,10 @@ function bom(p) {
   const facesS = p.items.filter(i => T[i.type] && T[i.type].wall && !T[i.type].power && i.type !== "multi" && i.surf).reduce((a, i) => a + Math.ceil((+i.count || 1) / 2), 0);
   const surfPow = p.items.filter(i => i.type === "power" && i.surf).reduce((a, i) => a + (+i.count || 1), 0);
   const TM = {}, kk = scale(p); (p.trays || []).forEach(t => { TM[t.kind] = (TM[t.kind] || 0) + plen(t.pts) * kk; });
+  (p.risers || []).forEach(r => { TM[r.kind] = (TM[r.kind] || 0) + Math.abs((+r.z2 || 0) - (+r.z1 || 0)); });
   const L = [
-    ["cable", Math.ceil(meters / 305), `${meters} מ' כבל`], ["jack", runs + cuN * 2, cuN ? `כולל ${cuN * 2} לאפלינק` : ""], ["face", faces], ["faceS", facesS, "לנקודות על הטיח"], ["powS", surfPow, "תוספת לשקע חשמל על הטיח"], ["duct", (p.trays || []).length ? 0 : ductM],
-    ...Object.keys(TRAY).map(t => [TRAY[t].key, Math.ceil((TM[t] || 0) * 1.05), TM[t] ? Math.round(TM[t] * 10) / 10 + " מ' בשרטוט + 5%" : ""]),
+    ["cable", Math.ceil(meters / 305), `${meters} מ' כבל`], ["jack", runs + cuN * 2, cuN ? `כולל ${cuN * 2} לאפלינק` : ""], ["face", faces], ["faceS", facesS, "לנקודות על הטיח"], ["powS", surfPow, "תוספת לשקע חשמל על הטיח"], ["duct", (p.trays || []).length || (p.risers || []).length ? 0 : ductM],
+    ...Object.keys(TRAY).map(t => [TRAY[t].key, Math.ceil((TM[t] || 0) * 1.05), TM[t] ? Math.round(TM[t] * 10) / 10 + " מ' בשרטוט (כולל אנכיות) + 5%" : ""]),
     ["panel", panels], ["mgr", panels], ["cord", runs * 2 + cuN * 2, "בארון ובעמדה"],
     ...Object.values(fi.reduce((a, x) => {   // fiber uplinks: cable per core count, splices, ODF at each end, SFP modules, patch cords
       const c = +x.l.cores || 12, k = "fcab" + c; (a[k] = a[k] || [k, 0, "", FIBER_M[c] || 9, `כבל סיב אופטי ${c} גידים (מ')`])[1] += x.total; return a;
@@ -496,7 +500,7 @@ function bom(p) {
 function editor() {
   sel = null;
   if (!P || editor.of !== P.id) { V = null; editor.of = P && P.id; undoStack.length = 0; }
-  if (P) { P.items.forEach(i => { if (!i.id) i.id = uid("i"); }); P.trays = P.trays || []; P.furn = P.furn || []; }
+  if (P) { P.items.forEach(i => { if (!i.id) i.id = uid("i"); }); P.trays = P.trays || []; P.furn = P.furn || []; P.risers = P.risers || []; }
   draft = null; wallStart = null; ink = null; $("sheet").style.display = "none";
   $("app").innerHTML = `
   <div class="bar"><button class="btn" id="back">→ רשימה</button>
@@ -520,9 +524,10 @@ function editor() {
   const tools = [["move", "✋ הזזה / בחירה"], ["data", "🔌 רשת"], ["phone", "☎️ טלפון"], ["ap", "📶 WiFi"], ["camera", "📷 מצלמה"], ["access", "🔐 בקרה"], ["tv", "📺 TV"], ["power", "⚡ חשמל"], ["multi", "🧰 רב-שקע"], ["cabinet", "🗄️ ארון"], ["line", "〰️ קו רשת"], ["tray", "🟧 תעלה"], ["furn", "🪑 ריהוט"], ["wall", "✏️ קיר"], ["dim", "📏 מידה"]];
   if (T[tool] && !tools.some(x => x[0] === tool)) tools.splice(1, 0, [tool, `📍 ${T[tool].ic} ${tool === "custom" ? custom.name : T[tool].n}`]);
   $("tools").innerHTML = `<button class="btn small main" id="tcat">➕ רכיב מרשימה</button>` + tools.map(([k, n]) => `<button class="btn small ${tool === k ? "on" : ""}" data-t="${k}">${n}</button>`).join("")
-    + `<button class="btn small ${showSketch ? "on" : ""}" id="tsk">🖼️ סקיצה</button><button class="btn small ${showRoutes ? "on" : ""}" id="trt">〰️ תוואי</button><button class="btn small" id="tel">🧱 מבט קיר</button>`;
+    + `<button class="btn small ${showSketch ? "on" : ""}" id="tsk">🖼️ סקיצה</button><button class="btn small ${showRoutes ? "on" : ""}" id="trt">〰️ תוואי</button><button class="btn small" id="tel">🧱 מבט קיר</button><button class="btn small" id="tat">🪄 תעלות אוטומטיות</button>`;
   document.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { tool = b.dataset.t; wallStart = null; draft = null; editor(); if (tool === "tray" || tool === "furn") sheetKinds(tool); });
   $("tel").onclick = sheetWalls;
+  $("tat").onclick = () => sheetAuto(false);
   $("tsk").onclick = () => { showSketch = !showSketch; editor(); };
   $("tcat").onclick = () => sheetCatalog();
   $("trt").onclick = () => { showRoutes = !showRoutes; editor(); };
@@ -880,10 +885,11 @@ function moveHandle(d, p) {
 /** S Pen button (or the eraser end) + touch: delete what is under the pen. */
 function erase(ds, p) {
   remember();
-  if (ds.i == null && ds.f == null) { const h = hitAt(p) || {}; ds = { w: h.wall, dm: h.dim, ln: h.line, rt: h.route, lk: h.link, tr: h.tray }; }
+  if (ds.i == null && ds.f == null) { const h = hitAt(p) || {}; ds = { w: h.wall, dm: h.dim, ln: h.line, rt: h.route, lk: h.link, tr: h.tray, rs: h.riser }; }
   if (ds.i != null) removeItem(+ds.i);
   else if (ds.f != null) P.furn.splice(+ds.f, 1);
   else if (ds.tr != null) P.trays.splice(+ds.tr, 1);
+  else if (ds.rs != null) P.risers.splice(+ds.rs, 1);
   else if (ds.w != null) keepK(() => P.walls.splice(+ds.w, 1));
   else if (ds.dm != null) P.dims.splice(+ds.dm, 1);
   else if (ds.ln != null) P.lines.splice(+ds.ln, 1);
@@ -903,13 +909,14 @@ function hitAt(p) {
   (P.lines || []).forEach((l, li) => try_(poly(l.pts) * 0.9, { line: li }));   // a network line wins over a wall it runs along
   links(P).forEach(x => try_(poly(x.pts) * 0.85, { link: x.li }));
   (P.trays || []).forEach((t, ti) => try_(poly(t.pts) * 0.95, { tray: ti }));
+  (P.risers || []).forEach((r, ri) => try_(Math.hypot(p[0] - r.x, p[1] - r.y) * 0.7, { riser: ri }));
   if (showRoutes) routes(P).forEach(r => try_(poly(r.pts) * 0.9, { route: P.items.indexOf(r.i) }));
   return best;
 }
 function sheetFor(h) {
   if (h.wall != null) sheetWall(h.wall); else if (h.dim != null) sheetDim(h.dim);
   else if (h.line != null) sheetLine(h.line); else if (h.route != null) sheetRoute(h.route); else if (h.link != null) sheetLink(h.link);
-  else if (h.tray != null) sheetTray(h.tray);
+  else if (h.tray != null) sheetTray(h.tray); else if (h.riser != null) sheetRiser(h.riser);
 }
 function finish() {   // ✓ – ends the wall chain or the network line being drawn
   if (tool === "line" && draft && draft.length > 1) { const d = draft; draft = null; if (commitLine(d)) return; }
@@ -1422,6 +1429,10 @@ function drawFurnTrays() {
     h += `<g transform="translate(${F.x} ${F.y}) rotate(${+F.rot || 0})"><rect x="${-W / 2}" y="${-D / 2}" width="${W}" height="${D}" rx="3" fill="#EFE3D3" stroke="${on ? "#CF222E" : "#8C6D46"}" stroke-width="${on ? 4 : 2}" data-f="${fi}"/>`
       + `<text x="0" y="5" font-size="${Math.max(9, Math.min(14, W / 8))}" fill="#6B4E2A" text-anchor="middle" data-f="${fi}">${f.ic} ${esc(F.name || f.n)}</text></g>`;
   });
+  (P.risers || []).forEach((r, ri) => {
+    const t = TRAY[r.kind] || TRAY.wall, on = sel && sel.riser === ri;
+    h += `<rect x="${r.x - 9}" y="${r.y - 9}" width="18" height="18" rx="3" fill="#fff" stroke="${on ? "#CF222E" : t.c}" stroke-width="${on ? 4 : 3}"/><text x="${r.x}" y="${r.y + 5}" font-size="13" fill="${on ? "#CF222E" : t.c}" text-anchor="middle" font-weight="700" pointer-events="none">↕</text>`;
+  });
   (P.trays || []).forEach((tr, ti) => {
     const t = TRAY[tr.kind] || TRAY.wall, on = sel && sel.tray === ti, pts = tr.pts.map(p => p.join(",")).join(" "), col = on ? "#CF222E" : t.c;
     if (tr.kind === "ceil") h += `<polyline points="${pts}" fill="none" stroke="${col}" stroke-width="10" stroke-linejoin="round" opacity="0.8"/><polyline points="${pts}" fill="none" stroke="#fff" stroke-width="4" stroke-linejoin="round"/>`;
@@ -1459,9 +1470,11 @@ function elevParts(wi) {
       if (x2 - x1 > 0.05) out.trays.push({ tr, ti, x1, x2, z: trayH(tr) });
     }
   });
+  out.risers = [];
+  (P.risers || []).forEach((r, ri) => { const q = g.proj([r.x, r.y]); if (inR(q) && Math.abs(q.off) <= 0.35) out.risers.push({ r, ri, x: Math.max(0, Math.min(g.L, q.x)), z1: Math.min(+r.z1, +r.z2), z2: Math.max(+r.z1, +r.z2), off: q.off }); });
   return out;
 }
-const wallHas = wi => { const E = elevParts(wi); return E.items.length + E.furn.length + E.trays.length; };
+const wallHas = wi => { const E = elevParts(wi); return E.items.length + E.furn.length + E.trays.length + E.risers.length; };
 function elevSvg(wi, live) {
   const E = elevParts(wi), { g, C } = E, X = x => 50 + x * 100, Y = z => 24 + (C - z) * 100, W = g.L * 100 + 90, H = C * 100 + 64, s = EL && live ? EL.sel : null;
   let h = `<rect x="${X(0)}" y="${Y(C)}" width="${g.L * 100}" height="${C * 100}" fill="#FAFBFC" stroke="#24292F" stroke-width="3"/>`
@@ -1479,8 +1492,15 @@ function elevSvg(wi, live) {
       + `<rect x="${X(t.x1)}" y="${Y(z1 + k.th) - 12}" width="${(t.x2 - t.x1) * 100}" height="${Math.max(3, k.th * 100) + 24}" fill="rgba(0,0,0,0)" data-et="${t.ti}"/>`
       + `<text x="${X(t.x1) + 4}" y="${Y(z1 + k.th) - 4}" font-size="11" fill="${k.c}">${k.n} · ${Math.round(t.z * 100)}</text>`;
   });
+  E.risers.forEach(v => {
+    const k = TRAY[v.r.kind] || TRAY.wall, on = s && s.r === v.ri, w = Math.max(6, k.th * 100);
+    h += `<rect x="${X(v.x) - w / 2}" y="${Y(v.z2)}" width="${w}" height="${Math.max(3, (v.z2 - v.z1) * 100)}" fill="${on ? "#CF222E" : k.c}" fill-opacity="${v.r.kind === "pipe" ? 0.4 : 0.85}" stroke="${on ? "#CF222E" : k.c}" stroke-width="2" ${v.r.kind === "pipe" ? 'stroke-dasharray="5 4"' : ""} data-er="${v.ri}"/>`
+      + `<rect x="${X(v.x) - 16}" y="${Y(v.z2) - 6}" width="32" height="${(v.z2 - v.z1) * 100 + 12}" fill="rgba(0,0,0,0)" data-er="${v.ri}"/>`
+      + `<text x="${X(v.x) + w / 2 + 3}" y="${Y((v.z1 + v.z2) / 2)}" font-size="10" fill="${k.c}">↕ ${Math.round(v.z1 * 100)}–${Math.round(v.z2 * 100)}</text>`;
+  });
   E.items.forEach(p => {   // the cable's way to the tray: up or down the wall
     if (!isEnd(p.it) || !E.trays.length) return;
+    if (E.risers.some(v => Math.abs(v.x - p.x) < 0.15)) return;
     const cand = E.trays.filter(t => p.x >= t.x1 - 0.05 && p.x <= t.x2 + 0.05);
     if (!cand.length) return;
     const t = cand.sort((a, b) => Math.abs(a.z - p.z) - Math.abs(b.z - p.z))[0];
@@ -1514,7 +1534,7 @@ function elev(wi) {
   box.style.display = "flex";
   elevDraw();
 }
-function elevClose() { const b = $("elev"); if (b) b.style.display = "none"; EL = null; draw(); }
+function elevClose() { const b = $("elev"); if (b) b.style.display = "none"; EL = null; document.onkeydown = null; draw(); }
 const QUICK = ["power", "multi", "data", "phone", "ap", "camera", "tv", "display", "access", "intercom", "speaker", "printer", "other"];
 function elevDraw() {
   const box = $("elev"); if (!box || !EL) return;
@@ -1527,9 +1547,11 @@ function elevDraw() {
     <div class="bar" style="flex-wrap:wrap;gap:6px;padding:0 8px 6px">
       <select id="ept">${QUICK.map(k => `<option value="${k}">${T[k].ic} ${T[k].n}</option>`).join("")}</select><button class="btn small ${EL.add === "pt" ? "on" : ""}" id="eap">➕ נקודה</button>
       <select id="efk">${Object.keys(FURN).map(k => `<option value="${k}" ${k === furnKind ? "selected" : ""}>${FURN[k].ic} ${FURN[k].n}</option>`).join("")}</select><button class="btn small ${EL.add === "furn" ? "on" : ""}" id="eaf">➕ ריהוט</button>
-      <select id="etk">${Object.keys(TRAY).map(k => `<option value="${k}" ${k === trayKind ? "selected" : ""}>${TRAY[k].n}</option>`).join("")}</select><button class="btn small" id="eat">➕ תעלה לאורך הקיר</button></div>
-    <div class="muted" style="font-size:12px;padding:0 10px">${EL.add ? "📍 הקש על הקיר במקום ובגובה הרצוי" : "גרור נקודה למעלה / למטה ולצדדים · גרור ריהוט לצדדים ותעלה למעלה / למטה · הקשה – מידות מדויקות ומחיקה · הכול מתעדכן בתוכנית"}</div>
-    <div style="flex:1;min-height:0;padding:6px 8px">${elevSvg(EL.wi, true)}</div><div id="esh" style="padding:0 8px 8px"></div>`;
+      <select id="etk">${Object.keys(TRAY).map(k => `<option value="${k}" ${k === trayKind ? "selected" : ""}>${TRAY[k].n}</option>`).join("")}</select><button class="btn small" id="eat">➕ תעלה לאורך הקיר</button>
+      <button class="btn small ${EL.add === "riser" ? "on" : ""}" id="ear">➕ תעלה אנכית</button><button class="btn small" id="eau">🪄 תעלות אוטומטיות</button></div>
+    <div class="muted" style="font-size:12px;padding:0 10px">${EL.add === "riser" ? "📍 הקש על הקיר בנקודה שממנה עולה / יורדת התעלה – היא נמשכת עד התעלה האופקית (או עד התקרה)" : EL.add ? "📍 הקש על הקיר במקום ובגובה הרצוי" : "גרור נקודה למעלה / למטה ולצדדים · גרור ריהוט לצדדים ותעלה למעלה / למטה · הקשה – מידות מדויקות ומחיקה · הכול מתעדכן בתוכנית"}</div>
+    <div style="flex:1;min-height:0;padding:6px 8px;position:relative"><div id="ehost" style="height:100%">${elevSvg(EL.wi, true)}</div>
+      ${EL.sel ? `<button class="btn" id="edel" style="position:absolute;top:14px;left:16px;background:var(--red);color:#fff;font-weight:700">🗑 מחק</button>` : ""}</div><div id="esh" style="padding:0 8px 8px"></div>`;
   $("ex").onclick = elevClose;
   $("eprv").onclick = () => { EL.wi = (EL.wi - 1 + nW) % nW; EL.sel = null; elevDraw(); };
   $("enx").onclick = () => { EL.wi = (EL.wi + 1) % nW; EL.sel = null; elevDraw(); };
@@ -1547,6 +1569,10 @@ function elevDraw() {
     EL.sel = { t: P.trays.length - 1 }; dirty = true; elevDraw(); toast("🟧 " + TRAY[trayKind].n + " לאורך הקיר · גרור למעלה / למטה לגובה");
   };
   if ($("ept") && EL.addType) $("ept").value = EL.addType;
+  $("ear").onclick = () => { trayKind = $("etk").value; EL.add = EL.add === "riser" ? null : "riser"; elevDraw(); };
+  $("eau").onclick = () => sheetAuto(true);
+  if ($("edel")) $("edel").onclick = elevDelete;
+  document.onkeydown = ev => { if (EL && EL.sel && (ev.key === "Delete" || ev.key === "Backspace") && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) { ev.preventDefault(); elevDelete(); } };
   elevSheet();
   elevWire(g);
 }
@@ -1559,9 +1585,16 @@ function elevWire(g) {
   host.onpointerdown = ev => {
     const ds = ev.target.dataset || {}, q = at(ev);
     try { host.setPointerCapture(ev.pointerId); } catch (e) { }
-    if (EL.add && ds.ei == null && ds.ef == null && ds.et == null) {
+    if (EL.add && ds.ei == null && ds.ef == null && ds.et == null && ds.er == null) {
       remember();
-      if (EL.add === "pt") {
+      if (EL.add === "riser") {
+        const E = elevParts(EL.wi), hz = E.trays.filter(t => q.x >= t.x1 - 0.1 && q.x <= t.x2 + 0.1).map(t => t.z);
+        const up = hz.filter(z => z > q.z + 0.05).sort((a, b) => a - b)[0], dn = hz.filter(z => z < q.z - 0.05).sort((a, b) => b - a)[0];
+        const z1 = up != null ? r5(q.z) : dn != null ? dn : r5(q.z), z2 = up != null ? up : dn != null ? r5(q.z) : C;
+        const p = g.back(q.x, 0);
+        P.risers = P.risers || []; P.risers.push({ id: uid("rs"), kind: RISER_KINDS.includes(trayKind) ? trayKind : "wall", x: p[0], y: p[1], z1, z2 });
+        EL.sel = { r: P.risers.length - 1 };
+      } else if (EL.add === "pt") {
         const k = EL.addType || "power", p = g.back(q.x, g.side * 0.05);
         P.items.push({ id: uid("i"), type: k, x: p[0], y: p[1], count: 1, room: "", label: "", h: r5(q.z) });
         EL.sel = { i: P.items.length - 1 };
@@ -1575,11 +1608,18 @@ function elevWire(g) {
     if (ds.ei != null) ED = { i: +ds.ei };
     else if (ds.ef != null) ED = { f: +ds.ef };
     else if (ds.et != null) ED = { t: +ds.et };
+    else if (ds.er != null) ED = { r: +ds.er };
     else { ED = null; if (EL.sel) { EL.sel = null; elevDraw(); } return; }
     const E = elevParts(EL.wi);
     if (ED.i != null) { const p = E.items.find(x => x.ii === ED.i); ED.off = p ? p.off : 0; ED.dx = p ? p.x - q.x : 0; ED.dz = p ? p.z - q.z : 0; }
     if (ED.f != null) { const p = E.furn.find(x => x.fi === ED.f); ED.off = p ? p.off : 0; ED.dx = p ? p.x - q.x : 0; }
     if (ED.t != null) ED.dz = trayH(P.trays[ED.t]) - q.z;
+    if (ED.r != null) {   // near an end: move that end; else the whole riser along the wall
+      const v = E.risers.find(x => x.ri === ED.r), r = P.risers[ED.r];
+      ED.off = v ? v.off : 0; ED.dx = v ? v.x - q.x : 0;
+      ED.end = !v ? null : Math.abs(q.z - v.z2) < 0.15 ? "top" : Math.abs(q.z - v.z1) < 0.15 ? "bottom" : null;
+      ED.hiKey = +r.z2 >= +r.z1 ? "z2" : "z1"; ED.loKey = ED.hiKey === "z2" ? "z1" : "z2";
+    }
     ED.q0 = q; ED.moved = false;
   };
   host.onpointermove = ev => {
@@ -1594,12 +1634,18 @@ function elevWire(g) {
     } else if (ED.f != null) {
       const F = P.furn[ED.f], p = g.back(Math.max(0, Math.min(g.L, q.x + ED.dx)), ED.off); F.x = p[0]; F.y = p[1];
     } else if (ED.t != null) P.trays[ED.t].h = r5(Math.max(0, Math.min(C, q.z + ED.dz)));
+    else if (ED.r != null) {
+      const r = P.risers[ED.r];
+      if (ED.end === "top") r[ED.hiKey] = r5(Math.max(+r[ED.loKey] + 0.05, Math.min(C, q.z)));
+      else if (ED.end === "bottom") r[ED.loKey] = r5(Math.max(0, Math.min(+r[ED.hiKey] - 0.05, q.z)));
+      else { const p = g.back(Math.max(0, Math.min(g.L, q.x + ED.dx)), ED.off); r.x = p[0]; r.y = p[1]; }
+    }
     dirty = true;
     host.innerHTML = elevSvg(EL.wi, true);
   };
   host.onpointerup = host.onpointercancel = () => {
     if (!ED) return;
-    EL.sel = ED.i != null ? { i: ED.i } : ED.f != null ? { f: ED.f } : { t: ED.t };
+    EL.sel = ED.i != null ? { i: ED.i } : ED.f != null ? { f: ED.f } : ED.r != null ? { r: ED.r } : { t: ED.t };
     ED = null; elevDraw();
   };
 }
@@ -1617,7 +1663,7 @@ function elevSheet() {
     $("ehv").onfocus = $("elb").onfocus = () => remember();
     $("ehv").onchange = e => { const v = +e.target.value; if (v >= 0) { it.h = v / 100; dirty = true; elevDraw(); } };
     $("elb").oninput = e => { it.label = e.target.value; dirty = true; };
-    $("edl").onclick = () => { remember(); removeItem(S.i); EL.sel = null; dirty = true; elevDraw(); };
+    $("edl").onclick = elevDelete;
   } else if (S.f != null && P.furn && P.furn[S.f]) {
     const F = P.furn[S.f];
     s.innerHTML = `<div class="row card" style="margin:0"><select id="efk2">${Object.keys(FURN).map(k => `<option value="${k}" ${k === F.kind ? "selected" : ""}>${FURN[k].ic} ${FURN[k].n}</option>`).join("")}</select>
@@ -1627,7 +1673,7 @@ function elevSheet() {
     $("efw").onchange = e => { const v = +e.target.value; if (v > 0) { F.w = v / 100; dirty = true; elevDraw(); } };
     $("efh").onchange = e => { const v = +e.target.value; if (v > 0) { F.h = v / 100; dirty = true; elevDraw(); } };
     $("efk2").onchange = e => { remember(); const f = FURN[e.target.value]; Object.assign(F, { kind: e.target.value, w: f.w, d: f.d, h: f.h }); dirty = true; elevDraw(); };
-    $("edl").onclick = () => { remember(); P.furn.splice(S.f, 1); EL.sel = null; dirty = true; elevDraw(); };
+    $("edl").onclick = elevDelete;
   } else if (S.t != null && P.trays && P.trays[S.t]) {
     const tr = P.trays[S.t];
     s.innerHTML = `<div class="row card" style="margin:0"><select id="etk2">${Object.keys(TRAY).map(k => `<option value="${k}" ${k === tr.kind ? "selected" : ""}>${TRAY[k].n}</option>`).join("")}</select>
@@ -1636,9 +1682,100 @@ function elevSheet() {
     $("eth").onfocus = () => remember();
     $("eth").onchange = e => { const v = +e.target.value; if (v >= 0) { tr.h = v / 100; dirty = true; elevDraw(); } };
     $("etk2").onchange = e => { remember(); tr.kind = e.target.value; delete tr.h; dirty = true; elevDraw(); };
-    $("edl").onclick = () => { remember(); P.trays.splice(S.t, 1); EL.sel = null; dirty = true; elevDraw(); };
+    $("edl").onclick = elevDelete;
+  } else if (S.r != null && P.risers && P.risers[S.r]) {
+    const r = P.risers[S.r];
+    s.innerHTML = `<div class="row card" style="margin:0"><b>↕</b><select id="erk">${RISER_KINDS.map(k => `<option value="${k}" ${k === r.kind ? "selected" : ""}>${TRAY[k].n} (אנכית)</option>`).join("")}</select>
+      <span class="muted">מ-</span><input type="number" id="ez1" value="${cm(Math.min(+r.z1, +r.z2))}" step="5" min="0" style="width:70px"><span class="muted">עד</span><input type="number" id="ez2" value="${cm(Math.max(+r.z1, +r.z2))}" step="5" min="0" style="width:70px"><span class="muted">ס"מ</span>
+      <button class="btn small" id="edl" style="color:var(--red)">🗑</button><button class="btn small" id="eok">✓</button></div>`;
+    $("ez1").onfocus = $("ez2").onfocus = () => remember();
+    $("ez1").onchange = e => { const v = +e.target.value; if (v >= 0) { const hi = Math.max(+r.z1, +r.z2); r.z1 = v / 100; r.z2 = hi; dirty = true; elevDraw(); } };
+    $("ez2").onchange = e => { const v = +e.target.value; if (v >= 0) { const lo = Math.min(+r.z1, +r.z2); r.z1 = lo; r.z2 = v / 100; dirty = true; elevDraw(); } };
+    $("erk").onchange = e => { remember(); r.kind = e.target.value; dirty = true; elevDraw(); };
+    $("edl").onclick = elevDelete;
   } else { EL.sel = null; return; }
   $("eok").onclick = () => { EL.sel = null; elevDraw(); };
+}
+/** 🗑 in the wall view: deletes what is selected (a point, a piece of furniture, a tray, a vertical tray) - from the plan too. */
+function elevDelete() {
+  const S = EL && EL.sel; if (!S) return;
+  remember();
+  let what = "";
+  if (S.i != null && P.items[S.i]) {
+    const it = P.items[S.i], k = scale(P); what = labelOf(it);
+    P.risers = (P.risers || []).filter(r => !(r.auto && Math.hypot(r.x - it.x, r.y - it.y) * k < 0.3));   // its automatic drop goes with it
+    removeItem(S.i);
+  }
+  else if (S.f != null && P.furn[S.f]) { what = (FURN[P.furn[S.f].kind] || FURN.custom).n; P.furn.splice(S.f, 1); }
+  else if (S.t != null && P.trays[S.t]) { what = (TRAY[P.trays[S.t].kind] || TRAY.wall).n; P.trays.splice(S.t, 1); }
+  else if (S.r != null && P.risers[S.r]) { what = "תעלה אנכית"; P.risers.splice(S.r, 1); }
+  else { undoStack.pop(); return; }
+  EL.sel = null; dirty = true; elevDraw(); toast("🗑 " + what + " נמחק · ↶ בתוכנית לביטול");
+}
+function sheetRiser(ri) {
+  const r = P.risers[ri], s = $("sheet"), cm = v => Math.round(v * 100);
+  s.innerHTML = `<div class="row"><b>↕</b><select id="rk">${RISER_KINDS.map(k => `<option value="${k}" ${k === r.kind ? "selected" : ""}>${TRAY[k].n} (אנכית)</option>`).join("")}</select>
+    <span class="muted">מ-</span><input type="number" id="rz1" value="${cm(Math.min(+r.z1, +r.z2))}" step="5" style="width:70px"><span class="muted">עד</span><input type="number" id="rz2" value="${cm(Math.max(+r.z1, +r.z2))}" step="5" style="width:70px"><span class="muted">ס"מ</span>
+    <button class="btn small" id="rd" style="color:var(--red)">🗑</button><button class="btn small" id="rx">✓</button></div>${hint("תעלה אנכית על הקיר – רואים ועורכים אותה במבט הקיר; נספרת במטרים עם התעלות")}`;
+  s.style.display = "block";
+  $("rz1").onfocus = $("rz2").onfocus = () => remember();
+  $("rz1").oninput = e => { const v = +e.target.value; if (v >= 0) { const hi = Math.max(+r.z1, +r.z2); r.z1 = v / 100; r.z2 = hi; dirty = true; draw(); } };
+  $("rz2").oninput = e => { const v = +e.target.value; if (v >= 0) { const lo = Math.min(+r.z1, +r.z2); r.z1 = lo; r.z2 = v / 100; dirty = true; draw(); } };
+  $("rk").onchange = e => { remember(); r.kind = e.target.value; dirty = true; draw(); };
+  $("rd").onclick = () => { remember(); P.risers.splice(ri, 1); closeSheet(); dirty = true; };
+  $("rx").onclick = closeSheet;
+}
+/**
+ * 🪄 Trays built from the plan: on every wall with points - a tray along it (the kind and height chosen), and from each
+ * point that is not at the tray's height a vertical tray down / up to it (and to a wall cabinet). Built again, it replaces
+ * what it built before (auto), and never touches trays drawn by hand; a wall that has a tray drawn by hand is left alone.
+ */
+function autoTrays(o) {
+  const C = ceilM(), th = o.kind === "ceil" ? C - 0.15 : o.h;
+  P.trays = (P.trays || []).filter(t => !t.auto); P.risers = (P.risers || []).filter(r => !r.auto);
+  let nT = 0, nR = 0;
+  (P.walls || []).forEach((w, wi) => {
+    const E = elevParts(wi), g = E.g;
+    const pts = E.items.filter(p => (T[p.it.type] || {}).wall || p.it.type === "cabinet");
+    if (!pts.length) return;
+    if (!E.trays.length) {
+      P.trays.push({ id: uid("tr"), kind: o.kind, pts: [[w[0], w[1]], [w[2], w[3]]], h: o.kind === "ceil" ? undefined : th, auto: true });
+      nT++;
+    }
+    if (!o.drops) return;
+    const tz = E.trays.length ? E.trays[0].z : th;
+    pts.forEach(p => {
+      const lo = p.it.type === "cabinet" ? hOf(p.it) + 0.6 : p.z;   // a cabinet: from its top
+      if (p.it.type === "cabinet" && hOf(p.it) <= 0.05 && tz < 1) return;   // a floor cabinet with a low tray: none
+      if (Math.abs(lo - tz) < 0.12) return;
+      if ((P.risers || []).some(r => Math.hypot(r.x - p.it.x, r.y - p.it.y) * g.k < 0.2)) return;
+      const q = g.back(p.x, 0);
+      P.risers.push({ id: uid("rs"), kind: o.dropKind, x: q[0], y: q[1], z1: Math.round(Math.min(lo, tz) * 100) / 100, z2: Math.round(Math.max(lo, tz) * 100) / 100, auto: true });
+      nR++;
+    });
+  });
+  return [nT, nR];
+}
+function sheetAuto(inElev) {
+  const host = inElev ? $("esh") : $("sheet");
+  host.innerHTML = `<div class="card" style="margin:0"><div class="row"><b style="flex:1">🪄 תעלות אוטומטיות מהתוכנית</b><button class="btn small" id="aux">✕</button></div>
+    <div class="row" style="margin-top:8px"><span class="muted">תעלה אופקית:</span><select id="auk">${Object.keys(TRAY).map(k => `<option value="${k}" ${k === trayKind ? "selected" : ""}>${TRAY[k].n}</option>`).join("")}</select>
+      <span class="muted">בגובה</span><input type="number" id="auh" value="${Math.round((TRAY[trayKind].h != null ? TRAY[trayKind].h : ceilM() - 0.15) * 100)}" step="5" style="width:70px"><span class="muted">ס"מ</span></div>
+    <div class="row" style="margin-top:6px"><label class="muted"><input type="checkbox" id="aud" checked> ירידה אנכית לכל נקודה (ולארון)</label>
+      <select id="audk">${RISER_KINDS.map(k => `<option value="${k}">${TRAY[k].n}</option>`).join("")}</select></div>
+    <div class="row" style="margin-top:8px"><button class="btn main" id="aug">🪄 בנה</button></div>
+    ${hint("נבנית תעלה לאורך כל קיר שיש עליו נקודות (קיר עם תעלה שציירת – נשאר כמו שהוא), וירידה מכל נקודה שלא בגובה התעלה. בנייה חוזרת מחליפה רק את מה שנבנה אוטומטית. אחר כך אפשר לתקן ביד.")}</div>`;
+  if (!inElev) host.style.display = "block";
+  $("auk").onchange = e => { const t = TRAY[e.target.value]; $("auh").value = Math.round((t.h != null ? t.h : ceilM() - 0.15) * 100); $("auh").disabled = e.target.value === "ceil"; };
+  $("aux").onclick = () => { if (inElev) elevDraw(); else closeSheet(); };
+  $("aug").onclick = () => {
+    remember();
+    trayKind = $("auk").value;
+    const [nT, nR] = autoTrays({ kind: trayKind, h: (+$("auh").value || 40) / 100, drops: $("aud").checked, dropKind: $("audk").value });
+    dirty = true;
+    toast(`🪄 נבנו ${nT} תעלות ו-${nR} ירידות אנכיות`);
+    if (inElev) elevDraw(); else { closeSheet(); draw(); }
+  };
 }
 function elevPrint(wi) {
   const w = window.open("", "_blank");
