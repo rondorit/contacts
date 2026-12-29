@@ -713,8 +713,12 @@ function draw() {
   if (ink) h += `<polyline points="${ink.map(p => p.join(",")).join(" ")}" fill="none" stroke="#0550AE" stroke-width="3" opacity="0.7"/>`;
   h += handles(R);
   // a 5 m scale bar
-  const bar = 5 / k;
-  if (bar > 20 && bar < 900) h += `<line x1="20" y1="${H - 20}" x2="${20 + bar}" y2="${H - 20}" stroke="#24292F" stroke-width="3"/><text x="${20 + bar / 2}" y="${H - 28}" font-size="13" fill="#24292F" text-anchor="middle">5 מ'</text>`;
+  {   // in the corner of the view (it does not sit on the plan): the largest round length up to a third of the width
+    const u = VW() / 700, bm = [50, 20, 10, 5, 2, 1, 0.5].find(m => m / k < V.w * 0.3) || 0.5, bar = bm / k;
+    const bx = V.x + 16 * u, by = V.y + V.h - 14 * u;
+    h += `<g pointer-events="none"><rect x="${bx - 6 * u}" y="${by - 24 * u}" width="${bar + 12 * u}" height="${32 * u}" fill="#fff" opacity="0.8"/><line x1="${bx}" y1="${by}" x2="${bx + bar}" y2="${by}" stroke="#24292F" stroke-width="${3 * u}"/>`
+      + `<text x="${bx + bar / 2}" y="${by - 7 * u}" font-size="${13 * u}" fill="#24292F" text-anchor="middle">${bm} מ'</text></g>`;
+  }
   sv.innerHTML = h;
   if (dirty && !saving) mark("⏳ שומר…");
   const zd = $("zdone"); if (zd) zd.style.display = wallStart || draft ? "" : "none";
@@ -782,11 +786,23 @@ const ar = () => { const r = $("cv").getBoundingClientRect(); return r.width > 0
 /** The view's width for touch sizes: on a wide computer window the handles stay the size they are on a 700 px screen. */
 const VW = () => { const r = $("cv").getBoundingClientRect(); return V.w * Math.min(1, 700 / Math.max(1, r.width)); };
 const hitW = () => VW() / 14, hr = () => VW() / 60;   // finger-size touch areas, the same on screen at any zoom
+/** The box around everything drawn (at least the first page 1000 x H): walls, points, furniture, trays, lines. */
+function extent() {
+  let x1 = 0, y1 = 0, x2 = 1000, y2 = P.H || 700;
+  const add = (x, y) => { if (!isFinite(x) || !isFinite(y)) return; x1 = Math.min(x1, x); x2 = Math.max(x2, x); y1 = Math.min(y1, y); y2 = Math.max(y2, y); };
+  (P.walls || []).forEach(w => { add(w[0], w[1]); add(w[2], w[3]); });
+  (P.items || []).forEach(i => { add(i.x - 30, i.y - 30); add(i.x + 30, i.y + 40); });
+  (P.furn || []).forEach(f => { add(f.x - 60, f.y - 60); add(f.x + 60, f.y + 60); });
+  (P.trays || []).concat(P.lines || []).forEach(t => (t.pts || []).forEach(q => add(q[0], q[1])));
+  (P.risers || []).forEach(r => add(r.x, r.y));
+  (P.dims || []).forEach(d => { add(d.x1, d.y1); add(d.x2, d.y2); });
+  return { x1, y1, x2, y2 };
+}
 function fit() {
-  const H = P.H || 700, a = ar(), pad = 20;
-  let w = 1000 + pad * 2, h = w * a;
-  if (h < H + pad * 2) { h = H + pad * 2; w = h / a; }
-  V = { x: 500 - w / 2, y: H / 2 - h / 2, w, h };
+  const e = extent(), a = ar(), pad = 30, cw = e.x2 - e.x1, ch = e.y2 - e.y1;
+  let w = cw + pad * 2, h = w * a;
+  if (h < ch + pad * 2) { h = ch + pad * 2; w = h / a; }
+  V = { x: (e.x1 + e.x2) / 2 - w / 2, y: (e.y1 + e.y2) / 2 - h / 2, w, h };
 }
 function zoomAt(k, sx, sy) {   // k < 1 zooms in, around the drawing point sx, sy
   const w = Math.max(60, Math.min(4000, V.w * k)), f = w / V.w;
@@ -1063,7 +1079,7 @@ function wire() {
     if (drag.h) { moveHandle(drag, p); draw(); return; }
     if (drag.f != null) { const F = P.furn[drag.f]; F.x = Math.round(p[0] - drag.ox); F.y = Math.round(p[1] - drag.oy); draw(); return; }
     const it = P.items[drag.i];
-    it.x = Math.max(0, Math.min(1000, p[0] - drag.ox)); it.y = Math.max(0, Math.min(P.H || 700, p[1] - drag.oy));
+    it.x = Math.round(p[0] - drag.ox); it.y = Math.round(p[1] - drag.oy);
     if (it.type === "cabinet") P.items.forEach(x => { if (x.in === it.id) { x.x = it.x; x.y = it.y; } });
     draw();
   };
@@ -1876,8 +1892,10 @@ function legend() {
   return used.map(t => `<span style="display:inline-flex;align-items:center;gap:4px;margin-inline-end:12px"><span style="display:inline-block;width:14px;height:14px;border-radius:${T[t].rack ? 2 : 7}px;background:${T[t].c}"></span>${T[t].s} – ${T[t].n}</span>`).join("");
 }
 function pdf() {
-  sel = null; draft = null; wallStart = null; $("sheet").style.display = "none"; draw();
-  const b = bom(P), svg = $("cv").outerHTML.replace(/<image[^>]*\/>/, "").replace(/viewBox="[^"]*"/, `viewBox="-10 -10 1020 ${(P.H || 700) + 20}"`).replace(/preserveAspectRatio="none"/, 'preserveAspectRatio="xMidYMid meet"');
+  sel = null; draft = null; wallStart = null; $("sheet").style.display = "none";
+  const keepV = V, e = extent(); V = { x: e.x1 - 15, y: e.y1 - 15, w: e.x2 - e.x1 + 30, h: e.y2 - e.y1 + 50 }; draw();   // the whole plan, whatever the zoom on screen
+  const b = bom(P), svg = $("cv").outerHTML.replace(/<image[^>]*\/>/, "").replace(/preserveAspectRatio="none"/, 'preserveAspectRatio="xMidYMid meet"');
+  V = keepV; draw();
   const w = window.open("", "_blank");
   if (!w) { toast("אפשר חלונות קופצים כדי להפיק PDF"); return; }
   w.document.write(`<!DOCTYPE html><html lang="he" dir="rtl"><head><meta charset="utf-8"><title>${esc(P.name)}</title>
