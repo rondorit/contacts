@@ -719,7 +719,8 @@ function draw() {
   if (dirty && !saving) mark("⏳ שומר…");
   const zd = $("zdone"); if (zd) zd.style.display = wallStart || draft ? "" : "none";
   const off = P.items.filter(i => isEnd(i) && !srcOf(P, i)).length, nl = links(P).length;
-  $("info").textContent = `${b.runs} נקודות · ${b.meters} מ' כבל${cab(P) ? "" : " · ⚠️ סמן ארון תקשורת (🗄️) לחישוב התוואי"}${off && cab(P) ? ` · ✂️ ${off} לא מחוברות` : ""}${nl ? ` · ⇄ ${nl} אפלינק` : ""}`;
+  const bb = bounds(P), sz = (P.walls || []).length ? `מבנה ${Math.round((bb.x2 - bb.x1) * k * 10) / 10} × ${Math.round((bb.y2 - bb.y1) * k * 10) / 10} מ' · ` : "";
+  $("info").textContent = sz + `${b.runs} נקודות · ${b.meters} מ' כבל${cab(P) ? "" : " · ⚠️ סמן ארון תקשורת (🗄️) לחישוב התוואי"}${off && cab(P) ? ` · ✂️ ${off} לא מחוברות` : ""}${nl ? ` · ⇄ ${nl} אפלינק` : ""}`;
   if (grab) {   // dragging a route's end: show where it can go
     let g = "";
     P.items.filter(isFeed).forEach(f => g += `<rect x="${f.x - 28}" y="${f.y - 28}" width="56" height="56" rx="8" fill="none" stroke="#1A7F37" stroke-width="4" stroke-dasharray="6 4" pointer-events="none"/>`);
@@ -1307,7 +1308,7 @@ function sheetCustom() {
 function sheetWall(wi) {
   const w = P.walls[wi], s = $("sheet"), len = Math.hypot(w[2] - w[0], w[3] - w[1]), m = Math.round(len * scale(P) * 100) / 100;
   s.innerHTML = `<div class="row"><b>קיר</b><input type="number" id="wl" value="${m}" step="0.1" min="0.1" style="width:90px"><span class="muted">מ'</span>
-    <button class="btn small" id="wlen">↔ שנה אורך</button><button class="btn small" id="wsc">📏 קבע קנה מידה</button><button class="btn small" id="wsp">➕ פינה</button><button class="btn small main" id="wel">🧱 מבט קיר</button>
+    <button class="btn small main" id="wlen" title="רק הקיר הזה מתארך / מתקצר">↔ שנה אורך לקיר הזה</button><button class="btn small" id="wsc" title="כל התוכנית גדלה / קטנה כך שהקיר הזה יהיה באורך שהוקלד">📏 קנה מידה לכל התוכנית</button><button class="btn small" id="wsp">➕ פינה</button><button class="btn small main" id="wel">🧱 מבט קיר</button>
     <button class="btn small" id="wd" style="color:var(--red)">🗑</button><button class="btn small" id="wx">✓</button></div>
     ${hint("גרור את העיגולים בקצוות כדי להזיז את הקיר (קירות מחוברים זזים יחד) · גרירת ＋ באמצע (או ➕ פינה) מוסיפה פינה ומחלקת את הקיר · ↔ משנה את אורך הקיר · 📏 מתאים את כל התוכנית לאורך הזה")}`;
   s.style.display = "block";
@@ -1320,7 +1321,9 @@ function sheetWall(wi) {
   };
   $("wel").onclick = () => elev(wi);
   $("wsp").onclick = () => { remember(); keepK(() => splitWall(wi, hitAt.p)); hitAt.p = null; sel = { wall: wi }; dirty = true; draw(); sheetWall(wi); toast("➕ נוספה פינה – גרור את העיגול שבה למקום"); };
-  $("wsc").onclick = () => { const v = +$("wl").value; if (!(v > 0) || !len) return; remember(); setScale(v / len); dirty = true; draw(); sheetWall(wi); toast("📏 קנה המידה עודכן – כל המידות חושבו מחדש"); };
+  $("wsc").onclick = () => { const v = +$("wl").value; if (!(v > 0) || !len) return;
+    if (P.walls.length > 1 && !confirm(`לשנות את קנה המידה של כל התוכנית?\nכל הקירות והמרחקים יחושבו מחדש כך שהקיר הזה יהיה ${v} מ'.\n\n(לשינוי הקיר הזה בלבד – "↔ שנה אורך לקיר הזה")`)) return;
+    remember(); setScale(v / len); dirty = true; draw(); sheetWall(wi); toast("📏 קנה המידה עודכן – כל המידות חושבו מחדש"); };
   $("wd").onclick = () => { remember(); keepK(() => P.walls.splice(wi, 1)); closeSheet(); dirty = true; };
   $("wx").onclick = closeSheet;
 }
