@@ -4678,5 +4678,19 @@
 "עדכון בוואטסאפ ל: ": "WhatsApp update to: ",
 "הבא בתור": "Next in line",
 "לשלוח את העדכון ל": "Send the update to",
-"נשארו ": "Left: "
+"נשארו ": "Left: ",
+"רק מנהל יכול לשנות את רשימת ההחרגה של הצוות": "Only an admin can change the team's exclusion list",
+"לא נשמר בענן: ": "Not saved to the cloud: ",
+"ממי שכתב לאחרונה בוואטסאפ": "From the last person who wrote on WhatsApp",
+"הקלדת שם / טלפון": "Type a name / phone",
+"הבוט לא יענה ל… (": "The bot won't reply to… (",
+"להוציא מרשימת ההחרגה? הבוט יענה שוב ל": "Remove from the exclusion list? The bot will reply again to",
+"הוצא": "Removed",
+"עוד לא נראו הודעות וואטסאפ – הקלד שם או טלפון": "No WhatsApp messages seen yet – type a name or phone",
+"מי לא יקבל תשובות מהבוט?": "Who won't get replies from the bot?",
+"שם (כמו בוואטסאפ)": "Name (as in WhatsApp)",
+"טלפון (מומלץ)": "Phone (recommended)",
+"הבוט לא יענה ל…": "The bot won't reply to…",
+"הבוט לא יענה ל": "The bot won't reply to",
+"רשימת החרגה – הבוט לא יענה ל… (": "Exclusion list – the bot won't reply to… ("
 }
