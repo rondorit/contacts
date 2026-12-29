@@ -51,13 +51,30 @@ public class ShareActivity extends Activity {
     private EditText search;
     private LinearLayout list;
 
+    /** A meeting in the calendar at the shared place (title and time are left to the user). */
+    private void meetingAt(String place, String address, double lat, double lng, String notes) {
+        try {
+            org.json.JSONObject pre = new org.json.JSONObject().put("place", place).put("address", address);
+            if (notes != null && !notes.isEmpty()) pre.put("notes", notes);
+            if (lat != 0 || lng != 0) pre.put("lat", lat).put("lng", lng);
+            startActivity(new Intent(this, MeetingsActivity.class).putExtra("pre", pre.toString()));
+        } catch (Exception e) { Err.log(e); }
+    }
+
     private void placeShare(final String shared) {
         TextView wait = Ui.text(this, "\uD83D\uDCCD " + T.t("\u05DE\u05E7\u05D5\u05DD \u05DE-Google Maps"), 16, Theme.TEXT_SECONDARY, false);
         wait.setPadding(Ui.dp(this, 20), Ui.dp(this, 24), Ui.dp(this, 20), 0);
         setContentView(wait);
-        String[] opts = {"\uD83D\uDD14 " + T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D7\u05D3\u05E9\u05D4 \u05D1\u05DE\u05E7\u05D5\u05DD \u05D4\u05D6\u05D4"), "\uD83D\uDCCB " + T.t("\u05DE\u05E9\u05D9\u05DE\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05D1\u05DE\u05E7\u05D5\u05DD \u05D4\u05D6\u05D4"), "\uD83D\uDCCE " + T.t("\u05E6\u05E8\u05E3 \u05DC\u05E7\u05E8\u05D9\u05D0\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA")};
-        new AlertDialog.Builder(this).setTitle("\uD83D\uDCCD " + T.t("\u05DE\u05E7\u05D5\u05DD \u05DE-Google Maps")).setItems(opts, (d, w) -> {
-            if (w == 2) { getIntent().putExtra("no_place_offer", true); recreate(); return; }
+        // 0 = meeting, 1 = reminder, 2 = task, 3 = attach to a ticket
+        final List<Integer> codes = new ArrayList<>();
+        List<String> opts = new ArrayList<>();
+        if (Modules.on(this, Modules.CALENDAR)) { codes.add(0); opts.add("\uD83D\uDCC5 " + T.t("\u05E4\u05D2\u05D9\u05E9\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05D1\u05DE\u05E7\u05D5\u05DD \u05D4\u05D6\u05D4")); }
+        codes.add(1); opts.add("\uD83D\uDD14 " + T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D7\u05D3\u05E9\u05D4 \u05D1\u05DE\u05E7\u05D5\u05DD \u05D4\u05D6\u05D4"));
+        codes.add(2); opts.add("\uD83D\uDCCB " + T.t("\u05DE\u05E9\u05D9\u05DE\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05D1\u05DE\u05E7\u05D5\u05DD \u05D4\u05D6\u05D4"));
+        codes.add(3); opts.add("\uD83D\uDCCE " + T.t("\u05E6\u05E8\u05E3 \u05DC\u05E7\u05E8\u05D9\u05D0\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA"));
+        new AlertDialog.Builder(this).setTitle("\uD83D\uDCCD " + T.t("\u05DE\u05E7\u05D5\u05DD \u05DE-Google Maps")).setItems(opts.toArray(new String[0]), (d, which) -> {
+            final int w = codes.get(which);
+            if (w == 3) { getIntent().putExtra("no_place_offer", true); recreate(); return; }
             final boolean[] got = {false};
             // the link could not be read (Geo shows why): close instead of staying on an empty screen
             new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> { if (!got[0] && !isFinishing()) finish(); }, 25000);
@@ -67,6 +84,8 @@ public class ShareActivity extends Activity {
                 String n = !name.isEmpty() ? name : !address.isEmpty() ? address : T.t("\u05DE\u05E7\u05D5\u05DD \u05DE-Google Maps");
                 try {
                     if (w == 0) {
+                        meetingAt(name.isEmpty() && address.isEmpty() ? n : name, address, lat, lng, null);
+                    } else if (w == 1) {
                         org.json.JSONObject pre = new org.json.JSONObject().put("text", "").put("place",
                                 new org.json.JSONObject().put("name", n).put("address", address).put("lat", lat).put("lng", lng));
                         startActivity(new Intent(this, RemindersActivity.class).putExtra("rem_new", pre.toString()));
@@ -77,6 +96,36 @@ public class ShareActivity extends Activity {
                 } catch (Exception e) { Err.log(e); }
                 finish();
             });
+        }).setOnCancelListener(d -> finish()).show();
+    }
+
+    /** A street address in a shared message (WhatsApp): a meeting at that address, or the usual ticket screen. */
+    private void addressShare(final String addr) {
+        TextView wait = Ui.text(this, "\uD83D\uDCCD " + addr, 16, Theme.TEXT_SECONDARY, false);
+        wait.setPadding(Ui.dp(this, 20), Ui.dp(this, 24), Ui.dp(this, 20), 0);
+        setContentView(wait);
+        String[] opts = {"\uD83D\uDCC5 " + T.t("\u05E4\u05D2\u05D9\u05E9\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05D1\u05DB\u05EA\u05D5\u05D1\u05EA \u05D4\u05D6\u05D5"), "\uD83D\uDCCB " + T.t("\u05D0\u05E4\u05E9\u05E8\u05D5\u05D9\u05D5\u05EA \u05E0\u05D5\u05E1\u05E4\u05D5\u05EA (\u05E7\u05E8\u05D9\u05D0\u05D4, \u05DE\u05E9\u05D9\u05DE\u05D4, \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA\u2026)")};
+        new AlertDialog.Builder(this).setTitle("\uD83D\uDCCD " + T.t("\u05DB\u05EA\u05D5\u05D1\u05EA: ") + addr).setItems(opts, (d, w) -> {
+            if (w == 1) { getIntent().putExtra("no_place_offer", true); recreate(); return; }
+            Toast.makeText(this, T.t("\u05DE\u05D0\u05EA\u05E8 \u05D0\u05EA \u05D4\u05DB\u05EA\u05D5\u05D1\u05EA\u2026"), Toast.LENGTH_SHORT).show();
+            final boolean[] done = {false};
+            final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+            final java.util.function.Consumer<double[]> open = ll -> {
+                if (done[0] || isFinishing()) return;
+                done[0] = true;
+                meetingAt("", addr, ll == null ? 0 : ll[0], ll == null ? 0 : ll[1], text);
+                finish();
+            };
+            h.postDelayed(() -> open.accept(null), 6000);   // no geocoder answer: the meeting with the address only
+            new Thread(() -> {
+                double[] ll = null;
+                try {
+                    List<android.location.Address> r = new android.location.Geocoder(this, new Locale("he", "IL")).getFromLocationName(addr, 1);
+                    if (r != null && !r.isEmpty()) ll = new double[]{r.get(0).getLatitude(), r.get(0).getLongitude()};
+                } catch (Exception e) { Err.log(e); }
+                final double[] f = ll;
+                h.post(() -> open.accept(f));
+            }).start();
         }).setOnCancelListener(d -> finish()).show();
     }
 
@@ -167,6 +216,11 @@ public class ShareActivity extends Activity {
         if (Geo.isMapsText(text) && text.length() < 700 && !in.getBooleanExtra("no_place_offer", false)) {
             placeShare(text);
             return;
+        }
+        // A street address in a short message (WhatsApp): offer a meeting there.
+        if (!in.getBooleanExtra("no_place_offer", false) && (subject == null || subject.trim().isEmpty()) && !hasStream) {
+            String addr = AddrText.find(text);
+            if (addr != null && Modules.on(this, Modules.CALENDAR)) { addressShare(addr); return; }
         }
         // WhatsApp "Export chat": only the conversation (last day), client = chat name, subject = latest message.
         WaExport.Parsed wa = WaExport.parse(text);
