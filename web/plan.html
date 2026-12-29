@@ -523,8 +523,8 @@ function editor() {
   </div>`;
   const tools = [["move", "✋ הזזה / בחירה"], ["data", "🔌 רשת"], ["phone", "☎️ טלפון"], ["ap", "📶 WiFi"], ["camera", "📷 מצלמה"], ["access", "🔐 בקרה"], ["tv", "📺 TV"], ["power", "⚡ חשמל"], ["multi", "🧰 רב-שקע"], ["cabinet", "🗄️ ארון"], ["line", "〰️ קו רשת"], ["tray", "🟧 תעלה"], ["furn", "🪑 ריהוט"], ["wall", "✏️ קיר"], ["dim", "📏 מידה"]];
   if (T[tool] && !tools.some(x => x[0] === tool)) tools.splice(1, 0, [tool, `📍 ${T[tool].ic} ${tool === "custom" ? custom.name : T[tool].n}`]);
-  $("tools").innerHTML = `<button class="btn small main" id="tcat">➕ רכיב מרשימה</button>` + tools.map(([k, n]) => `<button class="btn small ${tool === k ? "on" : ""}" data-t="${k}">${n}</button>`).join("")
-    + `<button class="btn small ${showSketch ? "on" : ""}" id="tsk">🖼️ סקיצה</button><button class="btn small ${showRoutes ? "on" : ""}" id="trt">〰️ תוואי</button><button class="btn small" id="tel">🧱 מבט קיר</button><button class="btn small" id="tat">🪄 תעלות אוטומטיות</button>`;
+  $("tools").innerHTML = `<button class="btn small main" id="tcat">➕ רכיב מרשימה</button><button class="btn small main" id="tel">🧱 מבט קיר</button>` + tools.map(([k, n]) => `<button class="btn small ${tool === k ? "on" : ""}" data-t="${k}">${n}</button>`).join("")
+    + `<button class="btn small ${showSketch ? "on" : ""}" id="tsk">🖼️ סקיצה</button><button class="btn small ${showRoutes ? "on" : ""}" id="trt">〰️ תוואי</button><button class="btn small" id="tat">🪄 תעלות אוטומטיות</button>`;
   document.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { tool = b.dataset.t; wallStart = null; draft = null; editor(); if (tool === "tray" || tool === "furn") sheetKinds(tool); });
   $("tel").onclick = sheetWalls;
   $("tat").onclick = () => sheetAuto(false);
@@ -904,7 +904,8 @@ function hitAt(p) {
   const poly = pts => { let m = 1e9; for (let j = 1; j < pts.length; j++) m = Math.min(m, seg(pts[j - 1], pts[j])); return m; };
   let best = null, bd = hitW() / 2;
   const try_ = (d, h) => { if (d < bd) { bd = d; best = h; } };
-  (P.walls || []).forEach((w, wi) => try_(seg([w[0], w[1]], [w[2], w[3]]), { wall: wi }));
+  hitAt.wall = null; let wd = hitW() / 2;
+  (P.walls || []).forEach((w, wi) => { const d = seg([w[0], w[1]], [w[2], w[3]]); if (d < wd) { wd = d; hitAt.wall = wi; } try_(d, { wall: wi }); });
   (P.dims || []).forEach((d, di) => try_(seg([d.x1, d.y1], [d.x2, d.y2]), { dim: di }));
   (P.lines || []).forEach((l, li) => try_(poly(l.pts) * 0.9, { line: li }));   // a network line wins over a wall it runs along
   links(P).forEach(x => try_(poly(x.pts) * 0.85, { link: x.li }));
@@ -913,7 +914,16 @@ function hitAt(p) {
   if (showRoutes) routes(P).forEach(r => try_(poly(r.pts) * 0.9, { route: P.items.indexOf(r.i) }));
   return best;
 }
-function sheetFor(h) {
+function sheetFor(h, tap) {
+  const wv = tap && h.wall == null ? hitAt.wall : null;
+  sheetFor1(h);
+  if (wv == null || !P.walls[wv] || $("sheet").style.display !== "block") return;
+  // a route / tray / line along a wall won the tap: the wall and its wall view are one tap away
+  $("sheet").insertAdjacentHTML("beforeend", `<div class="row" style="margin-top:8px"><button class="btn small main" id="wvq">🧱 מבט קיר (הקיר כאן)</button><button class="btn small" id="wsq">✏️ הקיר עצמו</button></div>`);
+  $("wvq").onclick = () => elev(wv);
+  $("wsq").onclick = () => { sel = { wall: wv }; draw(); sheetWall(wv); };
+}
+function sheetFor1(h) {
   if (h.wall != null) sheetWall(h.wall); else if (h.dim != null) sheetDim(h.dim);
   else if (h.line != null) sheetLine(h.line); else if (h.route != null) sheetRoute(h.route); else if (h.link != null) sheetLink(h.link);
   else if (h.tray != null) sheetTray(h.tray); else if (h.riser != null) sheetRiser(h.riser);
@@ -965,7 +975,7 @@ function wire() {
       if (ds.i != null) { drag = { i: +ds.i, ox: p[0] - P.items[+ds.i].x, oy: p[1] - P.items[+ds.i].y, c0: [ev.clientX, ev.clientY] }; return; }
       if (ds.f != null && !hitAt(p)) { drag = { f: +ds.f, ox: p[0] - P.furn[+ds.f].x, oy: p[1] - P.furn[+ds.f].y, c0: [ev.clientX, ev.clientY] }; return; }
       const hit = ds.dm != null ? { dim: +ds.dm } : hitAt(p);
-      if (hit) { sel = hit; draw(); sheetFor(hit); return; }
+      if (hit) { sel = hit; draw(); sheetFor(hit, true); return; }
       pans = { c0: [ev.clientX, ev.clientY], v0: Object.assign({}, V) }; return;
     }
     pans = { tap: true, c0: [ev.clientX, ev.clientY], v0: Object.assign({}, V), ev };   // other tools: act on release, so a drag still pans
@@ -1014,7 +1024,7 @@ function wire() {
         if (s.ds.i != null) { sel = { item: +s.ds.i }; draw(); sheetItem(+s.ds.i); return; }
         if (s.ds.f != null && !hitAt(s[0])) { sel = { furn: +s.ds.f }; draw(); sheetFurn(+s.ds.f); return; }
         const hit = s.ds.dm != null ? { dim: +s.ds.dm } : hitAt(s[0]);
-        if (hit) { sel = hit; draw(); sheetFor(hit); } else closeSheet();
+        if (hit) { sel = hit; draw(); sheetFor(hit, true); } else closeSheet();
         return;
       }
       if (!commitLine(straighten(simplify(s, V.w / 60)))) draw();
