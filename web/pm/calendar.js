@@ -514,7 +514,7 @@
   }
 
   /** A meeting from free text – spoken, or pasted / shared from WhatsApp (pasted: the text is kept in the notes). */
-  function fromText(text, pasted) {
+  function fromText(text, pasted, at) {
     {
       var shown = text.length > 400 ? text.slice(0, 400) + "…" : text;
       var ov = sheet("<h3>" + (pasted ? "📋 " + tr("פגישה מהטקסט") : "🎤 " + tr("פגישה מהירה")) + '</h3><div class="pm-sub" style="font-size:15px;white-space:pre-wrap;max-height:30vh;overflow:auto">«' + esc(shown) + '»</div><div class="pm-sub" id="vst" style="margin-top:10px">🤖 ' + tr("מנתח…") + "</div>"
@@ -532,6 +532,11 @@
         done = true;
         if (timer) clearTimeout(timer);
         if (said && !pre.lat) { pre.place = said.place.name.replace(/^\S+\s/, ""); pre.address = said.place.address || ""; pre.lat = said.place.lat; pre.lng = said.place.lng; }
+        // a location opened from WhatsApp: its place and the chat's contact win over what the text says
+        if (at) {
+          if (at.lat || at.address || at.place) { pre.place = at.place || ""; pre.address = at.address || ""; pre.lat = at.lat || 0; pre.lng = at.lng || 0; }
+          if (at.client) { pre.client = at.client; if (!pre.title || /^(📍|\S*מיקום|location)/i.test(pre.title)) pre.title = tr("פגישה: ") + at.client; }
+        }
         if (pasted) pre.notes = (pre.notes ? pre.notes + "\n\n" : "") + "📋 " + tr("הטקסט המקורי:") + "\n" + text;
         close(ov); CAL.newMeeting(pre);
       };
@@ -540,6 +545,13 @@
         first = first.replace(/^\[?\d{1,2}[./]\d{1,2}[./]\d{2,4},?\s*\d{1,2}:\d{2}(?::\d{2})?\]?\s*(?:-\s*)?[^:]{1,40}:\s*/, "").slice(0, 120);
         var pre = { title: first };
         if (S.when) { var w = S.when(first); if (w && w.when) { pre.start = w.when; pre.title = w.rest || first; } }
+        if (at && S.when && !pre.start) {   // a WhatsApp chat ("יום ה' 29/12 13:06 דני: …"): the latest line with a day / time
+          var ls = String(text).split("\n").reverse();
+          for (var i = 0; i < ls.length && !pre.start; i++) {
+            var l = ls[i].replace(/^יום \S+ \d{1,2}\/\d{1,2} \d{1,2}:\d{2} [^:]{1,40}:\s*/, "");
+            var lw = S.when(l); if (lw && lw.when) pre.start = lw.when;
+          }
+        }
         else { var jw = jewish(text); if (jw) pre.start = jw.when; }
         var m = text.match(/(?:קריאה|ticket|#)\s*(?:מס(?:פר)?['׳.]?\s*)?#?(\d{1,6})/i);
         if (m) items.forEach(function (x) { if (x.kind === "ticket" && String(x.lid || "") === m[1]) pre.link = x; });
@@ -1282,6 +1294,8 @@
     /** Text shared from WhatsApp: choose a new meeting or an existing one; fromText: straight to a new meeting. */
     pasteText: function (t) { pasteText(t); },
     fromText: function (t) { fromText(String(t || ""), true); },
+    /** A location opened from a WhatsApp chat: at = {place, address, lat, lng, client}; the AI reads the chat for the day and time. */
+    fromChat: function (t, at) { t = String(t || ""); if (t.trim()) fromText(t, true, at || {}); else CAL.newMeeting(at || {}); },
     /** "I left": the arrival time to the participants (from the notification before the meeting). */
     /** Opens one meeting (from a ticket's / client's linked list). */
     open: function (id) { for (var i = 0; i < meetings.length; i++) if (meetings[i].id === id) { show(meetings[i]); return true; } return false; },

@@ -249,6 +249,29 @@
             </intent-filter>
         </activity>
 
+        <!-- A tap on a location (WhatsApp, a geo: link): On IT is offered next to the maps apps -
+             a meeting with the chat's contact, a reminder or a task at the place, or open it in the maps. -->
+        <activity-alias
+            android:name=".PlaceOpen"
+            android:exported="true"
+            android:label="On IT – פגישה במקום"
+            android:targetActivity=".ShareActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="geo" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:scheme="http" />
+                <data android:host="maps.google.com" />
+            </intent-filter>
+        </activity-alias>
+
         <activity
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode"
             android:name=".ReportActivity"

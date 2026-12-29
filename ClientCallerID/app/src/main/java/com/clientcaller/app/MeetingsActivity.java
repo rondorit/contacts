@@ -83,6 +83,7 @@ public class MeetingsActivity extends Activity {
                 + (getIntent().hasExtra("pre") ? "CAL.newMeeting(" + getIntent().getStringExtra("pre") + ");" : "")
                 + (getIntent().getBooleanExtra("voice", false) ? "setTimeout(function(){CAL.voice()},300);" : "")
                 + (getIntent().hasExtra("pasteText") ? "setTimeout(function(){CAL.pasteText(" + JSONObject.quote(getIntent().getStringExtra("pasteText")) + ")},300);" : "")
+                + (getIntent().hasExtra("chatText") ? "setTimeout(function(){CAL.fromChat(" + JSONObject.quote(getIntent().getStringExtra("chatText")) + "," + getIntent().getStringExtra("chatAt") + ")},300);" : "")
                 + (getIntent().hasExtra("show") ? "setTimeout(function(){CAL.open(" + JSONObject.quote(getIntent().getStringExtra("show")) + ")},200);" : "")
                 + (getIntent().hasExtra("leave") ? "setTimeout(function(){CAL.leave(" + JSONObject.quote(getIntent().getStringExtra("leave")) + ")},300);" : "")
                 // \uD83D\uDD0A: reads the marked text, or the open meeting / the page

@@ -28,6 +28,9 @@ public class ShareActivity extends Activity {
     /** The e-mail's sender as found (for "this address = this client" learning). */
     private MailClient.Hit mailHit;
     private TextView whoName, whoHow;
+    /** Opened from a tap on a location (WhatsApp / another app), not shared. */
+    private boolean fromView;
+    private String viewUri = "";
 
     private void showWho(String how) {
         if (whoName == null) return;
@@ -71,10 +74,12 @@ public class ShareActivity extends Activity {
         if (Modules.on(this, Modules.CALENDAR)) { codes.add(0); opts.add("\uD83D\uDCC5 " + T.t("\u05E4\u05D2\u05D9\u05E9\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05D1\u05DE\u05E7\u05D5\u05DD \u05D4\u05D6\u05D4")); }
         codes.add(1); opts.add("\uD83D\uDD14 " + T.t("\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05D7\u05D3\u05E9\u05D4 \u05D1\u05DE\u05E7\u05D5\u05DD \u05D4\u05D6\u05D4"));
         codes.add(2); opts.add("\uD83D\uDCCB " + T.t("\u05DE\u05E9\u05D9\u05DE\u05D4 \u05D7\u05D3\u05E9\u05D4 \u05D1\u05DE\u05E7\u05D5\u05DD \u05D4\u05D6\u05D4"));
-        codes.add(3); opts.add("\uD83D\uDCCE " + T.t("\u05E6\u05E8\u05E3 \u05DC\u05E7\u05E8\u05D9\u05D0\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA"));
+        if (!fromView) { codes.add(3); opts.add("\uD83D\uDCCE " + T.t("\u05E6\u05E8\u05E3 \u05DC\u05E7\u05E8\u05D9\u05D0\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA")); }
+        if (fromView) { codes.add(4); opts.add("\uD83D\uDDFA\uFE0F " + T.t("\u05E4\u05EA\u05D7 \u05D1\u05DE\u05E4\u05D5\u05EA / \u05D1\u05E0\u05D9\u05D5\u05D5\u05D8")); }
         new AlertDialog.Builder(this).setTitle("\uD83D\uDCCD " + T.t("\u05DE\u05E7\u05D5\u05DD \u05DE-Google Maps")).setItems(opts.toArray(new String[0]), (d, which) -> {
             final int w = codes.get(which);
             if (w == 3) { getIntent().putExtra("no_place_offer", true); recreate(); return; }
+            if (w == 4) { openElsewhere(); return; }
             final boolean[] got = {false};
             // the link could not be read (Geo shows why): close instead of staying on an empty screen
             new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> { if (!got[0] && !isFinishing()) finish(); }, 25000);
@@ -84,7 +89,8 @@ public class ShareActivity extends Activity {
                 String n = !name.isEmpty() ? name : !address.isEmpty() ? address : T.t("\u05DE\u05E7\u05D5\u05DD \u05DE-Google Maps");
                 try {
                     if (w == 0) {
-                        meetingAt(name.isEmpty() && address.isEmpty() ? n : name, address, lat, lng, null);
+                        meetingWithChat(name.isEmpty() && address.isEmpty() ? n : name, address, lat, lng);
+                        return;   // meetingWithChat finishes (it may ask who the meeting is with)
                     } else if (w == 1) {
                         org.json.JSONObject pre = new org.json.JSONObject().put("text", "").put("place",
                                 new org.json.JSONObject().put("name", n).put("address", address).put("lat", lat).put("lng", lng));
@@ -97,6 +103,49 @@ public class ShareActivity extends Activity {
                 finish();
             });
         }).setOnCancelListener(d -> finish()).show();
+    }
+
+    /** The location in the maps / navigation apps (not On IT again). */
+    private void openElsewhere() {
+        try {
+            Intent v = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(viewUri));
+            Intent ch = Intent.createChooser(v, T.t("\u05E4\u05EA\u05D7 \u05D1\u05DE\u05E4\u05D5\u05EA / \u05D1\u05E0\u05D9\u05D5\u05D5\u05D8"));
+            ch.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, new android.content.ComponentName[]{
+                    new android.content.ComponentName(this, ShareActivity.class), new android.content.ComponentName(getPackageName(), "com.clientcaller.app.PlaceOpen")});
+            startActivity(ch);
+        } catch (Exception e) { Err.log(e); }
+        finish();
+    }
+
+    /** A meeting at the place with the WhatsApp contact it came from; the AI reads the chat for the day and time. */
+    private void meetingWithChat(final String place, final String address, final double lat, final double lng) {
+        final long now = System.currentTimeMillis();
+        final List<WaRecent.Chat> chats = WaRecent.load(this);
+        WaRecent.Chat c = WaRecent.forLocation(chats, now);
+        if (c != null) { openChatMeeting(c, place, address, lat, lng, now); return; }
+        final List<WaRecent.Chat> recent = new ArrayList<>();
+        for (WaRecent.Chat x : chats) if (x.last() > now - 6 * 3600_000L) recent.add(x);
+        if (recent.isEmpty()) { meetingAt(place, address, lat, lng, null); finish(); return; }
+        String[] names = new String[recent.size() + 1];
+        for (int i = 0; i < recent.size(); i++) names[i] = "\uD83D\uDC64 " + recent.get(i).name;
+        names[recent.size()] = T.t("\u05D1\u05DC\u05D9 \u05D0\u05D9\u05E9 \u05E7\u05E9\u05E8");
+        new AlertDialog.Builder(this).setTitle("\uD83D\uDCC5 " + T.t("\u05E2\u05DD \u05DE\u05D9 \u05D4\u05E4\u05D2\u05D9\u05E9\u05D4?")).setItems(names, (d, i) -> {
+            if (i < recent.size()) openChatMeeting(recent.get(i), place, address, lat, lng, now);
+            else { meetingAt(place, address, lat, lng, null); finish(); }
+        }).setOnCancelListener(d -> finish()).show();
+    }
+
+    private void openChatMeeting(WaRecent.Chat c, String place, String address, double lat, double lng, long now) {
+        try {
+            String client = c.name;
+            int r = CallPopup.findClientRow(this, c.name);
+            if (r >= 0) { String nm = Data.get(this).name(r); if (nm != null && !nm.trim().isEmpty()) client = nm.trim(); }
+            org.json.JSONObject at = new org.json.JSONObject().put("place", place).put("address", address).put("client", client);
+            if (lat != 0 || lng != 0) at.put("lat", lat).put("lng", lng);
+            String chat = WaRecent.asText(c, now);
+            startActivity(new Intent(this, MeetingsActivity.class).putExtra("chatText", chat).putExtra("chatAt", at.toString()));
+        } catch (Exception e) { Err.log(e); }
+        finish();
     }
 
     /** A street address in a shared message (WhatsApp): a meeting at that address, or the usual ticket screen. */
@@ -133,6 +182,16 @@ public class ShareActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         Intent in = getIntent();
+        // A tap on a location (WhatsApp, a geo: link): the place menu with a meeting with the chat's contact.
+        if (Intent.ACTION_VIEW.equals(in.getAction()) && in.getData() != null) {
+            viewUri = in.getData().toString();
+            String g = GeoUri.text(viewUri);
+            if (g == null) { finish(); return; }
+            fromView = true;
+            text = g;
+            placeShare(g);
+            return;
+        }
         // A voice message (WhatsApp) / an audio file: transcribe, summarize and link it (the recordings screen).
         android.net.Uri au = in.getParcelableExtra(Intent.EXTRA_STREAM);
         String aty = in.getType() == null ? "" : in.getType().toLowerCase(java.util.Locale.ROOT);
