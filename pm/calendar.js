@@ -514,6 +514,16 @@
   }
 
   /** A meeting from free text – spoken, or pasted / shared from WhatsApp (pasted: the text is kept in the notes). */
+  /** "Time to leave" margin: how many minutes before the meeting to arrive (-1 = the default of the phone). */
+  function leaveDef() { var v = S.leaveMargin ? +S.leaveMargin() : 10; return isNaN(v) ? 10 : v; }
+  function arriveRow(m) {
+    var cur = typeof m.arrive === "number" ? m.arrive : -1, def = leaveDef();
+    return "<label>🚗 " + tr("להגיע לפני הפגישה (התראת זמן יציאה)") + '</label><div class="pm-bar" style="margin:0"><select id="mv" style="flex:1">'
+      + [-1, 0, 5, 10, 15, 20, 30, 45, 60].map(function (x) {
+        var t = x < 0 ? tr("כרגיל") + " (" + (def ? def + tr(" דק'") : tr("בזמן")) + ")" : x === 0 ? tr("בדיוק בזמן") : x + tr(" דק' לפני");
+        return '<option value="' + x + '"' + (x === cur ? " selected" : "") + ">" + t + "</option>"; }).join("")
+      + "</select>" + (S.setLeaveMargin ? '<button class="pm-btn" data-mvd="1" title="' + tr("קבע כברירת מחדל לכל הפגישות והתזכורות") + '">⭐ ' + tr("ברירת מחדל") + "</button>" : "") + "</div>";
+  }
   function fromText(text, pasted, at) {
     {
       var shown = text.length > 400 ? text.slice(0, 400) + "…" : text;
@@ -952,6 +962,7 @@
       + '<div class="pm-bar" style="margin:6px 0 0"><button class="pm-btn" data-f="1" style="flex:1">🔍 ' + tr("מצא מקום בסביבה") + "</button>"
       + (S.pickGoogle || S.mapLink ? '<button class="pm-btn" data-gm="1" style="flex:1">🧭 ' + tr("בחר מ-Google Maps") + "</button>" : "") + "</div>"
       + (S.myPlaces ? '<div class="pm-bar" id="mpl" style="margin:6px 0 0;flex-wrap:wrap"></div>' : "")
+      + arriveRow(m)
       + "<label>" + tr("קשור ל") + '</label><div id="mlk" class="pm-bar" style="margin:0"></div>'
       + "<label>" + tr("לקוח") + '</label><input id="mc" list="calcl" value="' + esc(m.client) + '" placeholder="' + tr("לא חובה") + '"><datalist id="calcl">' + cl.slice(0, 3000).map(function (c) { return '<option value="' + esc(c) + '">'; }).join("") + "</datalist>"
       + (us.length ? "<label>" + tr("משתתפים מהצוות") + '</label><div class="pm-deps">' + us.map(function (u) {
@@ -1007,7 +1018,7 @@
       var t = $("#mh", ov).value.split(":"), dt = $("#md", ov).value.split("-");
       var st = new Date(+dt[0], +dt[1] - 1, +dt[2], +t[0] || 0, +t[1] || 0).getTime();
       m.title = $("#mt", ov).value.trim(); m.start = st; m.end = st + (+$("#mu", ov).value) * MIN;
-      m.remind = +$("#mr", ov).value; m.client = $("#mc", ov).value.trim(); m.guests = $("#mg", ov).value.trim(); m.notes = $("#mn", ov).value.trim();
+      m.remind = +$("#mr", ov).value; if ($("#mv", ov)) { var av = +$("#mv", ov).value; if (av >= 0) m.arrive = av; else delete m.arrive; } m.client = $("#mc", ov).value.trim(); m.guests = $("#mg", ov).value.trim(); m.notes = $("#mn", ov).value.trim();
       var np = $("#mp", ov).value.trim(), na = $("#ma", ov).value.trim();
       if (na !== m.address) { picked.lat = 0; picked.lng = 0; }
       m.place = np; m.address = na; m.lat = picked.lat || 0; m.lng = picked.lng || 0; m.phone = picked.phone || "";
@@ -1041,6 +1052,15 @@
         return;
       }
       if (e.target.closest("[data-mym]")) { manageMine(drawMine); return; }
+      if (e.target.closest("[data-mvd]")) {   // the chosen margin becomes the default of the phone
+        var mv = $("#mv", ov), v = +mv.value;
+        if (v < 0) v = leaveDef();
+        S.setLeaveMargin(v);
+        mv.options[0].textContent = tr("כרגיל") + " (" + (v ? v + tr(" דק'") : tr("בזמן")) + ")";
+        mv.value = "-1";
+        if (S.toast) S.toast(tr("ברירת המחדל: להגיע ") + (v ? v + tr(" דק' לפני") : tr("בדיוק בזמן")));
+        return;
+      }
       if (e.target.closest("[data-gm]")) {
         read();
         var put = function (v) {
