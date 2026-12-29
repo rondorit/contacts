@@ -602,7 +602,7 @@ function handles(R) {
   if (!sel) return "";
   const r = hr(), out = [], dot = (x, y, key, on) => out.push(`<circle cx="${x}" cy="${y}" r="${r * 2.6}" fill="rgba(0,0,0,0)" data-h="${key}"/><circle cx="${x}" cy="${y}" r="${r}" fill="${on ? "#CF222E" : "#fff"}" stroke="#CF222E" stroke-width="${r / 2.5}" pointer-events="none"/>`);
   const plus = (a, b, key) => { const x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2; out.push(`<circle cx="${x}" cy="${y}" r="${r * 2.2}" fill="rgba(0,0,0,0)" data-hm="${key}"/><circle cx="${x}" cy="${y}" r="${r * 0.85}" fill="#0550AE" pointer-events="none"/><text x="${x}" y="${y + r * 0.55}" font-size="${r * 1.6}" fill="#fff" text-anchor="middle" font-weight="700" pointer-events="none">+</text>`); };
-  if (sel.wall != null && P.walls[sel.wall]) { const w = P.walls[sel.wall]; dot(w[0], w[1], `w:${sel.wall}:0`); dot(w[2], w[3], `w:${sel.wall}:1`); }
+  if (sel.wall != null && P.walls[sel.wall]) { const w = P.walls[sel.wall]; plus([w[0], w[1]], [w[2], w[3]], `wm:${sel.wall}:0`); dot(w[0], w[1], `w:${sel.wall}:0`); dot(w[2], w[3], `w:${sel.wall}:1`); }
   if (sel.dim != null && P.dims[sel.dim]) { const d = P.dims[sel.dim]; dot(d.x1, d.y1, `d:${sel.dim}:0`); dot(d.x2, d.y2, `d:${sel.dim}:1`); }
   if (sel.line != null && P.lines && P.lines[sel.line]) {
     const L = P.lines[sel.line].pts;
@@ -873,6 +873,16 @@ function wallCorner(wi, e) {
   P.walls.forEach((x, xi) => { if (x[0] === q[0] && x[1] === q[1]) out.push([xi, 0]); if (x[2] === q[0] && x[3] === q[1]) out.push([xi, 1]); });
   return out;
 }
+/** ➕ A corner in a wall: it becomes two walls meeting at q (on the wall), which then moves like any corner. */
+function splitWall(wi, q) {
+  const w = P.walls[wi]; if (!w) return -1;
+  const dx = w[2] - w[0], dy = w[3] - w[1], L = dx * dx + dy * dy;
+  const t = q && L ? Math.max(0.05, Math.min(0.95, ((q[0] - w[0]) * dx + (q[1] - w[1]) * dy) / L)) : 0.5;
+  const m = R0([w[0] + dx * t, w[1] + dy * t]);
+  P.walls.push([m[0], m[1], w[2], w[3]]);
+  w[2] = m[0]; w[3] = m[1];
+  return wi;
+}
 function moveWallEnd(wi, e, q, corner) {
   (corner || wallCorner(wi, e)).forEach(([xi, s]) => { P.walls[xi][s * 2] = q[0]; P.walls[xi][s * 2 + 1] = q[1]; });
 }
@@ -927,7 +937,7 @@ function hitAt(p) {
   const poly = pts => { let m = 1e9; for (let j = 1; j < pts.length; j++) m = Math.min(m, seg(pts[j - 1], pts[j])); return m; };
   let best = null, bd = hitW() / 2;
   const try_ = (d, h) => { if (d < bd) { bd = d; best = h; } };
-  hitAt.wall = null; let wd = hitW() / 2;
+  hitAt.wall = null; hitAt.p = p; let wd = hitW() / 2;
   (P.walls || []).forEach((w, wi) => { const d = seg([w[0], w[1]], [w[2], w[3]]); if (d < wd) { wd = d; hitAt.wall = wi; } try_(d, { wall: wi }); });
   (P.dims || []).forEach((d, di) => try_(seg([d.x1, d.y1], [d.x2, d.y2]), { dim: di }));
   (P.lines || []).forEach((l, li) => try_(poly(l.pts) * 0.9, { line: li }));   // a network line wins over a wall it runs along
@@ -1023,6 +1033,11 @@ function wire() {
     if (!drag) return;
     if (!moved && Math.hypot(ev.clientX - drag.c0[0], ev.clientY - drag.c0[1]) < 6) return;   // a tap, not a drag
     const p = pt(ev);
+    if (!moved && drag.h === "wm") {   // dragging the wall's ＋: a new corner, moved at once
+      remember(); keepK(() => splitWall(drag.a, p));
+      drag = { h: "w", a: drag.a, j: 1, c0: drag.c0, corner: wallCorner(drag.a, 1), k: scale(P) };
+      sel = { wall: drag.a }; moved = true; dirty = true; moveHandle(drag, p); draw(); return;
+    }
     if (!moved) {
       remember();
       if (drag.ins) { pathOf(drag).splice(drag.j, 0, R0(p)); drag.ins = false; sel = drag.h === "rt" ? { route: drag.a, pt: drag.j } : drag.h === "lk" ? { link: drag.a, pt: drag.j } : drag.h === "tr" ? { tray: drag.a, pt: drag.j } : { line: drag.a, pt: drag.j }; }
@@ -1058,6 +1073,10 @@ function wire() {
       if (t.tap) place(pt(ev));
       else if (tool === "move" && t.c0 && Math.hypot(ev.clientX - t.c0[0], ev.clientY - t.c0[1]) <= 8) { sel = null; $("sheet").style.display = "none"; draw(); }
       return;
+    }
+    if (drag && drag.h === "wm" && !moved) {   // a tap on the wall's ＋: a corner in its middle
+      remember(); keepK(() => splitWall(drag.a, null)); sel = { wall: drag.a }; dirty = true; drag = null; draw(); sheetWall(sel.wall);
+      toast("➕ נוספה פינה – גרור את העיגול באמצע הקיר"); return;
     }
     if (drag && drag.h && !moved) {   // a tap on a handle: pick that bend (to delete it)
       if (drag.h === "lk") { sel = { link: drag.a, pt: drag.ins ? null : drag.j }; draw(); sheetFor(sel); }
@@ -1273,9 +1292,9 @@ function sheetCustom() {
 function sheetWall(wi) {
   const w = P.walls[wi], s = $("sheet"), len = Math.hypot(w[2] - w[0], w[3] - w[1]), m = Math.round(len * scale(P) * 100) / 100;
   s.innerHTML = `<div class="row"><b>קיר</b><input type="number" id="wl" value="${m}" step="0.1" min="0.1" style="width:90px"><span class="muted">מ'</span>
-    <button class="btn small" id="wlen">↔ שנה אורך</button><button class="btn small" id="wsc">📏 קבע קנה מידה</button><button class="btn small main" id="wel">🧱 מבט קיר</button>
+    <button class="btn small" id="wlen">↔ שנה אורך</button><button class="btn small" id="wsc">📏 קבע קנה מידה</button><button class="btn small" id="wsp">➕ פינה</button><button class="btn small main" id="wel">🧱 מבט קיר</button>
     <button class="btn small" id="wd" style="color:var(--red)">🗑</button><button class="btn small" id="wx">✓</button></div>
-    ${hint("גרור את העיגולים בקצוות כדי להזיז את הקיר (קירות מחוברים זזים יחד) · ↔ משנה את אורך הקיר · 📏 מתאים את כל התוכנית לאורך הזה")}`;
+    ${hint("גרור את העיגולים בקצוות כדי להזיז את הקיר (קירות מחוברים זזים יחד) · גרירת ＋ באמצע (או ➕ פינה) מוסיפה פינה ומחלקת את הקיר · ↔ משנה את אורך הקיר · 📏 מתאים את כל התוכנית לאורך הזה")}`;
   s.style.display = "block";
   $("wlen").onclick = () => {
     const v = +$("wl").value; if (!(v > 0) || !len) return;
@@ -1285,6 +1304,7 @@ function sheetWall(wi) {
     dirty = true; draw(); sheetWall(wi); toast("↔ הקיר שונה ל-" + v + " מ'");
   };
   $("wel").onclick = () => elev(wi);
+  $("wsp").onclick = () => { remember(); keepK(() => splitWall(wi, hitAt.p)); hitAt.p = null; sel = { wall: wi }; dirty = true; draw(); sheetWall(wi); toast("➕ נוספה פינה – גרור את העיגול שבה למקום"); };
   $("wsc").onclick = () => { const v = +$("wl").value; if (!(v > 0) || !len) return; remember(); setScale(v / len); dirty = true; draw(); sheetWall(wi); toast("📏 קנה המידה עודכן – כל המידות חושבו מחדש"); };
   $("wd").onclick = () => { remember(); keepK(() => P.walls.splice(wi, 1)); closeSheet(); dirty = true; };
   $("wx").onclick = closeSheet;
