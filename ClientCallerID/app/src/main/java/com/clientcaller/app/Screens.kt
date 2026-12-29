@@ -15,6 +15,7 @@ object Screens {
         val words = mapOf(
             "tickets" to "\u05E7\u05E8\u05D9\u05D0\u05D4 \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05EA\u05E7\u05DC\u05D4 \u05EA\u05E7\u05DC\u05D5\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA \u05D8\u05D9\u05E7\u05D8 \u05DB\u05E8\u05D8\u05D9\u05E1",
             "tasks" to "\u05DE\u05E9\u05D9\u05DE\u05D4 \u05DE\u05E9\u05D9\u05DE\u05D5\u05EA \u05DC\u05E2\u05E9\u05D5\u05EA \u05DE\u05D8\u05DC\u05D4 \u05DE\u05D8\u05DC\u05D5\u05EA",
+            "projects" to "\u05E4\u05E8\u05D5\u05D9\u05E7\u05D8 \u05E4\u05E8\u05D5\u05D9\u05E7\u05D8\u05D9\u05DD \u05E2\u05D1\u05D5\u05D3\u05D4 \u05E9\u05DC\u05D1\u05D9\u05DD \u05D4\u05EA\u05E7\u05E0\u05D4",
             "meet" to "\u05D9\u05D5\u05DE\u05DF \u05E4\u05D2\u05D9\u05E9\u05D4 \u05E4\u05D2\u05D9\u05E9\u05D5\u05EA \u05DC\u05D5\u05D7 \u05D6\u05DE\u05E0\u05D9\u05DD",
             "route" to "\u05DE\u05E1\u05DC\u05D5\u05DC \u05E0\u05E1\u05D9\u05E2\u05D4 \u05D8\u05DB\u05E0\u05D0\u05D9 \u05D9\u05D5\u05DD \u05EA\u05D7\u05E0\u05D5\u05EA",
             "routemap" to "\u05DE\u05E4\u05D4 \u05DE\u05E1\u05DC\u05D5\u05DC",
@@ -73,6 +74,7 @@ object Screens {
     private fun moduleOf(k: String): String = when (k) {
         "tickets" -> Modules.TICKETS
         "tasks" -> Modules.TASKS
+        "projects" -> Modules.PROJECTS
         "meet" -> Modules.CALENDAR
         "quotes", "plan", "alu" -> Modules.QUOTES
         "rem", "lists", "new_rem", "new_list" -> Modules.REMINDERS
@@ -109,6 +111,7 @@ object Screens {
         when (k) {
             "tickets" -> go(TicketsActivity::class.java)
             "tasks" -> go(TasksActivity::class.java)
+            "projects" -> go(ProjectsActivity::class.java)
             "meet" -> go(MeetingsActivity::class.java)
             "route" -> go(RouteActivity::class.java)
             "routemap" -> go(Intent(c, RouteActivity::class.java).putExtra("map", true))
