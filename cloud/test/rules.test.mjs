@@ -229,3 +229,13 @@ test("device investigation: a manager asks; the agent PC of that site takes it a
   for (const u of [OWNER, ADMIN, TECH, "u-agent", OTHER]) await assertFails(getDoc(doc(db(u), "orgs/acme/devSecrets/AABBCC000001")));
   await assertFails(setDoc(doc(db(OWNER), "orgs/acme/devSecrets/AABBCC000001"), { u: "x" }));
 });
+
+test("the bot's exclusion list: the team reads it, only managers write it, nobody outside", async () => {
+  const list = (uid) => ({ items: [{ phone: "0501234567", name: "x" }], at: 1, by: uid });
+  await assertSucceeds(setDoc(doc(db(ADMIN), "orgs/acme/botSkip/list"), list(ADMIN)));
+  await assertSucceeds(getDoc(doc(db(TECH), "orgs/acme/botSkip/list")));
+  await assertFails(setDoc(doc(db(TECH), "orgs/acme/botSkip/list"), list(TECH)));
+  await assertFails(setDoc(doc(db(ADMIN), "orgs/acme/botSkip/other"), list(ADMIN)));
+  await assertFails(setDoc(doc(db(ADMIN), "orgs/acme/botSkip/list"), { ...list(ADMIN), extra: 1 }));
+  await assertFails(getDoc(doc(db(OTHER), "orgs/acme/botSkip/list")));
+});

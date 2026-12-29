@@ -293,6 +293,14 @@ service cloud.firestore {
           && request.resource.data.get('note', '') is string && request.resource.data.get('note', '').size() < 2000;
       }
 
+      // 🚫 The WhatsApp bot's exclusion list (people it does not answer): the team's phones read it, managers edit it.
+      match /botSkip/{d} {
+        allow read: if mem(o);
+        allow write: if admin(o) && d == 'list' && request.resource.data.keys().hasOnly(['items', 'at', 'by'])
+          && request.resource.data.items is list && request.resource.data.items.size() <= 500
+          && request.resource.data.by == request.auth.uid;
+      }
+
       // Daily usage counters (written only by the server); managers can see them.
       match /meta/{d} {
         allow read: if admin(o) || platform();   // the platform panel shows today's AI / bot use against the plan

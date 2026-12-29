@@ -89,6 +89,12 @@ final class WaBot {
             if (sender.replaceAll("[^0-9]", "").length() >= 8) phone = sender;
             else try { java.util.List<String> ns = PhoneContacts.numbersForName(c, sender); if (!ns.isEmpty()) phone = ns.get(0); } catch (Exception ignored) { Err.log(ignored); }
         }
+        // \uD83D\uDEAB the exclusion list (family, a supplier\u2026): the bot does not answer them
+        java.util.List<String> phones = new java.util.ArrayList<>();
+        phones.add(phone);
+        phones.add(sender);
+        BotSkip.Item skip = BotSkip.check(c, phones, sender);
+        if (skip != null) { why = "\u05D1\u05E8\u05E9\u05D9\u05DE\u05EA \u05D4\u05D4\u05D7\u05E8\u05D2\u05D4 \u2013 \u05D4\u05D1\u05D5\u05D8 \u05DC\u05D0 \u05E2\u05D5\u05E0\u05D4"; return null; }
         String key = "bot_" + Integer.toHexString(sender.toLowerCase(Locale.ROOT).hashCode());
         long now = System.currentTimeMillis();
         if (sp(c).getLong(key + "_pause", 0) > now) { why = "\u05D4\u05E9\u05D9\u05D7\u05D4 \u05D4\u05D5\u05E2\u05D1\u05E8\u05D4 \u05D0\u05DC\u05D9\u05DA (0) \u2013 \u05D4\u05D1\u05D5\u05D8 \u05E9\u05D5\u05EA\u05E7 12 \u05E9\u05E2\u05D5\u05EA"; return null; }
@@ -321,6 +327,10 @@ final class WaBot {
         ow.setText(sp(a).getString("bot_owner", ""));
         ow.setHint(owner(a));
         box.addView(ow);
+        TextView skipBtn = Ui.text(a, "\uD83D\uDEAB " + T.t("\u05E8\u05E9\u05D9\u05DE\u05EA \u05D4\u05D7\u05E8\u05D2\u05D4 \u2013 \u05D4\u05D1\u05D5\u05D8 \u05DC\u05D0 \u05D9\u05E2\u05E0\u05D4 \u05DC\u2026 (") + BotSkip.list(a).size() + ")", 14, Theme.MINT, true);
+        skipBtn.setPadding(0, Ui.dp(a, 10), 0, Ui.dp(a, 4));
+        skipBtn.setOnClickListener(v -> BotSkip.manage(a));
+        box.addView(skipBtn);
         String err = sp(a).getString("bot_err", "");
         if (!err.isEmpty()) box.addView(Ui.text(a, "\u26A0\uFE0F " + err, 12, Theme.WARNING, false));
         // \uD83E\uDDEA why it did (not) answer: the last messages that reached WhatsApp Business

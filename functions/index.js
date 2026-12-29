@@ -374,7 +374,7 @@ exports.quoteAnswer = onDocumentWritten("public/{k}", async (ev) => {
 // 🔒 The QR page needs no sign-in, so each client page (its unguessable key) may open only a few tickets: QR_HOUR an hour,
 // QR_DAY a day, and the same text only once an hour. More than that is dropped (qrRate/{k} - server only); the managers hear
 // once a day per page, so a flood cannot fill the organisation with tickets or with notifications.
-const { labelFields, pickBot, qrDecide, planKeysOf, planMods, verifiedEmail, supportEnterNotify, QR_HOUR, QR_DAY } = require("./gates");
+const { botSkipMatch, labelFields, pickBot, qrDecide, planKeysOf, planMods, verifiedEmail, supportEnterNotify, QR_HOUR, QR_DAY } = require("./gates");
 async function qrGate(k, text) {
   const ref = db.doc(`qrRate/${String(k).replace(/\//g, "_")}`), now = Date.now(), day = ilDay(now);
   return db.runTransaction(async (t) => {
@@ -2402,6 +2402,19 @@ async function waHandle(cfg, pid, m, contactName) {
   return menu(true);
 }
 
+// 🚫 The bot's exclusion list of an organisation (orgs/{org}/botSkip/list: items [{phone, name, note}]), cached for a minute.
+const botSkipCache = new Map();
+async function botSkipped(org, waId) {
+  if (!org) return null;
+  let c = botSkipCache.get(org);
+  if (!c || Date.now() - c.at > 60000) {
+    const d = await db.doc(`orgs/${org}/botSkip/list`).get();
+    c = { at: Date.now(), items: d.exists ? d.get("items") || [] : [] };
+    botSkipCache.set(org, c);
+  }
+  return botSkipMatch(c.items, waId, "");
+}
+
 exports.waWebhook = onRequest({ timeoutSeconds: 120, maxInstances: 5 }, async (req, res) => {
   if (req.method === "GET") {   // Meta checks the webhook once
     const q = req.query;
@@ -2444,6 +2457,13 @@ exports.waWebhook = onRequest({ timeoutSeconds: 120, maxInstances: 5 }, async (r
       for (const m of v.messages) {
         const seen = db.doc(`waBot/${pid}/seen/${m.id}`);
         try { await seen.create({ at: Date.now() }); } catch (x) { continue; }   // Meta may send a message twice
+        // 🚫 on the organisation's exclusion list: the bot does not answer; the managers see the message so it is not lost
+        const skip = await botSkipped(cfg.org, m.from).catch((x) => { console.error("botSkip", x.message); return null; });
+        if (skip) {
+          const body = m.type === "text" ? String((m.text || {}).body || "") : "[" + m.type + "]";
+          await send(await admins(cfg.org, ""), `💬 ${skip.name || names[m.from] || m.from} (ברשימת ההחרגה)`, body.slice(0, 300), { kind: "wa", org: cfg.org }).catch(() => { });
+          continue;
+        }
         if (!(await botGate(cfg, pid, m.from).catch((x) => { console.error("botGate", x.message); return true; }))) continue;   // 🧾 the plan's daily limit
         await waHandle(cfg, pid, m, names[m.from]).catch((x) => console.error("waHandle", x.message));
         waVoiceTo.delete(pid + ":" + m.from);

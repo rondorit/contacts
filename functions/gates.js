@@ -69,4 +69,23 @@ function labelFields(o) {
   return out;
 }
 
-module.exports = { labelFields, pickBot, supportEnterNotify, SUP_QUIET, qrDecide, planKeysOf, planMods, verifiedEmail, QR_HOUR, QR_DAY, PLAN_MODS, PLAN_OPT_IN };
+// 🚫 The bot's exclusion list: people the WhatsApp bot does not answer (family, a supplier, a partner...).
+// An entry matches by its phone (the last 9 digits, any prefix: 050…, +972 50…, 97250…) or, for the phone bot, by the exact
+// WhatsApp name. Entries without either never match.
+function phoneKey(p) {
+  const d = String(p == null ? "" : p).replace(/\D/g, "");
+  return d.length >= 7 ? d.slice(-9) : "";
+}
+function botSkipMatch(items, phone, name) {
+  const k = phoneKey(phone), n = String(name == null ? "" : name).trim().toLowerCase();
+  for (const it of Array.isArray(items) ? items : []) {
+    if (!it || typeof it !== "object") continue;
+    const ik = phoneKey(it.phone);
+    if (ik && k && ik === k) return it;
+    const nn = String(it.name == null ? "" : it.name).trim().toLowerCase();
+    if (!ik && nn && n && nn === n) return it;   // a name only: an entry without a phone
+  }
+  return null;
+}
+
+module.exports = { botSkipMatch, phoneKey, labelFields, pickBot, supportEnterNotify, SUP_QUIET, qrDecide, planKeysOf, planMods, verifiedEmail, QR_HOUR, QR_DAY, PLAN_MODS, PLAN_OPT_IN };

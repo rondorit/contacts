@@ -1,7 +1,7 @@
 // Tests of the server's pure decisions (no database): node --test test/
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { labelFields, pickBot, qrDecide, planKeysOf, planMods, verifiedEmail, supportEnterNotify, SUP_QUIET, QR_HOUR, QR_DAY } = require("../gates");
+const { botSkipMatch, labelFields, pickBot, qrDecide, planKeysOf, planMods, verifiedEmail, supportEnterNotify, SUP_QUIET, QR_HOUR, QR_DAY } = require("../gates");
 
 const DAY = "2026-12-17", T0 = Date.UTC(2026, 11, 17, 10, 0, 0);
 
@@ -120,4 +120,14 @@ test("label in a client's photo: a MAC in any form, nothing invented, no secrets
   assert.equal(labelFields(null).any, false);
   const f = labelFields({ mac: "", serial: "TK27107000421", wps: "56368543", password: "x" });
   assert.equal(f.any, true); assert.equal(f.wps, undefined); assert.equal(f.password, undefined);
+});
+
+test("bot exclusion list: by phone in any format, by name only without a phone", () => {
+  const items = [{ phone: "050-1234567", name: "אמא" }, { name: "ספק הדפסות" }, { phone: "", name: "" }];
+  assert.equal(botSkipMatch(items, "972501234567", "").name, "אמא");
+  assert.equal(botSkipMatch(items, "+972 50 123 4567", "").name, "אמא");
+  assert.equal(botSkipMatch(items, "", "ספק הדפסות").name, "ספק הדפסות");
+  assert.equal(botSkipMatch(items, "972529999999", "אמא"), null);   // the name of an entry with a phone is not enough
+  assert.equal(botSkipMatch(items, "972529999999", "לקוח"), null);
+  assert.equal(botSkipMatch(null, "972501234567", ""), null);
 });
