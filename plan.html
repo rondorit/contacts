@@ -778,7 +778,9 @@ const keepK = fn => { const k = scale(P); fn(); setScale(k); };
 // the view: zoom and pan, always the same proportions as the box on screen
 let V = null;
 const ar = () => { const r = $("cv").getBoundingClientRect(); return r.width > 0 ? r.height / r.width : 0.7; };
-const hitW = () => V.w / 14, hr = () => V.w / 60;   // finger-size touch areas, the same on screen at any zoom
+/** The view's width for touch sizes: on a wide computer window the handles stay the size they are on a 700 px screen. */
+const VW = () => { const r = $("cv").getBoundingClientRect(); return V.w * Math.min(1, 700 / Math.max(1, r.width)); };
+const hitW = () => VW() / 14, hr = () => VW() / 60;   // finger-size touch areas, the same on screen at any zoom
 function fit() {
   const H = P.H || 700, a = ar(), pad = 20;
   let w = 1000 + pad * 2, h = w * a;
@@ -803,7 +805,7 @@ function labelOf(it) {
   return t.s + "-" + String(P.items.filter(isEnd).indexOf(it) + 1).padStart(2, "0");
 }
 function nearItem(p, r) {
-  let best = -1, bd = r || Math.max(22, V.w / 28);
+  let best = -1, bd = r || Math.max(22, VW() / 28);
   P.items.forEach((it, ii) => { if (inside(P, it)) return; const d = Math.hypot(it.x - p[0], it.y - p[1]); if (d < bd) { bd = d; best = ii; } });
   return best;
 }
@@ -830,7 +832,7 @@ function simplify(pts, eps) {
 }
 /** Moves points p a little to line up with their neighbours. */
 function align(q, nb) {
-  const t = V.w / 70;
+  const t = VW() / 70;
   nb.forEach(n => { if (!n) return; if (Math.abs(q[0] - n[0]) < t) q[0] = n[0]; if (Math.abs(q[1] - n[1]) < t) q[1] = n[1]; });
   return q;
 }
@@ -1042,7 +1044,7 @@ function wire() {
       if (!pans.tap) { V = Object.assign({}, pans.v0, { x: pans.v0.x - dx / r.width * pans.v0.w, y: pans.v0.y - dy / r.height * pans.v0.h }); draw(); }
       return;
     }
-    if (ink) { const q = pt(ev), l = ink[ink.length - 1]; if (Math.hypot(q[0] - l[0], q[1] - l[1]) > V.w / 250) { ink.push(q); draw(); } return; }
+    if (ink) { const q = pt(ev), l = ink[ink.length - 1]; if (Math.hypot(q[0] - l[0], q[1] - l[1]) > VW() / 250) { ink.push(q); draw(); } return; }
     if (!drag) return;
     if (!moved && Math.hypot(ev.clientX - drag.c0[0], ev.clientY - drag.c0[1]) < 6) return;   // a tap, not a drag
     const p = pt(ev);
@@ -1070,7 +1072,7 @@ function wire() {
     if (pans && pans.pinch) { if (fingers.size === 0) pans = null; return; }
     if (ink) {
       const s = ink; ink = null;
-      if (plen(s) < V.w / 40) {   // a pen tap: like a finger tap
+      if (plen(s) < VW() / 40) {   // a pen tap: like a finger tap
         if (tool === "line") { place(s[0]); return; }
         if (s.ds.i != null) { sel = { item: +s.ds.i }; draw(); sheetItem(+s.ds.i); return; }
         if (s.ds.f != null && !hitAt(s[0])) { sel = { furn: +s.ds.f }; draw(); sheetFurn(+s.ds.f); return; }
@@ -1078,7 +1080,7 @@ function wire() {
         if (hit) { sel = hit; draw(); sheetFor(hit, true); } else closeSheet();
         return;
       }
-      if (!commitLine(straighten(simplify(s, V.w / 60)))) draw();
+      if (!commitLine(straighten(simplify(s, VW() / 60)))) draw();
       return;
     }
     if (pans) {
@@ -1098,7 +1100,7 @@ function wire() {
       drag = null; return;
     }
     if (drag && drag.h === "rs" && moved) {   // dropped the route's end: on a cabinet / switch = connect there
-      const it = P.items[drag.a], fi = nearItem(grab ? grab.p : pt(ev), Math.max(40, V.w / 16)), f = fi >= 0 && isFeed(P.items[fi]) ? P.items[fi] : null;
+      const it = P.items[drag.a], fi = nearItem(grab ? grab.p : pt(ev), Math.max(40, VW() / 16)), f = fi >= 0 && isFeed(P.items[fi]) ? P.items[fi] : null;
       grab = null; drag = null;
       if (f && f !== srcOf(P, it)) connect(it, f);
       else { undoStack.pop(); if (!f) toast("שחרר את 🔗 על ארון או סוויץ'"); }
@@ -1160,7 +1162,7 @@ function place(p) {
 }
 /** Snaps to a wall end nearby, so walls close. */
 function snap(p, skip) {
-  let best = null, bd = Math.max(18, V.w / 35);
+  let best = null, bd = Math.max(18, VW() / 35);
   (P.walls || []).forEach((w, wi) => [[w[0], w[1]], [w[2], w[3]]].forEach((q, s) => {
     if (skip && skip.has(wi + ":" + s)) return;
     const d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d < bd) { bd = d; best = q.slice(); }
@@ -1418,7 +1420,7 @@ function sheetRoute(ii) {
 // ---------------------------------------------------------------- 🟧 trays and 🪑 furniture in the plan
 /** A point on the nearest wall (within a finger), so a tray drawn along a wall sits on it. */
 function snapWall(p) {
-  let best = null, bd = Math.max(16, V.w / 40);
+  let best = null, bd = Math.max(16, VW() / 40);
   (P.walls || []).forEach(w => {
     const dx = w[2] - w[0], dy = w[3] - w[1], L = dx * dx + dy * dy; if (!L) return;
     const t = Math.max(0, Math.min(1, ((p[0] - w[0]) * dx + (p[1] - w[1]) * dy) / L)), q = [w[0] + t * dx, w[1] + t * dy];
