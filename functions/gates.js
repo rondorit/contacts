@@ -88,4 +88,36 @@ function botSkipMatch(items, phone, name) {
   return null;
 }
 
-module.exports = { botSkipMatch, phoneKey, labelFields, pickBot, supportEnterNotify, SUP_QUIET, qrDecide, planKeysOf, planMods, verifiedEmail, QR_HOUR, QR_DAY, PLAN_MODS, PLAN_OPT_IN };
+// 📐 What the AI read on a sketch beyond walls and points: heights, "surface mounted", furniture, cable trays and the
+// ceiling height -> clean values for the plan (numbers clamped, unknown kinds dropped, at most a few hundred of each).
+const FURN_KINDS = ["desk", "table", "reception", "closet", "shelf", "low", "sofa", "kitchen", "bench", "custom"];
+const TRAY_KINDS = ["wall", "skirt", "ceil", "pipe"];
+function sketchExtras(o, H) {
+  o = o && typeof o === "object" ? o : {};
+  const num = (v, a, b) => { const x = Number(v); return isFinite(x) && v !== null && v !== "" ? Math.max(a, Math.min(b, x)) : null; };
+  const m = (v) => { let x = num(v, 0, 600); if (x == null) return null; if (x > 6) x = x / 100; return Math.round(x * 100) / 100; };   // "110" (cm) or 1.1 (m)
+  const pt = (p) => Array.isArray(p) && p.length === 2 && num(p[0], 0, 1000) != null && num(p[1], 0, H) != null ? [num(p[0], 0, 1000), num(p[1], 0, H)] : null;
+  const furn = (Array.isArray(o.furn) ? o.furn : []).slice(0, 200).filter((f) => f && FURN_KINDS.includes(f.kind) && num(f.x, 0, 1000) != null && num(f.y, 0, H) != null).map((f) => {
+    const r = { kind: f.kind, x: num(f.x, 0, 1000), y: num(f.y, 0, H), rot: Math.round(num(f.rot, -360, 360) || 0) };
+    for (const k of ["w", "d", "h"]) { const v = m(f[k]); if (v && v >= 0.1) r[k] = Math.min(v, 6); }
+    if (f.kind === "custom" && f.name) r.name = String(f.name).slice(0, 40);
+    return r;
+  });
+  const trays = (Array.isArray(o.trays) ? o.trays : []).slice(0, 200).filter((t) => t && TRAY_KINDS.includes(t.kind)).map((t) => {
+    const r = { kind: t.kind, pts: (Array.isArray(t.pts) ? t.pts : []).slice(0, 40).map(pt).filter(Boolean) };
+    const h = m(t.h); if (h != null && t.kind !== "ceil") r.h = h;
+    return r;
+  }).filter((t) => t.pts.length >= 2);
+  const c = m(o.ceilM);
+  return { furn, trays, ceilM: c && c >= 2 && c <= 6 ? c : null };
+}
+/** The height / surface mark of one point from the AI (only when it was written on the sketch). */
+function itemExtra(x) {
+  const out = {};
+  const v = x && x.h != null && x.h !== "" ? Number(x.h) : NaN;
+  if (isFinite(v) && v > 0) { const h = v > 6 ? v / 100 : v; if (h <= 6) out.h = Math.round(h * 100) / 100; }
+  if (x && (x.surf === true || x.surf === "true")) out.surf = true;
+  return out;
+}
+
+module.exports = { sketchExtras, itemExtra, botSkipMatch, phoneKey, labelFields, pickBot, supportEnterNotify, SUP_QUIET, qrDecide, planKeysOf, planMods, verifiedEmail, QR_HOUR, QR_DAY, PLAN_MODS, PLAN_OPT_IN };

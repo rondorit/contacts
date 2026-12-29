@@ -1,7 +1,7 @@
 // Tests of the server's pure decisions (no database): node --test test/
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { botSkipMatch, labelFields, pickBot, qrDecide, planKeysOf, planMods, verifiedEmail, supportEnterNotify, SUP_QUIET, QR_HOUR, QR_DAY } = require("../gates");
+const { sketchExtras, itemExtra, botSkipMatch, labelFields, pickBot, qrDecide, planKeysOf, planMods, verifiedEmail, supportEnterNotify, SUP_QUIET, QR_HOUR, QR_DAY } = require("../gates");
 
 const DAY = "2026-12-17", T0 = Date.UTC(2026, 11, 17, 10, 0, 0);
 
@@ -130,4 +130,20 @@ test("bot exclusion list: by phone in any format, by name only without a phone",
   assert.equal(botSkipMatch(items, "972529999999", "אמא"), null);   // the name of an entry with a phone is not enough
   assert.equal(botSkipMatch(items, "972529999999", "לקוח"), null);
   assert.equal(botSkipMatch(null, "972501234567", ""), null);
+});
+
+test("sketch: heights in cm or m, surface marks, furniture and trays are cleaned", () => {
+  assert.deepEqual(itemExtra({ h: 110 }), { h: 1.1 });
+  assert.deepEqual(itemExtra({ h: 0.3, surf: true }), { h: 0.3, surf: true });
+  assert.deepEqual(itemExtra({ h: null }), {});
+  assert.deepEqual(itemExtra({ h: 9000 }), {});
+  const x = sketchExtras({ ceilM: 280, furn: [{ kind: "desk", x: 100, y: 50, w: 140, d: 70, h: 75 }, { kind: "spaceship", x: 1, y: 1 }],
+    trays: [{ kind: "wall", h: 40, pts: [[0, 0], [500, 0]] }, { kind: "ceil", h: 270, pts: [[0, 10], [10, 10]] }, { kind: "wall", pts: [[1, 1]] }, { kind: "laser", pts: [[0, 0], [1, 1]] }] }, 700);
+  assert.equal(x.ceilM, 2.8);
+  assert.equal(x.furn.length, 1);
+  assert.deepEqual([x.furn[0].w, x.furn[0].d, x.furn[0].h], [1.4, 0.7, 0.75]);
+  assert.equal(x.trays.length, 2);
+  assert.equal(x.trays[0].h, 0.4);
+  assert.equal(x.trays[1].h, undefined);   // a ceiling tray follows the ceiling
+  assert.deepEqual(sketchExtras(null, 700), { furn: [], trays: [], ceilM: null });
 });

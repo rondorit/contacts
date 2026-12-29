@@ -374,7 +374,7 @@ exports.quoteAnswer = onDocumentWritten("public/{k}", async (ev) => {
 // 🔒 The QR page needs no sign-in, so each client page (its unguessable key) may open only a few tickets: QR_HOUR an hour,
 // QR_DAY a day, and the same text only once an hour. More than that is dropped (qrRate/{k} - server only); the managers hear
 // once a day per page, so a flood cannot fill the organisation with tickets or with notifications.
-const { botSkipMatch, labelFields, pickBot, qrDecide, planKeysOf, planMods, verifiedEmail, supportEnterNotify, QR_HOUR, QR_DAY } = require("./gates");
+const { sketchExtras, itemExtra, botSkipMatch, labelFields, pickBot, qrDecide, planKeysOf, planMods, verifiedEmail, supportEnterNotify, QR_HOUR, QR_DAY } = require("./gates");
 async function qrGate(k, text) {
   const ref = db.doc(`qrRate/${String(k).replace(/\//g, "_")}`), now = Date.now(), day = ilDay(now);
   return db.runTransaction(async (t) => {
@@ -1184,7 +1184,8 @@ ${d.text ? `His extra note: "${String(d.text).slice(0, 800)}"\n` : ""}Draw the f
 3. Every point / equipment he asks for, placed inside its room near a wall (not in the middle): data / network points, phone points, WiFi access points, cameras, access control / intercom, the communications cabinet, a switch, a patch panel, TV points, and anything else from the type list (router, firewall, NVR, server, NAS, UPS, PDU, fiber ODF, PoE injector, optical / media converter, SFP module, fiber patch cords, fiber splices, a fiber wall box, the fiber entry from the provider / another building (fin), a small edge switch, WiFi controller, cabinet accessories (brush panel, blank panel, shelf, cable manager, vertical cable manager, fan unit, grounding bar, screws kit), IP intercom, IP speaker, time clock, alarm panel, printer, display). "3 points in the manager's room" = one item with count 3. Put the cabinet where he says; if he says nothing about it, do not invent one, add a note.
 4. Dimensions: one dim line for each size he gave (e.g. the building width), in meters.
 5. widthM / heightM of the whole drawing in meters when known from his sizes, else null.
-6. notes: every assumption you made (sizes you guessed, a layout he left open) so he can check it.` }]);
+6. notes: every assumption you made (sizes you guessed, a layout he left open) so he can check it.
+7. Heights he says ("שקע חשמל בגובה 110", "נקודה ליד השולחן ב-30", "מגש בתקרה") go into "h" (meters) of that point; "על הטיח" -> "surf": true; power sockets are type "power", a multi-socket box ("רב שקע", "D17") type "multi"; furniture he mentions -> "furn" (center x, y, sizes in meters when said); trays / conduits he mentions along walls -> "trays" (kind wall / skirt / ceil / pipe, points along the walls, "h" in meters); a ceiling height -> "ceilM".` }]);
   const snap = await ref.collection("parts").get();
   const parts = snap.docs.map((x) => x.data()).filter((x) => x.by === d.by).sort((a, b) => (a.i || 0) - (b.i || 0));
   const data = parts.map((x) => String(x.b || "")).join("");
@@ -1199,12 +1200,19 @@ Read it like a draftsman and return a clean plan:
 3. Everything marked for the installation, by free handwriting or symbols: data / network points ("נק"ד", "נקודה", "רשת", "D", "X" in a circle, a number of points like "3 נק'"), phone points, WiFi access points ("AP", "WIFI", "וויפי"), cameras ("מצלמה", "CAM"), access control / intercom ("בקרת כניסה", "קודן", "אינטרקום"), the communications cabinet ("ארון", "ארון תקשורת", "RACK"), a switch, a patch panel, TV points. For "3 points" at one spot return count 3. If no cabinet is marked, do not invent one.
 4. Dimensions written on the sketch (e.g. "8 מ'", "12m", "450") with the segment they measure, in meters.
 5. If there is a building width / length written, give widthM / heightM of the whole drawing in meters, else null.
+6. Heights: a number written by a point / socket / box (e.g. "110", "ח-30", "גובה 1.2", "@40") is its mounting height from the floor - give it as "h" in meters (110 -> 1.1); none written -> null. "על הטיח" / "עה\"ט" / "חיצוני" by a point -> "surf": true. Power sockets ("חשמל", "שקע חשמל", "⚡", "E", "230") are type "power" (not data); a multi-socket box ("רב שקע", "רב-שקע", "D17", "קופסה מודולרית") is type "multi".
+7. Furniture drawn or written (a desk "שולחן", a meeting table, a reception counter "דלפק", a tall closet "ארון בגדים / ארון משרדי" - not the communications cabinet, shelves "ספרייה / כוורת", a low cabinet "שידה", a sofa "ספה", a kitchenette "מטבחון") -> "furn" with its center x, y in the same grid, w / d / h in meters when written (else null), rot in degrees (0 = its width along x).
+8. Cable trays / conduits drawn as lines and marked ("תעלה", "תעלת תקשורת", "שיפולים", "מגש", "סולם כבלים", "צנרת", "משורית", "שרשורית") -> "trays": kind wall (a trunking on the wall) / skirt (skirting) / ceil (a tray in / above the ceiling) / pipe (conduit in the wall or floor), its points along the line, and "h" in meters when a height is written.
+9. A room / ceiling height written ("תקרה 280", "גובה חדר 2.7", "תקרה אקוסטית 2.6") -> "ceilM" in meters, else null.
 Return only JSON in <json></json>:
 {"title":"","H":700,"widthM":null,"heightM":null,
  "walls":[[x1,y1,x2,y2]],
  "rooms":[{"name":"","poly":[[x,y]]}],
- "items":[{"type":"data|phone|ap|camera|access|tv|intercom|speaker|clock|alarm|printer|display|cabinet|switch|panel|router|firewall|nvr|server|nas|wlc|ups|pdu|brush|blank|shelf|cabmgr|vmgr|fan|earth|screws|odf|sfp|fpatch|fsplice|fbox|fin|poeinj|mc|extsw|other","x":0,"y":0,"count":1,"room":"","label":""}],
+ "items":[{"type":"power|multi|data|phone|ap|camera|access|tv|intercom|speaker|clock|alarm|printer|display|cabinet|switch|panel|router|firewall|nvr|server|nas|wlc|ups|pdu|brush|blank|shelf|cabmgr|vmgr|fan|earth|screws|odf|sfp|fpatch|fsplice|fbox|fin|poeinj|mc|extsw|other","x":0,"y":0,"count":1,"room":"","label":"","h":null,"surf":false}],
  "dims":[{"x1":0,"y1":0,"x2":0,"y2":0,"m":0,"text":""}],
+ "furn":[{"kind":"desk|table|reception|closet|shelf|low|sofa|kitchen|bench|custom","x":0,"y":0,"w":null,"d":null,"h":null,"rot":0,"name":""}],
+ "trays":[{"kind":"wall|skirt|ceil|pipe","pts":[[x,y]],"h":null}],
+ "ceilM":null,
  "notes":["anything unclear the installer should check"]}
 All numbers plain. Texts in ${LANGS[d.lang] || LANGS.he}.`;
   await cleanup();
@@ -1214,8 +1222,11 @@ const SKETCH_JSON = `Return only JSON in <json></json>:
 {"title":"","H":700,"widthM":null,"heightM":null,
  "walls":[[x1,y1,x2,y2]],
  "rooms":[{"name":"","poly":[[x,y]]}],
- "items":[{"type":"data|phone|ap|camera|access|tv|intercom|speaker|clock|alarm|printer|display|cabinet|switch|panel|router|firewall|nvr|server|nas|wlc|ups|pdu|brush|blank|shelf|cabmgr|vmgr|fan|earth|screws|odf|sfp|fpatch|fsplice|fbox|fin|poeinj|mc|extsw|other","x":0,"y":0,"count":1,"room":"","label":""}],
+ "items":[{"type":"power|multi|data|phone|ap|camera|access|tv|intercom|speaker|clock|alarm|printer|display|cabinet|switch|panel|router|firewall|nvr|server|nas|wlc|ups|pdu|brush|blank|shelf|cabmgr|vmgr|fan|earth|screws|odf|sfp|fpatch|fsplice|fbox|fin|poeinj|mc|extsw|other","x":0,"y":0,"count":1,"room":"","label":"","h":null,"surf":false}],
  "dims":[{"x1":0,"y1":0,"x2":0,"y2":0,"m":0,"text":""}],
+ "furn":[{"kind":"desk|table|reception|closet|shelf|low|sofa|kitchen|bench|custom","x":0,"y":0,"w":null,"d":null,"h":null,"rot":0,"name":""}],
+ "trays":[{"kind":"wall|skirt|ceil|pipe","pts":[[x,y]],"h":null}],
+ "ceilM":null,
  "notes":["anything unclear the installer should check"]}
 All numbers plain.`;
 /** Sends the photo or the description to Claude and turns the answer into a plan. */
@@ -1230,11 +1241,11 @@ async function aiSketchFrom(ref, d, key, content) {
   if (!r.ok) return ref.update({ status: "error", error: "api_" + r.status, doneAt: Date.now() });
   const cost = costOf(j);
   let o = readJson((j.content || []).filter((b) => b.type === "text").map((b) => b.text).join(""));
-  if (!o) { const rp = await repairJson(key, (j.content || []).map((b) => b.text || "").join(""), "{title,H,widthM,heightM,walls:[[x1,y1,x2,y2]],rooms:[{name,poly}],items:[{type,x,y,count,room,label}],dims:[{x1,y1,x2,y2,m,text}],notes:[]}"); o = rp.o; }
+  if (!o) { const rp = await repairJson(key, (j.content || []).map((b) => b.text || "").join(""), "{title,H,widthM,heightM,walls:[[x1,y1,x2,y2]],rooms:[{name,poly}],items:[{type,x,y,count,room,label,h,surf}],dims:[{x1,y1,x2,y2,m,text}],furn:[{kind,x,y,w,d,h,rot,name}],trays:[{kind,pts,h}],ceilM,notes:[]}"); o = rp.o; }
   if (!o) return ref.update({ status: "error", error: "unreadable", doneAt: Date.now(), ...cost });
   const n = (v, a, b) => { const x = Number(v); return isFinite(x) ? Math.max(a, Math.min(b, x)) : a; };
   const H = n(o.H || 700, 100, 3000);
-  const TYPES = ["data", "phone", "ap", "camera", "access", "tv", "intercom", "speaker", "clock", "alarm", "printer", "display", "cabinet", "switch", "panel", "router", "firewall", "nvr", "server", "nas", "wlc", "ups", "pdu", "brush", "blank", "shelf", "cabmgr", "vmgr", "fan", "earth", "screws", "odf", "sfp", "fpatch", "fsplice", "fbox", "fin", "poeinj", "mc", "extsw", "other"];
+  const TYPES = ["power", "multi", "data", "phone", "ap", "camera", "access", "tv", "intercom", "speaker", "clock", "alarm", "printer", "display", "cabinet", "switch", "panel", "router", "firewall", "nvr", "server", "nas", "wlc", "ups", "pdu", "brush", "blank", "shelf", "cabmgr", "vmgr", "fan", "earth", "screws", "odf", "sfp", "fpatch", "fsplice", "fbox", "fin", "poeinj", "mc", "extsw", "other"];
   const plan = {
     title: String(o.title || "").slice(0, 120), H,
     widthM: Number(o.widthM) > 0 ? Number(o.widthM) : null, heightM: Number(o.heightM) > 0 ? Number(o.heightM) : null,
@@ -1242,9 +1253,10 @@ async function aiSketchFrom(ref, d, key, content) {
     rooms: (Array.isArray(o.rooms) ? o.rooms : []).slice(0, 80).map((x) => ({ name: String(x.name || "").slice(0, 60),
       poly: (Array.isArray(x.poly) ? x.poly : []).slice(0, 40).filter((p) => Array.isArray(p) && p.length === 2).map((p) => [n(p[0], 0, 1000), n(p[1], 0, H)]) })),
     items: (Array.isArray(o.items) ? o.items : []).slice(0, 400).map((x) => ({ type: TYPES.includes(x.type) ? x.type : "other",
-      x: n(x.x, 0, 1000), y: n(x.y, 0, H), count: Math.round(n(x.count || 1, 1, 96)), room: String(x.room || "").slice(0, 60), label: String(x.label || "").slice(0, 60) })),
+      x: n(x.x, 0, 1000), y: n(x.y, 0, H), count: Math.round(n(x.count || 1, 1, 96)), room: String(x.room || "").slice(0, 60), label: String(x.label || "").slice(0, 60), ...itemExtra(x) })),
     dims: (Array.isArray(o.dims) ? o.dims : []).slice(0, 60).map((x) => ({ x1: n(x.x1, 0, 1000), y1: n(x.y1, 0, H), x2: n(x.x2, 0, 1000), y2: n(x.y2, 0, H), m: Number(x.m) || 0, text: String(x.text || "").slice(0, 30) })),
-    notes: (Array.isArray(o.notes) ? o.notes : []).slice(0, 10).map((x) => String(x).slice(0, 300))
+    notes: (Array.isArray(o.notes) ? o.notes : []).slice(0, 10).map((x) => String(x).slice(0, 300)),
+    ...sketchExtras(o, H)
   };
   return ref.update({ status: "done", planJson: JSON.stringify(plan), doneAt: Date.now(), ...cost });
 }
