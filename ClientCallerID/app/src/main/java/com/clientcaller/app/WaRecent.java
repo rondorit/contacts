@@ -95,13 +95,16 @@ final class WaRecent {
     // ------------------------------------------------------------------ the phone
 
     /** From WaCallListener: a WhatsApp message notification (private chats only). */
-    static void record(Context ctx, Notification n, String title) {
+    static void record(Context ctx, String pkg, Notification n, String title) {
         try {
             Bundle ex = n.extras;
             if ((n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return;
-            if (ex.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false)) return;
             String sid = n.getShortcutId() == null ? "" : n.getShortcutId();
-            if (sid.contains("@g.us")) return;
+            if (ex.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false) || sid.contains("@g.us")) {
+                CharSequence conv = ex.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE);
+                recordGroup(ctx, Outsource.clean(conv == null || conv.length() == 0 ? title : conv.toString()), sid.contains("@g.us") ? sid : "", pkg);
+                return;
+            }
             String name = Outsource.clean(title);
             if (name.isEmpty()) return;
             Parcelable[] arr = ex.getParcelableArray(Notification.EXTRA_MESSAGES);
@@ -157,5 +160,48 @@ final class WaRecent {
             a.put(new JSONObject().put("n", c.name).put("p", c.phone).put("m", ms));
         }
         CallLogger.prefs(ctx).edit().putString(KEY, a.toString()).apply();
+    }
+    // ------------------------------------------------------------------ WhatsApp groups (for "update to the group")
+
+    static final class Group {
+        final String name, jid, pkg; final long at;
+        Group(String name, String jid, String pkg, long at) { this.name = name; this.jid = jid; this.pkg = pkg; this.at = at; }
+    }
+    private static final String KEY_GROUPS = "wa_groups";
+
+    /** Pure (unit-tested): the group first in the list (newest), one entry per name, at most 30. */
+    static List<Group> upsert(List<Group> in, Group g) {
+        List<Group> r = new ArrayList<>();
+        if (g.name.isEmpty()) return in;
+        String jid = g.jid, pkg = g.pkg;
+        for (Group x : in) if (x.name.equals(g.name)) { if (jid.isEmpty()) jid = x.jid; if (pkg.isEmpty()) pkg = x.pkg; }
+        r.add(new Group(g.name, jid, pkg, g.at));
+        for (Group x : in) if (!x.name.equals(g.name) && r.size() < 30) r.add(x);
+        return r;
+    }
+
+    static void recordGroup(Context ctx, String name, String jid, String pkg) {
+        if (name == null || name.isEmpty()) return;
+        try {
+            synchronized (WaRecent.class) {
+                List<Group> l = upsert(groups(ctx), new Group(name, jid == null ? "" : jid, pkg == null ? "" : pkg, System.currentTimeMillis()));
+                JSONArray a = new JSONArray();
+                for (Group g : l) a.put(new JSONObject().put("n", g.name).put("j", g.jid).put("p", g.pkg).put("t", g.at));
+                CallLogger.prefs(ctx).edit().putString(KEY_GROUPS, a.toString()).apply();
+            }
+        } catch (Exception e) { Err.log(e); }
+    }
+
+    /** The WhatsApp groups seen in notifications, newest first. */
+    static List<Group> groups(Context ctx) {
+        List<Group> r = new ArrayList<>();
+        try {
+            JSONArray a = new JSONArray(CallLogger.prefs(ctx).getString(KEY_GROUPS, "[]"));
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.getJSONObject(i);
+                r.add(new Group(o.optString("n"), o.optString("j"), o.optString("p"), o.optLong("t")));
+            }
+        } catch (Exception e) { Err.log(e); }
+        return r;
     }
 }

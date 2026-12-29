@@ -171,6 +171,7 @@ final class Sync {
         m.put("mac", t.mac);
         m.put("provider", t.provider);
         m.put("outStatus", t.outStatus);
+        m.put("extra", t.extra == null ? "" : t.extra);
         m.put("followupAt", t.followupAt);
         m.put("created", t.created);
         m.put("updated", System.currentTimeMillis());
@@ -779,6 +780,7 @@ final class Sync {
         t.mac = str(d, "mac");
         t.provider = str(d, "provider");
         t.outStatus = str(d, "outStatus");
+        if (d.contains("extra")) t.extra = str(d, "extra");
         t.followupAt = num(d, "followupAt");
         t.assignee = str(d, "assigneeName");
         applying = true;

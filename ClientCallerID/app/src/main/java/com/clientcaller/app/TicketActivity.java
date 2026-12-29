@@ -67,6 +67,8 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
     private TextView tAssignee;
     private Spinner sOutStatus;
     private final java.util.List<String> providerNames = new java.util.ArrayList<>();
+    /** More providers in the ticket and "update by WhatsApp" to a group / each person. */
+    private TicketPeople people;
     private long followupAt;
 
     @Override
@@ -281,6 +283,20 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
         rowButton(sendRow, "\u2709\uFE0F " + T.t("\u05E9\u05DC\u05D7 \u05D1\u05DE\u05D9\u05D9\u05DC"), v -> sendToProvider(false));
         LinearLayout askProvRow = row(box);
         rowButton(askProvRow, "\uD83D\uDD01 " + T.t("\u05D4\u05DE\u05E9\u05DA \u05DE\u05D5\u05DC \u05E0\u05D5\u05EA\u05DF \u05D4\u05E9\u05D9\u05E8\u05D5\u05EA (\u05E9\u05D0\u05DC\u05D4, \u05EA\u05E9\u05D5\u05D1\u05D4, \u05DE\u05E2\u05E7\u05D1)"), v -> providerThread());
+
+        // ---- more handlers (outsourcing) besides the main one, and an update to everyone by WhatsApp
+        label(box, "\u2795 " + T.t("\u05D2\u05D5\u05E8\u05DE\u05D9\u05DD \u05DE\u05D8\u05E4\u05DC\u05D9\u05DD \u05E0\u05D5\u05E1\u05E4\u05D9\u05DD"));
+        LinearLayout morePeople = new LinearLayout(this);
+        morePeople.setOrientation(LinearLayout.VERTICAL);
+        box.addView(morePeople);
+        people = new TicketPeople(this, new TicketPeople.Host() {
+            @Override public TicketDb.Ticket ensure() { readForm(); return persist() ? t : null; }
+            @Override public void changed() { showHistory(); }
+        }, morePeople);
+        people.refresh(t);
+        LinearLayout moreRow = row(box);
+        rowButton(moreRow, "\u2795 " + T.t("\u05D2\u05D5\u05E8\u05DD \u05DE\u05D8\u05E4\u05DC \u05E0\u05D5\u05E1\u05E3"), v -> people.add());
+        rowButton(moreRow, "\uD83D\uDCE4 " + T.t("\u05E2\u05D3\u05DB\u05D5\u05DF \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 (\u05E7\u05D1\u05D5\u05E6\u05D4 / \u05DB\u05DC \u05D0\u05D7\u05D3)"), v -> people.update());
 
         sec("out", box, m2);
         // ---- tasks inside the ticket, each with its own handler (team, outsourcing, department...)
@@ -1156,6 +1172,7 @@ public class TicketActivity extends Activity implements ExtraContacts.Prep {
             if (history != null) history.post(this::approveSuggestion);
         }
         if (ticketTasks != null && t != null) { ticketTasks.ticketId = t.id; ticketTasks.refresh(); }
+        if (people != null && t != null) { people.refresh(t); people.resume(t); }
         if (t != null && t.id > 0) Sync.refreshNotes(t.id, () -> { if (isFinishing() || history == null) return; showHistory(); showPhotos(); });
         // \uD83D\uDCF7 live: a picture / message from the client appears here while the ticket is open
         TicketAlert.screenRefresh = new java.lang.ref.WeakReference<>(liveRefresh);

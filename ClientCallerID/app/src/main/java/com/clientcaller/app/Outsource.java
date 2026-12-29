@@ -149,7 +149,7 @@ final class Outsource {
         Matcher mt = TICKET_NO.matcher(text);
         if (mt.find()) {
             TicketDb.Ticket x = db.load(Long.parseLong(mt.group(1)));
-            if (x != null && p.name.equals(x.provider)) t = x;
+            if (x != null && (p.name.equals(x.provider) || TicketExtra.parse(x.extra).find(p.name) != null)) t = x;
         }
         if (t == null) {
             for (TicketDb.Ticket x : db.all()) {
@@ -165,6 +165,14 @@ final class Outsource {
                         && (last == null || k.created > last.created)) last = k;
             if (last != null) return TicketTasks.providerReply(c, p, last, text);
         }
+        if (t == null) {
+            // one of the ticket's more handlers (not the main provider)
+            for (TicketDb.Ticket x : db.all()) {
+                if (!x.isOpen() || TicketExtra.parse(x.extra).find(p.name) == null) continue;
+                if (t == null || x.updated > t.updated) t = x;
+            }
+        }
+        if (t != null && !p.name.equals(t.provider)) return extraReply(c, db, t, p, text);
         if (t == null) return T.t("\u05D4\u05D5\u05D3\u05E2\u05D4 \u05DE") + p.name + T.t(" \u2013 \u05D0\u05D9\u05DF \u05E7\u05E8\u05D9\u05D0\u05D4 \u05E4\u05EA\u05D5\u05D7\u05D4 \u05D0\u05E6\u05DC\u05D5");
 
         String to = detect(text);
@@ -178,6 +186,23 @@ final class Outsource {
             to = null;
         }
         notify(c, t, p.name, text, prev, to);
+        return p.name + T.t(" \u2192 \u05E7\u05E8\u05D9\u05D0\u05D4 #") + t.id + (to == null ? T.t(": \u05E0\u05D5\u05E1\u05E4\u05D4 \u05D4\u05E2\u05E8\u05D4") : ": " + label(to));
+    }
+
+    /** A reply from one of the ticket's more handlers: a note, its own status in the list, a notification. */
+    private static String extraReply(Context c, TicketDb db, TicketDb.Ticket t, TicketDb.Provider p, String text) {
+        TicketExtra x = TicketExtra.parse(t.extra);
+        TicketExtra.Prov v = x.find(p.name);
+        String to = detect(text);
+        String prev = v == null ? "" : v.status;
+        db.addNote(t.id, "\uD83C\uDFE2 " + p.name + ": " + text);
+        if (v != null && to != null && !to.equals(prev)) {
+            v.status = to;
+            t.extra = x.toJson();
+            db.save(t);
+            db.addNote(t.id, "\uD83E\uDD1D " + p.name + ": " + label(prev) + " \u2190 " + label(to));
+        } else to = null;
+        notify(c, t, p.name, text, prev, null);   // no undo / close from here: the main status is not this one
         return p.name + T.t(" \u2192 \u05E7\u05E8\u05D9\u05D0\u05D4 #") + t.id + (to == null ? T.t(": \u05E0\u05D5\u05E1\u05E4\u05D4 \u05D4\u05E2\u05E8\u05D4") : ": " + label(to));
     }
 
