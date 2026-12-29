@@ -90,8 +90,15 @@ const T = {
   printer:  { n: "נקודת מדפסת", s: "PR", c: "#3D444D", wall: true, end: true, ic: "🖨️" },
   display:  { n: "מסך / שילוט", s: "DS", c: "#1B7C83", wall: true, end: true, ic: "🖥️" },
   other:    { n: "נקודה אחרת", s: "?", c: "#57606A", wall: true, end: true, ic: "❔" },
-  multi:    { n: "רב-שקע (D17) – חשמל ותקשורת", s: "MS", c: "#0A7E8C", wall: true, end: true, dev: ["קופסת רב-שקע (D17) – מודולי חשמל ותקשורת", 280], ic: "🧰", q: "רב שקע d17 d-17 קופסה מודולרית" },
-  power:    { n: "שקע חשמל", s: "E", c: "#D1242F", wall: true, power: true, dev: ["שקע חשמל (כולל קופסה)", 65], ic: "⚡", q: "חשמל שקע 230" },
+  multi:    { n: "רב-שקע (D17) – חשמל ותקשורת", s: "MS", c: "#0A7E8C", wall: true, end: true, box: true, dev: ["קופסת רב-שקע (D17) – מודולי חשמל ותקשורת", 280], ic: "🧰", q: "רב שקע d17 d-17 קופסה מודולרית" },
+  power:    { n: "שקע חשמל", s: "E", c: "#D1242F", wall: true, power: true, box: true, dev: ["שקע חשמל (כולל קופסה)", 65], ic: "⚡", q: "חשמל שקע 230" },
+  power2:   { n: "שקע חשמל כפול", s: "E2", c: "#D1242F", wall: true, power: true, box: true, dev: ["שקע חשמל כפול (כולל קופסה)", 95], ic: "⚡", q: "חשמל כפול זוגי" },
+  powerups: { n: "שקע מוגן UPS (אדום)", s: "EU", c: "#A40E26", wall: true, power: true, box: true, dev: ["שקע חשמל מוגן UPS (אדום)", 85], ic: "🔴", q: "חשמל מוגן אדום ups אל פסק" },
+  power16:  { n: "שקע כוח 16A / מזגן", s: "E16", c: "#82071E", wall: true, power: true, box: true, dev: ["שקע כוח 16A (מזגן / תנור)", 180], ic: "❄️", q: "מזגן כוח 16 אמפר" },
+  usb:      { n: "שקע USB", s: "U", c: "#BF3989", wall: true, power: true, box: true, dev: ["שקע מטען USB (A+C)", 120], ic: "🔋", q: "usb מטען c" },
+  floorbox: { n: "קופסת רצפה (חשמל + תקשורת)", s: "FL", c: "#0A7E8C", wall: true, end: true, box: true, dev: ["קופסת רצפה עם מודולי חשמל ותקשורת", 650], ic: "⬛", q: "רצפה קופסה floor box" },
+  deskbox:  { n: "קופסה שולחנית / Pop-up", s: "PU", c: "#0A7E8C", end: true, box: true, dev: ["קופסה שולחנית / Pop-up (חשמל ותקשורת)", 450], ic: "🔲", q: "שולחני פופאפ pop up שולחן ישיבות" },
+  hdmi:     { n: "נקודת HDMI / מולטימדיה", s: "HD", c: "#6E40C9", wall: true, box: true, dev: ["נקודת HDMI / מולטימדיה (שקע + כבל)", 220], ic: "🎞️", q: "hdmi מקרן מסך מולטימדיה" },
   cabinet:  { n: "ארון תקשורת", s: "R", c: "#24292F", rack: true, ic: "🗄️" },
   switch:   { n: "סוויץ'", s: "SW", c: "#24292F", rack: true, acc: true, ask: true, ic: "🔀" },
   panel:    { n: "פאץ' פאנל", s: "PP", c: "#24292F", rack: true, acc: true, ask: true, ic: "🧩" },
@@ -126,7 +133,7 @@ const T = {
 const isEnd = i => !!(T[i.type] && T[i.type].end) || (i.type === "custom" && !!i.end);
 const ENDS = Object.keys(T).filter(k => T[k].end);
 /** The list "➕ רכיב" opens, by group. */
-const CATS = [["נקודות קצה – כבל מהארון", ENDS], ["חשמל", ["power"]], ["ארון וציוד פעיל", ["cabinet", "switch", "panel", "router", "firewall", "nvr", "server", "nas", "wlc"]],
+const CATS = [["נקודות קצה – כבל מהארון", ENDS], ["חשמל", ["power", "power2", "powerups", "power16", "usb"]], ["מולטימדיה", ["hdmi"]], ["ארון וציוד פעיל", ["cabinet", "switch", "panel", "router", "firewall", "nvr", "server", "nas", "wlc"]],
   ["אביזרי ארון", ["brush", "blank", "shelf", "cabmgr", "vmgr", "fan", "pdu", "earth", "screws"]], ["סיבים ואופטיקה", ["fin", "odf", "mc", "sfp", "fpatch", "fsplice", "fbox"]],
   ["חשמל ו-PoE", ["ups", "poeinj"]], ["ציוד נוסף", ["extsw", "custom"]]];
 /** A part put into a cabinet (not drawn on its own; listed in the cabinet). */
@@ -151,12 +158,20 @@ const TRAY = {
   wall:  { n: "תעלה על הקיר", h: 0.4, c: "#E36209", th: 0.08, key: "trw" },
   skirt: { n: "תעלת שיפולים", h: 0.05, c: "#8B5A2B", th: 0.1, key: "trs" },
   ceil:  { n: "מגש כבלים בתקרה", h: null, c: "#57606A", th: 0.1, key: "trc" },
-  pipe:  { n: "צנרת שקועה / משורית", h: 0.3, c: "#0969DA", th: 0.03, key: "trp" }
+  pipe:  { n: "צנרת שקועה / משורית", h: 0.3, c: "#0969DA", th: 0.03, key: "trp" },
+  split: { n: "תעלה מחולקת (חשמל + תקשורת)", h: 0.4, c: "#BC4C00", th: 0.1, key: "trd", two: true },
+  panel: { n: "תעלת פאנל עם שקעים מודולריים", h: 0.9, c: "#953800", th: 0.15, key: "trn", two: true },
+  ladder:{ n: "סולם / מגש כבלים פתוח", h: null, c: "#6E7781", th: 0.1, key: "trl" },
+  floor: { n: "תעלת רצפה", h: 0, c: "#4D2D00", th: 0.05, key: "trf" },
+  flex:  { n: "שרשורית / צינור גמיש", h: 0.3, c: "#1F6FEB", th: 0.03, key: "trx" }
 };
+/** A cabinet's height (m): its chosen size in U (1U = 4.45 cm, plus top and bottom), else a small wall cabinet. */
+const cabH = it => +it.u > 0 ? Math.round((+it.u * 0.0445 + 0.12) * 100) / 100 : 0.6;
+const CAB_U = [6, 9, 12, 15, 18, 22, 27, 32, 37, 42, 47];
 const ceilM = () => +P.ceilM > 1.5 ? +P.ceilM : 2.6;
 const trayH = tr => tr.h != null && tr.h !== "" ? +tr.h : TRAY[tr.kind] && TRAY[tr.kind].h != null ? TRAY[tr.kind].h : ceilM() - 0.15;
 /** The mounting height of a point (m from the floor): its own, else the usual one for its kind; a cabinet: its bottom. */
-const HDEF = { power: 0.3, multi: 0.3, tv: 1.6, display: 1.8, access: 1.2, intercom: 1.4, clock: 1.3, alarm: 1.6, fbox: 0.5, fin: 0.5, extsw: 0.3, poeinj: 0.3 };
+const HDEF = { power: 0.3, power2: 0.3, powerups: 0.3, power16: 2.2, usb: 0.3, floorbox: 0, deskbox: 0.75, hdmi: 0.3, multi: 0.3, tv: 1.6, display: 1.8, access: 1.2, intercom: 1.4, clock: 1.3, alarm: 1.6, fbox: 0.5, fin: 0.5, extsw: 0.3, poeinj: 0.3 };
 function hOf(it) {
   if (it.h != null && it.h !== "") return +it.h;
   if (it.type === "ap" || it.type === "speaker") return ceilM();
@@ -166,7 +181,7 @@ function hOf(it) {
 }
 let trayKind = "wall", furnKind = "desk";
 // Vertical trays (risers): P.risers = [{id, kind, x, y (a point on a wall), z1, z2 (m)}] - up / down a wall, counted in meters.
-const RISER_KINDS = ["wall", "pipe"];
+const RISER_KINDS = ["wall", "split", "panel", "pipe", "flex"];
 
 // ---------------------------------------------------------------- sign-in, organisation
 onAuthStateChanged(auth, async user => {
@@ -420,7 +435,9 @@ const DEF = {   // name, unit, price (₪ before VAT) – editable per plan
   cable: ["כבל CAT6 – קופסה 305 מ'", "קופסה", 750], jack: ["שקע RJ45 CAT6 (קיסטון)", "יח'", 25], face: ["בית שקע / פנל קיר", "יח'", 30],
   panel: ["פאץ' פאנל 24 פורט CAT6", "יח'", 350], mgr: ["מנהל כבלים 1U", "יח'", 80], cord: ["מגשר (פאץ' קורד)", "יח'", 12],
   sw: ["סוויץ'", "יח'", 1200], rack: ["ארון תקשורת", "יח'", 1400], duct: ["תעלה / צנרת (הערכה)", "מ'", 15],
-  faceS: ["בית שקע תקשורת על הטיח", "יח'", 35], powS: ["קופסה על הטיח לשקע חשמל", "יח'", 15],
+  faceS: ["בית שקע תקשורת על הטיח", "יח'", 35], modF: ["מסגרת / מתאם מודולרי לשקע בתעלה", "יח'", 25],
+  trd: ["תעלה מחולקת חשמל + תקשורת", "מ'", 75], trn: ["תעלת פאנל לשקעים מודולריים", "מ'", 140], trl: ["סולם / מגש כבלים פתוח", "מ'", 90],
+  trf: ["תעלת רצפה", "מ'", 120], trx: ["שרשורית / צינור גמיש", "מ'", 6], powS: ["קופסה על הטיח לשקע חשמל", "יח'", 15],
   trw: ["תעלת תקשורת על הקיר", "מ'", 35], trs: ["תעלת שיפולים", "מ'", 45], trc: ["מגש כבלים בתקרה", "מ'", 70], trp: ["צנרת שקועה / משורית", "מ'", 12],
   apd: ["נקודת גישה WiFi (מכשיר)", "יח'", 450], camd: ["מצלמת IP (מכשיר)", "יח'", 550], accd: ["בקר / קורא כניסה (מכשיר)", "יח'", 900],
   lpt: ["עבודה: נקודה (משיכה, שקע, ניקוז, סימון)", "נק'", 180], lrack: ["עבודה: ארון, פאנלים וחיבורים", "קומפ'", 800], ltest: ["בדיקות והסמכה לכל נקודה", "נק'", 20]
@@ -449,26 +466,32 @@ function bom(p) {
     const g = grp(near(f)), n = +i.count || 1; g.runs += n; if (T[i.type] && T[i.type].poe) g.poe += n;
   });
   cu.forEach(x => [x.A, x.B].forEach(e => { if (isFeed(e) && e.type !== "extsw") { const g = grp(near(e)); g.runs += +x.l.count || 1; g.up = (g.up || 0) + (+x.l.count || 1); } }));   // a copper uplink takes a port and a panel port at each end
-  const SWP = { 8: 350, 16: 700, 24: 1200, 48: 2500 }, RKP = { 9: 900, 12: 1100, 15: 1400, 22: 2200, 42: 4500 };
+  const SWP = { 8: 350, 16: 700, 24: 1200, 48: 2500 }, RKP = { 6: 700, 9: 900, 12: 1100, 15: 1400, 18: 1700, 22: 2200, 27: 2800, 32: 3400, 37: 3900, 42: 4500, 47: 5200 };
   const size = n => n <= 8 ? 8 : n <= 16 ? 16 : n <= 24 ? 24 : 48;
-  const swL = {}, rkL = {}; let panels = 0, racks = 0, swN = 0;
+  const swL = {}, rkL = {}, rkOver = {}; let panels = 0, racks = 0, swN = 0;
   G.forEach((g, c) => {
     if (!g.runs && !g.sw && !g.pp && !g.u && !c) return;
     const n = Math.max(g.sw, g.runs ? Math.ceil(g.runs / 48) : 0), sz = n ? size(Math.ceil(g.runs / n) || 1) : 0, pp = Math.max(g.pp, Math.ceil(g.runs / 24));
     if (n) { const k = sz + (g.poe ? "p" : ""); (swL[k] = swL[k] || { n: 0, sz, poe: g.poe > 0 }).n += n; swN += n; }
     panels += pp;
-    if (c || g.runs) { const U = pp * 2 + n + 2 + g.u, rk = U <= 9 ? 9 : U <= 12 ? 12 : U <= 15 ? 15 : U <= 22 ? 22 : 42; rkL[rk] = (rkL[rk] || 0) + 1; racks++; }
+    if (c || g.runs) {
+      const U = pp * 2 + n + 2 + g.u, want = c && +c.u > 0 ? +c.u : 0, rk = want || (U <= 9 ? 9 : U <= 12 ? 12 : U <= 15 ? 15 : U <= 22 ? 22 : 42);
+      rkL[rk] = (rkL[rk] || 0) + 1; racks++;
+      if (want && U > want) rkOver[rk] = Math.max(rkOver[rk] || 0, U);   // the size chosen is too small for what goes in it
+    }
   });
   const swLines = Object.values(swL).sort((a, b) => a.sz - b.sz).map((x, j) => [j ? "sw" + (j + 1) : "sw", x.n, `${x.sz} פורט${x.poe ? " PoE" : ""}`, SWP[x.sz] * (x.poe ? 1.6 : 1)]);
-  const rkLines = Object.keys(rkL).sort((a, b) => a - b).map((u, j) => [j ? "rack" + (j + 1) : "rack", rkL[u], `${u}U`, RKP[u], DEF.rack[0]]);
+  const rkLines = Object.keys(rkL).sort((a, b) => a - b).map((u, j) => [j ? "rack" + (j + 1) : "rack", rkL[u], `${u}U` + (rkOver[u] ? ` ⚠️ צריך כ-${rkOver[u]}U` : ""), RKP[u] || Math.round(u * 110), DEF.rack[0]]);
   swLines.forEach(x => x.push(DEF.sw[0]));
-  const faces = p.items.filter(i => T[i.type] && T[i.type].wall && !T[i.type].power && i.type !== "multi" && !i.surf).reduce((a, i) => a + Math.ceil((+i.count || 1) / 2), 0);
-  const facesS = p.items.filter(i => T[i.type] && T[i.type].wall && !T[i.type].power && i.type !== "multi" && i.surf).reduce((a, i) => a + Math.ceil((+i.count || 1) / 2), 0);
-  const surfPow = p.items.filter(i => i.type === "power" && i.surf).reduce((a, i) => a + (+i.count || 1), 0);
+  const plate = i => T[i.type] && T[i.type].wall && !T[i.type].box;
+  const faces = p.items.filter(i => plate(i) && !i.surf && !i.inTray).reduce((a, i) => a + Math.ceil((+i.count || 1) / 2), 0);
+  const facesS = p.items.filter(i => plate(i) && i.surf && !i.inTray).reduce((a, i) => a + Math.ceil((+i.count || 1) / 2), 0);
+  const surfPow = p.items.filter(i => T[i.type] && T[i.type].power && i.surf && !i.inTray).reduce((a, i) => a + (+i.count || 1), 0);
+  const modF = p.items.filter(i => T[i.type] && T[i.type].wall && i.inTray).reduce((a, i) => a + (+i.count || 1), 0);
   const TM = {}, kk = scale(p); (p.trays || []).forEach(t => { TM[t.kind] = (TM[t.kind] || 0) + plen(t.pts) * kk; });
   (p.risers || []).forEach(r => { TM[r.kind] = (TM[r.kind] || 0) + Math.abs((+r.z2 || 0) - (+r.z1 || 0)); });
   const L = [
-    ["cable", Math.ceil(meters / 305), `${meters} מ' כבל`], ["jack", runs + cuN * 2, cuN ? `כולל ${cuN * 2} לאפלינק` : ""], ["face", faces], ["faceS", facesS, "לנקודות על הטיח"], ["powS", surfPow, "תוספת לשקע חשמל על הטיח"], ["duct", (p.trays || []).length || (p.risers || []).length ? 0 : ductM],
+    ["cable", Math.ceil(meters / 305), `${meters} מ' כבל`], ["jack", runs + cuN * 2, cuN ? `כולל ${cuN * 2} לאפלינק` : ""], ["face", faces], ["faceS", facesS, "לנקודות על הטיח"], ["powS", surfPow, "תוספת לשקע חשמל על הטיח"], ["modF", modF, "לשקעים בתוך תעלה"], ["duct", (p.trays || []).length || (p.risers || []).length ? 0 : ductM],
     ...Object.keys(TRAY).map(t => [TRAY[t].key, Math.ceil((TM[t] || 0) * 1.05), TM[t] ? Math.round(TM[t] * 10) / 10 + " מ' בשרטוט (כולל אנכיות) + 5%" : ""]),
     ["panel", panels], ["mgr", panels], ["cord", runs * 2 + cuN * 2, "בארון ובעמדה"],
     ...Object.values(fi.reduce((a, x) => {   // fiber uplinks: cable per core count, splices, ODF at each end, SFP modules, patch cords
@@ -1124,7 +1147,9 @@ function sheetItem(ii) {
     ${isEnd(it) && P.items.some(isFeed) ? `<div class="row" style="margin-top:8px">${feedSelect(it)}</div>` : ""}
     <div class="row" style="margin-top:8px"><span class="muted">${T[it.type].rack ? "↕ תחתית בגובה" : "↕ גובה"}</span><input type="number" id="shv" value="${Math.round(hOf(it) * 100)}" step="5" min="0" style="width:75px"><span class="muted">ס"מ</span>
       ${T[it.type].wall ? `<label class="muted"><input type="checkbox" id="ssf" ${it.surf ? "checked" : ""}> על הטיח</label>` : ""}
-      ${it.type === "cabinet" ? `<button class="btn small" id="sfl">${hOf(it) > 0 ? "⬇ עומד על הרצפה" : "⬆ תלוי על הקיר"}</button>` : ""}</div>
+      ${T[it.type].wall ? `<label class="muted"><input type="checkbox" id="sit" ${it.inTray ? "checked" : ""}> בתוך תעלה (מודולרי)</label>` : ""}
+      ${it.type === "cabinet" ? `<button class="btn small" id="sfl">${hOf(it) > 0 ? "⬇ עומד על הרצפה" : "⬆ תלוי על הקיר"}</button>
+        <label class="muted">גודל <select id="scu"><option value="">אוטומטי (לפי הציוד)</option>${CAB_U.map(u => `<option value="${u}" ${+it.u === u ? "selected" : ""}>${u}U${u <= 15 ? " – תלוי" : u >= 22 ? " – עומד" : ""}</option>`).join("")}</select></label>` : ""}</div>
     ${it.type === "cabinet" ? `<div style="margin-top:8px;max-height:32vh;overflow:auto">${P.items.filter(x => x.in === it.id).map(x => `<div class="row" style="margin-bottom:4px"><span style="flex:1">${T[x.type].ic} ${T[x.type].n}${T[x.type].dev ? ` <span class="muted">₪${T[x.type].dev[1]}</span>` : ""}</span>
       <button class="btn small" data-im="${esc(x.id)}">−</button><b>${x.count || 1}</b><button class="btn small" data-ip="${esc(x.id)}">+</button><button class="btn small" data-id="${esc(x.id)}" style="color:var(--red)">🗑</button></div>`).join("") || '<div class="muted" style="font-size:13px">הארון ריק – הוסף מדף, פאנל מברשת, UPS, ממיר אופטי…</div>'}</div>
       <div class="row" style="margin-top:6px"><button class="btn main small" id="cadd">➕ הוסף לארון</button></div>` : ""}
@@ -1156,6 +1181,8 @@ function sheetItem(ii) {
   $("shv").oninput = e => { const v = +e.target.value; if (v >= 0) { it.h = v / 100; set(); } };
   if ($("ssf")) $("ssf").onchange = e => { remember(); it.surf = e.target.checked; set(); };
   if ($("sfl")) $("sfl").onclick = () => { remember(); it.h = hOf(it) > 0 ? 0 : 1.2; set(); sheetItem(ii); };
+  if ($("sit")) $("sit").onchange = e => { remember(); it.inTray = e.target.checked; set(); };
+  if ($("scu")) $("scu").onchange = e => { remember(); if (e.target.value) { it.u = +e.target.value; if (it.u >= 22 && it.h == null) it.h = 0; } else delete it.u; set(); sheetItem(ii); };
   $("st").onchange = e => { remember(); it.type = e.target.value; if (it.type === "custom" && !it.name) Object.assign(it, { name: "רכיב", price: 0 }); set(); sheetItem(ii); };
   $("cm").onclick = () => { remember(); it.count = Math.max(1, (+it.count || 1) - 1); $("cn").textContent = it.count; set(); };
   $("cp").onclick = () => { remember(); it.count = (+it.count || 1) + 1; $("cn").textContent = it.count; set(); };
@@ -1445,8 +1472,9 @@ function drawFurnTrays() {
   });
   (P.trays || []).forEach((tr, ti) => {
     const t = TRAY[tr.kind] || TRAY.wall, on = sel && sel.tray === ti, pts = tr.pts.map(p => p.join(",")).join(" "), col = on ? "#CF222E" : t.c;
-    if (tr.kind === "ceil") h += `<polyline points="${pts}" fill="none" stroke="${col}" stroke-width="10" stroke-linejoin="round" opacity="0.8"/><polyline points="${pts}" fill="none" stroke="#fff" stroke-width="4" stroke-linejoin="round"/>`;
-    else h += `<polyline points="${pts}" fill="none" stroke="${col}" stroke-width="${tr.kind === "pipe" ? 3 : 6}" stroke-linejoin="round" ${tr.kind === "pipe" ? 'stroke-dasharray="4 5"' : tr.kind === "skirt" ? 'stroke-dasharray="12 3"' : ""} opacity="0.9"/>`;
+    if (t.two) h += `<polyline points="${pts}" fill="none" stroke="${col}" stroke-width="${tr.kind === "panel" ? 10 : 8}" stroke-linejoin="round" opacity="0.9"/><polyline points="${pts}" fill="none" stroke="#fff" stroke-width="1.5" stroke-dasharray="6 4" stroke-linejoin="round"/>`;
+    else if (tr.kind === "ceil" || tr.kind === "ladder") h += `<polyline points="${pts}" fill="none" stroke="${col}" stroke-width="10" stroke-linejoin="round" opacity="0.8"/><polyline points="${pts}" fill="none" stroke="#fff" stroke-width="4" stroke-linejoin="round"/>`;
+    else h += `<polyline points="${pts}" fill="none" stroke="${col}" stroke-width="${tr.kind === "pipe" || tr.kind === "flex" ? 3 : 6}" stroke-linejoin="round" ${tr.kind === "pipe" ? 'stroke-dasharray="4 5"' : tr.kind === "flex" ? 'stroke-dasharray="2 3"' : tr.kind === "skirt" || tr.kind === "floor" ? 'stroke-dasharray="12 3"' : ""} opacity="0.9"/>`;
   });
   return h;
 }
@@ -1466,7 +1494,6 @@ function wallGeo(wi) {
 }
 function elevParts(wi) {
   const g = wallGeo(wi), out = { g, C: ceilM(), items: [], furn: [], trays: [] }, inR = q => q.t > -0.03 && q.t < 1.03;
-  P.items.forEach((it, ii) => { if (inside(P, it)) return; const q = g.proj([it.x, it.y]); if (inR(q) && Math.abs(q.off) <= ELD) out.items.push({ it, ii, x: Math.max(0, Math.min(g.L, q.x)), z: hOf(it), off: q.off }); });
   (P.furn || []).forEach((F, fi) => {
     const q = g.proj([F.x, F.y]), a = ((+F.rot || 0) - g.ang) * Math.PI / 180;
     const e = Math.abs(F.w * Math.cos(a)) + Math.abs(F.d * Math.sin(a)), dd = Math.abs(F.w * Math.sin(a)) + Math.abs(F.d * Math.cos(a));
@@ -1480,6 +1507,9 @@ function elevParts(wi) {
       if (x2 - x1 > 0.05) out.trays.push({ tr, ti, x1, x2, z: trayH(tr) });
     }
   });
+  P.items.forEach((it, ii) => { if (inside(P, it)) return; const q = g.proj([it.x, it.y]); if (inR(q) && Math.abs(q.off) <= ELD) { const x = Math.max(0, Math.min(g.L, q.x)); let z = hOf(it);
+    if (it.inTray && (it.h == null || it.h === "")) { const t = out.trays.find(t => x >= t.x1 - 0.05 && x <= t.x2 + 0.05); if (t) z = t.z; }   // a modular socket sits in the tray
+    out.items.push({ it, ii, x, z, off: q.off }); } });
   out.risers = [];
   (P.risers || []).forEach((r, ri) => { const q = g.proj([r.x, r.y]); if (inR(q) && Math.abs(q.off) <= 0.35) out.risers.push({ r, ri, x: Math.max(0, Math.min(g.L, q.x)), z1: Math.min(+r.z1, +r.z2), z2: Math.max(+r.z1, +r.z2), off: q.off }); });
   return out;
@@ -1497,20 +1527,21 @@ function elevSvg(wi, live) {
       + `<text x="${X(f.x)}" y="${Y(F.h / 2) + 4}" font-size="12" fill="#6B4E2A" text-anchor="middle" data-ef="${f.fi}">${fu.ic} ${esc(F.name || fu.n)} · ${Math.round(F.h * 100)}</text>`;
   });
   E.trays.forEach(t => {
-    const k = TRAY[t.tr.kind] || TRAY.wall, on = s && s.t === t.ti, z1 = t.tr.kind === "skirt" ? 0 : t.z - k.th / 2;
+    const k = TRAY[t.tr.kind] || TRAY.wall, on = s && s.t === t.ti, z1 = t.tr.kind === "skirt" || t.tr.kind === "floor" ? 0 : t.z - k.th / 2;
     h += `<rect x="${X(t.x1)}" y="${Y(z1 + k.th)}" width="${(t.x2 - t.x1) * 100}" height="${Math.max(3, k.th * 100)}" fill="${on ? "#CF222E" : k.c}" ${t.tr.kind === "pipe" ? 'fill-opacity="0.35" stroke-dasharray="5 4"' : 'fill-opacity="0.85"'} stroke="${on ? "#CF222E" : k.c}" stroke-width="2" data-et="${t.ti}"/>`
       + `<rect x="${X(t.x1)}" y="${Y(z1 + k.th) - 12}" width="${(t.x2 - t.x1) * 100}" height="${Math.max(3, k.th * 100) + 24}" fill="rgba(0,0,0,0)" data-et="${t.ti}"/>`
+      + (k.two ? `<line x1="${X(t.x1)}" y1="${Y(z1 + k.th / 2)}" x2="${X(t.x2)}" y2="${Y(z1 + k.th / 2)}" stroke="#fff" stroke-width="1.5" stroke-dasharray="6 4" pointer-events="none"/>` : "")
       + `<text x="${X(t.x1) + 4}" y="${Y(z1 + k.th) - 4}" font-size="11" fill="${k.c}">${k.n} · ${Math.round(t.z * 100)}</text>`;
   });
   E.risers.forEach(v => {
     const k = TRAY[v.r.kind] || TRAY.wall, on = s && s.r === v.ri, w = Math.max(6, k.th * 100);
-    h += `<rect x="${X(v.x) - w / 2}" y="${Y(v.z2)}" width="${w}" height="${Math.max(3, (v.z2 - v.z1) * 100)}" fill="${on ? "#CF222E" : k.c}" fill-opacity="${v.r.kind === "pipe" ? 0.4 : 0.85}" stroke="${on ? "#CF222E" : k.c}" stroke-width="2" ${v.r.kind === "pipe" ? 'stroke-dasharray="5 4"' : ""} data-er="${v.ri}"/>`
+    h += `<rect x="${X(v.x) - w / 2}" y="${Y(v.z2)}" width="${w}" height="${Math.max(3, (v.z2 - v.z1) * 100)}" fill="${on ? "#CF222E" : k.c}" fill-opacity="${v.r.kind === "pipe" || v.r.kind === "flex" ? 0.4 : 0.85}" stroke="${on ? "#CF222E" : k.c}" stroke-width="2" ${v.r.kind === "pipe" ? 'stroke-dasharray="5 4"' : ""} data-er="${v.ri}"/>`
       + `<rect x="${X(v.x) - 16}" y="${Y(v.z2) - 6}" width="32" height="${(v.z2 - v.z1) * 100 + 12}" fill="rgba(0,0,0,0)" data-er="${v.ri}"/>`
       + `<text x="${X(v.x) + w / 2 + 3}" y="${Y((v.z1 + v.z2) / 2)}" font-size="10" fill="${k.c}">↕ ${Math.round(v.z1 * 100)}–${Math.round(v.z2 * 100)}</text>`;
   });
   E.items.forEach(p => {   // the cable's way to the tray: up or down the wall
     if (!isEnd(p.it) || !E.trays.length) return;
-    if (E.risers.some(v => Math.abs(v.x - p.x) < 0.15)) return;
+    if (p.it.inTray || E.risers.some(v => Math.abs(v.x - p.x) < 0.15)) return;
     const cand = E.trays.filter(t => p.x >= t.x1 - 0.05 && p.x <= t.x2 + 0.05);
     if (!cand.length) return;
     const t = cand.sort((a, b) => Math.abs(a.z - p.z) - Math.abs(b.z - p.z))[0];
@@ -1518,8 +1549,9 @@ function elevSvg(wi, live) {
   });
   E.items.forEach(p => {
     const t = T[p.it.type] || T.other, on = s && s.i === p.ii, lab = esc(labelOf(p.it));
-    if (t.rack) h += `<rect x="${X(p.x) - 30}" y="${Y(p.z + 0.6)}" width="60" height="60" rx="3" fill="${t.c}" stroke="${on ? "#CF222E" : "#fff"}" stroke-width="${on ? 4 : 2}" data-ei="${p.ii}"/><text x="${X(p.x)}" y="${Y(p.z + 0.3) + 5}" font-size="14" fill="#fff" text-anchor="middle" font-weight="700" data-ei="${p.ii}">${t.s}</text>`
-      + `<text x="${X(p.x) + 36}" y="${Y(p.z + 0.3) + 4}" font-size="11" fill="#24292F">${lab} · ${Math.round(p.z * 100)}</text>`;
+    if (t.rack) { const ch = p.it.type === "cabinet" ? cabH(p.it) : 0.3, cw = p.it.type === "cabinet" ? 60 : 48;
+      h += `<rect x="${X(p.x) - cw / 2}" y="${Y(p.z + ch)}" width="${cw}" height="${ch * 100}" rx="3" fill="${t.c}" stroke="${on ? "#CF222E" : "#fff"}" stroke-width="${on ? 4 : 2}" data-ei="${p.ii}"/><text x="${X(p.x)}" y="${Y(p.z + ch / 2) + 5}" font-size="14" fill="#fff" text-anchor="middle" font-weight="700" data-ei="${p.ii}">${t.s}${+p.it.u > 0 ? " " + p.it.u + "U" : ""}</text>`
+      + `<text x="${X(p.x) + cw / 2 + 6}" y="${Y(p.z + ch / 2) + 4}" font-size="11" fill="#24292F">${lab} · ${Math.round(p.z * 100)}</text>`; }
     else h += `<circle cx="${X(p.x)}" cy="${Y(p.z)}" r="11" fill="${t.c}" stroke="${on ? "#CF222E" : "#fff"}" stroke-width="${on ? 4 : 2}" data-ei="${p.ii}"/><circle cx="${X(p.x)}" cy="${Y(p.z)}" r="24" fill="rgba(0,0,0,0)" data-ei="${p.ii}"/>`
       + `<text x="${X(p.x)}" y="${Y(p.z) + 4}" font-size="${t.s.length > 1 ? 9 : 11}" fill="#fff" text-anchor="middle" font-weight="700" pointer-events="none">${t.s}</text>`
       + `<text x="${X(p.x)}" y="${Y(p.z) + 25}" font-size="11" fill="#24292F" text-anchor="middle" pointer-events="none">${lab}${(+p.it.count || 1) > 1 ? " ×" + p.it.count : ""} · ${Math.round(p.z * 100)}</text>`;
@@ -1545,7 +1577,7 @@ function elev(wi) {
   elevDraw();
 }
 function elevClose() { const b = $("elev"); if (b) b.style.display = "none"; EL = null; document.onkeydown = null; draw(); }
-const QUICK = ["power", "multi", "data", "phone", "ap", "camera", "tv", "display", "access", "intercom", "speaker", "printer", "other"];
+const QUICK = ["power", "power2", "powerups", "power16", "usb", "multi", "floorbox", "deskbox", "hdmi", "data", "phone", "ap", "camera", "tv", "display", "access", "intercom", "speaker", "printer", "other"];
 function elevDraw() {
   const box = $("elev"); if (!box || !EL) return;
   if (!P.walls[EL.wi]) { elevClose(); return; }
@@ -1669,10 +1701,15 @@ function elevSheet() {
     s.innerHTML = `<div class="row card" style="margin:0"><b>${t.ic} ${esc(labelOf(it))}</b><span class="muted">${T[it.type].rack ? "תחתית בגובה" : "גובה"}</span>
       <input type="number" id="ehv" value="${cm(hOf(it))}" step="5" min="0" style="width:75px"><span class="muted">ס"מ</span>
       <input type="text" id="elb" value="${esc(it.label || "")}" placeholder="תווית" style="width:110px">
+      ${t.wall ? `<label class="muted"><input type="checkbox" id="esf" ${it.surf ? "checked" : ""}> על הטיח</label><label class="muted"><input type="checkbox" id="eit" ${it.inTray ? "checked" : ""}> בתוך תעלה</label>` : ""}
+      ${it.type === "cabinet" ? `<select id="ecu"><option value="">גודל אוטומטי</option>${CAB_U.map(u => `<option value="${u}" ${+it.u === u ? "selected" : ""}>${u}U</option>`).join("")}</select>` : ""}
       <button class="btn small" id="edl" style="color:var(--red)">🗑</button><button class="btn small" id="eok">✓</button></div>`;
     $("ehv").onfocus = $("elb").onfocus = () => remember();
     $("ehv").onchange = e => { const v = +e.target.value; if (v >= 0) { it.h = v / 100; dirty = true; elevDraw(); } };
     $("elb").oninput = e => { it.label = e.target.value; dirty = true; };
+    if ($("esf")) $("esf").onchange = e => { remember(); it.surf = e.target.checked; dirty = true; };
+    if ($("eit")) $("eit").onchange = e => { remember(); it.inTray = e.target.checked; dirty = true; };
+    if ($("ecu")) $("ecu").onchange = e => { remember(); if (e.target.value) it.u = +e.target.value; else delete it.u; dirty = true; elevDraw(); };
     $("edl").onclick = elevDelete;
   } else if (S.f != null && P.furn && P.furn[S.f]) {
     const F = P.furn[S.f];
@@ -1755,7 +1792,7 @@ function autoTrays(o) {
     if (!o.drops) return;
     const tz = E.trays.length ? E.trays[0].z : th;
     pts.forEach(p => {
-      const lo = p.it.type === "cabinet" ? hOf(p.it) + 0.6 : p.z;   // a cabinet: from its top
+      const lo = p.it.type === "cabinet" ? hOf(p.it) + cabH(p.it) : p.z;   // a cabinet: from its top
       if (p.it.type === "cabinet" && hOf(p.it) <= 0.05 && tz < 1) return;   // a floor cabinet with a low tray: none
       if (Math.abs(lo - tz) < 0.12) return;
       if ((P.risers || []).some(r => Math.hypot(r.x - p.it.x, r.y - p.it.y) * g.k < 0.2)) return;

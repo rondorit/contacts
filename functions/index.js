@@ -1200,18 +1200,18 @@ Read it like a draftsman and return a clean plan:
 3. Everything marked for the installation, by free handwriting or symbols: data / network points ("נק"ד", "נקודה", "רשת", "D", "X" in a circle, a number of points like "3 נק'"), phone points, WiFi access points ("AP", "WIFI", "וויפי"), cameras ("מצלמה", "CAM"), access control / intercom ("בקרת כניסה", "קודן", "אינטרקום"), the communications cabinet ("ארון", "ארון תקשורת", "RACK"), a switch, a patch panel, TV points. For "3 points" at one spot return count 3. If no cabinet is marked, do not invent one.
 4. Dimensions written on the sketch (e.g. "8 מ'", "12m", "450") with the segment they measure, in meters.
 5. If there is a building width / length written, give widthM / heightM of the whole drawing in meters, else null.
-6. Heights: a number written by a point / socket / box (e.g. "110", "ח-30", "גובה 1.2", "@40") is its mounting height from the floor - give it as "h" in meters (110 -> 1.1); none written -> null. "על הטיח" / "עה\"ט" / "חיצוני" by a point -> "surf": true. Power sockets ("חשמל", "שקע חשמל", "⚡", "E", "230") are type "power" (not data); a multi-socket box ("רב שקע", "רב-שקע", "D17", "קופסה מודולרית") is type "multi".
+6. Heights: a number written by a point / socket / box (e.g. "110", "ח-30", "גובה 1.2", "@40") is its mounting height from the floor - give it as "h" in meters (110 -> 1.1); none written -> null. "על הטיח" / "עה\"ט" / "חיצוני" by a point -> "surf": true. Power sockets ("חשמל", "שקע חשמל", "⚡", "E", "230") are type "power" (not data) - a double one "power2", a red / UPS-protected one ("מוגן", "אדום", "UPS") "powerups", a 16A / air-conditioner socket ("מזגן", "16A", "כוח") "power16", a USB socket "usb"; a multi-socket box ("רב שקע", "רב-שקע", "D17", "קופסה מודולרית") is type "multi", a floor box ("קופסת רצפה") "floorbox", a desk / pop-up box ("שולחני", "פופאפ") "deskbox", an HDMI / multimedia point "hdmi". A size written by the communications cabinet ("ארון 12U", "42U") goes in its "label".
 7. Furniture drawn or written (a desk "שולחן", a meeting table, a reception counter "דלפק", a tall closet "ארון בגדים / ארון משרדי" - not the communications cabinet, shelves "ספרייה / כוורת", a low cabinet "שידה", a sofa "ספה", a kitchenette "מטבחון") -> "furn" with its center x, y in the same grid, w / d / h in meters when written (else null), rot in degrees (0 = its width along x).
-8. Cable trays / conduits drawn as lines and marked ("תעלה", "תעלת תקשורת", "שיפולים", "מגש", "סולם כבלים", "צנרת", "משורית", "שרשורית") -> "trays": kind wall (a trunking on the wall) / skirt (skirting) / ceil (a tray in / above the ceiling) / pipe (conduit in the wall or floor), its points along the line, and "h" in meters when a height is written.
+8. Cable trays / conduits drawn as lines and marked ("תעלה", "תעלת תקשורת", "שיפולים", "מגש", "סולם כבלים", "צנרת", "משורית", "שרשורית") -> "trays": kind wall (a trunking on the wall) / skirt (skirting) / ceil (a tray in / above the ceiling) / pipe (conduit in the wall or floor) / split (a divided power + data trunking, "מחולקת") / panel (a panel trunking with modular sockets, "תעלת פאנל") / ladder (an open cable ladder / tray, "סולם") / floor (a floor trunking, "תעלת רצפה") / flex (flexible conduit, "שרשורית"), its points along the line, and "h" in meters when a height is written.
 9. A room / ceiling height written ("תקרה 280", "גובה חדר 2.7", "תקרה אקוסטית 2.6") -> "ceilM" in meters, else null.
 Return only JSON in <json></json>:
 {"title":"","H":700,"widthM":null,"heightM":null,
  "walls":[[x1,y1,x2,y2]],
  "rooms":[{"name":"","poly":[[x,y]]}],
- "items":[{"type":"power|multi|data|phone|ap|camera|access|tv|intercom|speaker|clock|alarm|printer|display|cabinet|switch|panel|router|firewall|nvr|server|nas|wlc|ups|pdu|brush|blank|shelf|cabmgr|vmgr|fan|earth|screws|odf|sfp|fpatch|fsplice|fbox|fin|poeinj|mc|extsw|other","x":0,"y":0,"count":1,"room":"","label":"","h":null,"surf":false}],
+ "items":[{"type":"power|power2|powerups|power16|usb|multi|floorbox|deskbox|hdmi|data|phone|ap|camera|access|tv|intercom|speaker|clock|alarm|printer|display|cabinet|switch|panel|router|firewall|nvr|server|nas|wlc|ups|pdu|brush|blank|shelf|cabmgr|vmgr|fan|earth|screws|odf|sfp|fpatch|fsplice|fbox|fin|poeinj|mc|extsw|other","x":0,"y":0,"count":1,"room":"","label":"","h":null,"surf":false}],
  "dims":[{"x1":0,"y1":0,"x2":0,"y2":0,"m":0,"text":""}],
  "furn":[{"kind":"desk|table|reception|closet|shelf|low|sofa|kitchen|bench|custom","x":0,"y":0,"w":null,"d":null,"h":null,"rot":0,"name":""}],
- "trays":[{"kind":"wall|skirt|ceil|pipe","pts":[[x,y]],"h":null}],
+ "trays":[{"kind":"wall|skirt|ceil|pipe|split|panel|ladder|floor|flex","pts":[[x,y]],"h":null}],
  "ceilM":null,
  "notes":["anything unclear the installer should check"]}
 All numbers plain. Texts in ${LANGS[d.lang] || LANGS.he}.`;
@@ -1222,10 +1222,10 @@ const SKETCH_JSON = `Return only JSON in <json></json>:
 {"title":"","H":700,"widthM":null,"heightM":null,
  "walls":[[x1,y1,x2,y2]],
  "rooms":[{"name":"","poly":[[x,y]]}],
- "items":[{"type":"power|multi|data|phone|ap|camera|access|tv|intercom|speaker|clock|alarm|printer|display|cabinet|switch|panel|router|firewall|nvr|server|nas|wlc|ups|pdu|brush|blank|shelf|cabmgr|vmgr|fan|earth|screws|odf|sfp|fpatch|fsplice|fbox|fin|poeinj|mc|extsw|other","x":0,"y":0,"count":1,"room":"","label":"","h":null,"surf":false}],
+ "items":[{"type":"power|power2|powerups|power16|usb|multi|floorbox|deskbox|hdmi|data|phone|ap|camera|access|tv|intercom|speaker|clock|alarm|printer|display|cabinet|switch|panel|router|firewall|nvr|server|nas|wlc|ups|pdu|brush|blank|shelf|cabmgr|vmgr|fan|earth|screws|odf|sfp|fpatch|fsplice|fbox|fin|poeinj|mc|extsw|other","x":0,"y":0,"count":1,"room":"","label":"","h":null,"surf":false}],
  "dims":[{"x1":0,"y1":0,"x2":0,"y2":0,"m":0,"text":""}],
  "furn":[{"kind":"desk|table|reception|closet|shelf|low|sofa|kitchen|bench|custom","x":0,"y":0,"w":null,"d":null,"h":null,"rot":0,"name":""}],
- "trays":[{"kind":"wall|skirt|ceil|pipe","pts":[[x,y]],"h":null}],
+ "trays":[{"kind":"wall|skirt|ceil|pipe|split|panel|ladder|floor|flex","pts":[[x,y]],"h":null}],
  "ceilM":null,
  "notes":["anything unclear the installer should check"]}
 All numbers plain.`;
@@ -1245,7 +1245,7 @@ async function aiSketchFrom(ref, d, key, content) {
   if (!o) return ref.update({ status: "error", error: "unreadable", doneAt: Date.now(), ...cost });
   const n = (v, a, b) => { const x = Number(v); return isFinite(x) ? Math.max(a, Math.min(b, x)) : a; };
   const H = n(o.H || 700, 100, 3000);
-  const TYPES = ["power", "multi", "data", "phone", "ap", "camera", "access", "tv", "intercom", "speaker", "clock", "alarm", "printer", "display", "cabinet", "switch", "panel", "router", "firewall", "nvr", "server", "nas", "wlc", "ups", "pdu", "brush", "blank", "shelf", "cabmgr", "vmgr", "fan", "earth", "screws", "odf", "sfp", "fpatch", "fsplice", "fbox", "fin", "poeinj", "mc", "extsw", "other"];
+  const TYPES = ["power", "power2", "powerups", "power16", "usb", "multi", "floorbox", "deskbox", "hdmi", "data", "phone", "ap", "camera", "access", "tv", "intercom", "speaker", "clock", "alarm", "printer", "display", "cabinet", "switch", "panel", "router", "firewall", "nvr", "server", "nas", "wlc", "ups", "pdu", "brush", "blank", "shelf", "cabmgr", "vmgr", "fan", "earth", "screws", "odf", "sfp", "fpatch", "fsplice", "fbox", "fin", "poeinj", "mc", "extsw", "other"];
   const plan = {
     title: String(o.title || "").slice(0, 120), H,
     widthM: Number(o.widthM) > 0 ? Number(o.widthM) : null, heightM: Number(o.heightM) > 0 ? Number(o.heightM) : null,

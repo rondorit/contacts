@@ -91,7 +91,7 @@ function botSkipMatch(items, phone, name) {
 // 📐 What the AI read on a sketch beyond walls and points: heights, "surface mounted", furniture, cable trays and the
 // ceiling height -> clean values for the plan (numbers clamped, unknown kinds dropped, at most a few hundred of each).
 const FURN_KINDS = ["desk", "table", "reception", "closet", "shelf", "low", "sofa", "kitchen", "bench", "custom"];
-const TRAY_KINDS = ["wall", "skirt", "ceil", "pipe"];
+const TRAY_KINDS = ["wall", "skirt", "ceil", "pipe", "split", "panel", "ladder", "floor", "flex"];
 function sketchExtras(o, H) {
   o = o && typeof o === "object" ? o : {};
   const num = (v, a, b) => { const x = Number(v); return isFinite(x) && v !== null && v !== "" ? Math.max(a, Math.min(b, x)) : null; };
