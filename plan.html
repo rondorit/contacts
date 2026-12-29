@@ -24,6 +24,15 @@
   input[type=text], input[type=number], select { background: var(--surface2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
   .grid { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 10px; }
   @media (max-width: 900px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+  /* the editor uses the whole window on a computer: full width, the drawing as tall as the window, the tools in rows */
+  .wrap.wide { max-width: none; }
+  .grid.noside { grid-template-columns: minmax(0, 1fr); }
+  .grid.noside > .side { display: none; }
+  @media (min-width: 901px) {
+    .wrap.wide #cv { height: calc(100vh - 175px); height: calc(100dvh - 175px); min-height: 420px; }
+    .wrap.wide .tools { flex-wrap: wrap; overflow-x: visible; }
+    .wrap.wide .side { max-height: calc(100vh - 110px); overflow: auto; }
+  }
   .tools { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
   #cv { width: 100%; height: min(68vh, 820px); background: #fff; border-radius: 10px; touch-action: none; display: block; user-select: none; -webkit-user-select: none; }
   .zoom { position: absolute; top: 14px; left: 14px; display: flex; flex-direction: column; gap: 6px; z-index: 2; }
@@ -180,6 +189,7 @@ function hOf(it) {
   return HDEF[it.type] != null ? HDEF[it.type] : 0.4;
 }
 let trayKind = "wall", furnKind = "desk";
+let sideOff = (() => { try { return localStorage.getItem("planSideOff") === "1"; } catch (e) { return false; } })();
 // Vertical trays (risers): P.risers = [{id, kind, x, y (a point on a wall), z1, z2 (m)}] - up / down a wall, counted in meters.
 const RISER_KINDS = ["wall", "split", "panel", "pipe", "flex"];
 
@@ -211,6 +221,7 @@ onAuthStateChanged(auth, async user => {
 // ---------------------------------------------------------------- the list of plans
 function list() {
   P = null;
+  $("app").classList.remove("wide");
   $("app").innerHTML = `<div class="bar"><h1>📐 תוכניות תקשורת</h1><span class="muted">${esc(orgName)}</span></div>
     <div class="card"><b>סקיצה ← תוכנית</b><p class="muted" style="margin:6px 0 10px">מצלמים סקיצה בכתב יד – קווי מתאר, חדרים, וסימונים בכתב חופשי ("3 נק"ד", "AP", "מצלמה", "ארון", מידות). ה-AI מסרטט אותה מחדש, ואז מתקנים, מוסיפים ומוציאים PDF, DXF, רשימת ציוד ותמחור, או פרויקט.</p>
     <div class="row"><button class="btn main" id="snap">📷 צלם / בחר סקיצה</button><button class="btn" id="blank">⬜ תוכנית ריקה</button></div>
@@ -531,13 +542,13 @@ function editor() {
     <input type="text" id="pc" value="${esc(P.client || "")}" style="width:160px" placeholder="לקוח">
     <button class="btn main" id="save" title="כל שינוי נשמר לבד">${dirty ? "⏳ שומר…" : "✓ נשמר"}</button><button class="btn" id="clr" style="color:var(--red)" title="מחיקה">🗑</button></div>
   <div class="tools" id="tools"></div>
-  <div class="grid">
+  <div class="grid ${sideOff ? "noside" : ""}" id="grid">
     <div class="card cvbox" id="cvbox" style="padding:8px"><svg id="cv" preserveAspectRatio="none"></svg>
       <div class="zoom"><button class="btn" id="zin" title="הגדל">＋</button><button class="btn" id="zout" title="הקטן">－</button><button class="btn" id="zfit" title="כל התוכנית">⤢</button><button class="btn" id="zfull" title="מסך מלא">⛶</button></div>
       <div class="zoom" style="left:auto;right:14px"><button class="btn" id="zundo" title="בטל">↶</button><button class="btn" id="zdone" title="סיים" style="display:none;background:var(--mint);color:#0D1117;font-weight:700">✓</button></div>
       <div class="row after" style="margin-top:8px"><span class="muted" style="width:100%;font-size:12px">שתי אצבעות – הגדלה והזזה · גרירה על שטח ריק – הזזה · ✋ הקשה על קו – בחירה, עריכה ומחיקה · S Pen: ציור קו רשת ישר על השרטוט, כפתור העט + נגיעה – מחיקה · ↶ ביטול</span><label class="muted">רוחב המבנה (מ'):</label><input type="number" id="pw" value="${esc(P.widthM || "")}" style="width:90px" step="0.5">
       <span class="muted" id="info"></span></div></div>
-    <div><div class="card"><b>📋 רשימת ציוד ותמחור</b> <span class="muted" style="font-size:12px">(לפני מע"מ · אפשר לשנות כמות ומחיר)</span><div id="bom"></div></div>
+    <div class="side"><div class="card"><b>📋 רשימת ציוד ותמחור</b> <span class="muted" style="font-size:12px">(לפני מע"מ · אפשר לשנות כמות ומחיר)</span><div id="bom"></div></div>
       <div class="card"><b>📤 הוצאה</b><div class="row" style="margin-top:8px">
         <button class="btn" id="pdf">📄 PDF ללקוח</button><button class="btn" id="dxf">📐 DXF לשרטוט</button>
         <button class="btn" id="proj">📁 הפוך לפרויקט</button><button class="btn" id="wa">💬 רשימה בוואטסאפ</button>
@@ -547,10 +558,12 @@ function editor() {
   const tools = [["move", "✋ הזזה / בחירה"], ["data", "🔌 רשת"], ["phone", "☎️ טלפון"], ["ap", "📶 WiFi"], ["camera", "📷 מצלמה"], ["access", "🔐 בקרה"], ["tv", "📺 TV"], ["power", "⚡ חשמל"], ["multi", "🧰 רב-שקע"], ["cabinet", "🗄️ ארון"], ["line", "〰️ קו רשת"], ["tray", "🟧 תעלה"], ["furn", "🪑 ריהוט"], ["wall", "✏️ קיר"], ["dim", "📏 מידה"]];
   if (T[tool] && !tools.some(x => x[0] === tool)) tools.splice(1, 0, [tool, `📍 ${T[tool].ic} ${tool === "custom" ? custom.name : T[tool].n}`]);
   $("tools").innerHTML = `<button class="btn small main" id="tcat">➕ רכיב מרשימה</button><button class="btn small main" id="tel">🧱 מבט קיר</button>` + tools.map(([k, n]) => `<button class="btn small ${tool === k ? "on" : ""}" data-t="${k}">${n}</button>`).join("")
-    + `<button class="btn small ${showSketch ? "on" : ""}" id="tsk">🖼️ סקיצה</button><button class="btn small ${showRoutes ? "on" : ""}" id="trt">〰️ תוואי</button><button class="btn small" id="tat">🪄 תעלות אוטומטיות</button>`;
+    + `<button class="btn small ${showSketch ? "on" : ""}" id="tsk">🖼️ סקיצה</button><button class="btn small ${showRoutes ? "on" : ""}" id="trt">〰️ תוואי</button><button class="btn small" id="tat">🪄 תעלות אוטומטיות</button><button class="btn small ${sideOff ? "" : "on"}" id="tside" title="הצג / הסתר את רשימת הציוד – יותר מקום לשרטוט">📋 רשימת ציוד</button>`;
   document.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { tool = b.dataset.t; wallStart = null; draft = null; editor(); if (tool === "tray" || tool === "furn") sheetKinds(tool); });
   $("tel").onclick = sheetWalls;
   $("tat").onclick = () => sheetAuto(false);
+  $("tside").onclick = () => { sideOff = !sideOff; try { localStorage.setItem("planSideOff", sideOff ? "1" : ""); } catch (e) { } editor(); setTimeout(() => { fit(); draw(); }, 30); };
+  $("app").classList.add("wide");
   $("tsk").onclick = () => { showSketch = !showSketch; editor(); };
   $("tcat").onclick = () => sheetCatalog();
   $("trt").onclick = () => { showRoutes = !showRoutes; editor(); };
