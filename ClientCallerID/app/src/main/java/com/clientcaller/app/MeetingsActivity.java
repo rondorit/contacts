@@ -68,6 +68,7 @@ public class MeetingsActivity extends Activity {
                 + "overpass:function(q,cb){window.__ov=cb;App.overpass(q)},"
                 + "reverse:function(a,b,cb){window.__rv=cb;App.reverse(a,b)},pickGoogle:function(cb){window.__gp=cb;App.pickGoogle()},"
                 + "myPlaces:function(){return JSON.parse(App.myPlaces())},manageMyPlaces:function(cb){window.__mm=cb;App.manageMyPlaces()},"
+                + "leaveMargin:function(){return App.leaveMargin()},setLeaveMargin:function(n){App.setLeaveMargin(n)},"
                 + "listen:function(cb){window.__vo=cb;App.listen()},when:function(t){return JSON.parse(App.when(t))},clip:function(cb){cb(App.clip())},"
                 + (Sync.on() && Modules.on(this, Modules.AI) ? "aiMeeting:function(r,cb){window.__am=cb;App.aiMeeting(JSON.stringify(r))}," : "")
                 + "me:App.me(),meId:App.meId(),seeAll:function(){return App.seeAll()},tr:function(s){return App.t(s)},back:function(){App.close()},"
@@ -183,6 +184,8 @@ public class MeetingsActivity extends Activity {
         @JavascriptInterface public void openExt(String json) { runOnUiThread(() -> { try { CalSync.open(MeetingsActivity.this, new JSONObject(json)); } catch (Exception ignored) { Err.log(ignored); } }); }
         @JavascriptInterface public void calendars() { runOnUiThread(() -> CalSync.choose(MeetingsActivity.this, MeetingsActivity.this::loadExternal)); }
         @JavascriptInterface public String lang() { return T.lang(); }
+        @JavascriptInterface public int leaveMargin() { return LeaveAlert.marginMin(MeetingsActivity.this, -1); }
+        @JavascriptInterface public void setLeaveMargin(int min) { LeaveAlert.setDefaultMargin(MeetingsActivity.this, min); }
         /** Recording: "start" / "stop" / "retry". */
         @JavascriptInterface public void rec(String a, String id) {
             runOnUiThread(() -> {

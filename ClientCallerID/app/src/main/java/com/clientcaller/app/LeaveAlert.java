@@ -35,7 +35,22 @@ final class LeaveAlert {
     private LeaveAlert() { }
 
     static final String CHECK = "com.clientcaller.app.LEAVE_CHECK", FIRE = "com.clientcaller.app.LEAVE_FIRE";
-    static final long MARGIN = 10 * 60_000L;          // arrive ~10 minutes early
+    static final long MARGIN = 10 * 60_000L;          // arrive ~10 minutes early (the default; the user can change it)
+    static final String KEY_MARGIN = "leave_margin";
+
+    /** Minutes to arrive before: the meeting's own choice (>= 0), else the phone's default (10). */
+    static int marginMin(Context c, int own) {
+        return pickMargin(own, own >= 0 ? 0 : sp(c).getInt(KEY_MARGIN, (int) (MARGIN / 60_000L)));
+    }
+
+    /** Pure (unit-tested): the meeting's own minutes when set (>= 0), else the default; 0..180. */
+    static int pickMargin(int own, int def) {
+        return Math.max(0, Math.min(180, own >= 0 ? own : def));
+    }
+
+    static void setDefaultMargin(Context c, int min) {
+        sp(c).edit().putInt(KEY_MARGIN, Math.max(0, Math.min(180, min))).apply();
+    }
     private static final long FIRST = 3 * 3600_000L;  // the first check: 3 hours before
 
     private static SharedPreferences sp(Context c) { return CallLogger.prefs(c); }
@@ -47,6 +62,11 @@ final class LeaveAlert {
 
     /** key "rem_<id>" / "meet_<id>"; at = when to be there; lat/lng or address; title = what. at <= 0 cancels. */
     static void set(Context c, String key, long at, double lat, double lng, String place, String address, String title) {
+        set(c, key, at, lat, lng, place, address, title, -1);
+    }
+
+    /** marginMin: minutes to arrive before for this one (-1 = the default). */
+    static void set(Context c, String key, long at, double lat, double lng, String place, String address, String title, int marginMin) {
         AlarmManager am = c.getSystemService(AlarmManager.class);
         am.cancel(pi(c, key, CHECK));
         am.cancel(pi(c, key, FIRE));
@@ -56,7 +76,7 @@ final class LeaveAlert {
         }
         try {
             JSONObject o = new JSONObject().put("at", at).put("lat", lat).put("lng", lng).put("place", place == null ? "" : place)
-                    .put("addr", address == null ? "" : address).put("title", title == null ? "" : title);
+                    .put("addr", address == null ? "" : address).put("title", title == null ? "" : title).put("margin", marginMin);
             JSONObject old = null;
             try { old = new JSONObject(sp(c).getString("lv_" + key, "")); } catch (Exception ignored) { Err.log(ignored); }
             if (old != null && old.optLong("at") == at && old.optDouble("lat") == lat && old.optDouble("lng") == lng && old.has("eta")) {
@@ -105,7 +125,7 @@ final class LeaveAlert {
         Location.distanceBetween(me.getLatitude(), me.getLongitude(), tl, tg, d);
         if (d[0] < 400) { sp(c).edit().remove("lv_" + key).apply(); return; }   // already there
         long[] eta = eta(c, me.getLatitude(), me.getLongitude(), tl, tg, d[0]);
-        long leave = at - eta[0] * 1000 - MARGIN;
+        long leave = at - eta[0] * 1000 - marginMin(c, o.optInt("margin", -1)) * 60_000L;
         try { o.put("eta", eta[0]).put("src", eta[1] == 2 ? "google" : eta[1] == 1 ? "osrm" : "est").put("km", d[0] / 1000.0).put("leave", leave); } catch (Exception ignored) { Err.log(ignored); }
         sp(c).edit().putString("lv_" + key, o.toString()).apply();
         long now = System.currentTimeMillis();
@@ -208,6 +228,7 @@ final class LeaveAlert {
         String late = System.currentTimeMillis() + o.optLong("eta") * 1000 > at ? " \u26A0\uFE0F " + T.t("\u05DB\u05D1\u05E8 \u05DE\u05D0\u05D7\u05E8\u05D9\u05DD") : "";
         String title = "\uD83D\uDE97 " + T.t("\u05D6\u05DE\u05DF \u05DC\u05E6\u05D0\u05EA") + late + " \u2013 " + o.optString("title");
         String text = "\uD83D\uDCCD " + place + "\n" + T.t("\u05E6\u05E8\u05D9\u05DA \u05DC\u05D4\u05D2\u05D9\u05E2 \u05D1-") + new java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(new java.util.Date(at)) + " \u00B7 " + T.t("\u05E0\u05E1\u05D9\u05E2\u05D4 \u05DB-") + min + T.t(" \u05D3\u05E7'")
+                + (marginMin(c, o.optInt("margin", -1)) > 0 ? " \u00B7 " + T.t("\u05DE\u05E8\u05D5\u05D5\u05D7 ") + marginMin(c, o.optInt("margin", -1)) + T.t(" \u05D3\u05E7'") : "")
                 + ("google".equals(o.optString("src")) ? " (" + T.t("\u05DC\u05E4\u05D9 \u05D4\u05EA\u05E0\u05D5\u05E2\u05D4 \u05E2\u05DB\u05E9\u05D9\u05D5") + ")" : " (" + T.t("\u05D4\u05E2\u05E8\u05DB\u05D4") + ")");
         Notification.Builder b = new Notification.Builder(c, "leave_now")
                 .setSmallIcon(android.R.drawable.ic_menu_directions)
