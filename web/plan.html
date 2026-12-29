@@ -1706,18 +1706,28 @@ function elevDraw() {
   box.innerHTML = `<div class="bar" style="flex-wrap:wrap;gap:6px;padding:8px">
       <button class="btn small" id="eprv" title="הקיר הקודם">▶</button><b>🧱 קיר ${EL.wi + 1}/${nW} · ${Math.round(g.L * 100) / 100} מ'</b><button class="btn small" id="enx" title="הקיר הבא">◀</button>
       <label class="muted">תקרה <input type="number" id="ecl" value="${Math.round(ceilM() * 100)}" step="5" min="200" max="600" style="width:70px"> ס"מ</label>
-      <button class="btn small" id="erv">⇄ הפוך כיוון</button><button class="btn small" id="epr">🖨️ הדפס</button><button class="btn main small" id="ex">✓ חזרה לתוכנית</button></div>
+      <button class="btn small" id="erv">⇄ הפוך כיוון</button><button class="btn small" id="epr">🖨️ הדפס</button><button class="btn small" id="ewd" style="color:var(--red)">🗑 מחק את הקיר</button><button class="btn main small" id="ex">✓ חזרה לתוכנית</button></div>
     <div class="bar" style="flex-wrap:wrap;gap:6px;padding:0 8px 6px">
       <select id="ept">${QUICK.map(k => `<option value="${k}">${T[k].ic} ${T[k].n}</option>`).join("")}</select><button class="btn small ${EL.add === "pt" ? "on" : ""}" id="eap">➕ נקודה</button>
       <select id="efk">${Object.keys(FURN).map(k => `<option value="${k}" ${k === furnKind ? "selected" : ""}>${FURN[k].ic} ${FURN[k].n}</option>`).join("")}</select><button class="btn small ${EL.add === "furn" ? "on" : ""}" id="eaf">➕ ריהוט</button>
       <select id="etk">${Object.keys(TRAY).map(k => `<option value="${k}" ${k === trayKind ? "selected" : ""}>${TRAY[k].n}</option>`).join("")}</select><button class="btn small" id="eat">➕ תעלה לאורך הקיר</button>
       <button class="btn small ${EL.add === "riser" ? "on" : ""}" id="ear">➕ תעלה אנכית</button><button class="btn small" id="eau">🪄 תעלות אוטומטיות</button></div>
+    ${wallIssues().junk.has(EL.wi) ? `<div style="padding:4px 10px;color:var(--red);font-weight:700">⚠️ זה קיר מיותר (${wallIssues().junk.get(EL.wi)}) – "🗑 מחק את הקיר", או 🧹 ניקוי קירות בתוכנית למחיקת כולם</div>` : ""}
     <div class="muted" style="font-size:12px;padding:0 10px">${EL.add === "riser" ? "📍 הקש על הקיר בנקודה שממנה עולה / יורדת התעלה – היא נמשכת עד התעלה האופקית (או עד התקרה)" : EL.add ? "📍 הקש על הקיר במקום ובגובה הרצוי" : "גרור נקודה למעלה / למטה ולצדדים · גרור ריהוט לצדדים ותעלה למעלה / למטה · הקשה – מידות מדויקות ומחיקה · הכול מתעדכן בתוכנית"}</div>
     <div style="flex:1;min-height:0;padding:6px 8px;position:relative"><div id="ehost" style="height:100%">${elevSvg(EL.wi, true)}</div>
       ${EL.sel ? `<button class="btn" id="edel" style="position:absolute;top:14px;left:16px;background:var(--red);color:#fff;font-weight:700">🗑 מחק</button>` : ""}</div><div id="esh" style="padding:0 8px 8px"></div>`;
   $("ex").onclick = elevClose;
-  $("eprv").onclick = () => { EL.wi = (EL.wi - 1 + nW) % nW; EL.sel = null; elevDraw(); };
-  $("enx").onclick = () => { EL.wi = (EL.wi + 1) % nW; EL.sel = null; elevDraw(); };
+  // ▶ ◀ pass over junk walls (a dot from a double tap, a duplicate) - those are for 🧹
+  const jk = wallIssues().junk, step = d => { let i = EL.wi; for (let n = 0; n < nW; n++) { i = (i + d + nW) % nW; if (!jk.has(i)) break; } EL.wi = i; EL.sel = null; elevDraw(); };
+  $("eprv").onclick = () => step(-1);
+  $("enx").onclick = () => step(1);
+  $("ewd").onclick = () => {
+    if (!confirm(`למחוק את קיר ${EL.wi + 1} (${Math.round(g.L * 100) / 100} מ') מהתוכנית?\nהנקודות, הריהוט והתעלות שלידו נשארים.`)) return;
+    remember(); keepK(() => P.walls.splice(EL.wi, 1)); P.wallRev = {}; dirty = true; sel = null;
+    toast("🗑 הקיר נמחק · ↶ בתוכנית לביטול");
+    if (!P.walls.length) { elevClose(); return; }
+    EL.wi = Math.min(EL.wi, P.walls.length - 1); EL.sel = null; elevDraw();
+  };
   $("ecl").onchange = e => { const v = +e.target.value; if (v >= 200 && v <= 600) { remember(); P.ceilM = v / 100; dirty = true; elevDraw(); } };
   $("erv").onclick = () => { P.wallRev = P.wallRev || {}; P.wallRev[EL.wi] = !P.wallRev[EL.wi]; dirty = true; elevDraw(); };
   $("epr").onclick = () => elevPrint(EL.wi);
