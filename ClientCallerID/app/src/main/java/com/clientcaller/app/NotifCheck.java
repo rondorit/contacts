@@ -91,6 +91,12 @@ final class NotifCheck {
                 .setNegativeButton(T.t("\u05E1\u05D2\u05D5\u05E8"), null).show();
     }
 
+    /** "No battery limit": the direct question; in the Google Play edition (not allowed there) the phone's list. */
+    static Intent batteryIntent(android.content.Context c) {
+        return BuildConfig.PLAY ? new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                : new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + c.getPackageName()));
+    }
+
     private static void fix(Activity a, String what) {
         try {
             if ("perm".equals(what) && Build.VERSION.SDK_INT >= 33) {
@@ -99,7 +105,7 @@ final class NotifCheck {
                 a.startActivity(new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
                         .putExtra(Settings.EXTRA_APP_PACKAGE, a.getPackageName()).putExtra(Settings.EXTRA_CHANNEL_ID, what.substring(3)));
             } else if ("battery".equals(what)) {
-                a.startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + a.getPackageName())));
+                a.startActivity(batteryIntent(a));
             } else {
                 a.startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, a.getPackageName()));
             }

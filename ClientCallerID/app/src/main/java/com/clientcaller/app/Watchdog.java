@@ -146,6 +146,8 @@ public class Watchdog {
                                 + " \u00B7 \u05D4\u05D5\u05D3\u05E2\u05D4 \u05D0\u05D7\u05E8\u05D5\u05E0\u05D4 " + ago(b.optLong("lastIn")) + " \u00B7 \u05E0\u05D1\u05D3\u05E7 " + ago(p.getLong("wd_cloud_at", 0))));
             }
         } catch (Exception ignored) { Err.log(ignored); }
+        // not in the Google Play edition: the phone bot (reads notifications) and pressing "send" in WhatsApp
+        if (BuildConfig.PLAY) l.removeIf(x -> java.util.Arrays.asList("bot", "access", "listen", "w4b", "acc", "commit").contains(x.key));
         return l;
     }
 

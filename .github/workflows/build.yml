@@ -1,6 +1,7 @@
 name: Build APK
 on:
   push:
+    branches-ignore: [play-store]   # the Google Play edition has its own build (build-play.yml) and must not replace "preview"
   workflow_dispatch:
 permissions:
   contents: write

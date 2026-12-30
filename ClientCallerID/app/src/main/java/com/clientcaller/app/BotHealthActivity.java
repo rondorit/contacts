@@ -254,7 +254,7 @@ public class BotHealthActivity extends Activity {
         boolean bat = pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
         row(bat ? "\u2705" : "\u26A0\uFE0F", "\u05D7\u05D9\u05E1\u05DB\u05D5\u05DF \u05D1\u05E1\u05D5\u05DC\u05DC\u05D4", bat ? "On IT \u05DC\u05D0 \u05DE\u05D5\u05D2\u05D1\u05DC \u2013 \u05E8\u05E5 \u05D2\u05DD \u05D1\u05E8\u05E7\u05E2" : "\u05D4\u05D8\u05DC\u05E4\u05D5\u05DF \u05E2\u05DC\u05D5\u05DC \u05DC\u05E2\u05E6\u05D5\u05E8 \u05D0\u05EA On IT \u05D1\u05E8\u05E7\u05E2 \u2013 \u05D4\u05D1\u05D5\u05D8 \u05DC\u05D0 \u05D9\u05E2\u05E0\u05D4",
                 bat ? null : "\u05EA\u05E7\u05DF", v -> {
-                    try { startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:" + getPackageName()))); }
+                    try { startActivity(NotifCheck.batteryIntent(this)); }
                     catch (Exception e) { startActivity(new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); }
                 });
         String last = "";

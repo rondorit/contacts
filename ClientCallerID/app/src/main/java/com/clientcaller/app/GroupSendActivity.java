@@ -112,7 +112,7 @@ public class GroupSendActivity extends Activity {
         start.setAllCaps(false);
         start.setTextSize(18);
         start.setText(T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 - \u05E4\u05EA\u05D7 \u05E6'\u05D0\u05D8 \u05DC\u05DB\u05DC \u05E0\u05DE\u05E2\u05DF"));
-        start.setOnClickListener(v -> startSending());
+        start.setOnClickListener(v -> { bySms = false; startSending(); });
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(16);
@@ -121,8 +121,9 @@ public class GroupSendActivity extends Activity {
         Button sms = new Button(this);
         sms.setAllCaps(false);
         sms.setTextSize(18);
-        sms.setText(T.t("SMS - \u05E9\u05DC\u05D7 \u05DC\u05DB\u05D5\u05DC\u05DD \u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9\u05EA"));
-        sms.setOnClickListener(v -> confirmSms());
+        if (BuildConfig.PLAY) sms.setText(T.t("SMS - \u05E4\u05EA\u05D7 \u05D4\u05D5\u05D3\u05E2\u05D4 \u05DC\u05DB\u05DC \u05E0\u05DE\u05E2\u05DF"));
+        else sms.setText(T.t("SMS - \u05E9\u05DC\u05D7 \u05DC\u05DB\u05D5\u05DC\u05DD \u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9\u05EA"));
+        sms.setOnClickListener(v -> { if (BuildConfig.PLAY) { bySms = true; startSending(); } else confirmSms(); });
         box.addView(sms);
 
         progress = new TextView(this);
@@ -142,6 +143,9 @@ public class GroupSendActivity extends Activity {
         setContentView(sv);
         He.rtl(this);
     }
+
+    /** Google Play edition: SMS goes one by one through the phone's messages app (no permission to send by itself). */
+    private boolean bySms;
 
     private void startSending() {
         if (message.getText().toString().trim().isEmpty()) {
@@ -243,7 +247,8 @@ public class GroupSendActivity extends Activity {
         String num = DetailActivity.whatsAppNumber(s.firstPhone(r));
         pos++;
         try {
-            startActivity(WaApp.view(Uri.parse("https://wa.me/" + num + "?text=" + Uri.encode(text))));
+            if (bySms) startActivity(new Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + s.firstPhone(r).replaceAll("[^0-9+]", ""))).putExtra("sms_body", text));
+            else startActivity(WaApp.view(Uri.parse("https://wa.me/" + num + "?text=" + Uri.encode(text))));
         } catch (Exception e) {
             Toast.makeText(this, T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0"), Toast.LENGTH_SHORT).show();
         }

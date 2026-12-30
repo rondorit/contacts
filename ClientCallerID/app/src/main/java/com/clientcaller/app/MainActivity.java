@@ -248,6 +248,10 @@ public class MainActivity extends Activity {
         // The "caller ID & spam app" role is optional: incoming calls are also caught from the phone state
         // (READ_PHONE_STATE + READ_CALL_LOG), so another app holding it (e.g. Truecaller) is fine.
         boolean role = true;
+        if (BuildConfig.PLAY) {
+            RoleManager rm = getSystemService(RoleManager.class);
+            role = rm == null || !rm.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) || rm.isRoleHeld(RoleManager.ROLE_CALL_SCREENING);
+        }
         // a team member (not the super user) gets the clients from the team cloud - no import needed here
         boolean clients = !Data.get(this).rows.isEmpty() || (Sync.on() && !Cloud.isOwner());
         return clients && hasPermissions() && Settings.canDrawOverlays(this) && role;
@@ -822,7 +826,7 @@ public class MainActivity extends Activity {
             bk.add(Ui.tile(this, "\uD83D\uDEE1\uFE0F", T.t("\u05D0\u05DB\u05D9\u05E4\u05EA \u05E9\u05E2\u05D5\u05DF \u05E0\u05D5\u05DB\u05D7\u05D5\u05EA"), T.t("\u05E8\u05DE\u05D4 \u05DC\u05DB\u05DC \u05E2\u05D5\u05D1\u05D3 \u00B7 \u05D7\u05E8\u05D9\u05D2\u05D9\u05DD \u00B7 \u05DE\u05E7\u05D5\u05DE\u05D5\u05EA"), 0,
                     v -> startActivity(new Intent(this, AttendActivity.class).putExtra("policies", true))));
         final boolean waAuto = WaSendService.enabled(this);
-        bk.add(Ui.tile(this, "\u2705", T.t("\u05E9\u05DC\u05D9\u05D7\u05D4 \u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9\u05EA \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), waAuto ? T.t("\u05E4\u05D5\u05E2\u05DC") : T.t("\u05DB\u05D1\u05D5\u05D9 \u2013 \u05DC\u05D4\u05E4\u05E2\u05DC\u05D4"), 0, v -> {
+        if (!BuildConfig.PLAY) bk.add(Ui.tile(this, "\u2705", T.t("\u05E9\u05DC\u05D9\u05D7\u05D4 \u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9\u05EA \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), waAuto ? T.t("\u05E4\u05D5\u05E2\u05DC") : T.t("\u05DB\u05D1\u05D5\u05D9 \u2013 \u05DC\u05D4\u05E4\u05E2\u05DC\u05D4"), 0, v -> {
             if (WaSendService.enabled(this)) startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
             else WaSendService.ask(this);
         }));
@@ -919,18 +923,18 @@ public class MainActivity extends Activity {
         boolean unknown = sp.getBoolean(CallLogger.KEY_UNKNOWN, false);
         boolean contacts = sp.getBoolean(PhoneContacts.KEY_ENABLED, true);
         List<View> calls = new ArrayList<>();
-        calls.add(Ui.tile(this, "\uD83D\uDCC5", T.t("\u05D9\u05D5\u05DE\u05DF \u05DC\u05E9\u05D9\u05D7\u05D5\u05EA"), calText, calId < 0 ? info : ok, v -> chooseCalendar()));
+        if (!BuildConfig.PLAY) calls.add(Ui.tile(this, "\uD83D\uDCC5", T.t("\u05D9\u05D5\u05DE\u05DF \u05DC\u05E9\u05D9\u05D7\u05D5\u05EA"), calText, calId < 0 ? info : ok, v -> chooseCalendar()));
         calls.add(Ui.tile(this, "\uD83D\uDDC2\uFE0F", T.t("\u05D9\u05D5\u05DE\u05E0\u05D9\u05DD \u05DE\u05D7\u05D5\u05D1\u05E8\u05D9\u05DD"), CallLogger.prefs(this).contains(CalSync.PUSH) ? T.t("\u2713 \u05E1\u05E0\u05DB\u05E8\u05D5\u05DF \u05D3\u05D5-\u05DB\u05D9\u05D5\u05D5\u05E0\u05D9") : T.t("Gmail \u00B7 Outlook \u00B7 \u05DE\u05E7\u05D5\u05DE\u05D9"), CallLogger.prefs(this).contains(CalSync.PUSH) ? ok : 0, v -> CalSync.choose(this, this::refresh)));
         int missedMode = MissedCalls.mode(this);
-        calls.add(Ui.tile(this, "\uD83D\uDCF5", T.t("\u05E9\u05D9\u05D7\u05D4 \u05E9\u05DC\u05D0 \u05E0\u05E2\u05E0\u05EA\u05D4 \u2190 \u05DE\u05E9\u05D9\u05DE\u05D4"), missedMode == 0 ? T.t("\u05DB\u05D1\u05D5\u05D9") : missedMode == 1 ? T.t("\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u05D5\u05D0\u05E0\u05E9\u05D9 \u05E7\u05E9\u05E8") : T.t("\u05DB\u05DC \u05DE\u05E1\u05E4\u05E8"),
+        if (!BuildConfig.PLAY) calls.add(Ui.tile(this, "\uD83D\uDCF5", T.t("\u05E9\u05D9\u05D7\u05D4 \u05E9\u05DC\u05D0 \u05E0\u05E2\u05E0\u05EA\u05D4 \u2190 \u05DE\u05E9\u05D9\u05DE\u05D4"), missedMode == 0 ? T.t("\u05DB\u05D1\u05D5\u05D9") : missedMode == 1 ? T.t("\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u05D5\u05D0\u05E0\u05E9\u05D9 \u05E7\u05E9\u05E8") : T.t("\u05DB\u05DC \u05DE\u05E1\u05E4\u05E8"),
                 missedMode == 0 ? info : ok, v -> MissedCalls.settings(this, this::refresh)));
         if (Sync.on()) {
             int bm = MissedCalls.botMode(this);
-            calls.add(Ui.tile(this, "\uD83D\uDCAC", T.t("\u05E9\u05D9\u05D7\u05D4 \u05E9\u05DC\u05D0 \u05E0\u05E2\u05E0\u05EA\u05D4 \u2190 \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DE\u05D4\u05D1\u05D5\u05D8"), bm == 0 ? T.t("\u05DB\u05D1\u05D5\u05D9") : bm == 1 ? T.t("\u05DC\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA") : T.t("\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u05D5\u05DC\u05D0 \u05DE\u05D5\u05DB\u05E8\u05D9\u05DD"),
+            if (!BuildConfig.PLAY) calls.add(Ui.tile(this, "\uD83D\uDCAC", T.t("\u05E9\u05D9\u05D7\u05D4 \u05E9\u05DC\u05D0 \u05E0\u05E2\u05E0\u05EA\u05D4 \u2190 \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05DE\u05D4\u05D1\u05D5\u05D8"), bm == 0 ? T.t("\u05DB\u05D1\u05D5\u05D9") : bm == 1 ? T.t("\u05DC\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA") : T.t("\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u05D5\u05DC\u05D0 \u05DE\u05D5\u05DB\u05E8\u05D9\u05DD"),
                     bm == 0 ? info : ok, v -> MissedCalls.botSettings(this, this::refresh)));
         }
         final boolean allDay = CallLogger.allDay(this);
-        calls.add(Ui.tile(this, "\uD83D\uDDD3\uFE0F", T.t("\u05E1\u05D5\u05D2 \u05E8\u05D9\u05E9\u05D5\u05DD \u05D1\u05D9\u05D5\u05DE\u05DF"), allDay ? T.t("\u05D9\u05D5\u05DD \u05E9\u05DC\u05DD") : T.t("\u05D0\u05D9\u05E8\u05D5\u05E2 \u05E2\u05DD \u05E9\u05E2\u05D4"), info, v ->
+        if (!BuildConfig.PLAY) calls.add(Ui.tile(this, "\uD83D\uDDD3\uFE0F", T.t("\u05E1\u05D5\u05D2 \u05E8\u05D9\u05E9\u05D5\u05DD \u05D1\u05D9\u05D5\u05DE\u05DF"), allDay ? T.t("\u05D9\u05D5\u05DD \u05E9\u05DC\u05DD") : T.t("\u05D0\u05D9\u05E8\u05D5\u05E2 \u05E2\u05DD \u05E9\u05E2\u05D4"), info, v ->
                 new AlertDialog.Builder(this)
                         .setTitle(T.t("\u05D0\u05D9\u05DA \u05DC\u05E8\u05E9\u05D5\u05DD \u05E9\u05D9\u05D7\u05D5\u05EA \u05D5\u05DE\u05E2\u05E7\u05D1\u05D9\u05DD \u05D1\u05D9\u05D5\u05DE\u05DF?"))
                         .setSingleChoiceItems(new String[]{T.t("\uD83D\uDCCC \u05D0\u05D9\u05E8\u05D5\u05E2 \u05E9\u05DC \u05D9\u05D5\u05DD \u05E9\u05DC\u05DD (\u05D4\u05E9\u05E2\u05D4 \u05D1\u05DB\u05D5\u05EA\u05E8\u05EA, \u05DC\u05D0 \u05D7\u05D5\u05E1\u05DD \u05D6\u05DE\u05DF)"), T.t("\uD83D\uDD52 \u05D0\u05D9\u05E8\u05D5\u05E2 \u05E2\u05DD \u05E9\u05E2\u05D4 (\u05DB\u05DE\u05D5 \u05E4\u05D2\u05D9\u05E9\u05D4)")},
@@ -941,11 +945,11 @@ public class MainActivity extends Activity {
                                 })
                         .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null)
                         .show()));
-        calls.add(Ui.tile(this, "\uD83D\uDCAC", T.t("\u05E9\u05DE\u05D9\u05E8\u05EA \u05E9\u05D9\u05D7\u05D4"), ask ? T.t("\u05DC\u05E9\u05D0\u05D5\u05DC \u05DB\u05DC \u05E4\u05E2\u05DD") : T.t("\u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9\u05EA"), info, v -> {
+        if (!BuildConfig.PLAY) calls.add(Ui.tile(this, "\uD83D\uDCAC", T.t("\u05E9\u05DE\u05D9\u05E8\u05EA \u05E9\u05D9\u05D7\u05D4"), ask ? T.t("\u05DC\u05E9\u05D0\u05D5\u05DC \u05DB\u05DC \u05E4\u05E2\u05DD") : T.t("\u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9\u05EA"), info, v -> {
             sp.edit().putBoolean(CallLogger.KEY_ASK, !ask).apply();
             refresh();
         }));
-        calls.add(Ui.tile(this, "\u2753", T.t("\u05DE\u05E1\u05E4\u05E8\u05D9\u05DD \u05DC\u05D0 \u05DE\u05D5\u05DB\u05E8\u05D9\u05DD"), unknown ? T.t("\u05E0\u05E8\u05E9\u05DE\u05D9\u05DD") : T.t("\u05DC\u05D0 \u05E0\u05E8\u05E9\u05DE\u05D9\u05DD"), info, v -> {
+        if (!BuildConfig.PLAY) calls.add(Ui.tile(this, "\u2753", T.t("\u05DE\u05E1\u05E4\u05E8\u05D9\u05DD \u05DC\u05D0 \u05DE\u05D5\u05DB\u05E8\u05D9\u05DD"), unknown ? T.t("\u05E0\u05E8\u05E9\u05DE\u05D9\u05DD") : T.t("\u05DC\u05D0 \u05E0\u05E8\u05E9\u05DE\u05D9\u05DD"), info, v -> {
             sp.edit().putBoolean(CallLogger.KEY_UNKNOWN, !unknown).apply();
             refresh();
         }));
@@ -968,7 +972,7 @@ public class MainActivity extends Activity {
         final boolean waOn = enabledListeners != null && enabledListeners.contains(getPackageName());
         final int waMode = WaMessages.mode(this);
         String[] waModeText = {T.t("\u05DB\u05D1\u05D5\u05D9"), T.t("\u05E8\u05E7 \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u05DE\u05D4\u05D0\u05E7\u05E1\u05DC"), T.t("\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA + \u05D0\u05E0\u05E9\u05D9 \u05E7\u05E9\u05E8")};
-        calls.add(Ui.tile(this, "\uD83D\uDCDD", T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 \u05DE\u05D4\u05D5\u05D3\u05E2\u05D5\u05EA \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), waModeText[waMode], waMode > 0 ? ok : info, v ->
+        if (!BuildConfig.PLAY) calls.add(Ui.tile(this, "\uD83D\uDCDD", T.t("\u05E7\u05E8\u05D9\u05D0\u05D4 \u05DE\u05D4\u05D5\u05D3\u05E2\u05D5\u05EA \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), waModeText[waMode], waMode > 0 ? ok : info, v ->
                 new AlertDialog.Builder(this)
                         .setTitle(T.t("\u05D4\u05E6\u05E2\u05EA \u05E7\u05E8\u05D9\u05D0\u05D4 \u05DE\u05D4\u05D5\u05D3\u05E2\u05D5\u05EA \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"))
                         .setSingleChoiceItems(new String[]{T.t("\u05DB\u05D1\u05D5\u05D9 \u2013 \u05DC\u05D0 \u05E0\u05E4\u05EA\u05D7\u05D5\u05EA \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA (\u05E2\u05D3\u05DB\u05D5\u05E0\u05D9 \u05E1\u05D8\u05D8\u05D5\u05E1 \u05DE\u05DE\u05E9\u05D9\u05DB\u05D9\u05DD \u05DC\u05E2\u05D1\u05D5\u05D3)"),
@@ -981,11 +985,11 @@ public class MainActivity extends Activity {
                         .show()));
         final boolean waTask = WaTask.enabled(this);
         final int nWords = WaTask.words(this).size();
-        calls.add(Ui.tile(this, "\u2705", T.t("\u05DE\u05E9\u05D9\u05DE\u05D4 \u05DE\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"),
+        if (!BuildConfig.PLAY) calls.add(Ui.tile(this, "\u2705", T.t("\u05DE\u05E9\u05D9\u05DE\u05D4 \u05DE\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"),
                 waTask ? (nWords == 0 ? T.t("\u05E4\u05E2\u05D9\u05DC \u2013 \"\u05DE\u05E9\u05D9\u05DE\u05D4\" \u00B7 \u05D4\u05D5\u05E1\u05E3 \u05DE\u05D9\u05DC\u05D5\u05EA \u05DE\u05E4\u05EA\u05D7") : T.t("\u05E4\u05E2\u05D9\u05DC \u2013 \"\u05DE\u05E9\u05D9\u05DE\u05D4\" + ") + nWords + T.t(" \u05DE\u05D9\u05DC\u05D5\u05EA \u05DE\u05E4\u05EA\u05D7")) : T.t("\u05DB\u05D1\u05D5\u05D9"),
                 waTask ? ok : info, v -> WaTask.settings(this, this::refresh)));
         calls.add(Ui.tile(this, "\uD83D\uDCF2", T.t("\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 / \u05D8\u05DC\u05D2\u05E8\u05DD \u05DC\u05E9\u05DC\u05D9\u05D7\u05D4"), WaApp.label(), ok, v -> WaApp.choose(this, this::refresh)));
-        calls.add(Ui.tile(this, "\uD83D\uDCAC", T.t("\u05D6\u05D9\u05D4\u05D5\u05D9 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), waOn ? T.t("\u2713 \u05E4\u05E2\u05D9\u05DC") : T.t("\u05DC\u05D0 \u05DE\u05D5\u05E4\u05E2\u05DC"), waOn ? ok : info, v -> whatsAppSetup(waOn)));
+        if (!BuildConfig.PLAY) calls.add(Ui.tile(this, "\uD83D\uDCAC", T.t("\u05D6\u05D9\u05D4\u05D5\u05D9 \u05D1\u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), waOn ? T.t("\u2713 \u05E4\u05E2\u05D9\u05DC") : T.t("\u05DC\u05D0 \u05DE\u05D5\u05E4\u05E2\u05DC"), waOn ? ok : info, v -> whatsAppSetup(waOn)));
         pool.addAll(calls);
         List<View> perms = new ArrayList<>();
         boolean hp = hasPermissions();
@@ -1035,8 +1039,8 @@ public class MainActivity extends Activity {
             RoleManager rm = getSystemService(RoleManager.class);
             boolean held = rm != null && rm.isRoleHeld(RoleManager.ROLE_CALL_SCREENING);
             perms.add(Ui.tile(this, "\uD83C\uDD94", T.t("\u05D6\u05D9\u05D4\u05D5\u05D9 \u05DE\u05EA\u05E7\u05E9\u05E8"),
-                    held ? T.t("\u2713 \u05DE\u05D5\u05D2\u05D3\u05E8") : T.t("\u2713 \u05E4\u05E2\u05D9\u05DC (\u05D3\u05E8\u05DA \u05DE\u05E6\u05D1 \u05D4\u05D8\u05DC\u05E4\u05D5\u05DF)"), held ? ok : info, v -> {
-                        if (held) askCallerIdRole();
+                    held ? T.t("\u2713 \u05DE\u05D5\u05D2\u05D3\u05E8") : BuildConfig.PLAY ? T.t("\u05E0\u05D3\u05E8\u05E9 \u05D0\u05D9\u05E9\u05D5\u05E8") : T.t("\u2713 \u05E4\u05E2\u05D9\u05DC (\u05D3\u05E8\u05DA \u05DE\u05E6\u05D1 \u05D4\u05D8\u05DC\u05E4\u05D5\u05DF)"), held ? ok : info, v -> {
+                        if (held || BuildConfig.PLAY) askCallerIdRole();
                         else new android.app.AlertDialog.Builder(this).setTitle(T.t("\uD83C\uDD94 \u05D6\u05D9\u05D4\u05D5\u05D9 \u05DE\u05EA\u05E7\u05E9\u05E8"))
                                 .setMessage(T.t("On IT \u05DE\u05D6\u05D4\u05D4 \u05E9\u05D9\u05D7\u05D5\u05EA \u05E0\u05DB\u05E0\u05E1\u05D5\u05EA \u05D2\u05DD \u05D1\u05DC\u05D9 \u05DC\u05D4\u05D9\u05D5\u05EA \"\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D9\u05EA \u05D6\u05D9\u05D4\u05D5\u05D9 \u05D4\u05E9\u05D9\u05D7\u05D5\u05EA\" \u05E9\u05DC \u05D4\u05D8\u05DC\u05E4\u05D5\u05DF \u2013 \u05D3\u05E8\u05DA \u05D4\u05E8\u05E9\u05D0\u05D5\u05EA \u05D4\u05D8\u05DC\u05E4\u05D5\u05DF \u05D5\u05D9\u05D5\u05DE\u05DF \u05D4\u05E9\u05D9\u05D7\u05D5\u05EA. \u05D0\u05DD \u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05D0\u05D7\u05E8\u05EA (\u05DC\u05DE\u05E9\u05DC Truecaller) \u05DE\u05D5\u05D2\u05D3\u05E8\u05EA \u05DB\u05D1\u05E8\u05D9\u05E8\u05EA \u05DE\u05D7\u05D3\u05DC, \u05D0\u05D9\u05DF \u05E6\u05D5\u05E8\u05DA \u05DC\u05E9\u05E0\u05D5\u05EA. \u05DC\u05D4\u05D2\u05D3\u05D9\u05E8 \u05D0\u05EA On IT \u05DB\u05D1\u05E8\u05D9\u05E8\u05EA \u05D4\u05DE\u05D7\u05D3\u05DC \u05D1\u05DE\u05E7\u05D5\u05DE\u05D4?"))
                                 .setPositiveButton(T.t("\u05D4\u05D2\u05D3\u05E8 \u05D0\u05EA On IT"), (d, w) -> askCallerIdRole())
@@ -1049,7 +1053,7 @@ public class MainActivity extends Activity {
                     sp.edit().putBoolean(Auth.KEY_ENABLED, !authOn).apply();
                     refresh();
                 })));
-        if (Modules.on(this, Modules.AI)) {
+        if (!BuildConfig.PLAY && Modules.on(this, Modules.AI)) {
             final int crm = CallRec.mode(this);
             perms.add(Ui.tile(this, "\uD83C\uDF99\uFE0F", T.t("\u05EA\u05DE\u05DC\u05D5\u05DC \u05E9\u05D9\u05D7\u05D5\u05EA"), crm == 0 ? T.t("\u05DB\u05D1\u05D5\u05D9") : crm == 1 ? T.t("\u05E9\u05D9\u05D7\u05D5\u05EA \u05E2\u05DD \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA") : T.t("\u05DB\u05DC \u05D4\u05E9\u05D9\u05D7\u05D5\u05EA"),
                     crm == 0 ? info : ok, v -> callRecDialog()));
@@ -1349,6 +1353,12 @@ public class MainActivity extends Activity {
     // ------------------------------------------------------------------ permissions
 
     private String[] neededPermissions() {
+        if (BuildConfig.PLAY) {   // Google Play: no call log; caller ID works through the caller-ID role
+            List<String> l = new ArrayList<>(java.util.Arrays.asList(Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CALENDAR,
+                    Manifest.permission.WRITE_CALENDAR, Manifest.permission.READ_CONTACTS));
+            if (Build.VERSION.SDK_INT >= 33) l.add(Manifest.permission.POST_NOTIFICATIONS);
+            return l.toArray(new String[0]);
+        }
         if (Build.VERSION.SDK_INT >= 33) {
             return new String[]{Manifest.permission.READ_PHONE_STATE,
                     Manifest.permission.READ_CALL_LOG, Manifest.permission.POST_NOTIFICATIONS,

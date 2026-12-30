@@ -13,7 +13,7 @@ import java.io.FileNotFoundException;
 
 /** Shares files the app created (quote PDFs) with WhatsApp / email. */
 public class FilesProvider extends ContentProvider {
-    static final String AUTHORITY = "com.clientcaller.app.files";
+    static final String AUTHORITY = BuildConfig.APPLICATION_ID + ".files";
 
     static Uri uriFor(File f) {
         return Uri.parse("content://" + AUTHORITY + "/" + Uri.encode(f.getName()));

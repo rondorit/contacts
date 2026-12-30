@@ -1,0 +1,66 @@
+name: Build Google Play edition
+# Builds the edition for Google Play from the branch play-store: a bundle (AAB) for the Play Console and an APK to try on a phone.
+# Published under its own release "play-test"; never touches "preview" / "latest".
+on:
+  push:
+    branches: [play-store]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: build-play
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ClientCallerID
+    env:
+      FLAGS: --no-daemon -Pplay -PagpVersion=8.9.1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Tests
+        run: gradle testDebugUnitTest $FLAGS > test.log 2>&1 || { grep -E "error:|e: |FAILED|What went wrong|Exception" -A3 test.log | head -60 | sed 's/^/::error::/'; exit 1; }
+      - name: Build
+        env:
+          MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
+          ONIT_KEYSTORE_B64: ${{ secrets.ONIT_KEYSTORE_B64 }}
+          ONIT_KEYSTORE_PASS: ${{ secrets.ONIT_KEYSTORE_PASS }}
+          ONIT_KEY_ALIAS: ${{ secrets.ONIT_KEY_ALIAS }}
+          ONIT_KEY_PASS: ${{ secrets.ONIT_KEY_PASS }}
+        run: |
+          if [ -n "$ONIT_KEYSTORE_B64" ]; then
+            echo "$ONIT_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/onit.jks"; export ONIT_KEYSTORE="$RUNNER_TEMP/onit.jks"
+            echo "::notice::Signing: private key"
+          else echo "::warning::No private key in the secrets: the AAB is unsigned and cannot be uploaded to Play yet"; fi
+          gradle assembleDebug bundleRelease $FLAGS > build.log 2>&1 || { grep -E "error:|e: |FAILED|What went wrong" -A4 build.log | head -60 | sed 's/^/::error::/'; exit 1; }
+      - name: Check what Google Play will see
+        run: |
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          $BT/aapt2 dump badging $APK > badging.txt
+          grep -E "^package|targetSdk|^uses-permission" badging.txt
+          grep -q "name='com.onit.field'" badging.txt
+          grep -qE "targetSdkVersion:'36'" badging.txt
+          for p in REQUEST_INSTALL_PACKAGES READ_CALL_LOG SEND_SMS ACCESS_BACKGROUND_LOCATION REQUEST_IGNORE_BATTERY_OPTIMIZATIONS READ_MEDIA_AUDIO; do
+            if grep -q "android.permission.$p'" badging.txt; then echo "::error::$p is still in the Play edition"; exit 1; fi
+          done
+          $BT/aapt2 dump xmltree --file AndroidManifest.xml $APK > manifest.txt
+          if grep -qE "BIND_ACCESSIBILITY_SERVICE|BIND_NOTIFICATION_LISTENER_SERVICE" manifest.txt; then echo "::error::a restricted service is still there"; exit 1; fi
+          $BT/zipalign -c -P 16 4 $APK && echo "::notice::16 KB zip alignment OK" || echo "::warning::16 KB zip alignment failed"
+          mkdir -p so && unzip -qo $APK 'lib/arm64-v8a/*' -d so || echo "no 64-bit native libraries"
+          for f in $(find so -name '*.so'); do echo "$f $(readelf -lW $f | awk '/LOAD/{print $NF}' | sort -u | tr '\n' ' ')"; done
+      - name: Publish the test APK and the bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk OnIT-Play-test.apk
+          cp app/build/outputs/bundle/release/app-release.aab OnIT-Play.aab
+          gh release delete play-test --yes --cleanup-tag || true
+          gh release create play-test OnIT-Play-test.apk OnIT-Play.aab --target "${{ github.sha }}" --prerelease --title "On IT - Google Play edition (test)" --notes "OnIT-Play-test.apk: installs next to the full version. OnIT-Play.aab: for the Play Console."

@@ -6,22 +6,33 @@ plugins {
     id 'com.google.firebase.crashlytics'
 }
 
+// Google Play edition (gradle -Pplay): its own app id, Android 16 target, without the features Google Play restricts.
+// Without -Pplay everything is built exactly as before.
+def play = project.hasProperty('play')
+
 android {
     // The user guide (docs/guide/user-guide.html) is bundled so it opens inside the app.
     sourceSets {
         main {
             assets.srcDirs += ['../../docs/guide', '../../web/pm', '../../docs/qa']
+            // self-update and pressing "send" in WhatsApp: the full edition only; the Play edition has stand-ins
+            java.srcDirs += [play ? 'src/play/java' : 'src/full/java']
+        }
+        if (play) {
+            debug.manifest.srcFile 'src/play/AndroidManifest.xml'
+            release.manifest.srcFile 'src/play/AndroidManifest.xml'
         }
     }
 
     namespace 'com.clientcaller.app'
-    compileSdk 34
+    compileSdk play ? 36 : 34
 
     defaultConfig {
-        applicationId 'com.clientcaller.app'
+        applicationId play ? 'com.onit.field' : 'com.clientcaller.app'
         // Android 10 and up: fingerprint lock, location sharing, Downloads and battery checks use Android 9/10 calls (older phones crashed there)
         minSdk 29
-        targetSdk 34
+        targetSdk play ? 36 : 34
+        buildConfigField 'boolean', 'PLAY', play ? 'true' : 'false'
         // Google Maps key (Maps SDK for Android, restricted to this app) – from the build's MAPS_API_KEY secret; empty = the old map
         manifestPlaceholders = [mapsKey: (System.getenv('MAPS_API_KEY') ?: '')]
         versionCode 603
@@ -53,6 +64,11 @@ android {
         debug {
             signingConfig signingConfigs.debug
         }
+        release {
+            // the Play upload: only ever signed with the private key (never with the public one)
+            minifyEnabled false
+            if (hasPriv) signingConfig signingConfigs.debug
+        }
     }
 
     packaging {
@@ -70,6 +86,7 @@ android {
     }
     buildFeatures {
         compose true
+        buildConfig true
     }
     // unit tests run on the build machine (no phone): Android calls answer with defaults instead of failing
     testOptions {

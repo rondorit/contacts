@@ -135,6 +135,7 @@ class PkgSetupActivity : Activity(), Cloud.SignedIn {
             Manifest.permission.WRITE_CALENDAR, Manifest.permission.READ_CONTACTS, Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO,
             Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
         if (Build.VERSION.SDK_INT >= 33) l += Manifest.permission.POST_NOTIFICATIONS
+        if (BuildConfig.PLAY) l -= Manifest.permission.READ_CALL_LOG   // not in the Google Play edition
         return l.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }.toTypedArray()
     }
     private fun overlayOk() = Settings.canDrawOverlays(this)
@@ -144,7 +145,7 @@ class PkgSetupActivity : Activity(), Cloud.SignedIn {
         val rm = getSystemService(android.app.role.RoleManager::class.java) ?: return true
         return !rm.isRoleAvailable(android.app.role.RoleManager.ROLE_CALL_SCREENING) || rm.isRoleHeld(android.app.role.RoleManager.ROLE_CALL_SCREENING)
     }
-    private fun notifOk() = (Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: "").contains(packageName)
+    private fun notifOk() = BuildConfig.PLAY || (Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: "").contains(packageName)
 
     private fun drawPerms() {
         line("\u2705 " + t("\u05D4\u05D4\u05EA\u05E7\u05E0\u05D4 \u05D1\u05E2\u05E0\u05DF \u05D4\u05D5\u05E9\u05DC\u05DE\u05D4. \u05E0\u05E9\u05D0\u05E8 \u05DC\u05D0\u05E9\u05E8 \u05D0\u05EA \u05D4\u05D4\u05E8\u05E9\u05D0\u05D5\u05EA \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF:"), 16f, Ui.TEXT)
@@ -169,7 +170,7 @@ class PkgSetupActivity : Activity(), Cloud.SignedIn {
                 if (!screeningOk() && Build.VERSION.SDK_INT >= 29) { val rm = getSystemService(android.app.role.RoleManager::class.java)
                     try { startActivityForResult(rm.createRequestRoleIntent(android.app.role.RoleManager.ROLE_CALL_SCREENING), REQ_ROLE); return } catch (e: Exception) { Err.log(e) } }
                 nextPerm() }
-            3 -> { permStep = 4; if (!batteryOk() && screen(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))) return; nextPerm() }
+            3 -> { permStep = 4; if (!batteryOk() && screen(NotifCheck.batteryIntent(this))) return; nextPerm() }
             4 -> { permStep = 5; if (!notifOk() && screen(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))) { toast(t("\u05DC\u05D1\u05D7\u05D5\u05E8 \u05D0\u05EA On IT \u05D5\u05DC\u05D4\u05E4\u05E2\u05D9\u05DC")); return }; nextPerm() }
             else -> { permStep = -1; draw() }
         }
@@ -178,7 +179,7 @@ class PkgSetupActivity : Activity(), Cloud.SignedIn {
     override fun onRequestPermissionsResult(rc: Int, p: Array<String>, r: IntArray) {
         super.onRequestPermissionsResult(rc, p, r)
         if (rc == REQ_PERMS) {
-            if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED && Build.VERSION.SDK_INT >= 29
+            if (!BuildConfig.PLAY && checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED && Build.VERSION.SDK_INT >= 29
                 && checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED) {
                 // background location is asked on its own (Android shows "allow all the time" in settings)
                 requestPermissions(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), REQ_PERMS + 10); return

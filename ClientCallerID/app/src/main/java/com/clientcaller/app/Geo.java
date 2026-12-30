@@ -175,7 +175,7 @@ final class Geo {
         else if (!locOn) b.setPositiveButton(T.t("\u05D4\u05E4\u05E2\u05DC \u05DE\u05D9\u05E7\u05D5\u05DD"), (d, w) -> a.startActivity(new Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)));
         else if (!battery) b.setPositiveButton(T.t("\u05D1\u05D8\u05DC \u05D4\u05D2\u05D1\u05DC\u05EA \u05E1\u05D5\u05DC\u05DC\u05D4"), (d, w) -> {
             try {
-                a.startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:" + a.getPackageName())));
+                a.startActivity(NotifCheck.batteryIntent(a));
             } catch (Exception e) {
                 a.startActivity(new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
             }
@@ -752,6 +752,11 @@ final class Geo {
     /** Android needs "Allow all the time" for reminders while the app is closed. */
     static void ensureBackground(final Activity a) {
         if (backgroundGranted(a)) return;
+        if (BuildConfig.PLAY) {   // background location is not in the Google Play edition yet: say so instead of asking
+            new AlertDialog.Builder(a).setTitle("\uD83D\uDCCD").setMessage(T.t("\u05D1\u05D2\u05E8\u05E1\u05EA Google Play \u05D0\u05D9\u05DF \u05E2\u05D3\u05D9\u05D9\u05DF \u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA \u05DE\u05D9\u05E7\u05D5\u05DD \u05D1\u05E8\u05E7\u05E2: \u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05DC\u05E4\u05D9 \u05DE\u05E7\u05D5\u05DD \u05DC\u05D0 \u05EA\u05E7\u05E4\u05D5\u05E5 \u05DB\u05E9\u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05E1\u05D2\u05D5\u05E8\u05D4. \u05D0\u05E4\u05E9\u05E8 \u05DC\u05D4\u05D5\u05E1\u05D9\u05E3 \u05D2\u05DD \u05E9\u05E2\u05D4."))
+                    .setPositiveButton(T.t("\u05E1\u05D2\u05D5\u05E8"), null).show();
+            return;
+        }
         new AlertDialog.Builder(a)
                 .setTitle(T.t("\u05D4\u05E8\u05E9\u05D0\u05EA \u05DE\u05D9\u05E7\u05D5\u05DD \u05D1\u05E8\u05E7\u05E2"))
                 .setMessage(T.t("\u05DB\u05D3\u05D9 \u05E9\u05D4\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA \u05EA\u05E2\u05D1\u05D5\u05D3 \u05D2\u05DD \u05DB\u05E9\u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05E1\u05D2\u05D5\u05E8\u05D4, \u05D1\u05D7\u05E8 \u05D1\u05DE\u05E1\u05DA \u05D4\u05D1\u05D0 \"\u05D0\u05E4\u05E9\u05E8 \u05DB\u05DC \u05D4\u05D6\u05DE\u05DF\" (Allow all the time)."))
