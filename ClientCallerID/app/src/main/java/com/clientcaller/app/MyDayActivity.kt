@@ -136,11 +136,40 @@ class MyDayActivity : ComponentActivity() {
         return Stats(open, late, none, waiting)
     }
 
-    /** The first stop of today's route that is not done yet. */
+    /**
+     * The first stop of today's route that still stands: not done, not skipped here today, and - when it came from a
+     * ticket / task / reminder - that item is still open (the saved route keeps a stop whose item was closed or deleted since).
+     */
     private fun nextStop(): JSONObject? = runCatching {
         val st = RouteDay.stops(RouteDay.load(this, RouteDay.dayStart(System.currentTimeMillis())))
-        (0 until st.length()).mapNotNull { st.optJSONObject(it) }.firstOrNull { !it.optBoolean("done") }
+        val open = MyList.open(this)
+        val skip = skipped()
+        (0 until st.length()).mapNotNull { st.optJSONObject(it) }.firstOrNull { !it.optBoolean("done") && !skip.contains(skipKey(it)) && live(it, open) }
     }.getOrNull()
+
+    private fun live(x: JSONObject, open: Map<String, HubData.Item>): Boolean {
+        val ref = x.optString("ref")
+        return when (x.optString("kind")) {
+            "ticket" -> open.containsKey(MyList.key(HubData.TICKET, ref))
+            "task" -> open.containsKey(MyList.key(HubData.TASK, ref))
+            "rem" -> open.containsKey(MyList.key(HubData.REM, ref)) || open.containsKey(MyList.key(HubData.LIST, ref))
+            else -> true   // a meeting, a calendar event, a place added by hand
+        }
+    }
+
+    // "Skip" on the next-stop card: kept for today only ("<day>\n<key>\n<key>...").
+    private fun skipKey(x: JSONObject): String = x.optString("kind") + "|" + x.optString("ref") + "|" + x.optString("title")
+
+    private fun skipped(): Set<String> {
+        val p = (prefs.getString("myday_skip", "") ?: "").split("\n")
+        return if (p.isNotEmpty() && p[0] == RouteDay.dayStart(System.currentTimeMillis()).toString()) p.drop(1).toSet() else emptySet()
+    }
+
+    private fun skipStop(x: JSONObject) {
+        val all = skipped() + skipKey(x)
+        prefs.edit().putString("myday_skip", RouteDay.dayStart(System.currentTimeMillis()).toString() + "\n" + all.joinToString("\n")).apply()
+        refresh++
+    }
 
     private fun go(c: Class<*>) = startActivity(Intent(this, c))
     private fun go(i: Intent) = startActivity(i)
@@ -273,6 +302,8 @@ class MyDayActivity : ComponentActivity() {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(T.t("\u05D4\u05D1\u05D0 \u05D1\u05EA\u05D5\u05E8"), color = mint, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 if (arr > 0) Text(RouteDay.hm(arr), color = text1, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text(T.t("\u05D3\u05DC\u05D2") + " \u2715", color = text2, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(start = 10.dp).clickable { skipStop(x) }.padding(horizontal = 8.dp, vertical = 10.dp))
             }
             Text(title.ifEmpty { T.t("\u05EA\u05D7\u05E0\u05D4 \u05D1\u05DE\u05E1\u05DC\u05D5\u05DC") }, color = text1, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (sub.isNotEmpty()) Text(sub, color = text2, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
