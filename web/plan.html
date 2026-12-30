@@ -590,11 +590,12 @@ function editor() {
   const tools = [["move", "✋ הזזה / בחירה"], ["data", "🔌 רשת"], ["phone", "☎️ טלפון"], ["ap", "📶 WiFi"], ["camera", "📷 מצלמה"], ["access", "🔐 בקרה"], ["tv", "📺 TV"], ["power", "⚡ חשמל"], ["multi", "🧰 רב-שקע"], ["cabinet", "🗄️ ארון"], ["line", "〰️ קו רשת"], ["tray", "🟧 תעלה"], ["furn", "🪑 ריהוט"], ["wall", "✏️ קיר"], ["dim", "📏 מידה"]];
   if (T[tool] && !tools.some(x => x[0] === tool)) tools.splice(1, 0, [tool, `📍 ${T[tool].ic} ${tool === "custom" ? custom.name : T[tool].n}`]);
   $("tools").innerHTML = `<button class="btn small main" id="tcat">➕ רכיב מרשימה</button><button class="btn small main" id="tel">🧱 מבט קיר</button>` + tools.map(([k, n]) => `<button class="btn small ${tool === k ? "on" : ""}" data-t="${k}">${n}</button>`).join("")
-    + `<button class="btn small ${showSketch ? "on" : ""}" id="tsk">🖼️ סקיצה</button><button class="btn small ${showRoutes ? "on" : ""}" id="trt">〰️ תוואי</button><button class="btn small" id="tat">🪄 תעלות אוטומטיות</button><button class="btn small" id="tcl">🧹 ניקוי קירות${(() => { const I = wallIssues(); return I.junk.size ? ` <b style="color:var(--red)">${I.junk.size}</b>` : ""; })()}</button><button class="btn small ${sideOff ? "" : "on"}" id="tside" title="הצג / הסתר את רשימת הציוד – יותר מקום לשרטוט">📋 רשימת ציוד</button>`;
+    + `<button class="btn small ${showSketch ? "on" : ""}" id="tsk">🖼️ סקיצה</button><button class="btn small ${showRoutes ? "on" : ""}" id="trt">〰️ תוואי</button><button class="btn small" id="tat">🪄 תעלות אוטומטיות</button><button class="btn small" id="tmg">🧩 צרף תוכנית</button><button class="btn small" id="tcl">🧹 ניקוי קירות${(() => { const I = wallIssues(); return I.junk.size ? ` <b style="color:var(--red)">${I.junk.size}</b>` : ""; })()}</button><button class="btn small ${sideOff ? "" : "on"}" id="tside" title="הצג / הסתר את רשימת הציוד – יותר מקום לשרטוט">📋 רשימת ציוד</button>`;
   document.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { tool = b.dataset.t; wallStart = null; draft = null; editor(); if (tool === "tray" || tool === "furn") sheetKinds(tool); });
   $("tel").onclick = sheetWalls;
   $("tat").onclick = () => sheetAuto(false);
   $("tcl").onclick = sheetClean;
+  $("tmg").onclick = sheetMerge;
   $("tside").onclick = () => { sideOff = !sideOff; try { localStorage.setItem("planSideOff", sideOff ? "1" : ""); } catch (e) { } editor(); setTimeout(() => { fit(); draw(); }, 30); };
   $("app").classList.add("wide");
   $("tsk").onclick = () => { showSketch = !showSketch; editor(); };
@@ -2010,7 +2011,8 @@ function sheetAuto(inElev) {
 // A wall that has one carries the photo's id as its 5th value: [x1, y1, x2, y2, photoId].
 const PH = new Map();   // photo id -> { img, x1, x2, z1, z2 } (meters on the wall) | null when it is gone
 let showWP = true;
-const phRef = id => doc(db, "orgs", ORG, "plans", P.id, "photos", id);
+const phRefOf = (plan, id) => doc(db, "orgs", ORG, "plans", plan, "photos", id);
+const phRef = id => phRefOf(P.id, id);
 async function loadPhoto(id) {
   if (PH.has(id)) return PH.get(id);
   try { const s = await getDoc(phRef(id)); PH.set(id, s.exists() ? s.data() : null); }
@@ -2124,6 +2126,72 @@ function wallPhotoDelete(wi) {
   deleteDoc(phRef(id)).catch(e => console.warn("wall photo delete", e));
   if (EL) { EL.ph = false; elevDraw(); } else draw();
   toast("🗑 הצילום נמחק");
+}
+// ---------------------------------------------------------------- 🧩 another plan joined into this one
+function sheetMerge() {
+  const s = $("sheet"), others = plans.filter(x => x.id !== P.id && ((x.walls || []).length || (x.items || []).length));
+  sel = null; draw();
+  if (!others.length) { toast("אין תוכנית אחרת לצרף"); return; }
+  const m = x => { const b = bounds(x), k = scale(x); return (x.walls || []).length ? ` · ${Math.round((b.x2 - b.x1) * k * 10) / 10} × ${Math.round((b.y2 - b.y1) * k * 10) / 10} מ'` : ""; };
+  s.innerHTML = `<div class="row"><b style="flex:1">🧩 צרף תוכנית אחרת לתוכנית הזו</b><button class="btn small" id="mx">✕</button></div>
+    <div class="row" style="margin-top:8px"><select id="mpl" style="max-width:100%">${others.map(x => `<option value="${esc(x.id)}">${esc(x.name || "תוכנית")}${m(x)} · ${pointsOf(x)} נק' · ${(x.walls || []).filter(w => w[4]).length} צילומים</option>`).join("")}</select></div>
+    <div class="row" style="margin-top:8px"><label class="muted">איפה: <select id="msd"><option value="r">מימין ▶</option><option value="l">◀ משמאל</option><option value="d">▼ מתחת</option><option value="u">▲ מעל</option></select></label>
+      <label class="muted">רווח <input type="number" id="mgp" value="15" step="5" min="0" style="width:70px"> ס"מ</label><button class="btn main" id="mgo">🧩 צרף</button></div>
+    ${hint("התוכנית שנבחרה נכנסת לכאן באותו קנה מידה (מטר נשאר מטר), עם הקירות, הנקודות, התעלות, הריהוט וצילומי הקירות שלה. רווח 15 ס\"מ = עובי קיר בין שני חדרים צמודים. התוכנית המקורית נשארת ברשימה כמו שהיא · ↶ מבטל את הצירוף.")}`;
+  s.style.display = "block";
+  $("mx").onclick = closeSheet;
+  $("mgo").onclick = async () => {
+    const B = plans.find(x => x.id === $("mpl").value), side = $("msd").value, gap = Math.max(0, +$("mgp").value || 0) / 100;
+    if (!B) return;
+    $("mgo").disabled = true; $("mgo").textContent = "⏳ מצרף…";
+    try { await mergePlan(JSON.parse(JSON.stringify(B)), side, gap); }
+    catch (e) { console.warn("merge", e); toast("הצירוף נכשל: " + (e.code || e.message)); if ($("mgo")) { $("mgo").disabled = false; $("mgo").textContent = "🧩 צרף"; } }
+  };
+}
+/**
+ * Puts plan B beside this plan (side: r / l / d / u, gap in meters), scaled so that a meter in B is a meter here.
+ * Items get new ids (their cabinet / feed / uplink references follow), and each wall photo is copied to this plan.
+ */
+async function mergePlan(B, side, gap) {
+  const kA = scale(P), f = scale(B) / kA, bA = bounds(P), bB = bounds(B), g = gap / kA, wB = (bB.x2 - bB.x1) * f, hB = (bB.y2 - bB.y1) * f;
+  const ox = side === "r" ? bA.x2 + g : side === "l" ? bA.x1 - g - wB : bA.x1, oy = side === "d" ? bA.y2 + g : side === "u" ? bA.y1 - g - hB : bA.y1;
+  const X = x => Math.round(ox + (x - bB.x1) * f), Y = y => Math.round(oy + (y - bB.y1) * f), Q = q => [X(q[0]), Y(q[1])];
+  // the photos first: a wall whose photo could not be copied joins without it
+  const phs = new Map(); let lost = 0;
+  for (const w of B.walls || []) {
+    if (!w[4]) continue;
+    try {
+      const sn = await getDoc(phRefOf(B.id, w[4])); if (!sn.exists()) throw new Error("gone");
+      const d = sn.data(), id = uid("ph"), data = { by: me.uid, at: Date.now(), img: d.img, x1: d.x1, x2: d.x2, z1: d.z1, z2: d.z2 };
+      await setDoc(phRef(id), data); PH.set(id, data); phs.set(w[4], id);
+    } catch (e) { console.warn("merge: wall photo", e); lost++; }
+  }
+  remember();
+  const ids = new Map(), nid = (o, pre) => { const n = uid(pre); if (o) ids.set(o, n); return n; }, bCab = cab(B), n0 = (P.walls || []).length;
+  (B.items || []).forEach(i => nid(i.id, "i"));
+  keepK(() => {
+    P.walls = (P.walls || []).concat((B.walls || []).map(w => { const o = [X(w[0]), Y(w[1]), X(w[2]), Y(w[3])]; if (w[4] && phs.has(w[4])) o[4] = phs.get(w[4]); return o; }));
+    P.rooms = (P.rooms || []).concat((B.rooms || []).map(r => Object.assign({}, r, { poly: (r.poly || []).map(Q) })));
+    P.items = P.items.concat((B.items || []).map(i => {
+      const o = Object.assign({}, i, { id: ids.get(i.id) || uid("i"), x: X(i.x), y: Y(i.y) });
+      if (i.path) o.path = i.path.map(Q);
+      if (i.in) { if (ids.has(i.in)) o.in = ids.get(i.in); else delete o.in; }
+      // a point keeps its own cabinet: the one it chose, else the main cabinet of the plan it came from
+      const src = i.src && ids.has(i.src) ? ids.get(i.src) : isEnd(i) && !i.noRoute && bCab ? ids.get(bCab.id) : null;
+      if (src) o.src = src; else delete o.src;
+      return o;
+    }));
+    P.links = (P.links || []).concat((B.links || []).filter(l => ids.has(l.a) && ids.has(l.b)).map(l => Object.assign({}, l, { id: uid("lk"), a: ids.get(l.a), b: ids.get(l.b) }, l.path ? { path: l.path.map(Q) } : {})));
+    P.dims = (P.dims || []).concat((B.dims || []).map(d => Object.assign({}, d, { x1: X(d.x1), y1: Y(d.y1), x2: X(d.x2), y2: Y(d.y2) })));
+    P.lines = (P.lines || []).concat((B.lines || []).map(l => Object.assign({}, l, { pts: (l.pts || []).map(Q) })));
+    P.trays = (P.trays || []).concat((B.trays || []).map(t => Object.assign({}, t, { id: uid("tr"), pts: (t.pts || []).map(Q) })));
+    P.furn = (P.furn || []).concat((B.furn || []).map(F => Object.assign({}, F, { id: uid("f"), x: X(F.x), y: Y(F.y) })));
+    P.risers = (P.risers || []).concat((B.risers || []).map(r => Object.assign({}, r, { id: uid("rs"), x: X(r.x), y: Y(r.y) })));
+  });
+  Object.entries(B.wallRev || {}).forEach(([i, v]) => { if (v) { P.wallRev = P.wallRev || {}; P.wallRev[n0 + +i] = true; } });
+  const cB = +B.ceilM > 1.5 ? +B.ceilM : 2.6, diff = Math.abs(cB - ceilM()) > 0.01;
+  dirty = true; closeSheet(); fit(); draw();
+  toast(`🧩 "${B.name || "תוכנית"}" צורפה${lost ? ` · ⚠️ ${lost} צילומי קיר לא הועתקו` : ""}${diff ? ` · שים לב: גובה התקרה שם ${Math.round(cB * 100)} ס"מ, כאן ${Math.round(ceilM() * 100)}` : ""} · ↶ לביטול`);
 }
 function elevPrint(wi) {
   const w = window.open("", "_blank");
