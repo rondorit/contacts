@@ -84,6 +84,10 @@ android {
     kotlinOptions {
         jvmTarget = '17'
     }
+    // Play edition: the main manifest names services that this edition removes (src/play/AndroidManifest.xml), which lint reads as errors
+    lint {
+        if (play) disable 'Instantiatable', 'MissingClass'
+    }
     buildFeatures {
         compose true
         buildConfig true
