@@ -239,3 +239,19 @@ test("the bot's exclusion list: the team reads it, only managers write it, nobod
   await assertFails(setDoc(doc(db(ADMIN), "orgs/acme/botSkip/list"), { ...list(ADMIN), extra: 1 }));
   await assertFails(getDoc(doc(db(OTHER), "orgs/acme/botSkip/list")));
 });
+
+test("a wall's photo in a communications plan: the team only, the writer's own name, a JPEG of a limited size", async () => {
+  const photo = (uid, extra = {}) => ({ by: uid, at: 1, img: "data:image/jpeg;base64,AAAA", x1: 0, x2: 5, z1: 0, z2: 2.6, ...extra });
+  await assertSucceeds(setDoc(doc(db(TECH), "orgs/acme/plans/pl1"), { id: "pl1", name: "room", by: TECH, updated: 1, data: "{}" }));
+  await assertSucceeds(setDoc(doc(db(TECH), "orgs/acme/plans/pl1/photos/ph1"), photo(TECH)));
+  await assertSucceeds(getDoc(doc(db(ADMIN), "orgs/acme/plans/pl1/photos/ph1")));
+  await assertFails(getDoc(doc(db(OTHER), "orgs/acme/plans/pl1/photos/ph1")));
+  await assertFails(getDoc(doc(anon(), "orgs/acme/plans/pl1/photos/ph1")));
+  await assertFails(setDoc(doc(db(OTHER), "orgs/acme/plans/pl1/photos/ph2"), photo(OTHER)));
+  await assertFails(setDoc(doc(db(TECH), "orgs/acme/plans/pl1/photos/ph2"), photo(ADMIN)));               // somebody else's name
+  await assertFails(setDoc(doc(db(TECH), "orgs/acme/plans/pl1/photos/ph2"), photo(TECH, { extra: 1 })));   // an unknown field
+  await assertFails(setDoc(doc(db(TECH), "orgs/acme/plans/pl1/photos/ph2"), photo(TECH, { img: "<svg onload=alert(1)>" })));
+  await assertFails(setDoc(doc(db(TECH), "orgs/acme/plans/pl1/photos/ph2"), photo(TECH, { img: "data:image/jpeg;base64," + "A".repeat(960000) })));
+  await assertFails(deleteDoc(doc(db(OTHER), "orgs/acme/plans/pl1/photos/ph1")));
+  await assertSucceeds(deleteDoc(doc(db(ADMIN), "orgs/acme/plans/pl1/photos/ph1")));
+});
