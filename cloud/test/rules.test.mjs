@@ -255,3 +255,20 @@ test("a wall's photo in a communications plan: the team only, the writer's own n
   await assertFails(deleteDoc(doc(db(OTHER), "orgs/acme/plans/pl1/photos/ph1")));
   await assertSucceeds(deleteDoc(doc(db(ADMIN), "orgs/acme/plans/pl1/photos/ph1")));
 });
+
+test("the plans' product catalogue: the team reads and writes in its own name, limited fields and picture; managers or the writer delete", async () => {
+  const part = (uid, extra = {}) => ({ name: "RJ45 x2", maker: "M", sku: "123", w: 8.5, h: 8.5, price: 40, end: true, by: uid, at: 1, ...extra });
+  await assertSucceeds(setDoc(doc(db(TECH), "orgs/acme/planParts/p1"), part(TECH, { img: "data:image/jpeg;base64,AAAA" })));
+  await assertSucceeds(getDoc(doc(db(ADMIN), "orgs/acme/planParts/p1")));
+  await assertSucceeds(setDoc(doc(db(ADMIN), "orgs/acme/planParts/p1"), part(ADMIN, { price: 45 })));
+  await assertFails(getDoc(doc(db(OTHER), "orgs/acme/planParts/p1")));
+  await assertFails(setDoc(doc(db(OTHER), "orgs/acme/planParts/p2"), part(OTHER)));
+  await assertFails(setDoc(doc(db(TECH), "orgs/acme/planParts/p2"), part(ADMIN)));
+  await assertFails(setDoc(doc(db(TECH), "orgs/acme/planParts/p2"), part(TECH, { name: "" })));
+  await assertFails(setDoc(doc(db(TECH), "orgs/acme/planParts/p2"), part(TECH, { w: "8" })));
+  await assertFails(setDoc(doc(db(TECH), "orgs/acme/planParts/p2"), part(TECH, { extra: 1 })));
+  await assertFails(setDoc(doc(db(TECH), "orgs/acme/planParts/p2"), part(TECH, { img: "javascript:alert(1)" })));
+  await assertFails(setDoc(doc(db(TECH), "orgs/acme/planParts/p2"), part(TECH, { img: "data:image/jpeg;base64," + "A".repeat(300000) })));
+  await assertFails(deleteDoc(doc(db(TECH), "orgs/acme/planParts/p1")));     // written last by the manager
+  await assertSucceeds(deleteDoc(doc(db(ADMIN), "orgs/acme/planParts/p1")));
+});
