@@ -1660,12 +1660,16 @@ function elevSvg(wi, live) {
   const ph = (showWP || !live) && g.w[4] ? PH.get(g.w[4]) : null, halo = ph ? ' stroke="#fff" stroke-width="3.5" paint-order="stroke" font-weight="700"' : "";
   // labels: P.lab = { fs, st: auto | halo | box | dark | plain, h: show the height, on }; a part / tray with noLab has none
   const LB = Object.assign({}, LAB0, P.lab || {}), lst = LB.st === "auto" ? (ph ? "halo" : "plain") : LB.st;
-  const lbl = (x, y, name, hgt, col, mid, hide) => {
-    if (!LB.on || hide) return "";
+  const lbl = (x, y, name, hgt, col, mid, o, key, ax, ay) => {
+    if (!LB.on || o.noLab) return "";
     const tx = [name, LB.h ? hgt : ""].filter(v => v != null && v !== "").join(" · "); if (!tx) return "";
-    const fs = LB.fs, w = tx.length * fs * 0.58 + fs * 0.9, bx = mid ? x - w / 2 : x - fs * 0.45, dark = lst === "dark";
-    return (lst === "box" || dark ? `<rect x="${bx}" y="${y - fs * 1.02}" width="${w}" height="${fs * 1.42}" rx="${fs * 0.28}" fill="${dark ? "#1F2328" : "#fff"}" fill-opacity="0.92" stroke="${dark ? "#1F2328" : col}" stroke-width="0.7" pointer-events="none"/>` : "")
-      + `<text x="${x}" y="${y}" font-size="${fs}" fill="${dark ? "#fff" : col}" ${mid ? 'text-anchor="middle"' : ""} pointer-events="none"${lst === "halo" ? ` stroke="#fff" stroke-width="${fs * 0.32}" paint-order="stroke" font-weight="700"` : lst === "plain" ? "" : ' font-weight="700"'}>${esc(tx)}</text>`;
+    const lo = Array.isArray(o.lo) ? o.lo : [0, 0], far = Math.hypot(lo[0], lo[1]) > 6;
+    x += lo[0]; y += lo[1];
+    const fs = LB.fs, w = tx.length * fs * 0.58 + fs * 0.9, bx = mid ? x - w / 2 : x - fs * 0.45, dark = lst === "dark", cxl = bx + w / 2, cyl = y - fs * 0.32;
+    return (far ? `<line x1="${ax}" y1="${ay}" x2="${cxl}" y2="${cyl}" stroke="#fff" stroke-width="2.6" stroke-linecap="round" pointer-events="none"/><line x1="${ax}" y1="${ay}" x2="${cxl}" y2="${cyl}" stroke="${col}" stroke-width="0.9" pointer-events="none"/><circle cx="${ax}" cy="${ay}" r="1.6" fill="${col}" stroke="#fff" stroke-width="0.6" pointer-events="none"/>` : "")
+      + (lst === "box" || dark ? `<rect x="${bx}" y="${y - fs * 1.02}" width="${w}" height="${fs * 1.42}" rx="${fs * 0.28}" fill="${dark ? "#1F2328" : "#fff"}" fill-opacity="0.92" stroke="${dark ? "#1F2328" : col}" stroke-width="0.7" pointer-events="none"/>` : "")
+      + `<text x="${x}" y="${y}" font-size="${fs}" fill="${dark ? "#fff" : col}" ${mid ? 'text-anchor="middle"' : ""} pointer-events="none"${lst === "halo" ? ` stroke="#fff" stroke-width="${fs * 0.32}" paint-order="stroke" font-weight="700"` : lst === "plain" ? "" : ' font-weight="700"'}>${esc(tx)}</text>`
+      + (live ? `<rect x="${bx}" y="${y - fs * 1.02}" width="${w}" height="${fs * 1.42}" fill="rgba(0,0,0,0)" data-lb="${key}" style="cursor:move"/>` : "");
   };
   let h = `<rect x="${X(0)}" y="${Y(C)}" width="${g.L * 100}" height="${C * 100}" fill="#FAFBFC" stroke="none"/>`
     + (ph ? `<image href="${ph.img}" x="${X(ph.x1)}" y="${Y(ph.z2)}" width="${(ph.x2 - ph.x1) * 100}" height="${(ph.z2 - ph.z1) * 100}" preserveAspectRatio="none" pointer-events="none"/>` : "")
@@ -1683,13 +1687,13 @@ function elevSvg(wi, live) {
     h += `<rect x="${X(t.x1)}" y="${Y(z1 + k.th)}" width="${(t.x2 - t.x1) * 100}" height="${Math.max(3, k.th * 100)}" fill="${on ? "#CF222E" : k.c}" ${t.tr.kind === "pipe" ? 'fill-opacity="0.35" stroke-dasharray="5 4"' : 'fill-opacity="0.85"'} stroke="${on ? "#CF222E" : k.c}" stroke-width="2" data-et="${t.ti}"/>`
       + `<rect x="${X(t.x1)}" y="${Y(z1 + k.th) - 12}" width="${(t.x2 - t.x1) * 100}" height="${Math.max(3, k.th * 100) + 24}" fill="rgba(0,0,0,0)" data-et="${t.ti}"/>`
       + (k.two ? `<line x1="${X(t.x1)}" y1="${Y(z1 + k.th / 2)}" x2="${X(t.x2)}" y2="${Y(z1 + k.th / 2)}" stroke="#fff" stroke-width="1.5" stroke-dasharray="6 4" pointer-events="none"/>` : "")
-      + lbl(X(t.x1) + 4, Y(z1 + k.th) - 4, t.tr.label || k.n, Math.round(t.z * 100), k.c, false, t.tr.noLab);
+      + lbl(X(t.x1) + 4, Y(z1 + k.th) - 4, t.tr.label || k.n, Math.round(t.z * 100), k.c, false, t.tr, "t:" + t.ti, X((t.x1 + t.x2) / 2), Y(z1 + k.th / 2));
   });
   E.risers.forEach(v => {
     const k = TRAY[v.r.kind] || TRAY.wall, on = s && s.r === v.ri, w = Math.max(6, k.th * 100);
     h += `<rect x="${X(v.x) - w / 2}" y="${Y(v.z2)}" width="${w}" height="${Math.max(3, (v.z2 - v.z1) * 100)}" fill="${on ? "#CF222E" : k.c}" fill-opacity="${v.r.kind === "pipe" || v.r.kind === "flex" ? 0.4 : 0.85}" stroke="${on ? "#CF222E" : k.c}" stroke-width="2" ${v.r.kind === "pipe" ? 'stroke-dasharray="5 4"' : ""} data-er="${v.ri}"/>`
       + `<rect x="${X(v.x) - 16}" y="${Y(v.z2) - 6}" width="32" height="${(v.z2 - v.z1) * 100 + 12}" fill="rgba(0,0,0,0)" data-er="${v.ri}"/>`
-      + lbl(X(v.x) + w / 2 + 5, Y((v.z1 + v.z2) / 2), v.r.label || "↕", `${Math.round(v.z1 * 100)}–${Math.round(v.z2 * 100)}`, k.c, false, v.r.noLab);
+      + lbl(X(v.x) + w / 2 + 5, Y((v.z1 + v.z2) / 2), v.r.label || "↕", `${Math.round(v.z1 * 100)}–${Math.round(v.z2 * 100)}`, k.c, false, v.r, "r:" + v.ri, X(v.x), Y((v.z1 + v.z2) / 2));
   });
   E.items.forEach(p => {   // the cable's way to the tray: up or down the wall
     if (!isEnd(p.it) || !E.trays.length) return;
@@ -1705,8 +1709,8 @@ function elevSvg(wi, live) {
     h += `<g transform="translate(${cx},${cy}) scale(${k})" pointer-events="none">${S.g}</g>`
       + (on ? `<rect x="${cx - w / 2 - 3}" y="${cy - hh / 2 - 3}" width="${w + 6}" height="${hh + 6}" rx="3" fill="none" stroke="#CF222E" stroke-width="2.5" pointer-events="none"/>` : "")
       + `<rect x="${cx - Math.max(w, 44) / 2}" y="${cy - Math.max(hh, 44) / 2}" width="${Math.max(w, 44)}" height="${Math.max(hh, 44)}" fill="rgba(0,0,0,0)" data-ei="${p.ii}"/>`
-      + (p.it.type === "cabinet" ? lbl(cx + w / 2 + 6 + LB.fs * 0.45, cy + LB.fs * 0.35, labelOf(p.it), Math.round(p.z * 100), "#24292F", false, p.it.noLab)
-        : lbl(cx, cy + hh / 2 + LB.fs + 2, labelOf(p.it) + ((+p.it.count || 1) > 1 ? " ×" + p.it.count : ""), Math.round(p.z * 100), "#24292F", true, p.it.noLab));
+      + (p.it.type === "cabinet" ? lbl(cx + w / 2 + 6 + LB.fs * 0.45, cy + LB.fs * 0.35, labelOf(p.it), Math.round(p.z * 100), "#24292F", false, p.it, "i:" + p.ii, cx, cy)
+        : lbl(cx, cy + hh / 2 + LB.fs + 2, labelOf(p.it) + ((+p.it.count || 1) > 1 ? " ×" + p.it.count : ""), Math.round(p.z * 100), "#24292F", true, p.it, "i:" + p.ii, cx, cy));
   });
   return `<svg ${live ? 'id="ecv"' : ""} viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" direction="ltr" style="direction:ltr;width:100%;${live ? "height:100%;touch-action:none;background:#fff;border-radius:10px" : "max-height:420px"}">${h}</svg>`;
 }
@@ -1747,8 +1751,8 @@ function elevDraw() {
     ${EL.lb ? (L => `<div class="row" style="padding:2px 8px 6px"><b>🏷️</b><label class="muted"><input type="checkbox" id="lon" ${L.on ? "checked" : ""}> הצג תוויות</label>
       <button class="btn small" id="lfm">A−</button><span class="muted">גופן ${L.fs}</span><button class="btn small" id="lfp">A+</button>
       <select id="lst">${[["auto", "עיצוב: אוטומטי"], ["halo", "מודגש עם מתאר לבן"], ["box", "תיבה לבנה"], ["dark", "תיבה כהה"], ["plain", "טקסט פשוט"]].map(([k, n]) => `<option value="${k}" ${L.st === k ? "selected" : ""}>${n}</option>`).join("")}</select>
-      <label class="muted"><input type="checkbox" id="lhh" ${L.h ? "checked" : ""}> עם הגובה בס"מ</label><button class="btn small" id="lrs">↺ ברירת מחדל</button><button class="btn small" id="lx">✕</button>
-      <span class="muted" style="font-size:12px;width:100%">חל על כל התוויות במבטי הקיר של התוכנית הזו (גם בהדפסה וב-PDF). לשינוי או הסתרה של תווית אחת – הקשה על הרכיב / התעלה ← שדה "תווית" ו"בלי תווית".</span></div>`)(Object.assign({}, LAB0, P.lab || {})) : ""}
+      <label class="muted"><input type="checkbox" id="lhh" ${L.h ? "checked" : ""}> עם הגובה בס"מ</label><button class="btn small" id="lrs">↺ ברירת מחדל</button><button class="btn small" id="lrp">↺ כל התוויות למקומן</button><button class="btn small" id="lx">✕</button>
+      <span class="muted" style="font-size:12px;width:100%">חל על כל התוויות במבטי הקיר של התוכנית הזו (גם בהדפסה וב-PDF). גרירת תווית מזיזה אותה למקום פנוי (קו דק מחבר אותה לרכיב). לשינוי או הסתרה של תווית אחת – הקשה על הרכיב / התעלה ← שדה "תווית" ו"בלי תווית".</span></div>`)(Object.assign({}, LAB0, P.lab || {})) : ""}
     ${EL.ph ? `<div class="row" style="padding:2px 8px 6px"><button class="btn small main" id="ph1">📷 צלם את הקיר</button><button class="btn small" id="ph2">🖼️ בחר מהגלריה</button>
       ${g.w[4] ? `<button class="btn small" id="ph3">${showWP ? "🙈 הסתר צילום" : "👁 הצג צילום"}</button><button class="btn small" id="ph4" style="color:var(--red)">🗑 מחק צילום</button>` : ""}<button class="btn small" id="ph0">✕</button>
       <span class="muted" style="font-size:12px;width:100%">מצלמים את הקיר מולו (כמה שיותר ישר), ואז מסמנים את 4 הפינות – הצילום מתיישר לקנה המידה של הקיר. אם הצילום הפוך ביחס לנקודות – "⇄ הפוך כיוון".</span></div>` : ""}
@@ -1779,6 +1783,7 @@ function elevDraw() {
     $("lfm").onclick = () => step(-1);
     $("lfp").onclick = () => step(1);
     $("lrs").onclick = () => { remember(); delete P.lab; dirty = true; elevDraw(); };
+    $("lrp").onclick = () => { remember(); [P.items, P.trays || [], P.risers || []].forEach(a => a.forEach(o => { delete o.lo; })); dirty = true; elevDraw(); toast("↺ כל התוויות חזרו למקומן"); };
     $("lx").onclick = () => { EL.lb = false; elevDraw(); };
   }
   $("esk").onclick = () => { symK = symK >= 3 ? 1 : symK + 1; try { localStorage.setItem("planSymK", symK); } catch (e) { } elevDraw(); toast(symK === 1 ? "🔍 הרכיבים בגודל האמיתי שלהם" : `🔍 הרכיבים מוגדלים ×${symK} (המיקום והגובה לא משתנים)`); };
@@ -1815,6 +1820,7 @@ let ED = null;
 function elevWire(g) {
   const sv = $("ecv"); if (!sv) return;
   const host = sv.parentNode, C = ceilM(), r5 = v => Math.round(v * 20) / 20;
+  const raw = ev => { const e = $("ecv"), p = e.createSVGPoint(); p.x = ev.clientX; p.y = ev.clientY; const q = p.matrixTransform(e.getScreenCTM().inverse()); return [q.x, q.y]; };
   const at = ev => { const e = $("ecv"), p = e.createSVGPoint(); p.x = ev.clientX; p.y = ev.clientY; const q = p.matrixTransform(e.getScreenCTM().inverse()); return { x: Math.max(0, Math.min(g.L, (q.x - 50) / 100)), z: Math.max(0, Math.min(C, C - (q.y - 24) / 100)) }; };
   host.onpointerdown = ev => {
     const ds = ev.target.dataset || {}, q = at(ev);
@@ -1839,6 +1845,12 @@ function elevWire(g) {
       }
       EL.add = null; dirty = true; elevDraw(); return;
     }
+    if (ds.lb != null) {   // a label: drag it to a free place (a line then ties it to its part); a tap selects the part
+      const [kind, n] = ds.lb.split(":"), o = kind === "i" ? P.items[+n] : kind === "t" ? P.trays[+n] : P.risers[+n];
+      if (!o) return;
+      ED = { lb: kind, n: +n, o, r0: raw(ev), lo0: Array.isArray(o.lo) ? o.lo.slice() : [0, 0], moved: false };
+      return;
+    }
     if (ds.ei != null) ED = { i: +ds.ei };
     else if (ds.ef != null) ED = { f: +ds.ef };
     else if (ds.et != null) ED = { t: +ds.et };
@@ -1858,6 +1870,14 @@ function elevWire(g) {
   };
   host.onpointermove = ev => {
     if (!ED) return;
+    if (ED.lb) {
+      const r = raw(ev), dx = r[0] - ED.r0[0], dy = r[1] - ED.r0[1];
+      if (!ED.moved && Math.hypot(dx, dy) < 4) return;
+      if (!ED.moved) { remember(); ED.moved = true; }
+      ED.o.lo = [Math.round(ED.lo0[0] + dx), Math.round(ED.lo0[1] + dy)]; dirty = true;
+      host.innerHTML = elevSvg(EL.wi, true);
+      return;
+    }
     const q = at(ev);
     if (!ED.moved && Math.hypot(q.x - ED.q0.x, q.z - ED.q0.z) < 0.04) return;
     if (!ED.moved) { remember(); ED.moved = true; }
@@ -1879,6 +1899,7 @@ function elevWire(g) {
   };
   host.onpointerup = host.onpointercancel = () => {
     if (!ED) return;
+    if (ED.lb) { EL.sel = ED.moved ? null : ED.lb === "i" ? { i: ED.n } : ED.lb === "t" ? { t: ED.n } : { r: ED.n }; ED = null; elevDraw(); return; }
     EL.sel = ED.i != null ? { i: ED.i } : ED.f != null ? { f: ED.f } : ED.r != null ? { r: ED.r } : { t: ED.t };
     ED = null; elevDraw();
   };
@@ -1892,7 +1913,7 @@ function elevSheet() {
     const it = P.items[S.i], t = T[it.type] || T.other;
     s.innerHTML = `<div class="row card" style="margin:0"><b>${t.ic} ${esc(labelOf(it))}</b><span class="muted">${T[it.type].rack ? "תחתית בגובה" : "גובה"}</span>
       <input type="number" id="ehv" value="${cm(hOf(it))}" step="5" min="0" style="width:75px"><span class="muted">ס"מ</span>
-      <input type="text" id="elb" value="${esc(it.label || "")}" placeholder="תווית: ${esc(labelOf(Object.assign({}, it, { label: "" })))}" style="width:130px"><label class="muted"><input type="checkbox" id="enl" ${it.noLab ? "checked" : ""}> בלי תווית</label>
+      <input type="text" id="elb" value="${esc(it.label || "")}" placeholder="תווית: ${esc(labelOf(Object.assign({}, it, { label: "" })))}" style="width:130px"><label class="muted"><input type="checkbox" id="enl" ${it.noLab ? "checked" : ""}> בלי תווית</label>${it.lo ? '<button class="btn small" id="elr">↺ תווית למקומה</button>' : ""}
       ${t.wall ? `<label class="muted"><input type="checkbox" id="esf" ${it.surf ? "checked" : ""}> על הטיח</label><label class="muted"><input type="checkbox" id="eit" ${it.inTray ? "checked" : ""}> בתוך תעלה</label>` : ""}
       ${it.type === "cabinet" ? `<select id="ecu"><option value="">גודל אוטומטי</option>${CAB_U.map(u => `<option value="${u}" ${+it.u === u ? "selected" : ""}>${u}U</option>`).join("")}</select>` : ""}
       <button class="btn small" id="edl" style="color:var(--red)">🗑</button><button class="btn small" id="eok">✓</button></div>`;
@@ -1900,6 +1921,7 @@ function elevSheet() {
     $("ehv").onchange = e => { const v = +e.target.value; if (v >= 0) { it.h = v / 100; dirty = true; elevDraw(); } };
     $("elb").oninput = e => { it.label = e.target.value; dirty = true; };
     $("elb").onchange = () => { $("ehost").innerHTML = elevSvg(EL.wi, true); };
+    if ($("elr")) $("elr").onclick = () => { remember(); delete it.lo; dirty = true; elevDraw(); };
     $("enl").onchange = e => { remember(); if (e.target.checked) it.noLab = true; else delete it.noLab; dirty = true; elevDraw(); };
     if ($("esf")) $("esf").onchange = e => { remember(); it.surf = e.target.checked; dirty = true; };
     if ($("eit")) $("eit").onchange = e => { remember(); it.inTray = e.target.checked; dirty = true; };
@@ -1919,7 +1941,7 @@ function elevSheet() {
     const tr = P.trays[S.t];
     s.innerHTML = `<div class="row card" style="margin:0"><select id="etk2">${Object.keys(TRAY).map(k => `<option value="${k}" ${k === tr.kind ? "selected" : ""}>${TRAY[k].n}</option>`).join("")}</select>
       <span class="muted">${Math.round(plen(tr.pts) * scale(P) * 10) / 10} מ' · גובה</span><input type="number" id="eth" value="${cm(trayH(tr))}" step="5" min="0" style="width:75px"><span class="muted">ס"מ</span>
-      <input type="text" id="exl" value="${esc(tr.label || "")}" placeholder="תווית" style="width:110px"><label class="muted"><input type="checkbox" id="exn" ${tr.noLab ? "checked" : ""}> בלי תווית</label>
+      <input type="text" id="exl" value="${esc(tr.label || "")}" placeholder="תווית" style="width:110px"><label class="muted"><input type="checkbox" id="exn" ${tr.noLab ? "checked" : ""}> בלי תווית</label>${tr.lo ? '<button class="btn small" id="elr">↺ תווית למקומה</button>' : ""}
       <button class="btn small" id="edl" style="color:var(--red)">🗑</button><button class="btn small" id="eok">✓</button></div>`;
     $("eth").onfocus = () => remember();
     $("eth").onchange = e => { const v = +e.target.value; if (v >= 0) { tr.h = v / 100; dirty = true; elevDraw(); } };
@@ -1929,7 +1951,7 @@ function elevSheet() {
     const r = P.risers[S.r];
     s.innerHTML = `<div class="row card" style="margin:0"><b>↕</b><select id="erk">${RISER_KINDS.map(k => `<option value="${k}" ${k === r.kind ? "selected" : ""}>${TRAY[k].n} (אנכית)</option>`).join("")}</select>
       <span class="muted">מ-</span><input type="number" id="ez1" value="${cm(Math.min(+r.z1, +r.z2))}" step="5" min="0" style="width:70px"><span class="muted">עד</span><input type="number" id="ez2" value="${cm(Math.max(+r.z1, +r.z2))}" step="5" min="0" style="width:70px"><span class="muted">ס"מ</span>
-      <input type="text" id="exl" value="${esc(r.label || "")}" placeholder="תווית" style="width:110px"><label class="muted"><input type="checkbox" id="exn" ${r.noLab ? "checked" : ""}> בלי תווית</label>
+      <input type="text" id="exl" value="${esc(r.label || "")}" placeholder="תווית" style="width:110px"><label class="muted"><input type="checkbox" id="exn" ${r.noLab ? "checked" : ""}> בלי תווית</label>${r.lo ? '<button class="btn small" id="elr">↺ תווית למקומה</button>' : ""}
       <button class="btn small" id="edl" style="color:var(--red)">🗑</button><button class="btn small" id="eok">✓</button></div>`;
     $("ez1").onfocus = $("ez2").onfocus = () => remember();
     $("ez1").onchange = e => { const v = +e.target.value; if (v >= 0) { const hi = Math.max(+r.z1, +r.z2); r.z1 = v / 100; r.z2 = hi; dirty = true; elevDraw(); } };
@@ -1942,6 +1964,7 @@ function elevSheet() {
     $("exl").onfocus = () => remember();
     $("exl").oninput = e => { if (e.target.value) o.label = e.target.value; else delete o.label; dirty = true; };
     $("exl").onchange = () => { $("ehost").innerHTML = elevSvg(EL.wi, true); };
+    if ($("elr")) $("elr").onclick = () => { remember(); delete o.lo; dirty = true; elevDraw(); };
     $("exn").onchange = e => { remember(); if (e.target.checked) o.noLab = true; else delete o.noLab; dirty = true; elevDraw(); };
   }
   $("eok").onclick = () => { EL.sel = null; elevDraw(); };
