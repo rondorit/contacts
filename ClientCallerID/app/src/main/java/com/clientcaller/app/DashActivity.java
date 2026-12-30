@@ -90,12 +90,18 @@ public class DashActivity extends Activity {
     }
 
     /** Screens that can open when the app starts. */
-    static final String[][] STARTS = {{"home", "\u05DE\u05E1\u05DA \u05D4\u05D1\u05D9\u05EA \u2013 \u05E9\u05D8\u05D7"}, {"hub", "\u05DE\u05E8\u05DB\u05D6 (\u05D1\u05E8\u05D9\u05E8\u05EA \u05D4\u05DE\u05D7\u05D3\u05DC)"}, {"main", "\u05D4\u05DE\u05E1\u05DA \u05D4\u05E8\u05D0\u05E9\u05D9"}, {"dash", "\u05D4\u05DC\u05D5\u05D7 \u05E9\u05DC\u05D9"},
+    static final String[][] STARTS = {{"today", "\u05D4\u05D9\u05D5\u05DD \u05E9\u05DC\u05D9 \u2013 \u05DE\u05E1\u05DA \u05E4\u05E9\u05D5\u05D8 (\u05D1\u05E8\u05D9\u05E8\u05EA \u05D4\u05DE\u05D7\u05D3\u05DC)"}, {"home", "\u05DE\u05E1\u05DA \u05D4\u05D1\u05D9\u05EA \u2013 \u05E9\u05D8\u05D7"}, {"hub", "\u05DE\u05E8\u05DB\u05D6"}, {"main", "\u05D4\u05DE\u05E1\u05DA \u05D4\u05E8\u05D0\u05E9\u05D9"}, {"dash", "\u05D4\u05DC\u05D5\u05D7 \u05E9\u05DC\u05D9"},
             {"day", "\u05DE\u05E1\u05DA \u05D4\u05D9\u05D5\u05DD"}, {"route", "\u05DE\u05E1\u05DC\u05D5\u05DC \u05D4\u05D9\u05D5\u05DD"}, {"tickets", "\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA"}, {"tasks", "\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA"}, {"meet", "\u05D9\u05D5\u05DE\u05DF \u05E4\u05D2\u05D9\u05E9\u05D5\u05EA"}};
 
+    /** The chosen start screen; whoever never chose gets "my day" (the hub's switch turned off: the main screen). */
+    static String startKey(android.content.Context c) {
+        return CallLogger.prefs(c).getString("start_screen", CallLogger.prefs(c).getBoolean("hub_home", true) ? "today" : "main");
+    }
+
     static Class<?> startClass(android.content.Context c) {
-        String s = CallLogger.prefs(c).getString("start_screen", CallLogger.prefs(c).getBoolean("hub_home", true) ? "hub" : "main");
+        String s = startKey(c);
         switch (s) {
+            case "today": return MyDayActivity.class;
             case "home": return HomeActivity.class;
             case "hub": return HubActivity.class;
             case "dash": return DashActivity.class;
@@ -149,7 +155,7 @@ public class DashActivity extends Activity {
 
     /** Management: which screen opens first. */
     static void chooseStart(final android.app.Activity a, final Runnable after) {
-        String cur = CallLogger.prefs(a).getString("start_screen", CallLogger.prefs(a).getBoolean("hub_home", true) ? "hub" : "main");
+        String cur = startKey(a);
         String[] names = new String[STARTS.length];
         int sel = 0;
         for (int i = 0; i < STARTS.length; i++) { names[i] = T.t(STARTS[i][1]); if (STARTS[i][0].equals(cur)) sel = i; }
@@ -170,7 +176,7 @@ public class DashActivity extends Activity {
     }
 
     static String startName(android.content.Context c) {
-        String cur = CallLogger.prefs(c).getString("start_screen", CallLogger.prefs(c).getBoolean("hub_home", true) ? "hub" : "main");
+        String cur = startKey(c);
         for (String[] x : STARTS) if (x[0].equals(cur)) return T.t(x[1]);
         return "";
     }
@@ -719,7 +725,7 @@ public class DashActivity extends Activity {
         page.addView(Ui.text(this, "\uD83D\uDE80 " + T.t("\u05D4\u05DE\u05E1\u05DA \u05E9\u05E0\u05E4\u05EA\u05D7 \u05D1\u05D4\u05E4\u05E2\u05DC\u05EA \u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4"), 14, Theme.CALL_FG, true));
         final android.widget.Spinner start = new android.widget.Spinner(this);
         String[] sn = new String[STARTS.length];
-        String curS = CallLogger.prefs(this).getString("start_screen", CallLogger.prefs(this).getBoolean("hub_home", true) ? "hub" : "main");
+        String curS = startKey(this);
         int sel = 0;
         for (int i = 0; i < STARTS.length; i++) { sn[i] = T.t(STARTS[i][1]); if (STARTS[i][0].equals(curS)) sel = i; }
         start.setAdapter(new android.widget.ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, sn));

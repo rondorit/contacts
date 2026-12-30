@@ -160,6 +160,14 @@
         <activity
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode"
             android:name=".HomeActivity" />
+        <!-- "My day": the simple first screen, by role; "all the system": every screen in groups that fold. -->
+        <activity
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode"
+            android:name=".MyDayActivity" />
+        <activity
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode"
+            android:windowSoftInputMode="adjustResize"
+            android:name=".AllActivity" />
         <!-- A new ticket from a call in a few taps (subject, mandatory details, bot asks for what is missing). -->
         <activity
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode"

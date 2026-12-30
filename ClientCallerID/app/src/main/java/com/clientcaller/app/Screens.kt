@@ -13,6 +13,8 @@ object Screens {
     /** key, label, words that also find it. */
     val ALL: List<Triple<String, String, String>> by lazy {
         val words = mapOf(
+            "today" to "\u05D4\u05D9\u05D5\u05DD \u05E9\u05DC\u05D9 \u05D1\u05D9\u05EA \u05DE\u05E1\u05DA \u05E4\u05E9\u05D5\u05D8 \u05DB\u05E0\u05D9\u05E1\u05D4 \u05D4\u05D1\u05D0 \u05D1\u05EA\u05D5\u05E8",
+            "all" to "\u05DB\u05DC \u05D4\u05DE\u05E2\u05E8\u05DB\u05EA \u05DB\u05DC \u05D4\u05DE\u05E1\u05DB\u05D9\u05DD \u05EA\u05E4\u05E8\u05D9\u05D8 \u05E2\u05D5\u05D3 \u05E0\u05D9\u05D4\u05D5\u05DC \u05DE\u05D5\u05E2\u05D3\u05E4\u05D9\u05DD",
             "tickets" to "\u05E7\u05E8\u05D9\u05D0\u05D4 \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05EA\u05E7\u05DC\u05D4 \u05EA\u05E7\u05DC\u05D5\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA \u05D8\u05D9\u05E7\u05D8 \u05DB\u05E8\u05D8\u05D9\u05E1",
             "tasks" to "\u05DE\u05E9\u05D9\u05DE\u05D4 \u05DE\u05E9\u05D9\u05DE\u05D5\u05EA \u05DC\u05E2\u05E9\u05D5\u05EA \u05DE\u05D8\u05DC\u05D4 \u05DE\u05D8\u05DC\u05D5\u05EA",
             "projects" to "\u05E4\u05E8\u05D5\u05D9\u05E7\u05D8 \u05E4\u05E8\u05D5\u05D9\u05E7\u05D8\u05D9\u05DD \u05E2\u05D1\u05D5\u05D3\u05D4 \u05E9\u05DC\u05D1\u05D9\u05DD \u05D4\u05EA\u05E7\u05E0\u05D4",
@@ -109,6 +111,8 @@ object Screens {
         fun go(cl: Class<*>) = go(Intent(c, cl))
         val web = { page: String -> go(Intent(Intent.ACTION_VIEW, Uri.parse("https://rondorit.github.io/contacts/$page"))) }
         when (k) {
+            "today" -> go(MyDayActivity::class.java)
+            "all" -> go(AllActivity::class.java)
             "tickets" -> go(TicketsActivity::class.java)
             "tasks" -> go(TasksActivity::class.java)
             "projects" -> go(ProjectsActivity::class.java)
