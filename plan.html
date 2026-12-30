@@ -1690,13 +1690,13 @@ function elevSvg(wi, live) {
     h += `<line x1="${X(p.x)}" y1="${Y(p.z)}" x2="${X(p.x)}" y2="${Y(t.z)}" stroke="${T[p.it.type].c}" stroke-width="2" stroke-dasharray="5 4" opacity="0.8"/>`;
   });
   E.items.forEach(p => {
-    const t = T[p.it.type] || T.other, on = s && s.i === p.ii, lab = esc(labelOf(p.it));
-    if (t.rack) { const ch = p.it.type === "cabinet" ? cabH(p.it) : 0.3, cw = p.it.type === "cabinet" ? 60 : 48;
-      h += `<rect x="${X(p.x) - cw / 2}" y="${Y(p.z + ch)}" width="${cw}" height="${ch * 100}" rx="3" fill="${t.c}" stroke="${on ? "#CF222E" : "#fff"}" stroke-width="${on ? 4 : 2}" data-ei="${p.ii}"/><text x="${X(p.x)}" y="${Y(p.z + ch / 2) + 5}" font-size="14" fill="#fff" text-anchor="middle" font-weight="700" data-ei="${p.ii}">${t.s}${+p.it.u > 0 ? " " + p.it.u + "U" : ""}</text>`
-      + `<text x="${X(p.x) + cw / 2 + 6}" y="${Y(p.z + ch / 2) + 4}" font-size="11" fill="#24292F"${halo}>${lab} · ${Math.round(p.z * 100)}</text>`; }
-    else h += `<circle cx="${X(p.x)}" cy="${Y(p.z)}" r="11" fill="${t.c}" stroke="${on ? "#CF222E" : "#fff"}" stroke-width="${on ? 4 : 2}" data-ei="${p.ii}"/><circle cx="${X(p.x)}" cy="${Y(p.z)}" r="24" fill="rgba(0,0,0,0)" data-ei="${p.ii}"/>`
-      + `<text x="${X(p.x)}" y="${Y(p.z) + 4}" font-size="${t.s.length > 1 ? 9 : 11}" fill="#fff" text-anchor="middle" font-weight="700" pointer-events="none">${t.s}</text>`
-      + `<text x="${X(p.x)}" y="${Y(p.z) + 25}" font-size="11" fill="#24292F" text-anchor="middle" pointer-events="none"${halo}>${lab}${(+p.it.count || 1) > 1 ? " ×" + p.it.count : ""} · ${Math.round(p.z * 100)}</text>`;
+    const t = T[p.it.type] || T.other, on = s && s.i === p.ii, lab = esc(labelOf(p.it)), S = symOf(p.it), k = S.fixed ? 1 : symK;
+    const w = S.w * k, hh = S.h * k, cx = X(p.x), cy = t.rack ? Y(p.z) - hh / 2 : Y(p.z);   // a cabinet / rack unit stands on its height, a point is centered on it
+    h += `<g transform="translate(${cx},${cy}) scale(${k})" pointer-events="none">${S.g}</g>`
+      + (on ? `<rect x="${cx - w / 2 - 3}" y="${cy - hh / 2 - 3}" width="${w + 6}" height="${hh + 6}" rx="3" fill="none" stroke="#CF222E" stroke-width="2.5" pointer-events="none"/>` : "")
+      + `<rect x="${cx - Math.max(w, 44) / 2}" y="${cy - Math.max(hh, 44) / 2}" width="${Math.max(w, 44)}" height="${Math.max(hh, 44)}" fill="rgba(0,0,0,0)" data-ei="${p.ii}"/>`
+      + (p.it.type === "cabinet" ? `<text x="${cx + w / 2 + 6}" y="${cy + 4}" font-size="11" fill="#24292F"${halo}>${lab} · ${Math.round(p.z * 100)}</text>`
+        : `<text x="${cx}" y="${cy + hh / 2 + 10}" font-size="9" fill="#24292F" text-anchor="middle" pointer-events="none"${halo}>${lab}${(+p.it.count || 1) > 1 ? " ×" + p.it.count : ""} · ${Math.round(p.z * 100)}</text>`);
   });
   return `<svg ${live ? 'id="ecv"' : ""} viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" direction="ltr" style="direction:ltr;width:100%;${live ? "height:100%;touch-action:none;background:#fff;border-radius:10px" : "max-height:420px"}">${h}</svg>`;
 }
@@ -1727,7 +1727,7 @@ function elevDraw() {
   box.innerHTML = `<div class="bar" style="flex-wrap:wrap;gap:6px;padding:8px">
       <button class="btn small" id="eprv" title="הקיר הקודם">▶</button><b>🧱 קיר ${EL.wi + 1}/${nW} · ${Math.round(g.L * 100) / 100} מ'</b><button class="btn small" id="enx" title="הקיר הבא">◀</button>
       <label class="muted">תקרה <input type="number" id="ecl" value="${Math.round(ceilM() * 100)}" step="5" min="200" max="600" style="width:70px"> ס"מ</label>
-      <button class="btn small ${g.w[4] ? "on" : ""}" id="eph">📷 צילום קיר</button><button class="btn small" id="erv">⇄ הפוך כיוון</button><button class="btn small" id="epr">🖨️ הדפס</button><button class="btn small" id="ewd" style="color:var(--red)">🗑 מחק את הקיר</button><button class="btn main small" id="ex">✓ חזרה לתוכנית</button></div>
+      <button class="btn small ${g.w[4] ? "on" : ""}" id="eph">📷 צילום קיר</button><button class="btn small" id="esk" title="גודל הציור של השקעים והנקודות: ×1 = הגודל האמיתי שלהם על הקיר">🔍 רכיבים ×${symK}</button><button class="btn small" id="erv">⇄ הפוך כיוון</button><button class="btn small" id="epr">🖨️ הדפס</button><button class="btn small" id="ewd" style="color:var(--red)">🗑 מחק את הקיר</button><button class="btn main small" id="ex">✓ חזרה לתוכנית</button></div>
     <div class="bar" style="flex-wrap:wrap;gap:6px;padding:0 8px 6px">
       <select id="ept">${QUICK.map(k => `<option value="${k}">${T[k].ic} ${T[k].n}</option>`).join("")}</select><button class="btn small ${EL.add === "pt" ? "on" : ""}" id="eap">➕ נקודה</button>
       <select id="efk">${Object.keys(FURN).map(k => `<option value="${k}" ${k === furnKind ? "selected" : ""}>${FURN[k].ic} ${FURN[k].n}</option>`).join("")}</select><button class="btn small ${EL.add === "furn" ? "on" : ""}" id="eaf">➕ ריהוט</button>
@@ -1754,6 +1754,7 @@ function elevDraw() {
   };
   $("ecl").onchange = e => { const v = +e.target.value; if (v >= 200 && v <= 600) { remember(); P.ceilM = v / 100; dirty = true; elevDraw(); } };
   $("eph").onclick = () => { EL.ph = !EL.ph; elevDraw(); };
+  $("esk").onclick = () => { symK = symK >= 3 ? 1 : symK + 1; try { localStorage.setItem("planSymK", symK); } catch (e) { } elevDraw(); toast(symK === 1 ? "🔍 הרכיבים בגודל האמיתי שלהם" : `🔍 הרכיבים מוגדלים ×${symK} (המיקום והגובה לא משתנים)`); };
   if ($("ph1")) {
     $("ph0").onclick = () => { EL.ph = false; elevDraw(); };
     $("ph1").onclick = () => pickImage(true, f => rectify(f, EL.wi));
@@ -2192,6 +2193,82 @@ async function mergePlan(B, side, gap) {
   const cB = +B.ceilM > 1.5 ? +B.ceilM : 2.6, diff = Math.abs(cB - ceilM()) > 0.01;
   dirty = true; closeSheet(); fit(); draw();
   toast(`🧩 "${B.name || "תוכנית"}" צורפה${lost ? ` · ⚠️ ${lost} צילומי קיר לא הועתקו` : ""}${diff ? ` · שים לב: גובה התקרה שם ${Math.round(cB * 100)} ס"מ, כאן ${Math.round(ceilM() * 100)}` : ""} · ↶ לביטול`);
+}
+// ---------------------------------------------------------------- what a part looks like on the wall, in centimeters
+// Each drawing is centered on (0, 0) and sized as the real thing (1 unit = 1 cm): a socket plate is 8.5 cm, a wall cabinet 60 cm.
+let symK = (() => { try { return +localStorage.getItem("planSymK") || 1; } catch (e) { return 1; } })();   // x1 real size, x2 / x3 enlarged
+const SY = {
+  plate: (w, h, f) => `<rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx="0.9" fill="${f || "#FAFAF8"}" stroke="#7D858E" stroke-width="0.3"/><rect x="${-w / 2 + 0.7}" y="${-h / 2 + 0.7}" width="${w - 1.4}" height="${h - 1.4}" rx="0.5" fill="none" stroke="#D5DADF" stroke-width="0.2"/>`,
+  // an Israeli socket: a round recess, two pins above and the earth pin below
+  sock: (x, c, r) => { r = r || 2.6; return `<circle cx="${x}" cy="0" r="${r}" fill="${c || "#ECEEF0"}" stroke="${c ? "#7F1D1D" : "#A9B0B8"}" stroke-width="0.25"/>` + [[-0.95, -0.75], [0.95, -0.75], [0, 1.05]].map(([a, b]) => `<circle cx="${x + a * r / 2.6}" cy="${b * r / 2.6}" r="${0.38 * r / 2.6}" fill="${c ? "#fff" : "#1F2328"}"/>`).join(""); },
+  rj: (x, y, w) => { w = w || 1.7; return `<rect x="${x - w / 2}" y="${y - 0.75}" width="${w}" height="1.35" rx="0.12" fill="#1F2328"/><rect x="${x - w * 0.22}" y="${y + 0.6}" width="${w * 0.44}" height="0.4" fill="#1F2328"/>`
+    + [0, 1, 2, 3, 4, 5, 6, 7].map(i => `<line x1="${x - w * 0.36 + i * w * 0.103}" y1="${y - 0.75}" x2="${x - w * 0.36 + i * w * 0.103}" y2="${y - 0.3}" stroke="#D4A72C" stroke-width="0.07"/>`).join(""); },
+  screen: (w, h) => `<rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx="1" fill="#111418" fill-opacity="0.82" stroke="#000" stroke-width="0.5"/><rect x="${-w / 2 + 1.2}" y="${-h / 2 + 1.2}" width="${w - 2.4}" height="${h - 2.4}" fill="#2B3A4A" fill-opacity="0.75"/><path d="M${-w / 2 + 4},${h / 2 - 4}L${-w / 2 + w * 0.3},${-h / 2 + 3}" stroke="#fff" stroke-opacity="0.18" stroke-width="2"/>`,
+  // one rack unit, 44 cm wide: the face of a patch panel, a switch or another device
+  unit(type, u) {
+    const t = T[type] || T.other, hh = 4.45 * (u || t.u || 1), y = -hh / 2;
+    const ears = `<rect x="-24" y="${y}" width="2" height="${hh}" fill="#3A4049"/><rect x="22" y="${y}" width="2" height="${hh}" fill="#3A4049"/><circle cx="-23" cy="${y + 1}" r="0.35" fill="#C9CED4"/><circle cx="23" cy="${y + 1}" r="0.35" fill="#C9CED4"/><circle cx="-23" cy="${-y - 1}" r="0.35" fill="#C9CED4"/><circle cx="23" cy="${-y - 1}" r="0.35" fill="#C9CED4"/>`;
+    const ports = (n, x0, wd, c) => Array.from({ length: n }, (_, i) => `<rect x="${x0 + i * wd / n + (i >= n / 2 ? 0.8 : 0)}" y="-0.75" width="${wd / n - 0.35}" height="1.5" rx="0.1" fill="${c}"/>`).join("");
+    let face;
+    if (type === "panel") face = `<rect x="-22" y="${y}" width="44" height="${hh}" fill="#23272E"/>` + ports(24, -20.5, 40, "#C9CED4") + `<rect x="-20.5" y="${y + 0.5}" width="40.8" height="0.55" fill="#E6E9EC"/>`;
+    else if (type === "switch") face = `<rect x="-22" y="${y}" width="44" height="${hh}" fill="#2F363D"/>` + ports(24, -20.5, 33, "#0D1117")
+      + Array.from({ length: 24 }, (_, i) => `<circle cx="${-20 + i * 33 / 24 + (i >= 12 ? 0.8 : 0) + 0.3}" cy="-1.3" r="0.16" fill="#3FB950"/>`).join("") + `<rect x="15" y="-0.7" width="2.4" height="1.4" fill="#8C959F"/><rect x="18" y="-0.7" width="2.4" height="1.4" fill="#8C959F"/>`;
+    else if (type === "brush") face = `<rect x="-22" y="${y}" width="44" height="${hh}" fill="#23272E"/><rect x="-19" y="-0.9" width="38" height="1.8" fill="#0D1117" stroke="#57606A" stroke-width="0.15" stroke-dasharray="0.25 0.25"/>`;
+    else if (type === "blank" || type === "shelf" || type === "cabmgr") face = `<rect x="-22" y="${y}" width="44" height="${hh}" fill="#2B2F36"/>` + (type === "cabmgr" ? [-15, -7.5, 0, 7.5, 15].map(x => `<rect x="${x - 1.6}" y="-1.3" width="3.2" height="2.6" rx="1" fill="none" stroke="#8C959F" stroke-width="0.3"/>`).join("") : "");
+    else if (type === "pdu") face = `<rect x="-22" y="${y}" width="44" height="${hh}" fill="#2B2F36"/>` + [-15, -10, -5, 0, 5, 10].map(x => SY.sock(x, null, 1.7)).join("") + `<rect x="15.5" y="-1" width="3" height="2" rx="0.3" fill="#CF222E"/>`;
+    else face = `<rect x="-22" y="${y}" width="44" height="${hh}" fill="${t.c}"/><rect x="-22" y="${y}" width="44" height="${hh}" fill="#000" fill-opacity="0.25"/><text x="-19.5" y="0.9" font-size="2.4" fill="#fff" font-weight="700" font-family="Arial">${t.s}</text>`
+      + [0, 1, 2].map(i => `<circle cx="${14 + i * 1.6}" cy="${y + 1.2}" r="0.3" fill="${i ? "#3FB950" : "#D29922"}"/>`).join("") + (hh > 6 ? `<rect x="-12" y="-1.6" width="22" height="3.2" rx="0.3" fill="#0D1117" fill-opacity="0.6"/>` + [0, 1, 2, 3].map(i => `<line x1="${-11 + i * 5.4}" y1="-1.2" x2="${-11 + i * 5.4}" y2="1.2" stroke="#57606A" stroke-width="0.25"/>`).join("") : "");
+    return { w: 48, h: hh, g: ears + face };
+  }
+};
+function symOf(it) {
+  const k = it.type, n = Math.max(1, Math.min(4, +it.count || 1)), P1 = (g, w, h) => ({ w: w || 8.5, h: h || 8.5, g: SY.plate(w || 8.5, h || 8.5) + g });
+  switch (k) {
+    case "power": return P1(SY.sock(0));
+    case "power2": return P1(SY.sock(-3.6) + SY.sock(3.6), 15.5);
+    case "powerups": return P1(SY.sock(0, "#D32F2F"));
+    case "power16": return P1(SY.sock(0) + `<text x="0" y="3.8" font-size="1.3" fill="#57606A" text-anchor="middle" font-family="Arial">16A</text>`);
+    case "usb": return P1(`<rect x="-2.3" y="-0.55" width="1.9" height="0.9" rx="0.1" fill="#1F2328"/><rect x="-2.1" y="-0.1" width="1.5" height="0.28" fill="#E6E9EC"/><rect x="0.7" y="-0.4" width="1.5" height="0.6" rx="0.3" fill="#1F2328"/><text x="0" y="2.6" font-size="1.2" fill="#57606A" text-anchor="middle" font-family="Arial">USB</text>`);
+    case "data": { const w = n > 2 ? 15.5 : 8.5, st = n > 2 ? 3.4 : 2.9; return P1(Array.from({ length: n }, (_, i) => SY.rj((i - (n - 1) / 2) * st, 0)).join(""), w); }
+    case "phone": return P1(SY.rj(0, 0, 1.3));
+    case "hdmi": return P1(`<path d="M-1.2,-0.45H1.2V0.1L0.85,0.45H-0.85L-1.2,0.1Z" fill="#1F2328"/><text x="0" y="2.6" font-size="1.2" fill="#57606A" text-anchor="middle" font-family="Arial">HDMI</text>`);
+    case "multi": return P1(SY.sock(-7.2, null, 2.3) + SY.sock(-1.9, null, 2.3) + SY.rj(3.6, 0) + SY.rj(7.2, 0) + `<line x1="1.2" y1="-4.4" x2="1.2" y2="4.4" stroke="#D5DADF" stroke-width="0.2"/>`, 21, 10.5);
+    case "deskbox": return { w: 27, h: 8, g: `<rect x="-13.5" y="-4" width="27" height="8" rx="1" fill="#C9CED4" stroke="#7D858E" stroke-width="0.3"/>` + SY.sock(-8, null, 2.2) + SY.sock(-2.5, null, 2.2) + SY.rj(4, 0) + SY.rj(8, 0) };
+    case "floorbox": return { w: 26, h: 4, g: `<rect x="-13" y="-2" width="26" height="2.6" rx="0.5" fill="#57606A" stroke="#24292F" stroke-width="0.3"/><rect x="-10" y="-1.5" width="20" height="0.5" fill="#8C959F"/><rect x="-14" y="0.6" width="28" height="1.4" fill="#24292F"/>` };
+    case "tv": case "display": { const w = k === "tv" ? 111 : 122, h = k === "tv" ? 63 : 69; return { w, h, fixed: true, g: SY.screen(w, h) + `<g opacity="0.9">${SY.plate(8.5, 8.5)}${k === "tv" ? `<circle r="1.3" fill="#C9CED4" stroke="#57606A" stroke-width="0.25"/><circle r="0.35" fill="#1F2328"/>` : SY.rj(0, 0)}</g>` }; }
+    case "ap": return { w: 20, h: 20, g: `<circle r="10" fill="#FAFAF8" stroke="#7D858E" stroke-width="0.35"/><circle r="8.6" fill="none" stroke="#E1E4E8" stroke-width="0.3"/><circle cy="-0.5" r="0.55" fill="#3FB950"/><path d="M-2.6,2.2A3.8,3.8 0 0 1 2.6,2.2M-1.5,3.3A2.2,2.2 0 0 1 1.5,3.3" fill="none" stroke="#C9CED4" stroke-width="0.35"/>` };
+    case "camera": return { w: 12, h: 12, g: `<circle r="6" fill="#FAFAF8" stroke="#7D858E" stroke-width="0.35"/><circle r="4.1" fill="#1F2328"/><circle r="1.6" fill="#0D1117" stroke="#57606A" stroke-width="0.3"/><circle cx="-0.5" cy="-0.5" r="0.4" fill="#8FB8E0"/>` };
+    case "speaker": return { w: 20, h: 20, g: `<circle r="10" fill="#F2F3F4" stroke="#7D858E" stroke-width="0.35"/>` + [8.2, 6.6, 5, 3.4, 1.8].map(r => `<circle r="${r}" fill="none" stroke="#9AA2AB" stroke-width="0.45" stroke-dasharray="0.5 0.6"/>`).join("") };
+    case "access": return { w: 8, h: 12.5, g: `<rect x="-4" y="-6.25" width="8" height="12.5" rx="1" fill="#2B2F36" stroke="#0D1117" stroke-width="0.3"/><circle cy="-4.6" r="0.45" fill="#3FB950"/>` + [0, 1, 2, 3].map(r => [0, 1, 2].map(c => `<rect x="${-2.5 + c * 1.9}" y="${-3 + r * 2}" width="1.3" height="1.3" rx="0.25" fill="#8C959F"/>`).join("")).join("") };
+    case "intercom": return { w: 11, h: 19, g: `<rect x="-5.5" y="-9.5" width="11" height="19" rx="1" fill="#C9CED4" stroke="#57606A" stroke-width="0.3"/><circle cy="-6.3" r="1.5" fill="#1F2328"/><circle cx="-0.4" cy="-6.7" r="0.35" fill="#8FB8E0"/>` + [0, 1, 2, 3].map(i => `<rect x="-3" y="${-3.2 + i * 1.1}" width="6" height="0.45" rx="0.2" fill="#57606A"/>`).join("") + `<circle cy="5.4" r="2" fill="#E6E9EC" stroke="#57606A" stroke-width="0.3"/><path d="M-0.7,5.2A0.9,0.9 0 0 1 0.7,5.2V6H-0.7Z" fill="#57606A"/>` };
+    case "clock": return { w: 18, h: 14, g: `<rect x="-9" y="-7" width="18" height="14" rx="1.2" fill="#2B2F36" stroke="#0D1117" stroke-width="0.3"/><rect x="-7.5" y="-5.5" width="10" height="7" rx="0.4" fill="#9CC8E8"/><text x="-2.5" y="-0.9" font-size="2.6" fill="#0D1117" text-anchor="middle" font-family="Arial" font-weight="700">08:00</text><rect x="4" y="-5" width="3.6" height="5" rx="1.6" fill="#57606A"/>` + [0, 1, 2, 3].map(c => `<rect x="${-7.2 + c * 2.6}" y="3.2" width="2" height="1.6" rx="0.3" fill="#8C959F"/>`).join("") };
+    case "alarm": return { w: 26, h: 20, g: `<rect x="-13" y="-10" width="26" height="20" rx="1.2" fill="#FAFAF8" stroke="#7D858E" stroke-width="0.35"/><rect x="-10" y="-7" width="12" height="5" rx="0.4" fill="#C8D3BF"/>` + [0, 1, 2].map(r => [0, 1, 2].map(c => `<rect x="${-10 + c * 3.4}" y="${0.5 + r * 2.8}" width="2.6" height="2" rx="0.3" fill="#C9CED4"/>`).join("")).join("") + `<circle cx="7" cy="-6" r="0.6" fill="#3FB950"/><circle cx="9.4" cy="-6" r="0.6" fill="#CF222E"/>` };
+    case "printer": return { w: 42, h: 30, g: `<rect x="-21" y="-8" width="42" height="23" rx="2" fill="#E6E9EC" stroke="#57606A" stroke-width="0.4"/><rect x="-15" y="-15" width="30" height="8" fill="#FAFAF8" stroke="#8C959F" stroke-width="0.3"/><rect x="-16" y="2" width="32" height="1.6" fill="#24292F"/><rect x="-14" y="3" width="28" height="7" fill="#fff" stroke="#C9CED4" stroke-width="0.25"/><circle cx="16.5" cy="-4" r="0.9" fill="#3FB950"/>` };
+    case "fbox": return { w: 12, h: 12, g: `<rect x="-6" y="-6" width="12" height="12" rx="1" fill="#FAFAF8" stroke="#7D858E" stroke-width="0.35"/><rect x="-2" y="2.5" width="1.4" height="2" fill="#2DA44E"/><rect x="0.6" y="2.5" width="1.4" height="2" fill="#2DA44E"/><path d="M-3,-2.5C-1,-4.5 1,-0.5 3,-2.5" fill="none" stroke="#D4A72C" stroke-width="0.5"/>` };
+    case "fin": return { w: 7, h: 7, g: `<circle r="3.5" fill="#D4A72C" stroke="#7D4E00" stroke-width="0.4"/><circle r="1.5" fill="#1F2328"/>` };
+    case "poeinj": return { w: 6, h: 13, g: `<rect x="-3" y="-6.5" width="6" height="13" rx="0.8" fill="#24292F"/>` + SY.rj(0, -3.2, 1.6).replace(/#1F2328/g, "#8C959F") + SY.rj(0, 2.2, 1.6).replace(/#1F2328/g, "#8C959F") + `<circle cy="5.4" r="0.4" fill="#3FB950"/>` };
+    case "extsw": return { w: 16, h: 4, g: `<rect x="-8" y="-2" width="16" height="4" rx="0.5" fill="#2F363D"/>` + [0, 1, 2, 3, 4].map(i => `<rect x="${-6.6 + i * 2.2}" y="-0.6" width="1.7" height="1.4" rx="0.1" fill="#0D1117"/><circle cx="${-5.75 + i * 2.2}" cy="-1.2" r="0.18" fill="#3FB950"/>`).join("") };
+    case "cabinet": return symCabinet(it);
+  }
+  const t = T[k] || T.other;
+  if (t.rack) return SY.unit(k);
+  return P1(`<circle r="1.6" fill="${t.c}"/><text x="0" y="0.7" font-size="1.9" fill="#fff" text-anchor="middle" font-weight="700" font-family="Arial">${k === "custom" ? "+" : "?"}</text>`);
+}
+/** A wall cabinet from the front: 60 cm wide, as tall as its size in U, glass door, and the units that were put into it. */
+function symCabinet(it) {
+  const hh = cabH(it) * 100, w = 60, y = -hh / 2, inner = hh - 9;
+  let g = `<rect x="-30" y="${y}" width="60" height="${hh}" rx="1.2" fill="#2B2F36" stroke="#0D1117" stroke-width="0.5"/>`
+    + [-18, -12, -6, 0, 6, 12, 18].map(x => `<rect x="${x - 2}" y="${y + 1.3}" width="4" height="0.6" rx="0.3" fill="#0D1117"/>`).join("")
+    + `<rect x="-26.5" y="${y + 4}" width="53" height="${inner}" fill="#14181D"/>`
+    + `<rect x="-25.6" y="${y + 4}" width="1.3" height="${inner}" fill="#57606A"/><rect x="24.3" y="${y + 4}" width="1.3" height="${inner}" fill="#57606A"/>`;
+  let yy = y + 5;
+  const put = (type, u) => { const U = SY.unit(type, u); if (yy + U.h > y + 4 + inner) return false; g += `<g transform="translate(0,${yy + U.h / 2})">${U.g}</g>`; yy += U.h + 0.3; return true; };
+  out: for (const x of P.items.filter(x => x.in === it.id && T[x.type] && T[x.type].rack && (T[x.type].u || x.type === "switch" || x.type === "panel")))
+    for (let i = 0; i < Math.min(12, +x.count || 1); i++) if (!put(x.type, T[x.type].u || 1)) break out;
+  g += `<rect x="-27.5" y="${y + 3.2}" width="55" height="${inner + 1.6}" rx="0.6" fill="#9CC3E6" fill-opacity="0.16" stroke="#8C959F" stroke-width="0.5"/>`
+    + `<path d="M-24,${y + inner - 2}L-6,${y + 6}" stroke="#fff" stroke-opacity="0.12" stroke-width="3"/><circle cx="24.5" cy="0" r="1.1" fill="#C9CED4" stroke="#57606A" stroke-width="0.25"/><rect x="24.2" y="-0.6" width="0.6" height="1.2" fill="#57606A"/>`
+    + (+it.u > 0 ? `<text x="0" y="${-y - 1.2}" font-size="2.4" fill="#C9CED4" text-anchor="middle" font-family="Arial">${+it.u}U</text>` : "");
+  return { w, h: hh, g, fixed: true };
 }
 function elevPrint(wi) {
   const w = window.open("", "_blank");
