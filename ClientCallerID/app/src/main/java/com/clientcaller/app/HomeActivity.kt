@@ -342,15 +342,5 @@ class HomeActivity : ComponentActivity() {
     }
 
     /** "\u05DE\u05E6\u05D1 \u05E2\u05D1\u05D5\u05D3\u05D4" also on the app icon (long press on On IT's icon in the phone's home screen). */
-    private fun workShortcut() {
-        runCatching {
-            val sm = getSystemService(android.content.pm.ShortcutManager::class.java) ?: return
-            if (sm.dynamicShortcuts.isNotEmpty()) return
-            val go = Intent(this, WorkModeActivity::class.java).setAction(Intent.ACTION_VIEW)
-            sm.setDynamicShortcuts(listOf(
-                android.content.pm.ShortcutInfo.Builder(this, "work").setShortLabel(T.t("\u05DE\u05E6\u05D1 \u05E2\u05D1\u05D5\u05D3\u05D4")).setLongLabel("\uD83D\uDEE0\uFE0F " + T.t("\u05DE\u05E6\u05D1 \u05E2\u05D1\u05D5\u05D3\u05D4 \u2013 \u05D9\u05D3 \u05D0\u05D7\u05EA"))
-                    .setIcon(android.graphics.drawable.Icon.createWithResource(this, R.mipmap.ic_launcher)).setIntent(go).build()
-            ))
-        }
-    }
+    private fun workShortcut() = Shortcuts.apply(this)
 }

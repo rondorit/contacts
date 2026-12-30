@@ -58,6 +58,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         Theme.applyWindow(this);
+        Shortcuts.apply(this);   // the actions on the app icon (long press)
         // \uD83D\uDCE6 first run after the setup link (not in a team yet): the code the setup page copied -> the setup screen
         if (savedInstanceState == null && Cloud.org().isEmpty()) {
             String setupCode = PkgSetupActivity.Companion.clip(this);

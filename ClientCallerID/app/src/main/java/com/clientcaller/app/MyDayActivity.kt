@@ -110,6 +110,7 @@ class MyDayActivity : ComponentActivity() {
         Attend.schedule(this)
         Updater.auto(this)
         NotifCheck.auto(this)   // the phone's notifications: permission, channels, battery - fix when wrong
+        Shortcuts.apply(this)   // the actions on the app icon (long press)
     }
 
     // ------------------------------------------------------------------ data
