@@ -226,6 +226,8 @@ function list() {
     <div class="card"><b>סקיצה ← תוכנית</b><p class="muted" style="margin:6px 0 10px">מצלמים סקיצה בכתב יד – קווי מתאר, חדרים, וסימונים בכתב חופשי ("3 נק"ד", "AP", "מצלמה", "ארון", מידות). ה-AI מסרטט אותה מחדש, ואז מתקנים, מוסיפים ומוציאים PDF, DXF, רשימת ציוד ותמחור, או פרויקט.</p>
     <div class="row"><button class="btn main" id="snap">📷 צלם / בחר סקיצה</button><button class="btn" id="blank">⬜ תוכנית ריקה</button></div>
     <label class="muted" style="display:block;margin-top:10px">הערה ל-AI (לא חובה): <input type="text" id="note" style="width:100%" placeholder="לדוגמה: קומה א', רוחב המבנה 20 מ', הארון בחדר שרתים"></label></div>
+    <div class="card"><b>📏 חדר ממידות + צילומי קירות</b><p class="muted" style="margin:6px 0 10px">מקלידים את מידות החדר – נוצרת תוכנית מלמעלה בקנה מידה אמיתי. אחר כך, במבט הקיר, מצלמים כל קיר (📷 צילום קיר), מסמנים את 4 הפינות – והצילום המיושר הופך לרקע שעליו מניחים שקעים, ארון, נקודות ותעלות במידות אמיתיות.</p>
+    <div class="row"><label class="muted">אורך <input type="number" id="rl" step="0.05" min="0.5" style="width:80px" placeholder="5"> מ'</label><label class="muted">רוחב <input type="number" id="rw" step="0.05" min="0.5" style="width:80px" placeholder="4"> מ'</label><label class="muted">תקרה <input type="number" id="rc" step="5" min="200" max="600" value="260" style="width:75px"> ס"מ</label><button class="btn main" id="room">📏 צור חדר</button></div></div>
     <div class="card"><b>🎤 תיאור בקול ← תוכנית</b><p class="muted" style="margin:6px 0 10px">מתארים את המקום במילים – חדרים, גדלים, מה ליד מה, ומה צריך בכל חדר. למשל: "משרד 12 על 8 מטר, מסדרון באמצע, משמאל 3 חדרים עם 2 נקודות רשת בכל אחד, בסוף המסדרון חדר שרתים עם ארון, AP במסדרון ומצלמה בכניסה". ה-AI מסרטט מזה תוכנית, ואז עורכים כרגיל.</p>
     <textarea id="desc" rows="4" style="width:100%;background:var(--surface2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit" placeholder="לחץ 🎤 ודבר, או הקלד כאן"></textarea>
     <div class="row" style="margin-top:8px"><button class="btn" id="mic">🎤 הקלט</button><button class="btn main" id="fromDesc">✨ צור תוכנית מהתיאור</button><span class="muted" id="micst" style="font-size:13px"></span></div></div>
@@ -238,6 +240,12 @@ function list() {
   $("desc").oninput = e => { draftDesc = e.target.value; };
   $("mic").onclick = () => listening ? stopMic() : startMic();
   $("fromDesc").onclick = () => { stopMic(); fromDescription(); };
+  $("room").onclick = () => {
+    const L = +$("rl").value, W = +$("rw").value, C = +$("rc").value;
+    if (!(L >= 0.5 && W >= 0.5 && L <= 200 && W <= 200)) { toast("הקלד אורך ורוחב במטרים"); return; }
+    P = roomPlan(L, W, C >= 200 && C <= 600 ? C / 100 : 2.6); dirty = true; editor();
+    toast("📏 החדר נוצר · 🧱 מבט קיר ← 📷 צילום קיר");
+  };
   $("blank").onclick = () => { P = blank(); P.walls = [[100, 100, 900, 100], [900, 100, 900, 600], [900, 600, 100, 600], [100, 600, 100, 100]]; P.H = 700; dirty = true; editor(); };
 }
 /** Deletes a whole plan (for the whole team), after asking. */
@@ -269,6 +277,14 @@ function sheetClear() {
 }
 const pointsOf = p => (p.items || []).filter(isEnd).reduce((a, i) => a + (+i.count || 1), 0);
 function blank() { return { id: uid("pl"), name: "תוכנית תקשורת", client: "", by: me.uid, created: Date.now(), updated: Date.now(), H: 700, widthM: 20, walls: [], rooms: [], items: [], dims: [], notes: [], prices: {}, qty: {} }; }
+/** A rectangular room L x W meters, drawn to scale from above (the long side across), with its two dimensions written. */
+function roomPlan(L, W, C) {
+  const k = Math.min(800 / L, 500 / W), x1 = 100, y1 = 100, x2 = Math.round(x1 + L * k), y2 = Math.round(y1 + W * k);
+  return Object.assign(blank(), { name: `חדר ${L} × ${W} מ'`, H: Math.max(700, y2 + 100), widthM: L, ceilM: C,
+    walls: [[x1, y1, x2, y1], [x2, y1, x2, y2], [x2, y2, x1, y2], [x1, y2, x1, y1]],
+    rooms: [{ name: "חדר", poly: [[x1, y1], [x2, y1], [x2, y2], [x1, y2]] }],
+    dims: [{ x1, y1: y1 - 26, x2, y2: y1 - 26, m: L, auto: true }, { x1: x1 - 26, y1, x2: x1 - 26, y2, m: W, auto: true }] });
+}
 
 // ---------------------------------------------------------------- voice / text description -> AI
 let draftDesc = "", listening = false, rec = null;
@@ -675,7 +691,8 @@ function draw() {
   });
   const hw = hitW(), HIT = `stroke="rgba(0,0,0,0)" stroke-width="${hw}" stroke-linecap="round" pointer-events="stroke" fill="none"`;
   (P.walls || []).forEach((w, wi) => h += `<line x1="${w[0]}" y1="${w[1]}" x2="${w[2]}" y2="${w[3]}" stroke="${sel && sel.wall === wi ? "#CF222E" : "#24292F"}" stroke-width="7" stroke-linecap="square" data-w="${wi}"/>`
-    + `<line x1="${w[0]}" y1="${w[1]}" x2="${w[2]}" y2="${w[3]}" ${HIT} data-w="${wi}"/>`);
+    + `<line x1="${w[0]}" y1="${w[1]}" x2="${w[2]}" y2="${w[3]}" ${HIT} data-w="${wi}"/>`
+    + (w[4] ? `<text x="${(w[0] + w[2]) / 2}" y="${(w[1] + w[3]) / 2 + 6}" font-size="17" text-anchor="middle" pointer-events="none">📷</text>` : ""));
   (P.rooms || []).forEach((r, ri) => {
     if (!r.poly || !r.poly.length) return;
     const cx = r.poly.reduce((a, p) => a + p[0], 0) / r.poly.length, cy = r.poly.reduce((a, p) => a + p[1], 0) / r.poly.length;
@@ -1638,7 +1655,10 @@ function elevParts(wi) {
 const wallHas = wi => { const E = elevParts(wi); return E.items.length + E.furn.length + E.trays.length + E.risers.length; };
 function elevSvg(wi, live) {
   const E = elevParts(wi), { g, C } = E, X = x => 50 + x * 100, Y = z => 24 + (C - z) * 100, W = g.L * 100 + 90, H = C * 100 + 64, s = EL && live ? EL.sel : null;
-  let h = `<rect x="${X(0)}" y="${Y(C)}" width="${g.L * 100}" height="${C * 100}" fill="#FAFBFC" stroke="#24292F" stroke-width="3"/>`
+  const ph = (showWP || !live) && g.w[4] ? PH.get(g.w[4]) : null, halo = ph ? ' stroke="#fff" stroke-width="3.5" paint-order="stroke" font-weight="700"' : "";
+  let h = `<rect x="${X(0)}" y="${Y(C)}" width="${g.L * 100}" height="${C * 100}" fill="#FAFBFC" stroke="none"/>`
+    + (ph ? `<image href="${ph.img}" x="${X(ph.x1)}" y="${Y(ph.z2)}" width="${(ph.x2 - ph.x1) * 100}" height="${(ph.z2 - ph.z1) * 100}" preserveAspectRatio="none" pointer-events="none"/>` : "")
+    + `<rect x="${X(0)}" y="${Y(C)}" width="${g.L * 100}" height="${C * 100}" fill="none" stroke="#24292F" stroke-width="3" pointer-events="none"/>`
     + `<line x1="10" y1="${Y(0)}" x2="${W - 10}" y2="${Y(0)}" stroke="#24292F" stroke-width="5"/>`;
   for (let z = 0; z <= C + 0.001; z += 0.5) h += `<line x1="${X(0) - 10}" y1="${Y(z)}" x2="${X(0)}" y2="${Y(z)}" stroke="#8C959F" stroke-width="1.5"/><text x="${X(0) - 13}" y="${Y(z) + 4}" font-size="12" fill="#57606A" text-anchor="end">${Math.round(z * 100)}</text>`;
   h += `<text x="${X(g.L / 2)}" y="${Y(0) + 26}" font-size="15" fill="#24292F" text-anchor="middle" font-weight="700">אורך ${Math.round(g.L * 100) / 100} מ' · תקרה ${Math.round(C * 100)} ס"מ</text>`;
@@ -1652,13 +1672,13 @@ function elevSvg(wi, live) {
     h += `<rect x="${X(t.x1)}" y="${Y(z1 + k.th)}" width="${(t.x2 - t.x1) * 100}" height="${Math.max(3, k.th * 100)}" fill="${on ? "#CF222E" : k.c}" ${t.tr.kind === "pipe" ? 'fill-opacity="0.35" stroke-dasharray="5 4"' : 'fill-opacity="0.85"'} stroke="${on ? "#CF222E" : k.c}" stroke-width="2" data-et="${t.ti}"/>`
       + `<rect x="${X(t.x1)}" y="${Y(z1 + k.th) - 12}" width="${(t.x2 - t.x1) * 100}" height="${Math.max(3, k.th * 100) + 24}" fill="rgba(0,0,0,0)" data-et="${t.ti}"/>`
       + (k.two ? `<line x1="${X(t.x1)}" y1="${Y(z1 + k.th / 2)}" x2="${X(t.x2)}" y2="${Y(z1 + k.th / 2)}" stroke="#fff" stroke-width="1.5" stroke-dasharray="6 4" pointer-events="none"/>` : "")
-      + `<text x="${X(t.x1) + 4}" y="${Y(z1 + k.th) - 4}" font-size="11" fill="${k.c}">${k.n} · ${Math.round(t.z * 100)}</text>`;
+      + `<text x="${X(t.x1) + 4}" y="${Y(z1 + k.th) - 4}" font-size="11" fill="${k.c}"${halo}>${k.n} · ${Math.round(t.z * 100)}</text>`;
   });
   E.risers.forEach(v => {
     const k = TRAY[v.r.kind] || TRAY.wall, on = s && s.r === v.ri, w = Math.max(6, k.th * 100);
     h += `<rect x="${X(v.x) - w / 2}" y="${Y(v.z2)}" width="${w}" height="${Math.max(3, (v.z2 - v.z1) * 100)}" fill="${on ? "#CF222E" : k.c}" fill-opacity="${v.r.kind === "pipe" || v.r.kind === "flex" ? 0.4 : 0.85}" stroke="${on ? "#CF222E" : k.c}" stroke-width="2" ${v.r.kind === "pipe" ? 'stroke-dasharray="5 4"' : ""} data-er="${v.ri}"/>`
       + `<rect x="${X(v.x) - 16}" y="${Y(v.z2) - 6}" width="32" height="${(v.z2 - v.z1) * 100 + 12}" fill="rgba(0,0,0,0)" data-er="${v.ri}"/>`
-      + `<text x="${X(v.x) + w / 2 + 3}" y="${Y((v.z1 + v.z2) / 2)}" font-size="10" fill="${k.c}">↕ ${Math.round(v.z1 * 100)}–${Math.round(v.z2 * 100)}</text>`;
+      + `<text x="${X(v.x) + w / 2 + 3}" y="${Y((v.z1 + v.z2) / 2)}" font-size="10" fill="${k.c}"${halo}>↕ ${Math.round(v.z1 * 100)}–${Math.round(v.z2 * 100)}</text>`;
   });
   E.items.forEach(p => {   // the cable's way to the tray: up or down the wall
     if (!isEnd(p.it) || !E.trays.length) return;
@@ -1672,10 +1692,10 @@ function elevSvg(wi, live) {
     const t = T[p.it.type] || T.other, on = s && s.i === p.ii, lab = esc(labelOf(p.it));
     if (t.rack) { const ch = p.it.type === "cabinet" ? cabH(p.it) : 0.3, cw = p.it.type === "cabinet" ? 60 : 48;
       h += `<rect x="${X(p.x) - cw / 2}" y="${Y(p.z + ch)}" width="${cw}" height="${ch * 100}" rx="3" fill="${t.c}" stroke="${on ? "#CF222E" : "#fff"}" stroke-width="${on ? 4 : 2}" data-ei="${p.ii}"/><text x="${X(p.x)}" y="${Y(p.z + ch / 2) + 5}" font-size="14" fill="#fff" text-anchor="middle" font-weight="700" data-ei="${p.ii}">${t.s}${+p.it.u > 0 ? " " + p.it.u + "U" : ""}</text>`
-      + `<text x="${X(p.x) + cw / 2 + 6}" y="${Y(p.z + ch / 2) + 4}" font-size="11" fill="#24292F">${lab} · ${Math.round(p.z * 100)}</text>`; }
+      + `<text x="${X(p.x) + cw / 2 + 6}" y="${Y(p.z + ch / 2) + 4}" font-size="11" fill="#24292F"${halo}>${lab} · ${Math.round(p.z * 100)}</text>`; }
     else h += `<circle cx="${X(p.x)}" cy="${Y(p.z)}" r="11" fill="${t.c}" stroke="${on ? "#CF222E" : "#fff"}" stroke-width="${on ? 4 : 2}" data-ei="${p.ii}"/><circle cx="${X(p.x)}" cy="${Y(p.z)}" r="24" fill="rgba(0,0,0,0)" data-ei="${p.ii}"/>`
       + `<text x="${X(p.x)}" y="${Y(p.z) + 4}" font-size="${t.s.length > 1 ? 9 : 11}" fill="#fff" text-anchor="middle" font-weight="700" pointer-events="none">${t.s}</text>`
-      + `<text x="${X(p.x)}" y="${Y(p.z) + 25}" font-size="11" fill="#24292F" text-anchor="middle" pointer-events="none">${lab}${(+p.it.count || 1) > 1 ? " ×" + p.it.count : ""} · ${Math.round(p.z * 100)}</text>`;
+      + `<text x="${X(p.x)}" y="${Y(p.z) + 25}" font-size="11" fill="#24292F" text-anchor="middle" pointer-events="none"${halo}>${lab}${(+p.it.count || 1) > 1 ? " ×" + p.it.count : ""} · ${Math.round(p.z * 100)}</text>`;
   });
   return `<svg ${live ? 'id="ecv"' : ""} viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" direction="ltr" style="direction:ltr;width:100%;${live ? "height:100%;touch-action:none;background:#fff;border-radius:10px" : "max-height:420px"}">${h}</svg>`;
 }
@@ -1706,13 +1726,16 @@ function elevDraw() {
   box.innerHTML = `<div class="bar" style="flex-wrap:wrap;gap:6px;padding:8px">
       <button class="btn small" id="eprv" title="הקיר הקודם">▶</button><b>🧱 קיר ${EL.wi + 1}/${nW} · ${Math.round(g.L * 100) / 100} מ'</b><button class="btn small" id="enx" title="הקיר הבא">◀</button>
       <label class="muted">תקרה <input type="number" id="ecl" value="${Math.round(ceilM() * 100)}" step="5" min="200" max="600" style="width:70px"> ס"מ</label>
-      <button class="btn small" id="erv">⇄ הפוך כיוון</button><button class="btn small" id="epr">🖨️ הדפס</button><button class="btn small" id="ewd" style="color:var(--red)">🗑 מחק את הקיר</button><button class="btn main small" id="ex">✓ חזרה לתוכנית</button></div>
+      <button class="btn small ${g.w[4] ? "on" : ""}" id="eph">📷 צילום קיר</button><button class="btn small" id="erv">⇄ הפוך כיוון</button><button class="btn small" id="epr">🖨️ הדפס</button><button class="btn small" id="ewd" style="color:var(--red)">🗑 מחק את הקיר</button><button class="btn main small" id="ex">✓ חזרה לתוכנית</button></div>
     <div class="bar" style="flex-wrap:wrap;gap:6px;padding:0 8px 6px">
       <select id="ept">${QUICK.map(k => `<option value="${k}">${T[k].ic} ${T[k].n}</option>`).join("")}</select><button class="btn small ${EL.add === "pt" ? "on" : ""}" id="eap">➕ נקודה</button>
       <select id="efk">${Object.keys(FURN).map(k => `<option value="${k}" ${k === furnKind ? "selected" : ""}>${FURN[k].ic} ${FURN[k].n}</option>`).join("")}</select><button class="btn small ${EL.add === "furn" ? "on" : ""}" id="eaf">➕ ריהוט</button>
       <select id="etk">${Object.keys(TRAY).map(k => `<option value="${k}" ${k === trayKind ? "selected" : ""}>${TRAY[k].n}</option>`).join("")}</select><button class="btn small" id="eat">➕ תעלה לאורך הקיר</button>
       <button class="btn small ${EL.add === "riser" ? "on" : ""}" id="ear">➕ תעלה אנכית</button><button class="btn small" id="eau">🪄 תעלות אוטומטיות</button></div>
     ${wallIssues().junk.has(EL.wi) ? `<div style="padding:4px 10px;color:var(--red);font-weight:700">⚠️ זה קיר מיותר (${wallIssues().junk.get(EL.wi)}) – "🗑 מחק את הקיר", או 🧹 ניקוי קירות בתוכנית למחיקת כולם</div>` : ""}
+    ${EL.ph ? `<div class="row" style="padding:2px 8px 6px"><button class="btn small main" id="ph1">📷 צלם את הקיר</button><button class="btn small" id="ph2">🖼️ בחר מהגלריה</button>
+      ${g.w[4] ? `<button class="btn small" id="ph3">${showWP ? "🙈 הסתר צילום" : "👁 הצג צילום"}</button><button class="btn small" id="ph4" style="color:var(--red)">🗑 מחק צילום</button>` : ""}<button class="btn small" id="ph0">✕</button>
+      <span class="muted" style="font-size:12px;width:100%">מצלמים את הקיר מולו (כמה שיותר ישר), ואז מסמנים את 4 הפינות – הצילום מתיישר לקנה המידה של הקיר. אם הצילום הפוך ביחס לנקודות – "⇄ הפוך כיוון".</span></div>` : ""}
     <div class="muted" style="font-size:12px;padding:0 10px">${EL.add === "riser" ? "📍 הקש על הקיר בנקודה שממנה עולה / יורדת התעלה – היא נמשכת עד התעלה האופקית (או עד התקרה)" : EL.add ? "📍 הקש על הקיר במקום ובגובה הרצוי" : "גרור נקודה למעלה / למטה ולצדדים · גרור ריהוט לצדדים ותעלה למעלה / למטה · הקשה – מידות מדויקות ומחיקה · הכול מתעדכן בתוכנית"}</div>
     <div style="flex:1;min-height:0;padding:6px 8px;position:relative"><div id="ehost" style="height:100%">${elevSvg(EL.wi, true)}</div>
       ${EL.sel ? `<button class="btn" id="edel" style="position:absolute;top:14px;left:16px;background:var(--red);color:#fff;font-weight:700">🗑 מחק</button>` : ""}</div><div id="esh" style="padding:0 8px 8px"></div>`;
@@ -1729,6 +1752,15 @@ function elevDraw() {
     EL.wi = Math.min(EL.wi, P.walls.length - 1); EL.sel = null; elevDraw();
   };
   $("ecl").onchange = e => { const v = +e.target.value; if (v >= 200 && v <= 600) { remember(); P.ceilM = v / 100; dirty = true; elevDraw(); } };
+  $("eph").onclick = () => { EL.ph = !EL.ph; elevDraw(); };
+  if ($("ph1")) {
+    $("ph0").onclick = () => { EL.ph = false; elevDraw(); };
+    $("ph1").onclick = () => pickImage(true, f => rectify(f, EL.wi));
+    $("ph2").onclick = () => pickImage(false, f => rectify(f, EL.wi));
+    if ($("ph3")) $("ph3").onclick = () => { showWP = !showWP; elevDraw(); };
+    if ($("ph4")) $("ph4").onclick = () => wallPhotoDelete(EL.wi);
+  }
+  { const pid = g.w[4]; if (pid && !PH.has(pid)) loadPhoto(pid).then(() => { if (EL) elevDraw(); }); }
   $("erv").onclick = () => { P.wallRev = P.wallRev || {}; P.wallRev[EL.wi] = !P.wallRev[EL.wi]; dirty = true; elevDraw(); };
   $("epr").onclick = () => elevPrint(EL.wi);
   $("eap").onclick = () => { EL.add = EL.add === "pt" ? null : "pt"; EL.addType = $("ept").value; elevDraw(); };
@@ -1973,6 +2005,126 @@ function sheetAuto(inElev) {
     if (inElev) elevDraw(); else { closeSheet(); draw(); }
   };
 }
+// ---------------------------------------------------------------- a wall's photo, straightened, as the wall view's background
+// The photo is kept beside the plan (plans/{id}/photos/{photo}) - the plan itself is one document of up to 1 MB.
+// A wall that has one carries the photo's id as its 5th value: [x1, y1, x2, y2, photoId].
+const PH = new Map();   // photo id -> { img, x1, x2, z1, z2 } (meters on the wall) | null when it is gone
+let showWP = true;
+const phRef = id => doc(db, "orgs", ORG, "plans", P.id, "photos", id);
+async function loadPhoto(id) {
+  if (PH.has(id)) return PH.get(id);
+  try { const s = await getDoc(phRef(id)); PH.set(id, s.exists() ? s.data() : null); }
+  catch (e) { console.warn("wall photo", e); PH.set(id, null); }
+  return PH.get(id);
+}
+const loadAllPhotos = () => Promise.all((P.walls || []).filter(w => w[4]).map(w => loadPhoto(w[4])));
+function pickImage(camera, cb) {
+  const i = document.createElement("input");
+  i.type = "file"; i.accept = "image/*"; i.style.display = "none"; if (camera) i.capture = "environment";
+  i.onchange = () => { const f = i.files[0]; i.remove(); if (f) cb(f); };
+  document.body.appendChild(i); i.click();
+}
+/** The map from the unit square (0,0)-(1,0)-(1,1)-(0,1) onto the four corners q (the same order): [x, y] = M(u, v). */
+function squareToQuad(q) {
+  const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = q, sx = x0 - x1 + x2 - x3, sy = y0 - y1 + y2 - y3;
+  let a, b, d, e, g = 0, h = 0;
+  if (Math.abs(sx) < 1e-9 && Math.abs(sy) < 1e-9) { a = x1 - x0; b = x2 - x1; d = y1 - y0; e = y2 - y1; }
+  else {
+    const dx1 = x1 - x2, dx2 = x3 - x2, dy1 = y1 - y2, dy2 = y3 - y2, den = dx1 * dy2 - dx2 * dy1;
+    if (Math.abs(den) < 1e-9) return null;
+    g = (sx * dy2 - dx2 * sy) / den; h = (dx1 * sy - sx * dy1) / den;
+    a = x1 - x0 + g * x1; b = x3 - x0 + h * x3; d = y1 - y0 + g * y1; e = y3 - y0 + h * y3;
+  }
+  return (u, v) => { const w = g * u + h * v + 1; return [(a * u + b * v + x0) / w, (d * u + e * v + y0) / w]; };
+}
+/** Straightens the part of the picture inside the four corners into a dw x dh picture (bilinear). */
+function warp(img, q, dw, dh) {
+  const M = squareToQuad(q); if (!M) return null;
+  const sc = document.createElement("canvas"); sc.width = img.naturalWidth || img.width; sc.height = img.naturalHeight || img.height;
+  const sx = sc.getContext("2d"); sx.drawImage(img, 0, 0);
+  const S = sx.getImageData(0, 0, sc.width, sc.height), s = S.data, sw = sc.width, sh = sc.height;
+  const dc = document.createElement("canvas"); dc.width = dw; dc.height = dh;
+  const dx = dc.getContext("2d"), D = dx.createImageData(dw, dh), o = D.data;
+  for (let j = 0; j < dh; j++) for (let i = 0; i < dw; i++) {
+    const p = M((i + 0.5) / dw, (j + 0.5) / dh), k = (j * dw + i) * 4;
+    const x = Math.max(0, Math.min(sw - 1.001, p[0] - 0.5)), y = Math.max(0, Math.min(sh - 1.001, p[1] - 0.5));
+    const xi = x | 0, yi = y | 0, fx = x - xi, fy = y - yi, a = (yi * sw + xi) * 4, b = a + 4, c = a + sw * 4, d = c + 4;
+    const w00 = (1 - fx) * (1 - fy), w10 = fx * (1 - fy), w01 = (1 - fx) * fy, w11 = fx * fy;
+    o[k] = s[a] * w00 + s[b] * w10 + s[c] * w01 + s[d] * w11;
+    o[k + 1] = s[a + 1] * w00 + s[b + 1] * w10 + s[c + 1] * w01 + s[d + 1] * w11;
+    o[k + 2] = s[a + 2] * w00 + s[b + 2] * w10 + s[c + 2] * w01 + s[d + 2] * w11;
+    o[k + 3] = 255;
+  }
+  dx.putImageData(D, 0, 0);
+  return dc;
+}
+/**
+ * The photo of a wall: the user puts the 4 corners on the wall's corners (or on a rectangle on it whose place is typed),
+ * and the picture is straightened to the wall's real proportions and saved as the wall view's background.
+ */
+async function rectify(file, wi) {
+  let url; try { url = await shrink(file, 1800, 0.9); } catch (e) { toast("לא הצלחתי לקרוא את התמונה"); return; }
+  const img = new Image(); await new Promise(r => { img.onload = r; img.onerror = r; img.src = url; });
+  const w = img.naturalWidth, h = img.naturalHeight; if (!w || !h) { toast("לא הצלחתי לקרוא את התמונה"); return; }
+  const g = wallGeo(wi), C = ceilM(), Lcm = Math.round(g.L * 100), Ccm = Math.round(C * 100);
+  const q = [[w * 0.1, h * 0.12], [w * 0.9, h * 0.12], [w * 0.9, h * 0.88], [w * 0.1, h * 0.88]], r = Math.max(w, h) / 45;
+  let box = $("rect"); if (!box) { box = document.createElement("div"); box.id = "rect"; box.className = "elev"; box.style.zIndex = 8; document.body.appendChild(box); }
+  box.style.display = "flex";
+  box.innerHTML = `<div class="bar" style="flex-wrap:wrap;gap:6px;padding:8px"><b style="flex:1;min-width:150px">📐 יישור צילום – קיר ${wi + 1} · ${Math.round(g.L * 100) / 100} מ'</b>
+      <button class="btn small" id="rx">✕ ביטול</button><button class="btn main small" id="rok">✓ יישר ושמור</button></div>
+    <div class="muted" style="font-size:12px;padding:0 10px 4px">גרור את 4 העיגולים אל פינות הקיר: למעלה – המפגש עם התקרה, למטה – עם הרצפה. אפשר לגרור מכל מקום במסך – הפינה הקרובה זזה, והזכוכית המגדלת מראה איפה היא בדיוק.</div>
+    <div class="row" style="padding:0 10px 6px;font-size:13px"><span class="muted">המלבן שסימנתי – לאורך הקיר מ-</span><input type="number" id="rx1" value="0" step="5" min="0" style="width:68px"><span class="muted">עד</span><input type="number" id="rx2" value="${Lcm}" step="5" style="width:68px">
+      <span class="muted">ס"מ · גובה מ-</span><input type="number" id="rz1" value="0" step="5" min="0" style="width:64px"><span class="muted">עד</span><input type="number" id="rz2" value="${Ccm}" step="5" style="width:64px"><span class="muted">ס"מ (כל הקיר – בלי לשנות)</span></div>
+    <div style="flex:1;min-height:0;padding:4px 8px 8px;position:relative">
+      <svg id="rsv" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet" style="width:100%;height:100%;touch-action:none;background:#000;border-radius:10px;direction:ltr">
+        <image href="${url}" x="0" y="0" width="${w}" height="${h}"/><polygon id="rpg" fill="rgba(63,182,139,.18)" stroke="#3FB68B" stroke-width="${r / 5}" stroke-linejoin="round"/>
+        ${q.map((p, i) => `<g id="rc${i}"><circle r="${r}" fill="rgba(255,255,255,.25)" stroke="#fff" stroke-width="${r / 5}"/><circle r="${r / 6}" fill="#CF222E"/><text y="${-r * 1.3}" font-size="${r * 1.2}" fill="#fff" stroke="#000" stroke-width="${r / 8}" paint-order="stroke" text-anchor="middle">${["↖", "↗", "↘", "↙"][i]}</text></g>`).join("")}</svg>
+      <svg id="rlp" style="display:none;position:absolute;top:10px;width:128px;height:128px;border:3px solid #fff;border-radius:50%;background:#000;box-shadow:0 2px 10px #000;pointer-events:none;direction:ltr">
+        <image href="${url}" x="0" y="0" width="${w}" height="${h}"/><path id="rlc" stroke="#CF222E" stroke-width="${r / 12}" fill="none"/></svg></div>`;
+  const sv = $("rsv"), lp = $("rlp");
+  const paint = () => { $("rpg").setAttribute("points", q.map(p => p.join(",")).join(" ")); q.forEach((p, i) => $("rc" + i).setAttribute("transform", `translate(${p[0]},${p[1]})`)); };
+  const at = ev => { const p = sv.createSVGPoint(); p.x = ev.clientX; p.y = ev.clientY; const m = p.matrixTransform(sv.getScreenCTM().inverse()); return [m.x, m.y]; };
+  const loupe = i => { const z = r * 3.2, p = q[i]; lp.style.display = "block"; lp.style.left = p[0] < w / 2 ? "auto" : "14px"; lp.style.right = p[0] < w / 2 ? "14px" : "auto";
+    lp.setAttribute("viewBox", `${p[0] - z} ${p[1] - z} ${z * 2} ${z * 2}`); $("rlc").setAttribute("d", `M${p[0] - z},${p[1]}H${p[0] + z}M${p[0]},${p[1] - z}V${p[1] + z}`); };
+  let dg = null;
+  sv.onpointerdown = ev => { const p = at(ev); let i = 0; q.forEach((c, j) => { if (Math.hypot(c[0] - p[0], c[1] - p[1]) < Math.hypot(q[i][0] - p[0], q[i][1] - p[1])) i = j; });
+    dg = { i, dx: q[i][0] - p[0], dy: q[i][1] - p[1] }; try { sv.setPointerCapture(ev.pointerId); } catch (e) { } loupe(i); };
+  sv.onpointermove = ev => { if (!dg) return; const p = at(ev); q[dg.i] = [Math.max(0, Math.min(w, p[0] + dg.dx)), Math.max(0, Math.min(h, p[1] + dg.dy))]; paint(); loupe(dg.i); };
+  sv.onpointerup = sv.onpointercancel = () => { dg = null; lp.style.display = "none"; };
+  paint();
+  const close = () => { box.style.display = "none"; box.innerHTML = ""; };
+  $("rx").onclick = close;
+  $("rok").onclick = async () => {
+    const x1 = +$("rx1").value / 100, x2 = +$("rx2").value / 100, z1 = +$("rz1").value / 100, z2 = +$("rz2").value / 100;
+    if (!(x2 - x1 >= 0.2 && z2 - z1 >= 0.2 && x1 >= 0 && z1 >= 0)) { toast("בדוק את המידות של המלבן המסומן"); return; }
+    const cross = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    if (![0, 1, 2, 3].every(i => cross(q[i], q[(i + 1) % 4], q[(i + 2) % 4]) > 0)) { toast("הפינות מוצלבות – ↖ ↗ למעלה, ↙ ↘ למטה"); return; }
+    $("rok").disabled = true; $("rok").textContent = "⏳ מיישר…";
+    await new Promise(r => setTimeout(r, 30));
+    try {
+      const ppm = Math.min(1400 / (x2 - x1), 1000 / (z2 - z1), 500), c = warp(img, q, Math.max(40, Math.round((x2 - x1) * ppm)), Math.max(40, Math.round((z2 - z1) * ppm)));
+      if (!c) throw new Error("bad corners");
+      let out = c.toDataURL("image/jpeg", 0.75);
+      for (const ql of [0.6, 0.45, 0.3]) if (out.length > 850000) out = c.toDataURL("image/jpeg", ql);
+      if (out.length > 850000) throw new Error("too big");
+      if (dirty || !plans.some(x => x.id === P.id)) await save();
+      const id = uid("ph"), data = { by: me.uid, at: Date.now(), img: out, x1, x2, z1, z2 }, old = P.walls[wi][4];
+      await setDoc(phRef(id), data);
+      PH.set(id, data); remember(); P.walls[wi][4] = id; dirty = true; showWP = true;
+      if (old) { PH.delete(old); deleteDoc(phRef(old)).catch(e => console.warn("old wall photo", e)); undoStack.length = 0; }
+      close(); if (EL) { EL.ph = false; elevDraw(); } else draw();
+      toast("📷 הצילום יושר ונשמר – אפשר להניח עליו רכיבים");
+    } catch (e) { $("rok").disabled = false; $("rok").textContent = "✓ יישר ושמור"; toast("השמירה נכשלה: " + (e.code || e.message)); }
+  };
+}
+function wallPhotoDelete(wi) {
+  const w = P.walls[wi], id = w && w[4]; if (!id) return;
+  if (!confirm("למחוק את צילום הקיר?\nאי אפשר לשחזר אותו. הנקודות והתעלות נשארות.")) return;
+  w.length = 4; PH.delete(id); undoStack.length = 0; dirty = true;
+  deleteDoc(phRef(id)).catch(e => console.warn("wall photo delete", e));
+  if (EL) { EL.ph = false; elevDraw(); } else draw();
+  toast("🗑 הצילום נמחק");
+}
 function elevPrint(wi) {
   const w = window.open("", "_blank");
   if (!w) { toast("אפשר חלונות קופצים כדי להדפיס"); return; }
@@ -1986,13 +2138,14 @@ function legend() {
   const used = [...new Set(P.items.filter(i => !inside(P, i)).map(i => i.type))];
   return used.map(t => `<span style="display:inline-flex;align-items:center;gap:4px;margin-inline-end:12px"><span style="display:inline-block;width:14px;height:14px;border-radius:${T[t].rack ? 2 : 7}px;background:${T[t].c}"></span>${T[t].s} – ${T[t].n}</span>`).join("");
 }
-function pdf() {
+async function pdf() {
   sel = null; draft = null; wallStart = null; $("sheet").style.display = "none";
   const keepV = V, e = extent(); V = { x: e.x1 - 15, y: e.y1 - 15, w: e.x2 - e.x1 + 30, h: e.y2 - e.y1 + 50 }; draw();   // the whole plan, whatever the zoom on screen
   const b = bom(P), svg = $("cv").outerHTML.replace(/<image[^>]*\/>/, "").replace(/preserveAspectRatio="none"/, 'preserveAspectRatio="xMidYMid meet"');
   V = keepV; draw();
   const w = window.open("", "_blank");
   if (!w) { toast("אפשר חלונות קופצים כדי להפיק PDF"); return; }
+  await loadAllPhotos();   // the walls' photos are part of their views
   w.document.write(`<!DOCTYPE html><html lang="he" dir="rtl"><head><meta charset="utf-8"><title>${esc(P.name)}</title>
   <style>body{font-family:Arial,sans-serif;color:#111;margin:18px}h1{font-size:20px;margin:0 0 4px}svg{width:100%;border:1px solid #ccc;border-radius:6px}
   table{width:100%;border-collapse:collapse;font-size:12px;margin-top:10px}td,th{border:1px solid #ccc;padding:4px 6px;text-align:right}th{background:#f0f0f0}
@@ -2004,7 +2157,7 @@ function pdf() {
   <tr><td colspan="6"><b>סה"כ לפני מע"מ</b></td><td><b>${Math.round(b.net).toLocaleString("he-IL")}</b></td></tr>
   <tr><td colspan="6">מע"מ 18%</td><td>${Math.round(b.vat).toLocaleString("he-IL")}</td></tr>
   <tr><td colspan="6"><b>סה"כ כולל מע"מ</b></td><td><b>${Math.round(b.total).toLocaleString("he-IL")}</b></td></tr></table>
-  ${(P.walls || []).map((w, wi) => wallHas(wi) ? `<div style="page-break-inside:avoid;margin-top:14px"><h3 style="margin:0 0 4px">🧱 מבט קיר ${wi + 1}</h3>${elevSvg(wi, false)}</div>` : "").join("")}
+  ${(P.walls || []).map((w, wi) => wallHas(wi) || (w[4] && PH.get(w[4])) ? `<div style="page-break-inside:avoid;margin-top:14px"><h3 style="margin:0 0 4px">🧱 מבט קיר ${wi + 1}</h3>${elevSvg(wi, false)}</div>` : "").join("")}
   <p class="m">אורכי הכבל מחושבים לפי קנה המידה של התוכנית, כולל 3 מ' ירידה לכל נקודה ו-10% רזרבה. התוואי בפועל ייקבע בסקר.</p>
   <button onclick="print()" style="font-size:16px;padding:8px 16px">🖨️ הדפס / שמור כ-PDF</button>
   <script>setTimeout(()=>print(),600)<\/script></body></html>`);
