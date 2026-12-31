@@ -49,6 +49,7 @@ jobs:
           grep -E "^package|targetSdk|^uses-permission" badging.txt
           grep -q "name='com.onit.field'" badging.txt
           grep -qE "targetSdkVersion:'36'" badging.txt
+          grep -q "application-label:.OnIt Com." badging.txt
           for p in REQUEST_INSTALL_PACKAGES READ_CALL_LOG SEND_SMS ACCESS_BACKGROUND_LOCATION REQUEST_IGNORE_BATTERY_OPTIMIZATIONS READ_MEDIA_AUDIO; do
             if grep -q "android.permission.$p'" badging.txt; then echo "::error::$p is still in the Play edition"; exit 1; fi
           done

@@ -10,7 +10,8 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove" />
 
     <!-- Back: the screens still handle onBackPressed, so the new back gesture API is off for now. -->
-    <application android:enableOnBackInvokedCallback="false">
+    <!-- Its own name on the phone, so it is not confused with the full edition installed next to it. -->
+    <application android:enableOnBackInvokedCallback="false" android:label="OnIt Com" tools:replace="android:label">
         <service android:name="com.clientcaller.app.UpdateJob" tools:node="remove" />
         <service android:name="com.clientcaller.app.WaSendService" tools:node="remove" />
         <service android:name="com.clientcaller.app.WaCallListener" tools:node="remove" />
