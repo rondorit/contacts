@@ -413,6 +413,31 @@ function shrink(file, max, q) {
     r.readAsDataURL(file);
   });
 }
+/** A measured wall: its length in the plan (only this wall moves) and the ceiling height (the whole plan's). 0 = leave as is. */
+function applyWallSize(wi, W, H) {
+  const wl = P.walls[wi], len = wl ? Math.hypot(wl[2] - wl[0], wl[3] - wl[1]) : 0; if (!wl) return;
+  remember();
+  if (W > 0 && len && Math.abs(W - wallGeo(wi).L) > 0.005) { const f = W / scale(P) / len; keepK(() => moveWallEnd(wi, 1, R0([wl[0] + (wl[2] - wl[0]) * f, wl[1] + (wl[3] - wl[1]) * f]))); }
+  if (H > 0) P.ceilM = Math.max(2, Math.min(6, Math.round(H * 100) / 100));
+  dirty = true;
+}
+const IS_ANDROID = /Android/i.test(navigator.userAgent);
+/**
+ * 📱 Measuring with the phone's camera (AR) in the On IT app: opens the app's measuring screen and waits for its result,
+ * which the app writes to orgs/{org}/arMeasure/{id}. done(W, H) in meters (H 0 = only the length was measured).
+ */
+function arMeasure(done) {
+  const id = uid("ar"), ref = doc(db, "orgs", ORG, "arMeasure", id);
+  let un = () => {};
+  const tm = setTimeout(() => un(), 15 * 60000);
+  un = onSnapshot(ref, sn => {
+    if (!sn.exists()) return;
+    const d = sn.data(); un(); clearTimeout(tm); deleteDoc(ref).catch(() => {});
+    done(+d.w || 0, +d.h || 0);
+  }, e => { clearTimeout(tm); toast("מדידת ה-AR לא התקבלה: " + e.code); });
+  toast("📱 נפתח מסך המדידה באפליקציית On IT – בסיום חוזרים לכאן");
+  location.href = `onit://measure?id=${id}&org=${encodeURIComponent(ORG)}`;
+}
 /** A picture (an <img> or a data URL) as base64 JPEG, at most max px on its long side - what the AI gets. */
 async function imgB64(src, max, q) {
   let img = src;
@@ -1919,6 +1944,7 @@ function elevDraw() {
   box.innerHTML = `<div class="bar" style="flex-wrap:wrap;gap:6px;padding:8px">
       <button class="btn small" id="eprv" title="הקיר הקודם">▶</button><b>🧱 קיר ${EL.wi + 1}/${nW} · ${Math.round(g.L * 100) / 100} מ'</b><button class="btn small" id="enx" title="הקיר הבא">◀</button>
       <label class="muted">תקרה <input type="number" id="ecl" value="${Math.round(ceilM() * 100)}" step="5" min="200" max="600" style="width:70px"> ס"מ</label>
+      ${IS_ANDROID ? `<button class="btn small" id="ear3" title="מדידת אורך הקיר וגובה התקרה במצלמת הטלפון, באפליקציית On IT">📱 מדוד ב-AR</button>` : ""}
       <button class="btn small ${g.w[4] ? "on" : ""}" id="eph">📷 צילום קיר</button><button class="btn small ${EL.lb ? "on" : ""}" id="elb0">🏷️ תוויות</button><button class="btn small" id="esk" title="גודל הציור של השקעים והנקודות: ×1 = הגודל האמיתי שלהם על הקיר">🔍 רכיבים ×${symK}</button><button class="btn small" id="erv">⇄ הפוך כיוון</button><button class="btn small" id="epr">🖨️ הדפס</button><button class="btn small" id="ewd" style="color:var(--red)">🗑 מחק את הקיר</button><button class="btn main small" id="ex">✓ חזרה לתוכנית</button></div>
     <div class="bar" style="flex-wrap:wrap;gap:6px;padding:0 8px 6px">
       <select id="ept">${QUICK.map(k => `<option value="${k}">${T[k].ic} ${T[k].n}</option>`).join("")}</select><button class="btn small ${EL.add === "pt" ? "on" : ""}" id="eap">➕ נקודה</button>
@@ -1949,6 +1975,12 @@ function elevDraw() {
     if (!P.walls.length) { elevClose(); return; }
     EL.wi = Math.min(EL.wi, P.walls.length - 1); EL.sel = null; elevDraw();
   };
+  if ($("ear3")) $("ear3").onclick = () => { const wi = EL.wi; arMeasure((W, H) => {
+    if (!P || !P.walls[wi]) return;
+    applyWallSize(wi, W, H);
+    if (EL) elevDraw(); else draw();
+    toast(`📱 קיר ${wi + 1}: ${W.toFixed(2)} מ'${H ? ` · תקרה ${Math.round(H * 100)} ס"מ` : ""}${P.walls[wi][4] ? " · הצילום יושר לפי המידות הקודמות – כדאי לצלם מחדש" : ""}`);
+  }); };
   $("ecl").onchange = e => { const v = +e.target.value; if (v >= 200 && v <= 600) { remember(); P.ceilM = v / 100; dirty = true; elevDraw(); } };
   $("eph").onclick = () => { EL.ph = !EL.ph; elevDraw(); };
   $("elb0").onclick = () => { EL.lb = !EL.lb; elevDraw(); };
@@ -2335,6 +2367,7 @@ async function rectify(file, wi, opt) {
       <span class="muted">ס"מ · גובה מ-</span><input type="number" id="rz1" value="0" step="5" min="0" style="width:64px"><span class="muted">עד</span><input type="number" id="rz2" value="${Ccm}" step="5" style="width:64px"><span class="muted">ס"מ (כל הקיר – בלי לשנות)</span></div>
     <div class="row" style="${opt ? "display:none;" : ""}padding:0 10px 6px;font-size:13px;gap:6px">
       <button class="btn small" id="rai" title="ה-AI מניח את העיגולים על פינות הקיר ומעריך את רוחב הקיר וגובה התקרה">🤖 AI: פינות והערכת מידות</button>
+      ${IS_ANDROID ? `<button class="btn small" id="rar" title="מדידה במצלמת הטלפון, באפליקציית On IT">📱 מדוד ב-AR</button>` : ""}
       <button class="btn small" id="rref" title="דלת, דף A4 או כל מלבן שמידותיו ידועות ונמצא על הקיר – ממנו מחושבות מידות הקיר">📏 מידה ידועה בתמונה</button>
       <span id="rrefbox" style="display:none"><select id="rfp"><option value="80,203">🚪 דלת פנים 80×203</option><option value="29.7,21">📄 דף A4 לרוחב</option><option value="21,29.7">📄 דף A4 לגובה</option><option value="">אחר</option></select>
         <input type="number" id="rfw" value="80" step="0.5" min="1" style="width:62px"><span class="muted">×</span><input type="number" id="rfh" value="203" step="0.5" min="1" style="width:62px"><span class="muted">ס"מ (רוחב × גובה)</span>
@@ -2396,13 +2429,10 @@ async function rectify(file, wi, opt) {
       } catch (e) { toast("ה-AI נכשל: " + (e.message || e.code)); }
       if ($("rai")) { b.disabled = false; b.textContent = "🤖 AI: פינות והערכת מידות"; }
     };
+    if ($("rar")) $("rar").onclick = () => arMeasure((W, H) => { if (!$("rapply")) return; REF = null; suggest(W, H, `📱 מדידת AR: ${W.toFixed(2)} מ'${H ? " × " + H.toFixed(2) + " מ'" : ""}`); });
     $("rapply").onclick = () => {
       if (!SUG) return;
-      const wl = P.walls[wi], len = Math.hypot(wl[2] - wl[0], wl[3] - wl[1]);
-      remember();
-      if (SUG.W && len && Math.abs(SUG.W - wallGeo(wi).L) > 0.005) { const f = SUG.W / scale(P) / len; keepK(() => moveWallEnd(wi, 1, R0([wl[0] + (wl[2] - wl[0]) * f, wl[1] + (wl[3] - wl[1]) * f]))); }
-      if (SUG.H) P.ceilM = Math.max(2, Math.min(6, Math.round(SUG.H * 100) / 100));
-      dirty = true;
+      applyWallSize(wi, SUG.W, SUG.H);
       const g2 = wallGeo(wi);
       $("rx1").value = 0; $("rz1").value = 0; $("rx2").value = Math.round(g2.L * 100); $("rz2").value = Math.round(ceilM() * 100);
       box.querySelector("b").textContent = `📐 יישור צילום – קיר ${wi + 1} · ${Math.round(g2.L * 100) / 100} מ'`;
