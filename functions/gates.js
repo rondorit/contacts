@@ -42,6 +42,15 @@ function verifiedEmail(token) {
   return String(token.email).toLowerCase();
 }
 
+// 🗑️ "Delete my account" from the app: what the server does with the request.
+// "ok" - deletes; "owner" - he owns an organisation: its data belongs to a whole team, so it is closed by request and never here.
+function accountDeleteGate(auth, confirm, ownedOrgs) {
+  if (!auth || !auth.uid) return "login";
+  if (String(auth.uid).startsWith("agent_")) return "agent";   // a monitoring PC is disconnected by its manager
+  if (confirm !== "DELETE") return "confirm";
+  return Number(ownedOrgs) > 0 ? "owner" : "ok";
+}
+
 // 🛟 The owner hears when the platform manager enters his organisation in support mode. Only a real "enter" line that the
 // platform manager wrote counts, and not again within SUP_QUIET (the web app writes "enter" on every reload).
 const SUP_QUIET = 30 * 60000;
@@ -148,4 +157,4 @@ function wallScanClean(o) {
   return out;
 }
 
-module.exports = { wallScanClean, WALL_FURN, sketchExtras, itemExtra, botSkipMatch, phoneKey, labelFields, pickBot, supportEnterNotify, SUP_QUIET, qrDecide, planKeysOf, planMods, planClosed, PLAN_PARENT, verifiedEmail, QR_HOUR, QR_DAY, PLAN_MODS, PLAN_OPT_IN };
+module.exports = { accountDeleteGate, wallScanClean, WALL_FURN, sketchExtras, itemExtra, botSkipMatch, phoneKey, labelFields, pickBot, supportEnterNotify, SUP_QUIET, qrDecide, planKeysOf, planMods, planClosed, PLAN_PARENT, verifiedEmail, QR_HOUR, QR_DAY, PLAN_MODS, PLAN_OPT_IN };

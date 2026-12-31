@@ -374,7 +374,7 @@ exports.quoteAnswer = onDocumentWritten("public/{k}", async (ev) => {
 // 🔒 The QR page needs no sign-in, so each client page (its unguessable key) may open only a few tickets: QR_HOUR an hour,
 // QR_DAY a day, and the same text only once an hour. More than that is dropped (qrRate/{k} - server only); the managers hear
 // once a day per page, so a flood cannot fill the organisation with tickets or with notifications.
-const { sketchExtras, itemExtra, botSkipMatch, labelFields, pickBot, qrDecide, planKeysOf, planMods, planClosed, wallScanClean, WALL_FURN, verifiedEmail, supportEnterNotify, QR_HOUR, QR_DAY } = require("./gates");
+const { sketchExtras, itemExtra, botSkipMatch, labelFields, pickBot, qrDecide, planKeysOf, planMods, planClosed, wallScanClean, WALL_FURN, verifiedEmail, accountDeleteGate, supportEnterNotify, QR_HOUR, QR_DAY } = require("./gates");
 async function qrGate(k, text) {
   const ref = db.doc(`qrRate/${String(k).replace(/\//g, "_")}`), now = Date.now(), day = ilDay(now);
   return db.runTransaction(async (t) => {
@@ -3786,6 +3786,33 @@ exports.agentJoin = onCall({ maxInstances: 2 }, async (req) => {
     byCode: true, invitedBy: c.get("by") || "", joined: admin.firestore.FieldValue.serverTimestamp() });
   await db.doc(`users/${uid}`).set({ currentOrg: org, orgs: [org], email: "" });
   return { token, org };
+});
+
+// 🗑️ The user deletes his own account from the app (Google Play asks for it): the sign-in, the profile, the memberships and the
+// last shared location. Work records (tickets, attendance) stay with the organisation, as the privacy page says.
+// The memberships go first: after that the rules refuse anything this phone still writes to the organisation.
+exports.accountDelete = onCall({ maxInstances: 2 }, async (req) => {
+  const uid = req.auth ? req.auth.uid : "";
+  const owned = uid ? (await db.collection("orgs").where("owner", "==", uid).limit(1).get()).size : 0;
+  const gate = accountDeleteGate(req.auth, (req.data || {}).confirm, owned);
+  if (gate === "login") throw new HttpsError("unauthenticated", "login");
+  if (gate === "agent") throw new HttpsError("permission-denied", "agent");
+  if (gate === "confirm") throw new HttpsError("invalid-argument", "confirm");
+  if (gate === "owner") throw new HttpsError("failed-precondition", "owner");
+  const uref = db.doc(`users/${uid}`), u = await uref.get();
+  // users/{uid} is written by the app itself: only plain ids are used, and only this user's own documents are touched
+  const list = [].concat(u.get("orgs") || [], u.get("currentOrg") || []);
+  const orgs = [...new Set(list.filter((o) => typeof o === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(o)))].slice(0, 50);
+  for (const o of orgs) {
+    await db.doc(`orgs/${o}/members/${uid}`).delete();
+    await db.doc(`orgs/${o}/locations/${uid}`).delete();
+    await db.doc(`orgs/${o}`).update({ [`modules.u_${uid}`]: admin.firestore.FieldValue.delete() }).catch((e) => console.error("accountDelete modules", e.message));
+  }
+  const email = verifiedEmail(req.auth.token);
+  if (email) await db.doc(`invites/${email}`).delete();
+  await uref.delete();
+  await admin.auth().deleteUser(uid);   // last: when something above failed the user can still sign in and try again
+  return { ok: true };
 });
 
 // 🏷️ The computer of a code agent was renamed in Windows: the agent tells the server its new name, and everything that
