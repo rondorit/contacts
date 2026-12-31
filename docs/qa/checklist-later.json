@@ -1,6 +1,6 @@
 {
  "version": 1,
- "updated": "2026-12-27",
+ "updated": "2026-12-31",
  "note": "Tests kept for later: monitoring and invoicing are not part of the first pilot. Not loaded by the app - move a test back into checklist.json to bring it back.",
  "tests": [
   {
@@ -698,6 +698,22 @@
    "priority": "normal",
    "how": "בתיק המכשיר: \"🔬 תחקר שוב עכשיו\". בנפרד: לנתק מכשיר מנוטר ל-5 דקות ולחבר חזרה",
    "expect": "התיק מתעדכן (\"תוחקר 2 פעמים\"), ושינויים מופיעים ב\"מה השתנה\"; אחרי החזרה מהתקלה נכתבת בקריאה הערה \"🔬 תחקור אחרי התקלה\""
+  },
+  {
+   "id": "mon-inv-noip",
+   "module": "ניטור",
+   "what": "תחקור של מכשיר שלא נמצאת לו כתובת IP",
+   "priority": "important",
+   "how": "מחשב סוכן בגרסה 1.9.34: 🔬 תיק ציוד של מכשיר כבוי (עם MAC) ← תחקר עכשיו",
+   "expect": "\"לא נמצאה כתובת IP\" עם שם מחשב הסוכן, ומתחתיה שורה לכל Forti (נקרא / נכשל / אין סיסמה) וכמה כתובות נסרקו"
+  },
+  {
+   "id": "mon-inv-manual-ip",
+   "module": "ניטור",
+   "what": "תחקור לפי כתובת IP שהוזנה",
+   "priority": "important",
+   "how": "תיק ציוד ← 📍 הזן כתובת IP: פעם אחת הכתובת הנכונה, ופעם אחת כתובת של מכשיר אחר באותה רשת",
+   "expect": "בנכונה – התיק נוצר; באחרת – \"בכתובת שהוזנה עונה מכשיר אחר\", ולא נוסתה סיסמה"
   },
   {
    "id": "mon-inv-secret",

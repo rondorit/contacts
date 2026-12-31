@@ -1106,7 +1106,26 @@ async function agentDialog() {
 /** a device that names itself like a computer / a phone (DESKTOP-ABC123, Dana-PC, iPhone...) is one - mirrors functions/dev-inv.js */
 export const kindByName = n => /^(desktop|laptop|pc|workstation)[-_]|[-_](pc|laptop|desktop)$|^(macbook|imac|ipad|iphone|galaxy|android|redmi|xiaomi|pixel|oneplus)/i.test(String(n || "").trim()) ? "pc" : "";
 const INV_ST = { ask: "הבקשה נשלחה…", queued: "ממתין בתור של מחשב הסוכן…", take: "מחשב הסוכן מתחיל…", ready: "מחשב הסוכן מתחיל…", collecting: "מחשב הסוכן מתחקר את המכשיר (עד 3 דקות)…", analyzing: "שומר את התיק…", done: "הסתיים", err: "נכשל" };
-const INV_ERR = { timeout: "המכשיר לא ענה בזמן (התחקור נעצר אחרי 8 דקות)", "no-ip": "לא נמצאה כתובת IP למכשיר (לא ב-Forti ולא בטבלת ה-ARP של מחשב הסוכן)", busy: "מחשב הסוכן באמצע תחקור אחר", "bad-args": "פרטי המכשיר לא תקינים (כתובת / MAC)" };
+const INV_ERR = { timeout: "המכשיר לא ענה בזמן (התחקור נעצר אחרי 8 דקות)", "no-ip": "לא נמצאה כתובת IP למכשיר (לא ב-Forti ולא בטבלת ה-ARP של מחשב הסוכן)", busy: "מחשב הסוכן באמצע תחקור אחר", "bad-args": "פרטי המכשיר לא תקינים (כתובת / MAC)",
+  "no-answer": "שום דבר לא עונה בכתובת שהוזנה (לא ping ולא דף ניהול). לא נוסתה סיסמה", "other-mac": "בכתובת שהוזנה עונה מכשיר אחר. לא נוסתה סיסמה" };
+/**
+ * 🔎 Windows 1.9.34: why no address was found - what the agent PC asked and what each source said (data.find of a failed request).
+ * Before it "not on the Forti" was said also when the Forti had not been read at all. -> lines of plain text
+ */
+const FORTI_ERR = t => /no-pass/i.test(t) ? "אין סיסמה שמורה" : /auth|permission|denied|401|403/i.test(t) ? "המשתמש או הסיסמה לא התקבלו" : /timed? ?out|EHOSTUNREACH|ENETUNREACH|ECONNREFUSED|ENOTFOUND/i.test(t) ? "הוא לא עונה מהמחשב הזה" : t && t !== "?" ? t : "סיבה לא ידועה";
+export function findLines(f, pc) {
+  if (!f) return [];
+  const out = [], fl = Array.isArray(f.forti) ? f.forti : [];
+  if (!fl.length) out.push(`⚠️ ה-Forti לא נשאל: במחשב הסוכן ${pc} לא שמורים משתמש וסיסמה שלו`);
+  for (const x of fl) out.push(x.err ? `⚠️ הקריאה מה-Forti ${x.host} נכשלה: ${FORTI_ERR(x.err)}`
+    : x.port ? `🔌 ה-Forti ${x.host} רואה את ה-MAC (${x.port}), אבל אין לו כתובת IP – מתאים לסוויץ' בלי ניהול`
+      : !x.n ? `⚠️ ה-Forti ${x.host} נקרא אבל לא החזיר אף מכשיר – כדאי לבדוק את ההרשאות של המשתמש`
+        : `✔️ ה-Forti ${x.host} נקרא (${x.n} מכשירים), וה-MAC הזה לא ביניהם`);
+  const nets = (f.nets || []).filter(Boolean).join(", ");
+  out.push(f.swept ? `✔️ נסרקו ${f.swept} כתובות ברשת של המחשב${nets ? ` (${nets})` : ""}, והמכשיר לא ענה` : `⚠️ לא נסרקה רשת${nets ? ` (${nets})` : " – המחשב לא מחובר לרשת"}`);
+  if (f.hint) out.push(`✔️ נבדקה גם הכתובת האחרונה הידועה, ${f.hint} – לא אומת שהמכשיר הזה שם`);
+  return out;
+}
 const INV_SRC = { manual: "הוזנה ידנית", ssh: "הסיסמה שנשמרה ל-SSH", saved: "הסיסמה שנשמרה בתחקור הקודם", net: "טבלת הרשת", org: "סיסמאות ברירת המחדל של הארגון", factory: "סיסמת היצרן (ברירת מחדל!)" };
 const INV_BSRC = { web: "דף הניהול", ssh: "SSH", fdb: "טבלת ה-MAC", arp: "טבלת ה-ARP", lldp: "LLDP", forti: "Forti" };
 const INV_DIALECT = { cisco: "Cisco / דומה", hp: "HP / Aruba", mikrotik: "MikroTik", edgeswitch: "Ubiquiti EdgeSwitch", linux: "Linux (EdgeRouter / UniFi / OpenWrt)" };
@@ -1168,11 +1187,13 @@ function invWatch() {
       // one waits for it (up to 6 minutes) instead of failing. Windows 1.9.24 queues them by itself.
       let r = null;
       for (let k = 0; k < 18; k++) {
-        r = await D.inv.run({ host: v.host, url: v.url, mac: v.mac, byMac: !!v.byMac, kind: v.kind, logins });
+        r = await D.inv.run({ host: v.host, url: v.url, mac: v.mac, byMac: !!v.byMac, kind: v.kind, logins, manual: !!v.manual, okMac: v.okMac || "", hint: v.hint || "", alts: v.alts || [] });
         if (!r || r.err !== "busy") break;
         await new Promise(res => setTimeout(res, 20000));
       }
-      if (!r || r.err) await updateDoc(ref, { state: "err", err: INV_ERR[r && r.err] || "התחקור נכשל: " + ((r && r.err) || "?") });
+      // (a missing address keeps its first words - the queue screens here and on the phone tell it apart from a failure by them)
+      if (r && r.err === "no-ip" && r.find) await updateDoc(ref, { state: "err", err: `לא נמצאה כתובת IP למכשיר (חיפש: ${monPc})`, data: { find: r.find } });
+      else if (!r || r.err) await updateDoc(ref, { state: "err", err: (INV_ERR[r && r.err] || "התחקור נכשל: " + ((r && r.err) || "?")) + (r && r.seenMac ? ` (${r.seenMac})` : "") });
       else await updateDoc(ref, { state: "analyzing", data: r });
     } catch (e) { await updateDoc(ref, { state: "err", err: String(e.message || e).slice(0, 150) }).catch(() => { }); }
   };
@@ -1193,25 +1214,31 @@ function invWatch() {
     next();
   }, () => { });
 }
+/** what helps the agent PC to find a device by its MAC: the other MACs confirmed as the same router, and where it was last seen */
+const invHelp = (k, hint) => ({ alts: Object.keys(macAlias).filter(a => macK((macAlias[a] || {}).to) === k && a !== k).slice(0, 6), hint: String(hint || "").slice(0, 40) });
+/** at = { ip, okMac }: an address a manager typed (or a neighbouring MAC he confirmed) - investigated there, not searched for */
+const invAt = at => at && at.ip ? { host: at.ip, url: "http://" + at.ip, byMac: false, manual: true, okMac: at.okMac || "" } : {};
 /** a manager asks for an investigation of a monitored device (now, whatever was done before) */
-async function invAsk(d, quiet) {
+async function invAsk(d, quiet, at, hint) {
   if (!d || !H.isAdmin()) return false;
   if (macK(d.mac).length !== 12) { if (!quiet) H.toast("למכשיר עוד אין כתובת MAC – התיק נשמר לפי MAC"); return false; }
   if (!String(d.site || "").startsWith("pc:")) { if (!quiet) H.toast("תחקור נעשה ממחשב סוכן ברשת של המכשיר – המכשיר הזה נבדק מהענן"); return false; }
   const fdb = d.check === "fdb", host = fdb ? "" : String(d.host || "").trim().replace(/^https?:\/\//i, "").replace(/[/:].*$/, "");
   try {
     await addDoc(monCol("devInv"), { by: H.me().uid, reason: "manual", state: "ask", at: Date.now(), pc: String(d.site).slice(3), dev: d.id, host, url: fdb || !host ? "" : adminUrl(d),
-      byMac: fdb || d.idBy === "mac", mac: String(d.mac).toUpperCase(), name: String(d.name || "").slice(0, 100), client: String(d.client || "").slice(0, 100), kind: d.kind || "", maker: String(d.dvendor || "").slice(0, 60) });
+      byMac: fdb || d.idBy === "mac", mac: String(d.mac).toUpperCase(), name: String(d.name || "").slice(0, 100), client: String(d.client || "").slice(0, 100), kind: d.kind || "", maker: String(d.dvendor || "").slice(0, 60),
+      ...invHelp(macK(d.mac), d.ipNow || d.ip || hint), ...invAt(at) });
     return true;
   } catch (e) { if (!quiet) H.toast("נכשל: " + (e.code || e.message)); return false; }
 }
 /** a manager asks for an investigation of a device that is NOT monitored (seen behind a switch): by its MAC, from that switch's agent PC */
-async function invAskMac(mac, via) {
+async function invAskMac(mac, via, at, hint) {
   const k = macK(mac);
   if (!H.isAdmin() || k.length !== 12 || !via || !via.pc) return false;
   try {
     await addDoc(monCol("devInv"), { by: H.me().uid, reason: "manual", state: "ask", at: Date.now(), pc: String(via.pc), dev: "", host: "", url: "", byMac: true,
-      mac: k.replace(/(..)(?!$)/g, "$1:"), name: String(via.name || "").slice(0, 100), client: "", kind: "", maker: String(via.maker || "").slice(0, 60) });
+      mac: k.replace(/(..)(?!$)/g, "$1:"), name: String(via.name || "").slice(0, 100), client: "", kind: "", maker: String(via.maker || "").slice(0, 60),
+      ...invHelp(k, hint), ...invAt(at) });
     return true;
   } catch (e) { H.toast("נכשל: " + (e.code || e.message)); return false; }
 }
@@ -1277,27 +1304,62 @@ function invShow(d, mac, back, via) {
   // an agent PC older than 1.9.16 does not know how to investigate: said here, not a request waiting for a day
   const oldAgent = () => { const ag = d ? monAgents.find(a => "pc:" + a.id === d.site) : null; if (!ag) return "";
     const v = String(ag.ver || "0").split(".").map(Number), w = [1, 9, 16]; for (let i = 0; i < 3; i++) if ((v[i] || 0) !== w[i]) return (v[i] || 0) < w[i] ? String(ag.ver || "ישנה") : ""; return ""; };
+  // 🔎 no address: what was asked, and the neighbouring MACs (often the other side of the same router) for a manager to confirm.
+  // A MAC that has its own record in the tables is another device and is not offered.
+  const nearOf = () => ((((req || {}).data || {}).find || {}).near || []).filter(x => { const a = macK(x.mac), t = netRecs[a]; return a.length === 12 && a !== k && !(t && t.aliasOf !== k) && !monDevs.some(m => macK(m.mac) === a); });
+  const whyNot = () => { const f = ((req || {}).data || {}).find; if (!f) return "";
+    const near = nearOf();
+    return `<div style="margin-top:6px">${findLines(f, req.pc || "").map(t => `<div class="sub">${H.esc(t)}</div>`).join("")}</div>
+      ${near.length ? `<div style="margin-top:8px"><b>אולי זה אותו נתב, מהצד השני שלו?</b><div class="sub">לנתב יש בדרך כלל כמה כתובות MAC עוקבות (WAN / LAN / Wi-Fi). מאשרים רק אם זה באמת אותו מכשיר.</div>
+        ${near.map((x, i) => `<div class="row" style="align-items:center"><b dir="ltr">${H.esc(x.mac)}</b> <span class="sub" dir="ltr">${H.esc(x.ip)}</span>${H.isAdmin() ? `<button class="btn small" data-near="${i}">✔ זה אותו נתב – תחקר</button>` : ""}</div>`).join("")}</div>` : ""}`; };
+  const ask = (at) => { const v = viaNow(), hint = (prof && prof.ip) || ""; return d ? invAsk(d, false, at, hint) : v ? invAskMac(k, v, at, hint) : Promise.resolve(false); };
+  const sent = () => H.toast("🔬 התחקור נשלח למחשב הסוכן " + (d ? String(d.site).slice(3) : (viaNow() || {}).pc || ""));
   const draw = () => {
     // the user moved to another screen: the listening ends, nothing is drawn over it
     const sh = document.getElementById("sheet");
     if (drawn && !(sh && sh.classList.contains("open") && sh.querySelector("#ivBack"))) { invStop(); return; }
-    if (document.getElementById("ivSave") || document.getElementById("iaGo")) return;   // a form being filled is not redrawn
+    if (document.getElementById("ivSave") || document.getElementById("iaGo") || document.getElementById("ivIpGo")) return;   // a form being filled is not redrawn
     drawn = true;
     const busy = req && !["done", "err"].includes(req.state);
     const st = !req ? "" : busy ? `<div class="field" style="border-color:var(--orange)">⏳ ${INV_ST[req.state] || ""}</div>`
-      : req.state === "err" && (!prof || (req.at || 0) > (prof.at || 0)) ? `<div class="field" style="border-color:#c33">❌ התחקור האחרון (${invWhen(req.at)}) נכשל: ${H.esc(req.err || "")}</div>` : "";
+      : req.state === "err" && (!prof || (req.at || 0) > (prof.at || 0)) ? `<div class="field" style="border-color:#c33">❌ התחקור האחרון (${invWhen(req.at)}) נכשל: ${H.esc(req.err || "")}${whyNot()}</div>` : "";
     H.sheet("🔬 תיק ציוד – " + ((d && d.name) || (prof && prof.name) || (via && via.name) || mac || ""), `<div class="monWrap">${st}
       ${oldAgent() ? `<div class="field" style="border-color:var(--orange)">⚠️ מחשב הסוכן ${H.esc(String(d.site).slice(3))} בגרסה ${H.esc(oldAgent())} – תחקור ציוד עובד מ-On IT ל-Windows 1.9.16. הוא יתעדכן לבד, או "⬆️ עדכן את הסוכן" במסך הניטור.</div>` : ""}
       ${prof ? invBody(prof, d) : profLoaded ? `<div class="field">המכשיר הזה עוד לא תוחקר.${d && d.inv === "wait" ? " (ממתין שמחשב הסוכן יגלה את ה-MAC שלו)" : ""}<div class="sub">תחקור עומק קורא את כל מה שאפשר על המכשיר – דגם, קושחה, מספר סידורי, פורטים, כניסה לדף הניהול, והציוד שמאחוריו. קריאה בלבד: שום הגדרה לא משתנה במכשיר.</div></div>` : `<div class="field">⏳ טוען…</div>`}
       ${!d && !prof && profLoaded && viaNow() ? `<div class="sub">המכשיר לא בניטור: מחשב הסוכן ${H.esc(viaNow().pc)} יחפש את כתובת ה-IP שלו לפי ה-MAC (ב-Forti ובטבלת ה-ARP שלו) ויתחקר אותו משם.</div>` : ""}
       <div class="row">${(d || viaNow()) && H.isAdmin() ? `<button class="btn" id="ivGo" ${busy ? "disabled" : ""}>🔬 ${prof ? "תחקר שוב עכשיו" : "תחקר עכשיו"}</button>` : ""}
-        ${H.isAdmin() ? `<button class="btn ghost" id="ivPw">🔑 הצג שם משתמש וסיסמה</button><button class="btn ghost" id="ivSet">✏️ הזן משתמש וסיסמה</button>` : ""}
+        ${H.isAdmin() ? `<button class="btn ghost" id="ivPw">🔑 הצג שם משתמש וסיסמה</button><button class="btn ghost" id="ivSet">✏️ הזן משתמש וסיסמה</button>${d || viaNow() ? `<button class="btn ghost" id="ivIp" ${busy ? "disabled" : ""}>📍 הזן כתובת IP</button>` : ""}` : ""}
         ${prof && prof.adminUrl && d ? `<button class="btn ghost" id="ivAdm">🌐 דף הניהול</button>` : ""}
         ${prof ? `<button class="btn ghost" id="ivAcc">💾 ל-Access</button>` : ""}<button class="btn ghost" id="ivBack">← חזרה</button></div><div id="ivOut"></div></div>`);
     const $ = id => document.getElementById(id);
     $("ivBack").onclick = () => { invStop(); goBack(); };
-    if ($("ivGo")) $("ivGo").onclick = async () => { $("ivGo").disabled = true; const v = viaNow();
-      if (d ? await invAsk(d) : await invAskMac(k, v)) H.toast("🔬 התחקור נשלח למחשב הסוכן " + (d ? String(d.site).slice(3) : v.pc)); else $("ivGo").disabled = false; };
+    if ($("ivGo")) $("ivGo").onclick = async () => { $("ivGo").disabled = true; if (await ask()) sent(); else if ($("ivGo")) $("ivGo").disabled = false; };
+    // 📍 the manager knows the address: investigated there (the agent PC checks first that it is not another device)
+    if ($("ivIp")) $("ivIp").onclick = () => {
+      $("ivOut").innerHTML = `<div class="field">📍 כתובת ה-IP של המכשיר, כפי שמחשב הסוכן מגיע אליה. הסיסמאות של המכשיר ינוסו בכתובת הזו.
+        <div class="row"><input id="ivIpV" placeholder="192.168.1.1" style="direction:ltr" autocomplete="off"><button class="btn" id="ivIpGo">🔬 תחקר בכתובת הזו</button><button class="btn ghost" id="ivIpX">ביטול</button></div></div>`;
+      $("ivIpV").focus();
+      $("ivIpV").onkeydown = e => { if (e.key === "Enter") $("ivIpGo").click(); };
+      $("ivIpX").onclick = () => { $("ivOut").innerHTML = ""; draw(); };
+      $("ivIpGo").onclick = async () => {
+        const ip = $("ivIpV").value.trim(), n = ip.split(".").map(Number);
+        if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip) || n.some(x => x > 255) || !n[0] || n[0] === 127 || n[0] > 223) { H.toast("כתובת IP לא תקינה"); return; }
+        $("ivIpGo").disabled = true;
+        if (await ask({ ip })) { $("ivOut").innerHTML = ""; sent(); draw(); } else if ($("ivIpGo")) $("ivIpGo").disabled = false;
+      };
+    };
+    // ✔ the neighbouring MAC is this router: remembered (when the router is in the network table) and investigated there
+    document.querySelectorAll("[data-near]").forEach(b => b.onclick = async () => {
+      const x = nearOf()[Number(b.dataset.near)]; if (!x) return;
+      const a = macK(x.mac);
+      if (!confirm(`לאשר ש-${x.mac} (${x.ip}) הוא אותו מכשיר?\n\nהסיסמאות של המכשיר ינוסו בכתובת הזו, והשיוך יישמר גם לניטור ולדוחות.`)) return;
+      b.disabled = true;
+      if (netRecs[k] && !netRecs[k].aliasOf && !netRecs[a]) {
+        try { await setDoc(doc(H.db, "orgs", H.org(), "macAlias", a), { to: k, who: netWho(netRecs[k]).slice(0, 200), by: H.me().uid, at: Date.now() }); macAlias[a] = { to: k }; netMerge(); }
+        catch (e2) { H.toast("השיוך לא נשמר: " + (e2.code || e2.message)); }
+      }
+      if (await ask({ ip: x.ip, okMac: a })) sent(); else b.disabled = false;
+    });
     // 🔬 a device seen behind this one: its own file, investigated from the same agent PC
     document.querySelectorAll("[data-bh]").forEach(b => b.onclick = () => { const bk = b.dataset.bh, md = monDevs.find(x => macK(x.mac) === bk) || null, who = netRecs[bk] ? netWho(netRecs[bk]) : "";
       const here = (d && d.name) || (prof && prof.name) || mac || "";

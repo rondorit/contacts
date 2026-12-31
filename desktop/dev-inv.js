@@ -165,7 +165,21 @@ async function collect(req, io) {
     const w = await Promise.resolve(io.where(req.mac)).catch(() => null);
     if (w && w.ip && w.ip !== host) { host = w.ip; moved = true; }
   }
+  // 1.9.34: looked for properly before giving up, and a failure says what was asked (find-ip.js)
+  if (!host && io.find) {
+    const f = await Promise.resolve(io.find(req)).catch(() => null);
+    if (f && f.ip) { host = f.ip; moved = true; }
+    else return { err: "no-ip", ...(f && f.find ? { find: f.find } : {}) };
+  }
   if (!host) return { err: "no-ip" };
+  // an address a manager typed / confirmed: something must answer there, and it must not be another device - checked before any
+  // password is tried on it
+  if (req.manual && io.whoAt) {
+    const w = await Promise.resolve(io.whoAt(host)).catch(() => null) || {};
+    if (!w.alive) return { err: "no-answer" };
+    const k = macKey(w.mac), mine = [req.mac, req.okMac].concat(req.alts || []).map(macKey).filter(x => x.length === 12);
+    if (k.length === 12 && !mine.includes(k)) return { err: "other-mac", seenMac: w.mac };
+  }
   const open = await io.ports(host).catch(() => []);
   const fp = await io.fingerprint(host, open).catch(() => ({}));
   const sn = await (io.snmp || snmpRead)(host, ["public", ...(await Promise.resolve(io.comms(host)).catch(() => [])), "onit"].filter((c, i, a) => c && a.indexOf(c) === i).slice(0, 5)).catch(() => null);

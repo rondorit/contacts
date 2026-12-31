@@ -58,7 +58,7 @@ contextBridge.exposeInMainWorld("onitDesktop", {
       logins: Array.isArray(o.logins) ? o.logins.slice(0, 6).map(x => ({ u: String((x && x.u) || ""), p: String((x && x.p) || "") })) : [] }),
     model: host => ipcRenderer.invoke("diag-model", String(host || "")) },
   // 🔬 1.9.16: the deep investigation of one device (read only): ports, SNMP, its web admin, the devices behind it
-  inv: { run: o => ipcRenderer.invoke("inv-run", { host: String(o.host || ""), url: String(o.url || ""), mac: String(o.mac || ""), byMac: !!o.byMac, kind: String(o.kind || ""),
+  inv: { run: o => ipcRenderer.invoke("inv-run", { host: String(o.host || ""), url: String(o.url || ""), mac: String(o.mac || ""), byMac: !!o.byMac, kind: String(o.kind || ""), manual: !!o.manual, okMac: String(o.okMac || ""), hint: String(o.hint || ""), alts: (Array.isArray(o.alts) ? o.alts : []).map(String),
     logins: Array.isArray(o.logins) ? o.logins.slice(0, 6).map(x => ({ u: String((x && x.u) || ""), p: String((x && x.p) || ""), tag: String((x && x.tag) || "") })) : [] }) },
   // 🛰️ the monitoring agent on this PC
   mon: {

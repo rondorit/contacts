@@ -81,6 +81,20 @@ assert.strictEqual(DI.serialIn(facts), "2215A8Q00123");
   r = await DI.collect({ host: "", mac: "AA:BB:CC:00:00:51", byMac: true, logins: [] }, { ...io, where: async () => null });
   assert.deepStrictEqual(r, { err: "no-ip" });
 
+  // 3b. (1.9.34) looked for before giving up: found -> investigated there; not found -> what was asked comes back
+  r = await DI.collect({ host: "", mac: "AA:BB:CC:00:00:51", byMac: true, logins: [] }, { ...io, where: async () => null, find: async () => ({ ip: "10.0.0.51", how: "sweep" }) });
+  assert.strictEqual(r.host, "10.0.0.51");
+  r = await DI.collect({ host: "", mac: "AA:BB:CC:00:00:51", byMac: true, logins: [] }, { ...io, where: async () => null, find: async () => ({ find: { swept: 254 } }) });
+  assert.deepStrictEqual(r, { err: "no-ip", find: { swept: 254 } });
+  // 3c. an address typed by hand: nothing there / another device there -> no password is tried; a confirmed neighbour MAC is fine
+  const man = { host: "10.0.0.60", url: "http://10.0.0.60", mac: "AA:BB:CC:00:00:60", manual: true, logins: [{ u: "admin", p: "a", tag: "T0" }] };
+  calls.length = 0;
+  assert.deepStrictEqual(await DI.collect(man, { ...io, whoAt: async () => ({ alive: false, mac: "" }) }), { err: "no-answer" });
+  assert.deepStrictEqual(await DI.collect(man, { ...io, whoAt: async () => ({ alive: true, mac: "AA:BB:CC:00:00:99" }) }), { err: "other-mac", seenMac: "AA:BB:CC:00:00:99" });
+  assert.deepStrictEqual(calls, []);
+  r = await DI.collect({ ...man, okMac: "AABBCC000061" }, { ...io, whoAt: async () => ({ alive: true, mac: "AA:BB:CC:00:00:61" }) });
+  assert.strictEqual(r.host, "10.0.0.60");
+
   // 4. no web page and no SNMP: still a result (ports, what it says), and the login is "no-web" - no password is tried anywhere
   let tried = 0;
   r = await DI.collect({ host: "10.0.0.9", url: "http://10.0.0.9", mac: "AA:BB:CC:00:00:52", kind: "camera", logins: [{ u: "admin", p: "a", tag: "T0" }] },

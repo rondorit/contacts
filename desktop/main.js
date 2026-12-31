@@ -551,6 +551,7 @@ async function fortiSshRead(host, user, opts) {
 // 1.9.11: every Forti this PC has a saved user for is asked (a site with two firewalls), each read once in 5 minutes.
 const FM = require("./forti-many");
 let fortiLast = readJson("forti-last.json", null);
+const fortiErrs = {};   // "host|user" -> why its last read failed (1.9.34: said when a device is not found)
 const fortiTbls = {};   // "host|user" -> { at, p }
 function fortiKnown() {
   const all = FM.known(readJson("forti.json", {}));
@@ -560,7 +561,7 @@ function fortiKnown() {
 function fortiTable(f) {
   const k = f.host + "|" + f.user, c = fortiTbls[k];
   if (!c || Date.now() - c.at > 5 * 60000)
-    fortiTbls[k] = { at: Date.now(), p: fortiSshRead(f.host, f.user).then(rows => { const m = {}; for (const r of rows) m[macKey(r.mac)] = r; return m; }).catch(() => null) };
+    fortiTbls[k] = { at: Date.now(), p: fortiSshRead(f.host, f.user).then(rows => { const m = {}; for (const r of rows) m[macKey(r.mac)] = r; delete fortiErrs[k]; return m; }).catch(e => { fortiErrs[k] = String((e && e.message) || e).slice(0, 80); return null; }) };
   return fortiTbls[k].p;
 }
 function fortiSeen(mac) {
@@ -938,6 +939,27 @@ ipcMain.handle("diag-run", async (e, o) => {
 });
 // ---- 🔬 1.9.16: the deep investigation of one device (dev-inv.js), READ ONLY, one at a time (a queue on the page's side)
 const DINV = require("./dev-inv");
+// 🔎 1.9.34: the address of a device by its MAC, when the Forti and the ARP table did not give it (find-ip.js)
+const FIP = require("./find-ip");
+let sweepC = { at: 0, key: "", r: null };   // one ping round serves the whole queue for 10 minutes
+async function sweepNet(ranges) {
+  const key = ranges.map(r => r.from + "-" + r.to).join(",");
+  if (sweepC.r && sweepC.key === key && Date.now() - sweepC.at < 10 * 60000) return sweepC.r;
+  const all = [];
+  for (const r of ranges) for (let x = r.from; x <= r.to; x++) all.push(n2ip(x));
+  // the answer to the ping does not matter: asking makes Windows learn who has the address (also a device that drops pings)
+  const arp = {};
+  for (let i = 0; i < all.length; i += 256) {   // the table is read after each part - an entry may leave it before the round ends
+    await pool(all.slice(i, i + 256), 48, ip => new Promise(res => execFile("ping", process.platform === "win32" ? ["-n", "1", "-w", "500", ip] : ["-c", "1", "-W", "1", ip], { timeout: 3000, windowsHide: true }, () => res())));
+    Object.assign(arp, await arpTable().catch(() => ({})));
+  }
+  sweepC = { at: Date.now(), key, r: { n: all.length, arp } };
+  return sweepC.r;
+}
+const findIp = q => FIP.findIp(q, {
+  fortis: () => Promise.all(fortiKnown().map(f => fortiTable(f).then(t => ({ host: f.host, rows: t || {}, err: t ? "" : fortiErrs[f.host + "|" + f.user] || "?" })))),
+  arp: arpTable, ping: ip => monPing(ip).then(r => r.ok), nets, sweep: sweepNet,
+});
 let invBusy = false, invTurn = Promise.resolve();
 function openPorts(ip) {
   return Promise.all(SCAN_PORTS.map(p => new Promise(res => {
@@ -961,8 +983,11 @@ ipcMain.handle("inv-run", async (e, o) => {
     // next ones in the queue must not wait for it for ever
     let tm = null;
     const late = new Promise(res => { tm = setTimeout(() => res({ err: "timeout" }), 8 * 60000); });
-    return await Promise.race([late, DINV.collect({ host, url, mac, byMac: !!o.byMac, kind: String(o.kind || ""), logins }, {
+    return await Promise.race([late, DINV.collect({ host, url, mac, byMac: !!o.byMac, kind: String(o.kind || ""), logins, manual: !!o.manual, okMac: macKey(o.okMac), hint: String(o.hint || "").slice(0, 40),
+      alts: (Array.isArray(o.alts) ? o.alts : []).slice(0, 6).map(macKey).filter(x => x.length === 12) }, {
       where: m => macWhere(m),
+      find: findIp,
+      whoAt: async ip => { const [p, open] = await Promise.all([monPing(ip), openPorts(ip)]); return { alive: p.ok || open.length > 0, mac: (await arpTable().catch(() => ({})))[ip] || "" }; },
       ports: openPorts,
       fingerprint: async (ip, open) => { const fp = await fingerprint(ip, open); const m = await RD.modelProbe(ip, open, null).catch(() => null); if (m && (m.model || m.maker)) fp.model = m; return fp; },
       // the communities this PC already reads that switch with (a device that is itself a monitored switch)
