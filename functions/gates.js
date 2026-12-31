@@ -17,7 +17,7 @@ function qrDecide(v, text, now, day) {
 // 🧾 The modules a plan can close for a whole organisation (orgs/{org}.allowed = {key: false}); only "false" is kept.
 // 🛰️ The monitoring is the other way round: a customer does not have it unless the platform opened it (allowed.monitor === true),
 // so only "true" is kept for it. The platform's own organisation always has it (the apps decide that).
-const PLAN_MODS = ["tickets", "tasks", "projects", "quotes", "maint", "reports", "clients", "ai", "calendar", "reminders", "attend", "acct"];
+const PLAN_MODS = ["tickets", "tasks", "projects", "quotes", "maint", "reports", "clients", "ai", "calendar", "reminders", "attend", "acct", "plans"];
 const PLAN_OPT_IN = ["monitor"];
 function planMods(m) {
   const out = {};
@@ -27,7 +27,7 @@ function planMods(m) {
 }
 
 // the AI requests each module's screens send (the same split as Modules.AI / modOn("ai") in the apps); no kind = the supplier search
-const PLAN_AI = { ai: ["search", "venue", "meeting", "remind", "recipe", "translate", "quote", "projplan", "transcribe", "meetsum", "findsetting"], quotes: ["quote", "projplan"] };
+const PLAN_AI = { ai: ["search", "venue", "meeting", "remind", "recipe", "translate", "quote", "projplan", "transcribe", "meetsum", "findsetting"], quotes: ["quote", "projplan"], plans: ["sketch"] };
 const planKeysOf = (kind) => Object.keys(PLAN_AI).filter((k) => PLAN_AI[k].includes(kind || "search"));
 
 // The signed-in e-mail, lower case - only when it is verified. Google accounts always are; an e-mail + password account

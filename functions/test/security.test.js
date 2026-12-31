@@ -49,12 +49,14 @@ test("plan: which closed module blocks which AI request", () => {
   assert.deepEqual(planKeysOf("meeting"), ["ai"]);
   assert.deepEqual(planKeysOf("quote").sort(), ["ai", "quotes"]);
   assert.deepEqual(planKeysOf("projplan").sort(), ["ai", "quotes"]);
+  assert.deepEqual(planKeysOf("sketch"), ["plans"]);        // the plan from a sketch: its own module, not the quotes'
   for (const k of ["tts", "eta", "route", "places", "maplink", "bothealth", "bottoggle", "voicecmd", "ticket", "notesum"]) assert.deepEqual(planKeysOf(k), [], k);
 });
 
 test("plan: only known modules, and only 'closed', are kept", () => {
   assert.deepEqual(planMods({ tickets: false, ai: true, hack: false, acct: false, quotes: 0 }), { tickets: false, acct: false });
   assert.deepEqual(planMods(null), {});
+  assert.deepEqual(planMods({ plans: false, quotes: true }), { plans: false });
 });
 
 test("plan: the monitoring is closed unless the platform opened it - only 'true' is kept", () => {

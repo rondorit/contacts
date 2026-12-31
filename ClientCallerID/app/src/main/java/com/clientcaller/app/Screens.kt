@@ -78,7 +78,8 @@ object Screens {
         "tasks" -> Modules.TASKS
         "projects" -> Modules.PROJECTS
         "meet" -> Modules.CALENDAR
-        "quotes", "plan", "alu" -> Modules.QUOTES
+        "quotes" -> Modules.QUOTES
+        "plan", "alu" -> Modules.PLANS
         "rem", "lists", "new_rem", "new_list" -> Modules.REMINDERS
         "attend" -> Modules.ATTEND
         "agent_pc" -> Modules.CLIENTS

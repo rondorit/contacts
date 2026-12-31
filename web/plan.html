@@ -231,6 +231,15 @@ onAuthStateChanged(auth, async user => {
     if (!ORG) throw new Error("לא נמצא ארגון לחשבון – כנס קודם לאפליקציה");
     const o = await getDoc(doc(db, "orgs", ORG));
     orgName = (o.data() || {}).name || ORG;
+    // 🧾 the planning module closed for this user: by the organisation's plan (the owner too), or by the manager for his role / for him
+    const od = o.data() || {}, mods = od.modules || {};
+    let open = (od.allowed || {}).plans !== false;
+    if (open && od.owner !== user.uid) {
+      const mm = await getDoc(doc(db, "orgs", ORG, "members", user.uid)).catch(() => null);
+      const role = mm && mm.exists() ? mm.data().role : "", mu = mods["u_" + user.uid], mr = mods["role_" + role];
+      open = mu && "plans" in mu ? mu.plans !== false : !mr || mr.plans !== false;
+    }
+    if (!open) { $("app").innerHTML = `<div class="center"><div style="font-size:50px">🔒</div><h2>תכנון ושרטוט</h2><p class="muted">המודול לא כלול במסלול או בהרשאות שלך בארגון ${esc(orgName)}.</p></div>`; return; }
   } catch (e) { $("app").innerHTML = `<div class="center">⚠️ ${esc(e.message || e.code)}</div>`; return; }
   onSnapshot(query(collection(db, "orgs", ORG, "plans"), orderBy("updated", "desc")), s => {
     // the plan itself is one JSON text (Firestore keeps no arrays inside arrays: walls, room outlines)

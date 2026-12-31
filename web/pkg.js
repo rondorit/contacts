@@ -11,7 +11,7 @@ const KINDS = {
   solo: ["👤", "אדם פרטי שקונה On IT", "ארגון של משתמש אחד, בלי צוות."]
 };
 const MODS = [["tickets", "🎫 קריאות"], ["tasks", "✅ משימות"], ["projects", "📐 פרויקטים"], ["quotes", "💰 הצעות מחיר"], ["maint", "🔧 תחזוקה וציוד"],
-  ["reports", "📊 דוחות"], ["clients", "👥 לקוחות בענן"], ["ai", "🤖 AI"], ["calendar", "📅 יומן"], ["reminders", "🔔 תזכורות"], ["attend", "⏱️ נוכחות"]];
+  ["reports", "📊 דוחות"], ["clients", "👥 לקוחות בענן"], ["ai", "🤖 AI"], ["calendar", "📅 יומן"], ["reminders", "🔔 תזכורות"], ["attend", "⏱️ נוכחות"], ["plans", "📏 תכנון ושרטוט"]];
 // 🧾 the plan of a new business / private customer: the modules its whole organisation may use (the owner too)
 const PLAN = [...MODS, ["acct", "🧾 חשבוניות"], ["monitor", "🛰️ ניטור"]];
 const PLAN_OPT_IN = ["monitor"];   // closed for a customer unless ticked (allowed.monitor = true); the rest are open unless unticked

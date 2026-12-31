@@ -73,6 +73,18 @@ test("the plan: a closed module cannot be written to - by the owner either", asy
   await assertFails(addDoc(collection(db(TECH), "orgs/acme/tickets/t1/waOut"), { text: "hi", by: TECH }));
 });
 
+test("the plan: planning (sketches) is its own module, apart from the quotes", async () => {
+  await seed({ allowed: { quotes: false } });   // quotes closed: the plans stay open
+  await assertSucceeds(setDoc(doc(db(TECH), "orgs/acme/plans/p1"), { name: "p", by: TECH, updated: 1 }));
+  await seed({ allowed: { plans: false } });    // planning closed: nobody writes, the owner neither; reading stays
+  for (const u of [TECH, ADMIN, OWNER]) {
+    await assertFails(setDoc(doc(db(u), "orgs/acme/plans/n-" + u), { name: "p", by: u, updated: 1 }));
+    await assertFails(setDoc(doc(db(u), "orgs/acme/planParts/n-" + u), { name: "part", w: 1, h: 1, by: u, at: 1 }));
+  }
+  await assertSucceeds(getDoc(doc(db(TECH), "orgs/acme/plans/p1")));
+  await assertSucceeds(setDoc(doc(db(OWNER), "public/q-plans"), { type: "quote", org: "acme", by: OWNER }));
+});
+
 test("the plan: a closed module can still be read and cleaned up; the other modules stay open", async () => {
   await seed({ allowed: { tickets: false } });
   await assertSucceeds(getDoc(doc(db(TECH), "orgs/acme/tickets/t1")));
