@@ -374,7 +374,7 @@ exports.quoteAnswer = onDocumentWritten("public/{k}", async (ev) => {
 // 🔒 The QR page needs no sign-in, so each client page (its unguessable key) may open only a few tickets: QR_HOUR an hour,
 // QR_DAY a day, and the same text only once an hour. More than that is dropped (qrRate/{k} - server only); the managers hear
 // once a day per page, so a flood cannot fill the organisation with tickets or with notifications.
-const { sketchExtras, itemExtra, botSkipMatch, labelFields, pickBot, qrDecide, planKeysOf, planMods, planClosed, wallScanClean, WALL_FURN, verifiedEmail, accountDeleteGate, supportEnterNotify, QR_HOUR, QR_DAY } = require("./gates");
+const { sketchExtras, itemExtra, botSkipMatch, labelFields, pickBot, qrDecide, planKeysOf, planMods, planClosed, wallScanClean, WALL_FURN, verifiedEmail, behindState, isBlind, accountDeleteGate, supportEnterNotify, QR_HOUR, QR_DAY } = require("./gates");
 async function qrGate(k, text) {
   const ref = db.doc(`qrRate/${String(k).replace(/\//g, "_")}`), now = Date.now(), day = ilDay(now);
   return db.runTransaction(async (t) => {
@@ -2938,6 +2938,74 @@ exports.monMacNames = onSchedule({ schedule: "every 15 minutes", timeZone: "Asia
 
 exports.monWatch = onDocumentWritten("orgs/{org}/monDevices/{id}", async (ev) => {
   if (await orgOff(ev.params.org)) return;   // ⛔
+  await monWatchDev(ev);
+  // 🧩 the switches without an address that are judged by this device; and this one, when it is such a switch and was changed
+  const b = ev.data.before.exists ? ev.data.before.data() : null, a = ev.data.after.exists ? ev.data.after.data() : null;
+  const org = ev.params.org, on = (x) => !!x && x.on !== false;
+  if ((b || {}).st !== (a || {}).st || on(b) !== on(a)) await monBehindParents(org, ev.params.id).catch((e) => console.error("monBehind", e.message));
+  if (a && a.check === "behind" && on(a) && (!b || b.check !== "behind" || !on(b) || JSON.stringify(b.behind || []) !== JSON.stringify(a.behind || [])))
+    await monBehindSet(org, ev.data.after.ref).catch((e) => console.error("monBehind set", e.message));
+});
+/** a switch without an address: its state from the devices behind it. Written on a change, else once in 10 minutes ("checked at"). */
+async function monBehindSet(org, ref) {
+  const p = await ref.get(), v = p.exists ? p.data() : null;
+  if (!v || v.check !== "behind" || v.on === false) return;
+  const ids = (Array.isArray(v.behind) ? v.behind : []).filter((x) => typeof x === "string" && x && !x.includes("/") && x !== ref.id).slice(0, 48);
+  const kids = ids.length ? (await db.getAll(...ids.map((i) => db.doc(`orgs/${org}/monDevices/${i}`)))).filter((x) => x.exists).map((x) => x.data()) : [];
+  const r = behindState(kids), now = Date.now(), note = `${r.up}/${r.n}`;
+  if (r.st === v.st && note === v.part && now - (v.at || 0) < 10 * 60000) return;
+  await ref.update({ at: now, ms: 0, checker: "server", err: "", part: note, ...(r.st !== v.st ? { st: r.st, since: now } : {}) });
+}
+async function monBehindParents(org, id) {
+  for (const p of (await db.collection(`orgs/${org}/monDevices`).where("behind", "array-contains", id).get()).docs) await monBehindSet(org, p.ref);
+}
+
+// 🔌 A Forti / switch that stopped giving its table: one ticket for it (its devices become "unknown", not "down"), one push when it is back.
+const monSwRef = (org, d) => db.doc(`orgs/${org}/monSw/${monGroupId(`${d.site || ""}|${d.swHost || d.host || ""}`)}`);
+async function monSwDown(org, before, d, now) {
+  const ref = monSwRef(org, d), closed = (v) => !v || v.okAt || now - (v.downAt || 0) > 12 * 3600000;
+  const cur = await ref.get();
+  if (!closed(cur.exists ? cur.data() : null)) return;
+  const fresh = db.collection(`orgs/${org}/tickets`).doc();
+  const win = await db.runTransaction(async (t) => {
+    const s = await t.get(ref), v = s.exists ? s.data() : null;
+    if (!closed(v)) return null;
+    // a ticket that is already open for it: its last one, or the one its devices shared before (they were marked "down" for this)
+    let keep = "";
+    for (const id of [v && v.ticket, before.st === "down" && before.err === "SNMP" ? before.ticket : ""].filter(Boolean)) {
+      const k = await t.get(db.doc(`orgs/${org}/tickets/${id}`));
+      if (k.exists && k.get("status") !== "Closed") { keep = id; break; }
+    }
+    t.set(ref, { site: d.site || "", host: d.swHost || d.host || "", downAt: now, okAt: 0, ticket: keep || fresh.id });
+    return { keep };
+  });
+  if (!win) return;
+  const host = d.swHost || d.host || "", what = monSwWhat(d), pc = String(d.site || "").replace(/^pc:/, "");
+  const n = (await db.collection(`orgs/${org}/monDevices`).where("site", "==", d.site || "").get()).docs.filter((x) => x.get("check") === "fdb" && (x.get("swHost") || x.get("host")) === host).length;
+  const title = `⚠️ ${what} לא עונה: ${host}`.slice(0, 80);
+  const text = `${what} ${host} לא נותן את רשימת המכשירים למחשב הסוכן ${pc}.\n${n} מכשירים שנבדקים דרכו סומנו "לא ידוע": לא ידוע מה מצבם, וזה לא אומר שהם מנותקים.\n\nמה לבדוק: שהכתובת נכונה ונגישה מהמחשב הזה, ושהמשתמש והסיסמה לא השתנו. אם יש לו כתובת פנימית – אפשר להעביר אליה את המכשירים: ניטור ← סימון ← לחיצה ימנית ← "העבר ל-Forti אחר".\n\n— נפתח אוטומטית מהניטור —`;
+  if (win.keep) {
+    const t = db.doc(`orgs/${org}/tickets/${win.keep}`);
+    await t.collection("notes").add({ text: "⚠️ " + text.split("\n\n")[0], time: now, by: "monitor", byName: "ניטור" });
+    await t.update({ title, updated: now, updatedBy: "monitor", lastNote: `⚠️ ${what} ${host} לא עונה` });
+    return;
+  }
+  await fresh.set({ title, description: text, status: "Open", priority: "Urgent", category: "רשת", clientName: "", clientPhone: "", clientAddress: "", equipment: `${what} ${host}`, mac: "", provider: "",
+    outStatus: "", followupAt: 0, created: now, updated: now, updatedBy: "monitor", assigneeName: "", assigneeUid: "", source: "monitor", quiet: false });
+}
+async function monSwUp(org, d, now) {
+  const ref = monSwRef(org, d), cur = await ref.get();
+  if (!cur.exists || cur.get("okAt")) return;
+  const win = await db.runTransaction(async (t) => { const s = await t.get(ref); if (!s.exists || s.get("okAt")) return null; t.update(ref, { okAt: now }); return s.data(); });
+  if (!win) return;
+  const msg = `✅ ${monSwWhat(d)} ${win.host} חזר לענות אחרי ${minutes(now - (win.downAt || now))}`;
+  const t = db.doc(`orgs/${org}/tickets/${win.ticket}`);
+  await t.collection("notes").add({ text: msg, time: now, by: "monitor", byName: "ניטור" }).catch(() => { });
+  await t.update({ updated: now, updatedBy: "monitor" }).catch(() => { });
+  await send(await admins(org, ""), msg, "המכשירים שנבדקים דרכו מתעדכנים.", { kind: "ticket", org, doc: win.ticket });
+}
+
+async function monWatchDev(ev) {
   const before = ev.data.before.exists ? ev.data.before.data() : null;
   const after = ev.data.after.exists ? ev.data.after.data() : null;
   // 🏷️ a MAC learned later (the agent PC fills it from its ARP table): name it by the client card with that MAC
@@ -2963,12 +3031,21 @@ exports.monWatch = onDocumentWritten("orgs/{org}/monDevices/{id}", async (ev) =>
       await db.collection(`orgs/${org}/tickets/${after.ticket}/notes`).add({ text: "💤 המכשיר הוא מחשב / טלפון: כשהוא לא עונה הוא כבוי או לא ברשת – זו לא תקלה. מעכשיו הוא מסומן \"לא מחובר\" בלי קריאה ובלי התראה.", time: now, by: "monitor", byName: "ניטור" }).catch(() => { });
     return;
   }
+  // 🔌 the Forti / switch it is read from does not answer: one ticket for that Forti, nothing about the device itself
+  if (isBlind(after)) return monSwDown(org, before, after, now);
+  if (isBlind(before)) {   // it answers again: this device is as it was, or it really went down meanwhile (a fault like any other)
+    await monSwUp(org, after, now).catch((e) => console.error("monSwUp", e.message));
+    if (after.st !== "down") return;
+  }
+  // 🧩 a switch judged by the devices behind it that became "unknown" (they were paused / removed): it did not come back
+  if (after.st === "unknown") return;
   // a device that has never answered (just added, its first check says "down") is not a new fault: no ticket, no push,
   // nothing to the client. Adding a list of addresses that are not connected opened a ticket for each one.
-  if (after.st === "down" && (!before.st || before.st === "unknown")) return;
+  if (after.st === "down" && (!before.st || before.st === "unknown") && !isBlind(before)) return;
   if (after.st === "down") {
     // 🧩 a shared fault: devices behind the same switch port going down together get ONE ticket
-    if (await monGroupJoin(org, ev.params.id, after, now).catch((e) => { console.error("monGroup", e.message); return false; })) return;
+    const grp = await monGroupJoin(org, ev.params.id, after, now).catch((e) => { console.error("monGroup", e.message); return null; });
+    if (grp && grp.joined) return;
     if (after.ticket) {
       const t = await db.doc(`orgs/${org}/tickets/${after.ticket}`).get();
       if (t.exists && t.get("status") !== "Closed") {
@@ -2977,10 +3054,10 @@ exports.monWatch = onDocumentWritten("orgs/{org}/monDevices/{id}", async (ev) =>
         return;
       }
     }
-    const ref = db.collection(`orgs/${org}/tickets`).doc();
+    const ref = grp && grp.first ? db.doc(`orgs/${org}/tickets/${grp.first}`) : db.collection(`orgs/${org}/tickets`).doc();
     await ref.set({
       title: ("🔴 לא מגיב: " + name).slice(0, 80),
-      description: `הניטור זיהה שהציוד לא מגיב.\nציוד: ${name}\n` + (after.check === "fdb" ? `MAC: ${after.mac || ""} (בסוויץ' ${after.host}${after.swPort ? ", " + after.swPort : ""})\n` : `כתובת: ${after.host}\n`) +
+      description: `הניטור זיהה שהציוד לא מגיב.\nציוד: ${name}\n` + (after.check === "behind" ? `סוויץ' בלי כתובת: כל הנתבים שמאחוריו לא מגיבים.\n` : after.check === "fdb" ? `MAC: ${after.mac || ""} (בסוויץ' ${after.host}${after.swPort ? ", " + after.swPort : ""})\n` : `כתובת: ${after.host}\n`) +
         (after.err ? `לא עונה: ${after.err === "MAC" ? "הכתובת נעלמה מטבלת ה-MAC של הסוויץ'" : after.err === "SNMP" ? (String(after.swComm || "").startsWith("ssh:") ? "ה-Forti לא נותן את טבלת ה-MAC (לא עונה, או שהסיסמה השתנתה)" : "הסוויץ' לא עונה ב-SNMP") : after.err}\n` : "") +
         `נבדק מ: ${after.site === "cloud" ? "הענן" : "המחשב " + String(after.site || "").replace(/^pc:/, "")}\nמאז: ${new Date(after.since || now).toLocaleString("he-IL", { timeZone: "Asia/Jerusalem" })}\n\n— נפתח אוטומטית מהניטור —`,
       status: "Open", priority: "Urgent", category: "רשת", clientName: after.client || "", clientPhone: after.clientPhone || "", clientAddress: "",
@@ -2988,7 +3065,6 @@ exports.monWatch = onDocumentWritten("orgs/{org}/monDevices/{id}", async (ev) =>
       assigneeName: "", assigneeUid: "", source: "monitor", monDevice: ev.params.id, quiet: !monToMe(after),
     });
     await ev.data.after.ref.set({ ticket: ref.id }, { merge: true });
-    await monGroupOpen(org, ev.params.id, after, ref.id, now).catch((e) => console.error("monGroup open", e.message));
     if (after.err !== "SNMP")   // the switch itself not answering is not the client's line
       await monTellClient(org, after, ref.id, "ניתוק מהרשת", "מערכת הניטור זיהתה שהחיבור שלך לרשת לא מגיב. נפתחה קריאת שירות ואנחנו בודקים. אפשר להשיב כאן.");
   } else if (after.st === "slow" && before.st === "up") {
@@ -3007,12 +3083,12 @@ exports.monWatch = onDocumentWritten("orgs/{org}/monDevices/{id}", async (ev) =>
       if (before.err !== "SNMP") await monTellClient(org, after, after.ticket, "החיבור חזר", "החיבור שלך לרשת חזר לפעול. אם משהו עדיין לא תקין – אפשר להשיב כאן.");
     }
     // 🔬 back after a fault: investigated again, once (what changed - firmware, address, who is behind it - goes into the ticket)
-    if (before.err !== "SNMP" && DEV_INV.afterFault(after, now))
+    if (before.err !== "SNMP" && after.check !== "behind" && DEV_INV.afterFault(after, now))
       await devInvAsk(org, ev.params.id, after, "fault", after.ticket ? { ticket: after.ticket } : null).catch((e) => console.error("devInv fault", e.message));
     if (monToMe(after)) await send(await admins(org, ""), "✅ חזר לפעול: " + name, [after.client, after.host, down ? "לא הגיב " + minutes(down) : ""].filter(Boolean).join(" • "),
       after.ticket ? { kind: "ticket", org, doc: after.ticket } : { kind: "monitor", org });
   }
-});
+}
 
 // ------------------------------------------------------------------ 🧩 shared faults (one ticket for a switch port / a shared switch)
 // Devices that hang on the same place: followed by MAC - the same switch and port (a members' shared switch is one port of the
@@ -3031,8 +3107,12 @@ async function netRecOf(org, k) {
 const MON_GROUP_MIN = 15 * 60000;
 /** a device followed on a Forti (read over SSH / HTTPS, "ssh:<user>") or on a switch over SNMP */
 const monSwWhat = (d) => String(d.swComm || "").startsWith("ssh:") ? "ה-Forti" : "הסוויץ'";
-async function monGroupKey(org, d) {
+async function monGroupKey(org, id, d) {
   const site = String(d.site || "");
+  // 🧩 a switch without an address and the devices chosen as behind it: one place
+  if (d.check === "behind") return { key: `behind|${id}`, where: `סוויץ' ${String(d.name || "").slice(0, 50)}` };
+  const up = await db.collection(`orgs/${org}/monDevices`).where("behind", "array-contains", id).limit(1).get();
+  if (!up.empty && up.docs[0].get("check") === "behind") return { key: `behind|${up.docs[0].id}`, where: `סוויץ' ${String(up.docs[0].get("name") || "").slice(0, 50)}` };
   // the switch / Forti itself does not give its MAC table (agent 1.9.15 reports it as "SNMP"): every device read from it, on
   // any port, is one fault of that switch - one ticket, not one per device
   if (d.check === "fdb" && d.host && d.err === "SNMP") return { key: `${site}|${d.host}|SNMP`, where: `${monSwWhat(d)} ${d.host} (לא נותן את טבלת ה-MAC)` };
@@ -3047,22 +3127,34 @@ async function monGroupKey(org, d) {
   return { key: `${site}|nr|` + f.map((x) => String(x.v).trim().toLowerCase()).join("|"), where };
 }
 const monGroupId = (key) => require("crypto").createHash("sha1").update(key).digest("hex").slice(0, 20);
-/** a device that went down: joins a fresh group's open ticket (true) or not (false - it opens its own) */
+/**
+ * A device that went down: { joined } - it was added to a fresh group's open ticket; { first: ticketId } - it is the first of its
+ * place and must open the ticket with that id; null - it belongs to no place. The first one takes the place in the same
+ * transaction: devices that fall in the same minute used to find no group each, and each opened a ticket of its own.
+ */
 async function monGroupJoin(org, id, d, now) {
-  const g = await monGroupKey(org, d);
-  if (!g) return false;
-  const ref = db.doc(`orgs/${org}/monGroups/${monGroupId(g.key)}`);
+  const g = await monGroupKey(org, id, d);
+  if (!g) return null;
+  const ref = db.doc(`orgs/${org}/monGroups/${monGroupId(g.key)}`), fresh = db.collection(`orgs/${org}/tickets`).doc();
   const joined = await db.runTransaction(async (t) => {
     const s = await t.get(ref);
     const v = s.exists ? s.data() : null;
-    if (!v || !v.ticket || now - (v.at || 0) > MON_GROUP_MIN) return null;
-    const tk = await t.get(db.doc(`orgs/${org}/tickets/${v.ticket}`));
-    if (!tk.exists || tk.get("status") === "Closed") return null;
-    const devs = Array.from(new Set([...(v.devs || []), id]));
-    t.set(ref, { devs, at: now, names: Array.from(new Set([...(v.names || []), monName(d)])).slice(0, 40) }, { merge: true });
-    return { ticket: v.ticket, n: devs.length, where: v.where || g.where, names: Array.from(new Set([...(v.names || []), monName(d)])) };
+    if (v && v.ticket && now - (v.at || 0) <= MON_GROUP_MIN) {
+      const tk = await t.get(db.doc(`orgs/${org}/tickets/${v.ticket}`));
+      if (tk.exists ? tk.get("status") !== "Closed" : now - (v.openedAt || 0) < 60000) {   // not written yet: its first device is opening it now
+        const devs = Array.from(new Set([...(v.devs || []), id])), names = Array.from(new Set([...(v.names || []), monName(d)]));
+        t.set(ref, { devs, at: now, names: names.slice(0, 40) }, { merge: true });
+        return { ticket: v.ticket, n: devs.length, where: v.where || g.where, names };
+      }
+    }
+    // the first: with its own ticket when that is still open, else a new one
+    const own = d.ticket ? await t.get(db.doc(`orgs/${org}/tickets/${d.ticket}`)) : null;
+    const ticket = own && own.exists && own.get("status") !== "Closed" ? d.ticket : fresh.id;
+    t.set(ref, { key: g.key, where: g.where, ticket, devs: [id], names: [monName(d)], at: now, openedAt: now });
+    return { first: ticket };
   });
-  if (!joined) return false;
+  if (joined.first) return joined;
+  for (let k = 0; k < 10 && !(await db.doc(`orgs/${org}/tickets/${joined.ticket}`).get()).exists; k++) await new Promise((r) => setTimeout(r, 1000));
   const name = monName(d), tref = db.doc(`orgs/${org}/tickets/${joined.ticket}`);
   await tref.collection("notes").add({ text: `🔴 גם ${name} לא מגיב${d.client ? " (" + d.client + ")" : ""} – כנראה תקלה משותפת ב${joined.where}`, time: now, by: "monitor", byName: "ניטור" });
   await tref.update({ title: `🧩 תקלה משותפת (${joined.n}): ${joined.where}`.slice(0, 80), priority: "Urgent", updated: now, updatedBy: "monitor",
@@ -3070,15 +3162,8 @@ async function monGroupJoin(org, id, d, now) {
   await db.doc(`orgs/${org}/monDevices/${id}`).set({ ticket: joined.ticket }, { merge: true });
   if (joined.n === 2 && monToMe(d)) await send(await admins(org, ""), `🧩 תקלה משותפת: ${joined.where}`, `${joined.names.join(", ")} לא מגיבים – כנראה הסוויץ' / הסיב שם`, { kind: "ticket", org, doc: joined.ticket });
   if (d.err !== "SNMP") await monTellClient(org, d, joined.ticket, "תקלה באזור", "מערכת הניטור זיהתה תקלה בתשתית הרשת באזור שלך (לא רק אצלך). נפתחה קריאת שירות ואנחנו מטפלים. אפשר להשיב כאן.");
-  return true;
+  return { joined: true };
 }
-/** the first device of a place that went down: its ticket becomes the place's group */
-async function monGroupOpen(org, id, d, ticket, now) {
-  const g = await monGroupKey(org, d);
-  if (!g) return;
-  await db.doc(`orgs/${org}/monGroups/${monGroupId(g.key)}`).set({ key: g.key, where: g.where, ticket, devs: [id], names: [monName(d)], at: now, openedAt: now });
-}
-
 /** One check from the cloud: a TCP connection (the cloud cannot ping). */
 function monTcp(host, port) {
   return new Promise((res) => {
@@ -3097,7 +3182,7 @@ async function monCloudCheck(org, ids, need) {
   const now = Date.now();
   for (const d of q.docs) {
     const v = d.data();
-    if (v.on === false || !v.host || (ids && !ids.includes(d.id))) continue;
+    if (v.on === false || !v.host || v.check === "behind" || (ids && !ids.includes(d.id))) continue;
     // the cloud cannot ping: every chosen port (none chosen: 443); down when any of them fails twice
     const ports = (Array.isArray(v.ports) && v.ports.length ? v.ports : [Number(v.port) || 443]).slice(0, 12);
     const bad = [];
@@ -3120,6 +3205,7 @@ async function monCloudCheck(org, ids, need) {
 exports.monReqRun = onDocumentCreated("orgs/{org}/monReq/{id}", async (ev) => {
   const r = ev.data.data() || {};
   await monCloudCheck(ev.params.org, r.dev && r.dev !== "all" ? [r.dev] : null, 1);
+  if (r.dev && r.dev !== "all" && !String(r.dev).includes("/")) await monBehindSet(ev.params.org, db.doc(`orgs/${ev.params.org}/monDevices/${r.dev}`)).catch((e) => console.error("monBehind now", e.message));
   await ev.data.ref.set({ cloudAt: Date.now() }, { merge: true });
 });
 
@@ -3132,6 +3218,7 @@ exports.monTick = onSchedule({ schedule: "every 5 minutes", timeZone: "Asia/Jeru
     const any = await o.ref.collection("monDevices").limit(1).get();
     if (any.empty) continue;
     await monCloudCheck(o.id, null, 2).catch((e) => console.error("monCloud", o.id, e.message));
+    for (const x of (await o.ref.collection("monDevices").where("check", "==", "behind").get()).docs) await monBehindSet(o.id, x.ref).catch((e) => console.error("monBehind tick", e.message));
     // 🩺 a bot's router diagnosis that got stuck (agent PC went off mid-way): ends as failed after 8 minutes
     for (const x of (await o.ref.collection("routerDiag").where("src", "==", "whatsapp").get().catch(() => ({ docs: [] }))).docs)
       if (x.get("state") === "approve" && now - (x.get("at") || 0) > 2 * 3600000) await x.ref.update({ state: "declined", declineWhy: "לא אושר תוך שעתיים" }).catch(() => { });

@@ -125,6 +125,31 @@ object MonLogic {
         return if (k.isNotEmpty()) k.chunked(2).joinToString(":") else (name ?: "").trim().replace(Regex("\\s+"), " ")
     }
 
+    /**
+     * 10.505: why the state is not known: "forti" - the Forti / switch it is read from does not answer (not a fault of the device);
+     * "behind" - a switch without an address whose devices do not say enough; "" - not checked yet.
+     */
+    @JvmStatic
+    fun unknownWhy(err: String?, check: String?): String = when {
+        (err ?: "").startsWith("SNMP") -> "forti"
+        check == "behind" -> "behind"
+        else -> ""
+    }
+
+    /** A device for [behindGuess]: its MAC's owner and place (share) come from the network table / the router maps. */
+    data class Near(val id: String, val name: String, val client: String, val owner: String, val share: String)
+
+    /** 10.505: which devices are probably behind a switch without an address: the same place in the router maps, or a name written in the switch's own name / owners. */
+    @JvmStatic
+    fun behindGuess(sw: Near, devs: List<Near>): List<String> {
+        val share = nameKey(sw.share)
+        val names = listOf(sw.owner, sw.name, sw.client).flatMap { it.split(',', '\u00B7', '/') }.map { nameKey(it) }.filter { n -> n.length > 3 && n.none { it.isDigit() } }
+        return devs.filter { d ->
+            d.id != sw.id && ((share.isNotEmpty() && nameKey(d.share) == share) ||
+                listOf(d.owner, d.client, d.name).map { nameKey(it) }.any { m -> names.any { m == it || m.startsWith("$it ") || m.startsWith("$it,") } })
+        }.map { it.id }
+    }
+
     /** A MAC for comparing: hex digits only, upper case (12 of them, else empty). */
     @JvmStatic
     fun macKey(m: String?): String = (m ?: "").uppercase().filter { it in '0'..'9' || it in 'A'..'F' }.let { if (it.length == 12) it else "" }

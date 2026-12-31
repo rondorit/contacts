@@ -862,9 +862,10 @@ class MonitorActivity : ComponentActivity() {
                 val down = live.count { it.s("st") == "down" }
                 val up = live.count { it.s("st") == "up" }
                 val slow = live.count { it.s("st") == "slow" }
+                val unk = live.count { it.s("st") !in listOf("up", "down", "slow", "away") }
                 Text(
                     if (shown.isEmpty()) T.t(if (filter == null) "\u05E2\u05D5\u05D3 \u05D0\u05D9\u05DF \u05E6\u05D9\u05D5\u05D3 \u05D1\u05E0\u05D9\u05D8\u05D5\u05E8." else "\u05D0\u05D9\u05DF \u05E6\u05D9\u05D5\u05D3 \u05D1\u05E0\u05D9\u05D8\u05D5\u05E8 \u05DC\u05DC\u05E7\u05D5\u05D7 \u05D4\u05D6\u05D4.")
-                    else "\uD83D\uDFE2 " + T.t("\u05EA\u05E7\u05D9\u05DF") + ": $up" + (if (slow > 0) "   \u00B7   \uD83D\uDFE0 " + T.t("\u05D0\u05D9\u05D8\u05D9") + ": $slow" else "") + if (down > 0) "   \u00B7   \uD83D\uDD34 " + T.t("\u05DC\u05D0 \u05DE\u05D2\u05D9\u05D1") + ": $down" else "   \u00B7   \u2705 " + T.t("\u05D4\u05DB\u05D5\u05DC \u05EA\u05E7\u05D9\u05DF"),
+                    else "\uD83D\uDFE2 " + T.t("\u05EA\u05E7\u05D9\u05DF") + ": $up" + (if (slow > 0) "   \u00B7   \uD83D\uDFE0 " + T.t("\u05D0\u05D9\u05D8\u05D9") + ": $slow" else "") + (if (unk > 0) "   \u00B7   \u26AA " + T.t("\u05DC\u05D0 \u05D9\u05D3\u05D5\u05E2") + ": $unk" else "") + if (down > 0) "   \u00B7   \uD83D\uDD34 " + T.t("\u05DC\u05D0 \u05DE\u05D2\u05D9\u05D1") + ": $down" else if (unk > 0) "" else "   \u00B7   \u2705 " + T.t("\u05D4\u05DB\u05D5\u05DC \u05EA\u05E7\u05D9\u05DF"),
                     color = if (down > 0) danger else mint, fontSize = 18.sp, fontWeight = FontWeight.Bold
                 )
             }
@@ -1023,6 +1024,7 @@ class MonitorActivity : ComponentActivity() {
             }
         }
         menuFor?.let { DeviceMenu(it) }
+        behindFor?.let { BehindDialog(it) }
         if (agentsUpd) AgentsUpdDialog()
         diagHist?.let { d -> RouterDiag.History(d.id, d.title(), { diagClientsFirst = false; diagId = it }) { diagHist = null } }
         diagId?.let { id -> RouterDiag.Dialog(this, id, { diagId = null; diagClientsFirst = false }, { whoMac(it) }, diagClientsFirst) { old ->
@@ -1640,9 +1642,10 @@ class MonitorActivity : ComponentActivity() {
                 Text(kindLabel(d.s("kind")) + (if (d.s("model").isEmpty()) "" else " \u00B7 " + d.s("model")), color = text2, fontSize = 13.sp)
                 if (d.s("client").isNotBlank()) Text("\uD83D\uDC64 " + d.s("client") + if (d.s("clientPhone").isNotEmpty()) "  \uD83D\uDD17" else "", color = mint, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 // \uD83C\uDF10 a tap on the IP / the MAC: the device's web admin, logged in from the network table
-                Text("\uD83C\uDF10 \u200E" + d.s("host") + "\u200F", color = mint, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                if (d.s("check") == "behind") Text("\uD83E\uDDE9 " + T.t("\u05E1\u05D5\u05D5\u05D9\u05E5' \u05D1\u05DC\u05D9 \u05DB\u05EA\u05D5\u05D1\u05EA: \u05E0\u05D1\u05D3\u05E7 \u05DC\u05E4\u05D9 \u05D4\u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD \u05E9\u05DE\u05D0\u05D7\u05D5\u05E8\u05D9\u05D5") + " (${(d.get("behind") as? List<*>)?.size ?: 0})", color = text2, fontSize = 13.sp)
+                else Text("\uD83C\uDF10 \u200E" + d.s("host") + "\u200F", color = mint, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                     modifier = if (d.s("check") != "fdb" && d.s("host").isNotEmpty()) Modifier.clickable { adminOpen(d) } else Modifier)
-                Text("\u200E(" + MonLogic.checks(d.ping(), d.ports()) + ")\u200F \u00B7 " + where, color = text2, fontSize = 13.sp)
+                Text((if (d.s("check") == "behind") "" else "\u200E(" + MonLogic.checks(d.ping(), d.ports()) + ")\u200F \u00B7 ") + where, color = text2, fontSize = 13.sp)
                 // \uD83C\uDFF7\uFE0F the MAC (from the agent PC's ARP table, the scan, or the client's card); a MAC that changed lately is flagged
                 Text("\uD83C\uDFF7\uFE0F " + (if (d.s("mac").isNotEmpty()) "\u200E" + d.s("mac") + "\u200F" else T.t("MAC: \u05E2\u05D5\u05D3 \u05DC\u05D0 \u05D9\u05D3\u05D5\u05E2")), color = if (d.s("mac").isNotEmpty()) text1 else text2, fontSize = 13.sp,
                     modifier = if (d.s("mac").isNotEmpty() && d.s("check") != "fdb" && d.s("host").isNotEmpty()) Modifier.clickable { adminOpen(d) } else Modifier)
@@ -1659,6 +1662,7 @@ class MonitorActivity : ComponentActivity() {
                         d.off() -> T.t("\u05DE\u05D5\u05E9\u05D4\u05D4")
                         st == "down" -> "\uD83D\uDD34 " + T.t("\u05DC\u05D0 \u05DE\u05D2\u05D9\u05D1 \u05DB\u05D1\u05E8") + " " + MonLogic.dur(now - d.n("since")) + (if (d.s("err").isEmpty()) "" else " (" + d.s("err") + ")")
                         st == "slow" -> "\uD83D\uDFE0 " + T.t("\u05D0\u05D9\u05D8\u05D9") + " \u00B7 " + d.n("ms") + "ms" + (if (d.n("base") > 0) " (" + T.t("\u05E8\u05D2\u05D9\u05DC") + " " + d.n("base") + "ms)" else "")
+                        st == "up" && d.s("check") == "behind" -> T.t("\u05EA\u05E7\u05D9\u05DF") + " \u00B7 " + d.s("part") + " " + T.t("\u05DE\u05D4\u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD \u05E9\u05DE\u05D0\u05D7\u05D5\u05E8\u05D9\u05D5 \u05E2\u05D5\u05E0\u05D9\u05DD") + " \u00B7 " + T.t("\u05E0\u05D1\u05D3\u05E7") + " " + hm(d.n("at"))
                         st == "up" -> T.t("\u05EA\u05E7\u05D9\u05DF") + (if (d.n("ms") > 0) " \u00B7 " + d.n("ms") + "ms" else "") + " \u00B7 " + T.t("\u05E0\u05D1\u05D3\u05E7") + " " + hm(d.n("at")) +
                             // Windows 1.9.7: up by the Forti's word (its MAC is connected) / its own checks that did not answer while it is up
                             (if (d.s("via") == "mac") "\n" + "\uD83D\uDD0C " + T.t("\u05DE\u05D7\u05D5\u05D1\u05E8 \u05DC\u05E4\u05D9 \u05D4-Forti (MAC)") else "") +
@@ -1666,6 +1670,9 @@ class MonitorActivity : ComponentActivity() {
                             (if (d.s("ipNow").isEmpty() || d.s("ipNow") == d.s("host")) "" else "\n" + "\uD83D\uDD00 " + T.t("\u05E2\u05D5\u05E0\u05D4 \u05E2\u05DB\u05E9\u05D9\u05D5 \u05D1\u05DB\u05EA\u05D5\u05D1\u05EA") + " \u200E" + d.s("ipNow") + "\u200F")
                         // \uD83D\uDCA4 a computer / a phone that does not answer is off or away - not a fault (no ticket, no alert)
                         st == "away" -> "\uD83D\uDCA4 " + T.t("\u05DC\u05D0 \u05DE\u05D7\u05D5\u05D1\u05E8 (\u05DE\u05D7\u05E9\u05D1 \u05DB\u05D1\u05D5\u05D9 / \u05DC\u05D0 \u05D1\u05E8\u05E9\u05EA)") + " " + MonLogic.dur(now - d.n("since"))
+                        // 10.505: not known is not a fault - and why
+                        MonLogic.unknownWhy(d.s("err"), d.s("check")) == "forti" -> "\u26AA " + T.t("\u05DC\u05D0 \u05D9\u05D3\u05D5\u05E2: \u05D4-Forti / \u05D4\u05DE\u05EA\u05D2 \u05E9\u05D3\u05E8\u05DB\u05D5 \u05D4\u05D5\u05D0 \u05E0\u05D1\u05D3\u05E7 \u05DC\u05D0 \u05E2\u05D5\u05E0\u05D4. \u05D6\u05D4 \u05DC\u05D0 \u05D0\u05D5\u05DE\u05E8 \u05E9\u05D4\u05DE\u05DB\u05E9\u05D9\u05E8 \u05DE\u05E0\u05D5\u05EA\u05E7") + (if (d.s("swHost").isEmpty()) "" else " \u00B7 \u200E" + d.s("swHost") + "\u200F")
+                        MonLogic.unknownWhy(d.s("err"), d.s("check")) == "behind" -> "\u26AA " + T.t("\u05DC\u05D0 \u05D9\u05D3\u05D5\u05E2: \u05D0\u05D9\u05DF \u05DE\u05E1\u05E4\u05D9\u05E7 \u05DE\u05D9\u05D3\u05E2 \u05DE\u05D4\u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD \u05E9\u05DE\u05D0\u05D7\u05D5\u05E8\u05D9\u05D5")
                         else -> T.t("\u05E2\u05D5\u05D3 \u05DC\u05D0 \u05E0\u05D1\u05D3\u05E7")
                     },
                     color = if (st == "down") danger else if (st == "slow") warning else text2, fontSize = 14.sp, fontWeight = if (st == "down") FontWeight.Bold else FontWeight.Normal
@@ -1804,6 +1811,67 @@ class MonitorActivity : ComponentActivity() {
         }
     }
 
+    private var behindFor by mutableStateOf<DocumentSnapshot?>(null)
+
+    /** 10.505: which devices are connected behind a switch that has no address; the likely ones are ticked, the manager confirms. */
+    @Composable
+    private fun BehindDialog(sw: DocumentSnapshot) {
+        val close = { behindFor = null }
+        val had = sw.s("check") == "behind"
+        fun near(d: DocumentSnapshot): MonLogic.Near {
+            val nr = nrOf(macK(d.s("mac")))
+            return MonLogic.Near(d.id, d.s("name"), d.s("client"), nr?.s("owner") ?: "", nr?.s("share") ?: "")
+        }
+        val all = remember { devs.filter { it.id != sw.id && it.s("check") != "behind" && it.s("kind") != "pc" && it.s("site") == sw.s("site") } }
+        val on = remember {
+            mutableStateMapOf<String, Boolean>().apply {
+                val ids = all.map { it.id }.toSet()
+                (if (had) (sw.get("behind") as? List<*>)?.filterIsInstance<String>() ?: emptyList() else MonLogic.behindGuess(near(sw), all.map { near(it) })).filter { it in ids }.forEach { put(it, true) }
+            }
+        }
+        val first = remember { on.keys.toSet() }
+        var q by remember { mutableStateOf("") }
+        fun save(m: Map<String, Any>, msg: String) {
+            sw.reference.update(m).addOnSuccessListener { toast(msg) }.addOnFailureListener { toast(T.t("\u05D4\u05E9\u05DE\u05D9\u05E8\u05D4 \u05E0\u05DB\u05E9\u05DC\u05D4") + ": " + it.message) }
+            close()
+        }
+        AlertDialog(
+            onDismissRequest = close, title = { Text("\uD83E\uDDE9 " + sw.title()) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(T.t("\u05DC\u05E1\u05D5\u05D5\u05D9\u05E5' \u05DC\u05D0 \u05DE\u05E0\u05D5\u05D4\u05DC \u05D0\u05D9\u05DF \u05DB\u05EA\u05D5\u05D1\u05EA IP. \u05D4\u05DE\u05E6\u05D1 \u05E9\u05DC\u05D5 \u05D9\u05D9\u05E7\u05D1\u05E2 \u05DC\u05E4\u05D9 \u05D4\u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD \u05E9\u05DE\u05D7\u05D5\u05D1\u05E8\u05D9\u05DD \u05D0\u05DC\u05D9\u05D5: \u05D0\u05D7\u05D3 \u05DE\u05D4\u05DD \u05E2\u05D5\u05E0\u05D4 \u2013 \u05D4\u05E1\u05D5\u05D5\u05D9\u05E5' \u05E2\u05D5\u05D1\u05D3; \u05DB\u05D5\u05DC\u05DD \u05E0\u05E4\u05DC\u05D5 \u2013 \u05EA\u05E7\u05DC\u05D4 \u05D0\u05D7\u05EA \u05D1\u05E1\u05D5\u05D5\u05D9\u05E5'. \u05D0\u05DD \u05D0\u05E4\u05E9\u05E8 \u05DC\u05D4\u05D9\u05DB\u05E0\u05E1 \u05DC\u05D3\u05E3 \u05D4\u05E0\u05D9\u05D4\u05D5\u05DC \u05E9\u05DC\u05D5, \u05D9\u05E9 \u05DC\u05D5 \u05DB\u05EA\u05D5\u05D1\u05EA \u2013 \u05E2\u05D3\u05D9\u05E3 \u05DC\u05D1\u05D3\u05D5\u05E7 \u05D0\u05D5\u05EA\u05D5 \u05DC\u05E4\u05D9\u05D4."), color = text2, fontSize = 13.sp)
+                    OutlinedTextField(q, { q = it }, label = { Text("\uD83D\uDD0E " + T.t("\u05E9\u05DD / \u05DC\u05E7\u05D5\u05D7 / MAC")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Text("\u2714 ${on.size} " + T.t("\u05DE\u05E1\u05D5\u05DE\u05E0\u05D9\u05DD"), color = mint, fontSize = 14.sp)
+                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
+                        items(all.filter { MonLogic.find(searchTexts(it), it.s("host"), q) }.sortedBy { if (it.id in first) 0 else 1 }, key = { it.id }) { d ->
+                            Row(Modifier.fillMaxWidth().clickable { if (on[d.id] == true) on.remove(d.id) else on[d.id] = true }, verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(on[d.id] == true, { if (it) on[d.id] = true else on.remove(d.id) })
+                                Column {
+                                    Text((when (d.s("st")) { "up", "slow" -> "\uD83D\uDFE2 "; "down" -> "\uD83D\uDD34 "; else -> "\u26AA " }) + d.title(), color = text1, fontSize = 14.sp)
+                                    val nr = nrOf(macK(d.s("mac")))
+                                    Text((if (nr != null) whoOf(nr) + " \u00B7 " else "") + "\u200E" + d.s("mac") + "\u200F", color = text2, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+                    if (had) TextButton(onClick = {
+                        val del = com.google.firebase.firestore.FieldValue.delete()
+                        save(mapOf("check" to (if (sw.s("checkWas").isEmpty()) del else sw.s("checkWas")), "behind" to del, "checkWas" to del, "st" to "unknown", "since" to System.currentTimeMillis(), "at" to 0, "err" to "", "part" to ""),
+                            "\u21A9\uFE0F " + T.t("\u05D4\u05E1\u05D5\u05D5\u05D9\u05E5' \u05D7\u05D6\u05E8 \u05DC\u05D1\u05D3\u05D9\u05E7\u05D4 \u05E8\u05D2\u05D9\u05DC\u05D4"))
+                    }) { Text("\u21A9\uFE0F " + T.t("\u05D4\u05D7\u05D6\u05E8 \u05DC\u05D1\u05D3\u05D9\u05E7\u05D4 \u05E8\u05D2\u05D9\u05DC\u05D4"), color = text1) }
+                }
+            },
+            confirmButton = {
+                Button(enabled = on.size in 2..48, onClick = {
+                    val m = hashMapOf<String, Any>("check" to "behind", "behind" to on.keys.toList(), "kind" to "switch", "kindBy" to "", "on" to true)
+                    if (!had) m += mapOf("checkWas" to sw.s("check"), "st" to "unknown", "since" to System.currentTimeMillis(), "at" to 0, "err" to "", "part" to "", "via" to "", "ms" to 0)
+                    save(m, "\u2705 " + T.t("\u05D4\u05E1\u05D5\u05D5\u05D9\u05E5' \u05E0\u05D1\u05D3\u05E7 \u05DE\u05E2\u05DB\u05E9\u05D9\u05D5 \u05DC\u05E4\u05D9 \u05D4\u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD \u05E9\u05DE\u05D0\u05D7\u05D5\u05E8\u05D9\u05D5"))
+                }) { Text("\uD83D\uDCBE " + T.t("\u05E9\u05DE\u05D5\u05E8")) }
+            },
+            dismissButton = { TextButton(onClick = close) { Text(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC")) } }
+        )
+    }
+
     @Composable
     private fun DeviceMenu(d: DocumentSnapshot) {
         val close = { menuFor = null }
@@ -1829,7 +1897,11 @@ class MonitorActivity : ComponentActivity() {
                     }, Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("\uD83D\uDC64 " + T.t(if (cl.isBlank()) "\u05E9\u05D9\u05D9\u05DA \u05DC\u05DC\u05E7\u05D5\u05D7" else "\u05D4\u05D7\u05DC\u05E3 \u05DC\u05E7\u05D5\u05D7"), color = text1, fontSize = 16.sp) }
                     if (Sync.admin() && cl.isNotBlank()) OutlinedButton(onClick = { close(); d.reference.update(mapOf<String, Any>("client" to "", "clientPhone" to "")) },
                         Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("\u2702\uFE0F " + T.t("\u05D1\u05D8\u05DC \u05E9\u05D9\u05D5\u05DA \u05DC\u05DC\u05E7\u05D5\u05D7"), color = text1, fontSize = 16.sp) }
-                    if (d.s("check") != "fdb" && d.s("host").isNotEmpty()) OutlinedButton(onClick = { close(); adminOpen(d) }, Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                    // 10.505: a switch with no address of its own is judged by the devices behind it
+                    if (Sync.admin() && d.s("site") != "cloud") OutlinedButton(onClick = { close(); behindFor = d }, Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                        Text("\uD83E\uDDE9 " + T.t(if (d.s("check") == "behind") "\u05D4\u05DE\u05DB\u05E9\u05D9\u05E8\u05D9\u05DD \u05E9\u05DE\u05D0\u05D7\u05D5\u05E8\u05D9 \u05D4\u05E1\u05D5\u05D5\u05D9\u05E5'" else "\u05E1\u05D5\u05D5\u05D9\u05E5' \u05D1\u05DC\u05D9 \u05DB\u05EA\u05D5\u05D1\u05EA \u2013 \u05DC\u05E4\u05D9 \u05DE\u05D4 \u05E9\u05DE\u05D0\u05D7\u05D5\u05E8\u05D9\u05D5"), color = text1, fontSize = 16.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    }
+                    if (d.s("check") != "fdb" && d.s("check") != "behind" && d.s("host").isNotEmpty()) OutlinedButton(onClick = { close(); adminOpen(d) }, Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                         Text("\uD83C\uDF10 " + T.t("\u05DB\u05E0\u05D9\u05E1\u05D4 \u05DC\u05DE\u05DE\u05E9\u05E7 \u05D4\u05E0\u05D9\u05D4\u05D5\u05DC"), color = text1, fontSize = 16.sp)
                     }
                     // \uD83E\uDE7A router diagnosis: the agent PC tests it and reads its status pages (read only), the AI says what to do.
@@ -2085,7 +2157,7 @@ class MonitorActivity : ComponentActivity() {
             },
             confirmButton = {
                 Button(onClick = {
-                    if (!MonLogic.hostOk(host)) { bad = true; return@Button }
+                    if (!MonLogic.hostOk(host) && !(host.isEmpty() && d?.s("check") == "behind")) { bad = true; return@Button }
                     val m = hashMapOf<String, Any>("name" to name.trim().ifEmpty { host }, "kind" to kind, "host" to host, "port" to (MonLogic.parsePorts(port).firstOrNull() ?: 0), "ports" to MonLogic.parsePorts(port),
                         "ping" to (ping || MonLogic.parsePorts(port).isEmpty()),
                         "site" to site, "on" to on, "slowMs" to (slowMs.toLongOrNull() ?: 0L), "notify" to nt, "tellClient" to (nt != "me"))

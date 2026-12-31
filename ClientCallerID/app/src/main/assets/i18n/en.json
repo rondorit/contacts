@@ -4760,5 +4760,18 @@
 "לאשר שזה אותו מכשיר? הסיסמאות שלו ינוסו בכתובת הזו, והשיוך יישמר גם לניטור ולדוחות.": "Confirm it is the same device? Its passwords will be tried at this address, and the link is kept for the monitoring and reports too.",
 "תחקר לפי כתובת IP": "Investigate by IP address",
 "הכתובת כפי שמחשב הסוכן מגיע אליה. הסיסמאות של המכשיר ינוסו בה.": "The address as the agent PC reaches it. The device's passwords will be tried there.",
-"כתובת IP לא תקינה": "Invalid IP address"
+"כתובת IP לא תקינה": "Invalid IP address",
+"סוויץ' בלי כתובת: נבדק לפי המכשירים שמאחוריו": "Switch without an address: judged by the devices behind it",
+"מהמכשירים שמאחוריו עונים": "of the devices behind it respond",
+"לא ידוע: ה-Forti / המתג שדרכו הוא נבדק לא עונה. זה לא אומר שהמכשיר מנותק": "Unknown: the Forti / switch it is checked through does not respond. This does not mean the device is disconnected",
+"לא ידוע: אין מספיק מידע מהמכשירים שמאחוריו": "Unknown: not enough information from the devices behind it",
+"המכשירים שמאחורי הסוויץ'": "The devices behind the switch",
+"סוויץ' בלי כתובת – לפי מה שמאחוריו": "Switch without an address – by what is behind it",
+"לסוויץ' לא מנוהל אין כתובת IP. המצב שלו ייקבע לפי המכשירים שמחוברים אליו: אחד מהם עונה – הסוויץ' עובד; כולם נפלו – תקלה אחת בסוויץ'. אם אפשר להיכנס לדף הניהול שלו, יש לו כתובת – עדיף לבדוק אותו לפיה.": "An unmanaged switch has no IP address. Its state will be taken from the devices connected to it: one responds – the switch works; all are down – one fault, in the switch. If its admin page can be opened, it has an address – better to check it by that.",
+"שם / לקוח / MAC": "Name / client / MAC",
+"מסומנים": "selected",
+"הסוויץ' חזר לבדיקה רגילה": "The switch is back to the regular check",
+"החזר לבדיקה רגילה": "Back to the regular check",
+"הסוויץ' נבדק מעכשיו לפי המכשירים שמאחוריו": "The switch is now judged by the devices behind it",
+"לא ידוע": "Unknown"
 }

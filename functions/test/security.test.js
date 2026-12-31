@@ -1,7 +1,7 @@
 // Tests of the server's pure decisions (no database): node --test test/
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { sketchExtras, itemExtra, botSkipMatch, labelFields, pickBot, qrDecide, planKeysOf, planMods, planClosed, wallScanClean, verifiedEmail, accountDeleteGate, supportEnterNotify, SUP_QUIET, QR_HOUR, QR_DAY } = require("../gates");
+const { sketchExtras, itemExtra, botSkipMatch, labelFields, pickBot, qrDecide, planKeysOf, planMods, planClosed, wallScanClean, verifiedEmail, behindState, isBlind, accountDeleteGate, supportEnterNotify, SUP_QUIET, QR_HOUR, QR_DAY } = require("../gates");
 
 const DAY = "2026-12-17", T0 = Date.UTC(2026, 11, 17, 10, 0, 0);
 
@@ -182,4 +182,25 @@ test("account deletion: only the signed-in user, with a confirmation, and never 
   assert.equal(accountDeleteGate({ uid: "u1" }, true, 0), "confirm");
   assert.equal(accountDeleteGate({ uid: "u1" }, "DELETE", 1), "owner");
   assert.equal(accountDeleteGate({ uid: "u1" }, "DELETE", 0), "ok");
+});
+
+test("a switch without an address: judged by the devices behind it", () => {
+  const st = (...a) => behindState(a.map((x) => typeof x === "string" ? { st: x } : x)).st;
+  assert.equal(st("down", "down", "down", "up"), "up");   // one client online = the switch works
+  assert.equal(st("down", "slow"), "up");
+  assert.equal(st("down", "down"), "down");
+  assert.equal(st("down", "down", "away"), "down");       // a computer that is off says nothing
+  assert.equal(st("down"), "unknown");                    // one device alone: its own fault or the switch's
+  assert.equal(st("down", "away"), "unknown");
+  assert.equal(st("down", "down", "unknown"), "unknown"); // one of them is not known
+  assert.equal(st(), "unknown");
+  assert.equal(behindState(null).st, "unknown");
+  assert.equal(st({ st: "up", on: false }, "down", "down"), "down");         // paused
+  assert.equal(st({ st: "up", check: "behind" }, "down", "down"), "down");   // another such switch
+  assert.deepEqual(behindState([{ st: "up" }, { st: "down" }]), { st: "up", up: 1, down: 1, n: 2 });
+});
+
+test("a Forti that does not answer: unknown, told apart from a device never seen and from a real fault", () => {
+  assert.ok(isBlind({ st: "unknown", err: "SNMP" }));
+  assert.ok(!isBlind({ st: "unknown", err: "SNMP-new" }) && !isBlind({ st: "down", err: "SNMP" }) && !isBlind({ st: "unknown", err: "" }) && !isBlind(null));
 });

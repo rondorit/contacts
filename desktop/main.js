@@ -608,6 +608,14 @@ async function fdbRead(host, community, opts) {
     }).slice(0, 4000);
   } finally { try { session.close(); } catch (e) { } }
 }
+// 🔐 1.9.35: the Fortis kept on this PC - listed (never their passwords) and removed (one typed wrong was asked for ever)
+ipcMain.handle("forti-list", () => FM.known(readJson("forti.json", {})));
+ipcMain.handle("forti-del", (e, host, user) => {
+  fortiPass(host, user, "");
+  if (fortiLast && fortiLast.host === host && fortiLast.user === user) { fortiLast = null; writeJson("forti-last.json", null); }
+  delete fortiTbls[host + "|" + user]; delete fortiErrs[host + "|" + user];
+  return true;
+});
 ipcMain.handle("mon-fdb", async (e, host, community, pass) => {
   // a password typed now (here, or sent once from another screen) is kept on this PC and used for every later read
   if (pass && String(community).startsWith("ssh:") && HOST_OK.test(String(host || ""))) fortiPass(host, String(community).slice(4), pass);

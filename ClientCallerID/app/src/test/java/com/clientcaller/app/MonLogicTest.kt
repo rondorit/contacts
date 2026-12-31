@@ -106,4 +106,18 @@ class MonLogicTest {
         assertEquals(null, MonLogic.macQuery("\u05E8\u05D5\u05DF"))   // a hebrew name is not a MAC
         assertEquals("5a53", MonLogic.macQuery("5A:53"))
     }
+
+    @Test fun unknownWhy() {
+        assertEquals("forti", MonLogic.unknownWhy("SNMP", "fdb"))
+        assertEquals("forti", MonLogic.unknownWhy("SNMP-new", "fdb"))
+        assertEquals("behind", MonLogic.unknownWhy("", "behind"))
+        assertEquals("", MonLogic.unknownWhy(null, null))
+    }
+
+    @Test fun behindGuess() {
+        fun n(id: String, name: String = "", client: String = "", owner: String = "", share: String = "") = MonLogic.Near(id, name, client, owner, share)
+        val sw = n("s", "\u05E0\u05E2\u05D5\u05E8\u05D9\u05DD 21-24", owner = "\u05DB\u05D4\u05DF \u05D3\u05E0\u05D4, \u05DC\u05D5\u05D9 \u05E8\u05D5\u05DF", share = "\u05E0\u05E2\u05D5\u05E8\u05D9\u05DD 21-24")
+        assertEquals(listOf("a", "b", "c"), MonLogic.behindGuess(sw, listOf(sw, n("a", share = "\u05E0\u05E2\u05D5\u05E8\u05D9\u05DD  21-24"), n("b", client = "\u05DB\u05D4\u05DF \u05D3\u05E0\u05D4"), n("c", name = "\u05DC\u05D5\u05D9 \u05E8\u05D5\u05DF - \u05E0\u05EA\u05D1"), n("d", client = "\u05DB\u05D4\u05DF \u05D0\u05D1\u05D9"), n("e"))))
+        assertEquals(emptyList<String>(), MonLogic.behindGuess(n("s", "21-24"), listOf(n("a", "21-24"), n("b"))))   // no place and no name: nothing is guessed
+    }
 }

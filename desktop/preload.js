@@ -65,6 +65,8 @@ contextBridge.exposeInMainWorld("onitDesktop", {
     set: list => ipcRenderer.invoke("mon-set", list),
     now: ids => ipcRenderer.invoke("mon-now", ids || null),
     host: () => ipcRenderer.invoke("mon-host"),
+    fortis: () => ipcRenderer.invoke("forti-list"),   // 1.9.35: the Fortis this PC keeps a password for (no password is returned)
+    fortiDel: (host, user) => ipcRenderer.invoke("forti-del", String(host || ""), String(user || "")),
     fdb: (host, community, pass) => ipcRenderer.invoke("mon-fdb", String(host || ""), String(community || ""), pass ? String(pass) : ""),
     onResults: cb => ipcRenderer.on("onit-mon-results", (e, r) => cb(r)),
     scan: opts => ipcRenderer.invoke("mon-scan", { targets: String((opts && opts.targets) || "") }),

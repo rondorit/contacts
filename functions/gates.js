@@ -157,4 +157,19 @@ function wallScanClean(o) {
   return out;
 }
 
-module.exports = { accountDeleteGate, wallScanClean, WALL_FURN, sketchExtras, itemExtra, botSkipMatch, phoneKey, labelFields, pickBot, supportEnterNotify, SUP_QUIET, qrDecide, planKeysOf, planMods, planClosed, PLAN_PARENT, verifiedEmail, QR_HOUR, QR_DAY, PLAN_MODS, PLAN_OPT_IN };
+// 🧩 A switch with no address of its own (an unmanaged one): nothing can be asked of it, but the devices behind it say how it is.
+// kids: the monitored devices chosen for it. One that answers = the switch passes traffic (up). All of them down, and at least two -
+// down (one device alone cannot tell its own fault from the switch's). Anything else is unknown. A paused device, a computer that is
+// off (away) and another such switch say nothing.
+function behindState(kids) {
+  const k = (Array.isArray(kids) ? kids : []).filter((x) => x && x.on !== false && x.check !== "behind");
+  const up = k.filter((x) => x.st === "up" || x.st === "slow").length, down = k.filter((x) => x.st === "down").length, away = k.filter((x) => x.st === "away").length;
+  const st = up ? "up" : down >= 2 && down === k.length - away ? "down" : "unknown";
+  return { st, up, down, n: k.length };
+}
+
+// 🔌 The Forti / switch a device is read from did not give its table: "unknown", never "down" (31/12: a Forti address that stopped
+// answering painted a client's working line red). err "SNMP" = was seen before; "SNMP-new" = never seen yet.
+const isBlind = (d) => !!d && d.st === "unknown" && d.err === "SNMP";
+
+module.exports = { behindState, isBlind, accountDeleteGate, wallScanClean, WALL_FURN, sketchExtras, itemExtra, botSkipMatch, phoneKey, labelFields, pickBot, supportEnterNotify, SUP_QUIET, qrDecide, planKeysOf, planMods, planClosed, PLAN_PARENT, verifiedEmail, QR_HOUR, QR_DAY, PLAN_MODS, PLAN_OPT_IN };
