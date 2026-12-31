@@ -45,5 +45,14 @@ const M = "00:1A:2B:00:00:10", n = ip => ip.split(".").reduce((a, x) => a * 256 
   const boom = async () => { throw new Error("x"); };
   r = await F.findIp({ mac: M, hint: "10.0.0.1" }, { fortis: boom, arp: boom, ping: boom, nets: boom, sweep: boom });
   assert.deepStrictEqual(r.find, { forti: [], nets: [], swept: 0, hint: "10.0.0.1", near: [] });
+  // 6. 1.9.36: on another network behind the Forti, where its sisters are: that network is pinged and the Forti read again
+  const f6 = { host: "175.16.0.1", rows: { "001A2B0000A1": { ip: "172.16.0.35" }, "AAAAAA000001": { ip: "192.168.1.9" }, "BBBBBB000001": { ip: "8.8.8.8" }, "CCCCCC000001": { ip: "10.5.5.5" } } };
+  assert.deepStrictEqual(F.behindNets([f6], [net24], M), [{ from: n("172.16.0.1"), to: n("172.16.0.254") }]);   // its maker; not this PC's own, not public, not a network with one stranger
+  const swept = [];
+  const io6 = { ...io, arp: async () => ({}), fortis: async () => [f6], sweep: async g => { swept.push(g[0].from); return { n: 254, arp: {} }; } };
+  r = await F.findIp({ mac: M }, { ...io6, again: async () => [{ host: "175.16.0.1", rows: { ...f6.rows, "001A2B000010": { ip: "172.16.0.41" } } }] });
+  assert.deepStrictEqual([r, swept], [{ ip: "172.16.0.41", how: "forti-sweep", mac: M }, [n("192.168.1.1"), n("172.16.0.1")]]);
+  r = await F.findIp({ mac: M }, { ...io6, again: async () => [f6] });
+  assert.deepStrictEqual([r.find.nets, r.find.swept], [["192.168.1.0/24", "172.16.0.0/24"], 508]);
   console.log("test-find: all passed");
 })().catch(e => { console.error(e); process.exit(1); });

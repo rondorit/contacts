@@ -949,10 +949,10 @@ ipcMain.handle("diag-run", async (e, o) => {
 const DINV = require("./dev-inv");
 // 🔎 1.9.34: the address of a device by its MAC, when the Forti and the ARP table did not give it (find-ip.js)
 const FIP = require("./find-ip");
-let sweepC = { at: 0, key: "", r: null };   // one ping round serves the whole queue for 10 minutes
+const sweepC = {};   // ranges -> { at, r }: one ping round serves the whole queue for 10 minutes
 async function sweepNet(ranges) {
   const key = ranges.map(r => r.from + "-" + r.to).join(",");
-  if (sweepC.r && sweepC.key === key && Date.now() - sweepC.at < 10 * 60000) return sweepC.r;
+  if (sweepC[key] && Date.now() - sweepC[key].at < 10 * 60000) return sweepC[key].r;
   const all = [];
   for (const r of ranges) for (let x = r.from; x <= r.to; x++) all.push(n2ip(x));
   // the answer to the ping does not matter: asking makes Windows learn who has the address (also a device that drops pings)
@@ -961,11 +961,14 @@ async function sweepNet(ranges) {
     await pool(all.slice(i, i + 256), 48, ip => new Promise(res => execFile("ping", process.platform === "win32" ? ["-n", "1", "-w", "500", ip] : ["-c", "1", "-W", "1", ip], { timeout: 3000, windowsHide: true }, () => res())));
     Object.assign(arp, await arpTable().catch(() => ({})));
   }
-  sweepC = { at: Date.now(), key, r: { n: all.length, arp } };
-  return sweepC.r;
+  sweepC[key] = { at: Date.now(), r: { n: all.length, arp } };
+  return sweepC[key].r;
 }
+const fortisAll = () => Promise.all(fortiKnown().map(f => fortiTable(f).then(t => ({ host: f.host, rows: t || {}, err: t ? "" : fortiErrs[f.host + "|" + f.user] || "?" }))));
 const findIp = q => FIP.findIp(q, {
-  fortis: () => Promise.all(fortiKnown().map(f => fortiTable(f).then(t => ({ host: f.host, rows: t || {}, err: t ? "" : fortiErrs[f.host + "|" + f.user] || "?" })))),
+  fortis: fortisAll,
+  // after the round: the Fortis that did answer are read anew (at most once a minute each; one that is not reachable is not waited for again)
+  again: () => { for (const f of fortiKnown()) { const k = f.host + "|" + f.user; if (!fortiErrs[k] && fortiTbls[k] && Date.now() - fortiTbls[k].at > 60000) delete fortiTbls[k]; } return fortisAll(); },
   arp: arpTable, ping: ip => monPing(ip).then(r => r.ok), nets, sweep: sweepNet,
 });
 let invBusy = false, invTurn = Promise.resolve();
