@@ -285,7 +285,7 @@ class ArMeasureActivity : Activity(), GLSurfaceView.Renderer {
         }
         mark.text = if (st >= 3) "\u2713" else "\uFF0B " + T.t("\u05E1\u05DE\u05DF")
         mark.isEnabled = st < 3
-        send.text = "\u2713 " + T.t("\u05E9\u05DC\u05D7 \u05DC\u05EA\u05D5\u05DB\u05E0\u05D9\u05EA")
+        send.text = "\u2713 " + (if (intent?.data?.getQueryParameter("id").isNullOrEmpty()) T.t("\u05D4\u05E2\u05EA\u05E7 \u05DE\u05D9\u05D3\u05D5\u05EA") else T.t("\u05E9\u05DC\u05D7 \u05DC\u05EA\u05D5\u05DB\u05E0\u05D9\u05EA"))
         send.isEnabled = st >= 2
     }
 

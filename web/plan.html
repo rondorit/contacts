@@ -263,7 +263,8 @@ function list() {
     <div class="row"><button class="btn main" id="snap">📷 צלם / בחר סקיצה</button><button class="btn" id="blank">⬜ תוכנית ריקה</button></div>
     <label class="muted" style="display:block;margin-top:10px">הערה ל-AI (לא חובה): <input type="text" id="note" style="width:100%" placeholder="לדוגמה: קומה א', רוחב המבנה 20 מ', הארון בחדר שרתים"></label></div>
     <div class="card"><b>📏 חדר ממידות + צילומי קירות</b><p class="muted" style="margin:6px 0 10px">מקלידים את מידות החדר – נוצרת תוכנית מלמעלה בקנה מידה אמיתי. אחר כך, במבט הקיר, מצלמים כל קיר (📷 צילום קיר), מסמנים את 4 הפינות – והצילום המיושר הופך לרקע שעליו מניחים שקעים, ארון, נקודות ותעלות במידות אמיתיות.</p>
-    <div class="row"><label class="muted">אורך <input type="number" id="rl" step="0.05" min="0.5" style="width:80px" placeholder="5"> מ'</label><label class="muted">רוחב <input type="number" id="rw" step="0.05" min="0.5" style="width:80px" placeholder="4"> מ'</label><label class="muted">תקרה <input type="number" id="rc" step="5" min="200" max="600" value="260" style="width:75px"> ס"מ</label><button class="btn main" id="room">📏 צור חדר</button></div></div>
+    <div class="row"><label class="muted">אורך <input type="number" id="rl" step="0.05" min="0.5" style="width:80px" placeholder="5"> מ'</label><label class="muted">רוחב <input type="number" id="rw" step="0.05" min="0.5" style="width:80px" placeholder="4"> מ'</label><label class="muted">תקרה <input type="number" id="rc" step="5" min="200" max="600" value="260" style="width:75px"> ס"מ</label><button class="btn main" id="room">📏 צור חדר</button></div>
+    ${IS_ANDROID ? `<div class="row" style="margin-top:8px"><button class="btn" id="rarL">📱 מדוד אורך במצלמה</button><button class="btn" id="rarW">📱 מדוד רוחב במצלמה</button><span class="muted" style="font-size:12px">נפתחת האפליקציה: מסמנים שתי פינות תחתונות של הקיר ואת מפגש הקיר עם התקרה ← ✓</span></div>` : ""}</div>
     <div class="card"><b>🎤 תיאור בקול ← תוכנית</b><p class="muted" style="margin:6px 0 10px">מתארים את המקום במילים – חדרים, גדלים, מה ליד מה, ומה צריך בכל חדר. למשל: "משרד 12 על 8 מטר, מסדרון באמצע, משמאל 3 חדרים עם 2 נקודות רשת בכל אחד, בסוף המסדרון חדר שרתים עם ארון, AP במסדרון ומצלמה בכניסה". ה-AI מסרטט מזה תוכנית, ואז עורכים כרגיל.</p>
     <textarea id="desc" rows="4" style="width:100%;background:var(--surface2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit" placeholder="לחץ 🎤 ודבר, או הקלד כאן"></textarea>
     <div class="row" style="margin-top:8px"><button class="btn" id="mic">🎤 הקלט</button><button class="btn main" id="fromDesc">✨ צור תוכנית מהתיאור</button><span class="muted" id="micst" style="font-size:13px"></span></div></div>
@@ -276,6 +277,11 @@ function list() {
   $("desc").oninput = e => { draftDesc = e.target.value; };
   $("mic").onclick = () => listening ? stopMic() : startMic();
   $("fromDesc").onclick = () => { stopMic(); fromDescription(); };
+  [["rarL", "rl", "האורך"], ["rarW", "rw", "הרוחב"]].forEach(([b, f, n]) => { if ($(b)) $(b).onclick = () => arMeasure((W, H) => {
+    if (!$(f)) return;
+    $(f).value = W.toFixed(2); if (H) $("rc").value = Math.round(H * 100);
+    toast(`📱 ${n}: ${W.toFixed(2)} מ'${H ? ` · תקרה ${Math.round(H * 100)} ס"מ` : ""}`);
+  }); });
   $("room").onclick = () => {
     const L = +$("rl").value, W = +$("rw").value, C = +$("rc").value;
     if (!(L >= 0.5 && W >= 0.5 && L <= 200 && W <= 200)) { toast("הקלד אורך ורוחב במטרים"); return; }
@@ -1589,7 +1595,7 @@ function sheetCustom() {
 function sheetWall(wi) {
   const w = P.walls[wi], s = $("sheet"), len = Math.hypot(w[2] - w[0], w[3] - w[1]), m = Math.round(len * scale(P) * 100) / 100;
   s.innerHTML = `<div class="row"><b>קיר</b><input type="number" id="wl" value="${m}" step="0.1" min="0.1" style="width:90px"><span class="muted">מ'</span>
-    <button class="btn small main" id="wlen" title="רק הקיר הזה מתארך / מתקצר">↔ שנה אורך לקיר הזה</button><button class="btn small" id="wsc" title="כל התוכנית גדלה / קטנה כך שהקיר הזה יהיה באורך שהוקלד">📏 קנה מידה לכל התוכנית</button><button class="btn small" id="wsp">➕ פינה</button><button class="btn small main" id="wel">🧱 מבט קיר</button>
+    <button class="btn small main" id="wlen" title="רק הקיר הזה מתארך / מתקצר">↔ שנה אורך לקיר הזה</button>${IS_ANDROID ? `<button class="btn small" id="war" title="מדידת הקיר במצלמת הטלפון, באפליקציית On IT">📱 מדוד ב-AR</button>` : ""}<button class="btn small" id="wsc" title="כל התוכנית גדלה / קטנה כך שהקיר הזה יהיה באורך שהוקלד">📏 קנה מידה לכל התוכנית</button><button class="btn small" id="wsp">➕ פינה</button><button class="btn small main" id="wel">🧱 מבט קיר</button>
     <button class="btn small" id="wd" style="color:var(--red)">🗑</button><button class="btn small" id="wx">✓</button></div>
     ${hint("גרור את העיגולים בקצוות כדי להזיז את הקיר (קירות מחוברים זזים יחד) · גרירת ＋ באמצע (או ➕ פינה) מוסיפה פינה ומחלקת את הקיר · ↔ משנה את אורך הקיר · 📏 מתאים את כל התוכנית לאורך הזה")}`;
   s.style.display = "block";
@@ -1601,6 +1607,7 @@ function sheetWall(wi) {
     dirty = true; draw(); sheetWall(wi); toast("↔ הקיר שונה ל-" + v + " מ'");
   };
   $("wel").onclick = () => elev(wi);
+  if ($("war")) $("war").onclick = () => arMeasure((W, H) => { if (!P || !P.walls[wi]) return; applyWallSize(wi, W, H); draw(); sheetWall(wi); toast(`📱 הקיר: ${W.toFixed(2)} מ'${H ? ` · תקרה ${Math.round(H * 100)} ס"מ` : ""}`); });
   $("wsp").onclick = () => { remember(); keepK(() => splitWall(wi, hitAt.p)); hitAt.p = null; sel = { wall: wi }; dirty = true; draw(); sheetWall(wi); toast("➕ נוספה פינה – גרור את העיגול שבה למקום"); };
   $("wsc").onclick = () => { const v = +$("wl").value; if (!(v > 0) || !len) return;
     if (P.walls.length > 1 && !confirm(`לשנות את קנה המידה של כל התוכנית?\nכל הקירות והמרחקים יחושבו מחדש כך שהקיר הזה יהיה ${v} מ'.\n\n(לשינוי הקיר הזה בלבד – "↔ שנה אורך לקיר הזה")`)) return;

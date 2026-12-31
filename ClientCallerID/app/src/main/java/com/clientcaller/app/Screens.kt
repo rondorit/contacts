@@ -31,6 +31,7 @@ object Screens {
             "timer" to "\u05D8\u05D9\u05D9\u05DE\u05E8 \u05E9\u05E2\u05D5\u05DF \u05E2\u05E6\u05E8",
             "plan" to "\u05EA\u05D5\u05DB\u05E0\u05D9\u05EA \u05EA\u05E7\u05E9\u05D5\u05E8\u05EA \u05E1\u05E7\u05D9\u05E6\u05D4 \u05E9\u05E8\u05D8\u05D5\u05D8",
             "bots" to "\u05D1\u05D5\u05D8 \u05D1\u05D5\u05D8\u05D9\u05DD \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05D1\u05E7\u05E8\u05D4",
+            "ar" to "\u05DE\u05D3\u05D9\u05D3\u05D4 \u05DE\u05D3\u05D5\u05D3 \u05DE\u05E6\u05DC\u05DE\u05D4 \u05E7\u05D9\u05E8 \u05DE\u05D8\u05E8 \u05D0\u05D5\u05E8\u05DA \u05D2\u05D5\u05D1\u05D4 AR",
             "alu" to "\u05D0\u05DC\u05D5\u05DE\u05D9\u05E0\u05D9\u05D5\u05DD \u05D7\u05DC\u05D5\u05DF \u05D7\u05DC\u05D5\u05E0\u05D5\u05EA \u05D3\u05DC\u05EA \u05E1\u05E7\u05D9\u05E6\u05D4",
             "team" to "\u05E6\u05D5\u05D5\u05EA \u05E2\u05E0\u05DF \u05DE\u05E9\u05EA\u05DE\u05E9\u05D9\u05DD \u05D4\u05E8\u05E9\u05D0\u05D5\u05EA",
             "qa" to "\u05D1\u05D3\u05D9\u05E7\u05D5\u05EA \u05E4\u05D9\u05D9\u05DC\u05D5\u05D8",
@@ -79,7 +80,7 @@ object Screens {
         "projects" -> Modules.PROJECTS
         "meet" -> Modules.CALENDAR
         "quotes" -> Modules.QUOTES
-        "plan" -> Modules.PLANS
+        "plan", "ar" -> Modules.PLANS
         "alu" -> Modules.ALU
         "rem", "new_rem" -> Modules.REMINDERS
         "lists", "new_list" -> Modules.LISTS
@@ -141,6 +142,7 @@ object Screens {
             "speak" -> go(VoiceReplyActivity.intent(c))
             "plan" -> web("plan.html")
             "alu" -> web("alu.html")
+            "ar" -> go(ArMeasureActivity::class.java)
             "attend" -> go(AttendActivity::class.java)
             "team" -> go(CloudActivity::class.java)
             "qa" -> go(QaActivity::class.java)
