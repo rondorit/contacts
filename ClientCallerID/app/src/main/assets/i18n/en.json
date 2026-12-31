@@ -4722,5 +4722,21 @@
 "לקוח, קריאה או מסך – בהקלדה": "Client, ticket, or screen – by typing",
 "אמור מה צריך": "Say what you need",
 "נוסף לרשימה של היום": "Added to today's list",
-"מסך מלא יותר": "Fuller screen"
+"מסך מלא יותר": "Fuller screen",
+"אין הרשאה למצלמה – אי אפשר למדוד": "No camera permission – can't measure",
+"המכשיר הזה לא תומך במדידת AR (דרוש Google Play Services for AR)": "This device doesn't support AR measurement (Google Play Services for AR required)",
+"המצלמה לא זמינה כרגע": "Camera is currently unavailable",
+"1. כוון את הצלב לפינה התחתונה של הקיר (מפגש הקיר עם הרצפה) וסמן": "1. Aim the crosshair at the bottom corner of the wall (where the wall meets the floor) and mark it",
+"2. עכשיו הפינה התחתונה השנייה של אותו קיר": "2. Now the other bottom corner of the same wall",
+"אורך הקיר: ": "Wall length: ",
+"3. כוון למפגש הקיר עם התקרה וסמן (או שלח רק את האורך)": "3. Aim at where the wall meets the ceiling and mark it (or send just the length)",
+"גובה: ": "Height: ",
+"סמן": "Mark",
+"שלח לתוכנית": "Send to plan",
+"המידות הועתקו: ": "Measurements copied: ",
+"האפליקציה מחוברת לארגון אחר מזה של התוכנית": "The app is connected to a different organization than the plan's",
+"המידות נשלחו לתוכנית": "Measurements sent to plan",
+"הזז את הטלפון לאט מצד לצד": "Move the phone slowly from side to side",
+"מחפש את הרצפה – כוון לרצפה והזז לאט": "Looking for the floor – aim at the floor and move slowly",
+"כוון אל הקיר": "Aim at the wall"
 }
