@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "1065393018022-jvog1uehs78r063furrf90lajua7b1cq.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.clientcaller.app",
+            "certificate_hash": "2eada6732cb01f328ac3d18949582001a4d1754d"
+          }
+        },
+        {
           "client_id": "1065393018022-sdqtmgcvg902v3dr9t3knrmgsiupidnn.apps.googleusercontent.com",
           "client_type": 3
         }
@@ -36,7 +44,7 @@
     },
     {
       "client_info": {
-        "mobilesdk_app_id": "1:1065393018022:android:ec2516b2125fb244919067",
+        "mobilesdk_app_id": "1:1065393018022:android:36949af5b98db9c1919067",
         "android_client_info": {
           "package_name": "com.onit.field"
         }
