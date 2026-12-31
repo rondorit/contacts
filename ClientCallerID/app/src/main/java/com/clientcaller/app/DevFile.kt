@@ -91,6 +91,54 @@ object DevFile {
             "byMac" to (fdb || idBy == "mac"), "mac" to mac.uppercase(), "name" to name.take(100), "client" to client.take(100), "kind" to kind, "maker" to vendor.take(60))
     }
 
+    /** An address typed by hand: not 0.x, 127.x, multicast or broadcast. "" = not an address. */
+    fun goodIp(v: String): String {
+        val x = v.trim(); if (!Regex("^\\d{1,3}(\\.\\d{1,3}){3}$").matches(x)) return ""
+        val n = x.split('.').map { it.toInt() }
+        return if (n.any { it > 255 } || n[0] == 0 || n[0] == 127 || n[0] > 223) "" else x
+    }
+
+    /** What is added to a request: the router's other confirmed MACs, where it was last seen, and - when a manager gave an address - that address (Windows 1.9.34). */
+    fun askExtra(alts: List<String>, hint: String, ip: String = "", okMac: String = ""): Map<String, Any> {
+        val m = HashMap<String, Any>()
+        m["alts"] = alts.map { macKey(it) }.filter { it.length == 12 }.distinct().take(6); m["hint"] = hint.take(40)
+        if (ip.isNotEmpty()) { m["host"] = ip; m["url"] = "http://$ip"; m["byMac"] = false; m["manual"] = true; m["okMac"] = macKey(okMac) }
+        return m
+    }
+
+    /** Why the last request failed: its reason, and for a device without an address what the agent PC asked and what each source said. */
+    fun failText(req: Map<String, Any?>, t: (String) -> String = { it }): String {
+        val b = StringBuilder("\u274C ").append(t("\u05D4\u05EA\u05D7\u05E7\u05D5\u05E8 \u05D4\u05D0\u05D7\u05E8\u05D5\u05DF \u05E0\u05DB\u05E9\u05DC")).append(" (").append(fmt(req.n("at"))).append("): ").append(req.s("err"))
+        val f = req.m("data").m("find"); if (f.isEmpty()) return b.toString()
+        val fl = f.l("forti")
+        if (fl.isEmpty()) b.append("\n\u26A0\uFE0F ").append(t("\u05D4-Forti \u05DC\u05D0 \u05E0\u05E9\u05D0\u05DC: \u05D1\u05DE\u05D7\u05E9\u05D1 \u05D4\u05E1\u05D5\u05DB\u05DF \u05DC\u05D0 \u05E9\u05DE\u05D5\u05E8\u05D9\u05DD \u05DE\u05E9\u05EA\u05DE\u05E9 \u05D5\u05E1\u05D9\u05E1\u05DE\u05D4 \u05E9\u05DC\u05D5"))
+        fl.forEach { x ->
+            val e = x.s("err")
+            b.append('\n').append(when {
+                e.isNotEmpty() -> "\u26A0\uFE0F Forti " + x.s("host") + ": " + t("\u05D4\u05E7\u05E8\u05D9\u05D0\u05D4 \u05E0\u05DB\u05E9\u05DC\u05D4") + " \u2013 " + when {
+                    e.contains("no-pass") -> t("\u05D0\u05D9\u05DF \u05E1\u05D9\u05E1\u05DE\u05D4 \u05E9\u05DE\u05D5\u05E8\u05D4")
+                    Regex("(?i)auth|permission|denied|401|403").containsMatchIn(e) -> t("\u05D4\u05DE\u05E9\u05EA\u05DE\u05E9 \u05D0\u05D5 \u05D4\u05E1\u05D9\u05E1\u05DE\u05D4 \u05DC\u05D0 \u05D4\u05EA\u05E7\u05D1\u05DC\u05D5")
+                    Regex("(?i)timed? ?out|unreach|refused|notfound").containsMatchIn(e) -> t("\u05D4\u05D5\u05D0 \u05DC\u05D0 \u05E2\u05D5\u05E0\u05D4 \u05DE\u05DE\u05D7\u05E9\u05D1 \u05D4\u05E1\u05D5\u05DB\u05DF")
+                    e == "?" -> t("\u05E1\u05D9\u05D1\u05D4 \u05DC\u05D0 \u05D9\u05D3\u05D5\u05E2\u05D4")
+                    else -> e
+                }
+                x.s("port").isNotEmpty() -> "\uD83D\uDD0C Forti " + x.s("host") + ": " + t("\u05E8\u05D5\u05D0\u05D4 \u05D0\u05EA \u05D4-MAC, \u05D0\u05D1\u05DC \u05D0\u05D9\u05DF \u05DC\u05D5 \u05DB\u05EA\u05D5\u05D1\u05EA IP \u2013 \u05DE\u05EA\u05D0\u05D9\u05DD \u05DC\u05E1\u05D5\u05D5\u05D9\u05E5' \u05D1\u05DC\u05D9 \u05E0\u05D9\u05D4\u05D5\u05DC") + " (" + x.s("port") + ")"
+                x.n("n") == 0L -> "\u26A0\uFE0F Forti " + x.s("host") + ": " + t("\u05E0\u05E7\u05E8\u05D0 \u05D0\u05D1\u05DC \u05DC\u05D0 \u05D4\u05D7\u05D6\u05D9\u05E8 \u05D0\u05E3 \u05DE\u05DB\u05E9\u05D9\u05E8 \u2013 \u05DB\u05D3\u05D0\u05D9 \u05DC\u05D1\u05D3\u05D5\u05E7 \u05D0\u05EA \u05D4\u05D4\u05E8\u05E9\u05D0\u05D5\u05EA \u05E9\u05DC \u05D4\u05DE\u05E9\u05EA\u05DE\u05E9")
+                else -> "\u2714\uFE0F Forti " + x.s("host") + ": " + t("\u05E0\u05E7\u05E8\u05D0, \u05D5\u05D4-MAC \u05D4\u05D6\u05D4 \u05DC\u05D0 \u05D1\u05D9\u05E0\u05D9\u05D4\u05DD") + " (" + x.n("n") + ")"
+            })
+        }
+        b.append('\n').append(if (f.n("swept") > 0) "\u2714\uFE0F " + t("\u05E0\u05E1\u05E8\u05E7\u05D4 \u05D4\u05E8\u05E9\u05EA \u05E9\u05DC \u05DE\u05D7\u05E9\u05D1 \u05D4\u05E1\u05D5\u05DB\u05DF, \u05D5\u05D4\u05DE\u05DB\u05E9\u05D9\u05E8 \u05DC\u05D0 \u05E2\u05E0\u05D4. \u05DB\u05EA\u05D5\u05D1\u05D5\u05EA") + ": " + f.n("swept") else "\u26A0\uFE0F " + t("\u05DC\u05D0 \u05E0\u05E1\u05E8\u05E7\u05D4 \u05E8\u05E9\u05EA"))
+        val nets = (f["nets"] as? List<*>)?.map { it.toString() }?.filter { it.isNotBlank() } ?: emptyList()
+        if (nets.isNotEmpty()) b.append(" (").append(nets.joinToString(", ")).append(')')
+        if (f.s("hint").isNotEmpty()) b.append("\n\u2714\uFE0F ").append(t("\u05E0\u05D1\u05D3\u05E7\u05D4 \u05D2\u05DD \u05D4\u05DB\u05EA\u05D5\u05D1\u05EA \u05D4\u05D0\u05D7\u05E8\u05D5\u05E0\u05D4 \u05D4\u05D9\u05D3\u05D5\u05E2\u05D4, \u05D5\u05DC\u05D0 \u05D0\u05D5\u05DE\u05EA \u05E9\u05D4\u05DE\u05DB\u05E9\u05D9\u05E8 \u05E9\u05DD")).append(": ").append(f.s("hint"))
+        return b.toString()
+    }
+
+    /** Neighbouring MACs of a failed request that may be the same router: (MAC, address). One that is known as another device is not offered. */
+    fun nearOf(req: Map<String, Any?>, mac: String, who: (String) -> String): List<Pair<String, String>> =
+        req.m("data").m("find").l("near").filter { macKey(it.s("mac")).length == 12 && macKey(it.s("mac")) != macKey(mac) && goodIp(it.s("ip")).isNotEmpty() && who(it.s("mac")).isEmpty() }
+            .map { it.s("mac") to it.s("ip") }
+
     private fun toast(a: Activity, s: String) = Toast.makeText(a, s, Toast.LENGTH_LONG).show()
 
     /** Opens the device's file. who: MAC -> whose device it is. */
@@ -100,31 +148,68 @@ object DevFile {
     fun show(a: Activity, d: DocumentSnapshot?, mac: String, ports: List<Int>, who: (String) -> String) {
         val k = macKey(mac)
         if (k.length != 12) { toast(a, T.t("\u05DC\u05DE\u05DB\u05E9\u05D9\u05E8 \u05E2\u05D5\u05D3 \u05D0\u05D9\u05DF \u05DB\u05EA\u05D5\u05D1\u05EA MAC \u2013 \u05D4\u05EA\u05D9\u05E7 \u05E0\u05E9\u05DE\u05E8 \u05DC\u05E4\u05D9 MAC")); return }
-        Cloud.col("devProfiles").document(k).get().addOnSuccessListener { p ->
-            if (a.isFinishing) return@addOnSuccessListener
+        val pretty = k.chunked(2).joinToString(":")
+        // the last request and the router's other MACs are extras: without them the file is still shown
+        val reqs = Cloud.col("devInv").whereEqualTo("mac", pretty).get(); val als = Cloud.col("macAlias").whereEqualTo("to", k).get()
+        com.google.android.gms.tasks.Tasks.whenAllComplete(reqs, als).continueWithTask { Cloud.col("devProfiles").document(k).get() }.addOnSuccessListener { p ->
+            if (a.isFinishing || a.isDestroyed) return@addOnSuccessListener
+            val req = if (reqs.isSuccessful) reqs.result.documents.mapNotNull { it.data }.maxByOrNull { it.n("at") } else null
+            val alts = if (als.isSuccessful) als.result.documents.map { it.id } else emptyList()
             val data = p.data
             val body = if (data == null) T.t("\u05D4\u05DE\u05DB\u05E9\u05D9\u05E8 \u05D4\u05D6\u05D4 \u05E2\u05D5\u05D3 \u05DC\u05D0 \u05EA\u05D5\u05D7\u05E7\u05E8.\n\n\u05EA\u05D7\u05E7\u05D5\u05E8 \u05E2\u05D5\u05DE\u05E7 \u05E7\u05D5\u05E8\u05D0 \u05D0\u05EA \u05DB\u05DC \u05DE\u05D4 \u05E9\u05D0\u05E4\u05E9\u05E8 \u05E2\u05DC \u05D4\u05DE\u05DB\u05E9\u05D9\u05E8 \u2013 \u05D3\u05D2\u05DD, \u05E7\u05D5\u05E9\u05D7\u05D4, \u05DE\u05E1\u05E4\u05E8 \u05E1\u05D9\u05D3\u05D5\u05E8\u05D9, \u05E4\u05D5\u05E8\u05D8\u05D9\u05DD, \u05DB\u05E0\u05D9\u05E1\u05D4 \u05DC\u05D3\u05E3 \u05D4\u05E0\u05D9\u05D4\u05D5\u05DC \u05D5-SSH, \u05D5\u05D4\u05E6\u05D9\u05D5\u05D3 \u05E9\u05DE\u05D0\u05D7\u05D5\u05E8\u05D9\u05D5. \u05E7\u05E8\u05D9\u05D0\u05D4 \u05D1\u05DC\u05D1\u05D3: \u05E9\u05D5\u05DD \u05D4\u05D2\u05D3\u05E8\u05D4 \u05DC\u05D0 \u05DE\u05E9\u05EA\u05E0\u05D4 \u05D1\u05DE\u05DB\u05E9\u05D9\u05E8. \u05D4\u05EA\u05D7\u05E7\u05D5\u05E8 \u05E0\u05E2\u05E9\u05D4 \u05D1\u05DE\u05D7\u05E9\u05D1 \u05D4\u05E1\u05D5\u05DB\u05DF (On IT \u05DC-Windows 1.9.16 \u05D5\u05DE\u05E2\u05DC\u05D4) \u05D5\u05DC\u05D5\u05E7\u05D7 \u05DB\u05DE\u05D4 \u05D3\u05E7\u05D5\u05EA.")
                 else text(data, who, { T.t(it) }, { MonitorActivity.kindLabel(it) })
             val tv = TextView(a).apply { text = body; textSize = 15f; setTextIsSelectable(true); val q = (16 * resources.displayMetrics.density).toInt(); setPadding(q, q / 2, q, 0) }
+            val pad = (16 * a.resources.displayMetrics.density).toInt()
+            val box = android.widget.LinearLayout(a).apply { orientation = android.widget.LinearLayout.VERTICAL }
+            var open: AlertDialog? = null
+            val hint = (d?.getString("ipNow") ?: "").ifEmpty { (d?.getString("ip") ?: "").ifEmpty { (data?.get("ip") as? String) ?: "" } }
+            fun btn(label: String, run: () -> Unit) = box.addView(android.widget.Button(a).apply { text = label; isAllCaps = false; setOnClickListener { run() } },
+                android.widget.LinearLayout.LayoutParams(-1, -2).apply { setMargins(pad, pad / 4, pad, 0) })
+            if (req != null && req.s("state") == "err" && req.n("at") > ((data?.get("at") as? Number)?.toLong() ?: 0L)) {
+                box.addView(TextView(a).apply { text = failText(req) { T.t(it) }; textSize = 15f; setTextIsSelectable(true); setPadding(pad, pad / 2, pad, 0) })
+                val near = if (d != null) nearOf(req, k, who) else emptyList()
+                if (near.isNotEmpty()) box.addView(TextView(a).apply { text = T.t("\u05D0\u05D5\u05DC\u05D9 \u05D6\u05D4 \u05D0\u05D5\u05EA\u05D5 \u05E0\u05EA\u05D1, \u05DE\u05D4\u05E6\u05D3 \u05D4\u05E9\u05E0\u05D9 \u05E9\u05DC\u05D5? \u05DC\u05E0\u05EA\u05D1 \u05D9\u05E9 \u05D1\u05D3\u05E8\u05DA \u05DB\u05DC\u05DC \u05DB\u05DE\u05D4 \u05DB\u05EA\u05D5\u05D1\u05D5\u05EA MAC \u05E2\u05D5\u05E7\u05D1\u05D5\u05EA. \u05DE\u05D0\u05E9\u05E8\u05D9\u05DD \u05E8\u05E7 \u05D0\u05DD \u05D6\u05D4 \u05D1\u05D0\u05DE\u05EA \u05D0\u05D5\u05EA\u05D5 \u05DE\u05DB\u05E9\u05D9\u05E8."); textSize = 14f; setPadding(pad, pad / 2, pad, 0) })
+                near.forEach { (nm, ip) -> btn("\u2714 " + T.t("\u05D6\u05D4 \u05D0\u05D5\u05EA\u05D5 \u05E0\u05EA\u05D1 \u2013 \u05EA\u05D7\u05E7\u05E8") + "\n" + nm + " \u00B7 " + ip) {
+                    AlertDialog.Builder(a).setTitle(nm).setMessage(T.t("\u05DC\u05D0\u05E9\u05E8 \u05E9\u05D6\u05D4 \u05D0\u05D5\u05EA\u05D5 \u05DE\u05DB\u05E9\u05D9\u05E8? \u05D4\u05E1\u05D9\u05E1\u05DE\u05D0\u05D5\u05EA \u05E9\u05DC\u05D5 \u05D9\u05E0\u05D5\u05E1\u05D5 \u05D1\u05DB\u05EA\u05D5\u05D1\u05EA \u05D4\u05D6\u05D5, \u05D5\u05D4\u05E9\u05D9\u05D5\u05DA \u05D9\u05D9\u05E9\u05DE\u05E8 \u05D2\u05DD \u05DC\u05E0\u05D9\u05D8\u05D5\u05E8 \u05D5\u05DC\u05D3\u05D5\u05D7\u05D5\u05EA.") + "\n" + ip)
+                        .setPositiveButton(T.t("\u05D0\u05D9\u05E9\u05D5\u05E8")) { _, _ ->
+                            if (who(k).isNotEmpty()) Cloud.col("macAlias").document(macKey(nm)).set(mapOf("to" to k, "who" to who(k).take(200), "by" to (Cloud.user()?.uid ?: ""), "at" to System.currentTimeMillis()))
+                                .addOnFailureListener { toast(a, T.t("\u05E0\u05DB\u05E9\u05DC") + ": " + (it.message ?: "")) }
+                            ask(a, d!!, ports, askExtra(alts + nm, hint, ip, nm)); open?.dismiss()
+                        }.setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show()
+                } }
+            }
+            if (d != null) btn("\uD83D\uDCCD " + T.t("\u05EA\u05D7\u05E7\u05E8 \u05DC\u05E4\u05D9 \u05DB\u05EA\u05D5\u05D1\u05EA IP")) { typeIp(a) { ip -> ask(a, d, ports, askExtra(alts, hint, ip)); open?.dismiss() } }
+            box.addView(tv)
             val dlg = AlertDialog.Builder(a).setTitle("\uD83D\uDD2C " + (d?.getString("name")?.ifEmpty { null } ?: d?.getString("host") ?: (data?.get("name") as? String)?.ifEmpty { null } ?: k))
-                .setView(ScrollView(a).apply { addView(tv) })
+                .setView(ScrollView(a).apply { addView(box) })
                 .setNegativeButton(T.t("\u05E1\u05D2\u05D5\u05E8"), null)
-            if (d != null) dlg.setPositiveButton("\uD83D\uDD2C " + T.t(if (data == null) "\u05EA\u05D7\u05E7\u05E8 \u05E2\u05DB\u05E9\u05D9\u05D5" else "\u05EA\u05D7\u05E7\u05E8 \u05E9\u05D5\u05D1")) { _, _ -> ask(a, d, ports) }
+            if (d != null) dlg.setPositiveButton("\uD83D\uDD2C " + T.t(if (data == null) "\u05EA\u05D7\u05E7\u05E8 \u05E2\u05DB\u05E9\u05D9\u05D5" else "\u05EA\u05D7\u05E7\u05E8 \u05E9\u05D5\u05D1")) { _, _ -> ask(a, d, ports, askExtra(alts, hint)) }
             // \uD83D\uDD11 show the saved login / type one (10.454): a device that was not investigated yet can get its login first
             dlg.setNeutralButton("\uD83D\uDD11 " + T.t("\u05DE\u05E9\u05EA\u05DE\u05E9 \u05D5\u05E1\u05D9\u05E1\u05DE\u05D4")) { _, _ ->
                 AlertDialog.Builder(a).setTitle("\uD83D\uDD11 " + T.t("\u05DE\u05E9\u05EA\u05DE\u05E9 \u05D5\u05E1\u05D9\u05E1\u05DE\u05D4"))
                     .setItems(arrayOf("\uD83D\uDC41\uFE0F " + T.t("\u05D4\u05E6\u05D2 \u05D0\u05EA \u05D4\u05E9\u05DE\u05D5\u05E8\u05D9\u05DD"), "\u270F\uFE0F " + T.t("\u05D4\u05D6\u05DF \u05DE\u05E9\u05EA\u05DE\u05E9 \u05D5\u05E1\u05D9\u05E1\u05DE\u05D4"))) { _, w -> if (w == 0) reveal(a, k) else setLogin(a, k) }
                     .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show()
             }
-            dlg.show()
+            open = dlg.show()
         }.addOnFailureListener { toast(a, T.t("\u05E0\u05DB\u05E9\u05DC") + ": " + (it.message ?: "")) }
     }
 
-    private fun ask(a: Activity, d: DocumentSnapshot, ports: List<Int>) {
+    /** \uD83D\uDCCD the manager knows the address: the agent PC checks first that another device is not there, before any password is tried. */
+    private fun typeIp(a: Activity, done: (String) -> Unit) {
+        val q = (16 * a.resources.displayMetrics.density).toInt()
+        val e = android.widget.EditText(a).apply { hint = "192.168.1.1"; inputType = android.text.InputType.TYPE_CLASS_PHONE; textDirection = android.view.View.TEXT_DIRECTION_LTR }
+        val note = TextView(a).apply { textSize = 13f; text = T.t("\u05D4\u05DB\u05EA\u05D5\u05D1\u05EA \u05DB\u05E4\u05D9 \u05E9\u05DE\u05D7\u05E9\u05D1 \u05D4\u05E1\u05D5\u05DB\u05DF \u05DE\u05D2\u05D9\u05E2 \u05D0\u05DC\u05D9\u05D4. \u05D4\u05E1\u05D9\u05E1\u05DE\u05D0\u05D5\u05EA \u05E9\u05DC \u05D4\u05DE\u05DB\u05E9\u05D9\u05E8 \u05D9\u05E0\u05D5\u05E1\u05D5 \u05D1\u05D4.") }
+        val box = android.widget.LinearLayout(a).apply { orientation = android.widget.LinearLayout.VERTICAL; setPadding(q, q / 2, q, 0); addView(e); addView(note) }
+        AlertDialog.Builder(a).setTitle("\uD83D\uDCCD " + T.t("\u05EA\u05D7\u05E7\u05E8 \u05DC\u05E4\u05D9 \u05DB\u05EA\u05D5\u05D1\u05EA IP")).setView(box)
+            .setPositiveButton(T.t("\u05EA\u05D7\u05E7\u05E8 \u05E2\u05DB\u05E9\u05D9\u05D5")) { _, _ -> val ip = goodIp(e.text.toString()); if (ip.isEmpty()) toast(a, T.t("\u05DB\u05EA\u05D5\u05D1\u05EA IP \u05DC\u05D0 \u05EA\u05E7\u05D9\u05E0\u05D4")) else done(ip) }
+            .setNegativeButton(T.t("\u05D1\u05D9\u05D8\u05D5\u05DC"), null).show()
+    }
+
+    private fun ask(a: Activity, d: DocumentSnapshot, ports: List<Int>, extra: Map<String, Any>) {
         fun s(f: String) = d.getString(f) ?: ""
         val m = askOf(d.id, s("site"), s("mac"), s("host"), s("check"), s("idBy"), ports, s("name"), s("client"), s("kind"), s("dvendor"), Cloud.user()?.uid ?: "", System.currentTimeMillis())
         if (m == null) { toast(a, T.t("\u05EA\u05D7\u05E7\u05D5\u05E8 \u05E0\u05E2\u05E9\u05D4 \u05DE\u05DE\u05D7\u05E9\u05D1 \u05E1\u05D5\u05DB\u05DF \u05D1\u05E8\u05E9\u05EA \u05E9\u05DC \u05D4\u05DE\u05DB\u05E9\u05D9\u05E8 \u2013 \u05D4\u05DE\u05DB\u05E9\u05D9\u05E8 \u05D4\u05D6\u05D4 \u05E0\u05D1\u05D3\u05E7 \u05DE\u05D4\u05E2\u05E0\u05DF")); return }
-        Cloud.col("devInv").add(m).addOnSuccessListener { toast(a, "\uD83D\uDD2C " + T.t("\u05D4\u05EA\u05D7\u05E7\u05D5\u05E8 \u05E0\u05E9\u05DC\u05D7 \u05DC\u05DE\u05D7\u05E9\u05D1 \u05D4\u05E1\u05D5\u05DB\u05DF") + " " + s("site").removePrefix("pc:") + " \u2013 " + T.t("\u05D4\u05EA\u05D9\u05E7 \u05D9\u05EA\u05E2\u05D3\u05DB\u05DF \u05D1\u05E2\u05D5\u05D3 \u05DB\u05DE\u05D4 \u05D3\u05E7\u05D5\u05EA")) }
+        Cloud.col("devInv").add(m + extra).addOnSuccessListener { toast(a, "\uD83D\uDD2C " + T.t("\u05D4\u05EA\u05D7\u05E7\u05D5\u05E8 \u05E0\u05E9\u05DC\u05D7 \u05DC\u05DE\u05D7\u05E9\u05D1 \u05D4\u05E1\u05D5\u05DB\u05DF") + " " + s("site").removePrefix("pc:") + " \u2013 " + T.t("\u05D4\u05EA\u05D9\u05E7 \u05D9\u05EA\u05E2\u05D3\u05DB\u05DF \u05D1\u05E2\u05D5\u05D3 \u05DB\u05DE\u05D4 \u05D3\u05E7\u05D5\u05EA")) }
             .addOnFailureListener { toast(a, T.t("\u05E0\u05DB\u05E9\u05DC") + ": " + (it.message ?: "")) }
     }
 

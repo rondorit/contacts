@@ -101,4 +101,24 @@ class DevFileTest {
         val moving = listOf(mapOf("pc" to "A", "state" to "queued", "mac" to "AA:BB:CC:00:00:08", "at" to 0L), mapOf("pc" to "A", "state" to "done", "mac" to "AA:BB:CC:00:00:09", "at" to 0L, "doneAt" to 59L * 60000))
         assertFalse(DevFile.statusText(moving, mapOf("A" to DevFile.Agent("1.9.25", 60L * 60000)), 60L * 60000).contains("\u26A0\uFE0F"))
     }
+
+    @Test fun addressByHand() {
+        assertEquals(listOf("175.16.0.1", "10.0.0.5", "", "", "", "", "", ""), listOf("175.16.0.1", " 10.0.0.5 ", "10.0.0.256", "127.0.0.1", "0.1.1.1", "224.0.0.1", "10.0.0", "").map { DevFile.goodIp(it) })
+        val m = DevFile.askExtra(listOf("aa:bb:cc:00:00:11", "x"), "10.0.0.8", "10.0.0.9", "AA:BB:CC:00:00:11")
+        assertEquals(listOf("AABBCC000011"), m["alts"]); assertEquals("10.0.0.9", m["host"]); assertEquals(false, m["byMac"]); assertEquals(true, m["manual"]); assertEquals("AABBCC000011", m["okMac"])
+        assertEquals(setOf("alts", "hint"), DevFile.askExtra(emptyList(), "").keys)
+    }
+
+    @Test fun whyNoAddress() {
+        val find = mapOf("forti" to listOf(mapOf("host" to "f1", "n" to 0L, "err" to "no-pass"), mapOf("host" to "f2", "n" to 312L), mapOf("host" to "f3", "n" to 5L, "port" to "port7")),
+            "nets" to listOf("192.168.1.0/24"), "swept" to 254L, "hint" to "10.0.0.8",
+            "near" to listOf(mapOf("mac" to "AA:BB:CC:00:00:11", "ip" to "10.0.0.11"), mapOf("mac" to "AA:BB:CC:00:00:12", "ip" to "10.0.0.12"), mapOf("mac" to "AA:BB:CC:00:00:13", "ip" to "")))
+        val r = mapOf("at" to 1L, "err" to "E", "data" to mapOf("find" to find))
+        val x = DevFile.failText(r).lines()
+        assertEquals(6, x.size)
+        assertTrue(x[1].contains("f1") && x[2].contains("312") && x[3].contains("port7") && x[4].contains("254") && x[4].contains("192.168.1.0/24") && x[5].contains("10.0.0.8"))
+        assertEquals(1, DevFile.failText(mapOf("at" to 1L, "err" to "E")).lines().size)
+        // a neighbour that is known as another device is not offered, nor one without an address
+        assertEquals(listOf("AA:BB:CC:00:00:11" to "10.0.0.11"), DevFile.nearOf(r, "AABBCC000010") { if (it.endsWith("12")) "someone" else "" })
+    }
 }
