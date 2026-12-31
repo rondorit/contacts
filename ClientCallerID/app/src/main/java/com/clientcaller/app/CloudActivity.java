@@ -47,12 +47,14 @@ public class CloudActivity extends Activity implements Cloud.SignedIn {
             box.addView(Ui.text(this, T.t("\u05DB\u05E0\u05D9\u05E1\u05D4 \u05E2\u05DD \u05D7\u05E9\u05D1\u05D5\u05DF Google \u05DE\u05D7\u05D1\u05E8\u05EA \u05D0\u05D5\u05EA\u05DA \u05DC\u05E6\u05D5\u05D5\u05EA \u05E9\u05DC\u05DA. \u05E8\u05E9\u05D9\u05DE\u05EA \u05D4\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u05E0\u05E9\u05D0\u05E8\u05EA \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF \u05E9\u05DC\u05DA \u2013 \u05D1\u05E2\u05E0\u05DF \u05D9\u05D9\u05E9\u05DE\u05E8\u05D5 \u05E8\u05E7 \u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05D5\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA."), 15, Ui.TEXT, false));
             box.addView(button(T.t("\uD83D\uDD11 \u05DB\u05E0\u05D9\u05E1\u05D4 \u05E2\u05DD Google"), v -> Cloud.startSignIn(this)));
             box.addView(button("\u2709\uFE0F " + T.t("\u05DB\u05E0\u05D9\u05E1\u05D4 \u05D1\u05DE\u05D9\u05D9\u05DC \u05D5\u05E1\u05D9\u05E1\u05DE\u05D4"), v -> Cloud.emailSignIn(this)));
+            accountLinks(false);
             return;
         }
         if (Cloud.needsVerify()) {   // e-mail + password, the verification link was not opened yet
             box.addView(Ui.text(this, "\uD83D\uDCEC " + T.t("\u05D4\u05DE\u05D9\u05D9\u05DC") + " " + Cloud.email() + " " + T.t("\u05E2\u05D5\u05D3 \u05DC\u05D0 \u05D0\u05D5\u05DE\u05EA. \u05E4\u05D5\u05EA\u05D7\u05D9\u05DD \u05D0\u05EA \u05D4\u05E7\u05D9\u05E9\u05D5\u05E8 \u05E9\u05D1\u05DE\u05D9\u05D9\u05DC \u05D4\u05D0\u05D9\u05DE\u05D5\u05EA, \u05D5\u05D0\u05D6 \u05DE\u05DE\u05E9\u05D9\u05DB\u05D9\u05DD."), 15, Ui.TEXT, false));
             box.addView(button("\uD83D\uDCEC " + T.t("\u05D0\u05D9\u05DE\u05D5\u05EA \u05D4\u05DE\u05D9\u05D9\u05DC"), v -> Cloud.verifyDialog(this, false)));
             box.addView(button(T.t("\u05D4\u05EA\u05E0\u05EA\u05E7\u05D5\u05EA"), v -> Cloud.signOut(this, this::refresh)));
+            accountLinks(true);
             return;
         }
         box.addView(Ui.text(this, T.t("\u05DE\u05D7\u05D5\u05D1\u05E8: ") + u.getDisplayName() + "\n" + Cloud.email(), 15, Ui.TEXT, true));
@@ -113,6 +115,13 @@ public class CloudActivity extends Activity implements Cloud.SignedIn {
             CallLogger.prefs(this).edit().remove("cloud_role").remove("cloud_org").apply();
             Cloud.signOut(this, this::refresh);
         }));
+        accountLinks(true);
+    }
+
+    /** The privacy policy, and - when signed in - deleting the account (required inside the app by Google Play). */
+    private void accountLinks(boolean signedIn) {
+        box.addView(button("\uD83D\uDD12 " + T.t("\u05DE\u05D3\u05D9\u05E0\u05D9\u05D5\u05EA \u05E4\u05E8\u05D8\u05D9\u05D5\u05EA"), v -> AccountDelete.openPrivacy(this)));
+        if (signedIn) box.addView(button("\uD83D\uDDD1\uFE0F " + T.t("\u05DE\u05D7\u05D9\u05E7\u05EA \u05D4\u05D7\u05E9\u05D1\u05D5\u05DF \u05E9\u05DC\u05D9"), v -> AccountDelete.ask(this, this::refresh)));
     }
 
     private void adminSection() {

@@ -4722,5 +4722,21 @@
 "לקוח, קריאה או מסך – בהקלדה": "Client, ticket, or screen – by typing",
 "אמור מה צריך": "Say what you need",
 "נוסף לרשימה של היום": "Added to today's list",
-"מסך מלא יותר": "Fuller screen"
+"מסך מלא יותר": "Fuller screen",
+"למחוק את החשבון?": "Delete the account?",
+"יימחקו: פרטי הכניסה, הפרופיל, החברות בארגון והמיקום האחרון ששותף. אי אפשר לבטל את המחיקה.": "This deletes the sign-in details, the profile, the organisation membership and the last shared location. It cannot be undone.",
+"קריאות, משימות ודיווחי נוכחות שייכים לארגון ונשארים אצלו. מידע ששמור רק בטלפון נמחק כשמסירים את האפליקציה.": "Tickets, tasks and attendance reports belong to the organisation and stay with it. Data kept only on the phone is removed when the app is uninstalled.",
+"מחק את החשבון": "Delete the account",
+"מחיקת החשבון": "Account deletion",
+"מוחק את החשבון…": "Deleting the account…",
+"החשבון הזה הוא הבעלים של ארגון": "This account owns an organisation",
+"מחיקה תסגור את הארגון לכל הצוות, ולכן היא נעשית לפי בקשה במייל, תוך 30 יום.": "Deleting it closes the organisation for the whole team, so it is done by e-mail request, within 30 days.",
+"שלח בקשת מחיקה": "Send a deletion request",
+"החשבון לא נמחק": "The account was not deleted",
+"אין חיבור לשרת. אפשר לנסות שוב כשיש אינטרנט.": "No connection to the server. Try again when online.",
+"השרת לא השלים את המחיקה. אפשר לנסות שוב, או לשלוח בקשה במייל.": "The server did not complete the deletion. Try again, or send a request by e-mail.",
+"אני מבקש למחוק את החשבון שלי: ": "I request the deletion of my account: ",
+"החשבון נמחק": "The account was deleted",
+"מדיניות פרטיות": "Privacy policy",
+"מחיקת החשבון שלי": "Delete my account"
 }
