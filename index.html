@@ -277,17 +277,25 @@ const addDoc = (c, d) => fsAdd(c, d).then(ref => { supLog("add", ref, d); return
 const deleteDoc = r => { supLog("delete", r); return fsDelete(r); };
 // Modules the manager opens per role ("role_admin" / "role_tech") and per member ("u_<uid>", wins over the role).
 const MODS = [["tickets", "🎫 קריאות שירות"], ["tasks", "✅ משימות"], ["projects", "📐 פרויקטים וגאנט"], ["quotes", "💰 הצעות מחיר ומחירון"],
-  ["maint", "🔧 תחזוקה, ציוד והשאלות"], ["reports", "📊 דוחות, נתונים ומפת צוות"], ["clients", "👥 לקוחות בענן (מחשב / אייפון)"], ["ai", "🤖 חיפוש ספקים עם AI"], ["calendar", "📅 יומן פגישות"], ["reminders", "🔔 תזכורות"], ["attend", "⏱️ שעון נוכחות"], ["plans", "📏 תכנון ושרטוט (תוכנית תקשורת, אלומיניום)"]];
-const TAB_MOD = { tickets: "tickets", tasks: "tasks", projects: "projects", dash: "reports", clients: "clients", calendar: "calendar", reminders: "reminders", attend: "attend" };
-const clientsReadable = () => !!clientsCfg.on && (isAdmin() || (clientsCfg.who || "all") === "all");
-function modOn(k) {
-  if (SUPPORT) return true;   // 🛟 support: everything, above the plan
-  if (orgPlan[k] === false) return false;   // 🧾 not in the organisation's plan (the platform decides, the owner too)
+  ["maint", "🔧 תחזוקה, ציוד והשאלות"], ["reports", "📊 דוחות, נתונים ומפת צוות"], ["clients", "👥 לקוחות בענן (מחשב / אייפון)"], ["ai", "🤖 חיפוש ספקים עם AI"], ["calendar", "📅 יומן פגישות"], ["reminders", "🔔 תזכורות"], ["attend", "⏱️ שעון נוכחות"], ["plans", "📏 תכנון ושרטוט (תוכנית תקשורת)"],
+  ["catalog", "🏷️ מחירון וקטלוג"], ["qcheck", "🔍 בדיקת הצעות ספקים ב-AI"], ["alu", "🪟 סקיצות אלומיניום"], ["lists", "📝 רשימות (קניות, ציוד, מתכונים)"], ["transcribe", "🎙️ תמלול שיחות ופגישות"], ["loans", "📦 ציוד בהשאלה"], ["route", "🗺️ מסלול היום ומפה"], ["vault", "🔐 כספת קישורים וטפסים"], ["bot", "🤖 בוט וואטסאפ ולוח בקרה"]];
+// Modules split out of another one: they follow it (plan, role, member) until set by themselves.
+const MOD_PARENT = {"catalog": "quotes", "qcheck": "quotes", "alu": "plans", "lists": "reminders", "transcribe": "ai", "loans": "maint"};
+const planOffK = k => typeof orgPlan[k] === "boolean" ? !orgPlan[k] : MOD_PARENT[k] ? planOffK(MOD_PARENT[k]) : false;
+function roleOn(k) {
   if (isOwner()) return true;
   const u = orgMods["u_" + (me ? me.uid : "")];
   if (u && k in u) return u[k] !== false;
   const r = orgMods["role_" + role];
-  return !r || r[k] !== false;
+  if (r && k in r) return r[k] !== false;
+  return MOD_PARENT[k] ? roleOn(MOD_PARENT[k]) : true;
+}
+const TAB_MOD = { tickets: "tickets", tasks: "tasks", projects: "projects", dash: "reports", clients: "clients", calendar: "calendar", reminders: "reminders", attend: "attend" };
+const clientsReadable = () => !!clientsCfg.on && (isAdmin() || (clientsCfg.who || "all") === "all");
+function modOn(k) {
+  if (SUPPORT) return true;   // 🛟 support: everything, above the plan
+  if (planOffK(k)) return false;   // 🧾 not in the organisation's plan (the platform decides, the owner too)
+  return roleOn(k);
 }
 let locs = [], lmap = null, llayer = null, watchId = null;
 let memberPc = "";   // a code agent belongs to one PC (members/{uid}.pc)
@@ -789,7 +797,7 @@ function render() {
   if (view !== "reminders") REM.detach();
   if (view !== "setup") SETUP.detach();
   if (view === "setup") { if ($("main").dataset.mod !== "setup") { $("main").dataset.mod = "setup"; SETUP.render($("main")); } return; }
-  if (view === "reminders") { if ($("main").dataset.mod !== "reminders") { $("main").dataset.mod = "reminders"; REM.render($("main")); } return; }
+  if (view === "reminders") { if ($("main").dataset.mod !== "reminders") { $("main").dataset.mod = "reminders"; REM.noLists(!modOn("lists")); REM.render($("main")); } return; }
   if (view === "calendar") { if ($("main").dataset.mod !== "calendar") { $("main").dataset.mod = "calendar"; CAL.render($("main")); } return; }
   if (view === "projects") { if ($("main").dataset.mod !== "projects") { $("main").dataset.mod = "projects"; PM.render($("main")); } return; }
   $("main").dataset.mod = "";
@@ -1171,12 +1179,13 @@ function renderMe() {
       <div class="sub">באייפון המיקום נשלח רק כשהאפליקציה פתוחה על המסך. נשמר רק המיקום האחרון.</div></div>
     <p class="sub">באייפון: בספארי ← שתף ← "הוסף למסך הבית".</p>
 `, true)
-    + (!modOn("plans") ? "" : mg("tools", "📐 תוכניות וסקיצות", `
+    + (!modOn("plans") && !modOn("alu") ? "" : mg("tools", "📐 תוכניות וסקיצות", (!modOn("plans") ? "" : `
     <div class="field"><b>📐 תוכנית תקשורת מסקיצה</b>מצלמים סקיצה בכתב יד – ה-AI מסרטט תוכנית עם נקודות, ארון ותוואי כבלים; עריכה, PDF, DXF, רשימת ציוד ותמחור, ופרויקט.
       <div class="row"><a class="btn small" href="plan.html" target="_blank" rel="noopener">פתח</a></div></div>
+`) + (!modOn("alu") ? "" : `
     <div class="field"><b>📏 סקיצות אלומיניום</b>שרטוט חלונות קיפ, דרי-קיפ, הזזה, ויטרינות, מסגורים, תריסים חשמליים, דלת וחלון ממ"ד – עם קווי מידה, רשימת פריטים ושליחה כתמונה.
       <div class="row"><a class="btn small" href="alu.html" target="_blank" rel="noopener">פתח</a></div></div>
-`))
+`)))
     + mg("help", "📖 עזרה ושותפים", `<div class="field"><b>🧭 מדריך הקמה וצ'קליסטים</b><div class="sub">איך מקימים ארגון, מחשב סוכן ניטור, לקוח חדש וטכנאי חדש – שלב אחרי שלב, עם קישורי התקנה וסימון מה בוצע.</div>
       <button class="btn small" id="openSetup" style="margin-top:6px">🧭 פתח את המדריך</button></div>
     <div class="field"><b>🤝 שותפי On IT</b>ממליצים על On IT, מעבירים לידים ושולחים הצעות לשיפור.<div class="row"><a class="btn small" href="a.html" target="_blank" rel="noopener">${isOwner() && ORG === "beki" ? "ניהול השותפים והלידים" : "לאזור השותפים"}</a></div></div>
@@ -1364,12 +1373,12 @@ async function exitSupport(expired) {
 }
 
 function modsBox() {
-  const chk = (who, k) => { const r = orgMods[who]; return !r || r[k] !== false ? "checked" : ""; };
+  const chk = (who, k) => { const r = orgMods[who]; return !r || !(k in r) ? (MOD_PARENT[k] ? chk(who, MOD_PARENT[k]) : "checked") : r[k] !== false ? "checked" : ""; };
   const own = isOwner();
   let h = `<div class="field"><b>🧩 מודולים והרשאות</b><div class="sub">מה פתוח לכל תפקיד. הגדרה לאיש צוות גוברת על התפקיד. חל על האפליקציה ועל אפליקציית הרשת.
     ${own ? "👑 כמנהל-על יש לך הכל, ואתה קובע גם למנהלים." : "את הרשאות המנהלים קובע מנהל-העל."}</div>
     <table style="width:100%;border-collapse:collapse;margin-top:6px;font-size:14px"><tr><th style="text-align:right"></th><th>👔 מנהלים</th><th>🛠️ טכנאים</th></tr>`;
-  MODS.forEach(([k, n]) => { if (orgPlan[k] === false) { h += `<tr><td style="padding:5px 0;opacity:.6">${n}</td><td colspan="2" class="sub" style="text-align:center">🔒 לא כלול במסלול</td></tr>`; return; }
+  MODS.forEach(([k, n]) => { if (planOffK(k)) { h += `<tr><td style="padding:5px 0;opacity:.6">${n}</td><td colspan="2" class="sub" style="text-align:center">🔒 לא כלול במסלול</td></tr>`; return; }
     h += `<tr><td style="padding:5px 0">${n}</td><td style="text-align:center"><input type="checkbox" style="width:auto" data-mod="role_admin|${k}" ${chk("role_admin", k)} ${own ? "" : "disabled"}></td>
     <td style="text-align:center"><input type="checkbox" style="width:auto" data-mod="role_tech|${k}" ${chk("role_tech", k)}></td></tr>`; });
   h += `</table>`;

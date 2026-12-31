@@ -283,10 +283,13 @@ let cntDays = 30;
 // 🧾 The modules a customer's plan can open / close for the whole organisation (its owner too) – the same keys as the apps.
 const PLAN_MODS = [["tickets", "🎫 קריאות שירות"], ["tasks", "✅ משימות"], ["projects", "📐 פרויקטים וגאנט"], ["quotes", "💰 הצעות מחיר ומחירון"],
   ["maint", "🔧 תחזוקה, ציוד והשאלות"], ["reports", "📊 דוחות ומפת צוות"], ["clients", "👥 לקוחות בענן"], ["ai", "🤖 חיפוש ספקים עם AI"],
-  ["calendar", "📅 יומן פגישות"], ["reminders", "🔔 תזכורות"], ["attend", "⏱️ שעון נוכחות"], ["acct", "🧾 חשבוניות והנהלת חשבונות"], ["monitor", "🛰️ ניטור ציוד ורשת"], ["plans", "📏 תכנון ושרטוט (תוכנית תקשורת, אלומיניום)"]];
+  ["calendar", "📅 יומן פגישות"], ["reminders", "🔔 תזכורות"], ["attend", "⏱️ שעון נוכחות"], ["acct", "🧾 חשבוניות והנהלת חשבונות"], ["monitor", "🛰️ ניטור ציוד ורשת"], ["plans", "📏 תכנון ושרטוט (תוכנית תקשורת)"],
+  ["catalog", "🏷️ מחירון וקטלוג"], ["qcheck", "🔍 בדיקת הצעות ספקים ב-AI"], ["alu", "🪟 סקיצות אלומיניום"], ["lists", "📝 רשימות (קניות, ציוד, מתכונים)"], ["transcribe", "🎙️ תמלול שיחות ופגישות"], ["loans", "📦 ציוד בהשאלה"], ["route", "🗺️ מסלול היום ומפה"], ["vault", "🔐 כספת קישורים וטפסים"], ["bot", "🤖 בוט וואטסאפ ולוח בקרה"]];
+// Modules split out of another one: until marked by themselves they follow it; saving a plan marks each of them.
+const PLAN_PARENT = {"catalog": "quotes", "qcheck": "quotes", "alu": "plans", "lists": "reminders", "transcribe": "ai", "loans": "maint"};
 // 🛰️ the monitoring is closed for a customer unless opened here (allowed.monitor === true); every other module is open unless closed
 const PLAN_OPT_IN = ["monitor"];
-const planHas = (al, k) => PLAN_OPT_IN.includes(k) ? (al || {})[k] === true : (al || {})[k] !== false;
+const planHas = (al, k) => PLAN_OPT_IN.includes(k) ? (al || {})[k] === true : typeof (al || {})[k] === "boolean" ? (al || {})[k] : PLAN_PARENT[k] ? planHas(al, PLAN_PARENT[k]) : true;
 const planClosed = al => PLAN_MODS.filter(([k]) => !planHas(al, k)).length;
 let planOpen = "";
 // ---------------------------------------------------------------- 🏢 the customers of On IT (organisations): active / pilot / bot
@@ -344,7 +347,7 @@ async function orgsView() {
   box.querySelectorAll("[data-oplan]").forEach(b => b.onclick = () => { planOpen = planOpen === b.dataset.oplan ? "" : b.dataset.oplan; orgsView(); });
   const ps = box.querySelector("#planSave");
   if (ps) ps.onclick = () => {
-    const allowed = {}; box.querySelectorAll(".planMod").forEach(x => { if (PLAN_OPT_IN.includes(x.value)) { if (x.checked) allowed[x.value] = true; } else if (!x.checked) allowed[x.value] = false; });
+    const allowed = {}; box.querySelectorAll(".planMod").forEach(x => { if (PLAN_OPT_IN.includes(x.value)) { if (x.checked) allowed[x.value] = true; } else if (PLAN_PARENT[x.value]) allowed[x.value] = x.checked; else if (!x.checked) allowed[x.value] = false; });
     const num = id => Math.max(0, Math.round(Number(box.querySelector("#" + id).value) || 0));
     planOpen = "";
     go(ps, { org: ps.dataset.org, allowed, botDailyLimit: num("planBot"), aiDailyLimit: num("planAi") }, "🧾 המסלול נשמר – מתעדכן אצל כל הצוות של הלקוח");

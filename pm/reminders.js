@@ -21,7 +21,7 @@
  */
 (function () {
   "use strict";
-  var S = null, root = null, list = [], tab = "mine", showDone = false;
+  var S = null, root = null, list = [], tab = "mine", showDone = false, noLists = false;
   var MIN = 60000, DAY = 86400000;
   var REPEAT = [["", "ללא חזרה"], ["daily", "כל יום"], ["weekdays", "ימי חול (א׳–ה׳)"], ["weekly", "כל שבוע"], ["monthly", "כל חודש"], ["yearly", "כל שנה"]];
 
@@ -89,6 +89,7 @@
   function draw() {
     if (!root) return;
     root.innerHTML = "";
+    if (noLists && tab === "lists") tab = "mine";
     var box = document.createElement("div");
     box.className = "pm";
     root.appendChild(box);
@@ -101,7 +102,7 @@
       + (S.alertSettings ? '<button class="pm-btn" data-a="alerts" title="' + tr("נודניק וצליל התזכורות") + '">⚙️</button>' : "")
       + '<button class="pm-btn pri" data-a="new">＋ ' + tr("תזכורת") + "</button></div>"
       + '<div class="pm-seg">' + [["mine", "🔔 " + tr("שלי") + (late ? " (" + late + ")" : "")], ["lists", "📝 " + tr("רשימות")], ["hub", "📋 " + tr("הכל באפליקציה")], ["sent", "📤 " + tr("ששלחתי")]]
-        .filter(function (t) { return t[0] !== "sent" || (S.users && (S.users() || []).length); })
+        .filter(function (t) { return (t[0] !== "sent" || (S.users && (S.users() || []).length)) && (t[0] !== "lists" || !noLists); })
         .map(function (t) { return '<button data-t="' + t[0] + '" class="' + (tab === t[0] ? "on" : "") + '">' + t[1] + "</button>"; }).join("") + "</div>";
     box.innerHTML = h;
     var body = document.createElement("div");
@@ -1457,7 +1458,7 @@
     detach: function () { root = null; },
     newReminder: function (pre) { edit(null, pre); },
     /** A new empty list (from the hub). */
-    newList: function () { openList(newList(""), {}, true); },
+    newList: function () { if (!noLists) openList(newList(""), {}, true); },
     /** "מרק עוף": the recipe (built-in book, else AI / web) and its shopping list. */
     recipe: function (q) { tab = "lists"; lq = String(q || ""); if (root) draw(); recipeSearch(q); },
     findRecipes: function (q) { return findRecipes(q).map(function (x) { return { n: x.rec.n, full: x.full }; }); },
@@ -1465,7 +1466,9 @@
     /** Text shared from WhatsApp → a new reminder (AI finds what and when). */
     fromChat: function (t) { fromChat(t); },
     /** Lists by voice / text without the screen's mic (tests, other screens): true = it was a list command. */
-    listCommand: function (text) { return voiceList(String(text || "").trim()); },
+    listCommand: function (text) { return noLists ? false : voiceList(String(text || "").trim()); },
+    /** The lists module is closed (plan / permissions): no lists tab, no new list, no list commands. */
+    noLists: function (off) { noLists = !!off; if (root && root.isConnected) draw(); },
     parseList: function (text) { return listCmd(String(text || "").trim()); },
     splitItems: splitItems,
     qtyOf: qtyOf,
