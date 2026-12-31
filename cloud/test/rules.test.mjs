@@ -85,6 +85,21 @@ test("the plan: planning (sketches) is its own module, apart from the quotes", a
   await assertSucceeds(setDoc(doc(db(OWNER), "public/q-plans"), { type: "quote", org: "acme", by: OWNER }));
 });
 
+test("AR measuring: a member hands his own result to the plan page; nobody else reads it", async () => {
+  await seed();
+  await assertSucceeds(getDoc(doc(db(TECH), "orgs/acme/arMeasure/ar1")));   // the page waits before the result exists
+  await assertSucceeds(setDoc(doc(db(TECH), "orgs/acme/arMeasure/ar1"), { w: 4.18, h: 2.6, by: TECH, at: 1 }));
+  await assertSucceeds(getDoc(doc(db(TECH), "orgs/acme/arMeasure/ar1")));
+  await assertFails(getDoc(doc(db(ADMIN), "orgs/acme/arMeasure/ar1")));
+  await assertFails(setDoc(doc(db(TECH), "orgs/acme/arMeasure/ar2"), { w: 4.18, h: 2.6, by: ADMIN, at: 1 }));
+  await assertFails(setDoc(doc(db(TECH), "orgs/acme/arMeasure/ar3"), { w: 400, h: 2.6, by: TECH, at: 1 }));
+  await assertFails(setDoc(doc(db(TECH), "orgs/acme/arMeasure/ar4"), { w: 4, h: 2.6, by: TECH, at: 1, note: "x" }));
+  await assertFails(setDoc(doc(db(PLATFORM), "orgs/acme/arMeasure/ar5"), { w: 4, h: 2.6, by: PLATFORM, at: 1 }));
+  await assertSucceeds(deleteDoc(doc(db(TECH), "orgs/acme/arMeasure/ar1")));
+  await seed({ allowed: { plans: false } });
+  await assertFails(setDoc(doc(db(TECH), "orgs/acme/arMeasure/ar6"), { w: 4, h: 2.6, by: TECH, at: 1 }));
+});
+
 test("the plan: a closed module can still be read and cleaned up; the other modules stay open", async () => {
   await seed({ allowed: { tickets: false } });
   await assertSucceeds(getDoc(doc(db(TECH), "orgs/acme/tickets/t1")));

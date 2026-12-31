@@ -144,6 +144,21 @@
             android:configChanges="orientation|screenSize|keyboardHidden" />
         <activity android:name=".PkgMakeActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden" />
         <activity android:name=".OrgStopActivity" android:exported="false" android:excludeFromRecents="false" />
+        <!-- AR wall measuring: plan.html opens onit://measure?id=ID&org=ORG and waits for the result in the cloud -->
+        <activity
+            android:name=".ArMeasureActivity"
+            android:exported="true"
+            android:screenOrientation="portrait"
+            android:configChanges="orientation|screenSize|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="onit" android:host="measure" />
+            </intent-filter>
+        </activity>
+        <!-- ARCore is used when the phone has it; the app works without it -->
+        <meta-data android:name="com.google.ar.core" android:value="optional" />
         <!-- setup package: setup.html opens onit://setup?c=CODE -->
         <activity
             android:name=".PkgSetupActivity"
