@@ -277,7 +277,7 @@ const addDoc = (c, d) => fsAdd(c, d).then(ref => { supLog("add", ref, d); return
 const deleteDoc = r => { supLog("delete", r); return fsDelete(r); };
 // Modules the manager opens per role ("role_admin" / "role_tech") and per member ("u_<uid>", wins over the role).
 const MODS = [["tickets", "🎫 קריאות שירות"], ["tasks", "✅ משימות"], ["projects", "📐 פרויקטים וגאנט"], ["quotes", "💰 הצעות מחיר ומחירון"],
-  ["maint", "🔧 תחזוקה, ציוד והשאלות"], ["reports", "📊 דוחות, נתונים ומפת צוות"], ["clients", "👥 לקוחות בענן (מחשב / אייפון)"], ["ai", "🤖 חיפוש ספקים עם AI"], ["calendar", "📅 יומן פגישות"], ["reminders", "🔔 תזכורות"], ["attend", "⏱️ שעון נוכחות"]];
+  ["maint", "🔧 תחזוקה, ציוד והשאלות"], ["reports", "📊 דוחות, נתונים ומפת צוות"], ["clients", "👥 לקוחות בענן (מחשב / אייפון)"], ["ai", "🤖 חיפוש ספקים עם AI"], ["calendar", "📅 יומן פגישות"], ["reminders", "🔔 תזכורות"], ["attend", "⏱️ שעון נוכחות"], ["plans", "📏 תכנון ושרטוט (תוכנית תקשורת, אלומיניום)"]];
 const TAB_MOD = { tickets: "tickets", tasks: "tasks", projects: "projects", dash: "reports", clients: "clients", calendar: "calendar", reminders: "reminders", attend: "attend" };
 const clientsReadable = () => !!clientsCfg.on && (isAdmin() || (clientsCfg.who || "all") === "all");
 function modOn(k) {
@@ -1171,12 +1171,12 @@ function renderMe() {
       <div class="sub">באייפון המיקום נשלח רק כשהאפליקציה פתוחה על המסך. נשמר רק המיקום האחרון.</div></div>
     <p class="sub">באייפון: בספארי ← שתף ← "הוסף למסך הבית".</p>
 `, true)
-    + mg("tools", "📐 תוכניות וסקיצות", `
+    + (!modOn("plans") ? "" : mg("tools", "📐 תוכניות וסקיצות", `
     <div class="field"><b>📐 תוכנית תקשורת מסקיצה</b>מצלמים סקיצה בכתב יד – ה-AI מסרטט תוכנית עם נקודות, ארון ותוואי כבלים; עריכה, PDF, DXF, רשימת ציוד ותמחור, ופרויקט.
       <div class="row"><a class="btn small" href="plan.html" target="_blank" rel="noopener">פתח</a></div></div>
     <div class="field"><b>📏 סקיצות אלומיניום</b>שרטוט חלונות קיפ, דרי-קיפ, הזזה, ויטרינות, מסגורים, תריסים חשמליים, דלת וחלון ממ"ד – עם קווי מידה, רשימת פריטים ושליחה כתמונה.
       <div class="row"><a class="btn small" href="alu.html" target="_blank" rel="noopener">פתח</a></div></div>
-`)
+`))
     + mg("help", "📖 עזרה ושותפים", `<div class="field"><b>🧭 מדריך הקמה וצ'קליסטים</b><div class="sub">איך מקימים ארגון, מחשב סוכן ניטור, לקוח חדש וטכנאי חדש – שלב אחרי שלב, עם קישורי התקנה וסימון מה בוצע.</div>
       <button class="btn small" id="openSetup" style="margin-top:6px">🧭 פתח את המדריך</button></div>
     <div class="field"><b>🤝 שותפי On IT</b>ממליצים על On IT, מעבירים לידים ושולחים הצעות לשיפור.<div class="row"><a class="btn small" href="a.html" target="_blank" rel="noopener">${isOwner() && ORG === "beki" ? "ניהול השותפים והלידים" : "לאזור השותפים"}</a></div></div>

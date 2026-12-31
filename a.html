@@ -283,7 +283,7 @@ let cntDays = 30;
 // 🧾 The modules a customer's plan can open / close for the whole organisation (its owner too) – the same keys as the apps.
 const PLAN_MODS = [["tickets", "🎫 קריאות שירות"], ["tasks", "✅ משימות"], ["projects", "📐 פרויקטים וגאנט"], ["quotes", "💰 הצעות מחיר ומחירון"],
   ["maint", "🔧 תחזוקה, ציוד והשאלות"], ["reports", "📊 דוחות ומפת צוות"], ["clients", "👥 לקוחות בענן"], ["ai", "🤖 חיפוש ספקים עם AI"],
-  ["calendar", "📅 יומן פגישות"], ["reminders", "🔔 תזכורות"], ["attend", "⏱️ שעון נוכחות"], ["acct", "🧾 חשבוניות והנהלת חשבונות"], ["monitor", "🛰️ ניטור ציוד ורשת"]];
+  ["calendar", "📅 יומן פגישות"], ["reminders", "🔔 תזכורות"], ["attend", "⏱️ שעון נוכחות"], ["acct", "🧾 חשבוניות והנהלת חשבונות"], ["monitor", "🛰️ ניטור ציוד ורשת"], ["plans", "📏 תכנון ושרטוט (תוכנית תקשורת, אלומיניום)"]];
 // 🛰️ the monitoring is closed for a customer unless opened here (allowed.monitor === true); every other module is open unless closed
 const PLAN_OPT_IN = ["monitor"];
 const planHas = (al, k) => PLAN_OPT_IN.includes(k) ? (al || {})[k] === true : (al || {})[k] !== false;
