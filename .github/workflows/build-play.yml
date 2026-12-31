@@ -31,15 +31,17 @@ jobs:
       - name: Build
         env:
           MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
-          ONIT_KEYSTORE_B64: ${{ secrets.ONIT_KEYSTORE_B64 }}
-          ONIT_KEYSTORE_PASS: ${{ secrets.ONIT_KEYSTORE_PASS }}
-          ONIT_KEY_ALIAS: ${{ secrets.ONIT_KEY_ALIAS }}
-          ONIT_KEY_PASS: ${{ secrets.ONIT_KEY_PASS }}
+          # The Play edition's own secrets (PLAY_...), so that adding them does not change the signature of the full version
+          # (its builds read ONIT_...; a new signature there means a reinstall on every phone).
+          ONIT_KEYSTORE_B64: ${{ secrets.PLAY_KEYSTORE_B64 }}
+          ONIT_KEYSTORE_PASS: ${{ secrets.PLAY_KEYSTORE_PASS }}
+          ONIT_KEY_ALIAS: ${{ secrets.PLAY_KEY_ALIAS }}
+          ONIT_KEY_PASS: ${{ secrets.PLAY_KEY_PASS }}
         run: |
           if [ -n "$ONIT_KEYSTORE_B64" ]; then
             echo "$ONIT_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/onit.jks"; export ONIT_KEYSTORE="$RUNNER_TEMP/onit.jks"
             echo "::notice::Signing: private key"
-          else echo "::warning::No private key in the secrets: the AAB is unsigned and cannot be uploaded to Play yet"; fi
+          else echo "::warning::No private key in the secrets (PLAY_KEYSTORE_B64, PLAY_KEYSTORE_PASS): the AAB is unsigned and cannot be uploaded to Play yet"; fi
           gradle assembleDebug bundleRelease $FLAGS > build.log 2>&1 || { grep -E "error:|e: |FAILED|What went wrong" -A4 build.log | head -60 | sed 's/^/::error::/'; exit 1; }
       - name: Check what Google Play will see
         run: |
