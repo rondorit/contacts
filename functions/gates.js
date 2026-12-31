@@ -30,7 +30,7 @@ function planMods(m) {
 }
 
 // the AI requests each module's screens send (the same split as Modules.AI / modOn("ai") in the apps); no kind = the supplier search
-const PLAN_AI = { ai: ["search", "venue", "meeting", "remind", "recipe", "translate", "quote", "projplan", "findsetting"], quotes: ["projplan"], qcheck: ["quote"], transcribe: ["transcribe", "meetsum"], plans: ["sketch"] };
+const PLAN_AI = { ai: ["search", "venue", "meeting", "remind", "recipe", "translate", "quote", "projplan", "findsetting"], quotes: ["projplan"], qcheck: ["quote"], transcribe: ["transcribe", "meetsum"], plans: ["sketch", "wallscan"] };
 /** Is a module closed by the plan: its own mark, else its parent's (a split module follows the one it came from). */
 const planClosed = (allowed, key) => { const a = allowed || {}; if (typeof a[key] === "boolean") return !a[key]; if (PLAN_OPT_IN.includes(key)) return true; return PLAN_PARENT[key] ? planClosed(a, PLAN_PARENT[key]) : false; };
 const planKeysOf = (kind) => Object.keys(PLAN_AI).filter((k) => PLAN_AI[k].includes(kind || "search"));
@@ -125,4 +125,27 @@ function itemExtra(x) {
   return out;
 }
 
-module.exports = { sketchExtras, itemExtra, botSkipMatch, phoneKey, labelFields, pickBot, supportEnterNotify, SUP_QUIET, qrDecide, planKeysOf, planMods, planClosed, PLAN_PARENT, verifiedEmail, QR_HOUR, QR_DAY, PLAN_MODS, PLAN_OPT_IN };
+// The AI's reading of a wall photo, made safe: the wall's size (m) and corners (fractions of the picture), and the
+// furniture in front of it as boxes in fractions of the picture (x from the left, y from the top).
+const WALL_FURN = ["desk", "table", "reception", "closet", "shelf", "low", "sofa", "kitchen", "bench", "custom"];
+function wallScanClean(o) {
+  o = o && typeof o === "object" ? o : {};
+  const n = (v, a, b) => { const x = Number(v); return isFinite(x) ? Math.max(a, Math.min(b, x)) : null; };
+  const out = { conf: ["low", "medium", "high"].includes(o.conf) ? o.conf : "low", basis: String(o.basis || "").slice(0, 160) };
+  const w = n(o.wallW, 0, 60), h = n(o.wallH, 0, 12);
+  if (w >= 0.5) out.wallW = Math.round(w * 100) / 100;
+  if (h >= 1.5) out.wallH = Math.round(h * 100) / 100;
+  const c = o.corners;
+  if (Array.isArray(c) && c.length === 4 && c.every((p) => Array.isArray(p) && p.length === 2 && n(p[0], 0, 1) != null && n(p[1], 0, 1) != null)) out.corners = c.map((p) => [n(p[0], 0, 1), n(p[1], 0, 1)]);
+  out.furn = (Array.isArray(o.furn) ? o.furn : []).slice(0, 20).map((f) => {
+    if (!f || typeof f !== "object") return null;
+    const a = [n(f.x1, 0, 1), n(f.x2, 0, 1), n(f.y1, 0, 1), n(f.y2, 0, 1)];
+    if (a.some((v) => v == null)) return null;
+    const x1 = Math.min(a[0], a[1]), x2 = Math.max(a[0], a[1]), y1 = Math.min(a[2], a[3]), y2 = Math.max(a[2], a[3]);
+    if (x2 - x1 < 0.02 || y2 - y1 < 0.02) return null;
+    return { kind: WALL_FURN.includes(f.kind) ? f.kind : "custom", name: String(f.name || "").slice(0, 40), x1, x2, y1, y2 };
+  }).filter(Boolean);
+  return out;
+}
+
+module.exports = { wallScanClean, WALL_FURN, sketchExtras, itemExtra, botSkipMatch, phoneKey, labelFields, pickBot, supportEnterNotify, SUP_QUIET, qrDecide, planKeysOf, planMods, planClosed, PLAN_PARENT, verifiedEmail, QR_HOUR, QR_DAY, PLAN_MODS, PLAN_OPT_IN };

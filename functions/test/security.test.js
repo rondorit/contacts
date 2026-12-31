@@ -1,7 +1,7 @@
 // Tests of the server's pure decisions (no database): node --test test/
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { sketchExtras, itemExtra, botSkipMatch, labelFields, pickBot, qrDecide, planKeysOf, planMods, planClosed, verifiedEmail, supportEnterNotify, SUP_QUIET, QR_HOUR, QR_DAY } = require("../gates");
+const { sketchExtras, itemExtra, botSkipMatch, labelFields, pickBot, qrDecide, planKeysOf, planMods, planClosed, wallScanClean, verifiedEmail, supportEnterNotify, SUP_QUIET, QR_HOUR, QR_DAY } = require("../gates");
 
 const DAY = "2026-12-17", T0 = Date.UTC(2026, 11, 17, 10, 0, 0);
 
@@ -51,7 +51,8 @@ test("plan: which closed module blocks which AI request", () => {
   assert.deepEqual(planKeysOf("transcribe"), ["transcribe"]);
   assert.deepEqual(planKeysOf("meetsum"), ["transcribe"]);
   assert.deepEqual(planKeysOf("projplan").sort(), ["ai", "quotes"]);
-  assert.deepEqual(planKeysOf("sketch"), ["plans"]);        // the plan from a sketch: its own module, not the quotes'
+  assert.deepEqual(planKeysOf("sketch"), ["plans"]);
+  assert.deepEqual(planKeysOf("wallscan"), ["plans"]);      // a wall photo read by the AI: the planning module too        // the plan from a sketch: its own module, not the quotes'
   for (const k of ["tts", "eta", "route", "places", "maplink", "bothealth", "bottoggle", "voicecmd", "ticket", "notesum"]) assert.deepEqual(planKeysOf(k), [], k);
 });
 
@@ -160,4 +161,16 @@ test("sketch: heights in cm or m, surface marks, furniture and trays are cleaned
   assert.equal(x.trays[0].h, 0.4);
   assert.equal(x.trays[1].h, undefined);   // a ceiling tray follows the ceiling
   assert.deepEqual(sketchExtras(null, 700), { furn: [], trays: [], ceilM: null });
+});
+
+test("wall photo: the AI's answer is kept only in safe shapes and ranges", () => {
+  const r = wallScanClean({ wallW: "4.237", wallH: 2.6, conf: "sure", basis: "x".repeat(500), corners: [[0.1, 0.1], [0.9, 0.1], [1.4, 0.9], [-1, 0.9]],
+    furn: [{ kind: "desk", name: "שולחן", x1: 0.4, x2: 0.1, y1: 0.6, y2: 1.2 }, { kind: "rocket", x1: 0, x2: 0.5, y1: 0, y2: 0.5 }, { kind: "sofa", x1: 0.5, x2: 0.505, y1: 0, y2: 1 }, null, { kind: "sofa", x1: "a", x2: 1, y1: 0, y2: 1 }] });
+  assert.equal(r.wallW, 4.24); assert.equal(r.wallH, 2.6); assert.equal(r.conf, "low"); assert.equal(r.basis.length, 160);
+  assert.deepEqual(r.corners, [[0.1, 0.1], [0.9, 0.1], [1, 0.9], [0, 0.9]]);
+  assert.deepEqual(r.furn, [{ kind: "desk", name: "שולחן", x1: 0.1, x2: 0.4, y1: 0.6, y2: 1 }, { kind: "custom", name: "", x1: 0, x2: 0.5, y1: 0, y2: 0.5 }]);
+  const e = wallScanClean("junk");
+  assert.deepEqual(e, { conf: "low", basis: "", furn: [] });
+  assert.equal(wallScanClean({ wallW: 0.1, wallH: 900, corners: [[0, 0]] }).wallW, undefined);
+  assert.equal(wallScanClean({ wallH: 900 }).wallH, 12);
 });

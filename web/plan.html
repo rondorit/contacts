@@ -413,6 +413,44 @@ function shrink(file, max, q) {
     r.readAsDataURL(file);
   });
 }
+/** A picture (an <img> or a data URL) as base64 JPEG, at most max px on its long side - what the AI gets. */
+async function imgB64(src, max, q) {
+  let img = src;
+  if (typeof src === "string") { img = new Image(); await new Promise((r, x) => { img.onload = r; img.onerror = x; img.src = src; }); }
+  const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height, k = Math.min(1, max / Math.max(w, h)), c = document.createElement("canvas");
+  c.width = Math.round(w * k); c.height = Math.round(h * k);
+  c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL("image/jpeg", q).split(",")[1];
+}
+/** Asks the AI about a wall photo (type "raw": corners + size estimate; "flat": the furniture on a straightened wall). */
+function aiWall(type, b64, ctx) {
+  return new Promise((res, rej) => { (async () => {
+    const id = uid("ws"), ref = doc(db, "orgs", ORG, "aiReq", id), CH = 900000, n = Math.ceil(b64.length / CH);
+    for (let i = 0; i < n; i++) await setDoc(doc(db, "orgs", ORG, "aiReq", id, "parts", "p" + i), { by: me.uid, i, b: b64.slice(i * CH, (i + 1) * CH), at: Date.now() });
+    await setDoc(ref, { kind: "wallscan", type, text: "", items: JSON.stringify(ctx || {}), by: me.uid, at: Date.now(), mime: "image/jpeg", parts: n, lang: "he" });
+    const tm = setTimeout(() => { un(); rej(new Error("ה-AI לא ענה בזמן")); }, 120000);
+    const un = onSnapshot(ref, sn => {
+      const d = sn.data() || {};
+      if (d.status === "error") { clearTimeout(tm); un(); rej(new Error(d.error === "not_in_plan" ? "המודול לא כלול במסלול" : d.error === "daily_limit" ? "נגמרה מכסת ה-AI להיום" : d.error)); }
+      if (d.status === "done") { clearTimeout(tm); un(); try { res(JSON.parse(d.sumJson || "{}")); } catch (e) { rej(e); } }
+    }, e => { clearTimeout(tm); rej(e); });
+  })().catch(rej); });
+}
+/** From a point in the picture to the unit square whose corners sit on q (the inverse of squareToQuad), or null. */
+function quadToSquare(q) {
+  const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = q, sx = x0 - x1 + x2 - x3, sy = y0 - y1 + y2 - y3;
+  let a, b, d, e, g = 0, h = 0;
+  if (Math.abs(sx) < 1e-9 && Math.abs(sy) < 1e-9) { a = x1 - x0; b = x3 - x0; d = y1 - y0; e = y3 - y0; }
+  else {
+    const dx1 = x1 - x2, dx2 = x3 - x2, dy1 = y1 - y2, dy2 = y3 - y2, den = dx1 * dy2 - dx2 * dy1;
+    if (Math.abs(den) < 1e-9) return null;
+    g = (sx * dy2 - dx2 * sy) / den; h = (dx1 * sy - sx * dy1) / den;
+    a = x1 - x0 + g * x1; b = x3 - x0 + h * x3; d = y1 - y0 + g * y1; e = y3 - y0 + h * y3;
+  }
+  // the matrix [[a,b,x0],[d,e,y0],[g,h,1]] inverted (its adjugate is enough: the result is divided by w)
+  const A = e - y0 * h, B = x0 * h - b, C = b * y0 - x0 * e, D = y0 * g - d, E = a - x0 * g, F = x0 * d - a * y0, G = d * h - e * g, H = b * g - a * h, I = a * e - b * d;
+  return (x, y) => { const w = G * x + H * y + I; return [(A * x + B * y + C) / w, (D * x + E * y + F) / w]; };
+}
 /** Meters per drawing unit from a written dimension, else null. */
 function guessWidth(p) {
   const d = (p.dims || []).filter(x => x.m > 0 && Math.hypot(x.x2 - x.x1, x.y2 - x.y1) > 30);
@@ -1701,12 +1739,13 @@ function sheetFurn(fi) {
   s.innerHTML = `<div class="row"><select id="fk">${Object.keys(FURN).map(k => `<option value="${k}" ${k === F.kind ? "selected" : ""}>${FURN[k].ic} ${FURN[k].n}</option>`).join("")}</select>
     ${F.kind === "custom" ? `<input type="text" id="fn" value="${esc(F.name || "")}" placeholder="שם" style="width:110px">` : ""}
     <span class="muted">רוחב</span><input type="number" id="fw" value="${cm(F.w)}" step="5" style="width:66px"><span class="muted">עומק</span><input type="number" id="fd" value="${cm(F.d)}" step="5" style="width:66px">
-    <span class="muted">גובה</span><input type="number" id="fh" value="${cm(F.h)}" step="5" style="width:66px"><span class="muted">ס"מ</span>
+    <span class="muted">גובה</span><input type="number" id="fh" value="${cm(F.h)}" step="5" style="width:66px"><span class="muted">מהרצפה</span><input type="number" id="fz" value="${cm(+F.z0 || 0)}" step="5" min="0" style="width:60px" title="לרהיט תלוי (מדף, ארון עליון): כמה התחתית שלו מעל הרצפה"><span class="muted">ס"מ</span>
     <button class="btn small" id="fr">↻ 90°</button><button class="btn small" id="fdl" style="color:var(--red)">🗑</button><button class="btn small" id="fx">✓</button></div>
     ${hint("גרור את הרהיט בתוכנית להזזה · הרהיט מופיע במבט הקיר שלידו (לתכנון גובה השקעים)")}`;
   s.style.display = "block";
   const num = (id, key) => { $(id).onfocus = () => remember(); $(id).oninput = e => { const v = +e.target.value; if (v > 0) { F[key] = v / 100; dirty = true; draw(); } }; };
   num("fw", "w"); num("fd", "d"); num("fh", "h");
+  $("fz").onfocus = () => remember(); $("fz").oninput = e => { const v = +e.target.value; if (v > 0) F.z0 = v / 100; else delete F.z0; dirty = true; draw(); };
   if ($("fn")) { $("fn").onfocus = () => remember(); $("fn").oninput = e => { F.name = e.target.value; dirty = true; draw(); }; }
   $("fk").onchange = e => { remember(); const k = e.target.value, f = FURN[k]; Object.assign(F, { kind: k, w: f.w, d: f.d, h: f.h }); dirty = true; draw(); sheetFurn(fi); };
   $("fr").onclick = () => { remember(); F.rot = ((+F.rot || 0) + 90) % 360; dirty = true; draw(); };
@@ -1796,8 +1835,9 @@ function elevSvg(wi, live) {
   h += `<text x="${X(g.L / 2)}" y="${Y(0) + 26}" font-size="15" fill="#24292F" text-anchor="middle" font-weight="700">אורך ${Math.round(g.L * 100) / 100} מ' · תקרה ${Math.round(C * 100)} ס"מ</text>`;
   E.furn.forEach(f => {
     const F = f.F, fu = FURN[F.kind] || FURN.custom, on = s && s.f === f.fi, x1 = Math.max(0, f.x - f.e / 2), x2 = Math.min(g.L, f.x + f.e / 2);
-    h += `<rect x="${X(x1)}" y="${Y(F.h)}" width="${(x2 - x1) * 100}" height="${F.h * 100}" fill="#EFE3D3" stroke="${on ? "#CF222E" : "#8C6D46"}" stroke-width="${on ? 4 : 2}" data-ef="${f.fi}"/>`
-      + `<text x="${X(f.x)}" y="${Y(F.h / 2) + 4}" font-size="12" fill="#6B4E2A" text-anchor="middle" data-ef="${f.fi}">${fu.ic} ${esc(F.name || fu.n)} · ${Math.round(F.h * 100)}</text>`;
+    const z0 = +F.z0 || 0;   // a hung piece (a shelf, an upper cabinet): its bottom above the floor
+    h += `<rect x="${X(x1)}" y="${Y(z0 + F.h)}" width="${(x2 - x1) * 100}" height="${F.h * 100}" fill="#EFE3D3" stroke="${on ? "#CF222E" : "#8C6D46"}" stroke-width="${on ? 4 : 2}" data-ef="${f.fi}"/>`
+      + `<text x="${X(f.x)}" y="${Y(z0 + F.h / 2) + 4}" font-size="12" fill="#6B4E2A" text-anchor="middle" data-ef="${f.fi}">${fu.ic} ${esc(F.name || fu.n)} · ${Math.round((z0 + F.h) * 100)}</text>`;
   });
   E.trays.forEach(t => {
     const k = TRAY[t.tr.kind] || TRAY.wall, on = s && s.t === t.ti, z1 = t.tr.kind === "skirt" || t.tr.kind === "floor" ? 0 : t.z - k.th / 2;
@@ -1829,6 +1869,27 @@ function elevSvg(wi, live) {
       + (p.it.type === "cabinet" ? lbl(cx + w / 2 + 6 + LB.fs * 0.45, cy + LB.fs * 0.35, labelOf(p.it), Math.round(p.z * 100), "#24292F", false, p.it, "i:" + p.ii, cx, cy)
         : lbl(cx, cy + hh / 2 + LB.fs + 2, labelOf(p.it) + ((+p.it.count || 1) > 1 && p.it.type !== "mod" ? " ×" + p.it.count : ""), Math.round(p.z * 100), "#24292F", true, p.it, "i:" + p.ii, cx, cy));
   });
+  // What stands behind a piece of furniture: the furniture is drawn over it, and the hidden part is outlined with a dashed line.
+  E.furn.forEach(f => {
+    const F = f.F, fu = FURN[F.kind] || FURN.custom, z0 = +F.z0 || 0, zt = z0 + F.h, x1 = Math.max(0, f.x - f.e / 2), x2 = Math.min(g.L, f.x + f.e / 2), DA = 'fill="none" stroke-dasharray="7 5" stroke-linecap="round" pointer-events="none"';
+    let hid = "";
+    E.trays.forEach(t => {
+      const k = TRAY[t.tr.kind] || TRAY.wall, b = t.tr.kind === "skirt" || t.tr.kind === "floor" ? 0 : t.z - k.th / 2, th = Math.max(0.03, k.th), a1 = Math.max(x1, t.x1), a2 = Math.min(x2, t.x2);
+      if (a2 - a1 > 0.03 && b + th > z0 && b < zt) hid += `<rect x="${X(a1)}" y="${Y(b + th)}" width="${(a2 - a1) * 100}" height="${th * 100}" stroke="${k.c}" stroke-width="2.2" ${DA}/>`;
+    });
+    E.risers.forEach(v => {
+      const k = TRAY[v.r.kind] || TRAY.wall, wd = Math.max(6, k.th * 100), a = Math.max(z0, v.z1), b = Math.min(zt, v.z2);
+      if (v.x > x1 && v.x < x2 && b - a > 0.03) hid += `<rect x="${X(v.x) - wd / 2}" y="${Y(b)}" width="${wd}" height="${(b - a) * 100}" stroke="${k.c}" stroke-width="2.2" ${DA}/>`;
+    });
+    E.items.forEach(p => {
+      if (!(p.x > x1 && p.x < x2 && p.z >= z0 && p.z < zt)) return;
+      const t = T[p.it.type] || T.other, S = symOf(p.it), k = S.fixed ? 1 : symK, w = S.w * k, hh = S.h * k, cx = X(p.x), cy = t.rack ? Y(p.z) - hh / 2 : Y(p.z);
+      hid += `<rect x="${cx - w / 2 - 2}" y="${cy - hh / 2 - 2}" width="${w + 4}" height="${hh + 4}" rx="3" stroke="${t.c || "#24292F"}" stroke-width="2.2" ${DA}/>`;
+    });
+    if (!hid) return;
+    h += `<rect x="${X(x1)}" y="${Y(zt)}" width="${(x2 - x1) * 100}" height="${F.h * 100}" fill="#EFE3D3" fill-opacity="0.86" stroke="#8C6D46" stroke-width="2" pointer-events="none"/>`
+      + `<text x="${X(f.x)}" y="${Y(zt) + 14}" font-size="11" fill="#6B4E2A" text-anchor="middle" pointer-events="none">${fu.ic} ${esc(F.name || fu.n)} · מאחוריו בקו מקווקו</text>` + hid;
+  });
   return `<svg ${live ? 'id="ecv"' : ""} viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" direction="ltr" style="direction:ltr;width:100%;${live ? "height:100%;touch-action:none;background:#fff;border-radius:10px" : "max-height:420px"}">${h}</svg>`;
 }
 function sheetWalls() {
@@ -1849,7 +1910,7 @@ function elev(wi) {
   box.style.display = "flex";
   elevDraw();
 }
-function elevClose() { const b = $("elev"); if (b) b.style.display = "none"; EL = null; document.onkeydown = null; draw(); }
+function elevClose() { const b = $("elev"); if (b) b.style.display = "none"; EL = null; document.onkeydown = null; covFlush(); draw(); }
 const QUICK = ["mod", "power", "power2", "powerups", "power16", "usb", "multi", "floorbox", "deskbox", "hdmi", "data", "phone", "ap", "camera", "tv", "display", "access", "intercom", "speaker", "printer", "other"];
 function elevDraw() {
   const box = $("elev"); if (!box || !EL) return;
@@ -1871,9 +1932,9 @@ function elevDraw() {
       <label class="muted"><input type="checkbox" id="lhh" ${L.h ? "checked" : ""}> עם הגובה בס"מ</label><button class="btn small" id="lrs">↺ ברירת מחדל</button><button class="btn small" id="lrp">↺ כל התוויות למקומן</button><button class="btn small" id="lx">✕</button>
       <span class="muted" style="font-size:12px;width:100%">חל על כל התוויות במבטי הקיר של התוכנית הזו (גם בהדפסה וב-PDF). גרירת תווית מזיזה אותה למקום פנוי (קו דק מחבר אותה לרכיב). לשינוי או הסתרה של תווית אחת – הקשה על הרכיב / התעלה ← שדה "תווית" ו"בלי תווית".</span></div>`)(Object.assign({}, LAB0, P.lab || {})) : ""}
     ${EL.ph ? `<div class="row" style="padding:2px 8px 6px"><button class="btn small main" id="ph1">📷 צלם את הקיר</button><button class="btn small" id="ph2">🖼️ בחר מהגלריה</button>
-      ${g.w[4] ? `<button class="btn small" id="ph3">${showWP ? "🙈 הסתר צילום" : "👁 הצג צילום"}</button><button class="btn small" id="ph4" style="color:var(--red)">🗑 מחק צילום</button>` : ""}<button class="btn small" id="ph0">✕</button>
+      ${g.w[4] ? `<button class="btn small" id="ph3">${showWP ? "🙈 הסתר צילום" : "👁 הצג צילום"}</button><button class="btn small" id="ph5" title="ה-AI מזהה את הרהיטים שבצילום ומוסיף אותם לקיר – מה שמאחוריהם מסומן בקו מקווקו">🪑 זהה ריהוט (AI)</button><button class="btn small ${EL.add === "cover" ? "on" : ""}" id="ph6" title="מוחק רהיט מהצילום: האזור מתמלא בצבע הקיר שסביבו">🧽 כסה ריהוט בצילום</button>${covUndo.some(c => c.wi === EL.wi) ? `<button class="btn small" id="ph7">↶ בטל כיסוי</button>` : ""}<button class="btn small" id="ph4" style="color:var(--red)">🗑 מחק צילום</button>` : ""}<button class="btn small" id="ph0">✕</button>
       <span class="muted" style="font-size:12px;width:100%">מצלמים את הקיר מולו (כמה שיותר ישר), ואז מסמנים את 4 הפינות – הצילום מתיישר לקנה המידה של הקיר. אם הצילום הפוך ביחס לנקודות – "⇄ הפוך כיוון".</span></div>` : ""}
-    <div class="muted" style="font-size:12px;padding:0 10px">${EL.add === "riser" ? "📍 הקש על הקיר בנקודה שממנה עולה / יורדת התעלה – היא נמשכת עד התעלה האופקית (או עד התקרה)" : EL.add ? "📍 הקש על הקיר במקום ובגובה הרצוי" : "גרור נקודה למעלה / למטה ולצדדים · גרור ריהוט לצדדים ותעלה למעלה / למטה · הקשה – מידות מדויקות ומחיקה · הכול מתעדכן בתוכנית"}</div>
+    <div class="muted" style="font-size:12px;padding:0 10px">${EL.add === "cover" ? "🧽 גרור מלבן על הרהיט שבצילום – האזור יתמלא בצבע הקיר שסביבו (הצילום המקורי נשמר עד שסוגרים את מבט הקיר: ↶ בטל כיסוי)" : EL.add === "riser" ? "📍 הקש על הקיר בנקודה שממנה עולה / יורדת התעלה – היא נמשכת עד התעלה האופקית (או עד התקרה)" : EL.add ? "📍 הקש על הקיר במקום ובגובה הרצוי" : "גרור נקודה למעלה / למטה ולצדדים · גרור ריהוט לצדדים ותעלה למעלה / למטה · הקשה – מידות מדויקות ומחיקה · הכול מתעדכן בתוכנית"}</div>
     <div style="flex:1;min-height:0;padding:6px 8px;position:relative"><div id="ehost" style="height:100%">${elevSvg(EL.wi, true)}</div>
       ${EL.sel ? `<button class="btn" id="edel" style="position:absolute;top:14px;left:16px;background:var(--red);color:#fff;font-weight:700">🗑 מחק</button>` : ""}</div><div id="esh" style="padding:0 8px 8px"></div>`;
   $("ex").onclick = elevClose;
@@ -1910,6 +1971,13 @@ function elevDraw() {
     $("ph2").onclick = () => pickImage(false, f => rectify(f, EL.wi));
     if ($("ph3")) $("ph3").onclick = () => { showWP = !showWP; elevDraw(); };
     if ($("ph4")) $("ph4").onclick = () => wallPhotoDelete(EL.wi);
+    if ($("ph5")) $("ph5").onclick = () => detectFurn(EL.wi);
+    if ($("ph6")) $("ph6").onclick = () => {
+      const f = EL.sel && EL.sel.f != null ? elevParts(EL.wi).furn.find(x => x.fi === EL.sel.f) : null;
+      if (f) { const z0 = +f.F.z0 || 0; coverPhoto(EL.wi, f.x - f.e / 2, f.x + f.e / 2, z0, z0 + f.F.h); return; }   // the chosen piece of furniture
+      EL.add = EL.add === "cover" ? null : "cover"; elevDraw();
+    };
+    if ($("ph7")) $("ph7").onclick = () => coverUndo(EL.wi);
   }
   { const pid = g.w[4]; if (pid && !PH.has(pid)) loadPhoto(pid).then(() => { if (EL) elevDraw(); }); }
   $("erv").onclick = () => { P.wallRev = P.wallRev || {}; P.wallRev[EL.wi] = !P.wallRev[EL.wi]; dirty = true; elevDraw(); };
@@ -1942,6 +2010,7 @@ function elevWire(g) {
   host.onpointerdown = ev => {
     const ds = ev.target.dataset || {}, q = at(ev);
     try { host.setPointerCapture(ev.pointerId); } catch (e) { }
+    if (EL.add === "cover") { ED = { cov: 1, q0: q, q1: q }; return; }   // a rectangle dragged over the photo
     if (EL.add && ds.ei == null && ds.ef == null && ds.et == null && ds.er == null) {
       remember();
       if (EL.add === "riser") {
@@ -1987,6 +2056,7 @@ function elevWire(g) {
   };
   host.onpointermove = ev => {
     if (!ED) return;
+    if (ED.cov) { ED.q1 = at(ev); covPreview(ED); return; }
     if (ED.lb) {
       const r = raw(ev), dx = r[0] - ED.r0[0], dy = r[1] - ED.r0[1];
       if (!ED.moved && Math.hypot(dx, dy) < 4) return;
@@ -2016,6 +2086,12 @@ function elevWire(g) {
   };
   host.onpointerup = host.onpointercancel = () => {
     if (!ED) return;
+    if (ED.cov) {
+      const c = ED, x1 = Math.min(c.q0.x, c.q1.x), x2 = Math.max(c.q0.x, c.q1.x), z1 = Math.min(c.q0.z, c.q1.z), z2 = Math.max(c.q0.z, c.q1.z);
+      ED = null; EL.add = null;
+      if (x2 - x1 > 0.05 && z2 - z1 > 0.05) coverPhoto(EL.wi, x1, x2, z1, z2); else { elevDraw(); toast("🧽 גרור מלבן על הרהיט"); }
+      return;
+    }
     if (ED.lb) { EL.sel = ED.moved ? null : ED.lb === "i" ? { i: ED.n } : ED.lb === "t" ? { t: ED.n } : { r: ED.n }; ED = null; elevDraw(); return; }
     EL.sel = ED.i != null ? { i: ED.i } : ED.f != null ? { f: ED.f } : ED.r != null ? { r: ED.r } : { t: ED.t };
     ED = null; elevDraw();
@@ -2257,6 +2333,13 @@ async function rectify(file, wi, opt) {
     <div class="muted" style="font-size:12px;padding:0 10px 4px">${opt ? "גרור את 4 העיגולים אל 4 הפינות של המוצר עצמו (הלוחית / המכשיר)." : "גרור את 4 העיגולים אל פינות הקיר: למעלה – המפגש עם התקרה, למטה – עם הרצפה."} אפשר לגרור מכל מקום במסך – הפינה הקרובה זזה, והזכוכית המגדלת מראה איפה היא בדיוק.</div>
     <div class="row" style="${opt ? "display:none;" : ""}padding:0 10px 6px;font-size:13px"><span class="muted">המלבן שסימנתי – לאורך הקיר מ-</span><input type="number" id="rx1" value="0" step="5" min="0" style="width:68px"><span class="muted">עד</span><input type="number" id="rx2" value="${Lcm}" step="5" style="width:68px">
       <span class="muted">ס"מ · גובה מ-</span><input type="number" id="rz1" value="0" step="5" min="0" style="width:64px"><span class="muted">עד</span><input type="number" id="rz2" value="${Ccm}" step="5" style="width:64px"><span class="muted">ס"מ (כל הקיר – בלי לשנות)</span></div>
+    <div class="row" style="${opt ? "display:none;" : ""}padding:0 10px 6px;font-size:13px;gap:6px">
+      <button class="btn small" id="rai" title="ה-AI מניח את העיגולים על פינות הקיר ומעריך את רוחב הקיר וגובה התקרה">🤖 AI: פינות והערכת מידות</button>
+      <button class="btn small" id="rref" title="דלת, דף A4 או כל מלבן שמידותיו ידועות ונמצא על הקיר – ממנו מחושבות מידות הקיר">📏 מידה ידועה בתמונה</button>
+      <span id="rrefbox" style="display:none"><select id="rfp"><option value="80,203">🚪 דלת פנים 80×203</option><option value="29.7,21">📄 דף A4 לרוחב</option><option value="21,29.7">📄 דף A4 לגובה</option><option value="">אחר</option></select>
+        <input type="number" id="rfw" value="80" step="0.5" min="1" style="width:62px"><span class="muted">×</span><input type="number" id="rfh" value="203" step="0.5" min="1" style="width:62px"><span class="muted">ס"מ (רוחב × גובה)</span>
+        <button class="btn small main" id="rfok">✓ העיגולים על המלבן הזה</button></span>
+      <span id="rinfo" class="muted" style="font-size:12px"></span><button class="btn small main" id="rapply" style="display:none"></button></div>
     <div style="flex:1;min-height:0;padding:4px 8px 8px;position:relative">
       <svg id="rsv" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet" style="width:100%;height:100%;touch-action:none;background:#000;border-radius:10px;direction:ltr">
         <image href="${url}" x="0" y="0" width="${w}" height="${h}"/><polygon id="rpg" fill="rgba(63,182,139,.18)" stroke="#3FB68B" stroke-width="${r / 5}" stroke-linejoin="round"/>
@@ -2264,7 +2347,19 @@ async function rectify(file, wi, opt) {
       <svg id="rlp" style="display:none;position:absolute;top:10px;width:128px;height:128px;border:3px solid #fff;border-radius:50%;background:#000;box-shadow:0 2px 10px #000;pointer-events:none;direction:ltr">
         <image href="${url}" x="0" y="0" width="${w}" height="${h}"/><path id="rlc" stroke="#CF222E" stroke-width="${r / 12}" fill="none"/></svg></div>`;
   const sv = $("rsv"), lp = $("rlp");
-  const paint = () => { $("rpg").setAttribute("points", q.map(p => p.join(",")).join(" ")); q.forEach((p, i) => $("rc" + i).setAttribute("transform", `translate(${p[0]},${p[1]})`)); };
+  // the wall's size, when it is not known: from a rectangle of known size on the wall (REF), or the AI's estimate
+  let REF = null, SUG = null;
+  const convex = () => { const cr = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); return [0, 1, 2, 3].every(i => cr(q[i], q[(i + 1) % 4], q[(i + 2) % 4]) > 0); };
+  const suggest = (W, H, txt) => { SUG = { W, H }; $("rinfo").textContent = txt; const b = $("rapply"); b.style.display = W || H ? "" : "none";
+    b.textContent = `↔ עדכן: קיר ${W ? W.toFixed(2) + " מ'" : "–"} · תקרה ${H ? Math.round(H * 100) + ' ס"מ' : "–"}`; };
+  const refCalc = () => {
+    if (!REF || opt) return;
+    const m = q.map(p => REF.inv(p[0], p[1])).map(u => [u[0] * REF.w, u[1] * REF.h]), dd = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+    const W = (dd(m[0], m[1]) + dd(m[3], m[2])) / 2, H = (dd(m[0], m[3]) + dd(m[1], m[2])) / 2;
+    if (isFinite(W) && isFinite(H) && W > 0.3 && W < 60 && H > 1 && H < 12 && convex()) suggest(W, H, `📏 לפי המידה הידועה: ${W.toFixed(2)} × ${H.toFixed(2)} מ'`);
+    else { SUG = null; $("rinfo").textContent = "📏 גרור את העיגולים אל פינות הקיר"; $("rapply").style.display = "none"; }
+  };
+  const paint = () => { $("rpg").setAttribute("points", q.map(p => p.join(",")).join(" ")); q.forEach((p, i) => $("rc" + i).setAttribute("transform", `translate(${p[0]},${p[1]})`)); refCalc(); };
   const at = ev => { const p = sv.createSVGPoint(); p.x = ev.clientX; p.y = ev.clientY; const m = p.matrixTransform(sv.getScreenCTM().inverse()); return [m.x, m.y]; };
   const loupe = i => { const z = r * 3.2, p = q[i]; lp.style.display = "block"; lp.style.left = p[0] < w / 2 ? "auto" : "14px"; lp.style.right = p[0] < w / 2 ? "14px" : "auto";
     lp.setAttribute("viewBox", `${p[0] - z} ${p[1] - z} ${z * 2} ${z * 2}`); $("rlc").setAttribute("d", `M${p[0] - z},${p[1]}H${p[0] + z}M${p[0]},${p[1] - z}V${p[1] + z}`); };
@@ -2276,6 +2371,45 @@ async function rectify(file, wi, opt) {
   paint();
   const close = () => { box.style.display = "none"; box.innerHTML = ""; };
   $("rx").onclick = close;
+  if (!opt) {
+    $("rref").onclick = () => { const b = $("rrefbox"); b.style.display = b.style.display === "none" ? "" : "none";
+      if (b.style.display === "") $("rinfo").textContent = "גרור את 4 העיגולים אל פינות המלבן הידוע (חייב להיות על הקיר עצמו – ככל שהוא גדול יותר, המדידה מדויקת יותר), ואז ✓"; };
+    $("rfp").onchange = e => { const v = e.target.value.split(","); if (v.length === 2) { $("rfw").value = v[0]; $("rfh").value = v[1]; } };
+    $("rfok").onclick = () => {
+      const rw = +$("rfw").value / 100, rh = +$("rfh").value / 100, inv = quadToSquare(q);
+      if (!(rw > 0.02 && rh > 0.02)) { toast("הקלד את מידות המלבן הידוע"); return; }
+      if (!inv || !convex()) { toast("הפינות מוצלבות – ↖ ↗ למעלה, ↙ ↘ למטה"); return; }
+      REF = { inv, w: rw, h: rh }; $("rrefbox").style.display = "none";
+      toast("📏 נקבע. עכשיו גרור את 4 העיגולים אל פינות הקיר – המידות מחושבות תוך כדי");
+      refCalc();
+    };
+    $("rai").onclick = async () => {
+      const b = $("rai"); b.disabled = true; b.textContent = "⏳ ה-AI בודק את הצילום…";
+      try {
+        const r = await aiWall("raw", await imgB64(img, 1400, 0.8), {});
+        if (!$("rai")) return;   // the dialog was closed meanwhile
+        if (r.corners) { r.corners.forEach((c, i) => { q[i] = [c[0] * w, c[1] * h]; }); paint(); }
+        const cf = { low: "נמוך", medium: "בינוני", high: "גבוה" }[r.conf] || "נמוך";
+        if (!REF && (r.wallW || r.wallH)) suggest(r.wallW || 0, r.wallH || 0, `🤖 הערכת AI: ${r.wallW ? r.wallW.toFixed(2) : "?"} × ${r.wallH ? r.wallH.toFixed(2) : "?"} מ' · ביטחון ${cf}${r.basis ? " · " + r.basis : ""} – הערכה בלבד, כדאי לאמת מידה אחת`);
+        else if (!REF) $("rinfo").textContent = r.corners ? "🤖 הפינות הונחו – בדוק ותקן בגרירה" : "🤖 ה-AI לא זיהה את הקיר";
+        toast(r.corners ? "🤖 הפינות הונחו – בדוק אותן ותקן בגרירה" : "🤖 ה-AI לא זיהה את פינות הקיר");
+      } catch (e) { toast("ה-AI נכשל: " + (e.message || e.code)); }
+      if ($("rai")) { b.disabled = false; b.textContent = "🤖 AI: פינות והערכת מידות"; }
+    };
+    $("rapply").onclick = () => {
+      if (!SUG) return;
+      const wl = P.walls[wi], len = Math.hypot(wl[2] - wl[0], wl[3] - wl[1]);
+      remember();
+      if (SUG.W && len && Math.abs(SUG.W - wallGeo(wi).L) > 0.005) { const f = SUG.W / scale(P) / len; keepK(() => moveWallEnd(wi, 1, R0([wl[0] + (wl[2] - wl[0]) * f, wl[1] + (wl[3] - wl[1]) * f]))); }
+      if (SUG.H) P.ceilM = Math.max(2, Math.min(6, Math.round(SUG.H * 100) / 100));
+      dirty = true;
+      const g2 = wallGeo(wi);
+      $("rx1").value = 0; $("rz1").value = 0; $("rx2").value = Math.round(g2.L * 100); $("rz2").value = Math.round(ceilM() * 100);
+      box.querySelector("b").textContent = `📐 יישור צילום – קיר ${wi + 1} · ${Math.round(g2.L * 100) / 100} מ'`;
+      $("rapply").style.display = "none";
+      toast(`↔ הקיר עודכן ל-${Math.round(g2.L * 100) / 100} מ' והתקרה ל-${Math.round(ceilM() * 100)} ס"מ (התקרה – לכל התוכנית)`);
+    };
+  }
   $("rok").onclick = async () => {
     if (opt) {   // a product's picture: straightened to its real proportions, small
       const cr = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
@@ -2306,6 +2440,100 @@ async function rectify(file, wi, opt) {
       toast("📷 הצילום יושר ונשמר – אפשר להניח עליו רכיבים");
     } catch (e) { $("rok").disabled = false; $("rok").textContent = "✓ יישר ושמור"; toast("השמירה נכשלה: " + (e.code || e.message)); }
   };
+}
+// ---------------------------------------------------------------- 🪑 furniture in a wall's photo
+/** The AI finds the furniture in the wall's straightened photo and adds it to the wall (what is behind it is then drawn dashed). */
+async function detectFurn(wi) {
+  const id = P.walls[wi] && P.walls[wi][4], ph = id && PH.get(id);
+  if (!ph) { toast("קודם מצלמים את הקיר"); return; }
+  const b = $("ph5"); if (b) { b.disabled = true; b.textContent = "⏳ מחפש ריהוט…"; }
+  try {
+    const r = await aiWall("flat", await imgB64(ph.img, 1400, 0.8), { w: +(ph.x2 - ph.x1).toFixed(2), h: +(ph.z2 - ph.z1).toFixed(2) });
+    if (!P || !P.walls[wi] || P.walls[wi][4] !== id) return;   // the plan / the photo changed meanwhile
+    const g = wallGeo(wi), E = elevParts(wi), found = r.furn || [];
+    let n = 0;
+    if (found.length) remember();
+    P.furn = P.furn || [];
+    found.forEach(f => {
+      const xa = ph.x1 + f.x1 * (ph.x2 - ph.x1), xb = ph.x1 + f.x2 * (ph.x2 - ph.x1), zt = ph.z2 - f.y1 * (ph.z2 - ph.z1), zb = ph.z2 - f.y2 * (ph.z2 - ph.z1);
+      const wd = xb - xa, z0 = zb > 0.25 ? Math.round(zb * 20) / 20 : 0, hh = Math.max(0.1, Math.round((zt - z0) * 20) / 20);
+      if (wd < 0.15) return;
+      if (E.furn.some(o => Math.min(o.x + o.e / 2, xb) - Math.max(o.x - o.e / 2, xa) > 0.6 * Math.min(o.e, wd))) return;   // already on the wall
+      const k = FURN[f.kind] ? f.kind : "custom", d = FURN[k].d, p = g.back((xa + xb) / 2, g.side * (d / 2 + 0.03));
+      const F = { id: uid("f"), kind: k, x: p[0], y: p[1], w: Math.max(0.2, Math.round(wd * 20) / 20), d, h: hh, rot: Math.round(g.ang), ai: 1 };
+      if (z0) F.z0 = z0;
+      if (f.name) F.name = f.name;
+      P.furn.push(F); n++;
+    });
+    if (n) dirty = true;
+    toast(n ? `🪑 נוספו ${n} רהיטים מהצילום – מה שמאחוריהם מסומן בקו מקווקו. אפשר לגרור, לתקן מידות ולמחוק` : found.length ? "הריהוט שבצילום כבר מופיע על הקיר" : "ה-AI לא זיהה ריהוט בצילום");
+  } catch (e) { toast("זיהוי הריהוט נכשל: " + (e.message || e.code)); }
+  if (EL) elevDraw(); else if (P) draw();
+}
+function covPreview(c) {
+  const sv = $("ecv"); if (!sv) return;
+  let r = $("ecov");
+  if (!r) { r = document.createElementNS("http://www.w3.org/2000/svg", "rect"); r.id = "ecov"; r.setAttribute("fill", "rgba(207,34,46,.18)"); r.setAttribute("stroke", "#CF222E"); r.setAttribute("stroke-width", "2"); r.setAttribute("stroke-dasharray", "6 4"); r.setAttribute("pointer-events", "none"); sv.appendChild(r); }
+  const C = ceilM(), x1 = Math.min(c.q0.x, c.q1.x), x2 = Math.max(c.q0.x, c.q1.x), z1 = Math.min(c.q0.z, c.q1.z), z2 = Math.max(c.q0.z, c.q1.z);
+  r.setAttribute("x", 50 + x1 * 100); r.setAttribute("y", 24 + (C - z2) * 100); r.setAttribute("width", (x2 - x1) * 100); r.setAttribute("height", (z2 - z1) * 100);
+}
+/** The photos replaced by a cover, kept until the wall view closes: {wi, prev (photo id), cur}. */
+let covUndo = [];
+async function covFlush() { const l = covUndo; covUndo = []; if (!l.length) return; if (dirty) await save();   // the plan must point at the new photo before the old one goes
+  l.forEach(c => { PH.delete(c.prev); deleteDoc(phRefOf(c.plan, c.prev)).catch(e => console.warn("old wall photo", e)); }); }
+function coverUndo(wi) {
+  let i = -1; covUndo.forEach((c, j) => { if (c.wi === wi) i = j; });
+  const c = covUndo[i]; if (!c || !P.walls[wi] || P.walls[wi][4] !== c.cur) return;
+  covUndo.splice(i, 1);
+  P.walls[wi][4] = c.prev; dirty = true; PH.delete(c.cur);
+  deleteDoc(phRefOf(c.plan, c.cur)).catch(e => console.warn("wall photo", e));
+  if (EL) elevDraw(); else draw();
+  toast("↶ הכיסוי בוטל");
+}
+/**
+ * "Removes" a piece of furniture from the wall's photo: the rectangle (wall meters) is filled from the wall's colours
+ * around it - each pixel is a blend of the four edges, weighted by how near each one is - with a little grain.
+ */
+async function coverPhoto(wi, x1, x2, z1, z2) {
+  const id = P.walls[wi] && P.walls[wi][4], ph = id && PH.get(id);
+  if (!ph) { toast("אין צילום לקיר הזה"); return; }
+  try {
+    const img = new Image(); await new Promise((r, x) => { img.onload = r; img.onerror = x; img.src = ph.img; });
+    const W = img.naturalWidth, H = img.naturalHeight, c = document.createElement("canvas"); c.width = W; c.height = H;
+    const cx = c.getContext("2d"); cx.drawImage(img, 0, 0);
+    const pad = Math.max(2, Math.round(W / 200));
+    const L = Math.max(0, Math.round((x1 - ph.x1) / (ph.x2 - ph.x1) * W) - pad), Rr = Math.min(W, Math.round((x2 - ph.x1) / (ph.x2 - ph.x1) * W) + pad);
+    const Tt = Math.max(0, Math.round((ph.z2 - z2) / (ph.z2 - ph.z1) * H) - pad), B = Math.min(H, Math.round((ph.z2 - z1) / (ph.z2 - ph.z1) * H) + pad);
+    if (Rr - L < 4 || B - Tt < 4) { toast("המלבן מחוץ לצילום"); if (EL) elevDraw(); return; }
+    const D = cx.getImageData(0, 0, W, H), o = D.data, band = Math.max(3, Math.round(W / 120));
+    // the wall's colour along each edge of the rectangle: the mean of a thin band just outside it, smoothed along the edge
+    const edge = (len, at) => { const a = new Float32Array(len * 3); for (let i = 0; i < len; i++) { let r = 0, g = 0, b = 0, n = 0; for (let k = 1; k <= band; k++) { const xy = at(i, k); if (!xy) continue; const j = (xy[1] * W + xy[0]) * 4; r += o[j]; g += o[j + 1]; b += o[j + 2]; n++; } a[i * 3] = n ? r / n : -1; a[i * 3 + 1] = g / (n || 1); a[i * 3 + 2] = b / (n || 1); }
+      const s = new Float32Array(len * 3), win = Math.max(4, Math.round(len / 14));
+      for (let i = 0; i < len; i++) { let r = 0, g = 0, b = 0, n = 0; for (let k = Math.max(0, i - win); k <= Math.min(len - 1, i + win); k++) { if (a[k * 3] < 0) continue; r += a[k * 3]; g += a[k * 3 + 1]; b += a[k * 3 + 2]; n++; } s[i * 3] = n ? r / n : -1; s[i * 3 + 1] = g / (n || 1); s[i * 3 + 2] = b / (n || 1); }
+      return s; };
+    const eL = L - band >= 0 ? edge(B - Tt, (i, k) => [L - k, Tt + i]) : null, eR = Rr + band < W ? edge(B - Tt, (i, k) => [Rr - 1 + k, Tt + i]) : null;
+    const eT = Tt - band >= 0 ? edge(Rr - L, (i, k) => [L + i, Tt - k]) : null, eB = B + band < H ? edge(Rr - L, (i, k) => [L + i, B - 1 + k]) : null;
+    if (!eL && !eR && !eT && !eB) { toast("אין קיר סביב המלבן לקחת ממנו צבע"); if (EL) elevDraw(); return; }
+    for (let y = Tt; y < B; y++) for (let x = L; x < Rr; x++) {
+      let r = 0, g = 0, b = 0, ws = 0;
+      const add = (e, i, dist) => { if (!e || e[i * 3] < 0) return; const wt = 1 / ((dist + 1) * (dist + 1)); r += e[i * 3] * wt; g += e[i * 3 + 1] * wt; b += e[i * 3 + 2] * wt; ws += wt; };
+      add(eL, y - Tt, x - L); add(eR, y - Tt, Rr - 1 - x); add(eT, x - L, y - Tt); add(eB, x - L, B - 1 - y);
+      if (!ws) continue;
+      const j = (y * W + x) * 4, nz = (Math.random() - 0.5) * 5;
+      o[j] = r / ws + nz; o[j + 1] = g / ws + nz; o[j + 2] = b / ws + nz;
+    }
+    cx.putImageData(D, 0, 0);
+    let out = c.toDataURL("image/jpeg", 0.75);
+    for (const ql of [0.6, 0.45, 0.3]) if (out.length > 850000) out = c.toDataURL("image/jpeg", ql);
+    if (out.length > 850000) throw new Error("too big");
+    if (dirty || !plans.some(x => x.id === P.id)) await save();
+    const nid = uid("ph"), data = { by: me.uid, at: Date.now(), img: out, x1: ph.x1, x2: ph.x2, z1: ph.z1, z2: ph.z2 };
+    await setDoc(phRef(nid), data);
+    PH.set(nid, data); P.walls[wi][4] = nid; dirty = true; showWP = true;
+    covUndo.push({ wi, prev: id, cur: nid, plan: P.id });
+    toast("🧽 הרהיט כוסה בצבע הקיר · ↶ בטל כיסוי מחזיר את הצילום");
+  } catch (e) { toast("הכיסוי נכשל: " + (e.code || e.message)); }
+  if (EL) elevDraw(); else draw();
 }
 function wallPhotoDelete(wi) {
   const w = P.walls[wi], id = w && w[4]; if (!id) return;

@@ -374,7 +374,7 @@ exports.quoteAnswer = onDocumentWritten("public/{k}", async (ev) => {
 // 🔒 The QR page needs no sign-in, so each client page (its unguessable key) may open only a few tickets: QR_HOUR an hour,
 // QR_DAY a day, and the same text only once an hour. More than that is dropped (qrRate/{k} - server only); the managers hear
 // once a day per page, so a flood cannot fill the organisation with tickets or with notifications.
-const { sketchExtras, itemExtra, botSkipMatch, labelFields, pickBot, qrDecide, planKeysOf, planMods, planClosed, verifiedEmail, supportEnterNotify, QR_HOUR, QR_DAY } = require("./gates");
+const { sketchExtras, itemExtra, botSkipMatch, labelFields, pickBot, qrDecide, planKeysOf, planMods, planClosed, wallScanClean, WALL_FURN, verifiedEmail, supportEnterNotify, QR_HOUR, QR_DAY } = require("./gates");
 async function qrGate(k, text) {
   const ref = db.doc(`qrRate/${String(k).replace(/\//g, "_")}`), now = Date.now(), day = ilDay(now);
   return db.runTransaction(async (t) => {
@@ -1171,6 +1171,43 @@ Numbers are plain numbers.`;
   return ref.update({ status: "done", planJson: JSON.stringify(plan), doneAt: Date.now(), memUsed: plan.lines.filter((x) => x.mem).length, ...cost });
 }
 
+// A photo of one wall (uploaded in parts under the request), for the wall view of a plan. type "raw": the photo as taken ->
+// the wall's corners in the picture and an estimate of its size. type "flat": the photo already straightened to the wall's
+// rectangle (items = {"w","h"} in meters) -> the furniture standing in front of the wall, as boxes. Answer in sumJson.
+async function aiWallScan(ref, d, key) {
+  const snap = await ref.collection("parts").get();
+  const parts = snap.docs.map((x) => x.data()).filter((x) => x.by === d.by).sort((a, b) => (a.i || 0) - (b.i || 0));
+  const data = parts.map((x) => String(x.b || "")).join("");
+  await Promise.all(snap.docs.map((x) => x.ref.delete())).catch(() => {});
+  if (!data) return ref.update({ status: "error", error: "no_file", doneAt: Date.now() });
+  const mime = /^image\/(jpeg|png|webp)$/.test(String(d.mime || "")) ? d.mime : "image/jpeg";
+  let ctx = {}; try { ctx = JSON.parse(String(d.items || "{}")) || {}; } catch (e) { ctx = {}; }
+  const W = Number(ctx.w) > 0 ? Math.min(60, Number(ctx.w)) : 0, H = Number(ctx.h) > 0 ? Math.min(12, Number(ctx.h)) : 0;
+  const flat = d.type === "flat";
+  const prompt = flat
+    ? `This picture is ONE interior wall of a room, already straightened so that the picture's rectangle is the wall's rectangle${W && H ? ` (${W} m wide, ${H} m high)` : ""}: the left edge is the wall's start, the bottom edge is the floor.
+An IT / communications installer plans sockets and cable trays on this wall. List every piece of FURNITURE or large object that stands in front of the wall or hangs on it and hides part of it: desks, tables, cupboards, shelves, drawers, sofas, beds, kitchen units, a fridge, a TV on a stand, a radiator, an air conditioner.
+Do NOT list: sockets, switches, cables, small pictures, doors, windows, curtains, the floor, people.
+For each one give the box of the wall area it hides, as fractions of the picture: x1, x2 from the left edge (0..1), y1, y2 from the top edge (0..1; 1 = the floor). "kind" is one of ${JSON.stringify(WALL_FURN)} (desk = a work desk, table = a big table, reception = a counter, closet = a tall cupboard, shelf = an open bookcase, low = a low cabinet / drawers, sofa, kitchen = kitchen units, bench = a long double desk, custom = anything else), and "name" is 1-3 words in Hebrew.
+Return ONLY JSON: {"furn":[{"kind":"desk","name":"שולחן עבודה","x1":0.1,"x2":0.4,"y1":0.62,"y2":1}]}. No furniture: {"furn":[]}. All numbers plain.`
+    : `This is a phone photo of ONE interior wall of a room in Israel, taken by an IT / communications installer who needs a scaled drawing of that wall.
+1. Find the wall face that fills most of the picture and give its four corners in the picture - where it meets the ceiling (top) and the floor (bottom); when a corner is hidden behind furniture, continue the wall's edges to where it must be. Fractions of the picture: x from the left edge, y from the top edge (0..1), in the order top-left, top-right, bottom-right, bottom-left.
+2. Estimate the real width and height of that wall in meters. Measure against things of a known size that you see ON or AT the wall: an interior door leaf is about 2.03 m high and 0.8 m wide; a socket / switch plate is about 8 cm; floor tiles are usually 60 or 80 cm (count them along the wall); a kitchen counter top is 0.9 m high; a desk is 0.75 m high; ceilings in Israel are usually 2.5-2.7 m.${W || H ? ` Already known from the plan: ${W ? `the wall is about ${W} m long` : ""}${W && H ? ", " : ""}${H ? `the ceiling is ${H} m` : ""} - use it as a reference.` : ""}
+"basis": what you measured against, a few words in Hebrew. "conf": "high" only when a clear reference of known size is on the wall's plane, "medium" when the reference is near it, "low" when you guessed.
+Return ONLY JSON: {"wallW":4.2,"wallH":2.6,"conf":"medium","basis":"דלת פנים בגובה 2.03 מ'","corners":[[0.08,0.1],[0.93,0.12],[0.95,0.9],[0.06,0.88]]}. All numbers plain.`;
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: AI_MODEL, max_tokens: 1500, messages: [{ role: "user", content: [{ type: "image", source: { type: "base64", media_type: mime, data } }, { type: "text", text: prompt }] }] })
+  });
+  const j = await r.json();
+  if (!r.ok) return ref.update({ status: "error", error: "api_" + r.status, doneAt: Date.now() });
+  const cost = costOf(j);
+  const o = readJson((j.content || []).filter((b) => b.type === "text").map((b) => b.text).join(""));
+  if (!o) return ref.update({ status: "error", error: "unreadable", doneAt: Date.now(), ...cost });
+  return ref.update({ status: "done", sumJson: JSON.stringify(wallScanClean(o)), doneAt: Date.now(), ...cost });
+}
+
 // A hand-drawn sketch of a floor (photo, uploaded in parts under the request) -> a communications plan to draw:
 // the outline, the rooms, and the points / equipment the sketch marks, in a 0..1000 grid (y down), plus any dimensions.
 // No photo (parts 0) and a spoken / typed description in items -> the same plan, drawn from the words.
@@ -1791,6 +1828,9 @@ async function aiRequest(e) {
   }
   if (d.kind === "sketch") {
     try { return await aiSketch(ref, d, key); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
+  }
+  if (d.kind === "wallscan") {
+    try { return await aiWallScan(ref, d, key); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
   }
   if (d.kind === "quote") {
     try { return await aiQuote(ref, d, key, org); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
