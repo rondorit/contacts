@@ -4738,5 +4738,8 @@
 "המידות נשלחו לתוכנית": "Measurements sent to plan",
 "הזז את הטלפון לאט מצד לצד": "Move the phone slowly from side to side",
 "מחפש את הרצפה – כוון לרצפה והזז לאט": "Looking for the floor – aim at the floor and move slowly",
-"כוון אל הקיר": "Aim at the wall"
+"כוון אל הקיר": "Aim at the wall",
+"העתק מידות": "Copy dimensions",
+"מדידת קיר במצלמה (AR)": "Measure wall with camera (AR)",
+"מסמנים שתי פינות ותקרה ← אורך וגובה הקיר": "Mark two corners and the ceiling ← wall length and height"
 }
