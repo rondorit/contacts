@@ -68,6 +68,7 @@ public class RouteActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         Theme.applyWindow(this);
+        if (!Modules.gate(this, Modules.ROUTE)) return;
         page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(Ui.dp(this, 12), Ui.dp(this, 10), Ui.dp(this, 12), Ui.dp(this, 60));

@@ -94,7 +94,7 @@ public class HubActivity extends Activity {
         // new: tap = type it, \uD83C\uDFA4 = say it
         LinearLayout make = new LinearLayout(this);
         String[][] k = {{HubData.TICKET, "\uD83C\uDFAB", "\u05E7\u05E8\u05D9\u05D0\u05D4", Modules.TICKETS}, {HubData.TASK, "\u2705", "\u05DE\u05E9\u05D9\u05DE\u05D4", Modules.TASKS},
-                {HubData.REM, "\uD83D\uDD14", "\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA", Modules.REMINDERS}, {HubData.MEET, "\uD83D\uDCC5", "\u05E4\u05D2\u05D9\u05E9\u05D4", Modules.CALENDAR}, {HubData.LIST, "\uD83D\uDCDD", "\u05E8\u05E9\u05D9\u05DE\u05D4", Modules.REMINDERS}};
+                {HubData.REM, "\uD83D\uDD14", "\u05EA\u05D6\u05DB\u05D5\u05E8\u05EA", Modules.REMINDERS}, {HubData.MEET, "\uD83D\uDCC5", "\u05E4\u05D2\u05D9\u05E9\u05D4", Modules.CALENDAR}, {HubData.LIST, "\uD83D\uDCDD", "\u05E8\u05E9\u05D9\u05DE\u05D4", Modules.LISTS}};
         for (String[] x : k) {
             if (!Modules.on(this, x[3])) continue;
             make.addView(tile(x[0], x[1], T.t(x[2])), new LinearLayout.LayoutParams(0, -2, 1f));
@@ -208,7 +208,7 @@ public class HubActivity extends Activity {
         list.removeAllViews();
         int shown = 0;
         // recipes (lists): a dish name -> the recipe and its shopping list
-        if (Modules.on(this, Modules.REMINDERS) && (filter.isEmpty() || HubData.LIST.equals(filter))) {
+        if (Modules.on(this, Modules.LISTS) && (filter.isEmpty() || HubData.LIST.equals(filter))) {
             for (final String[] rc : recipes(this, q)) {
                 list.addView(recipeRow(rc[0], rc[1]));
                 shown++;

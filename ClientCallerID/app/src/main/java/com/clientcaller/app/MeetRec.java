@@ -336,7 +336,7 @@ final class MeetRec {
     static String process(Context c, String id, String title, List<String> segs, long at, long dur, String mime) {
         double ils = 0;
         try {
-            if (!(Sync.on() && Modules.on(c, Modules.AI) && Cloud.user() != null)) throw new Exception(T.t("\u05D4\u05EA\u05DE\u05DC\u05D5\u05DC \u05E2\u05D5\u05D1\u05D3 \u05D3\u05E8\u05DA \u05E2\u05E0\u05DF \u05D4\u05E6\u05D5\u05D5\u05EA \u05D5\u05DE\u05D5\u05D3\u05D5\u05DC \u05D4-AI"));
+            if (!(Sync.on() && Modules.on(c, Modules.AI) && Modules.on(c, Modules.TRANSCRIBE) && Cloud.user() != null)) throw new Exception(T.t("\u05D4\u05EA\u05DE\u05DC\u05D5\u05DC \u05E2\u05D5\u05D1\u05D3 \u05D3\u05E8\u05DA \u05E2\u05E0\u05DF \u05D4\u05E6\u05D5\u05D5\u05EA \u05D5\u05DE\u05D5\u05D3\u05D5\u05DC \u05D4-AI"));
             JSONObject m = meeting(c, id);
             String guests = m == null ? "" : m.optString("guests");
             String uid = Cloud.user().getUid();

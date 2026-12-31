@@ -208,12 +208,16 @@ public class DashActivity extends Activity {
             case "tnew": case "tickets": m = Modules.TICKETS; break;
             case "knew": case "tasks": m = Modules.TASKS; break;
             case "meet": case "week": m = Modules.CALENDAR; break;
-            case "rem": case "lists": m = Modules.REMINDERS; break;
-            case "qnew": case "qcheck": case "quotes": case "catalog": m = Modules.QUOTES; break;
+            case "rem": m = Modules.REMINDERS; break;
+            case "lists": m = Modules.LISTS; break;
+            case "qnew": case "quotes": m = Modules.QUOTES; break;
+            case "qcheck": m = Modules.QCHECK; break;
+            case "catalog": m = Modules.CATALOG; break;
+            case "route": case "routemap": m = Modules.ROUTE; break;
             case "proj": case "projects": m = Modules.PROJECTS; break;
-            case "loans": m = Modules.MAINT; break;
+            case "loans": m = Modules.LOANS; break;
             case "stats": case "map": m = Modules.REPORTS; break;
-            case "calls": m = Modules.AI; break;
+            case "calls": m = Modules.TRANSCRIBE; break;
             case "monitor": m = Modules.MONITOR; break;
             default: return true;
         }

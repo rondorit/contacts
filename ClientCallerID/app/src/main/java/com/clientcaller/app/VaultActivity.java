@@ -63,6 +63,7 @@ public class VaultActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        if (!Modules.gate(this, Modules.VAULT)) return;
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         setTitle(T.t("\u05E7\u05D9\u05E9\u05D5\u05E8\u05D9\u05DD \u05D5\u05D8\u05E4\u05E1\u05D9\u05DD \u05D7\u05E9\u05D5\u05D1\u05D9\u05DD"));
         clearTemps();

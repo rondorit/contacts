@@ -23,6 +23,7 @@ public class BotHealthActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         Sync.ensure(this);
+        if (!Modules.gate(this, Modules.BOT)) return;
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Theme.CANVAS);

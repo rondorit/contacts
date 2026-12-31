@@ -31,7 +31,7 @@ final class WaBot {
 
     private static SharedPreferences sp(Context c) { return CallLogger.prefs(c); }
 
-    static boolean on(Context c) { return sp(c).getBoolean("bot_on", false); }
+    static boolean on(Context c) { return sp(c).getBoolean("bot_on", false) && Modules.on(c, Modules.BOT); }   // \uD83E\uDDFE the bot module: closed in the plan / for this user
 
     /** Send clients to the business bot (WhatsApp Cloud API number) instead of opening tickets here. */
     static boolean redirect(Context c) { return sp(c).getBoolean("bot_redirect", true) && !botNumber(c).isEmpty(); }

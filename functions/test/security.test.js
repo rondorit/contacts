@@ -1,7 +1,7 @@
 // Tests of the server's pure decisions (no database): node --test test/
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { sketchExtras, itemExtra, botSkipMatch, labelFields, pickBot, qrDecide, planKeysOf, planMods, verifiedEmail, supportEnterNotify, SUP_QUIET, QR_HOUR, QR_DAY } = require("../gates");
+const { sketchExtras, itemExtra, botSkipMatch, labelFields, pickBot, qrDecide, planKeysOf, planMods, planClosed, verifiedEmail, supportEnterNotify, SUP_QUIET, QR_HOUR, QR_DAY } = require("../gates");
 
 const DAY = "2026-12-17", T0 = Date.UTC(2026, 11, 17, 10, 0, 0);
 
@@ -47,7 +47,9 @@ test("QR page: a broken counter document never throws", () => {
 test("plan: which closed module blocks which AI request", () => {
   assert.deepEqual(planKeysOf(undefined), ["ai"]);          // the supplier search
   assert.deepEqual(planKeysOf("meeting"), ["ai"]);
-  assert.deepEqual(planKeysOf("quote").sort(), ["ai", "quotes"]);
+  assert.deepEqual(planKeysOf("quote").sort(), ["ai", "qcheck"]);          // checking a supplier's quote: its own module
+  assert.deepEqual(planKeysOf("transcribe"), ["transcribe"]);
+  assert.deepEqual(planKeysOf("meetsum"), ["transcribe"]);
   assert.deepEqual(planKeysOf("projplan").sort(), ["ai", "quotes"]);
   assert.deepEqual(planKeysOf("sketch"), ["plans"]);        // the plan from a sketch: its own module, not the quotes'
   for (const k of ["tts", "eta", "route", "places", "maplink", "bothealth", "bottoggle", "voicecmd", "ticket", "notesum"]) assert.deepEqual(planKeysOf(k), [], k);
@@ -57,6 +59,16 @@ test("plan: only known modules, and only 'closed', are kept", () => {
   assert.deepEqual(planMods({ tickets: false, ai: true, hack: false, acct: false, quotes: 0 }), { tickets: false, acct: false });
   assert.deepEqual(planMods(null), {});
   assert.deepEqual(planMods({ plans: false, quotes: true }), { plans: false });
+  // split modules: kept as marked (open or closed); unmarked they follow the module they came from
+  assert.deepEqual(planMods({ quotes: false, catalog: true, qcheck: false, lists: 1, vault: false, route: true }), { quotes: false, catalog: true, qcheck: false, vault: false });
+  assert.equal(planClosed({ quotes: false }, "catalog"), true);
+  assert.equal(planClosed({ quotes: false, catalog: true }, "catalog"), false);
+  assert.equal(planClosed({ catalog: false }, "quotes"), false);
+  assert.equal(planClosed({ ai: false }, "transcribe"), true);
+  assert.equal(planClosed({ plans: false }, "alu"), true);
+  assert.equal(planClosed({}, "lists"), false);
+  assert.equal(planClosed({}, "monitor"), true);
+  assert.equal(planClosed({ bot: false }, "bot"), true);
 });
 
 test("plan: the monitoring is closed unless the platform opened it - only 'true' is kept", () => {

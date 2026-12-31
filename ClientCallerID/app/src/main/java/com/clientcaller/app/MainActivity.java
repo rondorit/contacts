@@ -327,7 +327,7 @@ public class MainActivity extends Activity {
         if (Modules.on(this, Modules.MONITOR)) quick.add(Ui.tile(this, "\uD83D\uDEF0\uFE0F", T.t("\u05E0\u05D9\u05D8\u05D5\u05E8"), "", 0, v -> startActivity(new Intent(this, MonitorActivity.class))));
         if (Modules.platformTeam()) quick.add(Ui.tile(this, "\uD83E\uDDEA", T.t("\u05D1\u05D3\u05D9\u05E7\u05D5\u05EA \u05DC\u05E4\u05E0\u05D9 \u05E4\u05D9\u05D9\u05DC\u05D5\u05D8"), "", 0, v -> startActivity(new Intent(this, QaActivity.class))));
         quick.add(Ui.tile(this, "\uD83D\uDCC5", T.t("\u05DE\u05E1\u05DA \u05D4\u05D9\u05D5\u05DD"), "", 0, v -> startActivity(new Intent(this, DayActivity.class))));
-        quick.add(Ui.tile(this, "\uD83D\uDDFA\uFE0F", T.t("\u05DE\u05E1\u05DC\u05D5\u05DC \u05D4\u05D9\u05D5\u05DD"), "", 0, v -> startActivity(new Intent(this, RouteActivity.class))));
+        if (Modules.on(this, Modules.ROUTE)) quick.add(Ui.tile(this, "\uD83D\uDDFA\uFE0F", T.t("\u05DE\u05E1\u05DC\u05D5\u05DC \u05D4\u05D9\u05D5\u05DD"), "", 0, v -> startActivity(new Intent(this, RouteActivity.class))));
         if (Modules.on(this, Modules.TICKETS) || Modules.on(this, Modules.TASKS)) {
             int closedN = ClosedActivity.count(this);
             quick.add(Ui.tile(this, "\uD83C\uDFC1", T.t("\u05E0\u05E1\u05D2\u05E8\u05D5 \u05DC\u05D0\u05D7\u05E8\u05D5\u05E0\u05D4"), closedN == 0 ? "" : closedN + T.t(" \u05D1-7 \u05D9\u05DE\u05D9\u05DD"), 0, v -> startActivity(new Intent(this, ClosedActivity.class))));
@@ -343,7 +343,7 @@ public class MainActivity extends Activity {
         long lastBk = CallLogger.prefs(this).getLong(Backup.KEY_LAST, 0);
         boolean oldBk = System.currentTimeMillis() - lastBk > 7L * 24 * 3600 * 1000;
         quick.add(Ui.tile(this, "\uD83D\uDCD6", T.t("\u05DE\u05D3\u05E8\u05D9\u05DA \u05DC\u05DE\u05E9\u05EA\u05DE\u05E9"), "", 0, v -> startActivity(new Intent(this, GuideActivity.class))));
-        quick.add(Ui.tile(this, "\uD83D\uDD10", T.t("\u05E7\u05D9\u05E9\u05D5\u05E8\u05D9\u05DD \u05D5\u05D8\u05E4\u05E1\u05D9\u05DD \u05D7\u05E9\u05D5\u05D1\u05D9\u05DD"), T.t("\u05DE\u05D0\u05D5\u05D1\u05D8\u05D7"), 0, v -> startActivity(new Intent(this, VaultActivity.class))));
+        if (Modules.on(this, Modules.VAULT)) quick.add(Ui.tile(this, "\uD83D\uDD10", T.t("\u05E7\u05D9\u05E9\u05D5\u05E8\u05D9\u05DD \u05D5\u05D8\u05E4\u05E1\u05D9\u05DD \u05D7\u05E9\u05D5\u05D1\u05D9\u05DD"), T.t("\u05DE\u05D0\u05D5\u05D1\u05D8\u05D7"), 0, v -> startActivity(new Intent(this, VaultActivity.class))));
         quick.add(Ui.tile(this, "\u2601\uFE0F", T.t("\u05E2\u05E0\u05DF \u2013 \u05E6\u05D5\u05D5\u05EA"), T.t("\u05E0\u05D9\u05E1\u05D9\u05D5\u05E0\u05D9"), 0, v -> startActivity(new Intent(this, CloudActivity.class))));
         quick.add(Ui.tile(this, "\uD83D\uDCBE", T.t("\u05D2\u05D9\u05D1\u05D5\u05D9"), lastBk == 0 ? T.t("\u05DC\u05D0 \u05D1\u05D5\u05E6\u05E2") : TicketDb.fmt(lastBk).substring(0, 10),
                 oldBk ? Ui.RED : Ui.GREEN, v -> startBackup()));
@@ -896,16 +896,16 @@ public class MainActivity extends Activity {
         if (Acct.available(this)) svc.add(Ui.tile(this, "\uD83E\uDDFE", T.t("\u05D7\u05E9\u05D1\u05D5\u05E0\u05D9\u05D5\u05EA \u05D5\u05D4\u05E0\u05D4\u05DC\u05EA \u05D7\u05E9\u05D1\u05D5\u05E0\u05D5\u05EA"), T.t("\u05DE\u05D5\u05E8\u05E0\u05D9\u05E0\u05D2 \u00B7 \u05D4\u05D5\u05E6\u05D0\u05D5\u05EA \u00B7 \u05D3\u05D5\u05D7\u05D5\u05EA"), 0, v -> startActivity(new Intent(this, AcctActivity.class))));
         if (Modules.on(this, Modules.PLANS)) svc.add(Ui.tile(this, "\uD83D\uDCD0", T.t("\u05EA\u05D5\u05DB\u05E0\u05D9\u05EA \u05EA\u05E7\u05E9\u05D5\u05E8\u05EA \u05DE\u05E1\u05E7\u05D9\u05E6\u05D4"), T.t("\u05E6\u05D9\u05DC\u05D5\u05DD \u05E1\u05E7\u05D9\u05E6\u05D4 \u2190 \u05E9\u05E8\u05D8\u05D5\u05D8, \u05E6\u05D9\u05D5\u05D3 \u05D5\u05EA\u05DE\u05D7\u05D5\u05E8"), 0,
                 v -> startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://rondorit.github.io/contacts/plan.html")))));
-        if (Modules.on(this, Modules.PLANS)) svc.add(Ui.tile(this, "\uD83D\uDCCF", T.t("\u05E1\u05E7\u05D9\u05E6\u05D5\u05EA \u05D0\u05DC\u05D5\u05DE\u05D9\u05E0\u05D9\u05D5\u05DD"), T.t("\u05D7\u05DC\u05D5\u05E0\u05D5\u05EA, \u05D4\u05D6\u05D6\u05D4, \u05D5\u05D9\u05D8\u05E8\u05D9\u05E0\u05D5\u05EA, \u05EA\u05E8\u05D9\u05E1\u05D9\u05DD, \u05DE\u05DE\"\u05D3 \u2013 \u05E2\u05DD \u05DE\u05D9\u05D3\u05D5\u05EA"), 0,
+        if (Modules.on(this, Modules.ALU)) svc.add(Ui.tile(this, "\uD83D\uDCCF", T.t("\u05E1\u05E7\u05D9\u05E6\u05D5\u05EA \u05D0\u05DC\u05D5\u05DE\u05D9\u05E0\u05D9\u05D5\u05DD"), T.t("\u05D7\u05DC\u05D5\u05E0\u05D5\u05EA, \u05D4\u05D6\u05D6\u05D4, \u05D5\u05D9\u05D8\u05E8\u05D9\u05E0\u05D5\u05EA, \u05EA\u05E8\u05D9\u05E1\u05D9\u05DD, \u05DE\u05DE\"\u05D3 \u2013 \u05E2\u05DD \u05DE\u05D9\u05D3\u05D5\u05EA"), 0,
                 v -> startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://rondorit.github.io/contacts/alu.html")))));
-        if (Modules.on(this, Modules.QUOTES)) svc.add(Ui.tile(this, "\uD83C\uDFF7\uFE0F", T.t("\u05DE\u05D7\u05D9\u05E8\u05D5\u05DF"), "", 0, v -> startActivity(new Intent(this, CatalogActivity.class))));
+        if (Modules.on(this, Modules.CATALOG)) svc.add(Ui.tile(this, "\uD83C\uDFF7\uFE0F", T.t("\u05DE\u05D7\u05D9\u05E8\u05D5\u05DF"), "", 0, v -> startActivity(new Intent(this, CatalogActivity.class))));
         final String closeSum = sp.getString("close_summary", "auto");
         svc.add(Ui.tile(this, "\uD83D\uDCAC", T.t("\u05E1\u05D9\u05DB\u05D5\u05DD \u05DC\u05DC\u05E7\u05D5\u05D7 \u05D1\u05E1\u05D2\u05D9\u05E8\u05EA \u05E7\u05E8\u05D9\u05D0\u05D4"), "off".equals(closeSum) ? T.t("\u05DC\u05D0 \u05DC\u05E9\u05DC\u05D5\u05D7") : "ask".equals(closeSum) ? T.t("\u05DC\u05E9\u05D0\u05D5\u05DC \u05DB\u05DC \u05E4\u05E2\u05DD") : T.t("\u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9 (\u05D1\u05D5\u05D8) / \u05DC\u05E9\u05D0\u05D5\u05DC"),
                 "off".equals(closeSum) ? info : ok, v -> closeSummaryDialog()));
         svc.add(Ui.tile(this, "\u2709\uFE0F", T.t("\u05EA\u05D1\u05E0\u05D9\u05D5\u05EA \u05D4\u05D5\u05D3\u05E2\u05D4"), "", 0, v -> startActivity(new Intent(this, TemplatesActivity.class))));
         svc.add(Ui.tile(this, "\uD83C\uDFE2", T.t("\u05E0\u05D5\u05EA\u05E0\u05D9 \u05E9\u05D9\u05E8\u05D5\u05EA"), "", 0, v -> startActivity(new Intent(this, ProvidersActivity.class))));
         int loansOut = Loans.out(this).size(), loansLate = Loans.overdueCount(this);
-        if (Modules.on(this, Modules.MAINT)) svc.add(Ui.tile(this, "\uD83D\uDCE6", T.t("\u05E6\u05D9\u05D5\u05D3 \u05D1\u05D4\u05E9\u05D0\u05DC\u05D4"), loansLate > 0 ? loansLate + T.t(" \u05D1\u05D0\u05D9\u05D7\u05D5\u05E8") : loansOut == 0 ? "" : loansOut + T.t(" \u05DE\u05D5\u05E9\u05D0\u05DC\u05D9\u05DD"),
+        if (Modules.on(this, Modules.LOANS)) svc.add(Ui.tile(this, "\uD83D\uDCE6", T.t("\u05E6\u05D9\u05D5\u05D3 \u05D1\u05D4\u05E9\u05D0\u05DC\u05D4"), loansLate > 0 ? loansLate + T.t(" \u05D1\u05D0\u05D9\u05D7\u05D5\u05E8") : loansOut == 0 ? "" : loansOut + T.t(" \u05DE\u05D5\u05E9\u05D0\u05DC\u05D9\u05DD"),
                 loansLate > 0 ? Ui.RED : 0, v -> startActivity(new Intent(this, LoansActivity.class))));
         int recCount = Recurring.all(this).size();
         if (Modules.on(this, Modules.MAINT)) svc.add(Ui.tile(this, "\uD83D\uDD01", T.t("\u05EA\u05D7\u05D6\u05D5\u05E7\u05D4 \u05DE\u05D7\u05D6\u05D5\u05E8\u05D9\u05EA"), recCount == 0 ? "" : recCount + T.t(" \u05DE\u05E9\u05D9\u05DE\u05D5\u05EA"), 0, v -> Recurring.manage(this)));
@@ -993,7 +993,7 @@ public class MainActivity extends Activity {
         perms.add(Ui.tile(this, "\uD83D\uDCCD", T.t("\u05D1\u05D3\u05D9\u05E7\u05EA \u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA \u05DE\u05D9\u05E7\u05D5\u05DD"), "", 0, v -> Geo.diagnose(this)));
         perms.add(Ui.tile(this, "\uD83D\uDCE7", T.t("\u05D7\u05D9\u05D1\u05D5\u05E8 Outlook"), OutlookMail.summary(this), 0, v -> OutlookMail.manage(this, () -> recreate())));
         perms.add(Ui.tile(this, "\uD83E\uDD16", T.t("\u05D1\u05D5\u05D8 \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4"), WaBot.summary(this), 0, v -> WaBot.settings(this, () -> recreate())));
-        perms.add(Ui.tile(this, "\uD83C\uDF9B\uFE0F", T.t("\u05DC\u05D5\u05D7 \u05D1\u05E7\u05E8\u05D4 \u2013 \u05D1\u05D5\u05D8\u05D9\u05DD"), T.t("\u05DE\u05DB\u05D5\u05D5\u05E0\u05D9\u05DD, \u05D1\u05D3\u05D9\u05E7\u05D4 \u05E9\u05D2\u05E8\u05EA\u05D9\u05EA, \u05D4\u05E4\u05E2\u05DC\u05D4 \u05D5\u05DB\u05D9\u05D1\u05D5\u05D9 \u05D1\u05DE\u05E7\u05D5\u05DD \u05D0\u05D7\u05D3"), 0, v -> startActivity(new Intent(this, BotHealthActivity.class))));
+        if (Modules.on(this, Modules.BOT)) perms.add(Ui.tile(this, "\uD83C\uDF9B\uFE0F", T.t("\u05DC\u05D5\u05D7 \u05D1\u05E7\u05E8\u05D4 \u2013 \u05D1\u05D5\u05D8\u05D9\u05DD"), T.t("\u05DE\u05DB\u05D5\u05D5\u05E0\u05D9\u05DD, \u05D1\u05D3\u05D9\u05E7\u05D4 \u05E9\u05D2\u05E8\u05EA\u05D9\u05EA, \u05D4\u05E4\u05E2\u05DC\u05D4 \u05D5\u05DB\u05D9\u05D1\u05D5\u05D9 \u05D1\u05DE\u05E7\u05D5\u05DD \u05D0\u05D7\u05D3"), 0, v -> startActivity(new Intent(this, BotHealthActivity.class))));
         perms.add(Ui.tile(this, "\uD83D\uDEA6", T.t("\u05DE\u05E6\u05D1\u05D9 \u05E2\u05D1\u05D5\u05D3\u05D4"), T.t("\u05E9\u05D8\u05D7, \u05E0\u05D4\u05D9\u05D2\u05D4, \u05DE\u05E0\u05D4\u05DC\u05D4"), 0, v -> Modes.settings(this, this::refresh)));
         perms.add(Ui.tile(this, "\uD83C\uDFE0", T.t("\u05DE\u05E1\u05DA \u05D4\u05E4\u05EA\u05D9\u05D7\u05D4"), DashActivity.startName(this), 0, v -> DashActivity.chooseStart(this, this::refresh)));
         perms.add(Ui.tile(this, "\uD83E\uDDE9", T.t("\u05D4\u05DC\u05D5\u05D7 \u05E9\u05DC\u05D9 \u2013 \u05E2\u05E8\u05D9\u05DB\u05D4"), T.t("\u05D7\u05DC\u05D5\u05E0\u05D5\u05EA, \u05E8\u05D5\u05D7\u05D1, \u05E2\u05D9\u05E6\u05D5\u05D1, \u05E1\u05D3\u05E8"), 0, v -> startActivity(new Intent(this, DashActivity.class).putExtra("edit", true))));
@@ -1049,7 +1049,7 @@ public class MainActivity extends Activity {
                     sp.edit().putBoolean(Auth.KEY_ENABLED, !authOn).apply();
                     refresh();
                 })));
-        if (Modules.on(this, Modules.AI)) {
+        if (Modules.on(this, Modules.AI) && Modules.on(this, Modules.TRANSCRIBE)) {
             final int crm = CallRec.mode(this);
             perms.add(Ui.tile(this, "\uD83C\uDF99\uFE0F", T.t("\u05EA\u05DE\u05DC\u05D5\u05DC \u05E9\u05D9\u05D7\u05D5\u05EA"), crm == 0 ? T.t("\u05DB\u05D1\u05D5\u05D9") : crm == 1 ? T.t("\u05E9\u05D9\u05D7\u05D5\u05EA \u05E2\u05DD \u05DC\u05E7\u05D5\u05D7\u05D5\u05EA") : T.t("\u05DB\u05DC \u05D4\u05E9\u05D9\u05D7\u05D5\u05EA"),
                     crm == 0 ? info : ok, v -> callRecDialog()));

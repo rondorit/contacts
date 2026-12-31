@@ -39,7 +39,7 @@ final class CallRec {
     private static final String CH = "callrec";
     private static final long MAX_PART = 6_000_000L;   // bytes of audio per part (the server takes ~7MB)
 
-    static int mode(Context c) { return CallLogger.prefs(c).getInt(KEY_MODE, 0); }
+    static int mode(Context c) { return Modules.on(c, Modules.TRANSCRIBE) ? CallLogger.prefs(c).getInt(KEY_MODE, 0) : 0; }   // \uD83E\uDDFE the transcription module
 
     static String[] perms() {
         return Build.VERSION.SDK_INT >= 33 ? new String[]{"android.permission.READ_MEDIA_AUDIO"} : new String[]{"android.permission.READ_EXTERNAL_STORAGE"};

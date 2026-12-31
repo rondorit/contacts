@@ -57,6 +57,7 @@ public class CallRecsActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        if (!Modules.gate(this, Modules.TRANSCRIBE)) return;
         forName = String.valueOf(getIntent().getStringExtra("forName") == null ? "" : getIntent().getStringExtra("forName"));
         forPhone = String.valueOf(getIntent().getStringExtra("forPhone") == null ? "" : getIntent().getStringExtra("forPhone"));
         lKind = getIntent().getStringExtra("linkKind");

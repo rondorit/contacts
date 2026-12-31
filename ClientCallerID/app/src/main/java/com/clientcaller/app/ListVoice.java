@@ -34,7 +34,7 @@ final class ListVoice {
 
     /** Opens the reminders screen, which runs the command on its lists. */
     static boolean route(Activity a, String said) {
-        if (!looksLike(said) || !Modules.on(a, Modules.REMINDERS)) return false;
+        if (!looksLike(said) || !Modules.on(a, Modules.LISTS)) return false;
         a.startActivity(new Intent(a, RemindersActivity.class).putExtra("say", said.trim()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         return true;
     }

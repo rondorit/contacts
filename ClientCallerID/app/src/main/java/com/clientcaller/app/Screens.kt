@@ -79,8 +79,13 @@ object Screens {
         "projects" -> Modules.PROJECTS
         "meet" -> Modules.CALENDAR
         "quotes" -> Modules.QUOTES
-        "plan", "alu" -> Modules.PLANS
-        "rem", "lists", "new_rem", "new_list" -> Modules.REMINDERS
+        "plan" -> Modules.PLANS
+        "alu" -> Modules.ALU
+        "rem", "new_rem" -> Modules.REMINDERS
+        "lists", "new_list" -> Modules.LISTS
+        "route", "routemap" -> Modules.ROUTE
+        "vault" -> Modules.VAULT
+        "bots" -> Modules.BOT
         "attend" -> Modules.ATTEND
         "agent_pc" -> Modules.CLIENTS
         "monitor", "mon_net", "mon_map", "mon_scan", "mon_code", "mon_delta" -> Modules.MONITOR

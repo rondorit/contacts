@@ -11,7 +11,9 @@ const KINDS = {
   solo: ["👤", "אדם פרטי שקונה On IT", "ארגון של משתמש אחד, בלי צוות."]
 };
 const MODS = [["tickets", "🎫 קריאות"], ["tasks", "✅ משימות"], ["projects", "📐 פרויקטים"], ["quotes", "💰 הצעות מחיר"], ["maint", "🔧 תחזוקה וציוד"],
-  ["reports", "📊 דוחות"], ["clients", "👥 לקוחות בענן"], ["ai", "🤖 AI"], ["calendar", "📅 יומן"], ["reminders", "🔔 תזכורות"], ["attend", "⏱️ נוכחות"], ["plans", "📏 תכנון ושרטוט"]];
+  ["reports", "📊 דוחות"], ["clients", "👥 לקוחות בענן"], ["ai", "🤖 AI"], ["calendar", "📅 יומן"], ["reminders", "🔔 תזכורות"], ["attend", "⏱️ נוכחות"], ["plans", "📏 תכנון ושרטוט"],
+  ["catalog", "🏷️ מחירון"], ["qcheck", "🔍 בדיקת הצעות ספקים"], ["alu", "🪟 אלומיניום"], ["lists", "📝 רשימות"], ["transcribe", "🎙️ תמלול"], ["loans", "📦 ציוד בהשאלה"], ["route", "🗺️ מסלול היום"], ["vault", "🔐 קישורים וטפסים"], ["bot", "🤖 בוט וואטסאפ"]];
+const MOD_PARENT = {"catalog": "quotes", "qcheck": "quotes", "alu": "plans", "lists": "reminders", "transcribe": "ai", "loans": "maint"};   // split modules: always written as chosen, so they do not follow their parent
 // 🧾 the plan of a new business / private customer: the modules its whole organisation may use (the owner too)
 const PLAN = [...MODS, ["acct", "🧾 חשבוניות"], ["monitor", "🛰️ ניטור"]];
 const PLAN_OPT_IN = ["monitor"];   // closed for a customer unless ticked (allowed.monitor = true); the rest are open unless unticked
@@ -118,11 +120,11 @@ export function mount(el, h) {
       if (kind === "tech") data.role = v("pkAdmin") ? "admin" : "tech";
       // 🔒 a package that makes an owner / a manager is for one named Google account
       if ((kind === "biz" || kind === "solo" || data.role === "admin") && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(data.email)) { h.toast("חובה למלא את ה-Gmail של מי שמקבל את החבילה – רק הוא יוכל להשתמש בקישור"); return; }
-      const mods = {}; el.querySelectorAll(".pkMod").forEach(x => { if (!x.checked) mods[x.value] = false; });
+      const mods = {}; el.querySelectorAll(".pkMod").forEach(x => { if (MOD_PARENT[x.value]) mods[x.value] = x.checked; else if (!x.checked) mods[x.value] = false; });
       data.mods = mods;
       data.settings = { contactsAsClients: v("pkContacts") };
       if (kind === "biz" || kind === "solo") {
-        const al = {}; el.querySelectorAll(".pkPlan").forEach(x => { if (PLAN_OPT_IN.includes(x.value)) { if (x.checked) al[x.value] = true; } else if (!x.checked) al[x.value] = false; });
+        const al = {}; el.querySelectorAll(".pkPlan").forEach(x => { if (PLAN_OPT_IN.includes(x.value)) { if (x.checked) al[x.value] = true; } else if (MOD_PARENT[x.value]) al[x.value] = x.checked; else if (!x.checked) al[x.value] = false; });
         data.allowed = al; data.settings.botLimit = Number(v("pkBot")) || 0; data.settings.aiLimit = Number(v("pkAi")) || 0;
         const bp = String(v("pkBotPid") || "").replace(/\D/g, "");
         if (bp) data.bot = { pid: bp, name: v("pkBotName") || "", token: v("pkBotTok") || "", appSecret: v("pkBotSec") || "" };

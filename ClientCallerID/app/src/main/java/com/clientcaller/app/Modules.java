@@ -22,12 +22,26 @@ import java.util.Map;
  * Without the team cloud only the phone's own choice counts.
  */
 final class Modules {
-    static final String TICKETS = "tickets", TASKS = "tasks", PROJECTS = "projects", QUOTES = "quotes", MAINT = "maint", REPORTS = "reports", CLIENTS = "clients", AI = "ai", CALENDAR = "calendar", REMINDERS = "reminders", ATTEND = "attend", ACCT = "acct", MONITOR = "monitor", PLANS = "plans";
-    static final String[] KEYS = {TICKETS, TASKS, PROJECTS, QUOTES, MAINT, REPORTS, CLIENTS, AI, CALENDAR, REMINDERS, ATTEND, ACCT, MONITOR, PLANS};
-    static final String[] ICONS = {"\uD83C\uDFAB", "\u2705", "\uD83D\uDCD0", "\uD83D\uDCB0", "\uD83D\uDD27", "\uD83D\uDCCA", "\uD83D\uDC65", "\uD83E\uDD16", "\uD83D\uDCC5", "\uD83D\uDD14", "\u23F1\uFE0F", "\uD83E\uDDFE", "\uD83D\uDEF0\uFE0F", "\uD83D\uDCCF"};
-    static final String[] NAMES = {"\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA", "\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA", "\u05E4\u05E8\u05D5\u05D9\u05E7\u05D8\u05D9\u05DD \u05D5\u05D2\u05D0\u05E0\u05D8", "\u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8 \u05D5\u05DE\u05D7\u05D9\u05E8\u05D5\u05DF", "\u05EA\u05D7\u05D6\u05D5\u05E7\u05D4, \u05E6\u05D9\u05D5\u05D3 \u05D5\u05D4\u05E9\u05D0\u05DC\u05D5\u05EA", "\u05D3\u05D5\u05D7\u05D5\u05EA, \u05E0\u05EA\u05D5\u05E0\u05D9\u05DD \u05D5\u05DE\u05E4\u05EA \u05E6\u05D5\u05D5\u05EA", "\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u05D1\u05E2\u05E0\u05DF (\u05DE\u05D7\u05E9\u05D1 / \u05D0\u05D9\u05D9\u05E4\u05D5\u05DF)", "\u05D7\u05D9\u05E4\u05D5\u05E9 \u05E1\u05E4\u05E7\u05D9\u05DD \u05E2\u05DD AI", "\u05D9\u05D5\u05DE\u05DF \u05E4\u05D2\u05D9\u05E9\u05D5\u05EA", "\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA", "\u05E9\u05E2\u05D5\u05DF \u05E0\u05D5\u05DB\u05D7\u05D5\u05EA", "\u05D7\u05E9\u05D1\u05D5\u05E0\u05D9\u05D5\u05EA\u0020\u05D5\u05D4\u05E0\u05D4\u05DC\u05EA\u0020\u05D7\u05E9\u05D1\u05D5\u05E0\u05D5\u05EA", "\u05E0\u05D9\u05D8\u05D5\u05E8 \u05E6\u05D9\u05D5\u05D3 \u05D5\u05E8\u05E9\u05EA", "\u05EA\u05DB\u05E0\u05D5\u05DF \u05D5\u05E9\u05E8\u05D8\u05D5\u05D8 (\u05EA\u05D5\u05DB\u05E0\u05D9\u05EA \u05EA\u05E7\u05E9\u05D5\u05E8\u05EA, \u05D0\u05DC\u05D5\u05DE\u05D9\u05E0\u05D9\u05D5\u05DD)"};
+    static final String TICKETS = "tickets", TASKS = "tasks", PROJECTS = "projects", QUOTES = "quotes", MAINT = "maint", REPORTS = "reports", CLIENTS = "clients", AI = "ai", CALENDAR = "calendar", REMINDERS = "reminders", ATTEND = "attend", ACCT = "acct", MONITOR = "monitor", PLANS = "plans",
+            CATALOG = "catalog", QCHECK = "qcheck", ALU = "alu", LISTS = "lists", TRANSCRIBE = "transcribe", LOANS = "loans", ROUTE = "route", VAULT = "vault", BOT = "bot";
+    static final String[] KEYS = {TICKETS, TASKS, PROJECTS, QUOTES, MAINT, REPORTS, CLIENTS, AI, CALENDAR, REMINDERS, ATTEND, ACCT, MONITOR, PLANS, CATALOG, QCHECK, ALU, LISTS, TRANSCRIBE, LOANS, ROUTE, VAULT, BOT};
+    static final String[] ICONS = {"\uD83C\uDFAB", "\u2705", "\uD83D\uDCD0", "\uD83D\uDCB0", "\uD83D\uDD27", "\uD83D\uDCCA", "\uD83D\uDC65", "\uD83E\uDD16", "\uD83D\uDCC5", "\uD83D\uDD14", "\u23F1\uFE0F", "\uD83E\uDDFE", "\uD83D\uDEF0\uFE0F", "\uD83D\uDCCF", "\uD83C\uDFF7\uFE0F", "\uD83D\uDD0D", "\uD83E\uDE9F", "\uD83D\uDCDD", "\uD83C\uDF99\uFE0F", "\uD83D\uDCE6", "\uD83D\uDDFA\uFE0F", "\uD83D\uDD10", "\uD83E\uDD16"};
+    static final String[] NAMES = {"\u05E7\u05E8\u05D9\u05D0\u05D5\u05EA \u05E9\u05D9\u05E8\u05D5\u05EA", "\u05DE\u05E9\u05D9\u05DE\u05D5\u05EA", "\u05E4\u05E8\u05D5\u05D9\u05E7\u05D8\u05D9\u05DD \u05D5\u05D2\u05D0\u05E0\u05D8", "\u05D4\u05E6\u05E2\u05D5\u05EA \u05DE\u05D7\u05D9\u05E8 \u05D5\u05DE\u05D7\u05D9\u05E8\u05D5\u05DF", "\u05EA\u05D7\u05D6\u05D5\u05E7\u05D4, \u05E6\u05D9\u05D5\u05D3 \u05D5\u05D4\u05E9\u05D0\u05DC\u05D5\u05EA", "\u05D3\u05D5\u05D7\u05D5\u05EA, \u05E0\u05EA\u05D5\u05E0\u05D9\u05DD \u05D5\u05DE\u05E4\u05EA \u05E6\u05D5\u05D5\u05EA", "\u05DC\u05E7\u05D5\u05D7\u05D5\u05EA \u05D1\u05E2\u05E0\u05DF (\u05DE\u05D7\u05E9\u05D1 / \u05D0\u05D9\u05D9\u05E4\u05D5\u05DF)", "\u05D7\u05D9\u05E4\u05D5\u05E9 \u05E1\u05E4\u05E7\u05D9\u05DD \u05E2\u05DD AI", "\u05D9\u05D5\u05DE\u05DF \u05E4\u05D2\u05D9\u05E9\u05D5\u05EA", "\u05EA\u05D6\u05DB\u05D5\u05E8\u05D5\u05EA", "\u05E9\u05E2\u05D5\u05DF \u05E0\u05D5\u05DB\u05D7\u05D5\u05EA", "\u05D7\u05E9\u05D1\u05D5\u05E0\u05D9\u05D5\u05EA\u0020\u05D5\u05D4\u05E0\u05D4\u05DC\u05EA\u0020\u05D7\u05E9\u05D1\u05D5\u05E0\u05D5\u05EA", "\u05E0\u05D9\u05D8\u05D5\u05E8 \u05E6\u05D9\u05D5\u05D3 \u05D5\u05E8\u05E9\u05EA", "\u05EA\u05DB\u05E0\u05D5\u05DF \u05D5\u05E9\u05E8\u05D8\u05D5\u05D8 (\u05EA\u05D5\u05DB\u05E0\u05D9\u05EA \u05EA\u05E7\u05E9\u05D5\u05E8\u05EA, \u05D0\u05DC\u05D5\u05DE\u05D9\u05E0\u05D9\u05D5\u05DD)", "\u05DE\u05D7\u05D9\u05E8\u05D5\u05DF \u05D5\u05E7\u05D8\u05DC\u05D5\u05D2", "\u05D1\u05D3\u05D9\u05E7\u05EA \u05D4\u05E6\u05E2\u05D5\u05EA \u05E1\u05E4\u05E7\u05D9\u05DD \u05D1-AI", "\u05E1\u05E7\u05D9\u05E6\u05D5\u05EA \u05D0\u05DC\u05D5\u05DE\u05D9\u05E0\u05D9\u05D5\u05DD", "\u05E8\u05E9\u05D9\u05DE\u05D5\u05EA (\u05E7\u05E0\u05D9\u05D5\u05EA, \u05E6\u05D9\u05D5\u05D3, \u05DE\u05EA\u05DB\u05D5\u05E0\u05D9\u05DD)", "\u05EA\u05DE\u05DC\u05D5\u05DC \u05E9\u05D9\u05D7\u05D5\u05EA \u05D5\u05E4\u05D2\u05D9\u05E9\u05D5\u05EA", "\u05E6\u05D9\u05D5\u05D3 \u05D1\u05D4\u05E9\u05D0\u05DC\u05D4", "\u05DE\u05E1\u05DC\u05D5\u05DC \u05D4\u05D9\u05D5\u05DD \u05D5\u05DE\u05E4\u05D4", "\u05DB\u05E1\u05E4\u05EA \u05E7\u05D9\u05E9\u05D5\u05E8\u05D9\u05DD \u05D5\u05D8\u05E4\u05E1\u05D9\u05DD", "\u05D1\u05D5\u05D8 \u05D5\u05D5\u05D0\u05D8\u05E1\u05D0\u05E4 \u05D5\u05DC\u05D5\u05D7 \u05D1\u05E7\u05E8\u05D4"};
 
     private Modules() { }
+
+    /** A module split out of another one follows it - in the plan, in the permissions and in "what to show me" - until it is set by itself. */
+    static String parent(String key) {
+        switch (key) {
+            case CATALOG: return QUOTES;
+            case QCHECK: return QUOTES;
+            case ALU: return PLANS;
+            case LISTS: return REMINDERS;
+            case TRANSCRIBE: return AI;
+            case LOANS: return MAINT;
+            default: return null;
+        }
+    }
 
     static String name(String key) {
         for (int i = 0; i < KEYS.length; i++) if (KEYS[i].equals(key)) return ICONS[i] + " " + T.t(NAMES[i]);
@@ -63,7 +77,11 @@ final class Modules {
     static boolean inPlan(Context c, String key) {
         if (!Sync.on()) return true;
         boolean def = planDefault(key);
-        try { return new JSONObject(CallLogger.prefs(c).getString("org_allowed", "{}")).optBoolean(key, def); } catch (Exception e) { return def; }
+        try {
+            JSONObject al = new JSONObject(CallLogger.prefs(c).getString("org_allowed", "{}"));
+            if (!al.has(key) && parent(key) != null) return inPlan(c, parent(key));
+            return al.optBoolean(key, def);
+        } catch (Exception e) { return def; }
     }
 
     /** A module is in the plan unless the platform closed it. The monitoring is the other way round: a customer has it
@@ -95,18 +113,31 @@ final class Modules {
     static boolean allowed(Context c, String key) {
         if (!inPlan(c, key)) return false;   // \uD83E\uDDFE not in the organisation's plan
         if (!Sync.on() || Cloud.isOwner()) return true;   // the super user has everything
+        return byRole(c, key);
+    }
+
+    /** The manager's choice for this user: his own line, else his role's; a split module follows its parent until set by itself. */
+    private static boolean byRole(Context c, String key) {
         JSONObject o = org(c);
         JSONObject u = o.optJSONObject("u_" + uid());
         if (u != null && u.has(key)) return u.optBoolean(key, true);
         String role = CallLogger.prefs(c).getString("cloud_role", "");
         JSONObject r = o.optJSONObject("role_" + role);
+        if ((r == null || !r.has(key)) && parent(key) != null) return byRole(c, parent(key));
         // money (invoices / bookkeeping) is closed by default except for the managers
         boolean def = !ACCT.equals(key) || Cloud.ROLE_ADMIN.equals(role);
         return r == null ? def : r.optBoolean(key, def);
     }
 
+    /** Hidden by the user on this phone ("what to show me"); a split module follows its parent until chosen by itself. */
+    private static boolean hidden(Context c, String key) {
+        android.content.SharedPreferences p = CallLogger.prefs(c);
+        if (!p.contains("mod_off_" + key) && parent(key) != null) return hidden(c, parent(key));
+        return p.getBoolean("mod_off_" + key, false);
+    }
+
     static boolean on(Context c, String key) {
-        return allowed(c, key) && !CallLogger.prefs(c).getBoolean("mod_off_" + key, false);
+        return allowed(c, key) && !hidden(c, key);
     }
 
     /** At the top of a module's screen: closes it (with a note) when the module is off. */
@@ -154,7 +185,7 @@ final class Modules {
         final boolean[] checked = new boolean[keys.size()];
         for (int i = 0; i < keys.size(); i++) {
             labels[i] = name(keys.get(i));
-            checked[i] = !CallLogger.prefs(a).getBoolean("mod_off_" + keys.get(i), false);
+            checked[i] = !hidden(a, keys.get(i));
         }
         StringBuilder locked = new StringBuilder();
         for (String k : KEYS) if (inPlan(a, k) && !allowed(a, k) && !CLIENTS.equals(k)) locked.append(locked.length() == 0 ? "" : ", ").append(name(k));
@@ -204,6 +235,7 @@ final class Modules {
         for (int i = 0; i < KEYS.length; i++) {
             labels[i] = name(KEYS[i]);
             Object v = r.get(KEYS[i]);
+            if (v == null && parent(KEYS[i]) != null) v = r.get(parent(KEYS[i]));   // a split module shows its parent's choice until set
             checked[i] = v == null ? (!ACCT.equals(KEYS[i]) || Cloud.ROLE_ADMIN.equals(role)) : !Boolean.FALSE.equals(v);
         }
         new AlertDialog.Builder(a).setTitle((Cloud.ROLE_ADMIN.equals(role) ? "\uD83D\uDC54 " + T.t("\u05E4\u05EA\u05D5\u05D7 \u05DC\u05DE\u05E0\u05D4\u05DC\u05D9\u05DD") : "\uD83D\uDEE0\uFE0F " + T.t("\u05E4\u05EA\u05D5\u05D7 \u05DC\u05D8\u05DB\u05E0\u05D0\u05D9\u05DD")))

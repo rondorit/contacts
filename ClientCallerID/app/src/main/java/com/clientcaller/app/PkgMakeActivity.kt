@@ -200,7 +200,7 @@ class PkgMakeActivity : Activity() {
                     val p = l.split(Regex("[,;\\t]")).map { it.trim() }; JSONObject().put("name", p.firstOrNull { !it.contains("@") } ?: "").put("email", p.firstOrNull { it.contains("@") } ?: "") }))
                 st.put("contactsAsClients", on("contacts"))
                 if (kind == "biz" || kind == "solo") {
-                    val al = JSONObject(); Modules.KEYS.forEach { k -> if (k == Modules.MONITOR) { if (on("plan_" + k)) al.put(k, true) } else if (!on("plan_" + k)) al.put(k, false) }
+                    val al = JSONObject(); Modules.KEYS.forEach { k -> if (k == Modules.MONITOR) { if (on("plan_" + k)) al.put(k, true) } else if (Modules.parent(k) != null) al.put(k, on("plan_" + k)) else if (!on("plan_" + k)) al.put(k, false) }
                     d.put("allowed", al)
                     v("bot").toIntOrNull()?.let { if (it > 0) st.put("botLimit", it) }
                     v("ai").toIntOrNull()?.let { if (it > 0) st.put("aiLimit", it) }

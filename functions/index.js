@@ -374,7 +374,7 @@ exports.quoteAnswer = onDocumentWritten("public/{k}", async (ev) => {
 // 🔒 The QR page needs no sign-in, so each client page (its unguessable key) may open only a few tickets: QR_HOUR an hour,
 // QR_DAY a day, and the same text only once an hour. More than that is dropped (qrRate/{k} - server only); the managers hear
 // once a day per page, so a flood cannot fill the organisation with tickets or with notifications.
-const { sketchExtras, itemExtra, botSkipMatch, labelFields, pickBot, qrDecide, planKeysOf, planMods, verifiedEmail, supportEnterNotify, QR_HOUR, QR_DAY } = require("./gates");
+const { sketchExtras, itemExtra, botSkipMatch, labelFields, pickBot, qrDecide, planKeysOf, planMods, planClosed, verifiedEmail, supportEnterNotify, QR_HOUR, QR_DAY } = require("./gates");
 async function qrGate(k, text) {
   const ref = db.doc(`qrRate/${String(k).replace(/\//g, "_")}`), now = Date.now(), day = ilDay(now);
   return db.runTransaction(async (t) => {
@@ -443,7 +443,7 @@ async function planOff(org, key) {
     try { a = (await db.doc(`orgs/${org}`).get()).get("allowed") || {}; } catch (e) { return false; }   // a read that failed never blocks a customer
     planCache.set(org, { v: a, t: Date.now() });
   }
-  return a[key] === false;
+  return key === "monitor" ? a[key] === false : planClosed(a, key);   // a split module follows its parent unless marked itself
 }
 
 // 🔒 Who gets the paid services (AI, Google Maps, speech): anyone with a Google account can open an organisation, so the

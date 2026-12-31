@@ -17,17 +17,22 @@ function qrDecide(v, text, now, day) {
 // 🧾 The modules a plan can close for a whole organisation (orgs/{org}.allowed = {key: false}); only "false" is kept.
 // 🛰️ The monitoring is the other way round: a customer does not have it unless the platform opened it (allowed.monitor === true),
 // so only "true" is kept for it. The platform's own organisation always has it (the apps decide that).
-const PLAN_MODS = ["tickets", "tasks", "projects", "quotes", "maint", "reports", "clients", "ai", "calendar", "reminders", "attend", "acct", "plans"];
+const PLAN_MODS = ["tickets", "tasks", "projects", "quotes", "maint", "reports", "clients", "ai", "calendar", "reminders", "attend", "acct", "plans", "route", "vault", "bot"];
+// Modules split out of another one: closed with their parent unless the plan says otherwise (allowed.{k} true / false).
+const PLAN_PARENT = {"catalog": "quotes", "qcheck": "quotes", "alu": "plans", "lists": "reminders", "transcribe": "ai", "loans": "maint"};
 const PLAN_OPT_IN = ["monitor"];
 function planMods(m) {
   const out = {};
   for (const k of PLAN_MODS) if (m && m[k] === false) out[k] = false;
   for (const k of PLAN_OPT_IN) if (m && m[k] === true) out[k] = true;
+  for (const k of Object.keys(PLAN_PARENT)) if (m && typeof m[k] === "boolean") out[k] = m[k];
   return out;
 }
 
 // the AI requests each module's screens send (the same split as Modules.AI / modOn("ai") in the apps); no kind = the supplier search
-const PLAN_AI = { ai: ["search", "venue", "meeting", "remind", "recipe", "translate", "quote", "projplan", "transcribe", "meetsum", "findsetting"], quotes: ["quote", "projplan"], plans: ["sketch"] };
+const PLAN_AI = { ai: ["search", "venue", "meeting", "remind", "recipe", "translate", "quote", "projplan", "findsetting"], quotes: ["projplan"], qcheck: ["quote"], transcribe: ["transcribe", "meetsum"], plans: ["sketch"] };
+/** Is a module closed by the plan: its own mark, else its parent's (a split module follows the one it came from). */
+const planClosed = (allowed, key) => { const a = allowed || {}; if (typeof a[key] === "boolean") return !a[key]; if (PLAN_OPT_IN.includes(key)) return true; return PLAN_PARENT[key] ? planClosed(a, PLAN_PARENT[key]) : false; };
 const planKeysOf = (kind) => Object.keys(PLAN_AI).filter((k) => PLAN_AI[k].includes(kind || "search"));
 
 // The signed-in e-mail, lower case - only when it is verified. Google accounts always are; an e-mail + password account
@@ -120,4 +125,4 @@ function itemExtra(x) {
   return out;
 }
 
-module.exports = { sketchExtras, itemExtra, botSkipMatch, phoneKey, labelFields, pickBot, supportEnterNotify, SUP_QUIET, qrDecide, planKeysOf, planMods, verifiedEmail, QR_HOUR, QR_DAY, PLAN_MODS, PLAN_OPT_IN };
+module.exports = { sketchExtras, itemExtra, botSkipMatch, phoneKey, labelFields, pickBot, supportEnterNotify, SUP_QUIET, qrDecide, planKeysOf, planMods, planClosed, PLAN_PARENT, verifiedEmail, QR_HOUR, QR_DAY, PLAN_MODS, PLAN_OPT_IN };
