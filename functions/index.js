@@ -699,15 +699,18 @@ async function aiCommit(ref, d, key) {
   const prompt = `You help an IT services manager in Israel keep what he agrees in WhatsApp chats.
 Now (local time, Asia/Jerusalem): ${String(d.now || "").slice(0, 60)}
 Chat with: "${String(d.cands || "").slice(0, 80)}"
-Message written by ${d.type === "mine" ? "THE MANAGER (me)" : "THE CONTACT (to me)"}: "${String(d.text || "").slice(0, 900)}"
+${!String(d.cands || "").trim() && d.type === "mine"
+    ? "Text I chose and shared from another app (a text message, an e-mail, a page - written by anyone, often a notice sent TO me)"
+    : "Message written by " + (d.type === "mine" ? "THE MANAGER (me)" : "THE CONTACT (to me)")}: "${String(d.text || "").slice(0, 900)}"
 Decide if this message sets something I (the manager) must do at a time:
 - "call": I will call / get back to them (or they ask me to call) at a time -> a reminder to call.
-- "meeting": a meeting / visit / arrival agreed or proposed at a time (and maybe a place) -> a calendar meeting.
+- "meeting": a meeting / visit / arrival agreed or proposed at a time (and maybe a place) -> a calendar meeting. Also an appointment, a booking or an invitation that a notice tells me about ("נקבע לך תור בתאריך 06/01/27 בשעה 11:05 בכתובת …" from a clinic, a garage, an office, a technician's visit window): the title says what it is and where ("תור במכבי", "טיפול במוסך …"), sure 0.9.
 - "remind": another thing I promised to do at a time (send a quote, check, deliver).
 - "none": nothing for me with a time (e.g. they will call me, small talk, a past event).
+Dates written in digits are day first, as in Israel: DD/MM, DD/MM/YY, DD/MM/YYYY, DD.MM.YY ("06/01/27" = 6 January 2027, 2027-01-06); a two-digit year is 20YY.
 Relative words ("בעוד שעתיים", "מחר", "ביום ראשון", "בשבוע הבא", "אחרי הצהריים") are relative to Now. A time without a date that already passed today means tomorrow. "בבוקר" with no hour = 09:00; "בצהריים" = 13:00; "אחרי הצהריים" = 15:00; "בערב" = 19:00.
 Return only JSON in <json></json>: {"type":"","title":"","date":"YYYY-MM-DD","time":"HH:MM","minutes":60,"address":"","place":"","sure":0.0}
-"title": short, in Hebrew, starting with a verb for call/remind ("להתקשר ל<name>…"), or a meeting subject ("פגישה עם <name>"). "address": a street address if given ("אוסישקין 38, נתניה" – the city only if said). "place": a named place if given. "sure": 0..1 how sure the message really sets this.`;
+"title": short, in Hebrew, starting with a verb for call/remind ("להתקשר ל<name>…"), or a meeting subject ("פגישה עם <name>"). "address": a street address if given ("אוסישקין 38, נתניה" – the city only if said; a floor / building written with it stays: "רפפורט 3, כפר סבא, קומה 8"). "place": a named place if given. "sure": 0..1 how sure the message really sets this.`;
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },

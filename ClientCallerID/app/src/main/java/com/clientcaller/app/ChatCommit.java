@@ -260,9 +260,11 @@ final class ChatCommit {
                     if (d == null || d.getString("status") == null) return;
                     if (reg[0] != null) reg[0].remove();
                     try {
-                        JSONObject o = new JSONObject(String.valueOf(d.getString("commitJson")));
-                        String type = o.optString("type");
-                        if ("none".equals(type) || o.optString("date").isEmpty() || (!always && o.optDouble("sure") < 0.55)) {
+                        JSONObject o;
+                        try { o = new JSONObject(String.valueOf(d.getString("commitJson"))); } catch (Exception e) { o = null; }   // the AI failed / is closed
+                        boolean none = o == null || "none".equals(o.optString("type")) || o.optString("date").isEmpty();
+                        if (none && always) { o = local(text); none = o == null; }   // asked by hand: the date and hour written in the text are enough
+                        if (none || (!always && o.optDouble("sure") < 0.55)) {
                             if (always) offer(c, null, text, who, phone, target);
                             return;
                         }
@@ -274,6 +276,23 @@ final class ChatCommit {
                 });
             });
         } catch (Exception ignored) { Err.log(ignored); }
+    }
+
+    /**
+     * A text I shared by hand that the AI made nothing of (or the AI is not available): when it carries a written date / hour
+     * ("\u05E0\u05E7\u05D1\u05E2 \u05DC\u05DA \u05EA\u05D5\u05E8 \u05D1\u05EA\u05D0\u05E8\u05D9\u05DA 06/01/27 \u05D1\u05E9\u05E2\u05D4 11:05"), that is offered as a meeting (an appointment, a place) or a reminder.
+     */
+    static JSONObject local(String text) {
+        try {
+            HebrewWhen.Parsed p = HebrewWhen.parse(text);
+            if (p.when <= 0) return null;
+            Date dt = new Date(p.when);
+            boolean meet = text.matches("(?s).*(\u05EA\u05D5\u05E8|\u05E4\u05D2\u05D9\u05E9\u05D4|\u05E0\u05E4\u05D2\u05E9|\u05D6\u05D9\u05DE\u05D5\u05DF|\u05D1\u05D9\u05E7\u05D5\u05E8|\u05D1\u05DB\u05EA\u05D5\u05D1\u05EA|\u05E8\u05D0\u05D9\u05D5\u05DF|\u05D8\u05D9\u05E4\u05D5\u05DC).*");
+            String t = text.replaceAll("\\s+", " ").trim();
+            return new JSONObject().put("type", meet ? "meeting" : "remind").put("title", t.length() > 60 ? t.substring(0, 60) : t)
+                    .put("date", new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(dt)).put("time", new SimpleDateFormat("HH:mm", Locale.ROOT).format(dt))
+                    .put("minutes", 60).put("address", "").put("place", "").put("sure", 0.5);
+        } catch (Exception e) { Err.log(e); return null; }
     }
 
     /** When, from the AI's date and time. */

@@ -17,6 +17,16 @@ final class HebrewWhen {
 
     private HebrewWhen() { }
 
+    /** A written date, day first: 6/1, 06.01, and with a year - 06/01/27, 6.1.2027 (as in appointment text messages). */
+    static final Pattern DMY = Pattern.compile("\\s\u05D1?-?(\\d{1,2})[./](\\d{1,2})(?:[./](\\d{4}|\\d{2}))?[,.]?\\s");
+
+    /** The year of a written date: "27" = 2027, "2027"; 0 when there is none. */
+    static int year(String y) {
+        if (y == null || y.isEmpty()) return 0;
+        int v = Integer.parseInt(y);
+        return v < 100 ? 2000 + v : v;
+    }
+
     static Parsed parse(String text) {
         Parsed p = new Parsed();
         String s = " " + text.trim() + " ";
@@ -80,13 +90,14 @@ final class HebrewWhen {
             }
         }
         // dd/mm
-        Matcher dm = Pattern.compile("\\s\u05D1?-?(\\d{1,2})[./](\\d{1,2})\\s").matcher(s);
+        Matcher dm = DMY.matcher(s);
         if (dm.find()) {
-            int day = Integer.parseInt(dm.group(1)), mon = Integer.parseInt(dm.group(2)) - 1;
+            int day = Integer.parseInt(dm.group(1)), mon = Integer.parseInt(dm.group(2)) - 1, year = year(dm.group(3));
             if (day >= 1 && day <= 31 && mon >= 0 && mon <= 11) {
+                if (year > 0) c.set(Calendar.YEAR, year);
                 c.set(Calendar.MONTH, mon);
                 c.set(Calendar.DAY_OF_MONTH, day);
-                if (c.getTimeInMillis() < System.currentTimeMillis() - 86400_000L) c.add(Calendar.YEAR, 1);
+                if (year <= 0 && c.getTimeInMillis() < System.currentTimeMillis() - 86400_000L) c.add(Calendar.YEAR, 1);
                 s = s.substring(0, dm.start()) + " " + s.substring(dm.end());
                 date = true;
             }

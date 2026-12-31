@@ -686,6 +686,12 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
+            <!-- "Share" of a text (a text message, an e-mail, a note): the same reading into a reminder / meeting -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
         </activity>
         <activity android:name=".VoiceReplyActivity" android:exported="false" android:excludeFromRecents="true" android:launchMode="singleTop" />
         <activity android:name=".AcctActivity" android:exported="false" />
