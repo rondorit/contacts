@@ -146,6 +146,21 @@ final class RouteDay {
 
     // ------------------------------------------------------------------ gathering the day's stops
 
+    /**
+     * Today's meetings read into today's route without opening the route screen: the entry screen and the day screen call
+     * it, so a meeting with a place is on the route (and "next on the route") by itself. True when the route changed.
+     */
+    static boolean syncToday(Context c) {
+        try {
+            JSONObject r = load(c, dayStart(System.currentTimeMillis()));
+            String before = stops(r).toString();
+            importMeetings(c, r);
+            if (stops(r).toString().equals(before)) return false;
+            save(c, r);
+            return true;
+        } catch (Throwable e) { Err.log(e); return false; }
+    }
+
     /** Adds the day's meetings (On IT) and phone-calendar events that have a place; skips what is there already. */
     static int importMeetings(Context c, JSONObject r) {
         long d0 = dayStart(r.optLong("day")), d1 = d0 + 24 * 3600_000L;

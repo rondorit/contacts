@@ -106,6 +106,8 @@ class MyDayActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         refresh++
+        // today's meetings with a place join today's route by themselves, so the next one shows here without opening the route
+        Thread { if (RouteDay.syncToday(this)) runOnUiThread { refresh++ } }.start()
         Attend.refresh(this) { refresh++ }
         Attend.schedule(this)
         Updater.auto(this)

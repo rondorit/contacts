@@ -84,6 +84,10 @@ public class DayActivity extends Activity {
     protected void onResume() {
         super.onResume();
         draw();
+        // today's meetings with a place join the route by themselves (they used to wait for the route screen to be opened)
+        if (day0 == RouteDay.dayStart(System.currentTimeMillis())) new Thread(() -> {
+            if (RouteDay.syncToday(this)) runOnUiThread(() -> { if (!isFinishing() && !isDestroyed()) draw(); });
+        }).start();
     }
 
     private LinearLayout column() {
