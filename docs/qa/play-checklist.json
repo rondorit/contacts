@@ -7,10 +7,10 @@
   {
    "id": "play-listing-graphics",
    "module": "1 · דף החנות",
-   "what": "צילומי מסך מהטלפון (2 לפחות, רצוי 4)",
+   "what": "דף החנות – הצהרת AI ושמירה",
    "priority": "critical",
-   "how": "השם, התיאורים, האייקון ותמונת הכותרת כבר בטיוטה. חסר רק Phone screenshots: 4 צילומי מסך מהטלפון – היום שלי, קריאה פתוחה, מסלול היום, הצעת מחיר (בלי שמות של לקוחות אמיתיים!). Grow users ← Store presence ← Store listings ← Edit default store listing ← Phone screenshots ← Next ← Save",
-   "expect": "2 צילומי מסך לפחות הועלו, ו-Set up your Store Listing מסומן ✓ ב-Dashboard",
+   "how": "4 צילומי המסך כבר הועלו ונשמרו כטיוטה. נשאר בשלב Review של דף החנות לבחור ב-AI asset declaration (האייקון, תמונת הכותרת והתיאורים נוצרו בעזרת AI, וצילום אחד נוקה מהודעה קופצת) וללחוץ Save",
+   "expect": "Set up your Store Listing מסומן ✓ ב-Dashboard (11 מתוך 11)",
    "url": "https://play.google.com/console"
   },
   {
@@ -35,8 +35,9 @@
    "module": "2 · בדיקה סגורה – 12 בודקים ל-14 יום",
    "what": "פתיחת הבדיקה הסגורה ושליחה לבדיקת Google",
    "priority": "critical",
-   "how": "נפתח כשכל הטפסים ✓. Test and release ← Testing ← Closed testing ← Manage track. Countries: Israel (כבר נבחרה מדינה אחת). Testers: Create email list עם 15 הכתובות. הגרסה 603 כבר מחכה שם כטיוטה – Edit release ← Next ← Save ← Send for review",
-   "expect": "הסטטוס In review, ואחרי כמה שעות עד ימים – Available to selected testers"
+   "how": "נפתח כשכל הטפסים ✓. חשוב: לא לשלוח את גרסה 603 שמחכה שם – בהצעות המחיר שלה מופיעים הפרטים שלך כברירת מחדל. להוריד את OnIT-Play.aab החדש (גרסה 605, הכפתור 🔗), ובקונסול: Closed testing ← Manage track ← Edit release ← להסיר את 603 ולהעלות את 605. Countries: Israel. Testers: Create email list עם 15 הכתובות ← Next ← Save ← Send for review",
+   "expect": "הסטטוס In review, ואחרי כמה שעות עד ימים – Available to selected testers",
+   "url": "https://github.com/rondorit/contacts/releases/download/play-test/OnIT-Play.aab"
   },
   {
    "id": "play-sha",
