@@ -2,14 +2,14 @@
  "version": 1,
  "updated": "2027-01-01",
  "note": "What is left to get the Play edition (OnIt Com, com.onit.field) approved on Google Play, in order. Loaded by the app's tests screen (the Google Play list). A step marked 'stuck' becomes an issue like a failed pre-pilot test. Fields: url = a page to open, copy = a text to copy.",
- "done": "כבר בוצע (1/1/2027, 17:00): כל משימות ההקמה · גרסה 606 (10.496.3) במסלול Closed testing – Alpha, ישראל · רשימת בודקים עם 7 כתובות · 13 השינויים נשלחו לבדיקה של Google (תשובה במייל, בדרך כלל עד 7 ימים)",
+ "done": "כבר בוצע (1/1/2027, 17:00): כל משימות ההקמה · גרסה 606 (10.496.3) במסלול Closed testing – Alpha, ישראל · רשימת בודקים עם 13 כתובות · 13 השינויים נשלחו לבדיקה של Google (תשובה במייל, בדרך כלל עד 7 ימים)",
  "tests": [
   {
    "id": "play-testers",
    "module": "1 · בדיקה סגורה – 12 בודקים ל-14 יום",
-   "what": "להשלים ל-12 בודקים לפחות (רצוי 15)",
+   "what": "רשימת הבודקים: יש 13, רצוי להשלים ל-15",
    "priority": "critical",
-   "how": "ברשימה \"OnIt testers\" יש 7 כתובות (כולל שלך). חסרות עוד 5 לפחות. רק כתובות של חשבון Google – Gmail או Google Workspace (כתובת walla נדחתה). לשלוח את ההודעה שבכפתור 📋, ואת הכתובות להוסיף ב-Closed testing ← Testers ← החץ ליד OnIt testers",
+   "how": "ברשימה \"OnIt testers\" יש 13 כתובות (כולל שלך) – המינימום של 12 הושג. רצוי להוסיף עוד 2, למקרה שבודק לא יצטרף או יסיר את האפליקציה. רק כתובות של חשבון Google – Gmail או Google Workspace (כתובת walla נדחתה). לשלוח את ההודעה שבכפתור 📋, ואת הכתובות להוסיף ב-Closed testing ← Testers ← החץ ליד OnIt testers",
    "expect": "12 כתובות ומעלה ברשימה",
    "copy": "היי, אני מעלה אפליקציה שפיתחתי (OnIt Com) ל-Google Play, ו-Google דורשת 12 בודקים ל-14 יום. זה לוקח דקה: שלח/י לי את כתובת ה-Gmail שבטלפון האנדרואיד שלך, אשלח קישור, מתקינים ומשאירים מותקן שבועיים. תודה!"
   },
