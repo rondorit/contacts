@@ -1,0 +1,190 @@
+{
+ "version": 1,
+ "updated": "2027-01-01",
+ "note": "What is left to get the Play edition (OnIt Com, com.onit.field) approved on Google Play, in order. Loaded by the app's tests screen (the Google Play list). A step marked 'stuck' becomes an issue like a failed pre-pilot test. Fields: url = a page to open, copy = a text to copy.",
+ "done": "כבר מאחוריך (נבדק 1/1/2027): חשבון המפתח אושר · מהדורת Play נבנית לבד (com.onit.field, אנדרואיד 16, בלי ההרשאות ש-Google מגבילה) · הקובץ OnIT-Play.aab חתום במפתח הפרטי שלך · מדיניות הפרטיות באוויר · מחיקת חשבון מתוך האפליקציה",
+ "tests": [
+  {
+   "id": "play-create-app",
+   "module": "1 · פתיחת האפליקציה בקונסול",
+   "what": "יצירת האפליקציה ב-Play Console",
+   "priority": "critical",
+   "how": "במחשב, עם החשבון tec3onit@gmail.com: Create app ← שם: OnIt Com ← שפה: עברית ← App ← Free ← לסמן את שתי ההצהרות ← Create app",
+   "expect": "האפליקציה OnIt Com מופיעה ברשימה ונפתח לה Dashboard",
+   "url": "https://play.google.com/console",
+   "copy": "OnIt Com"
+  },
+  {
+   "id": "play-aab",
+   "module": "1 · פתיחת האפליקציה בקונסול",
+   "what": "הורדת קובץ האפליקציה (AAB) למחשב",
+   "priority": "critical",
+   "how": "לפתוח את הקישור במחשב – הקובץ OnIT-Play.aab יורד. הוא כבר חתום, אין מה לעשות בו",
+   "expect": "OnIT-Play.aab (כ-18MB) בתיקיית ההורדות",
+   "url": "https://github.com/rondorit/contacts/releases/download/play-test/OnIT-Play.aab"
+  },
+  {
+   "id": "play-internal",
+   "module": "1 · פתיחת האפליקציה בקונסול",
+   "what": "העלאה ראשונה – Internal testing",
+   "priority": "critical",
+   "how": "Test and release ← Testing ← Internal testing ← Create new release. בחתימה (Play App Signing) להשאיר את ברירת המחדל – Google מנהלת. לגרור את OnIT-Play.aab ← Next ← Save ← Start rollout. בלשונית Testers: Create email list עם המייל שלך",
+   "expect": "הגרסה 10.496.1 (604) במצב Available to internal testers. שגיאה אדומה? לחץ \"נתקעתי\" וכתוב מה כתוב בה",
+   "url": "https://play.google.com/console"
+  },
+  {
+   "id": "play-sha",
+   "module": "1 · פתיחת האפליקציה בקונסול",
+   "what": "טביעת האצבע של Google ← Firebase (כדי שכניסה עם Google תעבוד מהחנות)",
+   "priority": "critical",
+   "how": "Play Console: Test and release ← App integrity ← Play app signing ← Settings ← להעתיק SHA-1 ו-SHA-256 של App signing key certificate. Firebase Console ← ⚙️ Project settings ← האפליקציה com.onit.field ← Add fingerprint (פעמיים)",
+   "expect": "שתי טביעות האצבע מופיעות ב-Firebase תחת com.onit.field",
+   "url": "https://console.firebase.google.com"
+  },
+  {
+   "id": "play-install",
+   "module": "1 · פתיחת האפליקציה בקונסול",
+   "what": "התקנה מהחנות בטלפון שלך",
+   "priority": "important",
+   "how": "Internal testing ← Testers ← Copy link. לפתוח את הקישור בטלפון ← Accept invite ← להתקין מ-Google Play. להיכנס לענן עם Google וגם במייל וסיסמה",
+   "expect": "OnIt Com מותקנת מהחנות לצד On IT, והכניסה לענן עובדת בשתי הדרכים"
+  },
+  {
+   "id": "play-privacy",
+   "module": "2 · טפסי המדיניות (Policy ← App content)",
+   "what": "Privacy policy – קישור למדיניות הפרטיות",
+   "priority": "critical",
+   "how": "App content ← Privacy policy ← להדביק את הקישור ← Save",
+   "expect": "סומן ✓ ירוק",
+   "url": "https://rondorit.github.io/contacts/privacy.html",
+   "copy": "https://rondorit.github.io/contacts/privacy.html"
+  },
+  {
+   "id": "play-access",
+   "module": "2 · טפסי המדיניות (Policy ← App content)",
+   "what": "App access – משתמש בדיקה לבודקים של Google",
+   "priority": "critical",
+   "how": "לפתוח ב-On IT ארגון הדגמה נפרד (לא הארגון שלך!) עם משתמש במייל וסיסמה וכמה קריאות לדוגמה. בקונסול: All or some functionality is restricted ← Add instructions ← שם המשתמש והסיסמה, ובהערה: Sign in with \"Email and password\" in the cloud screen",
+   "expect": "נשמר. הבודק של Google נכנס לארגון ההדגמה ולא רואה שום לקוח אמיתי"
+  },
+  {
+   "id": "play-ads",
+   "module": "2 · טפסי המדיניות (Policy ← App content)",
+   "what": "Ads + הצהרות קצרות",
+   "priority": "important",
+   "how": "Ads: No, my app does not contain ads. Advertising ID: No. Government apps: No. Financial features: אין (None). Health: אין. News: No",
+   "expect": "כל השורות האלה מסומנות ✓"
+  },
+  {
+   "id": "play-rating",
+   "module": "2 · טפסי המדיניות (Policy ← App content)",
+   "what": "Content rating – שאלון דירוג תוכן",
+   "priority": "critical",
+   "how": "Start questionnaire ← מייל ← קטגוריה: All other app types (Utility / Productivity) ← על כל השאלות (אלימות, מין, הימורים...) No. על \"משתמשים יכולים לתקשר / לשתף מיקום\": Yes – שיתוף מיקום עם צוות העבודה בלבד ← Save ← Submit",
+   "expect": "התקבל דירוג (Everyone / 3+)"
+  },
+  {
+   "id": "play-audience",
+   "module": "2 · טפסי המדיניות (Policy ← App content)",
+   "what": "Target audience – קהל יעד",
+   "priority": "critical",
+   "how": "לסמן רק 18 and over ← Next ← Save",
+   "expect": "סומן ✓ – האפליקציה לא מיועדת לילדים"
+  },
+  {
+   "id": "play-data-safety",
+   "module": "2 · טפסי המדיניות (Policy ← App content)",
+   "what": "Data safety – איזה מידע נאסף",
+   "priority": "critical",
+   "how": "אוסף מידע: Yes · מוצפן בהעברה: Yes · אפשר לבקש מחיקה: Yes, והקישור שבכפתור 📋. סוגי המידע לסימון (לכולם: Collected, לא Shared, מטרה App functionality): Location (מדויק ומשוער) · Name · Email · User IDs · Phone number · Address · Photos · Voice or sound recordings · Files and docs · Calendar events · Contacts · Crash logs + Diagnostics (מטרה: Analytics) · Device or other IDs",
+   "expect": "הטופס נשמר ומוצגת תצוגה מקדימה של Data safety",
+   "url": "https://rondorit.github.io/contacts/privacy.html#delete",
+   "copy": "https://rondorit.github.io/contacts/privacy.html#delete"
+  },
+  {
+   "id": "play-fgs",
+   "module": "2 · טפסי המדיניות (Policy ← App content)",
+   "what": "Foreground services – הצהרה על 3 שירותים ברקע (עם סרטון קצר לכל אחד)",
+   "priority": "critical",
+   "how": "מופיע אחרי העלאת הקובץ. לכל סוג – הקלטת מסך של עד 30 שניות, ב-YouTube כ-Unlisted: Location = מפעילים \"שיתוף מיקום עם הצוות\" ורואים את ההתראה הקבועה · Microphone = מתחילים הקלטת פגישה ומכבים מסך · Data sync = העלאת הקלטה / סנכרון לענן. בכל אחד לבחור את השימוש הקרוב ולהדביק את הקישור",
+   "expect": "שלוש ההצהרות נשמרו. זה הטופס הכי מסורבל – נתקעת? לחץ \"נתקעתי\""
+  },
+  {
+   "id": "play-listing-text",
+   "module": "3 · דף החנות (Grow ← Store presence ← Main store listing)",
+   "what": "שם, תיאור קצר ותיאור מלא",
+   "priority": "critical",
+   "how": "App name: OnIt Com. את התיאור הקצר והתיאור המלא מעתיקים מהכפתור 📋 (שורה ראשונה = קצר, השאר = מלא) – אפשר לשנות בחופשיות",
+   "expect": "שלושת השדות מלאים, בלי אזהרת אורך",
+   "copy": "I'm on it – קריאות שירות, משימות, יומן ומסלול יומי לטכנאי שטח, ביד אחת.\n\nOnIt Com – I'm on it.\nמערכת ניהול שירות לטכנאים ולעסקים קטנים, שנבנתה לעבודה בשטח: הכול ביד אחת, מהר ופשוט.\n\n• קריאות שירות – פתיחה בהקלדה או בקול, מעקב, תמונות ומסמכים, סיכום ללקוח\n• משימות ותזכורות – לפי זמן ולפי מקום, עם רשימת נושאים לשיחה\n• \"היום שלי\" – כל הקריאות, המשימות והפגישות של היום ברשימה אחת\n• מסלול יומי – סדר התחנות על המפה והודעת איחור ללקוח בלחיצה\n• פגישות ויומן – הקלטה, תמלול וסיכום\n• הצעות מחיר – מחירון, הכתבה ושליחה ב-PDF\n• צוות בענן – הקצאת קריאות לטכנאים, הרשאות לפי תפקיד, שיתוף מיקום בזמן העבודה\n• עברית, English, Русский, العربية\n\nהאפליקציה מיועדת לשימוש מקצועי. כדי לעבוד עם צוות נכנסים לענן עם חשבון Google או במייל וסיסמה."
+  },
+  {
+   "id": "play-listing-graphics",
+   "module": "3 · דף החנות (Grow ← Store presence ← Main store listing)",
+   "what": "אייקון, תמונת כותרת וצילומי מסך",
+   "priority": "critical",
+   "how": "App icon 512×512 ו-Feature graphic 1024×500 מוכנים – להוריד מהקישור (icon-512.png, feature-1024x500.png). Phone screenshots: 4 צילומי מסך מהטלפון – היום שלי, קריאה פתוחה, מסלול היום, הצעת מחיר (בלי שמות של לקוחות אמיתיים!)",
+   "expect": "אייקון, תמונת כותרת ו-2 צילומי מסך לפחות הועלו ונשמרו",
+   "url": "https://github.com/rondorit/contacts/tree/cloud/docs/play"
+  },
+  {
+   "id": "play-listing-details",
+   "module": "3 · דף החנות (Grow ← Store presence ← Main store listing)",
+   "what": "קטגוריה ופרטי קשר",
+   "priority": "important",
+   "how": "Store settings ← App category: Business ← Contact details: מייל (חובה), טלפון ואתר לפי הרצון ← Save",
+   "expect": "קטגוריה Business ומייל ליצירת קשר נשמרו"
+  },
+  {
+   "id": "play-testers",
+   "module": "4 · בדיקה סגורה – 12 בודקים ל-14 יום",
+   "what": "לאסוף 15 כתובות Gmail של בודקים",
+   "priority": "critical",
+   "how": "חברים, משפחה, הצוות – כל מי שיש לו אנדרואיד. צריך 12, אוספים 15 כי מי שיוצא מאפס את הספירה. ההודעה לשליחה בוואטסאפ בכפתור 📋",
+   "expect": "רשימה של 15 כתובות Gmail",
+   "copy": "היי, אני מעלה אפליקציה שפיתחתי (OnIt Com) ל-Google Play, ו-Google דורשת 12 בודקים ל-14 יום. זה לוקח דקה: שלח/י לי את כתובת ה-Gmail שבטלפון האנדרואיד שלך, אשלח קישור, מתקינים ומשאירים מותקן שבועיים. תודה!"
+  },
+  {
+   "id": "play-closed-release",
+   "module": "4 · בדיקה סגורה – 12 בודקים ל-14 יום",
+   "what": "פתיחת הבדיקה הסגורה ושליחה לבדיקת Google",
+   "priority": "critical",
+   "how": "Test and release ← Testing ← Closed testing ← Manage track. Countries: Israel. Testers: Create email list עם 15 הכתובות. Releases ← Create new release ← Add from library (אותו קובץ) ← Next ← Save ← Send for review",
+   "expect": "הסטטוס In review, ואחרי כמה שעות עד ימים – Available to selected testers"
+  },
+  {
+   "id": "play-optin",
+   "module": "4 · בדיקה סגורה – 12 בודקים ל-14 יום",
+   "what": "הבודקים מצטרפים ומתקינים",
+   "priority": "critical",
+   "how": "Closed testing ← Testers ← Copy link (Join on the web). לשלוח לכל הבודקים עם ההודעה שבכפתור 📋 ולוודא שכל אחד לחץ Become a tester והתקין",
+   "expect": "בקונסול: 12 בודקים ומעלה opted-in. מכאן מתחילים 14 הימים",
+   "copy": "תודה! 1. לפתוח את הקישור הזה בטלפון וללחוץ Become a tester: [להדביק כאן את הקישור]  2. להתקין מ-Google Play  3. להשאיר מותקן 14 יום ולפתוח מדי פעם. בלי להסיר ובלי לצאת מהבדיקה – זה מאפס את הספירה."
+  },
+  {
+   "id": "play-14days",
+   "module": "4 · בדיקה סגורה – 12 בודקים ל-14 יום",
+   "what": "14 ימים ברצף עם 12 בודקים",
+   "priority": "critical",
+   "how": "לא מסירים בודקים. פעם בכמה ימים לבקש מהם לפתוח את האפליקציה ולכתוב משוב קצר. רצוי להעלות עדכון גרסה אחד באמצע – זה מראה ל-Google שהבדיקה פעילה",
+   "expect": "ב-Dashboard הכפתור Apply for production נפתח"
+  },
+  {
+   "id": "play-apply",
+   "module": "5 · בקשת פרסום",
+   "what": "Apply for production – בקשת הפרסום",
+   "priority": "critical",
+   "how": "Dashboard ← Apply for production ← 3 חלקים: על הבדיקה הסגורה, על האפליקציה, על המוכנות לפרסום. לענות בפירוט (מי הבודקים, איזה משוב התקבל ומה תוקן) ← Apply. לפני השליחה לחץ \"נתקעתי\" ואכין לך תשובות מנוסחות",
+   "expect": "הבקשה נשלחה. תשובה במייל, בדרך כלל עד 7 ימים"
+  },
+  {
+   "id": "play-production",
+   "module": "5 · בקשת פרסום",
+   "what": "פרסום לחנות",
+   "priority": "critical",
+   "how": "אחרי האישור: Test and release ← Production ← Countries: Israel (ועוד, לפי הרצון) ← Create new release ← Add from library ← Send for review",
+   "expect": "OnIt Com מופיעה ב-Google Play לכולם",
+   "url": "https://play.google.com/store/apps/details?id=com.onit.field"
+  }
+ ]
+}
