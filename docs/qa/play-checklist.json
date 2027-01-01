@@ -2,24 +2,15 @@
  "version": 1,
  "updated": "2027-01-01",
  "note": "What is left to get the Play edition (OnIt Com, com.onit.field) approved on Google Play, in order. Loaded by the app's tests screen (the Google Play list). A step marked 'stuck' becomes an issue like a failed pre-pilot test. Fields: url = a page to open, copy = a text to copy.",
- "done": "כבר בוצע (נבדק בקונסול 1/1/2027, 16:35): כל 11 משימות ההקמה – טפסי המדיניות, משתמש ההדגמה, Data safety, דף החנות עם 4 צילומי מסך והצהרת AI · מהדורת Play 10.496.3 (606): בלי הפרטים שלך בהצעות המחיר ובלי שירותי רקע, כך שאין צורך בסרטונים",
+ "done": "כבר בוצע (1/1/2027, 17:00): כל משימות ההקמה · גרסה 606 (10.496.3) במסלול Closed testing – Alpha, ישראל · רשימת בודקים עם 7 כתובות · 13 השינויים נשלחו לבדיקה של Google (תשובה במייל, בדרך כלל עד 7 ימים)",
  "tests": [
-  {
-   "id": "play-closed-release",
-   "module": "1 · בדיקה סגורה – 12 בודקים ל-14 יום",
-   "what": "פתיחת הבדיקה הסגורה ושליחה לבדיקת Google",
-   "priority": "critical",
-   "how": "בטיוטה יושבת גרסה 605, ש-Google לא נותנת לשמור (שירותי רקע). להוריד את OnIT-Play.aab החדש – גרסה 606, בלי שירותי רקע (הכפתור 🔗). בקונסול: Closed testing ← Manage track ← Edit release ← ⋮ ליד 605 ← Remove ← להעלות את 606 ← Next ← Save. Testers: רשימת מיילים עם 15 הכתובות. בסוף: Send for review",
-   "expect": "הסטטוס In review, ואחרי כמה שעות עד ימים – Available to selected testers",
-   "url": "https://github.com/rondorit/contacts/releases/download/play-test/OnIT-Play.aab"
-  },
   {
    "id": "play-testers",
    "module": "1 · בדיקה סגורה – 12 בודקים ל-14 יום",
-   "what": "לאסוף 15 כתובות Gmail של בודקים",
+   "what": "להשלים ל-12 בודקים לפחות (רצוי 15)",
    "priority": "critical",
-   "how": "חברים, משפחה, הצוות – כל מי שיש לו אנדרואיד. צריך 12, אוספים 15 כי מי שיוצא מאפס את הספירה. ההודעה לשליחה בוואטסאפ בכפתור 📋",
-   "expect": "רשימה של 15 כתובות Gmail",
+   "how": "ברשימה \"OnIt testers\" יש 7 כתובות (כולל שלך). חסרות עוד 5 לפחות. רק כתובות של חשבון Google – Gmail או Google Workspace (כתובת walla נדחתה). לשלוח את ההודעה שבכפתור 📋, ואת הכתובות להוסיף ב-Closed testing ← Testers ← החץ ליד OnIt testers",
+   "expect": "12 כתובות ומעלה ברשימה",
    "copy": "היי, אני מעלה אפליקציה שפיתחתי (OnIt Com) ל-Google Play, ו-Google דורשת 12 בודקים ל-14 יום. זה לוקח דקה: שלח/י לי את כתובת ה-Gmail שבטלפון האנדרואיד שלך, אשלח קישור, מתקינים ומשאירים מותקן שבועיים. תודה!"
   },
   {
@@ -36,7 +27,7 @@
    "module": "1 · בדיקה סגורה – 12 בודקים ל-14 יום",
    "what": "הבודקים מצטרפים ומתקינים",
    "priority": "critical",
-   "how": "Closed testing ← Testers ← Copy link (Join on the web). לשלוח לכל הבודקים עם ההודעה שבכפתור 📋 ולוודא שכל אחד לחץ Become a tester והתקין",
+   "how": "אחרי ש-Google מאשרת את הגרסה (מייל ל-tec3onit): Closed testing ← Testers ← Copy link (Join on the web). לשלוח לכל הבודקים עם ההודעה שבכפתור 📋 ולוודא שכל אחד לחץ Become a tester והתקין",
    "expect": "בקונסול: 12 בודקים ומעלה opted-in. מכאן מתחילים 14 הימים",
    "copy": "תודה! 1. לפתוח את הקישור הזה בטלפון וללחוץ Become a tester: [להדביק כאן את הקישור]  2. להתקין מ-Google Play  3. להשאיר מותקן 14 יום ולפתוח מדי פעם. בלי להסיר ובלי לצאת מהבדיקה – זה מאפס את הספירה."
   },
