@@ -193,7 +193,7 @@ public class MeetingsActivity extends Activity {
                 else if ("stop".equals(a)) MeetRec.stop(MeetingsActivity.this);
                 else if ("retry".equals(a)) {
                     Intent i = new Intent(MeetingsActivity.this, MeetRec.Service.class).setAction("retry").putExtra("id", id);
-                    if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
+                    Fg.start(MeetingsActivity.this, i);
                 }
             });
         }

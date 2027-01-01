@@ -258,8 +258,7 @@ final class CallRec {
             final String who = in == null ? "" : String.valueOf(in.getStringExtra("name"));
             Notification fg = new Notification.Builder(this, CH).setSmallIcon(android.R.drawable.ic_btn_speak_now)
                     .setContentTitle(T.t("\uD83C\uDF99\uFE0F \u05DE\u05EA\u05DE\u05DC\u05DC \u05D0\u05EA \u05D4\u05E9\u05D9\u05D7\u05D4\u2026")).setContentText(who).setOngoing(true).build();
-            if (Build.VERSION.SDK_INT >= 29) startForeground(7302, fg, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
-            else startForeground(7302, fg);
+            Fg.show(this, 7302, fg, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
             if (in == null) { stopSelf(); return START_NOT_STICKY; }
             final long date = in.getLongExtra("date", 0), dur = in.getLongExtra("dur", 0);
             getSystemService(NotificationManager.class).cancel((int) (date / 1000));
@@ -320,7 +319,7 @@ final class CallRec {
                 if (err == null) b.setContentTitle(T.t("\u2705 \u05E1\u05D9\u05DB\u05D5\u05DD \u05D4\u05E9\u05D9\u05D7\u05D4 \u05DE\u05D5\u05DB\u05DF")).setContentText(who).setContentIntent(MeetRec.openMeeting(c, id));
                 else b.setContentTitle(T.t("\u05D4\u05EA\u05DE\u05DC\u05D5\u05DC \u05E0\u05DB\u05E9\u05DC")).setContentText(err).setStyle(new Notification.BigTextStyle().bigText(err));
                 c.getSystemService(NotificationManager.class).notify(("callrecdone" + date).hashCode(), b.build());
-                stopForeground(true);
+                Fg.hide(Work.this, 7302);
                 stopSelf();
             }).start();
             return START_NOT_STICKY;

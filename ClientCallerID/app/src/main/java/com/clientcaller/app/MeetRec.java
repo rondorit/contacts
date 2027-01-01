@@ -148,7 +148,8 @@ final class MeetRec {
 
     static void start(Context c, String id) {
         Intent i = new Intent(c, Service.class).setAction("start").putExtra("id", id);
-        if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i); else c.startService(i);
+        Fg.start(c, i);
+        if (BuildConfig.PLAY) android.widget.Toast.makeText(c, T.t("\u05D4\u05D4\u05E7\u05DC\u05D8\u05D4 \u05E0\u05DE\u05E9\u05DB\u05EA \u05DB\u05DC \u05E2\u05D5\u05D3 \u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05E4\u05EA\u05D5\u05D7\u05D4 \u05D5\u05D4\u05DE\u05E1\u05DA \u05D3\u05D5\u05DC\u05E7"), android.widget.Toast.LENGTH_LONG).show();
     }
 
     static void stop(Context c) {
@@ -202,8 +203,7 @@ final class MeetRec {
                 dir = new File(getFilesDir(), "meetrec/" + id + "/" + started);
                 dir.mkdirs();
                 Notification n = note(T.t("\u05DE\u05E7\u05DC\u05D9\u05D8\u2026 \u05D1\u05E1\u05D9\u05D5\u05DD \u05DC\u05D7\u05E5 \"\u05E1\u05D9\u05D5\u05DD \u05D4\u05E4\u05D2\u05D9\u05E9\u05D4\""), true);
-                if (Build.VERSION.SDK_INT >= 29) startForeground(8100, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
-                else startForeground(8100, n);
+                Fg.show(this, 8100, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
                 if (!next()) { stopSelf(); return START_NOT_STICKY; }
                 save(false);
                 h.postDelayed(rotate, SEG_MS);
@@ -222,8 +222,7 @@ final class MeetRec {
                     started = f.optLong("at", System.currentTimeMillis());
                 } catch (Exception ignored) { Err.log(ignored); }
                 Notification n = note(T.t("\u05DE\u05EA\u05DE\u05DC\u05DC \u05D0\u05EA \u05D4\u05E4\u05D2\u05D9\u05E9\u05D4\u2026"), false);
-                if (Build.VERSION.SDK_INT >= 29) startForeground(8100, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
-                else startForeground(8100, n);
+                Fg.show(this, 8100, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
                 processAsync(System.currentTimeMillis() - started);
             }
             return START_NOT_STICKY;
@@ -298,7 +297,7 @@ final class MeetRec {
                         .setStyle(new Notification.BigTextStyle().bigText(title + (err == null ? "" : "\n" + err + "\n" + T.t("\u05D4\u05D4\u05E7\u05DC\u05D8\u05D4 \u05E0\u05E9\u05DE\u05E8\u05D4 \u05D1\u05D8\u05DC\u05E4\u05D5\u05DF \u2013 \u05D1\u05E4\u05D2\u05D9\u05E9\u05D4: \"\uD83D\uDD01 \u05E0\u05E1\u05D4 \u05E9\u05D5\u05D1 \u05DC\u05EA\u05DE\u05DC\u05DC\""))))
                         .setContentIntent(openMeeting(this, id)).setAutoCancel(true).build();
                 nm.notify(("mrecdone" + id).hashCode(), n);
-                stopForeground(true);
+                Fg.hide(Service.this, 8100);
                 stopSelf();
             }).start();
         }
@@ -306,6 +305,7 @@ final class MeetRec {
         @Override
         public void onDestroy() {
             super.onDestroy();
+            if (BuildConfig.PLAY) Fg.hide(this, 8100);
             h.removeCallbacksAndMessages(null);
             if (rec != null) close();
         }

@@ -406,7 +406,7 @@ public class CallRecsActivity extends Activity {
                 .putExtra("number", r.number).putExtra("mime", r.mime).putExtra("title", r.uri.getScheme() != null && r.uri.getScheme().equals("file") ? r.who : null);
         if ("meeting".equals(kind) && lKind == null) w.putExtra("meetingId", id);   // from a ticket etc.: kept apart, then appended to the meeting
         else if (kind != null) w.putExtra("linkKind", kind).putExtra("linkId", id).putExtra("linkTitle", title);
-        startForegroundService(w);
+        Fg.start(this, w);
         r.done = true;
         android.widget.Toast.makeText(this, T.t("\u05DE\u05EA\u05DE\u05DC\u05DC \u05D1\u05E8\u05E7\u05E2 \u2013 \u05EA\u05D2\u05D9\u05E2 \u05D4\u05EA\u05E8\u05D0\u05D4 \u05DB\u05E9\u05D4\u05E1\u05D9\u05DB\u05D5\u05DD \u05DE\u05D5\u05DB\u05DF"), android.widget.Toast.LENGTH_LONG).show();
         draw();

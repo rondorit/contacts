@@ -8,6 +8,11 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" tools:node="remove" />
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" tools:node="remove" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove" />
+    <!-- No foreground services in this edition (class Fg): Google asks for a declaration with a video for each type. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" tools:node="remove" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" tools:node="remove" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" tools:node="remove" />
 
     <!-- Back: the screens still handle onBackPressed, so the new back gesture API is off for now. -->
     <!-- Its own name on the phone, so it is not confused with the full edition installed next to it. -->
@@ -15,6 +20,9 @@
         <service android:name="com.clientcaller.app.UpdateJob" tools:node="remove" />
         <service android:name="com.clientcaller.app.WaSendService" tools:node="remove" />
         <service android:name="com.clientcaller.app.WaCallListener" tools:node="remove" />
+        <service android:name="com.clientcaller.app.MeetRec$Service" tools:remove="android:foregroundServiceType" />
+        <service android:name="com.clientcaller.app.LocationShare" tools:remove="android:foregroundServiceType" />
+        <service android:name="com.clientcaller.app.CallRec$Work" tools:remove="android:foregroundServiceType" />
         <provider
             android:name="com.clientcaller.app.FilesProvider"
             android:authorities="com.onit.field.files"

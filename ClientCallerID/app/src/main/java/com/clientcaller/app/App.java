@@ -15,6 +15,7 @@ public class App extends Application {
         AppLock.install(this);
         OrgStop.install(this);   // \u26D4 the platform stopped the organisation
         Sim.install(this);
+        Fg.init(this);   // Google Play edition: location sharing comes back when the app is on the screen again
         Car.apply(this);
         Triggers.ensure(this);
         ClientCloud.soon(this);

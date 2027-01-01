@@ -56,7 +56,8 @@ public class LocationShare extends Service {
 
     static void start(Context c) {
         CallLogger.prefs(c).edit().putBoolean("loc_share", true).apply();
-        c.startForegroundService(new Intent(c, LocationShare.class));
+        Fg.start(c, new Intent(c, LocationShare.class));
+        if (BuildConfig.PLAY) android.widget.Toast.makeText(c, T.t("\u05E9\u05D9\u05EA\u05D5\u05E3 \u05D4\u05DE\u05D9\u05E7\u05D5\u05DD \u05E4\u05E2\u05D9\u05DC \u05DB\u05DC \u05E2\u05D5\u05D3 \u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05E4\u05EA\u05D5\u05D7\u05D4 \u05E2\u05DC \u05D4\u05DE\u05E1\u05DA"), android.widget.Toast.LENGTH_LONG).show();
     }
 
     static void stop(Context c) {
@@ -95,7 +96,7 @@ public class LocationShare extends Service {
                 .addAction(new Notification.Action.Builder(null, T.t("\u23F9 \u05D4\u05E4\u05E1\u05E7 \u05E9\u05D9\u05EA\u05D5\u05E3"),
                         PendingIntent.getService(this, NID + 1, new Intent(this, LocationShare.class).setAction(ACTION_STOP), fl)).build())
                 .build();
-        startForeground(NID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
+        Fg.show(this, NID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
         if (fused == null) {
             fused = LocationServices.getFusedLocationProviderClient(this);
             cb = new LocationCallback() {
@@ -187,6 +188,7 @@ public class LocationShare extends Service {
     @Override
     public void onDestroy() {
         if (fused != null && cb != null) fused.removeLocationUpdates(cb);
+        if (BuildConfig.PLAY) Fg.hide(this, NID);
         super.onDestroy();
     }
 
