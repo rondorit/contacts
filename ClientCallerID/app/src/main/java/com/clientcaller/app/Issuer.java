@@ -20,7 +20,11 @@ import java.util.List;
 final class Issuer {
     static final String[] KEYS = {"iss_name", "iss_title", "iss_org", "iss_phone", "iss_email", "iss_tax"};
     static final String[] LABELS = {T.t("\u05E9\u05DD"), T.t("\u05EA\u05E4\u05E7\u05D9\u05D3"), T.t("\u05D0\u05E8\u05D2\u05D5\u05DF"), T.t("\u05D8\u05DC\u05E4\u05D5\u05DF"), T.t("\u05DE\u05D9\u05D9\u05DC"), T.t("\u05D7.\u05E4 / \u05E2\u05D5\u05E1\u05E7 \u05DE\u05D5\u05E8\u05E9\u05D4")};
-    static final String[] DEFAULTS = {"\u05E8\u05D5\u05DF \u05E1\u05D5\u05DC\u05D5\u05DE\u05D5\u05DF", "\u05DE\u05E0\u05D4\u05DC \u05EA\u05E9\u05EA\u05D9\u05D5\u05EA \u05DE\u05D7\u05E9\u05D5\u05D1 \u05D5\u05EA\u05E7\u05E9\u05D5\u05E8\u05EA", "\u05E7\u05D9\u05D1\u05D5\u05E5 \u05DE\u05E6\u05E8", "", "", ""};
+    /** A new profile starts empty: [cloudFill] shows the signed-in user's name and the organisation's until real details are typed. */
+    static final String[] DEFAULTS = {"", "", "", "", "", ""};
+    /** The details the app was first written with (its author's). They were every install's default until 10.507; [list] clears them
+     *  from the profile of anybody who is not in the author's own organisation. */
+    private static final String[] OLD_DEFAULTS = {"\u05E8\u05D5\u05DF \u05E1\u05D5\u05DC\u05D5\u05DE\u05D5\u05DF", "\u05DE\u05E0\u05D4\u05DC \u05EA\u05E9\u05EA\u05D9\u05D5\u05EA \u05DE\u05D7\u05E9\u05D5\u05D1 \u05D5\u05EA\u05E7\u05E9\u05D5\u05E8\u05EA", "\u05E7\u05D9\u05D1\u05D5\u05E5 \u05DE\u05E6\u05E8"};
     private static final String KEY_LIST = "issuers";
     private static final String KEY_DEFAULT = "issuer_default";
 
@@ -54,6 +58,7 @@ final class Issuer {
             CallLogger.prefs(c).edit().putString(KEY_DEFAULT, "1").apply();
             return out;
         }
+        boolean cleared = false;
         try {
             JSONArray a = new JSONArray(raw);
             for (int k = 0; k < a.length(); k++) {
@@ -61,10 +66,36 @@ final class Issuer {
                 Profile p = new Profile();
                 p.id = o.optString("id");
                 for (int i = 0; i < KEYS.length; i++) p.v[i] = o.optString(KEYS[i]);
+                if (foreignOldDefaults(p)) { p.v[0] = ""; p.v[1] = ""; p.v[2] = ""; cleared = true; }
                 out.add(p);
             }
         } catch (Exception ignored) { Err.log(ignored); }
+        if (cleared) save(c, out);
         return out;
+    }
+
+    /** The author's details left as the default in somebody else's organisation (a customer, a pilot, a demo). */
+    private static boolean foreignOldDefaults(Profile p) {
+        try {
+            if (!Sync.on() || Cloud.org().isEmpty() || Cloud.LEGACY_ORG.equals(Cloud.org())) return false;
+        } catch (Exception e) { Err.log(e); return false; }
+        return OLD_DEFAULTS[0].equals(p.v[0]) && OLD_DEFAULTS[1].equals(p.v[1]) && OLD_DEFAULTS[2].equals(p.v[2]);
+    }
+
+    /** A profile without a name and an organisation is shown with the signed-in user's name and the organisation's (not stored). */
+    private static Profile cloudFill(Context c, Profile p) {
+        if (!p.v[0].isEmpty() || !p.v[2].isEmpty()) return p;
+        Profile x = new Profile();
+        x.id = p.id;
+        System.arraycopy(p.v, 0, x.v, 0, p.v.length);
+        try {
+            if (Sync.on() && !Cloud.org().isEmpty()) {
+                String n = Sync.myName();
+                x.v[0] = n == null ? "" : n;
+                x.v[2] = CallLogger.prefs(c).getString("cloud_org_name", "");
+            }
+        } catch (Exception e) { Err.log(e); }
+        return x;
     }
 
     static void save(Context c, List<Profile> list) {
@@ -90,12 +121,12 @@ final class Issuer {
     static Profile byId(Context c, String id) {
         List<Profile> all = list(c);
         String want = id == null || id.isEmpty() ? defaultId(c) : id;
-        for (Profile p : all) if (p.id.equals(want)) return p;
+        for (Profile p : all) if (p.id.equals(want)) return cloudFill(c, p);
         String def = defaultId(c);
-        for (Profile p : all) if (p.id.equals(def)) return p;
+        for (Profile p : all) if (p.id.equals(def)) return cloudFill(c, p);
         Profile p = new Profile();
         System.arraycopy(DEFAULTS, 0, p.v, 0, DEFAULTS.length);
-        return p;
+        return cloudFill(c, p);
     }
 
     /** The quote's issuer, in the client's language when the quote is a translated copy. */
