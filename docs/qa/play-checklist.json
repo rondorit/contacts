@@ -2,46 +2,11 @@
  "version": 1,
  "updated": "2027-01-01",
  "note": "What is left to get the Play edition (OnIt Com, com.onit.field) approved on Google Play, in order. Loaded by the app's tests screen (the Google Play list). A step marked 'stuck' becomes an issue like a failed pre-pilot test. Fields: url = a page to open, copy = a text to copy.",
- "done": "כבר בוצע (נבדק בקונסול 1/1/2027): חשבון המפתח אושר · האפליקציה OnIt Com נוצרה · הקובץ החתום הועלה (גרסה 603, טיוטה ב-Closed testing) · מדיניות פרטיות · Ads · דירוג תוכן · Government / Financial / Health · קטגוריה ופרטי קשר · שם, תיאורים, אייקון ותמונת כותרת בדף החנות · טופס Data safety מלא (חסר רק Save)",
+ "done": "כבר בוצע (נבדק בקונסול 1/1/2027, 16:00): 10 מתוך 11 משימות ההקמה – האפליקציה OnIt Com, הקובץ החתום (גרסה 603, טיוטה ב-Closed testing), מדיניות פרטיות, Sign-in details (משתמש הדגמה), Ads, דירוג תוכן, Target audience 18+, Data safety, Government / Financial / Health, קטגוריה ופרטי קשר · בדף החנות: שם, תיאורים, אייקון ותמונת כותרת",
  "tests": [
   {
-   "id": "play-access",
-   "module": "1 · לסיום הטפסים (Policy ← App content)",
-   "what": "Sign-in details – משתמש בדיקה לבודקים של Google (זה מה שחוסם את כל השאר)",
-   "priority": "critical",
-   "how": "לפתוח ב-On IT ארגון הדגמה נפרד (לא הארגון שלך!) עם משתמש במייל וסיסמה וכמה קריאות לדוגמה. בקונסול: App content ← Sign-in details ← Yes ← Add sign-in details ← שם המשתמש והסיסמה, ובהערה: Sign in with \"Email and password\" in the cloud screen ← Save",
-   "expect": "נשמר, והשלב Target audience נפתח. הבודק של Google נכנס לארגון ההדגמה ולא רואה שום לקוח אמיתי",
-   "url": "https://play.google.com/console"
-  },
-  {
-   "id": "play-audience",
-   "module": "1 · לסיום הטפסים (Policy ← App content)",
-   "what": "Target audience – קהל יעד",
-   "priority": "critical",
-   "how": "נפתח רק אחרי Sign-in details. לסמן רק 18 and over ← Next ← Save",
-   "expect": "סומן ✓ – האפליקציה לא מיועדת לילדים"
-  },
-  {
-   "id": "play-data-safety",
-   "module": "1 · לסיום הטפסים (Policy ← App content)",
-   "what": "Data safety – רק ללחוץ Save",
-   "priority": "critical",
-   "how": "הטופס כבר מלא (נבדק 1/1/2027): כל סוגי המידע, קישור המחיקה, \"לא משותף עם צד שלישי\". נשאר לעבור עם Next עד Preview וללחוץ Save – הכפתור נפתח אחרי Target audience",
-   "expect": "Data safety מסומן ✓ ב-Dashboard",
-   "url": "https://rondorit.github.io/contacts/privacy.html#delete",
-   "copy": "https://rondorit.github.io/contacts/privacy.html#delete"
-  },
-  {
-   "id": "play-fgs",
-   "module": "1 · לסיום הטפסים (Policy ← App content)",
-   "what": "Foreground services – הצהרה על שירותים ברקע (אם מופיעה ב-App content)",
-   "priority": "critical",
-   "how": "מופיע אחרי העלאת הקובץ. לכל סוג – הקלטת מסך של עד 30 שניות, ב-YouTube כ-Unlisted: Location = מפעילים \"שיתוף מיקום עם הצוות\" ורואים את ההתראה הקבועה · Microphone = מתחילים הקלטת פגישה ומכבים מסך · Data sync = העלאת הקלטה / סנכרון לענן. בכל אחד לבחור את השימוש הקרוב ולהדביק את הקישור",
-   "expect": "שלוש ההצהרות נשמרו. זה הטופס הכי מסורבל – נתקעת? לחץ \"נתקעתי\""
-  },
-  {
    "id": "play-listing-graphics",
-   "module": "2 · דף החנות",
+   "module": "1 · דף החנות",
    "what": "צילומי מסך מהטלפון (2 לפחות, רצוי 4)",
    "priority": "critical",
    "how": "השם, התיאורים, האייקון ותמונת הכותרת כבר בטיוטה. חסר רק Phone screenshots: 4 צילומי מסך מהטלפון – היום שלי, קריאה פתוחה, מסלול היום, הצעת מחיר (בלי שמות של לקוחות אמיתיים!). Grow users ← Store presence ← Store listings ← Edit default store listing ← Phone screenshots ← Next ← Save",
@@ -49,8 +14,16 @@
    "url": "https://play.google.com/console"
   },
   {
+   "id": "play-fgs",
+   "module": "1 · דף החנות",
+   "what": "Foreground services – הצהרה על שירותים ברקע (רק אם הקונסול מבקש)",
+   "priority": "important",
+   "how": "נכון ל-1/1/2027 הקונסול לא מבקש אותה (App content ← Need attention ריק). אם היא מופיעה כששולחים את הגרסה לבדיקה: לכל סוג הקלטת מסך של עד 30 שניות ב-YouTube כ-Unlisted – Location = \"שיתוף מיקום עם הצוות\" עם ההתראה הקבועה · Microphone = הקלטת פגישה עם מסך כבוי · Data sync = העלאת הקלטה / סנכרון",
+   "expect": "לא הופיעה – סמן בוצע. הופיעה – ההצהרות נשמרו, או \"נתקעתי\""
+  },
+  {
    "id": "play-testers",
-   "module": "3 · בדיקה סגורה – 12 בודקים ל-14 יום",
+   "module": "2 · בדיקה סגורה – 12 בודקים ל-14 יום",
    "what": "לאסוף 15 כתובות Gmail של בודקים",
    "priority": "critical",
    "how": "חברים, משפחה, הצוות – כל מי שיש לו אנדרואיד. צריך 12, אוספים 15 כי מי שיוצא מאפס את הספירה. ההודעה לשליחה בוואטסאפ בכפתור 📋",
@@ -59,7 +32,7 @@
   },
   {
    "id": "play-closed-release",
-   "module": "3 · בדיקה סגורה – 12 בודקים ל-14 יום",
+   "module": "2 · בדיקה סגורה – 12 בודקים ל-14 יום",
    "what": "פתיחת הבדיקה הסגורה ושליחה לבדיקת Google",
    "priority": "critical",
    "how": "נפתח כשכל הטפסים ✓. Test and release ← Testing ← Closed testing ← Manage track. Countries: Israel (כבר נבחרה מדינה אחת). Testers: Create email list עם 15 הכתובות. הגרסה 603 כבר מחכה שם כטיוטה – Edit release ← Next ← Save ← Send for review",
@@ -67,7 +40,7 @@
   },
   {
    "id": "play-sha",
-   "module": "3 · בדיקה סגורה – 12 בודקים ל-14 יום",
+   "module": "2 · בדיקה סגורה – 12 בודקים ל-14 יום",
    "what": "טביעת האצבע של Google ← Firebase (כדי שכניסה עם Google תעבוד מהחנות)",
    "priority": "critical",
    "how": "Play Console: Test and release ← App integrity ← Play app signing ← Settings ← להעתיק SHA-1 ו-SHA-256 של App signing key certificate. Firebase Console ← ⚙️ Project settings ← האפליקציה com.onit.field ← Add fingerprint (פעמיים)",
@@ -76,7 +49,7 @@
   },
   {
    "id": "play-optin",
-   "module": "3 · בדיקה סגורה – 12 בודקים ל-14 יום",
+   "module": "2 · בדיקה סגורה – 12 בודקים ל-14 יום",
    "what": "הבודקים מצטרפים ומתקינים",
    "priority": "critical",
    "how": "Closed testing ← Testers ← Copy link (Join on the web). לשלוח לכל הבודקים עם ההודעה שבכפתור 📋 ולוודא שכל אחד לחץ Become a tester והתקין",
@@ -85,7 +58,7 @@
   },
   {
    "id": "play-install",
-   "module": "3 · בדיקה סגורה – 12 בודקים ל-14 יום",
+   "module": "2 · בדיקה סגורה – 12 בודקים ל-14 יום",
    "what": "התקנה מהחנות בטלפון שלך",
    "priority": "important",
    "how": "לצרף גם את המייל שלך לרשימת הבודקים, לפתוח את קישור ההצטרפות בטלפון ← Become a tester ← להתקין מ-Google Play. להיכנס לענן עם Google וגם במייל וסיסמה",
@@ -93,7 +66,7 @@
   },
   {
    "id": "play-14days",
-   "module": "3 · בדיקה סגורה – 12 בודקים ל-14 יום",
+   "module": "2 · בדיקה סגורה – 12 בודקים ל-14 יום",
    "what": "14 ימים ברצף עם 12 בודקים",
    "priority": "critical",
    "how": "לא מסירים בודקים. פעם בכמה ימים לבקש מהם לפתוח את האפליקציה ולכתוב משוב קצר. רצוי להעלות עדכון גרסה אחד באמצע – זה מראה ל-Google שהבדיקה פעילה",
@@ -101,7 +74,7 @@
   },
   {
    "id": "play-apply",
-   "module": "4 · בקשת פרסום",
+   "module": "3 · בקשת פרסום",
    "what": "Apply for production – בקשת הפרסום",
    "priority": "critical",
    "how": "Dashboard ← Apply for production ← 3 חלקים: על הבדיקה הסגורה, על האפליקציה, על המוכנות לפרסום. לענות בפירוט (מי הבודקים, איזה משוב התקבל ומה תוקן) ← Apply. לפני השליחה לחץ \"נתקעתי\" ואכין לך תשובות מנוסחות",
@@ -109,7 +82,7 @@
   },
   {
    "id": "play-production",
-   "module": "4 · בקשת פרסום",
+   "module": "3 · בקשת פרסום",
    "what": "פרסום לחנות",
    "priority": "critical",
    "how": "אחרי האישור: Test and release ← Production ← Countries: Israel (ועוד, לפי הרצון) ← Create new release ← Add from library ← Send for review",
