@@ -2,28 +2,20 @@
  "version": 1,
  "updated": "2027-01-01",
  "note": "What is left to get the Play edition (OnIt Com, com.onit.field) approved on Google Play, in order. Loaded by the app's tests screen (the Google Play list). A step marked 'stuck' becomes an issue like a failed pre-pilot test. Fields: url = a page to open, copy = a text to copy.",
- "done": "כבר בוצע (נבדק בקונסול 1/1/2027, 16:00): 10 מתוך 11 משימות ההקמה – האפליקציה OnIt Com, הקובץ החתום (גרסה 603, טיוטה ב-Closed testing), מדיניות פרטיות, Sign-in details (משתמש הדגמה), Ads, דירוג תוכן, Target audience 18+, Data safety, Government / Financial / Health, קטגוריה ופרטי קשר · בדף החנות: שם, תיאורים, אייקון ותמונת כותרת",
+ "done": "כבר בוצע (נבדק בקונסול 1/1/2027, 16:35): כל 11 משימות ההקמה – טפסי המדיניות, משתמש ההדגמה, Data safety, דף החנות עם 4 צילומי מסך והצהרת AI · מהדורת Play 10.496.3 (606): בלי הפרטים שלך בהצעות המחיר ובלי שירותי רקע, כך שאין צורך בסרטונים",
  "tests": [
   {
-   "id": "play-listing-graphics",
-   "module": "1 · דף החנות",
-   "what": "דף החנות – הצהרת AI ושמירה",
+   "id": "play-closed-release",
+   "module": "1 · בדיקה סגורה – 12 בודקים ל-14 יום",
+   "what": "פתיחת הבדיקה הסגורה ושליחה לבדיקת Google",
    "priority": "critical",
-   "how": "4 צילומי המסך כבר הועלו ונשמרו כטיוטה. נשאר בשלב Review של דף החנות לבחור ב-AI asset declaration (האייקון, תמונת הכותרת והתיאורים נוצרו בעזרת AI, וצילום אחד נוקה מהודעה קופצת) וללחוץ Save",
-   "expect": "Set up your Store Listing מסומן ✓ ב-Dashboard (11 מתוך 11)",
-   "url": "https://play.google.com/console"
-  },
-  {
-   "id": "play-fgs",
-   "module": "1 · דף החנות",
-   "what": "Foreground services – הצהרה על שירותים ברקע (רק אם הקונסול מבקש)",
-   "priority": "important",
-   "how": "נכון ל-1/1/2027 הקונסול לא מבקש אותה (App content ← Need attention ריק). אם היא מופיעה כששולחים את הגרסה לבדיקה: לכל סוג הקלטת מסך של עד 30 שניות ב-YouTube כ-Unlisted – Location = \"שיתוף מיקום עם הצוות\" עם ההתראה הקבועה · Microphone = הקלטת פגישה עם מסך כבוי · Data sync = העלאת הקלטה / סנכרון",
-   "expect": "לא הופיעה – סמן בוצע. הופיעה – ההצהרות נשמרו, או \"נתקעתי\""
+   "how": "בטיוטה יושבת גרסה 605, ש-Google לא נותנת לשמור (שירותי רקע). להוריד את OnIT-Play.aab החדש – גרסה 606, בלי שירותי רקע (הכפתור 🔗). בקונסול: Closed testing ← Manage track ← Edit release ← ⋮ ליד 605 ← Remove ← להעלות את 606 ← Next ← Save. Testers: רשימת מיילים עם 15 הכתובות. בסוף: Send for review",
+   "expect": "הסטטוס In review, ואחרי כמה שעות עד ימים – Available to selected testers",
+   "url": "https://github.com/rondorit/contacts/releases/download/play-test/OnIT-Play.aab"
   },
   {
    "id": "play-testers",
-   "module": "2 · בדיקה סגורה – 12 בודקים ל-14 יום",
+   "module": "1 · בדיקה סגורה – 12 בודקים ל-14 יום",
    "what": "לאסוף 15 כתובות Gmail של בודקים",
    "priority": "critical",
    "how": "חברים, משפחה, הצוות – כל מי שיש לו אנדרואיד. צריך 12, אוספים 15 כי מי שיוצא מאפס את הספירה. ההודעה לשליחה בוואטסאפ בכפתור 📋",
@@ -31,17 +23,8 @@
    "copy": "היי, אני מעלה אפליקציה שפיתחתי (OnIt Com) ל-Google Play, ו-Google דורשת 12 בודקים ל-14 יום. זה לוקח דקה: שלח/י לי את כתובת ה-Gmail שבטלפון האנדרואיד שלך, אשלח קישור, מתקינים ומשאירים מותקן שבועיים. תודה!"
   },
   {
-   "id": "play-closed-release",
-   "module": "2 · בדיקה סגורה – 12 בודקים ל-14 יום",
-   "what": "פתיחת הבדיקה הסגורה ושליחה לבדיקת Google",
-   "priority": "critical",
-   "how": "נפתח כשכל הטפסים ✓. חשוב: לא לשלוח את גרסה 603 שמחכה שם – בהצעות המחיר שלה מופיעים הפרטים שלך כברירת מחדל. להוריד את OnIT-Play.aab החדש (גרסה 605, הכפתור 🔗), ובקונסול: Closed testing ← Manage track ← Edit release ← להסיר את 603 ולהעלות את 605. Countries: Israel. Testers: Create email list עם 15 הכתובות ← Next ← Save ← Send for review",
-   "expect": "הסטטוס In review, ואחרי כמה שעות עד ימים – Available to selected testers",
-   "url": "https://github.com/rondorit/contacts/releases/download/play-test/OnIT-Play.aab"
-  },
-  {
    "id": "play-sha",
-   "module": "2 · בדיקה סגורה – 12 בודקים ל-14 יום",
+   "module": "1 · בדיקה סגורה – 12 בודקים ל-14 יום",
    "what": "טביעת האצבע של Google ← Firebase (כדי שכניסה עם Google תעבוד מהחנות)",
    "priority": "critical",
    "how": "Play Console: Test and release ← App integrity ← Play app signing ← Settings ← להעתיק SHA-1 ו-SHA-256 של App signing key certificate. Firebase Console ← ⚙️ Project settings ← האפליקציה com.onit.field ← Add fingerprint (פעמיים)",
@@ -50,7 +33,7 @@
   },
   {
    "id": "play-optin",
-   "module": "2 · בדיקה סגורה – 12 בודקים ל-14 יום",
+   "module": "1 · בדיקה סגורה – 12 בודקים ל-14 יום",
    "what": "הבודקים מצטרפים ומתקינים",
    "priority": "critical",
    "how": "Closed testing ← Testers ← Copy link (Join on the web). לשלוח לכל הבודקים עם ההודעה שבכפתור 📋 ולוודא שכל אחד לחץ Become a tester והתקין",
@@ -59,7 +42,7 @@
   },
   {
    "id": "play-install",
-   "module": "2 · בדיקה סגורה – 12 בודקים ל-14 יום",
+   "module": "1 · בדיקה סגורה – 12 בודקים ל-14 יום",
    "what": "התקנה מהחנות בטלפון שלך",
    "priority": "important",
    "how": "לצרף גם את המייל שלך לרשימת הבודקים, לפתוח את קישור ההצטרפות בטלפון ← Become a tester ← להתקין מ-Google Play. להיכנס לענן עם Google וגם במייל וסיסמה",
@@ -67,7 +50,7 @@
   },
   {
    "id": "play-14days",
-   "module": "2 · בדיקה סגורה – 12 בודקים ל-14 יום",
+   "module": "1 · בדיקה סגורה – 12 בודקים ל-14 יום",
    "what": "14 ימים ברצף עם 12 בודקים",
    "priority": "critical",
    "how": "לא מסירים בודקים. פעם בכמה ימים לבקש מהם לפתוח את האפליקציה ולכתוב משוב קצר. רצוי להעלות עדכון גרסה אחד באמצע – זה מראה ל-Google שהבדיקה פעילה",
@@ -75,7 +58,7 @@
   },
   {
    "id": "play-apply",
-   "module": "3 · בקשת פרסום",
+   "module": "2 · בקשת פרסום",
    "what": "Apply for production – בקשת הפרסום",
    "priority": "critical",
    "how": "Dashboard ← Apply for production ← 3 חלקים: על הבדיקה הסגורה, על האפליקציה, על המוכנות לפרסום. לענות בפירוט (מי הבודקים, איזה משוב התקבל ומה תוקן) ← Apply. לפני השליחה לחץ \"נתקעתי\" ואכין לך תשובות מנוסחות",
@@ -83,7 +66,7 @@
   },
   {
    "id": "play-production",
-   "module": "3 · בקשת פרסום",
+   "module": "2 · בקשת פרסום",
    "what": "פרסום לחנות",
    "priority": "critical",
    "how": "אחרי האישור: Test and release ← Production ← Countries: Israel (ועוד, לפי הרצון) ← Create new release ← Add from library ← Send for review",
