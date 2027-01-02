@@ -85,6 +85,30 @@ test("the plan: planning (sketches) is its own module, apart from the quotes", a
   await assertSucceeds(setDoc(doc(db(OWNER), "public/q-plans"), { type: "quote", org: "acme", by: OWNER }));
 });
 
+test("diagrams: the team writes in its own name; the plan closes them with the planning module or by themselves", async () => {
+  const flow = (uid, extra = {}) => ({ name: "net", kind: "net", client: "", data: "{}", by: uid, updatedBy: uid, updated: 1, ...extra });
+  await seed();
+  await assertSucceeds(setDoc(doc(db(TECH), "orgs/acme/flows/f1"), flow(TECH)));
+  await assertSucceeds(setDoc(doc(db(ADMIN), "orgs/acme/flows/f1"), flow(TECH, { updatedBy: ADMIN, name: "net 2" })));   // a teammate edits, the author stays
+  await assertFails(setDoc(doc(db(ADMIN), "orgs/acme/flows/f1"), flow(ADMIN)));                       // taking the authorship
+  await assertFails(setDoc(doc(db(TECH), "orgs/acme/flows/f2"), flow(ADMIN, { updatedBy: TECH })));   // somebody else's name
+  await assertFails(setDoc(doc(db(TECH), "orgs/acme/flows/f2"), flow(TECH, { kind: "x" })));
+  await assertFails(setDoc(doc(db(TECH), "orgs/acme/flows/f2"), flow(TECH, { extra: 1 })));
+  await assertFails(setDoc(doc(db(TECH), "orgs/acme/flows/f2"), flow(TECH, { data: 5 })));
+  await assertFails(setDoc(doc(db(OTHER), "orgs/acme/flows/f2"), flow(OTHER)));
+  await assertFails(getDoc(doc(db(OTHER), "orgs/acme/flows/f1")));
+  await assertFails(getDoc(doc(anon(), "orgs/acme/flows/f1")));
+  await assertSucceeds(getDoc(doc(db(ADMIN), "orgs/acme/flows/f1")));
+  await seed({ allowed: { plans: false } });                 // the planning module closed: the diagrams with it, the owner too
+  for (const u of [TECH, OWNER]) await assertFails(setDoc(doc(db(u), "orgs/acme/flows/n-" + u), flow(u)));
+  await seed({ allowed: { plans: false, flow: true } });     // ...unless the plan opens them by themselves
+  await assertSucceeds(setDoc(doc(db(TECH), "orgs/acme/flows/f3"), flow(TECH)));
+  await seed({ allowed: { flow: false } });
+  await assertFails(setDoc(doc(db(TECH), "orgs/acme/flows/f4"), flow(TECH)));
+  await assertSucceeds(setDoc(doc(db(TECH), "orgs/acme/plans/p-flow"), { name: "p", by: TECH, updated: 1 }));   // the plans stay open
+  await assertSucceeds(getDoc(doc(db(TECH), "orgs/acme/flows/f3")));                                           // reading stays
+});
+
 test("AR measuring: a member hands his own result to the plan page; nobody else reads it", async () => {
   await seed();
   await assertSucceeds(getDoc(doc(db(TECH), "orgs/acme/arMeasure/ar1")));   // the page waits before the result exists

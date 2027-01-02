@@ -92,6 +92,8 @@ public class DetailActivity extends Activity {
         final String aluClient = s.name(r);
         if (Modules.on(this, Modules.ALU)) acts.add(Ui.tile(this, "\uD83D\uDCCF", T.t("\u05E1\u05E7\u05D9\u05E6\u05D4"), "", 0, v -> startActivity(new Intent(Intent.ACTION_VIEW,
                 android.net.Uri.parse("https://rondorit.github.io/contacts/alu.html?client=" + android.net.Uri.encode(aluClient))))));
+        if (Modules.on(this, Modules.FLOW)) acts.add(Ui.tile(this, "\uD83E\uDDED", T.t("\u05EA\u05E8\u05E9\u05D9\u05DD"), "", 0, v -> startActivity(new Intent(Intent.ACTION_VIEW,
+                android.net.Uri.parse("https://rondorit.github.io/contacts/flow.html?client=" + android.net.Uri.encode(aluClient))))));
         acts.add(Ui.tile(this, "\u270F\uFE0F", T.t("\u05E2\u05E8\u05D9\u05DB\u05D4"), "", 0, v -> {
             startActivity(new Intent(this, ClientEditActivity.class).putExtra(EXTRA_ROW, clientRow));
             finish();

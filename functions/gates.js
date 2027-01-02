@@ -19,7 +19,7 @@ function qrDecide(v, text, now, day) {
 // so only "true" is kept for it. The platform's own organisation always has it (the apps decide that).
 const PLAN_MODS = ["tickets", "tasks", "projects", "quotes", "maint", "reports", "clients", "ai", "calendar", "reminders", "attend", "acct", "plans", "route", "vault", "bot"];
 // Modules split out of another one: closed with their parent unless the plan says otherwise (allowed.{k} true / false).
-const PLAN_PARENT = {"catalog": "quotes", "qcheck": "quotes", "alu": "plans", "lists": "reminders", "transcribe": "ai", "loans": "maint"};
+const PLAN_PARENT = {"catalog": "quotes", "qcheck": "quotes", "alu": "plans", "flow": "plans", "lists": "reminders", "transcribe": "ai", "loans": "maint"};
 const PLAN_OPT_IN = ["monitor"];
 function planMods(m) {
   const out = {};
@@ -30,7 +30,7 @@ function planMods(m) {
 }
 
 // the AI requests each module's screens send (the same split as Modules.AI / modOn("ai") in the apps); no kind = the supplier search
-const PLAN_AI = { ai: ["search", "venue", "meeting", "remind", "recipe", "translate", "quote", "projplan", "findsetting"], quotes: ["projplan"], qcheck: ["quote"], transcribe: ["transcribe", "meetsum"], plans: ["sketch", "wallscan"] };
+const PLAN_AI = { ai: ["search", "venue", "meeting", "remind", "recipe", "translate", "quote", "projplan", "findsetting"], quotes: ["projplan"], qcheck: ["quote"], transcribe: ["transcribe", "meetsum"], plans: ["sketch", "wallscan"], flow: ["flowscan"] };
 /** Is a module closed by the plan: its own mark, else its parent's (a split module follows the one it came from). */
 const planClosed = (allowed, key) => { const a = allowed || {}; if (typeof a[key] === "boolean") return !a[key]; if (PLAN_OPT_IN.includes(key)) return true; return PLAN_PARENT[key] ? planClosed(a, PLAN_PARENT[key]) : false; };
 const planKeysOf = (kind) => Object.keys(PLAN_AI).filter((k) => PLAN_AI[k].includes(kind || "search"));
@@ -172,4 +172,36 @@ function behindState(kids) {
 // answering painted a client's working line red). err "SNMP" = was seen before; "SNMP-new" = never seen yet.
 const isBlind = (d) => !!d && d.st === "unknown" && d.err === "SNMP";
 
-module.exports = { behindState, isBlind, accountDeleteGate, wallScanClean, WALL_FURN, sketchExtras, itemExtra, botSkipMatch, phoneKey, labelFields, pickBot, supportEnterNotify, SUP_QUIET, qrDecide, planKeysOf, planMods, planClosed, PLAN_PARENT, verifiedEmail, QR_HOUR, QR_DAY, PLAN_MODS, PLAN_OPT_IN };
+// 🧭 Diagrams (web/flow.html): what the AI read from a photo, from handwriting on the page or from a description, cleaned.
+// The AI works in a grid 0..1000 wide and 0..H high; x, y are the middle of a shape. "known" = the short names (N1, N2...) of
+// shapes already on the page, which edges and labels may point to.
+const FLOW_TYPES = ["start", "proc", "dec", "io", "doc", "sub", "person", "wait", "note", "lane", "db", "svc", "cloud",
+  "inet", "fw", "router", "sw", "ap", "server", "pc", "laptop", "printer", "phone", "cam", "nvr", "nas", "ups", "ont", "mobile", "rack", "site"];
+const FLOW_LINES = ["solid", "dash", "dot", "fiber", "wifi"];
+function flowClean(o, known) {
+  o = o && typeof o === "object" ? o : {};
+  const n = (v, a, b) => { const x = Number(v); return isFinite(x) ? Math.max(a, Math.min(b, x)) : a; };
+  const idOf = (v) => { const s = String(v == null ? "" : v).trim(); return /^[A-Za-z0-9_-]{1,24}$/.test(s) ? s : ""; };
+  const txt = (v, m) => String(v == null ? "" : v).replace(/[\u0000-\u0008\u000B-\u001F]/g, " ").trim().slice(0, m);
+  const H = n(o.H || 700, 100, 4000), old = new Set((Array.isArray(known) ? known : []).map(idOf).filter(Boolean)), seen = new Set();
+  const nodes = [];
+  for (const x of (Array.isArray(o.nodes) ? o.nodes : []).slice(0, 200)) {
+    const id = idOf(x && x.id);
+    if (!id || seen.has(id) || old.has(id) || !FLOW_TYPES.includes(x.t)) continue;
+    seen.add(id);
+    const sub = txt(x.sub, 80);
+    nodes.push({ id, t: x.t, x: Math.round(n(x.x, 0, 1000)), y: Math.round(n(x.y, 0, H)), w: Math.round(n(x.w, 0, 1000)), h: Math.round(n(x.h, 0, H)), text: txt(x.text, 200), ...(sub ? { sub } : {}) });
+  }
+  const edges = [], pairs = new Set();
+  for (const x of (Array.isArray(o.edges) ? o.edges : []).slice(0, 400)) {
+    const a = idOf(x && x.a), b = idOf(x && x.b), ok = (v) => seen.has(v) || old.has(v);
+    if (!a || !b || a === b || !ok(a) || !ok(b) || pairs.has(a + ">" + b)) continue;
+    pairs.add(a + ">" + b);
+    edges.push({ a, b, text: txt(x.text, 60), ...(FLOW_LINES.includes(x.line) && x.line !== "solid" ? { line: x.line } : {}), ...(["end", "both", "none"].includes(x.arr) ? { arr: x.arr } : {}) });
+  }
+  const labels = (Array.isArray(o.labels) ? o.labels : []).slice(0, 200).map((x) => ({ id: idOf(x && x.id), text: txt(x && x.text, 200) })).filter((x) => old.has(x.id) && x.text);
+  return { title: txt(o.title, 120), kind: ["flow", "tech", "net"].includes(o.kind) ? o.kind : "", H, nodes, edges, labels,
+    notes: (Array.isArray(o.notes) ? o.notes : []).slice(0, 6).map((x) => txt(x, 300)).filter(Boolean) };
+}
+
+module.exports = { flowClean, FLOW_TYPES, behindState, isBlind, accountDeleteGate, wallScanClean, WALL_FURN, sketchExtras, itemExtra, botSkipMatch, phoneKey, labelFields, pickBot, supportEnterNotify, SUP_QUIET, qrDecide, planKeysOf, planMods, planClosed, PLAN_PARENT, verifiedEmail, QR_HOUR, QR_DAY, PLAN_MODS, PLAN_OPT_IN };

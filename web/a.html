@@ -284,9 +284,9 @@ let cntDays = 30;
 const PLAN_MODS = [["tickets", "🎫 קריאות שירות"], ["tasks", "✅ משימות"], ["projects", "📐 פרויקטים וגאנט"], ["quotes", "💰 הצעות מחיר ומחירון"],
   ["maint", "🔧 תחזוקה, ציוד והשאלות"], ["reports", "📊 דוחות ומפת צוות"], ["clients", "👥 לקוחות בענן"], ["ai", "🤖 חיפוש ספקים עם AI"],
   ["calendar", "📅 יומן פגישות"], ["reminders", "🔔 תזכורות"], ["attend", "⏱️ שעון נוכחות"], ["acct", "🧾 חשבוניות והנהלת חשבונות"], ["monitor", "🛰️ ניטור ציוד ורשת"], ["plans", "📏 תכנון ושרטוט (תוכנית תקשורת)"],
-  ["catalog", "🏷️ מחירון וקטלוג"], ["qcheck", "🔍 בדיקת הצעות ספקים ב-AI"], ["alu", "🪟 סקיצות אלומיניום"], ["lists", "📝 רשימות (קניות, ציוד, מתכונים)"], ["transcribe", "🎙️ תמלול שיחות ופגישות"], ["loans", "📦 ציוד בהשאלה"], ["route", "🗺️ מסלול היום ומפה"], ["vault", "🔐 כספת קישורים וטפסים"], ["bot", "🤖 בוט וואטסאפ ולוח בקרה"]];
+  ["catalog", "🏷️ מחירון וקטלוג"], ["qcheck", "🔍 בדיקת הצעות ספקים ב-AI"], ["alu", "🪟 סקיצות אלומיניום"], ["flow", "🧭 תרשימי זרימה וטופולוגיית רשת"], ["lists", "📝 רשימות (קניות, ציוד, מתכונים)"], ["transcribe", "🎙️ תמלול שיחות ופגישות"], ["loans", "📦 ציוד בהשאלה"], ["route", "🗺️ מסלול היום ומפה"], ["vault", "🔐 כספת קישורים וטפסים"], ["bot", "🤖 בוט וואטסאפ ולוח בקרה"]];
 // Modules split out of another one: until marked by themselves they follow it; saving a plan marks each of them.
-const PLAN_PARENT = {"catalog": "quotes", "qcheck": "quotes", "alu": "plans", "lists": "reminders", "transcribe": "ai", "loans": "maint"};
+const PLAN_PARENT = {"catalog": "quotes", "qcheck": "quotes", "alu": "plans", "flow": "plans", "lists": "reminders", "transcribe": "ai", "loans": "maint"};
 // 🛰️ the monitoring is closed for a customer unless opened here (allowed.monitor === true); every other module is open unless closed
 const PLAN_OPT_IN = ["monitor"];
 const planHas = (al, k) => PLAN_OPT_IN.includes(k) ? (al || {})[k] === true : typeof (al || {})[k] === "boolean" ? (al || {})[k] : PLAN_PARENT[k] ? planHas(al, PLAN_PARENT[k]) : true;

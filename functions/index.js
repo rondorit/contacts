@@ -374,7 +374,7 @@ exports.quoteAnswer = onDocumentWritten("public/{k}", async (ev) => {
 // 🔒 The QR page needs no sign-in, so each client page (its unguessable key) may open only a few tickets: QR_HOUR an hour,
 // QR_DAY a day, and the same text only once an hour. More than that is dropped (qrRate/{k} - server only); the managers hear
 // once a day per page, so a flood cannot fill the organisation with tickets or with notifications.
-const { sketchExtras, itemExtra, botSkipMatch, labelFields, pickBot, qrDecide, planKeysOf, planMods, planClosed, wallScanClean, WALL_FURN, verifiedEmail, behindState, isBlind, accountDeleteGate, supportEnterNotify, QR_HOUR, QR_DAY } = require("./gates");
+const { flowClean, sketchExtras, itemExtra, botSkipMatch, labelFields, pickBot, qrDecide, planKeysOf, planMods, planClosed, wallScanClean, WALL_FURN, verifiedEmail, behindState, isBlind, accountDeleteGate, supportEnterNotify, QR_HOUR, QR_DAY } = require("./gates");
 async function qrGate(k, text) {
   const ref = db.doc(`qrRate/${String(k).replace(/\//g, "_")}`), now = Date.now(), day = ilDay(now);
   return db.runTransaction(async (t) => {
@@ -1301,6 +1301,85 @@ async function aiSketchFrom(ref, d, key, content) {
   return ref.update({ status: "done", planJson: JSON.stringify(plan), doneAt: Date.now(), ...cost });
 }
 
+// 🧭 Diagrams (web/flow.html). The page writes aiReq {kind: "flowscan", type: flow | tech | net, cat: photo | ink | text}:
+// photo - a picture of a diagram drawn on paper / a whiteboard or printed (in parts under the request);
+// ink   - the page itself as a picture: the real shapes in grey with a short name each (N1, N2... listed in items), the new handwriting in black;
+// text  - a description in words (items). The answer {flowJson} is the diagram in a grid 0..1000 wide (flowClean in gates.js).
+const FLOW_KINDS = { flow: "an administrative flowchart (a work process: steps, decisions, approvals, forms, roles)", tech: "a technical diagram (systems, services, databases, data flow)", net: "an IT network topology (network devices and the links between them)" };
+const FLOW_SHAPES = `Shape types ("t"):
+- flowchart: start (rounded pill: start / end), proc (rectangle: an action / step), dec (diamond: a decision / question), io (parallelogram: input / output), doc (a document / form, wavy bottom), sub (rectangle with double side lines: a sub-process), person (a role / a person / who is responsible), wait (waiting / an approval step), note (a free remark), lane (a big frame around several shapes: an area of responsibility / a department).
+- technical: db (cylinder: database / storage), svc (a service / system / API), cloud (a cloud: an external service); the flowchart types are allowed too.
+- network: inet (internet / WAN / provider), ont (fiber modem / ONT / the provider's entry), fw (firewall, e.g. FortiGate), router, sw (switch), ap (WiFi access point), server, pc (desktop / workstations), laptop, printer, phone (IP phone / PBX extension), cam (camera), nvr, nas (NAS / backup storage), ups, mobile (smartphone / tablet), rack (a frame: communications cabinet), site (a frame: a building / site / floor / VLAN area).`;
+const FLOW_JSON = `Return only JSON in <json></json>:
+{"title":"","kind":"flow|tech|net","H":700,
+ "nodes":[{"id":"a1","t":"proc","x":500,"y":80,"w":160,"h":60,"text":"","sub":""}],
+ "edges":[{"a":"a1","b":"a2","text":"","line":"solid|dash|dot|fiber|wifi","arr":"end|both|none"}],
+ "labels":[{"id":"N1","text":""}],
+ "notes":["anything unclear the user should check"]}
+Coordinates: a grid where the picture (or your own layout) is x 0..1000 and y 0..H, y grows downward, H keeps the proportions; x, y are the MIDDLE of the shape, w and h its size in the same grid (0 for network devices - they have a fixed size). Node ids: a1, a2, a3... All numbers plain.
+"text" is the writing inside / beside the shape, exactly as written (keep its language; fix only obvious handwriting misreads); "sub" is a second small line when there is one (for a device: its IP address / model / port; for a step: who is responsible).
+Edges: one per line / arrow between two shapes, "a" -> "b" in the arrow's direction; "text" is what is written on the line (כן / לא, a condition, a port, a VLAN, a speed); "line": dash for a dashed line, dot for a dotted one, fiber for an optical fiber link, wifi for a wireless link, else solid; "arr": end (an arrow head at b), both, or none (a plain line - usual in a network drawing).`;
+async function aiFlowScan(ref, d, key) {
+  const kind = FLOW_KINDS[d.type] ? d.type : "flow", mode = ["photo", "ink", "text"].includes(d.cat) ? d.cat : "photo";
+  const lang = LANGS[d.lang] || LANGS.he, items = String(d.items || "").slice(0, 8800);
+  let content, known = [];
+  if (mode === "text") {
+    if (items.trim().length < 5) return ref.update({ status: "error", error: "no_text", doneAt: Date.now() });
+    content = [{ type: "text", text: `Build ${FLOW_KINDS[kind]} from this description. It may be dictated by voice: expect spoken Hebrew, repetitions and transcription mistakes - read for meaning.
+"""${items}"""
+Draw it like a professional: every step / device once, short clear texts (2-6 words in a shape), decisions as questions with their exits named (כן / לא), a clear start and end for a process. Lay it out top to bottom in tidy rows with even spacing and no overlaps (shapes about 160 x 60 in the grid, at least 60 between rows and 40 between shapes in a row); for a network: the internet at the top, then the firewall / router, the switches, and the end devices at the bottom.
+${FLOW_SHAPES}
+${FLOW_JSON}
+"labels" stays empty. "notes": what you assumed. Texts in ${lang}.` }];
+  } else {
+    const snap = await ref.collection("parts").get();
+    const parts = snap.docs.map((x) => x.data()).filter((x) => x.by === d.by).sort((a, b) => (a.i || 0) - (b.i || 0));
+    const data = parts.map((x) => String(x.b || "")).join("");
+    await Promise.all(snap.docs.map((x) => x.ref.delete())).catch(() => {});
+    if (!data) return ref.update({ status: "error", error: "no_file", doneAt: Date.now() });
+    const mime = /^image\/(jpeg|png|webp)$/.test(String(d.mime || "")) ? d.mime : "image/jpeg";
+    let prompt;
+    if (mode === "ink") {
+      try { known = JSON.parse(items).map((x) => String(x.id || "")); } catch (e) { known = []; }
+      prompt = `This picture is a page of a diagram editor (${FLOW_KINDS[kind]}). The GREY shapes and grey lines already exist in the editor; each grey shape has a short blue name above its corner (N1, N2...). Their list: ${items || "[]"}
+Everything drawn in BLACK is new handwriting the user just drew with a pen / finger on top: shapes, lines / arrows, and handwritten words (Hebrew or English).
+Turn only the BLACK handwriting into diagram parts:
+1. "nodes": every new hand-drawn shape (with the words written in it or right beside it as its text), at the place and size it was drawn. Words written alone, not inside a shape and not on a line: a "note" node for a remark, or - in a network drawing - the device they name ("מתג", "SW", "נתב", "שרת", "AP", "מצלמה"...) as that device type.
+2. "edges": every new hand-drawn line / arrow, between new shapes (their a1, a2... ids) and / or existing grey shapes (their N names), with the words written on it.
+3. "labels": black words written INSIDE an existing grey shape become its text: {"id":"N3","text":"..."}.
+Do not return the grey shapes or the grey lines themselves.
+${FLOW_SHAPES}
+${FLOW_JSON}
+Texts stay in the language they were written in.`;
+    } else {
+      prompt = `This is a photo (or a screenshot) of a diagram: drawn by hand on paper or on a whiteboard, or printed. It is expected to be ${FLOW_KINDS[kind]} - if it is clearly another of the three kinds (flow / tech / net), say so in "kind".
+Read it like a draftsman and return it as a clean, editable diagram:
+1. "nodes": every shape with its writing (handwritten Hebrew / English - read carefully), at its place in the picture (the middle of the shape) and its size. Choose the type by the drawn form AND by what is written: a diamond is a decision, a pill / ellipse at the top or the bottom is start / end, a cylinder is a database; in a network drawing choose the device by its label or symbol ("FW", "Forti", "חומת אש" -> fw; "SW", "מתג", "סוויץ'" -> sw; "נתב", "Router", "D-Link" -> router; "AP", "WiFi" -> ap; "שרת" -> server; "מדפסת" -> printer; "מצלמה", "CAM" -> cam; "ארון" -> rack frame; a cloud / "אינטרנט" / a provider's name -> inet).
+2. "edges": every line / arrow between two shapes, in the direction of the arrow head, with what is written on it. A line that branches to several shapes is several edges.
+3. Writing that belongs to no shape and no line (a title, a remark): the title goes to "title", a remark becomes a "note" node.
+4. Straighten: shapes drawn roughly in a row / a column get the same y / x.
+${FLOW_SHAPES}
+${FLOW_JSON}
+"labels" stays empty. "notes": writing you could not read or a connection you are not sure about. The texts stay in the language they were written in; "title" and "notes" in ${lang}.`;
+    }
+    content = [{ type: "image", source: { type: "base64", media_type: mime, data } }, { type: "text", text: prompt }];
+  }
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: AI_MODEL, max_tokens: 12000, messages: [{ role: "user", content }] })
+  });
+  const j = await r.json();
+  if (!r.ok) return ref.update({ status: "error", error: "api_" + r.status, doneAt: Date.now() });
+  const cost = costOf(j);
+  let o = readJson((j.content || []).filter((b) => b.type === "text").map((b) => b.text).join(""));
+  if (!o) { const rp = await repairJson(key, (j.content || []).map((b) => b.text || "").join(""), "{title,kind,H,nodes:[{id,t,x,y,w,h,text,sub}],edges:[{a,b,text,line,arr}],labels:[{id,text}],notes:[]}"); o = rp.o; }
+  if (!o) return ref.update({ status: "error", error: "unreadable", doneAt: Date.now(), ...cost });
+  const flow = flowClean(o, known);
+  if (!flow.kind) flow.kind = kind;
+  return ref.update({ status: "done", flowJson: JSON.stringify(flow), doneAt: Date.now(), ...cost });
+}
+
 // A quote received from a supplier (PDF / photo / Word text, uploaded in parts under the request): are the prices reasonable?
 // Claude reads the file, checks the market with web search, and answers {supplier, items[], totals, overall, summary, tips, missing}.
 async function aiQuote(ref, d, key, org) {
@@ -1831,6 +1910,9 @@ async function aiRequest(e) {
   }
   if (d.kind === "sketch") {
     try { return await aiSketch(ref, d, key); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
+  }
+  if (d.kind === "flowscan") {
+    try { return await aiFlowScan(ref, d, key); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }
   }
   if (d.kind === "wallscan") {
     try { return await aiWallScan(ref, d, key); } catch (err) { return fail("exception: " + String(err.message || err).slice(0, 200)); }

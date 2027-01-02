@@ -1,7 +1,7 @@
 // Tests of the server's pure decisions (no database): node --test test/
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { sketchExtras, itemExtra, botSkipMatch, labelFields, pickBot, qrDecide, planKeysOf, planMods, planClosed, wallScanClean, verifiedEmail, behindState, isBlind, accountDeleteGate, supportEnterNotify, SUP_QUIET, QR_HOUR, QR_DAY } = require("../gates");
+const { flowClean, sketchExtras, itemExtra, botSkipMatch, labelFields, pickBot, qrDecide, planKeysOf, planMods, planClosed, wallScanClean, verifiedEmail, behindState, isBlind, accountDeleteGate, supportEnterNotify, SUP_QUIET, QR_HOUR, QR_DAY } = require("../gates");
 
 const DAY = "2026-12-17", T0 = Date.UTC(2026, 11, 17, 10, 0, 0);
 
@@ -67,6 +67,10 @@ test("plan: only known modules, and only 'closed', are kept", () => {
   assert.equal(planClosed({ catalog: false }, "quotes"), false);
   assert.equal(planClosed({ ai: false }, "transcribe"), true);
   assert.equal(planClosed({ plans: false }, "alu"), true);
+  assert.equal(planClosed({ plans: false }, "flow"), true);                 // 🧭 the diagrams follow the planning module...
+  assert.equal(planClosed({ plans: false, flow: true }, "flow"), false);    // ...until the plan marks them by themselves
+  assert.equal(planClosed({ flow: false }, "plans"), false);
+  assert.deepEqual(planKeysOf("flowscan"), ["flow"]);
   assert.equal(planClosed({}, "lists"), false);
   assert.equal(planClosed({}, "monitor"), true);
   assert.equal(planClosed({ bot: false }, "bot"), true);
@@ -203,4 +207,21 @@ test("a switch without an address: judged by the devices behind it", () => {
 test("a Forti that does not answer: unknown, told apart from a device never seen and from a real fault", () => {
   assert.ok(isBlind({ st: "unknown", err: "SNMP" }));
   assert.ok(!isBlind({ st: "unknown", err: "SNMP-new" }) && !isBlind({ st: "down", err: "SNMP" }) && !isBlind({ st: "unknown", err: "" }) && !isBlind(null));
+});
+
+test("diagram scan: the AI's answer is cleaned - known shape types, edges between real shapes only, sizes inside the grid", () => {
+  const f = flowClean({ title: "t", kind: "net", H: 500,
+    nodes: [{ id: "a1", t: "fw", x: 500, y: 40, w: 0, h: 0, text: "Forti", sub: "175.16.0.1" }, { id: "a2", t: "sw", x: 5000, y: -3, text: "x".repeat(500) },
+      { id: "a1", t: "pc", x: 1, y: 1 }, { id: "a3", t: "<script>", x: 1, y: 1 }, { id: "bad id!", t: "pc" }, { id: "N1", t: "pc", x: 1, y: 1 }],
+    edges: [{ a: "a1", b: "a2", text: "1Gb", line: "fiber", arr: "none" }, { a: "a1", b: "a2" }, { a: "a1", b: "a1" }, { a: "a1", b: "zz" }, { a: "a2", b: "N1", line: "laser", arr: "up" }, { a: "a2", b: "N9" }],
+    labels: [{ id: "N1", text: "שרת קבצים" }, { id: "a1", text: "no" }, { id: "N1", text: "" }], notes: ["n", "", 5] }, ["N1", "N2", "bad id"]);
+  assert.deepEqual(f.nodes.map((n) => n.id), ["a1", "a2"]);                 // twice the same id, an unknown type, a bad id, the name of a shape on the page: dropped
+  assert.deepEqual(f.nodes[0], { id: "a1", t: "fw", x: 500, y: 40, w: 0, h: 0, text: "Forti", sub: "175.16.0.1" });
+  assert.equal(f.nodes[1].x, 1000); assert.equal(f.nodes[1].y, 0); assert.equal(f.nodes[1].text.length, 200);
+  assert.deepEqual(f.edges, [{ a: "a1", b: "a2", text: "1Gb", line: "fiber", arr: "none" }, { a: "a2", b: "N1", text: "" }]);
+  assert.deepEqual(f.labels, [{ id: "N1", text: "שרת קבצים" }]);
+  assert.deepEqual(f.notes, ["n", "5"]);
+  assert.equal(f.kind, "net");
+  const e = flowClean(null); assert.deepEqual([e.nodes, e.edges, e.labels, e.kind, e.H], [[], [], [], "", 700]);
+  assert.equal(flowClean({ kind: "hack", nodes: "x", edges: 3 }).kind, "");
 });

@@ -1,0 +1,985 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0D1117">
+<link rel="icon" href="icon.svg">
+<title>On IT – תרשימים</title>
+<style>
+  :root { --bg:#0D1117; --surface:#161B22; --surface2:#1C2128; --line:#30363D; --text:#E6EDF3; --muted:#8B949E;
+          --mint:#3FB68B; --blue:#58A6FF; --orange:#D29922; --red:#FF6B6B; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: -apple-system, "Segoe UI", "Open Sans", Arial, sans-serif; font-size: 15px; overscroll-behavior: none; }
+  button, input, select, textarea { font-family: inherit; font-size: 15px; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 12px; }
+  .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .bar h1 { font-size: 19px; margin: 0; flex: 1; min-width: 140px; }
+  .btn { background: var(--surface2); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 9px 13px; cursor: pointer; white-space: nowrap; min-height: 42px; }
+  .btn.main { background: var(--mint); color: #0D1117; border-color: var(--mint); font-weight: 700; }
+  .btn.on { background: #1d3550; border-color: var(--blue); }
+  .btn.small { padding: 6px 10px; font-size: 13px; min-height: 34px; }
+  .btn.danger { color: var(--red); }
+  .btn:disabled { opacity: .4; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 10px; }
+  .muted { color: var(--muted); }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  input[type=text], select, textarea { background: var(--surface2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; width: 100%; }
+  textarea { resize: vertical; }
+  .center { text-align: center; padding: 40px 10px; }
+  .spin { display: inline-block; width: 28px; height: 28px; border: 3px solid var(--line); border-top-color: var(--mint); border-radius: 50%; animation: s 1s linear infinite; }
+  @keyframes s { to { transform: rotate(360deg); } }
+  .toast { position: fixed; bottom: 150px; left: 50%; transform: translateX(-50%); background: var(--surface2); border: 1px solid var(--line); padding: 9px 16px; border-radius: 10px; z-index: 30; display: none; max-width: 92vw; text-align: center; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+  .fc { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; }
+  .fc .th { background: #fff; height: 140px; cursor: pointer; border: 0; padding: 6px; width: 100%; }
+  .fc .th svg { width: 100%; height: 100%; }
+  .fc .in { padding: 8px 10px; flex: 1; }
+  .fc .in b { display: block; }
+  .fc .acts { display: flex; border-top: 1px solid var(--line); }
+  .fc .acts button { flex: 1; background: transparent; color: var(--text); border: 0; min-height: 40px; cursor: pointer; }
+  .fc .acts button + button { border-inline-start: 1px solid var(--line); }
+  .kinds { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+  .kinds .btn { white-space: normal; text-align: start; line-height: 1.35; }
+  .kinds .btn small { display: block; color: var(--muted); }
+  /* the editor: the whole window; the tools at the bottom, under the thumb */
+  .ed { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--bg); }
+  .top { display: flex; gap: 6px; align-items: center; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  .top .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; cursor: pointer; }
+  .top .btn { padding: 6px 10px; min-height: 38px; }
+  .cvbox { flex: 1; position: relative; min-height: 0; background: #fff; }
+  #cv { width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none; cursor: default; }
+  #cv.pen { cursor: crosshair; }
+  .zoom { position: absolute; top: 10px; left: 10px; display: flex; flex-direction: column; gap: 6px; }
+  .zoom .btn { width: 40px; height: 40px; padding: 0; font-size: 18px; background: rgba(22,27,34,.88); min-height: 0; }
+  .hint { position: absolute; top: 10px; right: 10px; left: 60px; text-align: center; pointer-events: none; }
+  .hint span { background: rgba(22,27,34,.88); border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px; display: none; }
+  .selbar, .pal { display: flex; gap: 6px; overflow-x: auto; padding: 6px 8px; border-top: 1px solid var(--line); background: var(--surface); scrollbar-width: none; }
+  .selbar { background: #12202e; }
+  .selbar:empty { display: none; }
+  .pal { padding-bottom: max(6px, env(safe-area-inset-bottom)); }
+  .pal .sh { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 62px; padding: 4px 4px 3px; font-size: 11px; line-height: 1.2; white-space: normal; text-align: center; }
+  .pal .sh svg { width: 34px; height: 30px; }
+  .pal .sep { width: 1px; background: var(--line); flex: none; margin: 4px 2px; }
+  .sheet { position: fixed; left: 0; right: 0; bottom: 0; background: var(--surface); border-top: 1px solid var(--line); border-radius: 14px 14px 0 0; padding: 14px; z-index: 20; display: none; max-height: 82vh; overflow: auto; box-shadow: 0 -8px 30px rgba(0,0,0,.5); padding-bottom: max(14px, env(safe-area-inset-bottom)); }
+  @media (min-width: 800px) { .sheet { left: auto; right: 14px; bottom: 14px; width: 400px; border: 1px solid var(--line); border-radius: 14px; } }
+  .sheet h3 { margin: 0 0 10px; font-size: 16px; }
+  .sheet label { display: block; margin: 8px 0 4px; color: var(--muted); font-size: 13px; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--line); cursor: pointer; }
+  .chip.on { border-color: var(--blue); box-shadow: 0 0 0 2px var(--blue); }
+  .menu .btn { display: block; width: 100%; text-align: start; margin-bottom: 6px; }
+  #printbox { display: none; }
+  @media print { body > *:not(#printbox) { display: none !important; } #printbox { display: block; } #printbox svg { width: 100%; height: auto; } html, body { background: #fff; } }
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><div class="center"><span class="spin"></span></div></div>
+<div class="sheet" id="sheet"></div>
+<div class="toast" id="toast"></div>
+<div id="printbox"></div>
+<input type="file" id="pickCam" accept="image/*" capture="environment" style="display:none">
+<input type="file" id="pickImg" accept="image/*" style="display:none">
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithEmailAndPassword, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import { getFirestore, doc, getDoc, setDoc, deleteDoc, collection, query, orderBy, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+// a drawing board on the developer's own computer, with no sign-in (for trying the editor): http://localhost/flow.html?local
+const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(location.search).has("local");
+const app = initializeApp({
+  apiKey: "AIzaSyBnunFF6hnO7QsvzHJSBqHGMpqLbxs5rG8",
+  authDomain: "bekis-e82cd.firebaseapp.com",
+  projectId: "bekis-e82cd",
+  storageBucket: "bekis-e82cd.firebasestorage.app",
+  messagingSenderId: "1065393018022",
+  appId: "1:1065393018022:web:8a128da0a08b5154919067"
+});
+const auth = getAuth(app), db = getFirestore(app);
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+function toast(t) { const e = $("toast"); e.textContent = t; e.style.display = "block"; clearTimeout(toast.h); toast.h = setTimeout(() => e.style.display = "none", 3200); }
+const uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const R = v => Math.round(v);
+const snap = v => Math.round(v / 10) * 10;
+
+let me = null, ORG = "", orgName = "", flows = [], D = null, dirty = false, saving = false;
+const CLIENT = new URLSearchParams(location.search).get("client") || "";
+
+// ---------------------------------------------------------------- the shapes
+// g: the palette group (flow = administrative flowchart, tech = technical, net = IT network topology); box: a container drawn behind.
+const SH = {
+  start: { n: "התחלה / סוף", g: "flow", w: 140, h: 50, c: "green" },
+  proc: { n: "פעולה", g: "flow", w: 160, h: 64, c: "blue" },
+  dec: { n: "החלטה", g: "flow", w: 160, h: 100, c: "yellow" },
+  io: { n: "קלט / פלט", g: "flow", w: 160, h: 60, c: "purple" },
+  doc: { n: "מסמך / טופס", g: "flow", w: 150, h: 70, c: "white" },
+  sub: { n: "תהליך משנה", g: "flow", w: 160, h: 64, c: "blue" },
+  person: { n: "בעל תפקיד", g: "flow", w: 150, h: 60, c: "white" },
+  wait: { n: "המתנה / אישור", g: "flow", w: 150, h: 60, c: "red" },
+  note: { n: "הערה", g: "flow", w: 150, h: 70, c: "yellow" },
+  lane: { n: "תחום אחריות", g: "flow", w: 520, h: 220, box: 1 },
+  db: { n: "מסד נתונים", g: "tech", w: 120, h: 80, c: "green" },
+  svc: { n: "שירות / מערכת", g: "tech", w: 160, h: 66, c: "purple" },
+  cloud: { n: "ענן / חיצוני", g: "tech", w: 170, h: 90, c: "white" },
+  inet: { n: "אינטרנט", g: "net", ic: 1 }, fw: { n: "חומת אש", g: "net", ic: 1 }, router: { n: "נתב", g: "net", ic: 1 },
+  sw: { n: "מתג", g: "net", ic: 1 }, ap: { n: "נקודת WiFi", g: "net", ic: 1 }, server: { n: "שרת", g: "net", ic: 1 },
+  pc: { n: "מחשב", g: "net", ic: 1 }, laptop: { n: "נייד", g: "net", ic: 1 }, printer: { n: "מדפסת", g: "net", ic: 1 },
+  phone: { n: "טלפון IP", g: "net", ic: 1 }, cam: { n: "מצלמה", g: "net", ic: 1 }, nvr: { n: "NVR", g: "net", ic: 1 },
+  nas: { n: "NAS", g: "net", ic: 1 }, ups: { n: "אל-פסק", g: "net", ic: 1 }, ont: { n: "סיב / ONT", g: "net", ic: 1 },
+  mobile: { n: "סלולרי", g: "net", ic: 1 },
+  rack: { n: "ארון תקשורת", g: "net", w: 300, h: 260, box: 1 },
+  site: { n: "אתר / מבנה", g: "net", w: 520, h: 360, box: 1 }
+};
+const KINDS = { flow: ["🧭", "תרשים זרימה מנהלי", "תהליכי עבודה, אישורים, נהלים"], tech: ["⚙️", "תרשים טכני", "מערכות, שירותים, זרימת נתונים"], net: ["🌐", "טופולוגיית רשת IT", "נתבים, מתגים, שרתים וחיבורים"] };
+const PAL = { flow: ["start", "proc", "dec", "io", "doc", "sub", "person", "wait", "note", "lane"], tech: ["proc", "dec", "db", "svc", "cloud", "doc", "person", "start", "note", "lane"],
+  net: ["inet", "ont", "fw", "router", "sw", "ap", "server", "pc", "laptop", "printer", "phone", "cam", "nvr", "nas", "ups", "mobile", "rack", "site", "note"] };
+const COL = { white: ["#ffffff", "#1d232a"], blue: ["#dbeafe", "#1d4ed8"], green: ["#dcfce7", "#15803d"], yellow: ["#fef9c3", "#a16207"], red: ["#fee2e2", "#b91c1c"], purple: ["#ede9fe", "#6d28d9"], grey: ["#e5e7eb", "#374151"] };
+const LINES = { solid: "רגיל", dash: "מקווקו", dot: "נקודות", fiber: "סיב אופטי", wifi: "אלחוטי" };
+const INK = "#1d232a";
+
+/** The drawing of a network device inside a 64 x 64 tile. */
+function glyph(t) {
+  const s = `fill="none" stroke="${INK}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"`;
+  const tx = (a, y = 38, z = 13) => `<text x="32" y="${y}" font-size="${z}" font-weight="700" text-anchor="middle" font-family="Arial,sans-serif" fill="${INK}">${a}</text>`;
+  switch (t) {
+    case "inet": return `<path d="M18 44a10 10 0 0 1 1-20 13 13 0 0 1 25 2 9 9 0 0 1 1 18z" ${s}/>`;
+    case "fw": return `<rect x="12" y="16" width="40" height="32" ${s}/><path d="M12 27h40M12 38h40M25 16v11M39 16v11M19 27v11M32 27v11M45 27v11M25 38v10M39 38v10" ${s}/>`;
+    case "router": return `<rect x="10" y="34" width="44" height="15" rx="4" ${s}/><path d="M20 34V18M44 34V18" ${s}/><circle cx="19" cy="41.5" r="1.6" fill="${INK}"/><circle cx="27" cy="41.5" r="1.6" fill="${INK}"/><path d="M36 41.5h10" ${s}/>`;
+    case "sw": return `<rect x="8" y="22" width="48" height="20" rx="3" ${s}/><path d="M15 29v6M22 29v6M29 29v6M36 29v6M43 29v6M50 29v6" ${s}/>`;
+    case "ap": return `<circle cx="32" cy="42" r="3.4" fill="${INK}"/><path d="M23 34a13 13 0 0 1 18 0M16 27a23 23 0 0 1 32 0" ${s}/>`;
+    case "server": return `<rect x="16" y="12" width="32" height="12" rx="2" ${s}/><rect x="16" y="26" width="32" height="12" rx="2" ${s}/><rect x="16" y="40" width="32" height="12" rx="2" ${s}/><circle cx="22" cy="18" r="1.6" fill="${INK}"/><circle cx="22" cy="32" r="1.6" fill="${INK}"/><circle cx="22" cy="46" r="1.6" fill="${INK}"/>`;
+    case "pc": return `<rect x="12" y="14" width="40" height="26" rx="2" ${s}/><path d="M32 40v8M22 50h20" ${s}/>`;
+    case "laptop": return `<rect x="16" y="16" width="32" height="22" rx="2" ${s}/><path d="M9 46h46l-4-8H13z" ${s}/>`;
+    case "printer": return `<path d="M20 26V14h24v12" ${s}/><rect x="12" y="26" width="40" height="16" rx="3" ${s}/><path d="M20 38h24v12H20z" ${s}/>`;
+    case "phone": return `<rect x="14" y="20" width="36" height="30" rx="3" ${s}/><path d="M14 20l4-6h8l3 6" ${s}/><path d="M34 28h10M34 35h10M34 42h10" ${s}/>`;
+    case "cam": return `<rect x="10" y="22" width="34" height="18" rx="3" ${s}/><path d="M44 27l10-4v16l-10-4" ${s}/><path d="M22 40v8h-8" ${s}/>`;
+    case "mobile": return `<rect x="21" y="10" width="22" height="44" rx="4" ${s}/><path d="M29 47h6" ${s}/>`;
+    case "nvr": return `<rect x="9" y="20" width="46" height="26" rx="3" ${s}/>` + tx("NVR");
+    case "nas": return `<rect x="9" y="20" width="46" height="26" rx="3" ${s}/>` + tx("NAS");
+    case "ups": return `<rect x="9" y="20" width="46" height="26" rx="3" ${s}/>` + tx("UPS");
+    case "ont": return `<rect x="9" y="20" width="46" height="26" rx="3" ${s}/>` + tx("ONT");
+  }
+  return "";
+}
+const defSize = t => SH[t].ic ? { w: 64, h: 64 } : { w: SH[t].w, h: SH[t].h };
+function blank(kind) { return { id: uid("f"), name: "", kind: kind || "flow", nodes: [], edges: [], ink: [], client: CLIENT }; }
+const nodeOf = id => D.nodes.find(n => n.id === id);
+
+// ---------------------------------------------------------------- drawing
+const heb = s => /[\u0590-\u05FF\u0600-\u06FF]/.test(s);
+function wrap(text, maxW, fs) {
+  const out = [];
+  for (const para of String(text || "").split("\n")) {
+    let line = "";
+    for (const w of para.split(/\s+/)) {
+      const t = line ? line + " " + w : w;
+      if (t.length * fs * 0.56 > maxW && line) { out.push(line); line = w; } else line = t;
+    }
+    out.push(line);
+  }
+  return out.slice(0, 8);
+}
+function textBlock(cx, cy, lines, fs, fill, bold) {
+  const lh = fs * 1.25, y0 = cy - (lines.length - 1) * lh / 2 + fs * 0.35;
+  return lines.map((l, i) => `<text x="${R(cx)}" y="${R(y0 + i * lh)}" font-size="${fs}" text-anchor="middle" font-family="Arial,'Segoe UI',sans-serif" fill="${fill}"${bold ? ' font-weight="700"' : ""}${heb(l) ? ' direction="rtl"' : ""}>${esc(l)}</text>`).join("");
+}
+function nodeSvg(n, ghost) {
+  const S = SH[n.t] || SH.proc, { x, y, w, h } = n, cx = x + w / 2, cy = y + h / 2, fs = n.fs || 14;
+  const [fill0, edge0] = COL[n.c || S.c || "white"] || COL.white;
+  const fill = ghost ? "#f3f4f6" : fill0, edge = ghost ? "#b6bcc4" : edge0, ink = ghost ? "#9aa1a9" : INK;
+  const st = `fill="${fill}" stroke="${edge}" stroke-width="1.8"`;
+  let o = "", tw = w - 18, ty = cy;
+  if (S.ic) {
+    o = `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="12" ${st}/><g transform="translate(${x},${y}) scale(${w / 64})"${ghost ? ' opacity=".45"' : ""}>${glyph(n.t)}</g>`;
+    const lines = wrap(n.text || S.n, 150, 13);
+    o += textBlock(cx, y + h + 15 + (lines.length - 1) * 8, lines, 13, ink, true);
+    if (n.sub) o += textBlock(cx, y + h + 15 + lines.length * 16.5, wrap(n.sub, 170, 11).slice(0, 2), 11, ghost ? "#9aa1a9" : "#57606a");
+  } else if (S.box) {
+    const dash = n.t === "site" ? ' stroke-dasharray="9 6"' : "";
+    o = `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="${n.t === "rack" ? "#f1f5f9" : "#fafafa"}" fill-opacity=".75" stroke="${ghost ? "#b6bcc4" : "#64748b"}" stroke-width="1.6"${dash}/>
+      <rect x="${x}" y="${y}" width="${w}" height="28" rx="8" fill="${ghost ? "#e5e7eb" : "#e2e8f0"}"/>` + textBlock(cx, y + 14, [String(n.text || S.n).split("\n")[0]], 14, ink, true);
+  } else {
+    switch (n.t) {
+      case "start": o = `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${h / 2}" ${st}/>`; break;
+      case "dec": o = `<polygon points="${cx},${y} ${x + w},${cy} ${cx},${y + h} ${x},${cy}" ${st}/>`; tw = w * 0.58; break;
+      case "io": { const k = Math.min(w * 0.18, 26); o = `<polygon points="${x + k},${y} ${x + w},${y} ${x + w - k},${y + h} ${x},${y + h}" ${st}/>`; tw = w - 2 * k - 8; break; }
+      case "doc": o = `<path d="M${x} ${y}h${w}v${h * 0.82}q${-w / 4} ${-h * 0.2} ${-w / 2} 0t${-w / 2} 0z" ${st}/>`; ty = cy - h * 0.07; break;
+      case "sub": o = `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" ${st}/><path d="M${x + 12} ${y}v${h}M${x + w - 12} ${y}v${h}" stroke="${edge}" stroke-width="1.4"/>`; tw = w - 40; break;
+      case "wait": { const k = Math.min(w * 0.16, 24); o = `<polygon points="${x + k},${y} ${x + w - k},${y} ${x + w},${cy} ${x + w - k},${y + h} ${x + k},${y + h} ${x},${cy}" ${st}/>`; tw = w - 2 * k - 6; break; }
+      case "svc": { const k = Math.min(w * 0.12, 18); o = `<polygon points="${x + k},${y} ${x + w - k},${y} ${x + w},${cy} ${x + w - k},${y + h} ${x + k},${y + h} ${x},${cy}" ${st}/>`; tw = w - 2 * k - 6; break; }
+      case "person": o = `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" ${st}/><circle cx="${x + w - 20}" cy="${cy - 7}" r="6" fill="none" stroke="${edge}" stroke-width="1.8"/><path d="M${x + w - 31} ${cy + 14}a11 10 0 0 1 22 0" fill="none" stroke="${edge}" stroke-width="1.8"/>`; tw = w - 52; break;
+      case "note": o = `<path d="M${x} ${y}h${w - 16}l16 16v${h - 16}h${-w}z" ${st} stroke-dasharray="5 4"/><path d="M${x + w - 16} ${y}v16h16" fill="none" stroke="${edge}" stroke-width="1.4"/>`; break;
+      case "db": { const ry = Math.min(12, h * 0.16); o = `<path d="M${x} ${y + ry}a${w / 2} ${ry} 0 0 1 ${w} 0v${h - 2 * ry}a${w / 2} ${ry} 0 0 1 ${-w} 0z" ${st}/><path d="M${x} ${y + ry}a${w / 2} ${ry} 0 0 0 ${w} 0" fill="none" stroke="${edge}" stroke-width="1.8"/>`; ty = cy + ry * 0.6; break; }
+      case "cloud": o = `<path transform="translate(${x},${y}) scale(${w / 100},${h / 60})" d="M25 55a17 17 0 0 1-3-34 22 22 0 0 1 42-6 16 16 0 0 1 14 40z" ${st} vector-effect="non-scaling-stroke"/>`; tw = w * 0.6; ty = cy + h * 0.08; break;
+      default: o = `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="7" ${st}/>`;
+    }
+    const tp = textPos(n);
+    o += textBlock(tp.x, ty, wrap(n.text || "", tw, fs), fs, ink);
+    if (n.sub) o += textBlock(cx, y + h + 13, wrap(n.sub, 180, 11).slice(0, 2), 11, "#57606a");
+  }
+  if (ghost) o += `<text x="${x + 3}" y="${y - 4}" font-size="13" font-family="Arial,sans-serif" fill="#2563eb" font-weight="700">${esc(ghost[n.id] || "")}</text>`;
+  return `<g data-n="${n.id}">${o}</g>`;
+}
+const textPos = n => ({ x: n.t === "person" ? n.x + (n.w - 34) / 2 : n.x + n.w / 2 });
+/** Where the line from a node's middle towards (px, py) leaves the node. */
+function border(n, px, py) {
+  const cx = n.x + n.w / 2, cy = n.y + n.h / 2, dx = px - cx, dy = py - cy;
+  if (!dx && !dy) return [cx, cy];
+  let k;
+  if (n.t === "dec") k = 0.5 / (Math.abs(dx) / n.w + Math.abs(dy) / n.h);
+  else k = Math.min(Math.abs(dx) ? n.w / 2 / Math.abs(dx) : 1e9, Math.abs(dy) ? n.h / 2 / Math.abs(dy) : 1e9);
+  return [cx + dx * k, cy + dy * k];
+}
+/** An edge's points: straight between the borders, or with right angles (top / bottom or sides, whichever is the main direction). */
+function edgePts(e) {
+  const a = nodeOf(e.a), b = nodeOf(e.b); if (!a || !b) return null;
+  const ac = [a.x + a.w / 2, a.y + a.h / 2], bc = [b.x + b.w / 2, b.y + b.h / 2], dx = bc[0] - ac[0], dy = bc[1] - ac[1];
+  if ((e.route || (D.kind === "net" ? "s" : "o")) === "s") return [border(a, bc[0], bc[1]), border(b, ac[0], ac[1])];
+  const vGap = dy > 0 ? b.y - (a.y + a.h) : a.y - (b.y + b.h), hGap = dx > 0 ? b.x - (a.x + a.w) : a.x - (b.x + b.w);
+  if (vGap >= 16 || (vGap > hGap && Math.abs(dy) >= Math.abs(dx))) {
+    const y1 = dy > 0 ? a.y + a.h : a.y, y2 = dy > 0 ? b.y : b.y + b.h, my = (y1 + y2) / 2;
+    return Math.abs(dx) < 6 ? [[ac[0], y1], [ac[0], y2]] : [[ac[0], y1], [ac[0], my], [bc[0], my], [bc[0], y2]];
+  }
+  const x1 = dx > 0 ? a.x + a.w : a.x, x2 = dx > 0 ? b.x : b.x + b.w, mx = (x1 + x2) / 2;
+  return Math.abs(dy) < 6 ? [[x1, ac[1]], [x2, ac[1]]] : [[x1, ac[1]], [mx, ac[1]], [mx, bc[1]], [x2, bc[1]]];
+}
+function edgeMid(p) {
+  let len = 0; const seg = [];
+  for (let i = 1; i < p.length; i++) { const l = Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); seg.push(l); len += l; }
+  let half = len / 2;
+  for (let i = 0; i < seg.length; i++) { if (half <= seg[i] || i === seg.length - 1) { const f = seg[i] ? half / seg[i] : 0; return [p[i][0] + (p[i + 1][0] - p[i][0]) * f, p[i][1] + (p[i + 1][1] - p[i][1]) * f]; } half -= seg[i]; }
+  return p[0];
+}
+function edgeSvg(e, ghost) {
+  const p = edgePts(e); if (!p) return "";
+  const line = e.line || "solid", col = ghost ? "#b6bcc4" : line === "fiber" ? "#ea580c" : line === "wifi" ? "#2563eb" : INK;
+  const arr = e.arr || (D.kind === "net" ? "none" : "end"), mk = ghost ? "g" : line === "fiber" ? "f" : line === "wifi" ? "w" : "k";
+  const d = "M" + p.map(q => R(q[0]) + " " + R(q[1])).join("L");
+  let o = `<path d="${d}" fill="none" stroke="${col}" stroke-width="${line === "fiber" ? 3 : 1.8}" stroke-linejoin="round"${line === "dash" || line === "wifi" ? ' stroke-dasharray="8 6"' : line === "dot" ? ' stroke-dasharray="2 6" stroke-linecap="round"' : ""}${arr !== "none" ? ` marker-end="url(#ar_${mk})"` : ""}${arr === "both" ? ` marker-start="url(#as_${mk})"` : ""}/>`;
+  if (e.text) {
+    const m = edgeMid(p), lines = wrap(e.text, 150, 12), w = Math.max(...lines.map(l => l.length)) * 12 * 0.6 + 10, hh = lines.length * 15 + 4;
+    o += `<rect x="${R(m[0] - w / 2)}" y="${R(m[1] - hh / 2)}" width="${R(w)}" height="${hh}" rx="4" fill="#fff" fill-opacity=".92"/>` + textBlock(m[0], m[1], lines, 12, ghost ? "#9aa1a9" : "#111827");
+  }
+  return `<g data-e="${e.id}">${o}<path d="${d}" fill="none" stroke="transparent" stroke-width="18"/></g>`;
+}
+const inkPath = k => "M" + k.p.reduce((s, v, i) => s + (i && i % 2 === 0 ? "L" : i ? " " : "") + v, "");
+const DEFS = `<defs>${[["k", INK], ["f", "#ea580c"], ["w", "#2563eb"], ["g", "#b6bcc4"]].map(([k, c]) =>
+  `<marker id="ar_${k}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L10 5L0 10z" fill="${c}"/></marker>
+   <marker id="as_${k}" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="9" markerHeight="9" orient="auto" markerUnits="userSpaceOnUse"><path d="M10 0L0 5L10 10z" fill="${c}"/></marker>`).join("")}</defs>`;
+/** The whole drawing (no editor marks). ghost = {id: short name}: the printed shapes in grey with their names, for the handwriting scan. */
+function body(d, ghost) {
+  const keep = D; D = d;
+  try {
+    return d.nodes.filter(n => SH[n.t] && SH[n.t].box).map(n => nodeSvg(n, ghost)).join("") + d.edges.map(e => edgeSvg(e, ghost)).join("")
+      + d.nodes.filter(n => !(SH[n.t] && SH[n.t].box)).map(n => nodeSvg(n, ghost)).join("")
+      + (d.ink || []).map(k => `<path data-k="${k.id}" d="${inkPath(k)}" fill="none" stroke="#0f172a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>`).join("");
+  } finally { D = keep; }
+}
+function bbox(d, inkOnly) {
+  let x1 = 1e9, y1 = 1e9, x2 = -1e9, y2 = -1e9;
+  const add = (x, y) => { x1 = Math.min(x1, x); y1 = Math.min(y1, y); x2 = Math.max(x2, x); y2 = Math.max(y2, y); };
+  if (!inkOnly) for (const n of d.nodes) { add(n.x - 50, n.y - 10); add(n.x + n.w + 50, n.y + n.h + (SH[n.t] && SH[n.t].ic ? 48 : n.sub ? 34 : 10)); }
+  for (const k of d.ink || []) for (let i = 0; i < k.p.length; i += 2) add(k.p[i], k.p[i + 1]);
+  if (x1 > x2) return { x: 0, y: 0, w: 600, h: 400 };
+  return { x: x1 - 30, y: y1 - 30, w: x2 - x1 + 60, h: y2 - y1 + 60 };
+}
+function fullSvg(d, opt = {}) {
+  const b = opt.box || bbox(d);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${R(b.x)} ${R(b.y)} ${R(b.w)} ${R(b.h)}" width="${R(b.w)}" height="${R(b.h)}">${DEFS}<rect x="${R(b.x)}" y="${R(b.y)}" width="${R(b.w)}" height="${R(b.h)}" fill="#fff"/>${body(d, opt.ghost)}</svg>`;
+}
+
+// ---------------------------------------------------------------- sign-in, organisation, the module's permission
+function gate(od, uidNow, role) {
+  const al = od.allowed || {}, mods = od.modules || {};
+  if (typeof al.flow === "boolean" ? !al.flow : al.plans === false) return false;   // 🧾 closed in the organisation's plan
+  if (od.owner === uidNow) return true;
+  const mu = mods["u_" + uidNow] || {}, mr = mods["role_" + role] || {};
+  for (const k of ["flow", "plans"]) { if (k in mu) return mu[k] !== false; if (k in mr) return mr[k] !== false; }
+  return true;
+}
+if (!LOCAL) onAuthStateChanged(auth, async user => {
+  me = user;
+  if (!user) {
+    $("app").innerHTML = `<div class="center"><div style="font-size:50px">🧭</div><h2>תרשימים</h2>
+      <p class="muted">כניסה עם אותו חשבון של On IT.</p><button class="btn main" id="login">🔑 כניסה עם Google</button>
+      <div class="card" style="max-width:340px;margin:18px auto 0;text-align:start"><b>או במייל וסיסמה</b>
+        <input type="text" id="lm" placeholder="מייל" inputmode="email" autocomplete="username" style="margin:8px 0" dir="ltr">
+        <input type="password" id="lp" placeholder="סיסמה" autocomplete="current-password" dir="ltr" style="background:var(--surface2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px 10px;width:100%;margin-bottom:8px">
+        <button class="btn" id="lgo">כניסה</button></div></div>`;
+    $("login").onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).catch(e => toast("הכניסה נכשלה: " + e.code));
+    $("lgo").onclick = () => signInWithEmailAndPassword(auth, $("lm").value.trim(), $("lp").value).catch(e => toast("הכניסה נכשלה: " + e.code));
+    return;
+  }
+  try {
+    const u = await getDoc(doc(db, "users", user.uid));
+    ORG = (u.exists() && u.data().currentOrg) || "";
+    if (!ORG) throw new Error("לא נמצא ארגון לחשבון – כנס קודם לאפליקציה");
+    const o = await getDoc(doc(db, "orgs", ORG)), od = o.data() || {};
+    orgName = od.name || ORG;
+    let role = "";
+    if (od.owner !== user.uid) { const mm = await getDoc(doc(db, "orgs", ORG, "members", user.uid)).catch(() => null); role = mm && mm.exists() ? mm.data().role : ""; }
+    if (!gate(od, user.uid, role)) { $("app").innerHTML = `<div class="center"><div style="font-size:50px">🔒</div><h2>תרשימים</h2><p class="muted">המודול לא כלול במסלול או בהרשאות שלך בארגון ${esc(orgName)}.</p></div>`; return; }
+  } catch (e) { $("app").innerHTML = `<div class="center">⚠️ ${esc(e.message || e.code)}</div>`; return; }
+  onSnapshot(query(collection(db, "orgs", ORG, "flows"), orderBy("updated", "desc")), s => {
+    flows = s.docs.map(d => { const x = d.data(); try { return Object.assign({ nodes: [], edges: [], ink: [] }, JSON.parse(x.data), { id: d.id, updated: x.updated, by: x.by }); } catch (e) { return null; } }).filter(Boolean);
+    if (!D) list();
+  }, e => { if (!D) { list(); toast("לא נטען: " + e.code); } });
+});
+
+// ---------------------------------------------------------------- the list of diagrams
+let newKind = "flow", descDraft = "";
+function list() {
+  D = null; closeSheet();
+  const mine = CLIENT ? flows.filter(f => (f.client || "") === CLIENT) : flows;
+  $("app").className = "wrap";
+  $("app").innerHTML = `<div class="bar"><h1>🧭 תרשימים${CLIENT ? " – " + esc(CLIENT) : ""}</h1><span class="muted">${esc(orgName)}</span></div>
+    <div class="card"><b>תרשים חדש</b>
+      <div class="kinds" style="margin:8px 0 12px">${Object.keys(KINDS).map(k => `<button class="btn ${k === newKind ? "on" : ""}" data-kind="${k}">${KINDS[k][0]} ${KINDS[k][1]}<small>${KINDS[k][2]}</small></button>`).join("")}</div>
+      <div class="row">
+        <button class="btn main" id="nBlank">➕ דף ריק</button>
+        <button class="btn" id="nCam">📷 סריקה מצילום</button>
+        <button class="btn" id="nImg">🖼️ מתמונה בגלריה</button>
+        <button class="btn" id="nPen">✍️ ציור בכתב יד</button>
+        <button class="btn" id="nDesc">🎤 מתיאור במילים</button>
+        <button class="btn" id="nTpl">📋 מתבנית</button>
+      </div>
+      <p class="muted" style="margin:10px 0 0;font-size:13px">סריקה: מצלמים תרשים שצויר על דף או לוח (או מודפס) – ה-AI מזהה את הצורות, הכיתוב והחיצים, והתרשים נפתח לעריכה מלאה.</p>
+    </div>
+    ${mine.length ? `<div class="cards">${mine.map(f => `<div class="fc"><button class="th" data-open="${f.id}">${thumb(f)}</button>
+      <div class="in"><b>${esc(f.name || "ללא שם")}</b><span class="muted" style="font-size:13px">${KINDS[f.kind] ? KINDS[f.kind][0] + " " + KINDS[f.kind][1] : ""} · ${f.nodes.length} רכיבים${f.client && !CLIENT ? " · " + esc(f.client) : ""}${f.updated ? " · " + new Date(f.updated).toLocaleDateString("he-IL") : ""}</span></div>
+      <div class="acts"><button data-open="${f.id}">✏️ פתח</button><button data-dup="${f.id}">⧉ שכפל</button><button data-del="${f.id}">🗑</button></div></div>`).join("")}</div>`
+      : `<div class="card center muted">עדיין אין תרשימים${CLIENT ? " ללקוח הזה" : ""}.</div>`}`;
+  document.querySelectorAll("[data-kind]").forEach(b => b.onclick = () => { newKind = b.dataset.kind; list(); });
+  document.querySelectorAll("[data-open]").forEach(b => b.onclick = () => open(flows.find(f => f.id === b.dataset.open)));
+  document.querySelectorAll("[data-dup]").forEach(b => b.onclick = () => { const f = JSON.parse(JSON.stringify(flows.find(x => x.id === b.dataset.dup))); f.id = uid("f"); delete f.by; f.name = (f.name || "תרשים") + " – עותק"; open(f, true); });
+  document.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
+    const f = flows.find(x => x.id === b.dataset.del); if (!confirm(`למחוק את "${f.name || "ללא שם"}"?\nאי אפשר לשחזר.`)) return;
+    try { if (LOCAL) { flows = flows.filter(x => x !== f); localStorage.setItem("flowLocal", JSON.stringify(flows)); list(); } else await deleteDoc(doc(db, "orgs", ORG, "flows", f.id)); toast("🗑 נמחק"); }
+    catch (e) { toast(e.code === "permission-denied" ? "רק מי שיצר את התרשים או מנהל יכולים למחוק" : "נכשל: " + e.code); }
+  });
+  $("nBlank").onclick = () => open(blank(newKind), true);
+  $("nPen").onclick = () => { open(blank(newKind), true); setTool("pen"); };
+  $("nCam").onclick = () => { scanInto = null; $("pickCam").click(); };
+  $("nImg").onclick = () => { scanInto = null; $("pickImg").click(); };
+  $("nDesc").onclick = describe;
+  $("nTpl").onclick = templates;
+}
+function thumb(f) { try { return fullSvg(f).replace(/ width="\d+" height="\d+"/, ""); } catch (e) { return ""; } }
+function open(f, fresh) {
+  closeSheet();
+  D = JSON.parse(JSON.stringify(f)); D.nodes = D.nodes || []; D.edges = D.edges || []; D.ink = D.ink || [];
+  undoStack.length = 0; redoStack.length = 0; sel = null; linkFrom = null; tool = "sel"; dirty = !!fresh && (D.nodes.length > 0);
+  editor(); fit();
+}
+
+// ---------------------------------------------------------------- templates, description
+const TPL = [
+  { name: "טיפול בקריאת שירות", kind: "flow", n: [["a", "start", "פנייה מלקוח"], ["b", "proc", "פתיחת קריאה"], ["c", "dec", "אפשר לפתור מרחוק?"], ["d", "proc", "טיפול מרחוק"], ["e", "proc", "תיאום ביקור טכנאי"], ["f", "proc", "טיפול באתר"], ["g", "dec", "נפתר?"], ["h", "doc", "סיכום ללקוח"], ["i", "start", "סגירת קריאה"], ["j", "proc", "העברה לספק חיצוני"]],
+    e: [["a", "b"], ["b", "c"], ["c", "d", "כן"], ["c", "e", "לא"], ["e", "f"], ["d", "g"], ["f", "g"], ["g", "h", "כן"], ["g", "j", "לא"], ["h", "i"]] },
+  { name: "אישור רכש / הצעת מחיר", kind: "flow", n: [["a", "start", "דרישת רכש"], ["b", "doc", "קבלת הצעות מחיר"], ["c", "proc", "השוואת הצעות"], ["d", "person", "מנהל מחלקה"], ["e", "dec", "מאושר?"], ["f", "dec", "מעל תקרת הסכום?"], ["g", "person", "מנכ\"ל"], ["h", "proc", "הזמנה מהספק"], ["i", "start", "סיום"], ["j", "start", "נדחה"]],
+    e: [["a", "b"], ["b", "c"], ["c", "d"], ["d", "e"], ["e", "f", "כן"], ["e", "j", "לא"], ["f", "g", "כן"], ["f", "h", "לא"], ["g", "h", "אישור"], ["h", "i"]] },
+  { name: "רשת משרד קטן", kind: "net", n: [["a", "inet", "אינטרנט"], ["b", "ont", "ONT ספק"], ["c", "fw", "חומת אש"], ["d", "sw", "מתג ראשי"], ["e", "ap", "WiFi משרד"], ["f", "server", "שרת"], ["g", "nas", "גיבוי"], ["h", "printer", "מדפסת"], ["i", "pc", "עמדות"], ["j", "nvr", "NVR"], ["k", "cam", "מצלמות"], ["l", "laptop", "ניידים"]],
+    e: [["a", "b", "", "fiber"], ["b", "c"], ["c", "d"], ["d", "e"], ["d", "f"], ["d", "g"], ["d", "h"], ["d", "i"], ["d", "j"], ["j", "k"], ["e", "l", "", "wifi"]] },
+  { name: "זרימת נתונים – מערכת ושירותים", kind: "tech", n: [["a", "person", "משתמש"], ["b", "proc", "אפליקציה / אתר"], ["c", "svc", "שרת יישום (API)"], ["d", "db", "מסד נתונים"], ["e", "cloud", "שירות חיצוני"], ["f", "doc", "דוחות"], ["g", "db", "גיבוי"]],
+    e: [["a", "b"], ["b", "c", "בקשה"], ["c", "d", "קריאה / כתיבה"], ["c", "e", "API"], ["c", "f"], ["d", "g", "לילי", "dash"]] }
+];
+function fromTpl(t) {
+  const f = blank(t.kind); f.name = t.name;
+  f.nodes = t.n.map(([id, ty, text]) => Object.assign({ id, t: ty, x: 0, y: 0, text }, defSize(ty)));
+  f.edges = t.e.map(([a, b, text, line]) => ({ id: uid("e"), a, b, text: text || "", line: line || "solid" }));
+  layout(f);
+  return f;
+}
+function templates() {
+  sheet(`<h3>📋 תבניות</h3><div class="menu">${TPL.map((t, i) => `<button class="btn" data-t="${i}">${KINDS[t.kind][0]} ${esc(t.name)}</button>`).join("")}<button class="btn" id="x">סגור</button></div>`);
+  document.querySelectorAll("[data-t]").forEach(b => b.onclick = () => open(fromTpl(TPL[+b.dataset.t]), true));
+  $("x").onclick = closeSheet;
+}
+let rec = null;
+function describe() {
+  sheet(`<h3>🎤 תרשים מתיאור במילים</h3><p class="muted" style="margin:0 0 8px;font-size:13px">מתארים את התהליך או את הרשת בקול או בהקלדה, וה-AI בונה את התרשים. לדוגמה: "לקוח מתקשר, פותחים קריאה, אם אפשר מרחוק מטפלים מרחוק, אחרת שולחים טכנאי".</p>
+    <textarea id="ds" rows="6" placeholder="התיאור…">${esc(descDraft)}</textarea>
+    <div class="row" style="margin-top:10px"><button class="btn" id="mic">🎤 הקלט</button><button class="btn main" id="go">בנה תרשים</button><button class="btn" id="x">ביטול</button></div>`);
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) $("mic").style.display = "none";
+  $("mic").onclick = () => {
+    if (rec) { rec.stop(); rec = null; $("mic").textContent = "🎤 הקלט"; return; }
+    rec = new SR(); rec.lang = "he-IL"; rec.continuous = true; rec.interimResults = false;
+    rec.onresult = ev => { for (let i = ev.resultIndex; i < ev.results.length; i++) if (ev.results[i].isFinal) $("ds").value = ($("ds").value + " " + ev.results[i][0].transcript).trim(); };
+    rec.onend = () => { rec = null; if ($("mic")) $("mic").textContent = "🎤 הקלט"; };
+    try { rec.start(); $("mic").textContent = "⏹ עצור"; } catch (e) { rec = null; }
+  };
+  $("x").onclick = () => { descDraft = $("ds").value; if (rec) rec.stop(); closeSheet(); };
+  $("go").onclick = () => {
+    descDraft = $("ds").value.trim(); if (rec) rec.stop();
+    if (descDraft.length < 10) { toast("כותבים או מקליטים תיאור קצר קודם"); return; }
+    closeSheet(); scan({ mode: "text", desc: descDraft });
+  };
+}
+
+// ---------------------------------------------------------------- the editor
+let view = { x: 0, y: 0, k: 1 }, sel = null, tool = "sel", linkFrom = null, palKind = "";
+const undoStack = [], redoStack = [];
+const snapState = () => JSON.stringify({ nodes: D.nodes, edges: D.edges, ink: D.ink, name: D.name, kind: D.kind });
+function remember() { undoStack.push(snapState()); if (undoStack.length > 80) undoStack.shift(); redoStack.length = 0; dirty = true; autosave(); }
+function undo(from, to) { if (!from.length) return; to.push(snapState()); Object.assign(D, JSON.parse(from.pop())); sel = null; dirty = true; autosave(); top(); draw(); }
+function editor() {
+  $("app").className = "";
+  $("app").innerHTML = `<div class="ed">
+    <div class="top"><button class="btn" id="back">→</button><div class="nm" id="nm"></div><span class="muted" id="st" style="font-size:12px"></span>
+      <button class="btn" id="un">↶</button><button class="btn" id="re">↷</button><button class="btn" id="more">⋯</button></div>
+    <div class="cvbox"><svg id="cv" xmlns="http://www.w3.org/2000/svg"></svg>
+      <div class="zoom"><button class="btn" id="zi">＋</button><button class="btn" id="zo">－</button><button class="btn" id="zf">⤢</button></div>
+      <div class="hint"><span id="hint"></span></div></div>
+    <div class="selbar" id="selbar"></div>
+    <div class="pal" id="pal"></div></div>`;
+  $("back").onclick = async () => { if (dirty) await save(true); list(); };
+  $("nm").onclick = rename;
+  $("un").onclick = () => undo(undoStack, redoStack);
+  $("re").onclick = () => undo(redoStack, undoStack);
+  $("more").onclick = menu;
+  $("zi").onclick = () => zoomAt(1.25); $("zo").onclick = () => zoomAt(0.8); $("zf").onclick = fit;
+  palKind = D.kind;
+  bind(); top(); palette(); draw();
+}
+function top() {
+  if (!$("nm")) return;
+  $("nm").textContent = (KINDS[D.kind] ? KINDS[D.kind][0] + " " : "") + (D.name || "ללא שם ✏️");
+  $("st").textContent = saving ? "שומר…" : dirty ? "●" : "נשמר ✓";
+  $("un").disabled = !undoStack.length; $("re").disabled = !redoStack.length;
+}
+function hint(t) { const h = $("hint"); if (!h) return; h.textContent = t || ""; h.style.display = t ? "inline-block" : "none"; }
+function palette() {
+  const ic = t => { const n = Object.assign({ id: "p", t, x: 3, y: 3, text: "" }, SH[t].ic ? { w: 58, h: 58 } : SH[t].box ? { w: 94, h: 58 } : { w: 94, h: 52 });
+    const keep = D; D = { kind: "flow", nodes: [] }; const s = nodeSvg(n).replace(/<text[\s\S]*?<\/text>/g, m => SH[t].ic && /NVR|NAS|UPS|ONT/.test(m) ? m : ""); D = keep;
+    return `<svg viewBox="0 0 ${SH[t].ic ? 64 : 100} 64">${s}</svg>`; };
+  $("pal").innerHTML = `<button class="btn sh ${tool === "sel" ? "on" : ""}" id="tSel"><span style="font-size:20px">☝️</span>בחירה</button>
+    <button class="btn sh ${tool === "pen" ? "on" : ""}" id="tPen"><span style="font-size:20px">✍️</span>כתב יד</button><span class="sep"></span>`
+    + Object.keys(KINDS).map(k => `<button class="btn sh ${palKind === k ? "on" : ""}" data-pk="${k}"><span style="font-size:20px">${KINDS[k][0]}</span>${k === "flow" ? "מנהלי" : k === "tech" ? "טכני" : "רשת"}</button>`).join("") + `<span class="sep"></span>`
+    + PAL[palKind].map(t => `<button class="btn sh" data-add="${t}">${ic(t)}${esc(SH[t].n)}</button>`).join("");
+  $("tSel").onclick = () => setTool("sel"); $("tPen").onclick = () => setTool(tool === "pen" ? "sel" : "pen");
+  document.querySelectorAll("[data-pk]").forEach(b => b.onclick = () => { palKind = b.dataset.pk; palette(); });
+  document.querySelectorAll("[data-add]").forEach(b => b.onclick = () => addNode(b.dataset.add));
+}
+function setTool(t) {
+  tool = t; linkFrom = null; if (t === "pen") sel = null;
+  palette(); draw();
+  hint(t === "pen" ? "✍️ צורה או קו שמציירים מתיישרים לבד" : "");
+  clearTimeout(setTool.h); setTool.h = setTimeout(() => hint(""), 4000);
+}
+/** A new shape: linked after the chosen one (below it / beside it), else in the middle of the screen. */
+function addNode(t, at) {
+  remember();
+  const sz = defSize(t), cv = $("cv").getBoundingClientRect(), from = sel && sel.n && nodeOf(sel.n);
+  let x, y;
+  if (at) { x = at.x - sz.w / 2; y = at.y - sz.h / 2; }
+  else if (from && !SH[t].box && !SH[from.t].box) {
+    x = from.x + from.w / 2 - sz.w / 2; y = from.y + from.h + (SH[t].ic ? 90 : 60);
+    let guard = 0; while (D.nodes.some(n => !SH[n.t].box && Math.abs(n.x + n.w / 2 - (x + sz.w / 2)) < (n.w + sz.w) / 2 + 10 && Math.abs(n.y + n.h / 2 - (y + sz.h / 2)) < (n.h + sz.h) / 2 + 10) && guard++ < 12) x += (SH[t].ic ? 130 : sz.w + 40);
+  } else { x = (cv.width / 2 - view.x) / view.k - sz.w / 2; y = (cv.height / 2 - view.y) / view.k - sz.h / 2; let g = 0; while (!SH[t].box && D.nodes.some(n => !SH[n.t].box && x < n.x + n.w + 20 && x + sz.w + 20 > n.x && y < n.y + n.h + 30 && y + sz.h + 30 > n.y) && g++ < 30) x += sz.w + 40; }
+  const n = Object.assign({ id: uid("n"), t, x: snap(x), y: snap(y), text: SH[t].box ? SH[t].n : "" }, sz);
+  D.nodes.push(n);
+  if (from && !at && !SH[t].box && !SH[from.t].box) newEdge(from.id, n.id);
+  sel = { n: n.id }; top(); draw(); reveal(n);
+  return n;
+}
+function reveal(n) {
+  const cv = $("cv").getBoundingClientRect(), sx = n.x * view.k + view.x, sy = n.y * view.k + view.y, m = 30;
+  if (sx < m) view.x += m - sx; else if (sx + n.w * view.k > cv.width - m) view.x -= sx + n.w * view.k - cv.width + m;
+  if (sy < m) view.y += m - sy; else if (sy + (n.h + 40) * view.k > cv.height - m) view.y -= sy + (n.h + 40) * view.k - cv.height + m;
+  draw();
+}
+function fit() {
+  const cv = $("cv"); if (!cv) return; const r = cv.getBoundingClientRect(), b = bbox(D);
+  const k = D.nodes.length || D.ink.length ? Math.min(1.4, Math.min(r.width / b.w, r.height / b.h)) : 1;
+  view = { k, x: (r.width - b.w * k) / 2 - b.x * k, y: (r.height - b.h * k) / 2 - b.y * k };
+  draw();
+}
+function zoomAt(f, px, py) {
+  const r = $("cv").getBoundingClientRect(); px = px ?? r.width / 2; py = py ?? r.height / 2;
+  const k = Math.max(0.15, Math.min(4, view.k * f)), g = k / view.k;
+  view.x = px - (px - view.x) * g; view.y = py - (py - view.y) * g; view.k = k; draw();
+}
+function draw() {
+  const cv = $("cv"); if (!cv || !D) return;
+  let marks = "";
+  const sn = sel && sel.n && nodeOf(sel.n);
+  if (sn) {
+    const hs = 9 / view.k, lw = 1.5 / view.k;
+    marks += `<rect x="${sn.x - 4}" y="${sn.y - 4}" width="${sn.w + 8}" height="${sn.h + 8}" fill="none" stroke="#2563eb" stroke-width="${lw}" stroke-dasharray="${5 / view.k} ${4 / view.k}" pointer-events="none"/>`;
+    if (tool === "sel") {
+      for (const [k, hx, hy] of [["t", sn.x + sn.w / 2, sn.y - 18 / view.k], ["b", sn.x + sn.w / 2, sn.y + sn.h + 18 / view.k], ["l", sn.x - 18 / view.k, sn.y + sn.h / 2], ["r", sn.x + sn.w + 18 / view.k, sn.y + sn.h / 2]])
+        if (!SH[sn.t].box) marks += `<circle data-h="ln${k}" cx="${hx}" cy="${hy}" r="${hs}" fill="#2563eb" fill-opacity=".85" stroke="#fff" stroke-width="${lw}" style="cursor:crosshair"/><path d="M${hx - hs * .5} ${hy}h${hs}M${hx} ${hy - hs * .5}v${hs}" stroke="#fff" stroke-width="${2 / view.k}" pointer-events="none"/>`;
+      marks += `<rect data-h="rs" x="${sn.x + sn.w - hs * .2}" y="${sn.y + sn.h - hs * .2}" width="${hs * 1.7}" height="${hs * 1.7}" rx="${hs * .3}" fill="#fff" stroke="#2563eb" stroke-width="${lw * 1.4}" style="cursor:nwse-resize"/>`;
+    }
+  }
+  const se = sel && sel.e && D.edges.find(e => e.id === sel.e);
+  if (se) { const p = edgePts(se); if (p) marks += `<path d="M${p.map(q => q.join(" ")).join("L")}" fill="none" stroke="#2563eb" stroke-opacity=".35" stroke-width="${9 / view.k}" pointer-events="none"/>`; }
+  const sk = sel && sel.k && D.ink.find(k => k.id === sel.k);
+  if (sk) marks += `<path d="${inkPath(sk)}" fill="none" stroke="#2563eb" stroke-opacity=".35" stroke-width="${10 / view.k}" pointer-events="none"/>`;
+  if (linkFrom && nodeOf(linkFrom)) { const n = nodeOf(linkFrom); marks += `<rect x="${n.x - 6}" y="${n.y - 6}" width="${n.w + 12}" height="${n.h + 12}" rx="8" fill="none" stroke="#3FB68B" stroke-width="${3 / view.k}" pointer-events="none"/>`; }
+  if (drag && drag.t === "link" && drag.to) { const n = nodeOf(drag.from), b = border(n, drag.to.x, drag.to.y); marks += `<path d="M${b[0]} ${b[1]}L${drag.to.x} ${drag.to.y}" stroke="#2563eb" stroke-width="${2 / view.k}" stroke-dasharray="${6 / view.k}" fill="none" pointer-events="none"/>`; }
+  if (stroke) marks += `<path d="${inkPath({ p: stroke })}" fill="none" stroke="#0f172a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>`;
+  const g = 20 * view.k;
+  cv.innerHTML = `${DEFS}<defs><pattern id="grid" width="${g}" height="${g}" patternUnits="userSpaceOnUse" x="${view.x % g}" y="${view.y % g}"><circle cx="1" cy="1" r="1" fill="#d7dce2"/></pattern></defs>
+    <rect width="100%" height="100%" fill="#fff"/>${g > 7 ? '<rect width="100%" height="100%" fill="url(#grid)"/>' : ""}
+    <g transform="translate(${view.x},${view.y}) scale(${view.k})">${body(D)}${marks}</g>`;
+  cv.classList.toggle("pen", tool === "pen");
+  selbar();
+}
+function selbar() {
+  const b = $("selbar"); if (!b) return;
+  const sig = JSON.stringify([sel, linkFrom, tool, (D.ink || []).length > 0]);
+  if (selbar.sig === sig && b.dataset.d === D.id) return; selbar.sig = sig; b.dataset.d = D.id;
+  const B = (id, t, cls = "") => `<button class="btn small ${cls}" data-a="${id}">${t}</button>`;
+  let h = "";
+  if (linkFrom) h = `<span class="muted" style="align-self:center;white-space:nowrap">🔗 לאן לחבר? לוחצים על רכיב (או על מקום ריק לרכיב חדש)</span>` + B("nolink", "ביטול");
+  else if (sel && sel.n) h = B("text", "✏️ טקסט", "on") + B("link", "🔗 חבר") + B("next", "➕ הבא בתור") + B("dup", "⧉ שכפל") + B("style", "🎨 סוג וצבע") + B("front", "⬆️ קדימה") + B("del", "🗑 מחק", "danger");
+  else if (sel && sel.e) h = B("etext", "✏️ כיתוב", "on") + B("eline", "〰️ סוג קו") + B("earr", "➤ חיצים") + B("eroute", "↳ ישר / זוויות") + B("eflip", "⇄ הפוך כיוון") + B("del", "🗑 מחק", "danger");
+  else if (sel && sel.k) h = B("del", "🗑 מחק קו", "danger");
+  else if (tool === "pen" || D.ink.length) h = (D.ink.length ? B("magic", "🪄 כתב יד ← תרשים", "on") + B("inkclr", "🧽 נקה כתב יד") : `<span class="muted" style="align-self:center;white-space:nowrap">✍️ מציירים על הדף: מלבן, מעוין, עיגול, וקו מרכיב לרכיב</span>`);
+  b.innerHTML = h;
+  b.querySelectorAll("[data-a]").forEach(x => x.onclick = () => act(x.dataset.a));
+}
+function act(a) {
+  const n = sel && sel.n && nodeOf(sel.n), e = sel && sel.e && D.edges.find(x => x.id === sel.e);
+  if (a === "nolink") { linkFrom = null; draw(); }
+  else if (a === "text" && n) editNode(n);
+  else if (a === "link" && n) { linkFrom = n.id; draw(); }
+  else if (a === "next" && n) { const t = SH[n.t].ic ? (n.t === "sw" || n.t === "router" || n.t === "fw" ? "pc" : "sw") : n.t === "start" || n.t === "dec" ? "proc" : n.t; const m = addNode(t); if (!SH[t].ic) editNode(m); }
+  else if (a === "dup" && n) { remember(); const m = Object.assign(JSON.parse(JSON.stringify(n)), { id: uid("n"), x: n.x + 30, y: n.y + 30 }); D.nodes.push(m); sel = { n: m.id }; top(); draw(); }
+  else if (a === "style" && n) styleNode(n);
+  else if (a === "front" && n) { remember(); D.nodes = D.nodes.filter(x => x !== n).concat(n); top(); draw(); }
+  else if (a === "del") del();
+  else if (a === "etext" && e) editEdge(e);
+  else if (a === "eline" && e) { remember(); const ks = Object.keys(LINES); e.line = ks[(ks.indexOf(e.line || "solid") + 1) % ks.length]; toast("קו: " + LINES[e.line]); top(); draw(); }
+  else if (a === "earr" && e) { remember(); const ks = ["end", "both", "none"], cur = e.arr || (D.kind === "net" ? "none" : "end"); e.arr = ks[(ks.indexOf(cur) + 1) % 3]; top(); draw(); }
+  else if (a === "eroute" && e) { remember(); e.route = (e.route || (D.kind === "net" ? "s" : "o")) === "s" ? "o" : "s"; top(); draw(); }
+  else if (a === "eflip" && e) { remember(); [e.a, e.b] = [e.b, e.a]; top(); draw(); }
+  else if (a === "magic") magic();
+  else if (a === "inkclr") { if (!confirm("למחוק את כל כתב היד שעל הדף?")) return; remember(); D.ink = []; top(); draw(); }
+}
+function del() {
+  if (!sel) return; remember();
+  if (sel.n) { D.nodes = D.nodes.filter(n => n.id !== sel.n); D.edges = D.edges.filter(e => e.a !== sel.n && e.b !== sel.n); }
+  if (sel.e) D.edges = D.edges.filter(e => e.id !== sel.e);
+  if (sel.k) D.ink = D.ink.filter(k => k.id !== sel.k);
+  sel = null; top(); draw();
+}
+/** A new edge; the first two exits of a decision are named yes / no. */
+function newEdge(a, b) {
+  const e = { id: uid("e"), a, b, text: "" }, na = nodeOf(a);
+  if (na && na.t === "dec") { const out = D.edges.filter(x => x.a === a).length; e.text = out === 0 ? "כן" : out === 1 ? "לא" : ""; }
+  D.edges.push(e); return e;
+}
+function link(a, b) {
+  if (a === b || D.edges.some(e => (e.a === a && e.b === b))) return;
+  remember(); newEdge(a, b); top();
+}
+
+// ---------------------------------------------------------------- sheets: text, style, name, menu
+function sheet(h) { const s = $("sheet"); s.innerHTML = h; s.style.display = "block"; }
+function closeSheet() { const s = $("sheet"); if (s) { s.style.display = "none"; s.innerHTML = ""; } }
+function editNode(n) {
+  const S = SH[n.t];
+  sheet(`<h3>✏️ ${esc(S.n)}</h3><textarea id="tx" rows="${S.ic || S.box ? 1 : 3}" placeholder="${S.ic ? "שם הרכיב (למשל: מתג קומה 2)" : "הכיתוב בצורה"}">${esc(n.text || "")}</textarea>
+    <label>${D.kind === "net" || S.ic ? "כתובת IP / דגם / פרט נוסף" : "שורת משנה (אחראי, מערכת, זמן…)"}</label><input type="text" id="sb" value="${esc(n.sub || "")}"${S.ic ? ' dir="auto"' : ""}>
+    <div class="row" style="margin-top:12px"><button class="btn main" id="ok">אישור</button><button class="btn" id="x">ביטול</button></div>`);
+  const tx = $("tx"); tx.focus(); tx.select();
+  const ok = () => { const t = tx.value.trim(), s = $("sb").value.trim(); if (t !== (n.text || "") || s !== (n.sub || "")) { remember(); n.text = t; n.sub = s; } closeSheet(); top(); draw(); };
+  $("ok").onclick = ok; $("x").onclick = closeSheet;
+  tx.onkeydown = ev => { if (ev.key === "Enter" && (ev.ctrlKey || S.ic || S.box)) { ev.preventDefault(); ok(); } };
+}
+function editEdge(e) {
+  sheet(`<h3>✏️ כיתוב על החיבור</h3><input type="text" id="tx" value="${esc(e.text || "")}" placeholder='למשל: כן / לא / VLAN 20 / 1Gb / פורט 24'>
+    <div class="row" style="margin-top:8px">${(D.kind === "net" ? ["1Gb", "10Gb", "PoE", "Trunk", "VLAN ", "VPN"] : ["כן", "לא", "אושר", "נדחה", "חריג"]).map(q => `<button class="btn small" data-q="${q}">${q}</button>`).join("")}</div>
+    <label>סוג קו</label><select id="ln">${Object.keys(LINES).map(k => `<option value="${k}"${(e.line || "solid") === k ? " selected" : ""}>${LINES[k]}</option>`).join("")}</select>
+    <div class="row" style="margin-top:12px"><button class="btn main" id="ok">אישור</button><button class="btn" id="x">ביטול</button></div>`);
+  const tx = $("tx"); tx.focus();
+  document.querySelectorAll("[data-q]").forEach(b => b.onclick = () => { tx.value = b.dataset.q; tx.focus(); });
+  const ok = () => { remember(); e.text = tx.value.trim(); e.line = $("ln").value; closeSheet(); top(); draw(); };
+  $("ok").onclick = ok; $("x").onclick = closeSheet; tx.onkeydown = ev => { if (ev.key === "Enter") ok(); };
+}
+function styleNode(n) {
+  const S = SH[n.t], cur = n.c || S.c || "white";
+  sheet(`<h3>🎨 סוג וצבע</h3><label>סוג הצורה</label><select id="ty">${Object.keys(SH).filter(t => !!SH[t].box === !!S.box).map(t => `<option value="${t}"${t === n.t ? " selected" : ""}>${KINDS[SH[t].g][0]} ${esc(SH[t].n)}</option>`).join("")}</select>
+    <label>צבע</label><div class="chips">${Object.keys(COL).map(c => `<span class="chip ${c === cur ? "on" : ""}" data-c="${c}" style="background:${COL[c][0]}"></span>`).join("")}</div>
+    <label>גודל כתב</label><div class="row">${[12, 14, 16, 20].map(f => `<button class="btn small ${(n.fs || 14) === f ? "on" : ""}" data-fs="${f}">${f}</button>`).join("")}</div>
+    <div class="row" style="margin-top:12px"><button class="btn" id="x">סגור</button></div>`);
+  $("ty").onchange = ev => { remember(); const t = ev.target.value, was = SH[n.t].ic; n.t = t; if (!!SH[t].ic !== !!was) { const cx = n.x + n.w / 2, cy = n.y + n.h / 2; Object.assign(n, defSize(t)); n.x = snap(cx - n.w / 2); n.y = snap(cy - n.h / 2); } delete n.c; top(); draw(); styleNode(n); };
+  document.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { remember(); n.c = b.dataset.c; top(); draw(); styleNode(n); });
+  document.querySelectorAll("[data-fs]").forEach(b => b.onclick = () => { remember(); n.fs = +b.dataset.fs; top(); draw(); styleNode(n); });
+  $("x").onclick = closeSheet;
+}
+function rename() {
+  sheet(`<h3>שם וסוג התרשים</h3><input type="text" id="tx" value="${esc(D.name || "")}" placeholder="שם התרשים">
+    <label>לקוח / גוף (לא חובה)</label><input type="text" id="cl" value="${esc(D.client || "")}">
+    <label>סוג</label><select id="kd">${Object.keys(KINDS).map(k => `<option value="${k}"${k === D.kind ? " selected" : ""}>${KINDS[k][0]} ${KINDS[k][1]}</option>`).join("")}</select>
+    <div class="row" style="margin-top:12px"><button class="btn main" id="ok">אישור</button><button class="btn" id="x">ביטול</button></div>`);
+  $("tx").focus();
+  $("ok").onclick = () => { remember(); D.name = $("tx").value.trim().slice(0, 120); D.client = $("cl").value.trim().slice(0, 120); D.kind = $("kd").value; palKind = D.kind; closeSheet(); top(); palette(); draw(); };
+  $("x").onclick = closeSheet;
+}
+function menu() {
+  sheet(`<h3>⋯ ${esc(D.name || "תרשים")}</h3><div class="menu">
+    <button class="btn" data-m="save">💾 שמור עכשיו</button>
+    <button class="btn" data-m="layout">🧹 סדר אוטומטית (יישור ורווחים)</button>
+    <button class="btn" data-m="cam">📷 הוסף מסריקת צילום</button>
+    <button class="btn" data-m="img">🖼️ הוסף מתמונה בגלריה</button>
+    ${D.ink.length ? '<button class="btn" data-m="magic">🪄 המר כתב יד לתרשים (AI)</button>' : ""}
+    <button class="btn" data-m="png">📤 שלח / שמור כתמונה (PNG)</button>
+    <button class="btn" data-m="pdf">🖨️ הדפסה / PDF</button>
+    <button class="btn" data-m="svg">⬇️ קובץ SVG</button>
+    <button class="btn" data-m="drawio">⬇️ קובץ draw.io (diagrams.net / Visio)</button>
+    <button class="btn" data-m="name">✏️ שם, לקוח וסוג התרשים</button>
+    <button class="btn danger" data-m="clear">🗑 נקה את הדף</button>
+    <button class="btn" data-m="x">סגור</button></div>`);
+  document.querySelectorAll("[data-m]").forEach(b => b.onclick = () => {
+    const m = b.dataset.m; closeSheet();
+    if (m === "save") save();
+    else if (m === "layout") { if (!D.nodes.length) return; remember(); layout(D); top(); fit(); toast("🧹 סודר – ↶ מחזיר"); }
+    else if (m === "cam") { scanInto = D.id; $("pickCam").click(); }
+    else if (m === "img") { scanInto = D.id; $("pickImg").click(); }
+    else if (m === "magic") magic();
+    else if (m === "png") exportPng();
+    else if (m === "pdf") { $("printbox").innerHTML = (D.name ? `<h2 style="font-family:Arial;color:#000;text-align:center">${esc(D.name)}</h2>` : "") + fullSvg(D); setTimeout(() => window.print(), 80); }
+    else if (m === "svg") download(new Blob([fullSvg(D)], { type: "image/svg+xml" }), fileName("svg"));
+    else if (m === "drawio") download(new Blob([drawio(D)], { type: "application/xml" }), fileName("drawio"));
+    else if (m === "name") rename();
+    else if (m === "clear") { if (!confirm("למחוק את כל מה שעל הדף?\n↶ מחזיר.")) return; remember(); D.nodes = []; D.edges = []; D.ink = []; sel = null; top(); draw(); }
+  });
+}
+
+// ---------------------------------------------------------------- pointer: move, resize, link, pan, pinch, pen
+let drag = null, stroke = null, lastTap = { id: "", at: 0 };
+const ptrs = new Map();
+let pinch = null;
+function world(e) { const r = $("cv").getBoundingClientRect(); return { x: (e.clientX - r.left - view.x) / view.k, y: (e.clientY - r.top - view.y) / view.k }; }
+function nodeAt(cx, cy, skip) {
+  const el = document.elementFromPoint(cx, cy), g = el && el.closest && el.closest("[data-n]");
+  if (g && g.dataset.n !== skip && !SH[nodeOf(g.dataset.n).t].box) return g.dataset.n;
+  return "";
+}
+function bind() {
+  const cv = $("cv");
+  cv.onpointerdown = e => {
+    if (e.button === 2) return;
+    try { cv.setPointerCapture(e.pointerId); } catch (err) { /* an old browser: the drag still works inside the drawing */ }
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), k: view.k, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, vx: view.x, vy: view.y }; drag = null; stroke = null; draw(); return; }
+    const w = world(e), t = e.target;
+    if (tool === "pen") { stroke = [R(w.x), R(w.y)]; return; }
+    const h = t.closest("[data-h]"), gn = t.closest("[data-n]"), ge = t.closest("[data-e]"), gk = t.closest("[data-k]");
+    if (h && sel && sel.n) {
+      const n = nodeOf(sel.n);
+      drag = h.dataset.h === "rs" ? { t: "resize", id: n.id, w0: n.w, h0: n.h, sx: w.x, sy: w.y, done: false } : { t: "link", from: n.id, to: null };
+      return;
+    }
+    if (gn) {
+      const n = nodeOf(gn.dataset.n);
+      if (linkFrom) { if (!SH[n.t].box) { link(linkFrom, n.id); linkFrom = null; sel = { n: n.id }; draw(); return; } }
+      else {
+        sel = { n: n.id };
+        const kids = SH[n.t].box ? D.nodes.filter(m => m !== n && m.x + m.w / 2 > n.x && m.x + m.w / 2 < n.x + n.w && m.y + m.h / 2 > n.y && m.y + m.h / 2 < n.y + n.h) : [];
+        drag = { t: "move", id: n.id, sx: w.x, sy: w.y, x0: n.x, y0: n.y, kids: kids.map(m => ({ m, x0: m.x, y0: m.y })), done: false };
+        draw(); return;
+      }
+    }
+    if (ge && !linkFrom) { sel = { e: ge.dataset.e }; draw(); return; }
+    if (gk && !linkFrom) { sel = { k: gk.dataset.k }; draw(); return; }
+    drag = { t: "pan", sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y, done: false, w };
+  };
+  cv.onpointermove = e => {
+    if (!ptrs.has(e.pointerId)) return;
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch && ptrs.size === 2) {
+      const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, r = cv.getBoundingClientRect();
+      const k = Math.max(0.15, Math.min(4, pinch.k * d / pinch.d)), g = k / pinch.k, px = pinch.mx - r.left, py = pinch.my - r.top;
+      view.k = k; view.x = px - (px - pinch.vx) * g + (mx - pinch.mx); view.y = py - (py - pinch.vy) * g + (my - pinch.my); draw(); return;
+    }
+    const w = world(e);
+    if (stroke) { const n = stroke.length; if (Math.hypot(w.x - stroke[n - 2], w.y - stroke[n - 1]) > 3 / view.k) { stroke.push(R(w.x), R(w.y)); draw(); } return; }
+    if (!drag) return;
+    if (drag.t === "pan") { if (!drag.done && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 5) return; drag.done = true; view.x = drag.vx + e.clientX - drag.sx; view.y = drag.vy + e.clientY - drag.sy; draw(); }
+    else if (drag.t === "move") {
+      const dx = w.x - drag.sx, dy = w.y - drag.sy;
+      if (!drag.done) { if (Math.hypot(dx, dy) * view.k < 5) return; drag.done = true; remember(); }
+      const n = nodeOf(drag.id); n.x = snap(drag.x0 + dx); n.y = snap(drag.y0 + dy);
+      for (const c of drag.kids) { c.m.x = c.x0 + (n.x - drag.x0); c.m.y = c.y0 + (n.y - drag.y0); }
+      draw();
+    } else if (drag.t === "resize") {
+      if (!drag.done) { drag.done = true; remember(); }
+      const n = nodeOf(drag.id), ic = SH[n.t].ic, nw = Math.max(ic ? 44 : 60, snap(drag.w0 + w.x - drag.sx)), nh = Math.max(ic ? 44 : 34, snap(drag.h0 + w.y - drag.sy));
+      if (ic) n.w = n.h = Math.min(160, Math.max(nw, nh)); else { n.w = nw; n.h = nh; }
+      draw();
+    } else if (drag.t === "link") { drag.to = w; draw(); }
+  };
+  const up = e => {
+    if (!ptrs.has(e.pointerId)) return;
+    ptrs.delete(e.pointerId);
+    if (pinch) { if (ptrs.size < 2) pinch = null; return; }
+    const w = world(e);
+    if (stroke) { const s = stroke; stroke = null; inkDone(s); return; }
+    const d = drag; drag = null;
+    if (!d) return;
+    if (d.t === "link") {
+      if (!d.to) { linkFrom = d.from; draw(); return; }   // a tap on a ＋ handle: choose the target by tapping
+      const hit = nodeAt(e.clientX, e.clientY, d.from);
+      if (hit) { link(d.from, hit); sel = { n: hit }; }
+      else { const f = nodeOf(d.from); sel = { n: f.id }; const t = SH[f.t].ic ? "pc" : "proc"; const m = addNodeAt(t, w, f.id); if (!SH[t].ic) editNode(m); }
+      draw(); return;
+    }
+    if (d.t === "move" && !d.done) {
+      const now = Date.now();
+      if (lastTap.id === d.id && now - lastTap.at < 420) { editNode(nodeOf(d.id)); lastTap.at = 0; } else lastTap = { id: d.id, at: now };
+      return;
+    }
+    if (d.t === "move" || d.t === "resize") { top(); return; }
+    if (d.t === "pan" && !d.done) {
+      if (linkFrom) { const f = nodeOf(linkFrom), t = SH[f.t].ic ? "pc" : "proc"; linkFrom = null; const m = addNodeAt(t, d.w, f.id); if (!SH[t].ic) editNode(m); return; }
+      if (sel) { sel = null; draw(); }
+    }
+  };
+  cv.onpointerup = up; cv.onpointercancel = e => { ptrs.delete(e.pointerId); drag = null; stroke = null; pinch = null; draw(); };
+  cv.onwheel = e => { e.preventDefault(); const r = cv.getBoundingClientRect(); zoomAt(e.deltaY < 0 ? 1.12 : 0.89, e.clientX - r.left, e.clientY - r.top); };
+  cv.ondblclick = e => { const ge = e.target.closest("[data-e]"); if (ge) editEdge(D.edges.find(x => x.id === ge.dataset.e)); };
+  // on a computer: the right button chooses and opens the actions
+  cv.oncontextmenu = e => {
+    e.preventDefault();
+    const gn = e.target.closest("[data-n]"), ge = e.target.closest("[data-e]");
+    if (gn) { sel = { n: gn.dataset.n }; draw(); ctx(["text", "✏️ טקסט"], ["link", "🔗 חבר לרכיב אחר"], ["next", "➕ הבא בתור"], ["dup", "⧉ שכפל"], ["style", "🎨 סוג וצבע"], ["del", "🗑 מחק"]); }
+    else if (ge) { sel = { e: ge.dataset.e }; draw(); ctx(["etext", "✏️ כיתוב וסוג קו"], ["earr", "➤ חיצים"], ["eroute", "↳ ישר / זוויות"], ["eflip", "⇄ הפוך כיוון"], ["del", "🗑 מחק"]); }
+    else menu();
+  };
+}
+function ctx(...items) {
+  sheet(`<div class="menu">${items.map(([a, t]) => `<button class="btn" data-c="${a}">${t}</button>`).join("")}<button class="btn" data-c="">סגור</button></div>`);
+  document.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { closeSheet(); if (b.dataset.c) act(b.dataset.c); });
+}
+function addNodeAt(t, w, fromId) {
+  remember(); const sz = defSize(t), n = Object.assign({ id: uid("n"), t, x: snap(w.x - sz.w / 2), y: snap(w.y - sz.h / 2), text: "" }, sz);
+  D.nodes.push(n); if (fromId) newEdge(fromId, n.id);
+  sel = { n: n.id }; top(); draw(); return n;
+}
+document.addEventListener("keydown", e => {
+  if (!D || $("sheet").style.display === "block" || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+  const n = sel && sel.n && nodeOf(sel.n), c = e.ctrlKey || e.metaKey;
+  if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); del(); }
+  else if (c && e.key.toLowerCase() === "z") { e.preventDefault(); undo(e.shiftKey ? redoStack : undoStack, e.shiftKey ? undoStack : redoStack); }
+  else if (c && e.key.toLowerCase() === "y") { e.preventDefault(); undo(redoStack, undoStack); }
+  else if (c && e.key.toLowerCase() === "d" && n) { e.preventDefault(); act("dup"); }
+  else if (c && e.key.toLowerCase() === "s") { e.preventDefault(); save(); }
+  else if (e.key === "Enter" && n) { e.preventDefault(); editNode(n); }
+  else if (e.key === "Escape") { linkFrom = null; sel = null; setTool("sel"); }
+  else if (n && e.key.startsWith("Arrow")) { e.preventDefault(); remember(); const s = e.shiftKey ? 50 : 10; if (e.key === "ArrowLeft") n.x -= s; if (e.key === "ArrowRight") n.x += s; if (e.key === "ArrowUp") n.y -= s; if (e.key === "ArrowDown") n.y += s; top(); draw(); }
+});
+
+// ---------------------------------------------------------------- handwriting: a drawn shape becomes a real one
+/** What a pen stroke is: {edge: [a, b]} between two shapes, {shape: "rect" | "dia" | "ell", box}, or null (stays as handwriting). */
+function readStroke(p, nodes) {
+  const n = p.length / 2; if (n < 4) return null;
+  let x1 = 1e9, y1 = 1e9, x2 = -1e9, y2 = -1e9, len = 0;
+  for (let i = 0; i < p.length; i += 2) { x1 = Math.min(x1, p[i]); y1 = Math.min(y1, p[i + 1]); x2 = Math.max(x2, p[i]); y2 = Math.max(y2, p[i + 1]); if (i) len += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]); }
+  const w = x2 - x1, h = y2 - y1, diag = Math.hypot(w, h), gap = Math.hypot(p[0] - p[p.length - 2], p[1] - p[p.length - 1]);
+  const inside = (x, y) => nodes.find(m => !(SH[m.t] && SH[m.t].box) && x > m.x - 14 && x < m.x + m.w + 14 && y > m.y - 14 && y < m.y + m.h + 14);
+  const a = inside(p[0], p[1]), b = inside(p[p.length - 2], p[p.length - 1]);
+  if (a && b && a !== b) return { edge: [a.id, b.id] };
+  if (a || b) return null;   // starts on a shape: writing inside it, not a new shape
+  if (w < 44 || h < 28 || gap > diag * 0.28 || len < diag * 1.7) return null;
+  const cx = (x1 + x2) / 2, cy = (y1 + y2) / 2; let eR = 0, eD = 0, eE = 0;
+  for (let i = 0; i < p.length; i += 2) { const u = Math.abs(p[i] - cx) / (w / 2), v = Math.abs(p[i + 1] - cy) / (h / 2); eR += (Math.max(u, v) - 1) ** 2; eD += (u + v - 1) ** 2; eE += (Math.hypot(u, v) - 1) ** 2; }
+  const best = Math.min(eR, eD, eE);
+  if (best / n > 0.06) return null;   // a scribble, not a shape
+  return { shape: best === eR ? "rect" : best === eD ? "dia" : "ell", box: { x: x1, y: y1, w, h } };
+}
+function inkDone(p) {
+  const r = readStroke(p, D.nodes);
+  if (r && r.edge) { link(r.edge[0], r.edge[1]); draw(); return; }
+  if (r && r.shape) {
+    const b = r.box, make = t => { remember(); const ic = SH[t].ic, n = Object.assign({ id: uid("n"), t, text: "" }, ic ? { w: 64, h: 64, x: snap(b.x + b.w / 2 - 32), y: snap(b.y + b.h / 2 - 32) } : { x: snap(b.x), y: snap(b.y), w: Math.max(80, snap(b.w)), h: Math.max(40, snap(b.h)) }); D.nodes.push(n); top(); draw(); };
+    if (D.kind === "net" && r.shape !== "dia") {
+      sheet(`<h3>איזה רכיב ציירת?</h3><div class="row">${PAL.net.filter(t => SH[t].ic).map(t => `<button class="btn small" data-pick="${t}">${esc(SH[t].n)}</button>`).join("")}<button class="btn small" data-pick="proc">▭ תיבה</button></div>`);
+      document.querySelectorAll("[data-pick]").forEach(x => x.onclick = () => { closeSheet(); make(x.dataset.pick); });
+      draw(); return;
+    }
+    make(r.shape === "rect" ? "proc" : r.shape === "dia" ? "dec" : "start"); return;
+  }
+  if (p.length >= 4) { remember(); D.ink.push({ id: uid("k"), p }); top(); }
+  draw();
+}
+
+// ---------------------------------------------------------------- automatic layout (layers from the first shapes downward)
+function layout(d) {
+  const ns = d.nodes.filter(n => !SH[n.t].box); if (!ns.length) return;
+  const out = new Map(ns.map(n => [n.id, []])), inn = new Map(ns.map(n => [n.id, 0]));
+  for (const e of d.edges) if (out.has(e.a) && out.has(e.b) && e.a !== e.b) out.get(e.a).push(e.b);
+  const rank = new Map(), state = new Map();
+  const back = new Set();   // edges that close a loop do not push their target down
+  const dfs = id => { state.set(id, 1); for (const t of out.get(id)) { if (state.get(t) === 1) back.add(id + ">" + t); else if (!state.get(t)) dfs(t); } state.set(id, 2); };
+  for (const n of ns) if (!state.get(n.id)) dfs(n.id);
+  for (const [a, ts] of out) for (const t of ts) if (!back.has(a + ">" + t)) inn.set(t, inn.get(t) + 1);
+  const q = ns.filter(n => !inn.get(n.id)).map(n => n.id); q.forEach(id => rank.set(id, 0));
+  while (q.length) { const id = q.shift(); for (const t of out.get(id)) { if (back.has(id + ">" + t)) continue; rank.set(t, Math.max(rank.get(t) || 0, rank.get(id) + 1)); inn.set(t, inn.get(t) - 1); if (!inn.get(t)) q.push(t); } }
+  const rows = []; for (const n of ns) { const r = rank.get(n.id) || 0; (rows[r] = rows[r] || []).push(n); }
+  const pos = new Map(), ic = d.kind === "net", gapX = ic ? 70 : 50, gapY = ic ? 110 : 70;
+  let y = 0;
+  rows.forEach((row, ri) => {
+    if (!row) return;
+    if (ri) { const par = n => { const ps = d.edges.filter(e => e.b === n.id && pos.has(e.a)).map(e => pos.get(e.a)); return ps.length ? ps.reduce((s, v) => s + v, 0) / ps.length : 1e6; }; row.sort((a, b) => par(a) - par(b)); }
+    const total = row.reduce((s, n) => s + n.w, 0) + gapX * (row.length - 1); let x = -total / 2;
+    const hh = Math.max(...row.map(n => n.h));
+    for (const n of row) { n.x = snap(x); n.y = snap(y + (hh - n.h) / 2); pos.set(n.id, n.x + n.w / 2); x += n.w + gapX; }
+    y += hh + gapY;
+  });
+}
+
+// ---------------------------------------------------------------- saving
+function store() { const { id, updated, by, ...rest } = D; return rest; }
+let saveT = 0;
+function autosave() { clearTimeout(saveT); saveT = setTimeout(() => { if (D && dirty && (D.nodes.length || D.ink.length)) save(true); }, 2500); }
+async function save(quiet) {
+  if (!D || saving) return;
+  if (!D.name && !quiet) { rename(); toast("נותנים שם לתרשים, ואז הוא נשמר"); return; }
+  saving = true; top();
+  const was = D;
+  try {
+    const data = JSON.stringify(store());
+    if (data.length > 900000) throw new Error("התרשים גדול מדי – מנקים כתב יד (🧽) או מפצלים לשני תרשימים");
+    if (LOCAL) { flows = flows.filter(f => f.id !== D.id); flows.unshift(Object.assign(JSON.parse(data), { id: D.id, updated: Date.now() })); localStorage.setItem("flowLocal", JSON.stringify(flows)); }
+    else await setDoc(doc(db, "orgs", ORG, "flows", D.id), { name: (D.name || "").slice(0, 120), kind: D.kind, client: (D.client || "").slice(0, 120), data, by: D.by || me.uid, updatedBy: me.uid, updated: Date.now() });
+    if (D === was && data === JSON.stringify(store())) dirty = false;
+    if (!quiet) toast("💾 נשמר");
+  } catch (e) { toast("השמירה נכשלה: " + (e.code === "permission-denied" ? "אין הרשאה (המודול סגור?)" : e.message || e.code)); }
+  saving = false; top();
+}
+window.addEventListener("beforeunload", e => { if (D && dirty) { save(true); e.preventDefault(); e.returnValue = ""; } });
+
+// ---------------------------------------------------------------- export
+const fileName = ext => (D.name || "תרשים").replace(/[\\/:*?"<>|]+/g, " ").trim() + "." + ext;
+function download(blob, name) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); }
+function toPng(svg, scale, maxSide) {
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(scale, maxSide / Math.max(img.width, img.height)), c = document.createElement("canvas");
+      c.width = Math.max(1, R(img.width * k)); c.height = Math.max(1, R(img.height * k));
+      const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height); res(c);
+    };
+    img.onerror = () => rej(new Error("לא הצלחתי להפוך את התרשים לתמונה"));
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  });
+}
+async function exportPng() {
+  try {
+    const c = await toPng(fullSvg(D), 2, 4000), blob = await new Promise(r => c.toBlob(r, "image/png")), f = new File([blob], fileName("png"), { type: "image/png" });
+    if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f], title: D.name || "תרשים" }); return; } catch (e) { if (e.name === "AbortError") return; } }
+    download(blob, fileName("png"));
+  } catch (e) { toast(e.message); }
+}
+function drawio(d) {
+  const ST = { start: "rounded=1;arcSize=50;", proc: "rounded=1;", dec: "rhombus;", io: "shape=parallelogram;perimeter=parallelogramPerimeter;", doc: "shape=document;", sub: "shape=process;", person: "shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;",
+    wait: "shape=hexagon;perimeter=hexagonPerimeter2;", svc: "shape=hexagon;perimeter=hexagonPerimeter2;", note: "shape=note;size=14;", db: "shape=cylinder3;boundedLbl=1;size=12;", cloud: "ellipse;shape=cloud;", lane: "swimlane;startSize=28;", rack: "swimlane;startSize=28;", site: "swimlane;startSize=28;dashed=1;" };
+  const x = s => esc(s).replace(/\n/g, "&#10;");
+  let o = `<mxfile host="On IT"><diagram name="${x(d.name || "diagram")}"><mxGraphModel dx="1000" dy="700" grid="1" gridSize="10"><root><mxCell id="0"/><mxCell id="1" parent="0"/>`;
+  const order = d.nodes.filter(n => SH[n.t].box).concat(d.nodes.filter(n => !SH[n.t].box));
+  for (const n of order) {
+    const S = SH[n.t], [fill, edge] = COL[n.c || S.c || "white"] || COL.white;
+    const style = (S.ic ? "rounded=1;verticalLabelPosition=bottom;verticalAlign=top;" : ST[n.t] || "rounded=1;") + `whiteSpace=wrap;html=1;fillColor=${fill};strokeColor=${edge};`;
+    const label = S.ic ? `${n.text || S.n}${n.text ? " (" + S.n + ")" : ""}${n.sub ? "\n" + n.sub : ""}` : (n.text || "") + (n.sub ? "\n" + n.sub : "");
+    o += `<mxCell id="${x(n.id)}" value="${x(label)}" style="${style}" vertex="1" parent="1"><mxGeometry x="${R(n.x)}" y="${R(n.y)}" width="${R(n.w)}" height="${R(n.h)}" as="geometry"/></mxCell>`;
+  }
+  for (const e of d.edges) {
+    const line = e.line || "solid", arr = e.arr || (d.kind === "net" ? "none" : "end"), route = e.route || (d.kind === "net" ? "s" : "o");
+    const style = (route === "o" ? "edgeStyle=orthogonalEdgeStyle;rounded=0;" : "") + "html=1;" + (line === "dash" || line === "wifi" ? "dashed=1;" : line === "dot" ? "dashed=1;dashPattern=1 4;" : "")
+      + (line === "fiber" ? "strokeColor=#ea580c;strokeWidth=3;" : line === "wifi" ? "strokeColor=#2563eb;" : "") + `endArrow=${arr === "none" ? "none" : "block"};startArrow=${arr === "both" ? "block" : "none"};`;
+    o += `<mxCell id="${x(e.id)}" value="${x(e.text || "")}" style="${style}" edge="1" parent="1" source="${x(e.a)}" target="${x(e.b)}"><mxGeometry relative="1" as="geometry"/></mxCell>`;
+  }
+  return o + "</root></mxGraphModel></diagram></mxfile>";
+}
+
+// ---------------------------------------------------------------- scanning with the AI: a photo, handwriting on the page, a description
+let scanInto = null;   // the open diagram a photo is added to (null: a new diagram)
+function shrink(file, max, q) {
+  return new Promise((res, rej) => {
+    const img = new Image(), r = new FileReader();
+    r.onload = () => { img.src = r.result; };
+    img.onload = () => { const k = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement("canvas"); c.width = R(img.width * k); c.height = R(img.height * k); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); res(c.toDataURL("image/jpeg", q)); };
+    img.onerror = rej; r.onerror = rej; r.readAsDataURL(file);
+  });
+}
+for (const id of ["pickCam", "pickImg"]) $(id).onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  try { scan({ mode: "photo", b64: (await shrink(f, 1800, 0.86)).split(",")[1] }); } catch (err) { toast("לא הצלחתי לקרוא את התמונה"); }
+};
+/** Handwriting on the page: the page as a picture (the real shapes in grey, each with a short name) + the list of those shapes. */
+async function magic() {
+  if (!D.ink.length) { toast("אין כתב יד על הדף"); return; }
+  if (LOCAL) { toast("הסריקה ב-AI עובדת אחרי כניסה לחשבון"); return; }
+  const ghost = {}; D.nodes.forEach((n, i) => ghost[n.id] = "N" + (i + 1));
+  const all = bbox(D), b = { x: all.x, y: all.y, w: Math.max(all.w, 300), h: Math.max(all.h, 200) };
+  try {
+    const c = await toPng(fullSvg(D, { box: b, ghost }), Math.min(2.5, 1800 / Math.max(b.w, b.h)), 1800);
+    const items = JSON.stringify(D.nodes.map(n => ({ id: ghost[n.id], t: n.t, text: (n.text || "").slice(0, 40) }))).slice(0, 8800);
+    scan({ mode: "ink", b64: c.toDataURL("image/jpeg", 0.88).split(",")[1], items, frame: b, ghost });
+  } catch (e) { toast(e.message); }
+}
+function busy(t) { sheet(`<div class="center" style="padding:18px"><span class="spin"></span><p>${t}</p></div>`); }
+async function scan(q) {
+  if (LOCAL) { toast("הסריקה ב-AI עובדת אחרי כניסה לחשבון"); return; }
+  const into = q.mode === "ink" ? D : scanInto && D && D.id === scanInto ? D : null;
+  const kind = into ? into.kind : newKind;
+  busy(q.mode === "text" ? "ה-AI בונה את התרשים… (עד דקה)" : q.mode === "ink" ? "ה-AI קורא את כתב היד… (עד דקה)" : "ה-AI קורא את הצילום ומשרטט… (עד דקה)");
+  try {
+    const id = uid("fl"), ref = doc(db, "orgs", ORG, "aiReq", id), CH = 900000, n = q.b64 ? Math.ceil(q.b64.length / CH) : 0;
+    for (let i = 0; i < n; i++) await setDoc(doc(db, "orgs", ORG, "aiReq", id, "parts", "p" + i), { by: me.uid, i, b: q.b64.slice(i * CH, (i + 1) * CH), at: Date.now() });
+    await setDoc(ref, { kind: "flowscan", type: kind, cat: q.mode, text: "", items: (q.mode === "text" ? q.desc : q.items || "").slice(0, 8800), by: me.uid, at: Date.now(), mime: "image/jpeg", parts: n, lang: "he" });
+    const tm = setTimeout(() => { un(); closeSheet(); toast("ה-AI לא ענה בזמן – מנסים שוב"); }, 150000);
+    const un = onSnapshot(ref, s => {
+      const d = s.data() || {};
+      if (d.status !== "error" && d.status !== "done") return;
+      un(); clearTimeout(tm); closeSheet();
+      if (d.status === "error") { toast(d.error === "not_in_plan" ? "המודול לא כלול במסלול של הארגון" : d.error === "daily_limit" ? "הגעתם למכסת ה-AI היומית" : "ה-AI נכשל: " + d.error); return; }
+      let o; try { o = JSON.parse(d.flowJson || "{}"); } catch (e) { o = {}; }
+      if (q.mode === "text") descDraft = "";
+      applyScan(o, q, into);
+    }, e => { clearTimeout(tm); closeSheet(); toast("נכשל: " + e.code); });
+  } catch (err) { closeSheet(); toast("נכשל: " + (err.code || err.message)); }
+}
+/** Puts the AI's answer on the page. The AI works in a grid 0..1000 wide; a photo is scaled so its shapes get a usual size. */
+function applyScan(o, q, into) {
+  const nodes = (o.nodes || []).filter(n => SH[n.t]), ids = new Map();
+  if (!nodes.length && !(o.labels || []).length && !(o.edges || []).length) { toast("לא זוהה תרשים – מנסים צילום ברור יותר, מלמעלה ובאור טוב"); return; }
+  let f;   // grid -> page
+  if (q.mode === "ink") f = { x: q.frame.x, y: q.frame.y, s: q.frame.w / 1000 };
+  else {
+    const ws = nodes.filter(n => !SH[n.t].box && !SH[n.t].ic).map(n => n.w).sort((a, b) => a - b), med = ws.length ? ws[ws.length >> 1] : 0;
+    const gaps = nodes.filter(n => SH[n.t].ic); let s = med ? 150 / med : 1.4;
+    if (!med && gaps.length > 1) { let mn = 1e9; for (const a of gaps) for (const b of gaps) if (a !== b) mn = Math.min(mn, Math.hypot(a.x - b.x, a.y - b.y)); s = mn < 1e8 && mn > 0 ? 150 / mn : 1.4; }
+    s = Math.max(0.9, Math.min(4, s));
+    f = { x: 0, y: into && into.nodes.length ? bbox(into).y + bbox(into).h + 40 : 0, s };
+  }
+  if (!into) { D = blank(KINDS[o.kind] ? o.kind : newKind); D.name = String(o.title || "").slice(0, 120); undoStack.length = 0; redoStack.length = 0; sel = null; tool = "sel"; linkFrom = null; }
+  else remember();
+  const back = {}; if (q.ghost) for (const k in q.ghost) back[q.ghost[k]] = k;
+  for (const n of nodes) {
+    const S = SH[n.t], id = uid("n"), cx = f.x + n.x * f.s, cy = f.y + n.y * f.s;
+    const w = S.ic ? 64 : Math.max(S.box ? 160 : 90, snap((n.w || 0) * f.s) || S.w), h = S.ic ? 64 : Math.max(S.box ? 100 : 40, snap((n.h || 0) * f.s) || S.h);
+    ids.set(n.id, id);
+    D.nodes.push({ id, t: n.t, x: snap(cx - w / 2), y: snap(cy - h / 2), w, h, text: n.text || "", ...(n.sub ? { sub: n.sub } : {}) });
+  }
+  const real = i => ids.get(i) || (back[i] && nodeOf(back[i]) ? back[i] : "");
+  for (const e of o.edges || []) { const a = real(e.a), b = real(e.b); if (a && b && a !== b && !D.edges.some(x => x.a === a && x.b === b)) D.edges.push({ id: uid("e"), a, b, text: e.text || "", ...(e.line && e.line !== "solid" ? { line: e.line } : {}), ...(e.arr ? { arr: e.arr } : {}) }); }
+  for (const l of o.labels || []) { const n = back[l.id] && nodeOf(back[l.id]); if (n && l.text) n.text = l.text; }
+  if (q.mode === "ink") D.ink = [];
+  dirty = true;
+  if (!into) { editor(); fit(); } else { top(); palette(); fit(); }
+  autosave();
+  const note = (o.notes || [])[0];
+  toast(note ? "ℹ️ " + note : `✅ זוהו רכיבים: ${nodes.length} · חיבורים: ${(o.edges || []).length} – כדאי לעבור ולתקן`);
+}
+if (LOCAL) { me = { uid: "local" }; ORG = "local"; orgName = "מקומי"; try { flows = JSON.parse(localStorage.getItem("flowLocal") || "[]"); } catch (e) { flows = []; } list(); }
+window.__flow = { readStroke, layout, drawio, fullSvg, applyScan, get D() { return D; } };   // for the automatic tests
+</script>
+</body>
+</html>
