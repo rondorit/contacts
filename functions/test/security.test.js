@@ -224,4 +224,5 @@ test("diagram scan: the AI's answer is cleaned - known shape types, edges betwee
   assert.equal(f.kind, "net");
   const e = flowClean(null); assert.deepEqual([e.nodes, e.edges, e.labels, e.kind, e.H], [[], [], [], "", 700]);
   assert.equal(flowClean({ kind: "hack", nodes: "x", edges: 3 }).kind, "");
+  assert.deepEqual(flowClean({ nodes: ["text", "patch", "pbx", "iot", "tv"].map((t, i) => ({ id: "a" + i, t, x: 1, y: 1 })) }).nodes.map((n) => n.t), ["text", "patch", "pbx", "iot", "tv"]);
 });

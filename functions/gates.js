@@ -176,7 +176,7 @@ const isBlind = (d) => !!d && d.st === "unknown" && d.err === "SNMP";
 // The AI works in a grid 0..1000 wide and 0..H high; x, y are the middle of a shape. "known" = the short names (N1, N2...) of
 // shapes already on the page, which edges and labels may point to.
 const FLOW_TYPES = ["start", "proc", "dec", "io", "doc", "sub", "person", "wait", "note", "lane", "db", "svc", "cloud",
-  "inet", "fw", "router", "sw", "ap", "server", "pc", "laptop", "printer", "phone", "cam", "nvr", "nas", "ups", "ont", "mobile", "rack", "site"];
+  "inet", "fw", "router", "sw", "ap", "server", "pc", "laptop", "printer", "phone", "cam", "nvr", "nas", "ups", "ont", "mobile", "rack", "site", "text", "patch", "pbx", "iot", "tv"];
 const FLOW_LINES = ["solid", "dash", "dot", "fiber", "wifi"];
 function flowClean(o, known) {
   o = o && typeof o === "object" ? o : {};
