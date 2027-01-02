@@ -391,6 +391,7 @@ function open(f, fresh) {
   D = JSON.parse(JSON.stringify(f)); D.nodes = D.nodes || []; D.edges = D.edges || []; D.ink = D.ink || [];
   undoStack.length = 0; redoStack.length = 0; sel = null; linkFrom = null; tool = "sel"; dirty = !!fresh && (D.nodes.length > 0);
   editor(); fit();
+  if (D.live && !LOCAL && !liveUn) liveToggle();   // 🛰️ a diagram left in live mode opens in live mode
 }
 
 // ---------------------------------------------------------------- templates, description
@@ -1055,7 +1056,9 @@ const LIVE_T = { up: "🟢 פעיל", down: "🔴 מנותק", off: "⚪ הני�
 function liveStop() { if (liveUn) { liveUn(); liveUn = null; } liveSt = null; }
 function liveToggle() {
   if (LOCAL) { toast("הניטור זמין אחרי כניסה לחשבון"); return; }
-  if (liveUn) { liveStop(); draw(); toast("🛰️ מצב חי כבוי"); return; }
+  // the choice is kept with the diagram (D.live): it comes back by itself the next time the diagram is opened
+  if (liveUn) { liveStop(); if (D && D.live) { D.live = false; dirty = true; autosave(); } draw(); toast("🛰️ מצב חי כבוי"); return; }
+  if (D && !D.live) { D.live = true; dirty = true; autosave(); }
   liveUn = onSnapshot(collection(db, "orgs", ORG, "monDevices"), s => {
     const st = { id: {}, host: {}, mac: {} };
     s.forEach(x => { const v = x.data(), t = v.on === false ? "off" : v.st === "up" || v.st === "down" ? v.st : "unknown"; st.id[x.id] = t; if (v.host) st.host[String(v.host).split(":")[0]] = t; if (macKey(v.mac).length === 12) st.mac[macKey(v.mac)] = t; });
