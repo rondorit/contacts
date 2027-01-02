@@ -12,8 +12,8 @@ const KINDS = {
 };
 const MODS = [["tickets", "🎫 קריאות"], ["tasks", "✅ משימות"], ["projects", "📐 פרויקטים"], ["quotes", "💰 הצעות מחיר"], ["maint", "🔧 תחזוקה וציוד"],
   ["reports", "📊 דוחות"], ["clients", "👥 לקוחות בענן"], ["ai", "🤖 AI"], ["calendar", "📅 יומן"], ["reminders", "🔔 תזכורות"], ["attend", "⏱️ נוכחות"], ["plans", "📏 תכנון ושרטוט"],
-  ["catalog", "🏷️ מחירון"], ["qcheck", "🔍 בדיקת הצעות ספקים"], ["alu", "🪟 אלומיניום"], ["lists", "📝 רשימות"], ["transcribe", "🎙️ תמלול"], ["loans", "📦 ציוד בהשאלה"], ["route", "🗺️ מסלול היום"], ["vault", "🔐 קישורים וטפסים"], ["bot", "🤖 בוט וואטסאפ"]];
-const MOD_PARENT = {"catalog": "quotes", "qcheck": "quotes", "alu": "plans", "lists": "reminders", "transcribe": "ai", "loans": "maint"};   // split modules: always written as chosen, so they do not follow their parent
+  ["catalog", "🏷️ מחירון"], ["qcheck", "🔍 בדיקת הצעות ספקים"], ["alu", "🪟 אלומיניום"], ["flow", "🧭 תרשימים"], ["lists", "📝 רשימות"], ["transcribe", "🎙️ תמלול"], ["loans", "📦 ציוד בהשאלה"], ["route", "🗺️ מסלול היום"], ["vault", "🔐 קישורים וטפסים"], ["bot", "🤖 בוט וואטסאפ"]];
+const MOD_PARENT = {"catalog": "quotes", "qcheck": "quotes", "alu": "plans", "flow": "plans", "lists": "reminders", "transcribe": "ai", "loans": "maint"};   // split modules: always written as chosen, so they do not follow their parent
 // 🧾 the plan of a new business / private customer: the modules its whole organisation may use (the owner too)
 const PLAN = [...MODS, ["acct", "🧾 חשבוניות"], ["monitor", "🛰️ ניטור"]];
 const PLAN_OPT_IN = ["monitor"];   // closed for a customer unless ticked (allowed.monitor = true); the rest are open unless unticked

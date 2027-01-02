@@ -278,9 +278,9 @@ const deleteDoc = r => { supLog("delete", r); return fsDelete(r); };
 // Modules the manager opens per role ("role_admin" / "role_tech") and per member ("u_<uid>", wins over the role).
 const MODS = [["tickets", "🎫 קריאות שירות"], ["tasks", "✅ משימות"], ["projects", "📐 פרויקטים וגאנט"], ["quotes", "💰 הצעות מחיר ומחירון"],
   ["maint", "🔧 תחזוקה, ציוד והשאלות"], ["reports", "📊 דוחות, נתונים ומפת צוות"], ["clients", "👥 לקוחות בענן (מחשב / אייפון)"], ["ai", "🤖 חיפוש ספקים עם AI"], ["calendar", "📅 יומן פגישות"], ["reminders", "🔔 תזכורות"], ["attend", "⏱️ שעון נוכחות"], ["plans", "📏 תכנון ושרטוט (תוכנית תקשורת)"],
-  ["catalog", "🏷️ מחירון וקטלוג"], ["qcheck", "🔍 בדיקת הצעות ספקים ב-AI"], ["alu", "🪟 סקיצות אלומיניום"], ["lists", "📝 רשימות (קניות, ציוד, מתכונים)"], ["transcribe", "🎙️ תמלול שיחות ופגישות"], ["loans", "📦 ציוד בהשאלה"], ["route", "🗺️ מסלול היום ומפה"], ["vault", "🔐 כספת קישורים וטפסים"], ["bot", "🤖 בוט וואטסאפ ולוח בקרה"]];
+  ["catalog", "🏷️ מחירון וקטלוג"], ["qcheck", "🔍 בדיקת הצעות ספקים ב-AI"], ["alu", "🪟 סקיצות אלומיניום"], ["flow", "🧭 תרשימי זרימה וטופולוגיית רשת"], ["lists", "📝 רשימות (קניות, ציוד, מתכונים)"], ["transcribe", "🎙️ תמלול שיחות ופגישות"], ["loans", "📦 ציוד בהשאלה"], ["route", "🗺️ מסלול היום ומפה"], ["vault", "🔐 כספת קישורים וטפסים"], ["bot", "🤖 בוט וואטסאפ ולוח בקרה"]];
 // Modules split out of another one: they follow it (plan, role, member) until set by themselves.
-const MOD_PARENT = {"catalog": "quotes", "qcheck": "quotes", "alu": "plans", "lists": "reminders", "transcribe": "ai", "loans": "maint"};
+const MOD_PARENT = {"catalog": "quotes", "qcheck": "quotes", "alu": "plans", "flow": "plans", "lists": "reminders", "transcribe": "ai", "loans": "maint"};
 const planOffK = k => typeof orgPlan[k] === "boolean" ? !orgPlan[k] : MOD_PARENT[k] ? planOffK(MOD_PARENT[k]) : false;
 function roleOn(k) {
   if (isOwner()) return true;
@@ -1179,12 +1179,15 @@ function renderMe() {
       <div class="sub">באייפון המיקום נשלח רק כשהאפליקציה פתוחה על המסך. נשמר רק המיקום האחרון.</div></div>
     <p class="sub">באייפון: בספארי ← שתף ← "הוסף למסך הבית".</p>
 `, true)
-    + (!modOn("plans") && !modOn("alu") ? "" : mg("tools", "📐 תוכניות וסקיצות", (!modOn("plans") ? "" : `
+    + (!modOn("plans") && !modOn("alu") && !modOn("flow") ? "" : mg("tools", "📐 תוכניות וסקיצות", (!modOn("plans") ? "" : `
     <div class="field"><b>📐 תוכנית תקשורת מסקיצה</b>מצלמים סקיצה בכתב יד – ה-AI מסרטט תוכנית עם נקודות, ארון ותוואי כבלים; עריכה, PDF, DXF, רשימת ציוד ותמחור, ופרויקט.
       <div class="row"><a class="btn small" href="plan.html" target="_blank" rel="noopener">פתח</a></div></div>
 `) + (!modOn("alu") ? "" : `
     <div class="field"><b>📏 סקיצות אלומיניום</b>שרטוט חלונות קיפ, דרי-קיפ, הזזה, ויטרינות, מסגורים, תריסים חשמליים, דלת וחלון ממ"ד – עם קווי מידה, רשימת פריטים ושליחה כתמונה.
       <div class="row"><a class="btn small" href="alu.html" target="_blank" rel="noopener">פתח</a></div></div>
+`) + (!modOn("flow") ? "" : `
+    <div class="field"><b>🧭 תרשימים</b>תרשימי זרימה מנהליים וטכניים וטופולוגיית רשת IT – עורך מלא, סריקה מצילום של תרשים על דף או לוח, ציור בכתב יד שמתיישר לבד, תבניות, וייצוא לתמונה, PDF ו-draw.io.
+      <div class="row"><a class="btn small" href="flow.html" target="_blank" rel="noopener">פתח</a></div></div>
 `)))
     + mg("help", "📖 עזרה ושותפים", `<div class="field"><b>🧭 מדריך הקמה וצ'קליסטים</b><div class="sub">איך מקימים ארגון, מחשב סוכן ניטור, לקוח חדש וטכנאי חדש – שלב אחרי שלב, עם קישורי התקנה וסימון מה בוצע.</div>
       <button class="btn small" id="openSetup" style="margin-top:6px">🧭 פתח את המדריך</button></div>
