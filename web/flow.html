@@ -361,7 +361,7 @@ function list() {
         <button class="btn" id="nPen">✍️ ציור בכתב יד</button>
         <button class="btn" id="nDesc">🎤 מתיאור במילים</button>
         <button class="btn" id="nTpl">📋 מתבנית</button>
-        <button class="btn" id="nMap">🗺️ ממפת נתבים (Excel) + ניטור חי</button>
+        <button class="btn" id="nMap">🗺️ ממפת נתבים (Excel / Access) + ניטור חי</button>
       </div>
       <p class="muted" style="margin:10px 0 0;font-size:13px">סריקה: מצלמים תרשים שצויר על דף או לוח (או מודפס) – ה-AI מזהה את הצורות, הכיתוב והחיצים, והתרשים נפתח לעריכה מלאה.</p>
     </div>
@@ -1112,7 +1112,7 @@ function keysSheet() {
 function tools() {
   const T = [["box", "⬚ סימון מרובה"], ["all", "☑️ סמן הכול"], ["paste", "📥 הדבק"], ["find", "🔎 חיפוש בתרשים"], ["check", "🩺 בדיקת התרשים"], ["list", "📋 רשימת רכיבים / Excel"],
     ["num", "🔢 מספור שלבים"], ["unnum", "🔢 הסר מספור"], ["layout", "🧹 סידור אוטומטי"], ["grid", gridOn ? "▦ הצמדה לרשת: פעילה" : "▢ הצמדה לרשת: כבויה"],
-    ["map", "🗺️ מפת נתבים מ-Excel"], ["mon", "🛰️ ייבוא ציוד מהניטור"], ["live", liveUn ? "🟢 מצב חי: פעיל – כבה" : "🛰️ מצב חי מהניטור"], ["keys", "⌨️ קיצורי מקלדת"]];
+    ["map", "🗺️ מפת נתבים (Excel / Access) + רענון"], ["mon", "🛰️ ייבוא ציוד מהניטור"], ["live", liveUn ? "🟢 מצב חי: פעיל – כבה" : "🛰️ מצב חי מהניטור"], ["keys", "⌨️ קיצורי מקלדת"]];
   sheet(`<h3>🧰 כלים</h3><div class="grid2">${T.map(([k, t]) => `<button class="btn" data-tl="${k}">${t}</button>`).join("")}</div><div class="row" style="margin-top:10px"><button class="btn" id="x">סגור</button></div>`);
   $("x").onclick = closeSheet;
   document.querySelectorAll("[data-tl]").forEach(b => b.onclick = () => {
@@ -1174,54 +1174,101 @@ function parseMapGrid(g) {
   }
   return out;
 }
-/** Draws the routers: a frame per area, in it a frame per router (the router with its MAC, and under it the apartments / residents that share it). */
+/** Draws the routers: a frame per area, in it a frame per router (the router with its MAC, and under it the apartments / residents that share it).
+ *  A map that names the switch of each router (an Access file: the points' "סוויץ" / "פורט" and the switches table) is drawn by switch instead:
+ *  the switches side by side, each above the frame of its routers (ordered by port); the switch's IP gives its live state. */
 function mapBuild(recs, o) {
-  const have = new Set(D.nodes.map(n => n.mac).filter(Boolean)), seen = new Set(), groups = new Map(); let skipped = 0, count = 0;
+  const have = new Set(D.nodes.map(n => n.mac).filter(Boolean)), seen = new Set(), groups = new Map(), bySw = recs.some(r => r.sw); let skipped = 0, count = 0;
   for (const r of recs) {
     const k = macKey(r.mac); if (k.length !== 12 || seen.has(k)) continue;
     seen.add(k);
     if (have.has(k)) { skipped++; continue; }
-    (groups.get(r.area || "") || groups.set(r.area || "", []).get(r.area || "")).push({ ...r, key: k }); count++;
+    const g = bySw ? String(r.sw || "") : r.area || "";
+    (groups.get(g) || groups.set(g, []).get(g)).push({ ...r, key: k }); count++;
   }
-  if (!count) { toast(skipped ? "כל הנתבים שבמפה כבר נמצאים בתרשים" : "לא נמצאו במפה נתבים (תא עם כתובת MAC)"); return 0; }
-  remember();
-  if (!D.nodes.length) { D.kind = "net"; palKind = "net"; if (!D.name) D.name = "מפת נתבים – " + [...groups.keys()].filter(Boolean).join(", ").slice(0, 80); }
+  if (!count) { if (!o.quiet) toast(skipped ? "כל הנתבים שבמפה כבר נמצאים בתרשים" : "לא נמצאו במפה נתבים (תא עם כתובת MAC)"); return 0; }
+  if (!o.quiet) remember();
+  const swTitle = list => { const r = list.find(x => x.swName) || list[0]; return r.swName || "מתג " + r.sw; };
+  if (!D.nodes.length) { D.kind = "net"; palKind = "net"; if (!D.name) D.name = "מפת נתבים – " + (bySw ? [...groups].filter(([g]) => g).map(([, l]) => swTitle(l)) : [...groups.keys()].filter(Boolean)).join(", ").slice(0, 80); }
+  const switches = [], loose = [];
   const b = D.nodes.length ? bbox(D) : { x: 0, y: 0, w: 0, h: 0 }, x0 = snap(b.x + 30), FW = 200, GAP = 20, COLS = 6, routers = [];
-  let y = snap(b.y + b.h + (D.nodes.length ? 40 : 0) + (o.hub ? 170 : 0));
-  const topY = y;
+  let y = snap(b.y + b.h + (D.nodes.length ? 40 : 0) + (o.hub ? 170 : 0) + (bySw ? 120 : 0)), sx = x0;
+  const topY = y, made = [];
   for (const [area, list] of groups) {
     const first = r => { const n = r.units.map(u => Number(u.apt)).filter(Number.isFinite); return n.length ? Math.min(...n) : 1e9; };
-    list.sort((p, q) => first(p) - first(q));
+    const portN = r => { const n = parseInt(r.port, 10); return Number.isFinite(n) ? n : 1e9; };
+    list.sort((p, q) => bySw ? portN(p) - portN(q) || String(p.port || "").localeCompare(String(q.port || "")) : first(p) - first(q));
     const hOf = r => 170 + Math.max(1, r.units.length) * 38, rows = [];
     for (let i = 0; i < list.length; i += COLS) rows.push(list.slice(i, i + COLS));
-    const site = { id: uid("n"), t: "site", x: x0, y, w: Math.min(list.length, COLS) * (FW + GAP) + GAP, h: 48 + rows.reduce((s, row) => s + Math.max(...row.map(hOf)) + GAP, 0), text: `${area || "ללא אזור"} · ${list.length} נתבים` };
-    D.nodes.push(site);
+    const site = { id: uid("n"), t: "site", x: sx, y, w: Math.min(list.length, COLS) * (FW + GAP) + GAP, h: 48 + rows.reduce((s, row) => s + Math.max(...row.map(hOf)) + GAP, 0), text: bySw ? (area ? `🔀 ${swTitle(list)}${list[0].swPlace ? " · " + list[0].swPlace : ""} · ${list.length} נתבים` : `ללא מתג · ${list.length} נתבים`) : `${area || "ללא אזור"} · ${list.length} נתבים` };
+    D.nodes.push(site); made.push(site);
+    // the switch of the frame: the one already in the diagram (a refresh), else a new one above the frame (the frame says which routers are on it)
+    let swn = null;
+    if (bySw && area) {
+      swn = D.nodes.find(n => n.t === "sw" && n.swid === area);
+      if (!swn) { swn = { id: uid("n"), t: "sw", swid: area, x: snap(sx + site.w / 2 - 32), y: y - 110, w: 64, h: 64, text: swTitle(list), sub: (list.find(x => x.swIp) || {}).swIp || "" }; D.nodes.push(swn); }
+      if (!switches.includes(swn)) switches.push(swn);
+    }
     let fy = y + 48;
     for (const row of rows) {
       row.forEach((r, i) => {
-        const fx = x0 + GAP + i * (FW + GAP);
+        const fx = sx + GAP + i * (FW + GAP);
         D.nodes.push({ id: uid("n"), t: "rack", x: fx, y: fy, w: FW, h: hOf(r), text: r.share || r.mac });
-        const rt = { id: uid("n"), t: "router", x: fx + FW / 2 - 32, y: fy + 40, w: 64, h: 64, text: "נתב", sub: r.mac, mac: r.key };
+        const rt = { id: uid("n"), t: "router", x: fx + FW / 2 - 32, y: fy + 40, w: 64, h: 64, text: r.port ? "פורט " + r.port : "נתב", sub: r.mac, mac: r.key };
+        if (r.cell) rt.pt = String(r.cell);   // the point of the map this router stands for: a refresh follows it when its MAC is replaced
         D.nodes.push(rt); routers.push(rt);
+        if (!swn) loose.push(rt);
         (r.units.length ? r.units : [{ apt: "", name: "" }]).forEach((u, j) => D.nodes.push({ id: uid("n"), t: "proc", c: "white", fs: 12, x: fx + 14, y: fy + 170 + j * 38 - 6, w: FW - 28, h: 32,
           text: o.names ? [u.apt, u.name].filter(Boolean).join(" · ") || "—" : u.apt ? "דירה " + u.apt : "—" }));
       });
       fy += Math.max(...row.map(hOf)) + GAP;
     }
-    y += site.h + 40;
+    if (bySw) sx += site.w + 60; else y += site.h + 40;   // switches stand side by side, areas one under the other
   }
   if (o.hub) {
-    const w = Math.max(...D.nodes.filter(n => n.t === "site").map(n => n.w)), hub = { id: uid("n"), t: "sw", x: snap(x0 + w / 2 - 32), y: topY - 160, w: 64, h: 64, text: "מתג מרכזי" };
-    D.nodes.push(hub);
-    for (const rt of routers) D.edges.push({ id: uid("e"), a: hub.id, b: rt.id, text: "", line: "fiber" });
+    const w = bySw ? Math.max(...made.map(n => n.x + n.w)) - x0 : Math.max(...D.nodes.filter(n => n.t === "site").map(n => n.w));
+    let hub = D.nodes.find(n => n.t === "sw" && n.hub);
+    if (!hub) { hub = { id: uid("n"), t: "sw", hub: 1, x: snap(x0 + w / 2 - 32), y: topY - (bySw ? 290 : 160), w: 64, h: 64, text: "מתג מרכזי" }; D.nodes.push(hub); }
+    // by switch: the fibre runs from the central switch to each switch (and to a router that names no switch)
+    for (const n of bySw ? switches.concat(loose) : routers) if (!D.edges.some(e => e.a === hub.id && e.b === n.id)) D.edges.push({ id: uid("e"), a: hub.id, b: n.id, text: "", line: "fiber" });
   }
   sel = null; top(); palette(); fit();
-  toast(`🗺️ נוספו ${count} נתבים${skipped ? ` (${skipped} כבר היו בתרשים)` : ""}`);
+  if (!o.quiet) toast(`🗺️ נוספו ${count} נתבים${bySw ? ` על ${switches.length} מתגים` : ""}${skipped ? ` (${skipped} כבר היו בתרשים)` : ""}`);
   return count;
 }
+/** 🔄 An open diagram against the map as it is now: a router whose point got another MAC takes it, a router that left the map is
+ *  marked, new routers are added. Nothing that is already placed is moved. -> { added, changed, gone, back } */
+function mapSync(recs, o) {
+  const byMac = new Map(), byPt = new Map();
+  for (const r of recs) { const k = macKey(r.mac); if (k.length !== 12 || byMac.has(k)) continue; const v = { ...r, key: k }; byMac.set(k, v); if (r.cell && !byPt.has(String(r.cell))) byPt.set(String(r.cell), v); }
+  const mine = D.nodes.filter(n => n.t === "router" && n.mac && !n.mon), used = new Set(mine.map(n => n.mac)), out = { added: 0, changed: 0, gone: 0, back: 0 };
+  remember();
+  for (const n of mine) {
+    const p = n.pt && byPt.get(n.pt);
+    if (p && p.key !== n.mac && !used.has(p.key)) { used.delete(n.mac); used.add(p.key); n.mac = p.key; n.sub = p.mac; out.changed++; }   // the point's equipment was replaced
+    const r = byMac.get(n.mac);
+    if (r) {
+      if (!n.pt && r.cell) n.pt = String(r.cell);
+      if (n.gone) { n.text = n.text0 || "נתב"; delete n.gone; delete n.text0; out.back++; }
+      if (r.port && /^(נתב|פורט .*)$/.test(n.text || "") && n.text !== "פורט " + r.port) n.text = "פורט " + r.port;
+    } else if (!n.gone) { n.gone = 1; n.text0 = n.text; n.text = "⚠️ לא במפה"; out.gone++; }
+  }
+  out.added = mapBuild(recs, { ...o, quiet: true });
+  draw();
+  toast(out.added || out.changed || out.gone || out.back ? `🔄 עודכן מהמפה: ${out.added} נתבים חדשים · ${out.changed} MAC הוחלף · ${out.gone} כבר לא במפה${out.back ? ` · ${out.back} חזרו` : ""} (↶ מחזיר)` : "🔄 התרשים כבר תואם למפה");
+  return out;
+}
+/** The organisation's router map as the apps keep it (orgs/{org}/routerMap), in the shape mapBuild takes. */
+async function mapCloudRecs() {
+  return (await getDocs(collection(db, "orgs", ORG, "routerMap"))).docs.map(x => x.data()).map(v => {
+    const units = Array.isArray(v.units) && v.units.length ? v.units.map(u => ({ apt: cellTxt(u.apt), name: cellTxt(u.name) })) : v.owner || v.house ? [{ apt: cellTxt(v.house), name: cellTxt(v.owner) }] : [];
+    return { mac: v.mac, area: v.area || "", share: v.share || (v.house ? "בית " + v.house : v.owner || ""), units, cell: v.cell || "",
+      sw: cellTxt(v.sw), swName: cellTxt(v.swName), swIp: cellTxt(v.swIp), swPlace: cellTxt(v.swPlace), port: cellTxt(v.port) };
+  });
+}
 async function mapSheet() {
-  sheet(`<h3>🗺️ תרשים ממפת הנתבים</h3><p class="muted" style="margin:0 0 10px;font-size:13px">קובץ ה-Excel של הנתבים המשותפים (תא עם MAC, מתחתיו האזור, ומתחתיו שם | דירה) הופך לתרשים: מסגרת לכל אזור, ובה כל נתב עם הדירות שמאחוריו. עם "מצב חי" – נקודה ירוקה / אדומה על כל נתב לפי הניטור (לפי ה-MAC).</p>
-    <div class="menu"><button class="btn main" id="mpFile">📂 העלה קובץ Excel</button><button class="btn" id="mpCloud">☁️ מהמפה שכבר מסונכרנת ב-On IT</button></div>
+  sheet(`<h3>🗺️ תרשים ממפת הנתבים</h3><p class="muted" style="margin:0 0 10px;font-size:13px">קובץ ה-Excel של הנתבים המשותפים (תא עם MAC, מתחתיו האזור, ומתחתיו שם | דירה) הופך לתרשים: מסגרת לכל אזור, ובה כל נתב עם הדירות שמאחוריו. עם "מצב חי" – נקודה ירוקה / אדומה על כל נתב לפי הניטור (לפי ה-MAC).<br>מפה שמגיעה מקובץ Access (דרך On IT ל-Windows) מצוירת לפי מתגים: מתג ← פורט ← נתב ← דיירים.</p>
+    <div class="menu"><button class="btn main" id="mpFile">📂 העלה קובץ Excel</button><button class="btn" id="mpCloud">☁️ מהמפה שכבר מסונכרנת ב-On IT (Excel / Access)</button>${D.nodes.some(n => n.t === "router" && n.mac && !n.mon) ? '<button class="btn" id="mpSync">🔄 רענן את התרשים מהמפה (Access)</button>' : ""}</div>
     <label style="display:flex;gap:6px;align-items:center;color:var(--text)"><input type="checkbox" id="mpNames" checked> עם שמות הדיירים (נשמרים בתרשים, וכל הצוות שרואה תרשימים רואה אותם)</label>
     <label style="display:flex;gap:6px;align-items:center;color:var(--text)"><input type="checkbox" id="mpHub"> הוסף מתג מרכזי עם קו סיב לכל נתב</label>
     <label style="display:flex;gap:6px;align-items:center;color:var(--text)"><input type="checkbox" id="mpLive" checked> הפעל מצב חי מהניטור</label>
@@ -1248,12 +1295,18 @@ async function mapSheet() {
   $("mpCloud").onclick = async () => {
     if (LOCAL) { toast("זמין אחרי כניסה לחשבון"); return; }
     try {
-      const recs = (await getDocs(collection(db, "orgs", ORG, "routerMap"))).docs.map(x => x.data()).map(v => {
-        const units = Array.isArray(v.units) && v.units.length ? v.units.map(u => ({ apt: cellTxt(u.apt), name: cellTxt(u.name) })) : v.owner || v.house ? [{ apt: cellTxt(v.house), name: cellTxt(v.owner) }] : [];
-        return { mac: v.mac, area: v.area || "", share: v.share || (v.house ? "בית " + v.house : v.owner || ""), units };
-      });
+      const recs = await mapCloudRecs();
       if (!recs.length) { toast("אין עדיין מפת נתבים בענן – מעלים קובץ, או מקשרים אותה ב-On IT"); return; }
       done(recs);
+    } catch (e) { toast(e.code === "permission-denied" ? "מפת הנתבים פתוחה למנהלים בלבד" : "המפה לא נטענה: " + e.code); }
+  };
+  if ($("mpSync")) $("mpSync").onclick = async () => {
+    if (LOCAL) { toast("זמין אחרי כניסה לחשבון"); return; }
+    try {
+      const recs = await mapCloudRecs();
+      if (!recs.length) { toast("אין עדיין מפת נתבים בענן – מקשרים אותה ב-On IT ל-Windows"); return; }
+      const o = { names: $("mpNames").checked, hub: $("mpHub").checked };
+      closeSheet(); mapSync(recs, o);
     } catch (e) { toast(e.code === "permission-denied" ? "מפת הנתבים פתוחה למנהלים בלבד" : "המפה לא נטענה: " + e.code); }
   };
 }
@@ -1464,7 +1517,7 @@ function applyScan(o, q, into) {
   toast(note ? "ℹ️ " + note : `✅ זוהו רכיבים: ${nodes.length} · חיבורים: ${(o.edges || []).length} – כדאי לעבור ולתקן`);
 }
 if (LOCAL) { me = { uid: "local" }; ORG = "local"; orgName = "מקומי"; try { flows = JSON.parse(localStorage.getItem("flowLocal") || "[]"); } catch (e) { flows = []; } list(); }
-window.__flow = { readStroke, layout, drawio, fullSvg, applyScan, checkIssues, numberSteps, alignDo, copySel, paste, parseMapGrid, mapBuild, set live(v) { liveSt = v; draw(); }, get D() { return D; }, get sel() { return sel; }, set sel(v) { sel = v; draw(); } };   // for the automatic tests
+window.__flow = { readStroke, layout, drawio, fullSvg, applyScan, checkIssues, numberSteps, alignDo, copySel, paste, parseMapGrid, mapBuild, mapSync, set live(v) { liveSt = v; draw(); }, get D() { return D; }, get sel() { return sel; }, set sel(v) { sel = v; draw(); } };   // for the automatic tests
 </script>
 </body>
 </html>

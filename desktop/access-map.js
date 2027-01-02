@@ -16,6 +16,36 @@ const FULLNAME_RE = /^שם[_ ]מלא$|^full[_ ]?name$/i;
 const NAME_RE = /^שם$|^name$|^שם/i;
 const APT_RE = /^דירה$|^apt$|^apartment$|^מס.? ?דירה$/i;
 const AREA_RE = /^שיוך$|^אזור$|^שכונה$|^area$/i;
+// 🔀 the switch a point hangs on (1.9.37): a column of the points table ("סוויץ") that a switches table explains (name, IP, place)
+const SW_RE = /^סוויץ$|^סוויץ'$|^מתג$|^switch$|^meteg$/i;
+const PORT_RE = /^פורט$|^port$/i;
+const SWNAME_RE = /^שם$|^name$/i;
+const IP_RE = /(^|[^a-z])ip([^a-z]|$)/i;
+const PLACE_RE = /^מיקום$|^location$|^place$/i;
+
+/** Where the points table says which switch / port each point is on: { sc, pc, by: Map(id -> { name, ip, place }) } or null. */
+function switchLink(tables, pn, rn) {
+  const P = tables[pn], sc = P.headers.findIndex(h => SW_RE.test(txt(h)));
+  if (sc < 0) return null;
+  const out = { sc, pc: P.headers.findIndex(h => PORT_RE.test(txt(h))), by: new Map(), table: "" };
+  const used = new Set(P.rows.map(r => cellTxt(r[sc])).filter(Boolean));
+  for (const sn of Object.keys(tables)) {
+    if (sn === pn || sn === rn) continue;
+    const S = tables[sn], kc = S.headers.findIndex(h => txt(h) === txt(P.headers[sc]));
+    if (kc < 0) continue;
+    const by = new Map(); let dup = false, hit = 0;
+    const nc = S.headers.findIndex(h => SWNAME_RE.test(txt(h))), ic = S.headers.findIndex(h => IP_RE.test(txt(h))), lc = S.headers.findIndex(h => PLACE_RE.test(txt(h)));
+    for (const r of S.rows) {
+      const k = cellTxt(r[kc]); if (!k) continue;
+      if (by.has(k)) dup = true;
+      by.set(k, { name: nc >= 0 ? txt(r[nc]) : "", ip: ic >= 0 ? txt(r[ic]) : "", place: lc >= 0 ? txt(r[lc]) : "" });
+      if (used.has(k)) hit++;
+    }
+    if (dup || !hit) continue;   // the key must name one switch, and at least one point must sit on one of them
+    out.by = by; out.table = sn; break;
+  }
+  return out;
+}
 
 /** the MAC column of a table: by its name, else the column whose values are mostly MAC addresses; -1 = none */
 function macCol(t) {
@@ -64,6 +94,7 @@ function accessMapBlocks(tables) {
   const aptCol = R.headers.findIndex(h => APT_RE.test(txt(h)));
   const areaCol = P.headers.findIndex(h => AREA_RE.test(txt(h)));
   const keyName = txt(P.headers[best.kc]);
+  const sw = switchLink(tables, best.pn, best.rn);
   const by = new Map();
   for (const r of R.rows) {
     const k = cellTxt(r[best.rk]); if (!best.ids.has(k)) continue;
@@ -82,10 +113,16 @@ function accessMapBlocks(tables) {
       seen.add(key);
       // a shared point carries its own name (e.g. "בניין 1-4"); a point named after its only resident is just that resident
       const own = units.length === 1 && area.split(/\s+/).filter(Boolean).every(w => units[0].name.includes(w));
-      blocks.push({ mac: macFmt(key), key, area, share: own ? "" : area, cell: `${best.pn} · ${keyName} ${id}`, units: units.map(u => ({ ...u })) });
+      const b = { mac: macFmt(key), key, area, share: own ? "" : area, cell: `${best.pn} · ${keyName} ${id}`, units: units.map(u => ({ ...u })) };
+      const sid = sw ? cellTxt(r[sw.sc]) : "";
+      if (sid) {   // the switch and the port of the point: the diagram draws switch -> port -> router
+        const s = sw.by.get(sid) || {};
+        Object.assign(b, { sw: sid, swName: s.name || "", swIp: s.ip || "", swPlace: s.place || "", port: sw.pc >= 0 ? cellTxt(r[sw.pc]) : "" });
+      }
+      blocks.push(b);
     }
   }
-  return { blocks, points: best.pn, people: best.rn, key: keyName };
+  return { blocks, points: best.pn, people: best.rn, key: keyName, switches: sw ? sw.table : "" };
 }
 
 /** Reads the Access file: the map's blocks (throws with a clear text when the two tables are not there). */
@@ -97,7 +134,7 @@ async function readAccessMap(file) {
   for (const n of r.getTableNames()) {
     const t = r.getTable(n), headers = t.getColumnNames();
     // only tables that can take part: a MAC-like or a key-like column, or a name column
-    if (!headers.some(h => MACNAME_RE.test(txt(h)) || KEY_RE.test(txt(h)) || NAME_RE.test(txt(h)))) continue;
+    if (!headers.some(h => MACNAME_RE.test(txt(h)) || KEY_RE.test(txt(h)) || NAME_RE.test(txt(h)) || SW_RE.test(txt(h)))) continue;
     tables[n] = { headers, rows: t.getData().map(o => headers.map(h => cell(o[h]))) };
   }
   const m = accessMapBlocks(tables);

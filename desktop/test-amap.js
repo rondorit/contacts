@@ -36,4 +36,17 @@ assert.ok(accessMapBlocks({ P: { headers: ["id", "MAC"], rows: [["1", "AA:BB:CC:
 // one resident so far on a shared point: the point's name is kept
 const one = accessMapBlocks({ "נקודות": { headers: ["מזהה", "שיוך", "MAC"], rows: [["7", "נעורים 1-4", "AA:BB:CC:DD:EE:07"]] }, "דיירים": { headers: ["שם", "מזהה"], rows: [["טל אור", "7"]] } });
 assert.strictEqual(one.blocks[0].share, "נעורים 1-4");
+// 🔀 1.9.37: the switch and the port of each point, explained by the switches table (name, IP, place)
+const sw = accessMapBlocks({
+  "סוויצים": { headers: ["סוויץ", "שם", "כתובת_IP", "מיקום", "הערות"], rows: [["A", "מתג נעורים", "10.0.0.2", "ארון 3", "x"], ["B", "מתג מרכז", "", "", ""]] },
+  "נקודות_רשת": { headers: ["מזהה_נקודה", "שיוך", "MAC", "סוויץ", "פורט", "סיסמת_אלחוטי"], rows: [
+    ["1", "נעורים 5-8", "AA:BB:CC:DD:EE:01", "A", "12.0", "sod"], ["2", "נעורים 9-12", "AA:BB:CC:DD:EE:02", "Z", "3", ""], ["3", "בלי מתג", "AA:BB:CC:DD:EE:03", "", "", ""]] },
+  "תושבים": { headers: ["שם_מלא", "דירה", "מזהה_נקודה"], rows: [["א א", "5", "1"], ["ב ב", "9", "2"], ["ג ג", "1", "3"]] }
+});
+assert.strictEqual(sw.switches, "סוויצים");
+assert.deepStrictEqual([sw.blocks[0].sw, sw.blocks[0].swName, sw.blocks[0].swIp, sw.blocks[0].swPlace, sw.blocks[0].port], ["A", "מתג נעורים", "10.0.0.2", "ארון 3", "12"]);
+assert.deepStrictEqual([sw.blocks[1].sw, sw.blocks[1].swName, sw.blocks[1].port], ["Z", "", "3"]);   // a switch the table does not list: its code only
+assert.strictEqual(sw.blocks[2].sw, undefined);                                                        // no switch written: no switch fields
+assert.ok(!JSON.stringify(sw.blocks).includes("sod"));
+assert.strictEqual(a.sw, undefined); assert.strictEqual(m.switches, "");                               // a file whose points name no switch: as before
 console.log("access-map OK");

@@ -692,7 +692,9 @@ function rmapDoc(b, file) {
   const names = [...new Set(units.map(u => u.name).filter(Boolean))];
   // an Access map (1.9.28) brings the point's own name ready ("בניין 1-4"); a drawn sheet gives the area and the apartments
   const share = typeof b.share === "string" ? b.share : [b.area || "", aptRange(units.map(u => u.apt).filter(x => Number(x) > 0))].filter(Boolean).join(" ");
-  return { mac: macF(macK(b.mac)), owner: names.length ? names.join(", ") : "דירות " + share, names, share, area: b.area || "", units, file: file || "", cell: b.cell || "" };
+  // 🔀 an Access map that names the point's switch (1.9.37): the switch and the port travel too - the diagrams draw switch -> port -> router
+  const sw = b.sw ? { sw: String(b.sw), swName: String(b.swName || ""), swIp: String(b.swIp || ""), swPlace: String(b.swPlace || ""), port: String(b.port || "") } : {};
+  return { mac: macF(macK(b.mac)), owner: names.length ? names.join(", ") : "דירות " + share, names, share, area: b.area || "", units, file: file || "", cell: b.cell || "", ...sw };
 }
 /** The map's own fields, shown first in the network record. */
 const rmapFields = m => [{ h: "🗺️ מפת נתבים", v: ((m.share || "") + " (" + (m.file ? m.file + " · " : "") + (m.cell || "") + ")").trim() }]
